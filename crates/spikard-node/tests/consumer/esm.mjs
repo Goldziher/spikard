@@ -1,5 +1,6 @@
-import spikard, { App, Method } from "@spikard/node";
-import service, { App as ServiceApp, RouteBuilder } from "@spikard/node/service";
+import spikard, { App } from "@spikard/node";
+import * as root from "@spikard/node";
+import service, { App as ServiceApp, Method, RouteBuilder } from "@spikard/node/service";
 
 const app = new App();
 console.log(
@@ -9,5 +10,6 @@ console.log(
     sameService: service.App === ServiceApp,
     method: Method.Get,
     builder: typeof RouteBuilder,
+    names: Object.keys(root),
   }),
 );

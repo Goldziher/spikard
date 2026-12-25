@@ -1,0 +1,20 @@
+/**
+ * Entry of `@spikard/node` for `require`.
+ *
+ * It exports one `App`, the typed one. The low-level `App`, `Method` and `RouteBuilder` are exports of
+ * `@spikard/node/service`.
+ */
+
+"use strict";
+
+// First, because `index.js` can require it back: the other order would give it an unfinished module.
+require("./service.cjs");
+const native = require("./index.js");
+const { App } = require("./app.cjs");
+
+module.exports = {
+  App,
+{% for name in values %}
+  {{ name }}: native.{{ name }},
+{% endfor %}
+};

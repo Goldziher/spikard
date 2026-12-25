@@ -20,6 +20,10 @@ app.get(
   }),
 );
 
+app.delete("/items/{id}", { body: z.object({ reason: z.string() }) }, ({ params, body }) => ({
+  content: { id: params.id, reason: body.reason },
+}));
+
 app.get("/teapot", () => ({ statusCode: 418, headers: { "x-kind": "teapot" }, content: "short and stout" }));
 
 app.get("/throw", () => {

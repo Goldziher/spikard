@@ -9,9 +9,8 @@
  * The low-level service `App`, which registers raw handlers, is `require('@spikard/node/service').App`.
  */
 
-// Read the low-level primitives from their source modules, not from `index-wrapper.cjs`. The
-// wrapper is the package `main` and exports the `App` below last, so reading `App` back from it
-// would resolve to this class and recurse. They load lazily to avoid load-time cycles.
+// Read the low-level primitives from their source modules, not from `entry.cjs`, which exports the
+// `App` below. They load lazily, and `service.cjs` before `index.js`, to avoid load-time cycles.
 let _cachedBindings = null;
 
 function getBindings() {
@@ -63,6 +62,9 @@ const MIDDLEWARE_OPTIONS = [
 const SCHEMA_OPTIONS = ['body', 'query', 'params'];
 
 const ROUTE_OPTIONS = new Set([...SCHEMA_OPTIONS, ...MIDDLEWARE_OPTIONS]);
+
+/** The methods whose routes can declare a request body. */
+const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /** The `source` of a property in the core's parameter schema. */
 const PARAMETER_SOURCES = { query: 'query', params: 'path' };
@@ -252,51 +254,54 @@ class App {
 
   /** Register a GET route: `get(path, handler)` or `get(path, options, handler)`. */
   get(path, options, handler) {
-    return this.registerRoute('GET', path, options, handler);
+    return this.route('GET', path, options, handler);
   }
 
   /** Register a POST route: `post(path, handler)` or `post(path, options, handler)`. */
   post(path, options, handler) {
-    return this.registerRoute('POST', path, options, handler);
+    return this.route('POST', path, options, handler);
   }
 
   /** Register a PUT route: `put(path, handler)` or `put(path, options, handler)`. */
   put(path, options, handler) {
-    return this.registerRoute('PUT', path, options, handler);
+    return this.route('PUT', path, options, handler);
   }
 
   /** Register a PATCH route: `patch(path, handler)` or `patch(path, options, handler)`. */
   patch(path, options, handler) {
-    return this.registerRoute('PATCH', path, options, handler);
+    return this.route('PATCH', path, options, handler);
   }
 
   /** Register a DELETE route: `delete(path, handler)` or `delete(path, options, handler)`. */
   delete(path, options, handler) {
-    return this.registerRoute('DELETE', path, options, handler);
+    return this.route('DELETE', path, options, handler);
   }
 
   /** Register a HEAD route: `head(path, handler)` or `head(path, options, handler)`. */
   head(path, options, handler) {
-    return this.registerRoute('HEAD', path, options, handler);
+    return this.route('HEAD', path, options, handler);
   }
 
   /** Register an OPTIONS route: `options(path, handler)` or `options(path, options, handler)`. */
   options(path, options, handler) {
-    return this.registerRoute('OPTIONS', path, options, handler);
+    return this.route('OPTIONS', path, options, handler);
   }
 
   /** Register a CONNECT route: `connect(path, handler)` or `connect(path, options, handler)`. */
   connect(path, options, handler) {
-    return this.registerRoute('CONNECT', path, options, handler);
+    return this.route('CONNECT', path, options, handler);
   }
 
   /** Register a TRACE route: `trace(path, handler)` or `trace(path, options, handler)`. */
   trace(path, options, handler) {
-    return this.registerRoute('TRACE', path, options, handler);
+    return this.route('TRACE', path, options, handler);
   }
 
-  /** Register a route for an HTTP method given by name. */
-  registerRoute(method, path, optionsOrHandler, maybeHandler) {
+  /**
+   * Register a route for an HTTP method given by name: `route(method, path, handler)` or
+   * `route(method, path, options, handler)`.
+   */
+  route(method, path, optionsOrHandler, maybeHandler) {
     const [options, handler] =
       typeof optionsOrHandler === 'function' ? [{}, optionsOrHandler] : [optionsOrHandler ?? {}, maybeHandler];
     const methodEnum = methodValue(method);
@@ -307,6 +312,9 @@ class App {
     const unknown = Object.keys(options).filter((option) => !ROUTE_OPTIONS.has(option));
     if (unknown.length > 0) {
       throw new TypeError(`${method} ${path}: unknown route options: ${unknown.join(', ')}`);
+    }
+    if (options.body !== undefined && !BODY_METHODS.has(method.toUpperCase())) {
+      throw new TypeError(`${method} ${path}: a ${method} route cannot declare a request body`);
     }
 
     let builder = new (getBindings().RouteBuilder)(methodEnum, path);

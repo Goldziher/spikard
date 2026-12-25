@@ -4,21 +4,24 @@
 //! the public `App` class (HTTP methods, zod schemas, per-route middleware, typed handlers).
 //!
 //! The ergonomic App assets are vendored under `templates/napi/` with a `.jinja` suffix
-//! and emitted verbatim into `crates/spikard-node/`. The ergonomic layer
+//! and emitted into `crates/spikard-node/`. The ergonomic layer
 //! wraps the low-level service App and provides type-safe request/response handling.
+//!
+//! The package root is `entry.cjs`, `entry.mjs` and `entry.d.ts`, which export this one `App`.
 
 use super::rewrite::replace_exactly;
 use crate::config::HttpExtensionConfig;
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
+use minijinja::syntax::SyntaxConfig;
+use minijinja::{Environment, context};
 use std::path::PathBuf;
 
 /// Package-relative destination directory for every emitted file.
 ///
-/// This is the real napi-rs package the alef Node backend emits into (holds
-/// `index-wrapper.cjs`, `service.cjs`, `index.js`), so the ergonomic assets land
-/// alongside the low-level binding and the entry re-export can reach them.
+/// This is the napi-rs package the alef Node backend emits into (holds `service.cjs`
+/// and `index.js`), so the ergonomic assets can require the low-level binding.
 const PACKAGE_DIR: &str = "crates/spikard-node";
 
 /// Static ergonomic assets: (package-relative output path, file contents).
@@ -28,58 +31,145 @@ const PACKAGE_DIR: &str = "crates/spikard-node";
 ///
 /// - `app.cjs`, `app.d.ts`: the typed `App`.
 /// - `service.mjs`, `service.d.cts`: the ESM entry and the types of alef's `service.cjs`.
-/// - `index-wrapper.d.cts`: the types of the package entry, `index-wrapper.cjs`. alef's `index.d.ts`
-///   cannot be that file: it declares the native `App`, which the typed one replaces at runtime.
 ///
-/// The two `.d.cts` files are not `.d.ts` because alef also writes a `service.ts` to this directory,
-/// which an extensionless import would resolve to.
+/// `service.d.cts` is not a `.d.ts` because alef also writes a `service.ts` to this directory, which
+/// an extensionless import would resolve to.
 const STATIC_FILES: &[(&str, &str)] = &[
     ("app.cjs", include_str!("../templates/napi/app.cjs.jinja")),
     ("app.d.ts", include_str!("../templates/napi/app.d.ts.jinja")),
-    (
-        "index-wrapper.d.cts",
-        include_str!("../templates/napi/index-wrapper.d.cts.jinja"),
-    ),
     ("service.d.cts", include_str!("../templates/napi/service.d.cts.jinja")),
     ("service.mjs", include_str!("../templates/napi/service.mjs.jinja")),
 ];
 
-/// Edits to the scaffolded `index-wrapper.cjs`: export the typed `App` last, so that it replaces the
-/// low-level one.
-const WRAPPER_EDITS: &[(&str, &str)] = &[
-    (
-        "const _service = require(\"./service.cjs\");\n",
-        "const _service = require(\"./service.cjs\");\nconst _app = require(\"./app.cjs\");\n",
-    ),
-    ("..._service };", "..._service, ..._app };"),
+/// The package entry: (package-relative output path, template). Each lists [`VALUE_EXPORTS`], and
+/// `entry.d.ts` also [`TYPE_EXPORTS`].
+///
+/// alef's own entry cannot be the package root: `index.d.ts` declares the native `App`, no extension
+/// hook sees `index.d.ts` or `index.mjs`, and `index-wrapper.cjs` exports the low-level `App`.
+const ENTRY_FILES: &[(&str, &str)] = &[
+    ("entry.cjs", include_str!("../templates/napi/entry.cjs.jinja")),
+    ("entry.d.ts", include_str!("../templates/napi/entry.d.ts.jinja")),
+    ("entry.mjs", include_str!("../templates/napi/entry.mjs.jinja")),
 ];
 
-/// Edits to the scaffolded `package.json`: point the types at the merged declarations, give
-/// `./service` its own types and an ESM entry, publish the files above, depend on zod and run the
-/// package tests.
+/// Runtime names of the native module that the package root exports, besides `App`.
+///
+/// The lists are written out because an ES module and a declaration file must name each export. A
+/// test compares them with alef's `index.d.ts`, so a new name needs a decision.
+const VALUE_EXPORTS: &[&str] = &[
+    "GraphQLRouteConfig",
+    "LifecycleHookPhase",
+    "TestClient",
+    "authorizationConfigDefault",
+    "backgroundJobMetadataDefault",
+    "backgroundTaskConfigDefault",
+    "compressionConfigDefault",
+    "corsConfigDefault",
+    "fullSchemaConfigDefault",
+    "grpcConfigDefault",
+    "jsonRpcConfigDefault",
+    "openApiConfigDefault",
+    "problemDetailsBadRequest",
+    "problemDetailsDefault",
+    "problemDetailsInternalServerError",
+    "problemDetailsMethodNotAllowed",
+    "problemDetailsNotFound",
+    "problemDetailsWithDetail",
+    "problemDetailsWithInstance",
+    "queryMutationConfigDefault",
+    "queryOnlyConfigDefault",
+    "rateLimitConfigDefault",
+    "responseDefault",
+    "schemaConfigDefault",
+    "schemaFull",
+    "schemaFullAsync",
+    "schemaQueryMutation",
+    "schemaQueryMutationAsync",
+    "schemaQueryOnly",
+    "schemaQueryOnlyAsync",
+    "serverConfigDefault",
+    "sseEventWithId",
+    "sseEventWithRetry",
+];
+
+/// Declarations of alef's `index.d.ts` that the package root exports as types only.
+///
+/// `Request` is a class without members or constructor. The generated e2e suites import its type.
+const TYPE_EXPORTS: &[&str] = &[
+    "ApiKeyAuthConfig",
+    "ApiKeyConfig",
+    "AsyncApiConfig",
+    "AuthorizationConfig",
+    "BackgroundJobMetadata",
+    "BackgroundTaskConfig",
+    "CompressionConfig",
+    "ContactInfo",
+    "CorsConfig",
+    "DynamicSchemaConfig",
+    "FieldErrorSpec",
+    "FullSchemaConfig",
+    "GraphQLSubscriptionSnapshot",
+    "GrpcConfig",
+    "JsonRpcConfig",
+    "JsonRpcMethodInfo",
+    "JsonValue",
+    "JwtAuthConfig",
+    "JwtConfig",
+    "LicenseInfo",
+    "LifecycleHookRef",
+    "LifecycleHooksConfig",
+    "OpenApiConfig",
+    "ParseRequest",
+    "ParseResult",
+    "ParsedChannel",
+    "ParsedMessage",
+    "ParsedOperation",
+    "ProblemDetails",
+    "QueryMutationConfig",
+    "QueryOnlyConfig",
+    "RateLimitConfig",
+    "Request",
+    "RequestIdConfig",
+    "Response",
+    "ResponseSnapshot",
+    "SchemaConfig",
+    "SecuritySchemeInfo",
+    "ServerConfig",
+    "ServerInfo",
+    "SnapshotError",
+    "SseEvent",
+    "StaticFilesConfig",
+    "TestingSseEvent",
+    "ThrownAppError",
+    "ThrownGraphQLError",
+    "ThrownSchemaError",
+    "UploadFile",
+    "ValidateRequest",
+    "ValidationResponse",
+    "WebSocketMessage",
+];
+
+/// Edits to the scaffolded `package.json`: make the entry files the package root, give `./service`
+/// its own types and an ESM entry, publish the files above, depend on zod and run the package tests.
 ///
 /// alef creates `package.json` once and never overwrites it. These edits cover a file that is
 /// recreated; the committed file must carry the same text, which a test checks.
 const PACKAGE_JSON_EDITS: &[(&str, &str)] = &[
     (
-        "  \"types\": \"index.d.ts\",\n",
-        "  \"types\": \"index-wrapper.d.cts\",\n",
+        "  \"main\": \"index-wrapper.cjs\",\n  \"types\": \"index.d.ts\",\n",
+        "  \"main\": \"entry.cjs\",\n  \"types\": \"entry.d.ts\",\n",
     ),
     (
-        "    \".\": {\n      \"types\": \"./index.d.ts\",\n",
-        "    \".\": {\n      \"types\": \"./index-wrapper.d.cts\",\n",
+        "    \".\": {\n      \"types\": \"./index.d.ts\",\n      \"import\": \"./index.mjs\",\n      \"require\": \"./index-wrapper.cjs\",\n      \"default\": \"./index-wrapper.cjs\"\n",
+        "    \".\": {\n      \"types\": \"./entry.d.ts\",\n      \"import\": \"./entry.mjs\",\n      \"require\": \"./entry.cjs\",\n      \"default\": \"./entry.cjs\"\n",
     ),
     (
         "    \"./service\": {\n      \"types\": \"./index.d.ts\",\n",
         "    \"./service\": {\n      \"types\": \"./service.d.cts\",\n      \"import\": \"./service.mjs\",\n",
     ),
     (
-        "  \"files\": [\n    \"index.js\",\n",
-        "  \"files\": [\n    \"app.cjs\",\n    \"app.d.ts\",\n    \"index.js\",\n",
-    ),
-    (
-        "    \"index-wrapper.cjs\",\n    \"index.d.ts\",\n    \"service.cjs\",\n",
-        "    \"index-wrapper.cjs\",\n    \"index-wrapper.d.cts\",\n    \"index.d.ts\",\n    \"service.cjs\",\n    \"service.d.cts\",\n    \"service.mjs\",\n",
+        "  \"files\": [\n    \"index.js\",\n    \"binding.cjs\",\n    \"index.mjs\",\n    \"index-wrapper.cjs\",\n    \"index.d.ts\",\n    \"service.cjs\",\n",
+        "  \"files\": [\n    \"app.cjs\",\n    \"app.d.ts\",\n    \"entry.cjs\",\n    \"entry.d.ts\",\n    \"entry.mjs\",\n    \"index.js\",\n    \"binding.cjs\",\n    \"index.d.ts\",\n    \"service.cjs\",\n    \"service.d.cts\",\n    \"service.mjs\",\n",
     ),
     (
         "  \"optionalDependencies\": {\n",
@@ -95,53 +185,61 @@ const PACKAGE_JSON_EDITS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Emit the ergonomic TypeScript App layer.
+/// Emit the ergonomic TypeScript App layer and the package entry.
 ///
 /// # Errors
 ///
-/// Never fails; always returns `Ok(...)`.
+/// Returns an error if an entry template does not render.
 pub fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
-    Ok(STATIC_FILES
+    let mut env = Environment::new();
+    env.set_syntax(
+        SyntaxConfig::builder()
+            .trim_blocks(true)
+            .lstrip_blocks(true)
+            .keep_trailing_newline(true)
+            .build()?,
+    );
+    let file = |name: &str, content: String| GeneratedFile {
+        path: PathBuf::from(PACKAGE_DIR).join(name),
+        content,
+        generated_header: true,
+    };
+    let mut files: Vec<GeneratedFile> = STATIC_FILES
         .iter()
-        .map(|(rel, content)| GeneratedFile {
-            path: PathBuf::from(PACKAGE_DIR).join(rel),
-            content: (*content).to_owned(),
-            generated_header: true,
-        })
-        .collect())
+        .map(|(name, content)| file(name, (*content).to_owned()))
+        .collect();
+    for (name, template) in ENTRY_FILES {
+        let content = env.render_str(template, context! { values => VALUE_EXPORTS, types => TYPE_EXPORTS })?;
+        files.push(file(name, content));
+    }
+    Ok(files)
 }
 
-/// Rewrite the scaffolded Node entry files so that `@spikard/node` exports the typed `App`, at
-/// runtime and in its types.
+/// Rewrite the scaffolded `package.json` so that `@spikard/node` resolves to the emitted entry files.
 ///
 /// # Errors
 ///
-/// Returns an error if alef no longer scaffolds the text that [`WRAPPER_EDITS`] and
-/// [`PACKAGE_JSON_EDITS`] replace.
+/// Returns an error if alef no longer scaffolds the text that [`PACKAGE_JSON_EDITS`] replaces.
 pub fn wire_ergonomic_entry(files: &mut [GeneratedFile]) -> Result<()> {
-    for (name, edits) in [
-        ("index-wrapper.cjs", WRAPPER_EDITS),
-        ("package.json", PACKAGE_JSON_EDITS),
-    ] {
-        let path = PathBuf::from(PACKAGE_DIR).join(name);
-        for (old, new) in edits {
-            replace_exactly(files, &path, old, new, 1)?;
-        }
+    let path = PathBuf::from(PACKAGE_DIR).join("package.json");
+    for (old, new) in PACKAGE_JSON_EDITS {
+        replace_exactly(files, &path, old, new, 1)?;
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{PACKAGE_JSON_EDITS, STATIC_FILES, WRAPPER_EDITS, emit, wire_ergonomic_entry};
+    use super::{PACKAGE_JSON_EDITS, TYPE_EXPORTS, VALUE_EXPORTS, emit, wire_ergonomic_entry};
     use crate::config::HttpExtensionConfig;
     use alef::core::backend::GeneratedFile;
     use alef::core::ir::ApiSurface;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
 
     /// The parts of alef's scaffold that the edits touch.
-    const STOCK_WRAPPER: &str = "const _native = require(\"./index.js\");\nconst _service = require(\"./service.cjs\");\nmodule.exports = { ..._native, ..._service };\n";
     const STOCK_PACKAGE: &str = r#"{
+  "main": "index-wrapper.cjs",
   "types": "index.d.ts",
   "exports": {
     ".": {
@@ -176,55 +274,140 @@ mod tests {
 }
 "#;
     const COMMITTED_PACKAGE: &str = include_str!("../../../spikard-node/package.json");
-    const COMMITTED_WRAPPER: &str = include_str!("../../../spikard-node/index-wrapper.cjs");
+    const ALEF_DECLARATIONS: &str = include_str!("../../../spikard-node/index.d.ts");
 
-    fn scaffold(wrapper: &str, package: &str) -> Vec<GeneratedFile> {
-        [("index-wrapper.cjs", wrapper), ("package.json", package)]
+    /// What alef declares and the package root does not export.
+    ///
+    /// `App`, `Method`, `RouteBuilder`, `appIntoRouter` and `appRun` are the low-level service API. The
+    /// others belong to it or are never returned to a caller; the native module does not even use the
+    /// name `GraphQLErrorInfo` for that class.
+    const NOT_EXPORTED: &[&str] = &[
+        "App",
+        "GraphQLErrorInfo",
+        "HandlerResult",
+        "HookRegistry",
+        "IntoHandler",
+        "Method",
+        "RequestData",
+        "RouteBuilder",
+        "appIntoRouter",
+        "appRun",
+    ];
+
+    fn scaffold(package: &str) -> Vec<GeneratedFile> {
+        vec![GeneratedFile {
+            path: PathBuf::from("crates/spikard-node/package.json"),
+            content: package.to_owned(),
+            generated_header: false,
+        }]
+    }
+
+    fn emitted() -> BTreeMap<String, String> {
+        emit(&ApiSurface::default(), &HttpExtensionConfig::default())
+            .unwrap()
             .into_iter()
-            .map(|(name, content)| GeneratedFile {
-                path: PathBuf::from("crates/spikard-node").join(name),
-                content: content.to_owned(),
-                generated_header: false,
+            .map(|file| {
+                let name = file.path.file_name().unwrap().to_str().unwrap().to_owned();
+                (name, file.content)
+            })
+            .collect()
+    }
+
+    /// The exports of a declaration file: name and whether it exists at runtime.
+    fn declarations(source: &str) -> BTreeMap<&str, bool> {
+        source
+            .lines()
+            .filter_map(|line| {
+                let rest = line.strip_prefix("export ")?;
+                let (kind, rest) = rest.strip_prefix("declare ").unwrap_or(rest).split_once(' ')?;
+                let runtime = match kind {
+                    "class" | "enum" | "function" | "const" => true,
+                    "interface" | "type" => false,
+                    _ => return None,
+                };
+                let name = rest.split(|c: char| !c.is_alphanumeric() && c != '_').next()?;
+                (!name.is_empty()).then_some((name, runtime))
             })
             .collect()
     }
 
     #[test]
-    fn the_scaffolded_package_exports_the_typed_app_and_its_types() {
-        let mut files = scaffold(STOCK_WRAPPER, STOCK_PACKAGE);
+    fn the_scaffolded_package_resolves_to_the_entry_files() {
+        let mut files = scaffold(STOCK_PACKAGE);
         wire_ergonomic_entry(&mut files).unwrap();
 
-        assert!(
-            files[0]
-                .content
-                .ends_with("module.exports = { ..._native, ..._service, ..._app };\n")
-        );
         for (_, new) in PACKAGE_JSON_EDITS {
-            assert_eq!(files[1].content.matches(new).count(), 1, "missing: {new}");
+            assert_eq!(files[0].content.matches(new).count(), 1, "missing: {new}");
         }
-        assert!(!files[1].content.contains("\"./index.d.ts\""));
+        for replaced in ["\"./index.d.ts\"", "index.mjs", "index-wrapper"] {
+            assert!(!files[0].content.contains(replaced), "{replaced} is still there");
+        }
     }
 
     #[test]
     fn a_changed_scaffold_is_an_error() {
-        let mut files = scaffold(STOCK_WRAPPER, "{}");
-        let error = wire_ergonomic_entry(&mut files).unwrap_err();
+        let error = wire_ergonomic_entry(&mut scaffold("{}")).unwrap_err();
         assert!(error.to_string().contains("check whether an alef template changed"));
     }
 
     #[test]
-    fn the_committed_entry_files_carry_every_edit() {
-        for (committed, edits) in [
-            (COMMITTED_PACKAGE, PACKAGE_JSON_EDITS),
-            (COMMITTED_WRAPPER, WRAPPER_EDITS),
-        ] {
-            for (_, new) in edits {
-                assert_eq!(
-                    committed.matches(new).count(),
-                    1,
-                    "missing from the committed file: {new}"
-                );
-            }
+    fn the_committed_package_carries_every_edit() {
+        for (_, new) in PACKAGE_JSON_EDITS {
+            assert_eq!(
+                COMMITTED_PACKAGE.matches(new).count(),
+                1,
+                "missing from the committed file: {new}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_name_alef_declares_is_exported_or_listed_as_not_exported() {
+        let declared = declarations(ALEF_DECLARATIONS);
+        let listed: Vec<&str> = [VALUE_EXPORTS, TYPE_EXPORTS, NOT_EXPORTED].concat();
+        let unique: BTreeSet<&str> = listed.iter().copied().collect();
+        assert_eq!(unique.len(), listed.len(), "a name is listed twice");
+        assert_eq!(declared.keys().copied().collect::<BTreeSet<_>>(), unique);
+        for name in VALUE_EXPORTS {
+            assert!(
+                declared[name],
+                "{name} is a type, so its runtime export would be undefined"
+            );
+        }
+    }
+
+    #[test]
+    fn the_entry_files_export_one_app_and_the_same_names() {
+        let files = emitted();
+        for name in VALUE_EXPORTS {
+            assert!(
+                files["entry.cjs"].contains(&format!("\n  {name}: native.{name},\n")),
+                "{name}"
+            );
+            assert!(
+                files["entry.mjs"].contains(&format!("\nexport const {name} = entry.{name};\n")),
+                "{name}"
+            );
+            assert!(files["entry.d.ts"].contains(&format!("\n  {name},\n")), "{name}");
+        }
+        for name in TYPE_EXPORTS {
+            assert!(files["entry.d.ts"].contains(&format!("\n  {name},\n")), "{name}");
+        }
+        assert_eq!(
+            files["entry.mjs"].matches("export const ").count(),
+            VALUE_EXPORTS.len() + 1
+        );
+        assert_eq!(files["entry.cjs"].matches("\n  App,\n").count(), 1);
+        assert_eq!(files["entry.d.ts"].matches("export { App } from \"./app\";").count(), 1);
+    }
+
+    #[test]
+    fn the_entry_exports_every_type_of_the_app() {
+        let files = emitted();
+        let names = declarations(&files["app.d.ts"]);
+        assert!(names.contains_key("RouteOptions"));
+        for name in names.keys().filter(|name| **name != "App") {
+            assert!(files["entry.d.ts"].contains(&format!("\n  {name},\n")), "{name}");
         }
     }
 
@@ -232,15 +415,14 @@ mod tests {
     fn every_emitted_file_is_published() {
         let (_, rest) = COMMITTED_PACKAGE.split_once("\"files\": [").unwrap();
         let (published, _) = rest.split_once(']').unwrap();
-        for file in emit(&ApiSurface::default(), &HttpExtensionConfig::default()).unwrap() {
-            let name = file.path.file_name().unwrap().to_str().unwrap();
+        for name in emitted().keys() {
             assert!(published.contains(&format!("\"{name}\"")), "`files` omits {name}");
         }
     }
 
     #[test]
     fn the_declarations_use_no_any() {
-        for (name, content) in STATIC_FILES.iter().filter(|(name, _)| name.contains(".d.")) {
+        for (name, content) in emitted().iter().filter(|(name, _)| name.contains(".d.")) {
             let code = content
                 .lines()
                 .filter(|line| !line.trim_start().starts_with(['*', '/']));

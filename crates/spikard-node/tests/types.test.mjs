@@ -48,7 +48,9 @@ test("the tarball holds every file that package.json exports", () => {
 
 test("the typed and the low-level App import from an ES module", () => {
   const output = execFileSync(process.execPath, ["esm.mjs"], { cwd: project, encoding: "utf8" });
-  assert.deepEqual(JSON.parse(output), {
+  const { names, ...result } = JSON.parse(output);
+  assert.ok(names.includes("App"));
+  assert.deepEqual(result, {
     typed: true,
     service: true,
     sameService: true,
