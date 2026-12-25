@@ -69,6 +69,17 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
   does not start.
 - `request_timeout` – stop requests that take too long
 - `max_body_size` – prevent memory exhaustion from large uploads
+- `multipart` – limits for `multipart/form-data` bodies. A limit that you do not set has its default; `0` turns it
+  off. In Rust, a route can override each limit with `RouteBuilder::multipart`.
+
+| Limit | Default | Answer when exceeded |
+| --- | --- | --- |
+| `max_parts` | 100 parts | 413 |
+| `max_part_size` | 10 MiB for each file | 413 |
+| `max_field_size` | 1 MiB for each text field | 413 |
+| `max_filename_length` | 255 bytes | 400 |
+
+Spikard parses a body as multipart only when its `Content-Type` is `multipart/form-data`.
 
 ## Middleware Defaults
 
