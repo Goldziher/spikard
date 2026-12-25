@@ -115,19 +115,15 @@ impl Extension for HttpExtension {
     /// through the package's real resolution path.
     ///
     /// For Node the package `main` is the `CommonJS` `index-wrapper.cjs` (a scaffold
-    /// file), so an ESM `export * from './app'` in the types file never affects
-    /// `require()` resolution and `transform_emitted_files` — which only sees the
-    /// bindings pass — cannot reach it. This scaffold hook rewrites the CJS wrapper
-    /// to also spread the ergonomic `app.cjs` exports (shadowing the low-level
-    /// `App`), appends the type re-export to `index.d.ts`, and adds the zod runtime
-    /// dependencies to `package.json`. Every Node rewrite is idempotent.
+    /// file), which `transform_emitted_files` cannot reach because it only sees the
+    /// bindings pass. See [`emit::napi::wire_ergonomic_entry`].
     ///
     /// For Java, build the package without preview features; see [`emit::java::drop_preview_features`].
     ///
     /// # Errors
     ///
-    /// Returns an error if the scaffolded gemspec, `composer.json`, the Elixir `mix.exs`, the Java `pom.xml` or
-    /// the manifest of the C ABI crate has a form the rewrite does not recognize.
+    /// Returns an error if the scaffolded gemspec, Node entry files, `composer.json`, Elixir `mix.exs`, Java
+    /// `pom.xml` or the manifest of the C ABI crate has a form the rewrite does not recognize.
     fn transform_scaffold_files(
         &self,
         _api: &ApiSurface,
@@ -137,7 +133,7 @@ impl Extension for HttpExtension {
         _env: &TemplateEnv,
     ) -> Result<()> {
         match language {
-            Language::Node => emit::napi::wire_ergonomic_entry(files),
+            Language::Node => emit::napi::wire_ergonomic_entry(files)?,
             Language::Ruby => {
                 emit::magnus::rewrite_gemspec(files)?;
                 emit::magnus::wire_steep_libraries(files);
@@ -436,6 +432,16 @@ mod tests {
                     "WithOpenrpcSpec",
                     "RouteOption",
                 ],
+            ),
+            (
+                "napi/app.cjs",
+                include_str!("templates/napi/app.cjs.jinja"),
+                &["authorization", "lifecycleHooks", "openrpcSpec", "MIDDLEWARE_OPTIONS"],
+            ),
+            (
+                "napi/app.d.ts",
+                include_str!("templates/napi/app.d.ts.jinja"),
+                &["authorization", "lifecycleHooks", "openrpcSpec", "RouteMiddleware"],
             ),
             (
                 "php/app.php",

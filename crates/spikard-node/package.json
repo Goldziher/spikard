@@ -8,16 +8,17 @@
     "url": "git+https://github.com/Goldziher/spikard.git"
   },
   "main": "index-wrapper.cjs",
-  "types": "index.d.ts",
+  "types": "index-wrapper.d.cts",
   "exports": {
     ".": {
-      "types": "./index.d.ts",
+      "types": "./index-wrapper.d.cts",
       "import": "./index.mjs",
       "require": "./index-wrapper.cjs",
       "default": "./index-wrapper.cjs"
     },
     "./service": {
-      "types": "./index.d.ts",
+      "types": "./service.d.cts",
+      "import": "./service.mjs",
       "require": "./service.cjs",
       "default": "./service.cjs"
     }
@@ -29,8 +30,11 @@
     "binding.cjs",
     "index.mjs",
     "index-wrapper.cjs",
+    "index-wrapper.d.cts",
     "index.d.ts",
     "service.cjs",
+    "service.d.cts",
+    "service.mjs",
     "*.node"
   ],
   "dependencies": {
@@ -59,6 +63,7 @@
     ]
   },
   "scripts": {
+    "test": "node --test tests/*.test.mjs",
     "build": "pnpm exec napi build --no-js --platform --release",
     "artifacts": "pnpm exec napi artifacts",
     "prepublishOnly": "pnpm exec napi prepublish -t npm --skip-optional-publish"
