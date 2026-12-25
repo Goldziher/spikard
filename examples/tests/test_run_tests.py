@@ -1,5 +1,6 @@
 """Tests of examples/run_tests.py: it must fail when an example was not tested."""
 
+import json
 import sys
 from collections import Counter
 from pathlib import Path
@@ -22,15 +23,18 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 PASSING = '<testcase classname="examples.python.{}.tests.test_it" name="{}"/>'
 SKIPPED = '<testcase classname="examples.python.{}.tests.test_it" name="{}"><skipped/></testcase>'
 
+ENTRY_POINTS = {name: language.entry_point for name, language in run_tests.LANGUAGES.items()}
+
 
 def write_table(examples, rows):
-    (examples / "test-counts.toml").write_text(f"[rust]\n{rows}\n[python]\n{rows}\n", encoding="utf-8")
+    tables = "\n".join(f"[{language}]\n{rows}" for language in ENTRY_POINTS)
+    (examples / "test-counts.toml").write_text(tables, encoding="utf-8")
 
 
 @pytest.fixture
 def examples(tmp_path):
     root = tmp_path / "examples"
-    for language, entry in (("rust", "main.rs"), ("python", "app.py")):
+    for language, entry in ENTRY_POINTS.items():
         for topic in ("auth", "hello-world"):
             folder = root / language / topic
             folder.mkdir(parents=True)
@@ -48,9 +52,22 @@ def check_rust(examples, output=CARGO_OUTPUT, status=0):
     return check("rust", examples, f"print({output!r}); raise SystemExit({status})")
 
 
+def check_report(language, examples, report):
+    return check(language, examples, f"import sys, pathlib; pathlib.Path(sys.argv[1]).write_text({report!r})")
+
+
 def check_python(examples, *cases):
-    report = f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>"
-    return check("python", examples, f"import sys, pathlib; pathlib.Path(sys.argv[1]).write_text({report!r})")
+    return check_report("python", examples, f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>")
+
+
+def check_typescript(examples, *cases):
+    tests = "".join(f'<testcase classname="{topic}/app.test.ts" name="a">{child}</testcase>' for topic, child in cases)
+    return check_report("typescript", examples, f"<testsuites><testsuite>{tests}</testsuite></testsuites>")
+
+
+def check_ruby(examples, *cases):
+    tests = [{"file_path": f"./examples/ruby/{topic}/spec/a_spec.rb", "status": status} for topic, status in cases]
+    return check_report("ruby", examples, json.dumps({"examples": tests}))
 
 
 def test_expected_rust_counts_pass(examples, capsys):
@@ -74,9 +91,38 @@ def test_a_python_run_that_collects_nothing_fails(examples, capsys):
     assert "auth: 0 tests passed, expected 2" in capsys.readouterr().err
 
 
-def test_a_missing_report_fails(examples):
+def test_expected_typescript_counts_pass(examples, capsys):
+    assert check_typescript(examples, ("auth", ""), ("auth", ""), ("hello-world", "")) == 0
+    assert "typescript examples: 3 tests passed in 2 examples, expected 3" in capsys.readouterr().out
+
+
+def test_expected_ruby_counts_pass(examples, capsys):
+    assert check_ruby(examples, ("auth", "passed"), ("auth", "passed"), ("hello-world", "passed")) == 0
+    assert "ruby examples: 3 tests passed in 2 examples, expected 3" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("check_language", [check_typescript, check_ruby])
+def test_a_report_without_tests_fails(examples, capsys, check_language):
+    assert check_language(examples) == 1
+    assert "auth: 0 tests passed, expected 2" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("child", ["<skipped/>", "<failure/>", "<error/>"])
+def test_typescript_tests_that_did_not_pass_do_not_count(examples, capsys, child):
+    assert check_typescript(examples, ("auth", child), ("auth", ""), ("hello-world", "")) == 1
+    assert "auth: 1 tests passed, expected 2" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("status", ["pending", "failed"])
+def test_ruby_tests_that_did_not_pass_do_not_count(examples, capsys, status):
+    assert check_ruby(examples, ("auth", status), ("auth", "passed"), ("hello-world", "passed")) == 1
+    assert "auth: 1 tests passed, expected 2" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("language", ["python", "typescript", "ruby"])
+def test_a_missing_report_fails(examples, language):
     with pytest.raises(run_tests.ExamplesError, match="no report"):
-        check("python", examples, "")
+        check(language, examples, "")
 
 
 def test_an_untested_example_fails(examples, capsys):
@@ -137,6 +183,10 @@ def test_an_example_without_a_readme_fails(examples, capsys):
         ("rust", "rust/auth/main.rs", '#[path = "../../test_apps/rust/a.rs"]'),
         ("python", "python/auth/app.py", "from spikard._spikard import App"),
         ("python", "python/auth/app.py", "from spikard import _spikard"),
+        ("typescript", "typescript/auth/app.ts", 'import { App } from "@spikard/node/service";'),
+        ("typescript", "typescript/auth/app.ts", 'import { App } from "../../../crates/spikard-node/index.mjs";'),
+        ("ruby", "ruby/auth/app.rb", 'require "spikard/introspection"'),
+        ("ruby", "ruby/auth/app.rb", "Spikard.app_run([])"),
     ],
 )
 def test_an_import_that_is_not_public_fails(examples, language, path, source):
@@ -144,6 +194,14 @@ def test_an_import_that_is_not_public_fails(examples, language, path, source):
     problems = run_tests.layout_problems(examples, language, run_tests.expected_counts(examples, language))
     assert len(problems) == 1
     assert problems[0].startswith(f"{path}:2 uses ")
+
+
+def test_installed_packages_are_not_checked(examples):
+    installed = examples / "typescript/node_modules/a/app.ts"
+    installed.parent.mkdir(parents=True)
+    installed.write_text('import "@spikard/node/service";', encoding="utf-8")
+    expected = run_tests.expected_counts(examples, "typescript")
+    assert run_tests.layout_problems(examples, "typescript", expected) == []
 
 
 def test_colours_and_other_lines_are_ignored():

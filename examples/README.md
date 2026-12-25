@@ -4,6 +4,8 @@ Runnable applications, one directory per language and topic. CI starts every exa
 
 - [Rust](rust/README.md)
 - [Python](python/README.md)
+- [TypeScript](typescript/README.md)
+- [Ruby](ruby/README.md)
 
 Spikard is experimental and pre-1.0: the examples follow the current source, not the latest release.
 
@@ -12,9 +14,11 @@ Spikard is experimental and pre-1.0: the examples follow the current source, not
 ```bash
 mise run examples:rust
 mise run examples:python
+mise run examples:typescript
+mise run examples:ruby
 ```
 
-Both tasks run `run_tests.py`, which prints the number of tests that passed and compares the number of each example with
+Each task runs `run_tests.py`, which prints the number of tests that passed and compares the number of each example with
 `test-counts.toml`. It fails on a difference, so an example that no test covers, or a run that collects nothing, is not
 reported as a pass. `mise run examples:check` tests the script itself.
 

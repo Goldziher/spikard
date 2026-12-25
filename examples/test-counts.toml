@@ -17,3 +17,16 @@ error-handling = 3
 hello-world = 2
 testing = 2
 validation = 3
+
+[typescript]
+error-handling = 3
+hello-world = 2
+testing = 2
+validation = 3
+
+[ruby]
+auth = 5
+error-handling = 3
+hello-world = 2
+testing = 2
+validation = 3

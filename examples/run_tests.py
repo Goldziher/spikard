@@ -14,6 +14,7 @@ uses something other than the public API.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
 
 EXAMPLES = Path(__file__).resolve().parent
 REPORT = "@REPORT@"
+INSTALLED = {"node_modules", "vendor"}
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 CARGO_PASS = re.compile(r"^test (?P<module>\w+)::\S+(?: - should panic)? \.\.\. ok$", re.MULTILINE)
 
@@ -55,15 +57,36 @@ def count_cargo(output: str, _report: Path) -> Counter[str]:
     return Counter(module.replace("_", "-") for module in passed)
 
 
-def count_junit(_output: str, report: Path) -> Counter[str]:
-    """Count the passing tests per example directory in a pytest JUnit report."""
+def read_report(report: Path) -> str:
+    """Return the report of a test command."""
     if not report.is_file():
-        raise ExamplesError("pytest wrote no report")
-    # The report was written by the pytest process started above. ~keep
-    cases = ET.parse(report).getroot().iter("testcase")  # noqa: S314
+        raise ExamplesError("the test command wrote no report")
+    return report.read_text(encoding="utf-8")
+
+
+def passed_junit(report: Path) -> list[str]:
+    """Return the class name of every passing test in a JUnit report."""
+    # The report was written by the test process started above. ~keep
+    cases = ET.fromstring(read_report(report)).iter("testcase")  # noqa: S314
     passed = [case for case in cases if not any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))]
-    modules = [case.get("classname", "").split(".") for case in passed]
+    return [case.get("classname", "") for case in passed]
+
+
+def count_pytest(_output: str, report: Path) -> Counter[str]:
+    """Count the passing tests per example directory in a pytest report."""
+    modules = [name.split(".") for name in passed_junit(report)]
     return Counter(parts[parts.index("tests") - 1] for parts in modules if "tests" in parts[1:])
+
+
+def count_vitest(_output: str, report: Path) -> Counter[str]:
+    """Count the passing tests per example directory in a Vitest report, whose class names are file paths."""
+    return Counter(Path(name).parent.name for name in passed_junit(report))
+
+
+def count_rspec(_output: str, report: Path) -> Counter[str]:
+    """Count the passing tests per example directory in an RSpec JSON report."""
+    passed = [test for test in json.loads(read_report(report))["examples"] if test["status"] == "passed"]
+    return Counter(Path(test["file_path"]).parent.parent.name for test in passed)
 
 
 LANGUAGES = {
@@ -79,7 +102,28 @@ LANGUAGES = {
         entry_point="app.py",
         sources="*.py",
         private=re.compile(r"test_apps|\b_spikard\b|\bspikard\._"),
-        count=count_junit,
+        count=count_pytest,
+    ),
+    "typescript": Language(
+        command=(
+            *("pnpm", "--dir", "examples/typescript", "exec", "vitest", "run"),
+            *("--reporter=default", "--reporter=junit", f"--outputFile.junit={REPORT}"),
+        ),
+        entry_point="app.ts",
+        sources="*.ts",
+        private=re.compile(r"test_apps|\bspikard-node\b|@spikard/node[/-][\w./-]+"),
+        count=count_vitest,
+    ),
+    "ruby": Language(
+        command=(
+            *("env", "BUNDLE_GEMFILE=examples/ruby/Gemfile", "bundle", "exec", "rspec"),
+            *("examples/ruby", "--pattern", "*/spec/*_spec.rb"),
+            *("--format", "documentation", "--format", "json", "--out", REPORT),
+        ),
+        entry_point="app.rb",
+        sources="*.rb",
+        private=re.compile(r"test_apps|\bspikard_rb\b|packages/ruby|[\"']spikard/\w+|\bSpikard\.app_\w+"),
+        count=count_rspec,
     ),
 }
 
@@ -105,7 +149,8 @@ def layout_problems(examples: Path, name: str, expected: dict[str, int]) -> list
     problems += [
         f"{name}/{topic} has no README.md" for topic in sorted(found) if not (root / topic / "README.md").is_file()
     ]
-    for path in sorted(root.rglob(language.sources)):
+    sources = [path for path in root.rglob(language.sources) if INSTALLED.isdisjoint(path.relative_to(root).parts)]
+    for path in sorted(sources):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             match = language.private.search(line)
             if match:
