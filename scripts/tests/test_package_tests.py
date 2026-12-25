@@ -207,13 +207,15 @@ class BindingLegTests(unittest.TestCase):
         bindings = tomllib.loads((ROOT / "platforms.toml").read_text(encoding="utf-8"))["bindings"]
         tested = {name for name, settings in bindings.items() if settings["tier"] < 3} - NOT_A_PACKAGE | {"kotlin"}
         assert tested == set(SUITES)
-        assert {language for language, leg in self.legs.items() if "build" not in leg} == tested
+        assert {language for language, leg in self.legs.items() if leg.get("package-tests")} == tested
+        # ~keep The Rust leg runs only the E2E suite: ci-rust.yaml tests the crates.
+        assert {language for language, leg in self.legs.items() if "build" not in leg} == tested | {"rust"}
 
     def test_only_a_step_that_runs_tests_is_named_test(self) -> None:
         """A build or a lint under the name of a test is a false claim."""
         named = [step for step in self.job["steps"] if re.search(r"\btests?\b", step.get("name", ""), re.IGNORECASE)]
         assert [step["run"] for step in named] == ["python3 scripts/ci/python/package_tests.py ${{ matrix.language }}"]
-        assert named[0]["if"] == "${{ !matrix.build }}"
+        assert named[0]["if"] == "matrix.package-tests"
 
     def test_the_node_package_is_the_one_the_suite_filters(self) -> None:
         """pnpm exits 0 when its filter matches no package."""

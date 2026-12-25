@@ -8,6 +8,7 @@
 4. Each workflow in REQUIRED_AGGREGATES exists and has a `ci-ok` job.
 5. No `run:` script contains an `inputs` expression: GitHub pastes the value into the script, where the shell runs
    it. Pass it through `env:`.
+6. No job of a workflow with a `ci-ok` job may run for more than 60 minutes, whatever leg of its matrix runs.
 
 usage: check_workflows.py [repository-root]
 
@@ -25,12 +26,13 @@ import yaml
 AGGREGATE_JOB = "ci-ok"
 # The ruleset on main requires the aggregate of each of these; a missing one leaves every pull request pending. ~keep
 REQUIRED_AGGREGATES = tuple(
-    f".github/workflows/{name}" for name in ("ci-bindings.yaml", "ci-e2e.yaml", "ci-rust.yaml", "ci-validate.yaml")
+    f".github/workflows/{name}" for name in ("ci-bindings.yaml", "ci-rust.yaml", "ci-validate.yaml")
 )
 SHA_PIN = re.compile(r"[^@\s]+@[0-9a-f]{40}")
 DIGEST_PIN = re.compile(r"docker://[^@\s]+@sha256:[0-9a-f]{64}")
 VERSION_COMMENT = re.compile(r"\s#\s*v?\d+(\.\d+)*\b")
 INPUT_EXPRESSION = re.compile(r"\$\{\{[^}]*\b(?:inputs|github\.event\.client_payload)\b[^}]*\}\}")
+MAX_CI_MINUTES = 60
 PATH_FILTERS = ("paths", "paths-ignore", "branches-ignore")
 
 
@@ -104,6 +106,19 @@ def check_timeouts(path: str, jobs: dict) -> list[str]:
     ]
 
 
+def check_limits(path: str, jobs: dict) -> list[str]:
+    """One error for each limit above the maximum, read from the job, its expression and the legs of its matrix."""
+    errors = []
+    for name, job in jobs.items():
+        matrix = job.get("strategy", {}).get("matrix", {})
+        legs = matrix.get("include", []) if isinstance(matrix, dict) else []
+        limits = [job.get("timeout-minutes", ""), *(leg.get("timeout-minutes", "") for leg in legs)]
+        highest = max((int(number) for limit in limits for number in re.findall(r"\d+", str(limit))), default=0)
+        if highest > MAX_CI_MINUTES:
+            errors.append(f"{path}: job {name} may run for {highest} minutes; the maximum is {MAX_CI_MINUTES}")
+    return errors
+
+
 def as_list(value: object) -> list:
     """Return a scalar-or-list YAML value as a list."""
     return value if isinstance(value, list) else [value] if value else []
@@ -164,7 +179,7 @@ def main(argv: list[str]) -> int:
         errors += check_timeouts(path, jobs)
         if AGGREGATE_JOB in jobs:
             aggregates.add(path)
-            errors += check_aggregate(path, workflow)
+            errors += check_aggregate(path, workflow) + check_limits(path, jobs)
     errors += check_required(aggregates, paths)
     print(
         f"examined {uses} uses: lines, {scripts} run: scripts, {jobs_seen} jobs and {len(aggregates)} {AGGREGATE_JOB} jobs "
