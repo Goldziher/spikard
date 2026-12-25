@@ -17,6 +17,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+const SECRET: &str = "a-test-secret-that-has-32-bytes!";
+
 struct OkHandler;
 
 impl Handler for OkHandler {
@@ -35,7 +37,7 @@ fn jwt_route() -> Route {
         method: "GET".parse().unwrap(),
         path: "/jwt-protected".to_string(),
         handler_name: "ok".to_string(),
-        jwt_auth: Some(JwtConfig::from_secret("test-secret")),
+        jwt_auth: Some(JwtConfig::from_secret(SECRET)),
         ..Default::default()
     }
 }
@@ -78,7 +80,7 @@ fn valid_token() -> String {
     encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(b"test-secret").expect("non-empty secret"),
+        &EncodingKey::from_secret(SECRET.as_bytes()).expect("non-empty secret"),
     )
     .expect("token encodes")
 }

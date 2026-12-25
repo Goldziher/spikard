@@ -11,14 +11,16 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use std::collections::HashSet;
 
-use spikard_core::ProblemCode;
-
-use crate::{ApiKeyConfig, Error, JwtAlgorithm, JwtConfig, JwtKeySource, SecretString};
+use crate::{ApiKeyConfig, Error, SecretString};
 
 pub use spikard_core::Claims;
+
+#[cfg(all(feature = "jwks", not(target_arch = "wasm32")))]
+mod jwks;
+pub(crate) mod jwt;
+mod keys;
 
 /// The `WWW-Authenticate` challenge of a route that needs a JWT
 const BEARER_CHALLENGE: &str = "Bearer";
@@ -35,117 +37,11 @@ fn unauthorized(challenge: &'static str, reason: impl Into<String>) -> Response 
     .into_axum()
 }
 
-/// The 500 response to a JWT setting that cannot be used. The reason goes to the log only.
-fn configuration_error(reason: &str) -> Response {
-    tracing::error!(reason, "invalid JWT configuration");
-    Error::Rejected {
-        code: ProblemCode::ConfigurationError,
-        detail: None,
-        retry_after: None,
-    }
-    .into_axum()
-}
-
 fn forbidden(detail: &str) -> Response {
     Error::Forbidden {
         detail: detail.to_string(),
     }
     .into_axum()
-}
-
-/// JWT authentication middleware
-///
-/// Validates JWT tokens from the Authorization header (Bearer scheme).
-/// On success, the validated claims are available to downstream handlers.
-/// On failure, returns 401 Unauthorized with RFC 9457 Problem Details.
-///
-/// Coverage: Tested via integration tests (`auth_integration.rs`)
-///
-/// # Errors
-/// Returns an error response when the Authorization header is missing, malformed,
-/// the token is invalid, or configuration is incorrect.
-#[cfg(not(tarpaulin_include))]
-// ~keep `Result<Response, Response>` is axum's middleware contract, not a choice: both
-// variants must be a `Response` for `from_fn`/`from_fn_with_state` to accept the handler,
-// so the `Err` variant cannot be boxed without breaking the signature. Matches the
-// existing allows on the validation middleware in this crate.
-#[allow(clippy::result_large_err)]
-pub async fn jwt_auth_middleware(
-    config: JwtConfig,
-    headers: HeaderMap,
-    request: Request<Body>,
-    next: Next,
-) -> Result<Response, Response> {
-    let auth_header = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| unauthorized(BEARER_CHALLENGE, "the Authorization header is missing or not text"))?;
-
-    let token = auth_header.strip_prefix("Bearer ").ok_or_else(|| {
-        unauthorized(
-            BEARER_CHALLENGE,
-            "the Authorization header does not use the Bearer scheme",
-        )
-    })?;
-
-    let parts = token.split('.').count();
-    if parts != 3 {
-        return Err(unauthorized(
-            BEARER_CHALLENGE,
-            format!("the token has {parts} parts instead of 3"),
-        ));
-    }
-
-    let mut validation = Validation::new(signature_algorithm(config.algorithm));
-    // ~keep `set_audience` and `set_issuer` check a claim only when the token has it, so a configured claim is also required.
-    let mut required_claims = vec!["exp"];
-    if config.audience.is_empty() {
-        // ~keep Without this, jsonwebtoken rejects every token that names an audience.
-        validation.validate_aud = false;
-    } else {
-        validation.set_audience(&config.audience);
-        required_claims.push("aud");
-    }
-    if let Some(ref iss) = config.issuer {
-        validation.set_issuer(std::slice::from_ref(iss));
-        required_claims.push("iss");
-    }
-    validation.set_required_spec_claims(&required_claims);
-    validation.leeway = config.leeway_secs;
-    validation.validate_nbf = true;
-
-    let Some(JwtKeySource::Secret { secret }) = &config.key else {
-        return Err(configuration_error(&format!(
-            "algorithm {} has no usable key",
-            config.algorithm.as_str()
-        )));
-    };
-    let decoding_key = DecodingKey::from_secret(secret.as_bytes())
-        .map_err(|e| configuration_error(&format!("invalid JWT secret: {e}")))?;
-    let token_data = decode::<Claims>(token, &decoding_key, &validation)
-        .map_err(|e| unauthorized(BEARER_CHALLENGE, format!("the token is invalid: {e}")))?;
-
-    let mut request = request;
-    request.extensions_mut().insert(token_data.claims);
-
-    Ok(next.run(request).await)
-}
-
-const fn signature_algorithm(algorithm: JwtAlgorithm) -> Algorithm {
-    match algorithm {
-        JwtAlgorithm::Hs256 => Algorithm::HS256,
-        JwtAlgorithm::Hs384 => Algorithm::HS384,
-        JwtAlgorithm::Hs512 => Algorithm::HS512,
-        JwtAlgorithm::Rs256 => Algorithm::RS256,
-        JwtAlgorithm::Rs384 => Algorithm::RS384,
-        JwtAlgorithm::Rs512 => Algorithm::RS512,
-        JwtAlgorithm::Ps256 => Algorithm::PS256,
-        JwtAlgorithm::Ps384 => Algorithm::PS384,
-        JwtAlgorithm::Ps512 => Algorithm::PS512,
-        JwtAlgorithm::Es256 => Algorithm::ES256,
-        JwtAlgorithm::Es384 => Algorithm::ES384,
-        JwtAlgorithm::EdDsa => Algorithm::EdDSA,
-    }
 }
 
 /// API Key authentication middleware
@@ -187,10 +83,10 @@ pub async fn api_key_auth_middleware(
 
 /// Authorization middleware enforcing per-route role/scope/permission requirements.
 ///
-/// Reads the `Claims` request extension populated by [`jwt_auth_middleware`]. A route that
+/// Reads the `Claims` request extension populated by the JWT middleware. A route that
 /// configures `authorization` without JWT auth running first (route-level or global) has no
 /// claims to check against and fails closed with 403 rather than silently allowing the request
-/// through. This is deliberately layered to run *after* `jwt_auth_middleware` (see the per-route
+/// through. This is deliberately layered to run *after* the JWT middleware (see the per-route
 /// middleware ordering in `server/mod.rs`) so the extension is populated by the time this runs.
 ///
 /// Coverage: Tested via integration tests (`route_authorization.rs`)
@@ -272,26 +168,6 @@ fn extract_api_key_from_query(uri: &Uri) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn signature_algorithm_keeps_the_name() {
-        for algorithm in [
-            JwtAlgorithm::Hs256,
-            JwtAlgorithm::Hs384,
-            JwtAlgorithm::Hs512,
-            JwtAlgorithm::Rs256,
-            JwtAlgorithm::Rs384,
-            JwtAlgorithm::Rs512,
-            JwtAlgorithm::Ps256,
-            JwtAlgorithm::Ps384,
-            JwtAlgorithm::Ps512,
-            JwtAlgorithm::Es256,
-            JwtAlgorithm::Es384,
-            JwtAlgorithm::EdDsa,
-        ] {
-            assert_eq!(format!("{:?}", signature_algorithm(algorithm)), algorithm.as_str());
-        }
-    }
 
     #[test]
     fn test_claims_serialization() {

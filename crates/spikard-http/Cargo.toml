@@ -28,6 +28,11 @@ ignored = [
     "utoipa-swagger-ui",
 ]
 
+[features]
+default = []
+# Fetch the public keys of a JWT issuer from a JWKS URL. It has no effect on wasm32.
+jwks = ["dep:ureq"]
+
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum = { workspace = true, features = ["multipart", "ws"] }
@@ -48,6 +53,8 @@ tower_governor = { workspace = true }
 # axum/axum-test: axum-test 21.0 was still on tokio-tungstenite 0.29, and resolving
 # both at once fails with "perhaps two different versions of crate `tungstenite`".
 tungstenite = "0.30"
+# Blocking client for the `jwks` feature. Without the `gzip` feature, the size limit applies to the bytes on the wire.
+ureq = { version = "3.6", default-features = false, features = ["rustls"], optional = true }
 
 # wasm: narrow axum (no `tokio` feature → no tokio/net → no mio)
 # Explicitly list every axum feature we need on wasm; skip `tokio` which enables tokio/net.

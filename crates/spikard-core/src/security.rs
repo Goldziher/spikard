@@ -24,10 +24,10 @@ fn serialize_no_keys<S: Serializer>(_: &[SecretString], serializer: S) -> Result
 /// ```
 /// use spikard_core::JwtConfig;
 ///
-/// let config = JwtConfig::from_secret("a-secret-from-the-environment")
+/// let config = JwtConfig::from_secret("a-32-byte-secret-from-the-environment")
 ///     .with_audience(["https://api.example.com"])
 ///     .with_issuer("https://auth.example.com");
-/// assert!(!format!("{config:?}").contains("a-secret-from-the-environment"));
+/// assert!(!format!("{config:?}").contains("a-32-byte-secret-from-the-environment"));
 /// ```
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -46,7 +46,7 @@ pub struct JwtConfig {
 }
 
 impl JwtConfig {
-    /// Verify HS256 signatures with a shared secret.
+    /// Verify HS256 signatures with a shared secret of at least 32 bytes.
     #[cfg_attr(alef, alef(skip))]
     #[must_use]
     pub fn from_secret(secret: impl Into<SecretString>) -> Self {
@@ -69,7 +69,7 @@ impl JwtConfig {
         }
     }
 
-    /// Name a JSON Web Key Set as the source of the public keys.
+    /// Verify signatures with the public keys of a JSON Web Key Set.
     #[cfg_attr(alef, alef(skip))]
     #[must_use]
     pub fn from_jwks_url(algorithm: JwtAlgorithm, url: impl Into<String>) -> Self {
@@ -188,36 +188,37 @@ impl JwtAlgorithm {
     }
 }
 
-/// Where the key that verifies a JWT comes from.
+/// Where the server gets the key that verifies the signature of a JWT.
 ///
-/// The server verifies tokens with [`JwtKeySource::Secret`] only. It refuses to start with one of the
-/// other sources.
+/// Each algorithm needs a matching source. The server does not start when the source cannot verify the
+/// configured algorithm.
 ///
 /// Unlike [`JwtConfig`], this type does serialize the secret: the language bindings move the key
 /// into the core as JSON. `Debug` redacts it.
 // ~keep `secret` is a `String` because alef 1.0.3 serializes a data enum through the core type, which a type without `Serialize` breaks.
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum JwtKeySource {
-    /// Shared secret of an HMAC algorithm
+    /// A secret that the issuer and the server share, for HS256, HS384 and HS512
     Secret {
-        /// The secret
+        /// The secret, at least 32 bytes
         #[cfg_attr(alef, alef(sensitive))]
         secret: String,
     },
-    /// Public key in PEM format
+    /// The public key of the issuer in PEM format, for the RS, PS and ES algorithms and `EdDSA`
     PublicKeyPem {
-        /// The PEM text
+        /// The text of the key, with the `BEGIN PUBLIC KEY` and `END PUBLIC KEY` lines
         pem: String,
     },
-    /// JSON Web Key Set served by an identity provider
+    /// The address of a JSON Web Key Set, for the RS, PS and ES algorithms and `EdDSA`. The `kid` of a token names its key
     Jwks {
-        /// Address of the key set
+        /// The `https` address of the key set. A loopback address may use `http`
         url: String,
-        /// How long fetched keys stay valid, in milliseconds
+        /// How long the fetched keys are used before the server fetches the set again, in milliseconds. Default: 600000
         #[serde(default)]
         cache_ttl_ms: Option<u64>,
-        /// Shortest time between two fetches, in milliseconds
+        /// Shortest time between two fetches, in milliseconds. It also limits fetches for an unknown `kid`. Default: 30000
         #[serde(default)]
         min_refresh_interval_ms: Option<u64>,
     },

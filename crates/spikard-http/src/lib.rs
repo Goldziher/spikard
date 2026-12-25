@@ -48,7 +48,7 @@ pub use asyncapi::{
     AsyncApiConfig, ParseResult, ParsedChannel, ParsedMessage, ParsedOperation, ValidateRequest, ValidationResponse,
     parse_asyncapi_value, validate_message,
 };
-pub use auth::{Claims, api_key_auth_middleware, authorization_middleware, jwt_auth_middleware};
+pub use auth::{Claims, api_key_auth_middleware, authorization_middleware};
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig};
 pub use di_handler::DependencyInjectingHandler;
@@ -74,13 +74,13 @@ pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHoo
 pub use spikard_core::parameters::ParameterSource;
 pub use spikard_core::router::JsonRpcMethodInfo;
 pub use spikard_core::{
-    BodyError, ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie,
-    InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TrySendError,
-};
-pub use spikard_core::{
     ApiKeyConfig, CompressionConfig, CorsConfig, JwtAlgorithm, JwtConfig, JwtKeySource, Method, ParameterValidator,
     ProblemCode, ProblemDetails, ProblemFieldError, RateLimitConfig, Route, RouteMetadata, SchemaRegistry,
     SchemaValidator, SecretString, ValidationError, ValidationErrorDetail,
+};
+pub use spikard_core::{
+    BodyError, ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie,
+    InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TrySendError,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use sse::{SseEvent, SseEventProducer, SseState, sse_handler};

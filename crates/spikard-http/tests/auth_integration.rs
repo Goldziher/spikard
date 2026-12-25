@@ -9,9 +9,11 @@
 //! - API key query parameter fallback
 //!
 //! The fixtures of testing_data/auth/ run against a server with the authentication that they
-//! describe. A rejection does not tell the client which check failed.
+//! describe. A rejection does not tell the client which check failed; the server logs the reason.
 
 mod common;
+#[path = "common/log_capture.rs"]
+mod log_capture;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -19,19 +21,22 @@ use axum::middleware::{self, Next};
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Router, extract::State};
+use log_capture::CapturedLogs;
 use serde_json::{Value, json};
-use spikard_http::auth::{Claims, api_key_auth_middleware, jwt_auth_middleware};
+use spikard_http::auth::{Claims, api_key_auth_middleware};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    ApiKeyConfig, Handler, HandlerResult, HttpResponse, JwtConfig, Method, ProblemCode, ProblemDetails, RequestData,
-    Route, ServerConfig,
+    Handler, HandlerResult, HttpResponse, JwtConfig, Method, ProblemCode, ProblemDetails, RequestData, Route,
+    ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::common::test_builders::{HandlerBuilder, RequestBuilder, assert_status, load_fixture, parse_json_body};
+
+static LOGS: LazyLock<CapturedLogs> = LazyLock::new(CapturedLogs::install_globally);
 
 /// Test 1: Valid JWT token allows access
 ///
@@ -69,19 +74,12 @@ async fn test_jwt_valid_token_allows_access() {
 fn server_for(fixture: &Value) -> axum_test::TestServer {
     let middleware = &fixture["handler"]["middleware"];
     let config = ServerConfig {
-        jwt_auth: middleware.get("jwt_auth").map(|jwt| JwtConfig {
-            secret: jwt["secret"].as_str().expect("a secret").to_string(),
-            algorithm: jwt["algorithm"].as_str().expect("an algorithm").to_string(),
-            audience: jwt
-                .get("audience")
-                .map(|audience| serde_json::from_value(audience.clone()).expect("a list of audiences")),
-            issuer: jwt["issuer"].as_str().map(str::to_string),
-            leeway: 0,
-        }),
-        api_key_auth: middleware.get("api_key_auth").map(|api_key| ApiKeyConfig {
-            keys: serde_json::from_value(api_key["keys"].clone()).expect("a list of keys"),
-            header_name: api_key["header_name"].as_str().expect("a header name").to_string(),
-        }),
+        jwt_auth: middleware
+            .get("jwt_auth")
+            .map(|jwt| serde_json::from_value(jwt.clone()).expect("a JWT setting")),
+        api_key_auth: middleware
+            .get("api_key_auth")
+            .map(|api_key| serde_json::from_value(api_key.clone()).expect("an API key setting")),
         ..ServerConfig::default()
     };
     let route = Route {
@@ -174,7 +172,7 @@ fn valid_request_with(authorization: &str) -> Value {
 async fn a_token_is_rejected_until_its_not_before_time() {
     let fixture = load_fixture("testing_data/auth/01_jwt_valid_token.json").expect("Failed to load fixture");
     let jwt = &fixture["handler"]["middleware"]["jwt_auth"];
-    let secret = jwt["secret"].as_str().expect("a secret");
+    let secret = jwt["key"]["secret"].as_str().expect("a secret");
     let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("time").as_secs();
 
     for (not_before, status) in [(now - 3600, StatusCode::OK), (now + 3600, StatusCode::UNAUTHORIZED)] {
@@ -213,9 +211,138 @@ async fn a_valid_token_without_the_bearer_prefix_is_rejected() {
     assert_eq!(rejected.status_code(), StatusCode::UNAUTHORIZED);
 }
 
-/// Behavioral test: jwt_auth_middleware rejects mismatched issuer
+/// What the server did with the request of a JWT fixture
+struct Outcome {
+    fixture: Value,
+    response: axum_test::TestResponse,
+    /// The reasons that the server logged for this request
+    reasons: Vec<String>,
+}
+
+impl Outcome {
+    /// Compare the status and the body with the ones that the fixture expects
+    fn assert_expected_response(&self, path: &str) {
+        let expected = &self.fixture["expected_response"];
+        let body: Value = serde_json::from_str(&self.response.text()).expect("a JSON body");
+
+        assert_eq!(
+            json!(self.response.status_code().as_u16()),
+            expected["status_code"],
+            "{path}"
+        );
+        assert_eq!(body, expected["body"], "{path}");
+    }
+}
+
+/// Send the request of a fixture to a router with the `jwt_auth` block of the fixture on the route
+///
+/// For a fixture that expects a 200, the handler answers with the expected body.
+async fn send_jwt_fixture(path: &str) -> Outcome {
+    LazyLock::force(&LOGS);
+    let fixture = load_fixture(path).expect("Failed to load fixture");
+    let handler = &fixture["handler"];
+
+    let route = Route {
+        path: handler["route"].as_str().expect("a route").to_string(),
+        handler_name: "protected".to_string(),
+        jwt_auth: Some(serde_json::from_value(handler["middleware"]["jwt_auth"].clone()).expect("a JWT setting")),
+        ..Default::default()
+    };
+    let answer = if fixture["expected_response"]["status_code"] == 200 {
+        fixture["expected_response"]["body"].clone()
+    } else {
+        json!({"handler": "called"})
+    };
+    let app = build_router_with_handlers_and_config(
+        vec![(route, HandlerBuilder::new().status(200).json_body(answer).build())],
+        ServerConfig::default(),
+        Vec::new(),
+    )
+    .expect("a valid configuration");
+
+    let server = common::problems::server(app);
+    let mut request = server
+        .get(fixture["request"]["path"].as_str().expect("a path"))
+        .add_header("x-request-id", path);
+    if let Some(authorization) = fixture["request"]["headers"]["Authorization"].as_str() {
+        request = request.add_header("authorization", authorization);
+    }
+    let response = request.await;
+
+    let reasons = LOGS
+        .events()
+        .iter()
+        .filter(|event| event.has_message("JWT authentication failed") && event.field("request_id") == Some(path))
+        .map(|event| event.field("reason").expect("a reason").to_string())
+        .collect();
+    Outcome {
+        fixture,
+        response,
+        reasons,
+    }
+}
+
+/// The server accepts the tokens of the fixtures that expect a 200
 #[tokio::test]
-async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
+async fn jwt_fixtures_with_a_valid_token_reach_the_handler_of_a_route() {
+    for path in [
+        "testing_data/auth/01_jwt_valid_token.json",
+        "testing_data/auth/12_jwt_multiple_audiences.json",
+    ] {
+        let outcome = send_jwt_fixture(path).await;
+
+        assert_eq!(outcome.response.status_code(), StatusCode::OK, "{path}");
+        outcome.assert_expected_response(path);
+        assert!(outcome.reasons.is_empty(), "{path}: {:?}", outcome.reasons);
+    }
+}
+
+/// Every rejection has the same body, and the log has the reason that the fixture is about
+#[tokio::test]
+async fn the_log_has_the_reason_for_a_rejected_jwt_fixture() {
+    for (path, reason) in [
+        (
+            "testing_data/auth/02_jwt_missing_header.json",
+            "the request has no readable Authorization header",
+        ),
+        ("testing_data/auth/03_jwt_expired_token.json", "the token has expired"),
+        (
+            "testing_data/auth/04_jwt_invalid_signature.json",
+            "the signature is invalid",
+        ),
+        (
+            "testing_data/auth/05_jwt_invalid_audience.json",
+            "the audience of the token is not accepted",
+        ),
+        (
+            "testing_data/auth/09_jwt_invalid_issuer.json",
+            "the issuer of the token is not accepted",
+        ),
+        (
+            "testing_data/auth/10_jwt_not_before_future.json",
+            "the token is not valid yet",
+        ),
+        (
+            "testing_data/auth/13_jwt_malformed_token.json",
+            "the token is malformed",
+        ),
+        (
+            "testing_data/auth/17_bearer_token_without_prefix.json",
+            "the Authorization header does not use the Bearer scheme",
+        ),
+    ] {
+        let outcome = send_jwt_fixture(path).await;
+
+        assert_eq!(outcome.response.status_code(), StatusCode::UNAUTHORIZED, "{path}");
+        outcome.assert_expected_response(path);
+        assert_eq!(outcome.reasons, [reason], "{path}");
+    }
+}
+
+/// The server rejects a token from another issuer and does not say which one it expects
+#[tokio::test]
+async fn a_wrong_issuer_is_rejected_without_naming_the_expected_one() {
+    let secret = "a-test-secret-that-has-32-bytes!";
     let issued_at = SystemTime::now().duration_since(UNIX_EPOCH).expect("time").as_secs() as usize;
     let mut claims = Claims::new("user-1", issued_at + 3600);
     claims.iat = Some(issued_at);
@@ -225,37 +352,29 @@ async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &claims,
-        &jsonwebtoken::EncodingKey::from_secret(b"secret").expect("non-empty secret"),
+        &jsonwebtoken::EncodingKey::from_secret(secret.as_bytes()).expect("non-empty secret"),
     )
     .expect("encode token");
 
-    let mut headers = axum::http::HeaderMap::new();
-    headers.insert(
-        "Authorization",
-        axum::http::HeaderValue::from_str(&format!("Bearer {token}")).unwrap(),
-    );
-
-    let config = spikard_http::JwtConfig::from_secret("secret")
-        .with_audience(["spikard-clients"])
-        .with_issuer("https://wrong-issuer.example.com");
-
-    let config_state = config.clone();
-
-    async fn auth_layer(
-        State(cfg): State<spikard_http::JwtConfig>,
-        req: Request<Body>,
-        next: Next,
-    ) -> impl IntoResponse {
-        let headers = req.headers().clone();
-        jwt_auth_middleware(cfg, headers, req, next).await
-    }
-
-    let app = Router::new()
-        .route(
-            "/protected",
-            get(|| async { axum::response::Response::new(Body::from("ok")) }),
-        )
-        .layer(middleware::from_fn_with_state(config_state, auth_layer));
+    let config = ServerConfig {
+        jwt_auth: Some(
+            JwtConfig::from_secret(secret)
+                .with_audience(["spikard-clients"])
+                .with_issuer("https://expected-issuer.example.com"),
+        ),
+        ..ServerConfig::default()
+    };
+    let route = Route {
+        path: "/protected".to_string(),
+        handler_name: "protected".to_string(),
+        ..Route::default()
+    };
+    let app = build_router_with_handlers_and_config(
+        vec![(route, HandlerBuilder::new().status(200).build())],
+        config,
+        Vec::new(),
+    )
+    .expect("router");
 
     let server = common::problems::server(app);
     let response = server
@@ -264,9 +383,10 @@ async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
         .await;
 
     assert_eq!(response.status_code(), StatusCode::UNAUTHORIZED);
-    let body: serde_json::Value = response.json();
+    let body: Value = response.json();
     assert_eq!(body["code"], "unauthorized");
     assert_eq!(body["detail"], "The credentials are missing or invalid");
+    assert!(!response.text().contains("issuer"), "{body}");
 }
 
 /// Behavioral test: api_key_auth_middleware accepts query param fallback

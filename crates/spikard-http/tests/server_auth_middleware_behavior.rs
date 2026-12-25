@@ -16,6 +16,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tower::ServiceExt;
 
+const SECRET: &str = "a-test-secret-that-has-32-bytes!";
+
 struct OkHandler;
 
 impl Handler for OkHandler {
@@ -49,7 +51,7 @@ fn now_plus(seconds: u64) -> usize {
 #[tokio::test]
 async fn jwt_auth_layer_rejects_missing_authorization() {
     let config = ServerConfig {
-        jwt_auth: Some(JwtConfig::from_secret("secret")),
+        jwt_auth: Some(JwtConfig::from_secret(SECRET)),
         ..Default::default()
     };
 
@@ -77,14 +79,14 @@ async fn jwt_auth_layer_rejects_missing_authorization() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
-#[tokio::test]
-async fn jwt_auth_layer_reports_an_empty_secret_as_a_configuration_error() {
+#[test]
+fn an_empty_jwt_secret_stops_the_router_from_being_built() {
     let config = ServerConfig {
         jwt_auth: Some(JwtConfig::from_secret("")),
         ..Default::default()
     };
 
-    let router = build_router_with_handlers_and_config(
+    let error = build_router_with_handlers_and_config(
         vec![(
             route(Method::Get, "/protected", "ok"),
             Arc::new(OkHandler) as Arc<dyn Handler>,
@@ -92,29 +94,18 @@ async fn jwt_auth_layer_reports_an_empty_secret_as_a_configuration_error() {
         config,
         Vec::new(),
     )
-    .expect("router");
+    .expect_err("an empty secret is rejected");
 
-    let response = problems::checked(router)
-        .oneshot(
-            Request::builder()
-                .method("GET")
-                .uri("/protected")
-                .header("authorization", "Bearer header.payload.signature")
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-
-    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(problems::read_problem(response).await.code, "configuration_error");
+    assert_eq!(
+        error,
+        "server.jwt_auth.key.secret: the HMAC secret has 0 bytes; use at least 32 bytes"
+    );
 }
 
 #[tokio::test]
 async fn jwt_auth_layer_accepts_valid_bearer_token() {
-    let secret = "secret";
     let config = ServerConfig {
-        jwt_auth: Some(JwtConfig::from_secret(secret)),
+        jwt_auth: Some(JwtConfig::from_secret(SECRET)),
         ..Default::default()
     };
 
@@ -122,7 +113,7 @@ async fn jwt_auth_layer_accepts_valid_bearer_token() {
     let token = encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(secret.as_bytes()).expect("non-empty secret"),
+        &EncodingKey::from_secret(SECRET.as_bytes()).expect("non-empty secret"),
     )
     .expect("token");
 
@@ -153,9 +144,8 @@ async fn jwt_auth_layer_accepts_valid_bearer_token() {
 
 #[tokio::test]
 async fn handler_sees_the_verified_claims() {
-    let secret = "secret";
     let config = ServerConfig {
-        jwt_auth: Some(JwtConfig::from_secret(secret)),
+        jwt_auth: Some(JwtConfig::from_secret(SECRET)),
         ..Default::default()
     };
 
@@ -163,7 +153,7 @@ async fn handler_sees_the_verified_claims() {
     let token = encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(secret.as_bytes()).expect("non-empty secret"),
+        &EncodingKey::from_secret(SECRET.as_bytes()).expect("non-empty secret"),
     )
     .expect("token");
 

@@ -16,6 +16,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+const SECRET: &str = "a-test-secret-that-has-32-bytes!";
+
 struct OkHandler;
 
 impl Handler for OkHandler {
@@ -30,7 +32,7 @@ fn now_plus(seconds: u64) -> usize {
 }
 
 fn jwt_config() -> JwtConfig {
-    JwtConfig::from_secret("authz-secret")
+    JwtConfig::from_secret(SECRET)
 }
 
 fn admin_only_route() -> Route {
@@ -93,7 +95,7 @@ fn token_with_roles(roles: Vec<String>) -> String {
     encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(b"authz-secret").expect("non-empty secret"),
+        &EncodingKey::from_secret(SECRET.as_bytes()).expect("non-empty secret"),
     )
     .expect("token encodes")
 }

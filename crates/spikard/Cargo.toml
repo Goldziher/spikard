@@ -22,6 +22,11 @@ ignored = ["anyhow"]
 name = "spikard"
 path = "src/lib.rs"
 
+[features]
+default = ["jwks"]
+# Verify JWTs with the public keys of a JWKS URL
+jwks = ["spikard-http/jwks"]
+
 [dependencies]
 anyhow = "1.0"
 axum.workspace = true

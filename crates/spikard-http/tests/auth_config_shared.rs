@@ -5,7 +5,9 @@ use jsonwebtoken::{EncodingKey, Header, encode};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{ApiKeyConfig, Handler, HandlerResult, JwtAlgorithm, JwtConfig, RequestData, Route, ServerConfig};
+use spikard_http::{
+    ApiKeyConfig, Handler, HandlerResult, HttpResponse, JwtAlgorithm, JwtConfig, RequestData, Route, ServerConfig,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -16,12 +18,8 @@ const CLAIMS_SECRET: &str = "test-secret-key-do-not-use-in-production";
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move { Ok(axum::http::Response::new(axum::body::Body::from("ok"))) })
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async { Ok(HttpResponse::text("ok")) })
     }
 }
 
@@ -97,7 +95,8 @@ async fn jwt_same_config_global_and_route() {
     let path = request["path"].as_str().expect("path");
     let bearer = request["headers"]["Authorization"].as_str().expect("token");
     let config: JwtConfig = setting(&fixture, "jwt_auth");
-    let other_secret = JwtConfig::from_secret("another-secret").with_audience(config.audience.clone());
+    let other_secret =
+        JwtConfig::from_secret("another-secret-that-has-32-bytes").with_audience(config.audience.clone());
     let other_audience = config.clone().with_audience(["https://other.example.com"]);
 
     let mut statuses = Vec::new();
@@ -192,23 +191,23 @@ async fn api_key_same_config_global_and_route() {
 #[test]
 fn a_setting_that_accepts_nobody_is_rejected_in_both_scopes() {
     let unusable_jwt = [
-        (JwtConfig::default(), "HS256 needs a key of type `secret`"),
+        (JwtConfig::default(), "algorithm HS256 has no usable key; "),
         (
             JwtConfig::from_public_key_pem(JwtAlgorithm::Hs256, "PEM"),
-            "HS256 needs a key of type `secret`",
+            "algorithm HS256 has no usable key; ",
         ),
         (
-            JwtConfig::from_secret("secret").with_algorithm(JwtAlgorithm::Rs256),
-            "RS256 needs a public key",
+            JwtConfig::from_secret(CLAIMS_SECRET).with_algorithm(JwtAlgorithm::Rs256),
+            "algorithm RS256 has no usable key; ",
         ),
     ];
     for (config, reason) in unusable_jwt {
-        for (scope, app) in ["server: ", "route '/data': "]
+        for (field, app) in ["server.jwt_auth: ", "routes[GET /data].jwt_auth: "]
             .iter()
             .zip(both_scopes("/data", Some(&config), None))
         {
             let error = app.expect_err("the router is not built");
-            assert!(error.starts_with(scope) && error.contains(reason), "{error}");
+            assert!(error.starts_with(&format!("{field}{reason}")), "{error}");
         }
     }
 

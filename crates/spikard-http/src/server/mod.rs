@@ -12,7 +12,7 @@ pub(crate) mod request_extraction;
 use crate::error::Error;
 use crate::handler_trait::{Handler, RequestData};
 use crate::response::into_axum;
-use crate::{ApiKeyConfig, CorsConfig, JwtConfig, JwtKeySource, ServerConfig};
+use crate::{ApiKeyConfig, CorsConfig, ServerConfig};
 use axum::Router as AxumRouter;
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
@@ -521,25 +521,11 @@ async fn shutdown_signal() {
     }
 }
 
-/// Reject authentication settings that could not accept any request.
+/// Reject API key settings that could not accept any request.
 ///
 /// `scope` names the owner in the message, for example `route '/users'`. The same check covers the
 /// server's settings and a route's, so a value is valid in both places or in neither.
-fn check_auth_config(scope: &str, jwt: Option<&JwtConfig>, api_key: Option<&ApiKeyConfig>) -> Result<(), String> {
-    if let Some(jwt) = jwt {
-        let algorithm = jwt.algorithm.as_str();
-        if !jwt.algorithm.is_symmetric() {
-            return Err(format!(
-                "{scope}: `jwt_auth` algorithm {algorithm} needs a public key, which the server does not support; \
-                 use HS256, HS384 or HS512"
-            ));
-        }
-        if !matches!(jwt.key, Some(JwtKeySource::Secret { .. })) {
-            return Err(format!(
-                "{scope}: `jwt_auth` algorithm {algorithm} needs a key of type `secret`"
-            ));
-        }
-    }
+fn check_api_key_config(scope: &str, api_key: Option<&ApiKeyConfig>) -> Result<(), String> {
     if api_key.is_some_and(|api_key| api_key.keys.is_empty()) {
         return Err(format!(
             "{scope}: `api_key_auth` has an empty `keys` list, which would accept no key at all; \
@@ -963,11 +949,7 @@ fn build_router_with_handlers_inner(
             };
 
             if !is_preflight_bypass {
-                check_auth_config(
-                    &format!("route '{path}'"),
-                    route.jwt_auth.as_ref(),
-                    route.api_key_auth.as_ref(),
-                )?;
+                check_api_key_config(&format!("route '{path}'"), route.api_key_auth.as_ref())?;
             }
 
             // ~keep Per-route JWT auth only protects routes that opt in; it adds a requirement
@@ -975,10 +957,14 @@ fn build_router_with_handlers_inner(
             // ~keep outside this per-route stack, but a route without `jwt_auth` configured is
             // ~keep NOT protected by this layer even if other routes in the same router are —
             // ~keep that per-route independence is the entire point of this wiring pass.
-            let method_router: MethodRouter = if !is_preflight_bypass && let Some(jwt_config) = route.jwt_auth.clone() {
-                method_router.layer(axum::middleware::from_fn(move |headers, req, next| {
-                    crate::auth::jwt_auth_middleware(jwt_config.clone(), headers, req, next)
-                }))
+            let method_router: MethodRouter = if !is_preflight_bypass && let Some(ref jwt_config) = route.jwt_auth {
+                let field = format!("routes[{} {path}].jwt_auth", route.method.as_str());
+                let verifier = crate::auth::jwt::JwtVerifier::from_config(&field, jwt_config)
+                    .map_err(|error| error.to_string())?;
+                method_router.layer(axum::middleware::from_fn_with_state(
+                    Arc::new(verifier),
+                    crate::auth::jwt::jwt_auth_middleware,
+                ))
             } else {
                 method_router
             };
@@ -1100,7 +1086,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     route_metadata: Vec<crate::RouteMetadata>,
     grpc_registry: Option<Arc<crate::grpc::GrpcRegistry>>,
 ) -> Result<AxumRouter, String> {
-    check_auth_config("server", config.jwt_auth.as_ref(), config.api_key_auth.as_ref())?;
+    check_api_key_config("server", config.api_key_auth.as_ref())?;
 
     let hooks = config.lifecycle_hooks.clone();
 
@@ -1235,10 +1221,12 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     }
 
     if let Some(ref jwt_config) = config.jwt_auth {
-        let jwt_config_clone = jwt_config.clone();
-        app = app.layer(axum::middleware::from_fn(move |headers, req, next| {
-            crate::auth::jwt_auth_middleware(jwt_config_clone.clone(), headers, req, next)
-        }));
+        let verifier = crate::auth::jwt::JwtVerifier::from_config("server.jwt_auth", jwt_config)
+            .map_err(|error| error.to_string())?;
+        app = app.layer(axum::middleware::from_fn_with_state(
+            Arc::new(verifier),
+            crate::auth::jwt::jwt_auth_middleware,
+        ));
     }
 
     if let Some(ref api_key_config) = config.api_key_auth {
@@ -1544,6 +1532,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{JwtConfig, JwtKeySource};
     use std::pin::Pin;
     use std::sync::Arc;
     use tower::ServiceExt;
