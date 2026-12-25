@@ -864,7 +864,11 @@ declare module "spikard" {
             r#"declare module "zod" {
   export namespace z {
     export type infer<T> = any;
-    export type ZodType<T = any> = any;
+    export interface ZodType<T = any> {
+      safeParse(value: unknown):
+        | { success: true; data: T }
+        | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+    }
   }
 
   export const z: any;
@@ -927,6 +931,8 @@ declare module "spikard" {
       deps: []
     ]
   end
+
+  def application, do: [extra_applications: [:logger]]
 end
 "#,
         )
