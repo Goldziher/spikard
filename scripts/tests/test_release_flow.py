@@ -629,6 +629,46 @@ class SwiftBundleTests(unittest.TestCase):
         verified = self.run_script("verify", "--bundle", str(self.bundle))
         assert (verified.returncode, verified.stderr) == (0, "")
 
+    def rehearsal_status(self) -> tuple[int, str, str]:
+        """The exit code, `pinned` and the errors of `status` in a rehearsal."""
+        output = self.root.parent / "output"
+        output.write_text("", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}):
+            result = self.run_script("status", "--rehearsal")
+        lines = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+        return result.returncode, lines.get("pinned", ""), result.stderr
+
+    def test_a_rehearsal_after_the_release_builds_its_own_bundle(self) -> None:
+        """The pin still names the released bundle, whatever changed since. Until the tag exists it must be used."""
+        remote = self.root.parent / "remote"
+        git(self.root, "init", "--quiet", "--bare", str(remote))
+        git(self.root, "remote", "add", "origin", str(remote))
+        assert self.rehearsal_status() == (0, "false", "")
+        self.pin()
+        commit(self.root, {"crates/lib.rs": "fn b() {}\n"})
+        git(self.root, "push", "--quiet", "origin", f"HEAD:refs/tags/v{VERSION}-rc.1")
+        assert self.rehearsal_status() == (0, "true", "")
+        assert self.run_script("verify", "--bundle", str(self.bundle)).returncode == 1
+        git(self.root, "push", "--quiet", "origin", f"HEAD:refs/tags/v{VERSION}")
+        assert self.rehearsal_status() == (0, "false", "")
+        assert self.run_script("status", "--require-pin").returncode == 0
+
+    def test_a_rehearsal_that_cannot_read_the_tags_fails(self) -> None:
+        """An unreachable remote is not a missing tag."""
+        self.pin()
+        code, pinned, errors = self.rehearsal_status()
+        assert (code, pinned) == (1, "")
+        assert "cannot read the tags" in errors
+
+    def test_only_a_tag_push_requires_the_pinned_bundle(self) -> None:
+        """The job passes the strict option for a push and the other one for a rehearsal."""
+        steps = yaml.safe_load((ROOT / ".github/workflows/publish.yaml").read_text(encoding="utf-8"))["jobs"][
+            "swift-artifactbundle"
+        ]["steps"]
+        step = next(step for step in steps if step.get("id") == "pin")
+        assert step["env"]["MODE"] == "${{ github.event_name == 'push' && '--require-pin' || '--rehearsal' }}"
+        assert step["run"].endswith('status --version "$VERSION" "$MODE"')
+
     def test_a_manifest_of_another_version_is_refused(self) -> None:
         """A checksum left from the previous release does not pass."""
         self.pin()
