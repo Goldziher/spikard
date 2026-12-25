@@ -2,7 +2,7 @@
 //!
 //! The [`GraphQLExecutor`](crate::executor::GraphQLExecutor) in [`crate::executor`] requires a
 //! statically-typed `async-graphql` schema (concrete `Query`/`Mutation`/`Subscription` Rust
-//! types), which is what Spikard's built-in test schemas use. This module instead builds an
+//! types). This module instead builds an
 //! [`async_graphql::dynamic::Schema`] at runtime from an arbitrary GraphQL SDL string, which is
 //! the shape needed to drive fixture-defined schemas (see `fixtures/graphql_operations.json`)
 //! without generating a Rust type per fixture.

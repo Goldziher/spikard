@@ -387,8 +387,6 @@ exclude_types = [
   "QueryOnlyConfig",
   "SchemaConfig",
   "FullSchemaConfig",
-  "DynamicSchemaConfig",
-  "FieldErrorSpec",
 ]
 
 [crates.wasm.extra_dependencies]

@@ -24,7 +24,6 @@ path = "src/lib.rs"
 
 [dependencies]
 anyhow = "1.0"
-async-graphql = "7"
 axum.workspace = true
 axum-test = "21"
 base64 = "0.23"
@@ -39,6 +38,7 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+async-graphql = "7"
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
 tracing-subscriber.workspace = true
