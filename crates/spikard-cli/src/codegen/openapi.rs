@@ -99,11 +99,10 @@ impl Generator {
                 return Ok(Self::Php(Box::new(generator), diagnostics));
             }
             TargetLanguage::Elixir => {
-                let (spec, diagnostics) = preview(parsed)?;
-                return Ok(Self::Elixir(
-                    Box::new(ElixirGenerator::new(spec, dto.elixir)),
-                    diagnostics,
-                ));
+                let (spec, mut diagnostics) = preview(parsed)?;
+                let generator = ElixirGenerator::new(spec, dto.elixir);
+                diagnostics.extend(generator.unsupported_parameters()?);
+                return Ok(Self::Elixir(Box::new(generator), diagnostics));
             }
         };
         Ok(Self::Backend(backend, Box::new(parsed)))
