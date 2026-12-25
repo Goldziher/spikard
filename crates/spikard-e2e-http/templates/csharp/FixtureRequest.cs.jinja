@@ -25,6 +25,16 @@ internal static class FixtureRequest
         Timeout = TimeSpan.FromSeconds(30),
     };
 
+    // Headers whose value is a comma-separated list without an order.
+    private static readonly HashSet<string> ListHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "access-control-allow-headers",
+        "access-control-allow-methods",
+        "access-control-expose-headers",
+        "connection",
+        "vary",
+    };
+
     private static readonly Lazy<Dictionary<string, JsonElement>> Fixtures = new(() =>
     {
         var path = Path.Combine(AppContext.BaseDirectory, "server", "requests.json");
@@ -100,9 +110,33 @@ internal static class FixtureRequest
                 Assert.True(values.All(value => Guid.TryParseExact(value, "D", out _)), $"{name} is not a UUID");
                 break;
             default:
-                Assert.Contains(expected, string.Join(", ", values), StringComparison.Ordinal);
+                var actual = string.Join(", ", values);
+                if (name.Equals("content-type", StringComparison.OrdinalIgnoreCase) && !expected.Contains(';'))
+                {
+                    // The fixture names a media type only. The server may add a parameter such as the charset.
+                    actual = actual.Split(';', 2)[0].TrimEnd();
+                }
+                Assert.True(
+                    Comparable(name, expected) == Comparable(name, actual),
+                    $"{name} is {actual}, expected {expected}");
                 break;
         }
+    }
+
+    // The tokens of a list header in one order, or the value of any other header as it is.
+    private static string Comparable(string name, string value)
+    {
+        if (!ListHeaders.Contains(name))
+        {
+            return value;
+        }
+        // Only the methods are case-sensitive.
+        var list = name.Equals("access-control-allow-methods", StringComparison.OrdinalIgnoreCase)
+            ? value
+            : value.ToLowerInvariant();
+        return string.Join(
+            ", ",
+            list.Split(',', StringSplitOptions.TrimEntries).Distinct().Order(StringComparer.Ordinal));
     }
 
     private static async Task CheckBodyAsync(HttpResponseMessage response, JsonElement fixture)

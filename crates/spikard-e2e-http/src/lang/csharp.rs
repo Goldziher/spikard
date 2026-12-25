@@ -14,17 +14,15 @@ use std::path::PathBuf;
 
 use alef::GeneratedFile;
 use alef::e2e::config::E2eConfig;
-use alef::e2e::fixture::{Fixture, FixtureGroup, HttpFixture};
+use alef::e2e::fixture::FixtureGroup;
 use anyhow::Result;
 use heck::ToUpperCamelCase;
 use minijinja::{Environment, context};
-use serde_json::{Map, Value, json};
 
-use crate::driver::has_meaningful_body;
 use crate::harness::routes_json;
+use crate::request::{requests_json, sent};
 
 const LANGUAGE: &str = "csharp";
-const DEFAULT_CONTENT_TYPE: &str = "application/json";
 
 const TEMPLATES: [(&str, &str); 3] = [
     (
@@ -53,17 +51,14 @@ pub fn emit(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<Gener
         return Ok(vec![]);
     }
     let routes = crate::harness::routes(LANGUAGE, groups, e2e_config)?;
-    let requests: Map<String, Value> = groups
-        .iter()
-        .flat_map(sent)
-        .map(|(fixture, http)| (fixture.id.clone(), request(fixture, http)))
-        .collect();
     let classes: Vec<_> = groups
         .iter()
         .map(|group| {
             (
                 group,
-                sent(group).map(|(fixture, _)| fixture.id.as_str()).collect::<Vec<_>>(),
+                sent(LANGUAGE, group)
+                    .map(|(fixture, _)| fixture.id.as_str())
+                    .collect::<Vec<_>>(),
             )
         })
         .filter(|(_, ids)| !ids.is_empty())
@@ -96,7 +91,7 @@ pub fn emit(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<Gener
         },
         GeneratedFile {
             path: base.join("requests.json"),
-            content: format!("{}\n", Value::Object(requests)),
+            content: format!("{}\n", requests_json(LANGUAGE, groups)),
             generated_header: false,
         },
     ];
@@ -108,63 +103,6 @@ pub fn emit(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<Gener
         });
     }
     Ok(files)
-}
-
-/// The fixtures of a group that the suite sends. One without a route is sent too, so that it fails.
-fn sent(group: &FixtureGroup) -> impl Iterator<Item = (&Fixture, &HttpFixture)> {
-    group.fixtures.iter().filter_map(|fixture| {
-        let skipped = fixture.skip.as_ref().is_some_and(|skip| skip.should_skip(LANGUAGE));
-        Some((fixture, fixture.http.as_ref()?)).filter(|_| !skipped)
-    })
-}
-
-/// What `FixtureRequest.cs` sends for a fixture and what it expects.
-fn request(fixture: &Fixture, http: &HttpFixture) -> Value {
-    let request = &http.request;
-    let expected = &http.expected_response;
-    let body = request.body.as_ref().map(|body| match body {
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
-    });
-    let mut headers = request.headers.clone();
-    if let Some(content_type) = &request.content_type {
-        headers.retain(|name, _| !name.eq_ignore_ascii_case("content-type"));
-        headers.insert("content-type".to_owned(), content_type.clone());
-    } else if body.is_some() && !headers.keys().any(|name| name.eq_ignore_ascii_case("content-type")) {
-        headers.insert("content-type".to_owned(), DEFAULT_CONTENT_TYPE.to_owned());
-    }
-    if !request.cookies.is_empty() {
-        let cookies: Vec<_> = request
-            .cookies
-            .iter()
-            .map(|(name, value)| format!("{name}={value}"))
-            .collect();
-        headers.insert("cookie".to_owned(), cookies.join("; "));
-    }
-    let warmup = http
-        .handler
-        .middleware
-        .as_ref()
-        .and_then(|middleware| middleware.rate_limit.as_ref()?.get("warmup_requests")?.as_u64())
-        .unwrap_or_default();
-    let messages: Vec<_> = expected
-        .validation_errors
-        .iter()
-        .flatten()
-        .map(|error| error.msg.as_str())
-        .collect();
-    json!({
-        "method": request.method.to_uppercase(),
-        "path": format!("/fixtures/{}{}", fixture.id, request.path),
-        "headers": headers,
-        "body": body,
-        "warmup": warmup,
-        "status": expected.status_code,
-        "response_headers": expected.headers,
-        "response_body": expected.body.as_ref().filter(|_| has_meaningful_body(expected)),
-        "partial_body": expected.body_partial,
-        "validation_messages": messages,
-    })
 }
 
 #[cfg(test)]
@@ -202,6 +140,17 @@ mod tests {
         assert!(code.contains(r#"throw new InvalidOperationException("SUT_URL is not set"#));
         for fallback in ["MOCK_SERVER_URL", "localhost", "127.0.0.1"] {
             assert!(!code.contains(fallback), "{fallback}");
+        }
+    }
+
+    #[test]
+    fn a_header_value_is_compared_as_a_whole() {
+        let code = file("FixtureRequest.cs");
+        let (_, check) = code.split_once("static void CheckHeader(").unwrap();
+        let (check, _) = check.split_once("static async Task CheckBodyAsync(").unwrap();
+        assert!(check.contains("Comparable(name, expected) == Comparable(name, actual)"));
+        for partial in ["Assert.Contains(", "Assert.StartsWith(", "actual.Contains("] {
+            assert!(!check.contains(partial), "CheckHeader uses `{partial}`");
         }
     }
 

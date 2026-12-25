@@ -60,9 +60,12 @@ fn emit(language: &str, groups: &[FixtureGroup], config: &E2eConfig) -> anyhow::
 /// harness, and they name every fixture whether or not the harness has its route.
 fn harness_content(files: Vec<alef::GeneratedFile>) -> String {
     let holds_tests = |dir: &Path| dir.ends_with("tests") || dir.ends_with("spec");
+    // The C# suite keeps its tests in the directory of its server. ~keep
+    let csharp_tests = ["FixtureRequest.cs", "FixtureTests.cs", "requests.json"];
     files
         .into_iter()
         .filter(|file| !file.path.parent().is_some_and(holds_tests))
+        .filter(|file| !csharp_tests.iter().any(|name| file.path.ends_with(name)))
         .map(|file| file.content)
         .collect()
 }
