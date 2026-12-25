@@ -56,7 +56,7 @@ impl CapturedLogs {
     /// Wait until an event matches and return it.
     pub async fn wait_for<F>(&self, matches: F) -> CapturedEvent
     where
-        F: Fn(&CapturedEvent) -> bool + Send,
+        F: Fn(&CapturedEvent) -> bool + Send + Sync,
     {
         let poll = async {
             loop {

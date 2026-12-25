@@ -7,6 +7,7 @@ mod log_capture;
 
 use axum::body::Body;
 use axum::http::StatusCode;
+use axum::routing::get;
 use log_capture::{CapturedEvent, CapturedLogs};
 use spikard::{App, Method, RequestContext, RouteBuilder, ServerConfig};
 use tracing::Level;
@@ -35,11 +36,18 @@ async fn app_run_logs_one_info_event_with_the_route_count() {
         .expect("route registration");
     }
 
+    app.attach_axum_router(
+        axum::Router::new()
+            .route("/attached-a", get(|| async { "a" }))
+            .route("/attached-b", get(|| async { "b" })),
+    );
+
     let server = tokio::spawn(app.run());
     let started = logs.wait_for(|event| event.has_message("server started")).await;
     server.abort();
 
-    assert_eq!(started.field("route_count"), Some("10"));
+    // The attached router holds two routes and counts as one.
+    assert_eq!(started.field("route_count"), Some("11"));
     let events = logs.events();
     let info: Vec<&CapturedEvent> = events.iter().filter(|event| event.level == Level::INFO).collect();
     assert_eq!(info.len(), 1, "expected only the startup event at info: {info:?}");
