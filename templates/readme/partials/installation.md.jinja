@@ -173,6 +173,8 @@ The [support matrix](https://goldziher.github.io/spikard/reference/support-matri
 - **.NET {{ facts.minimum.csharp }}+** required
 {% elif language == "elixir" %}
 - **Elixir {{ facts.minimum.elixir }}+** and **Erlang/OTP {{ facts.minimum.otp }}+** required
+- A precompiled NIF is downloaded for the targets listed in `Spikard.Native`; on any other platform, set
+  `SPIKARD_BUILD=1` to compile the NIF, which needs a Rust toolchain
 {% elif language == "wasm" %}
 - Modern browser with WebAssembly support, or Node.js {{ facts.minimum.node }}+, or Deno 1.0+
 {% elif language == "kotlin" %}
