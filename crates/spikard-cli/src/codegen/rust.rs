@@ -56,6 +56,7 @@ impl RustGenerator {
         let mut imports = vec![
             "App".to_string(),
             "AppError".to_string(),
+            "HandlerError".to_string(),
             "HandlerResult".to_string(),
             "RequestContext".to_string(),
         ];
@@ -66,9 +67,7 @@ impl RustGenerator {
 // Title: {}
 // DO NOT EDIT - regenerate from OpenAPI schema
 
-use axum::body::Body;
 use axum::http::StatusCode;
-use axum::http::Response as HttpResponse;
 use schemars::JsonSchema;
 use serde::{{Deserialize, Serialize}};
 use spikard::{{{}}};
@@ -600,13 +599,9 @@ use spikard::{{{}}};
             "pub async fn {handler_name}(_ctx: RequestContext) -> HandlerResult {{\n"
         ));
         if let Some(req_ty) = request_type {
-            handlers.push_str(&format!(
-                "    // let body: {req_ty} = _ctx.json().map_err(|err| (StatusCode::BAD_REQUEST, err.to_string()))?;\n"
-            ));
+            handlers.push_str(&format!("    // let body: {req_ty} = _ctx.json()?;\n"));
         }
-        handlers.push_str(
-            "    HttpResponse::builder()\n        .status(StatusCode::NOT_IMPLEMENTED)\n        .header(\"content-type\", \"application/json\")\n        .body(Body::from(r#\"{\"error\":\"Not implemented\"}\"#))\n        .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))\n",
-        );
+        handlers.push_str("    Err(HandlerError::HandlerStatus(StatusCode::NOT_IMPLEMENTED))\n");
         handlers.push_str("}\n\n");
 
         Ok(())
@@ -735,11 +730,24 @@ mod tests {
         let generator = RustGenerator::new(sample_spec(), RustDtoStyle::SerdeStruct);
         let output = generator.generate().unwrap();
 
-        assert!(output.contains("use spikard::{App, AppError, HandlerResult, RequestContext"));
+        assert!(output.contains("use spikard::{App, AppError, HandlerError, HandlerResult, RequestContext"));
         assert!(output.contains("pub async fn create_todo(_ctx: RequestContext) -> HandlerResult"));
         assert!(output.contains("pub fn build_app() -> Result<App, AppError>"));
         assert!(!output.contains("#![allow(dead_code)]"));
         assert!(!output.contains("async fn main()"));
+    }
+
+    #[test]
+    fn rust_openapi_generator_ends_a_handler_stub_with_a_handler_error() {
+        let output = RustGenerator::new(sample_spec(), RustDtoStyle::SerdeStruct)
+            .generate()
+            .unwrap();
+
+        assert!(output.contains(
+            "pub async fn create_todo(_ctx: RequestContext) -> HandlerResult {\n    // let body: CreateTodoRequest = _ctx.json()?;\n    Err(HandlerError::HandlerStatus(StatusCode::NOT_IMPLEMENTED))\n}\n"
+        ));
+        assert!(!output.contains("map_err"), "`?` converts every error of the handler");
+        assert!(!output.contains("\"error\""), "the stub does not build an error body");
     }
 
     #[test]
