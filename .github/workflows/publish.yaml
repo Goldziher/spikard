@@ -1230,15 +1230,11 @@ jobs:
           ffi-lib-name: spikard_ffi
           update-release-notes: "false"
           dry-run: "true"
-      - name: Check that Zig can fetch the package, and show its hash
-        run: |
-          # ~keep `zig fetch` looks for a build.zig in the current directory.
-          scratch="$(mktemp -d)"
-          cd "$scratch"
-          zig init
-          hash="$(zig fetch "$RUNNER_TEMP/spikard-zig-v$VERSION.tar.gz")"
-          [[ -n "$hash" ]]
-          echo "Zig package hash: \`$hash\`" >> "$GITHUB_STEP_SUMMARY"
+      # ~keep Fails when `zig fetch` prints no hash.
+      - name: Write the URL and the hash into the README of the package
+        run: python3 scripts/ci/release/zig_package.py finish --version "$VERSION" "$RUNNER_TEMP/spikard-zig-v$VERSION.tar.gz"
+      - name: Build a project that depends on the package
+        run: python3 scripts/ci/release/zig_package.py consume "$RUNNER_TEMP/spikard-zig-v$VERSION.tar.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-zig

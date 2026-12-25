@@ -738,6 +738,8 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_tier_versions.py",
   "python3 scripts/ci/release/tier_versions.py check",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_zig_package.py",
+  "python3 scripts/ci/release/zig_package.py placeholders",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
@@ -809,8 +811,8 @@ run = "swift test"
 [tasks."test-apps:zig"]
 description = "Run Zig published package test app"
 dir = "test_apps/zig"
-# build.zig.zon ships a placeholder dep hash: the real hash only exists once the release tarball is
-# published. Recompute and inject it via `zig fetch` before building (mirrors alef's canonical zig
+# build.zig.zon has no valid dep hash: it only exists once the release tarball is
+# published. Compute and inject it via `zig fetch` before building (mirrors alef's canonical zig
 # run prelude). ~keep
 run = ["rm -rf zig-pkg .zig-cache", "python3 ../../scripts/ci/zig-inject-dep-hashes.py", "zig build test"]
 

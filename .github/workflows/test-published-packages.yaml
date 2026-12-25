@@ -456,6 +456,13 @@ jobs:
       - name: Build mock server
         run: cd test_apps/rust && cargo build --release --bin mock-server
 
+      - name: Build a new project that depends on the released package
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: >-
+          python3 scripts/ci/release/zig_package.py consume
+          "https://github.com/Goldziher/spikard/releases/download/v$VERSION/spikard-zig-v$VERSION.tar.gz"
+
       - name: Run tests
         run: mise run test-apps:zig
 
