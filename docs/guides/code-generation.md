@@ -60,8 +60,8 @@ The generators support these six target languages, except that AsyncAPI has no P
 - **TypeScript**: Strict mode, interfaces, biome/eslint compatible
 - **Rust**: Strongly-typed structs, cargo clippy clean
 - **Ruby**: RBS signatures, steep type checking
-- **PHP** (preview for OpenAPI, none for AsyncAPI): 8.2+, strict types, phpstan level max
-- **Elixir** (preview for OpenAPI, none for AsyncAPI): formatter-clean modules and router scaffolding
+- **PHP** (preview for OpenAPI and OpenRPC, none for AsyncAPI): 8.2+, strict types, phpstan level max
+- **Elixir** (preview for OpenAPI and OpenRPC, none for AsyncAPI): formatter-clean modules and router scaffolding
 
 ## Generated code that does not run
 
@@ -72,11 +72,10 @@ The OpenAPI output for TypeScript is the exception: the missing names are types 
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Python     | AsyncAPI                  | `WebSocket` and `SseContext`, `App.websocket` and `App.sse`, and `from_app`, `websocket` and `sse` of `TestClient` |
-| Python     | OpenRPC                   | `Spikard` from `spikard`. Only the example block at the end of the file uses it, so the module itself imports   |
 | TypeScript | OpenAPI                   | `TypedRequest` and `TypedResponse`, which the type declarations of `@spikard/node` do not export                |
 | TypeScript | AsyncAPI                  | `WebSocketConnection` and `SseContext`, `App.websocket` and `App.sse`, and `fromApp`, `websocket` and `sse` of `TestClient` |
 | Ruby       | AsyncAPI                  | `App#websocket` and `App#sse`, and `from_app`, `websocket` and `sse` of `TestClient`                            |
-| Elixir     | OpenAPI, OpenRPC, GraphQL | `Spikard.Router`                                                                                                |
+| Elixir     | OpenAPI, GraphQL          | `Spikard.Router`                                                                                                |
 | Elixir     | Protobuf                  | `Spikard.Grpc`                                                                                                  |
 
 Changing the import line is not enough. Copy the generated models into your own module, and write the handlers against the API that the package exports, as [the integration example](#integration-example) does.
@@ -465,12 +464,12 @@ The Python package has no API that serves generated resolvers. See [GraphQL](gra
 
 ## OpenRPC Code Generation
 
-Generate JSON-RPC 2.0 handlers from OpenRPC specifications.
+Generate models, a dispatcher and handlers for JSON-RPC 2.0 from OpenRPC 1.3 specifications.
 
 ### Basic Usage
 
 ```bash
-spikard generate jsonrpc user-api.openrpc.json --lang python --output ./generated/rpc_handlers.py
+spikard generate jsonrpc user-api.openrpc.json --lang python --output ./src/rpc
 ```
 
 ### Example Schema
@@ -513,7 +512,24 @@ spikard generate jsonrpc user-api.openrpc.json --lang python --output ./generate
 
 ### Generated Output
 
-For TypeScript, the file holds Zod schemas, one handler stub per method, and a `handleJsonRpcCall` function that sends each request to its handler. The file does not import Spikard and starts no server: call `handleJsonRpcCall` from a route of your own.
+`--output` names a directory, by default `rpc`. Spikard replaces the models and the dispatcher on every run. It creates the handler file once and then leaves it to you.
+
+| Language   | Spikard replaces                        | You own        |
+| ---------- | --------------------------------------- | -------------- |
+| Python     | `__init__.py`, `models.py`, `routes.py` | `handlers.py`  |
+| TypeScript | `models.ts`, `routes.ts`                | `handlers.ts`  |
+| Rust       | `mod.rs`, `models.rs`, `routes.rs`      | `handlers.rs`  |
+| Ruby       | `models.rb`, `routes.rb`                | `handlers.rb`  |
+| PHP        | `Routes.php`                            | `Handlers.php` |
+| Elixir     | `routes.ex`                             | `handlers.ex`  |
+
+The handler file has one function for every method. Until you implement it, the caller gets the error `-32601` with the message `Method not implemented` and the name of the method. To answer with an error of your own, raise or return a `JsonRpcError` with a code, a message and optional data. In Elixir, return `{:error, code, message, data}`. The caller sees any other exception as `-32603`, without its message.
+
+For Python, TypeScript, Ruby and Rust, the routes file builds an application that answers `POST /rpc`. It handles batches and notifications, takes params by name or by position as the specification allows, and refuses params that do not fit their model with `-32602`. In Rust, serde checks the types and required params, but not limits such as `minLength`; Spikard warns about this when it generates the code.
+
+The application does not register the methods with the JSON-RPC router of the Spikard server, so the server neither lists them nor describes them in an OpenRPC document.
+
+PHP and Elixir are previews. They get a dispatcher that takes decoded JSON and returns the answer, and that checks only whether required params are there. Call it from a route of your own.
 
 ## Protobuf/gRPC Code Generation
 

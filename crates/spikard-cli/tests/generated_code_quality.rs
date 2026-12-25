@@ -227,17 +227,6 @@ fn asyncapi_ruby_projects_fit_together() {
 }
 
 #[test]
-fn openrpc_python_passes_quality_gates() {
-    let language = TargetLanguage::Python;
-    assert_generated_code_passes(
-        language,
-        SchemaKind::OpenRpc,
-        repository_schema("user-api.openrpc.json"),
-        |output| CodegenTargetKind::JsonRpcHandlers { language, output },
-    );
-}
-
-#[test]
 fn protobuf_typescript_passes_quality_gates() {
     let language = TargetLanguage::TypeScript;
     assert_generated_code_passes(

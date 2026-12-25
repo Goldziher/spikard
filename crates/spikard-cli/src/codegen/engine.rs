@@ -6,19 +6,11 @@ use super::graphql::generators::python::PythonGenerator;
 use super::graphql::generators::ruby::RubyGenerator;
 use super::graphql::generators::typescript::TypeScriptGenerator;
 use super::graphql::{RustGenerator, parse_graphql_schema};
-use super::openrpc::{
-    generate_elixir_handler_app as generate_openrpc_elixir_handler,
-    generate_php_handler_app as generate_openrpc_php_handler,
-    generate_python_handler_app as generate_openrpc_python_handler,
-    generate_ruby_handler_app as generate_openrpc_ruby_handler,
-    generate_rust_handler_app as generate_openrpc_rust_handler,
-    generate_typescript_handler_app as generate_openrpc_typescript_handler, parse_openrpc_schema,
-};
 use super::rendered::RenderedFile;
 use super::sql::{SqlCodegenConfig, render_sql};
 use super::{
     DtoConfig, TargetLanguage, detect_primary_protocol, generate_from_openapi, generate_project_from_asyncapi,
-    generate_project_from_openapi, parse_asyncapi_schema,
+    generate_project_from_openapi, generate_project_from_openrpc, parse_asyncapi_schema,
 };
 use crate::workspace::Workspace;
 use anyhow::{Context, Result, bail};
@@ -54,7 +46,7 @@ pub enum CodegenTargetKind {
     AsyncFixtures { output: PathBuf },
     /// Generate the application of an `AsyncAPI` document into a directory
     AsyncHandlers { language: TargetLanguage, output: PathBuf },
-    /// Generate JSON-RPC handler scaffolding for a language
+    /// Generate the models, a dispatcher and the handlers of JSON-RPC methods into a directory
     JsonRpcHandlers { language: TargetLanguage, output: PathBuf },
     /// Generate GraphQL types, resolvers, or schema for a language
     GraphQL {
@@ -122,8 +114,8 @@ pub enum CodegenOutcome {
 #[derive(Debug, Clone)]
 pub struct Rendered {
     pub artifacts: Artifacts,
-    /// What the schema contains and the artifacts do not. Only the generators for `OpenAPI` and
-    /// `AsyncAPI` applications report it.
+    /// What the schema contains and the artifacts do not. Only the generators for `OpenAPI`,
+    /// `AsyncAPI` and `OpenRPC` applications report it.
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -234,10 +226,8 @@ impl CodegenEngine {
                 Ok(Rendered::project(project, output, *language))
             }
             (SchemaKind::OpenRpc, CodegenTargetKind::JsonRpcHandlers { language, output }) => {
-                let spec = parse_openrpc_schema(&request.schema_path)
-                    .context("Failed to parse OpenRPC schema for handler generation")?;
-                let asset = Self::generate_openrpc_handler(&spec, *language, output)?;
-                Ok(Rendered::files(vec![asset]))
+                let project = generate_project_from_openrpc(&request.schema_path, *language)?;
+                Ok(Rendered::project(project, output, *language))
             }
             (
                 SchemaKind::GraphQL,
@@ -321,28 +311,6 @@ impl CodegenEngine {
                 request.target
             ),
         }
-    }
-
-    fn generate_openrpc_handler(
-        spec: &super::openrpc::spec_parser::OpenRpcSpec,
-        language: TargetLanguage,
-        output: &Path,
-    ) -> Result<RenderedFile> {
-        let code = match language {
-            TargetLanguage::Python => generate_openrpc_python_handler(spec)?,
-            TargetLanguage::TypeScript => generate_openrpc_typescript_handler(spec)?,
-            TargetLanguage::Rust => generate_openrpc_rust_handler(spec)?,
-            TargetLanguage::Ruby => generate_openrpc_ruby_handler(spec)?,
-            TargetLanguage::Php => generate_openrpc_php_handler(spec)?,
-            TargetLanguage::Elixir => generate_openrpc_elixir_handler(spec)?,
-        };
-
-        Ok(RenderedFile::skeleton(
-            output.to_path_buf(),
-            format!("{} JSON-RPC handlers", language_name(language)),
-            language,
-            &code,
-        ))
     }
 
     fn generate_graphql_code(
@@ -686,12 +654,12 @@ mod tests {
     }
 
     #[test]
-    fn generates_openrpc_handlers_to_file() {
+    fn generates_a_json_rpc_project() {
         let dir = tempdir().unwrap();
         let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../testing_data/schemas/user-api.openrpc.json");
 
-        let output_path = dir.path().join("handlers.ts");
+        let output_path = dir.path().join("rpc");
         let outcome = CodegenEngine::execute(CodegenRequest {
             schema_path,
             schema_kind: SchemaKind::OpenRpc,
@@ -705,10 +673,19 @@ mod tests {
 
         match outcome {
             CodegenOutcome::Files(assets) => {
-                assert_eq!(assets.len(), 1);
-                assert_eq!(assets[0].path, output_path);
-                let contents = fs::read_to_string(&assets[0].path).unwrap();
-                assert!(contents.contains("handleJsonRpcCall"));
+                let mut files = Vec::new();
+                for asset in assets {
+                    let content = fs::read_to_string(&asset.path).unwrap();
+                    files.push((asset.path, crate::codegen::FileOwner::of(&content).unwrap()));
+                }
+                let expected = [
+                    ("models.ts", crate::codegen::FileOwner::Generated),
+                    ("routes.ts", crate::codegen::FileOwner::Generated),
+                    ("handlers.ts", crate::codegen::FileOwner::Skeleton),
+                ];
+                assert_eq!(files, expected.map(|(name, owner)| (output_path.join(name), owner)));
+                let routes = fs::read_to_string(output_path.join("routes.ts")).unwrap();
+                assert!(routes.contains("export async function dispatch("));
             }
             other => panic!("expected file output, got {other:?}"),
         }
@@ -810,7 +787,7 @@ service UserService {
         let dir = tempdir().unwrap();
         let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../testing_data/schemas/user-api.openrpc.json");
-        let output_path = dir.path().join("openrpc.rs");
+        let output_path = dir.path().join("openrpc");
 
         let outcome = CodegenEngine::execute(CodegenRequest {
             schema_path,
@@ -825,12 +802,14 @@ service UserService {
 
         match outcome {
             CodegenOutcome::Files(assets) => {
-                assert_eq!(assets.len(), 1);
-                assert_eq!(assets[0].path, output_path);
-                let contents = fs::read_to_string(&assets[0].path).unwrap();
-                assert!(contents.contains("pub async fn handle_jsonrpc_call"));
-                assert!(contents.contains("pub fn register_jsonrpc_route"));
-                assert_rust_passes_quality_gates(&contents);
+                let names: Vec<_> = assets.iter().map(|asset| asset.path.clone()).collect();
+                assert_eq!(
+                    names,
+                    ["mod.rs", "models.rs", "routes.rs", "handlers.rs"].map(|name| output_path.join(name))
+                );
+                QualityValidator::new(TargetLanguage::Rust)
+                    .check_project(&output_path)
+                    .expect("the files fit together");
             }
             other => panic!("expected file output, got {other:?}"),
         }

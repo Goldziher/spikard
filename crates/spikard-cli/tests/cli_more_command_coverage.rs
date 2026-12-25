@@ -303,10 +303,10 @@ fn cli_generate_openapi_multi_language_outputs_non_empty_files() -> Result<()> {
 }
 
 #[test]
-fn cli_generate_jsonrpc_writes_file() -> Result<()> {
+fn cli_generate_jsonrpc_writes_files() -> Result<()> {
     let tmp = TempDir::new()?;
     let schema = copy_schema(tmp.path(), "user-api.openrpc.json");
-    let output = tmp.path().join("handlers.py");
+    let output = tmp.path().join("rpc");
 
     spikard_cli::cli::run_from([
         "spikard",
@@ -321,8 +321,9 @@ fn cli_generate_jsonrpc_writes_file() -> Result<()> {
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
-    assert!(output.exists());
-    assert!(output.metadata()?.len() > 0);
+    for file in ["__init__.py", "models.py", "routes.py", "handlers.py"] {
+        assert!(output.join(file).metadata()?.len() > 0, "{file}");
+    }
     Ok(())
 }
 

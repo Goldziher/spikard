@@ -142,10 +142,11 @@ pub struct GenerateJsonrpcRequest {
     #[serde(default)]
     pub language: Language,
 
-    /// File to write (default: `handlers.<extension of the language>` in the project root)
+    /// Directory to write the models, the dispatcher and a file for your handlers to (default: `rpc` in the
+    /// project root). Later runs keep the handlers
     #[arg(long, short = 'o')]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/rpc.py"))]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/rpc"))]
     pub output: Option<ProjectPath>,
 
     /// Report what would be written and write nothing
@@ -547,12 +548,16 @@ pub fn generate_jsonrpc(
     request: &GenerateJsonrpcRequest,
 ) -> Result<GenerationResult, OperationError> {
     let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
+    let output = match &request.output {
+        Some(output) => workspace.resolve(output),
+        None => workspace.resolve(&ProjectPath::from("rpc")),
+    }?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::OpenRpc,
         target: CodegenTargetKind::JsonRpcHandlers {
             language: request.language.into(),
-            output: output_or_default(workspace, request.output.as_ref(), "handlers", request.language)?,
+            output,
         },
         dto: None,
     };

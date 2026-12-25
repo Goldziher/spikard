@@ -2,7 +2,9 @@
 //! are. The escaping itself is tested in `spikard-codegen`; these tests show that every front end
 //! uses it. OpenAPI and AsyncAPI are covered by the back end tests of that crate.
 
-use spikard_cli::codegen::{CodegenEngine, CodegenRequest, CodegenTargetKind, SchemaKind, TargetLanguage};
+use spikard_cli::codegen::{
+    CodegenEngine, CodegenRequest, CodegenTargetKind, SchemaKind, TargetLanguage, generate_project_from_openrpc,
+};
 use std::path::PathBuf;
 use tempfile::tempdir;
 
@@ -163,12 +165,22 @@ fn protobuf_names_that_are_reserved_words_are_valid_identifiers() {
 #[test]
 fn openrpc_names_are_escaped_in_literals_and_comments() {
     for language in LANGUAGES {
-        let code = generate(SchemaKind::OpenRpc, "openrpc.json", OPENRPC, |output| {
-            CodegenTargetKind::JsonRpcHandlers { language, output }
-        });
-        assert_contains(language, &code, &[r#"say\"hi""#]);
-        if matches!(language, TargetLanguage::TypeScript | TargetLanguage::Php) {
-            assert!(!code.contains("Echo */"), "{language:?} ends the header early:\n{code}");
+        let dir = tempdir().expect("temp dir");
+        let schema_path = dir.path().join("openrpc.json");
+        std::fs::write(&schema_path, OPENRPC).expect("write schema");
+        let project = generate_project_from_openrpc(&schema_path, language).expect("generation should succeed");
+        let mut literals = 0;
+        for file in &project.files {
+            literals += usize::from(file.code.contains(r#"say\"hi""#));
+            if matches!(language, TargetLanguage::TypeScript | TargetLanguage::Php) {
+                assert!(
+                    !file.code.contains("Echo */"),
+                    "{language:?} ends the header early:\n{}",
+                    file.code
+                );
+            }
         }
+        // The dispatcher and the handlers name the method.
+        assert_eq!(literals, 2, "{language:?}: {:#?}", project.files);
     }
 }

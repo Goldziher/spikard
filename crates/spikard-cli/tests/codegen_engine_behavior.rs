@@ -36,9 +36,9 @@ fn codegen_engine_openapi_in_memory() {
 }
 
 #[test]
-fn codegen_engine_openrpc_writes_output_file() {
+fn codegen_engine_openrpc_writes_a_project() {
     let temp_dir = tempfile::tempdir().expect("temp dir");
-    let out_path = temp_dir.path().join("handlers.ts");
+    let out_path = temp_dir.path().join("rpc");
 
     let request = CodegenRequest {
         schema_path: root_schema("user-api.openrpc.json"),
@@ -53,15 +53,18 @@ fn codegen_engine_openrpc_writes_output_file() {
     let outcome = CodegenEngine::execute(request).expect("openrpc handler generation should succeed");
     match outcome {
         CodegenOutcome::Files(files) => {
-            assert_eq!(files.len(), 1);
-            assert_eq!(files[0].path, out_path);
-            assert!(files[0].description.contains("JSON-RPC"));
+            let paths: Vec<_> = files.iter().map(|file| file.path.clone()).collect();
+            assert_eq!(
+                paths,
+                ["models.ts", "routes.ts", "handlers.ts"].map(|name| out_path.join(name))
+            );
+            assert!(files.iter().all(|file| file.description.starts_with("Node.js server")));
         }
         CodegenOutcome::InMemory(_) => panic!("expected file outcome"),
     }
 
-    let generated = std::fs::read_to_string(&out_path).expect("handler output should be written");
-    assert!(generated.contains("handleJsonRpcCall"));
+    let generated = std::fs::read_to_string(out_path.join("routes.ts")).expect("the routes should be written");
+    assert!(generated.contains("case \"user.getById\":"));
 }
 
 #[test]

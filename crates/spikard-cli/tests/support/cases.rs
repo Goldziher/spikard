@@ -189,7 +189,7 @@ pub fn generation_cases() -> Vec<Case> {
             command: "generate jsonrpc",
             options: &["openrpc.json", "--lang", "elixir"],
             arguments: json!({ "schema": "openrpc.json", "language": "elixir" }),
-            creates: &["handlers.ex"],
+            creates: &["rpc/handlers.ex", "rpc/routes.ex"],
         },
         Case {
             tool: "generate_graphql",

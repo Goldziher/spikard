@@ -55,7 +55,7 @@ spikard generate openapi openapi.yaml --lang python --output ./src/api
 spikard generate asyncapi asyncapi.yaml --lang rust --output ./src/events
 
 # JSON-RPC from OpenRPC
-spikard generate jsonrpc rpc-spec.json --lang ruby --output ./lib/generated.rb
+spikard generate jsonrpc rpc-spec.json --lang ruby --output ./lib/rpc
 
 # GraphQL
 spikard generate graphql schema.graphql --lang typescript --target all --output ./src/generated.ts

@@ -51,7 +51,7 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
         ),
         (
             "generate_jsonrpc",
-            json!({ "schema": schema("user-api.openrpc.json"), "output": output("jsonrpc.py") }),
+            json!({ "schema": schema("user-api.openrpc.json"), "output": output("jsonrpc") }),
         ),
         (
             "generate_graphql",
