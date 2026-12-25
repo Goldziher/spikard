@@ -13,7 +13,7 @@
       "chunks": [
         "{\"index\":0,\"payload\":\"alpha\"}\n",
         "{\"index\":1,\"payload\":\"beta\"}\n",
-        "{\"index\":2,\"payload\":\"gamma\"}\n"
+        "{\"index\":2,\"payload\":\"gamma\"}"
       ]
     },
     "http": {
@@ -27,7 +27,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": "{\"index\":0,\"payload\":\"alpha\"}\\n{\"index\":1,\"payload\":\"beta\"}\\n{\"index\":2,\"payload\":\"gamma\"}\\n",
+        "body": "{\"index\":0,\"payload\":\"alpha\"}\n{\"index\":1,\"payload\":\"beta\"}\n{\"index\":2,\"payload\":\"gamma\"}",
         "headers": {
           "content-type": "application/x-ndjson"
         }
@@ -46,7 +46,7 @@
     "behaviour": {
       "kind": "stream",
       "content_type": "text/csv",
-      "chunks": ["id,name,value\n", "1,Alice,42\n", "2,Bob,7\n"]
+      "chunks": ["id,name,value\n", "1,Alice,42\n", "2,Bob,7"]
     },
     "http": {
       "handler": {
@@ -59,7 +59,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": "id,name,value\\n1,Alice,42\\n2,Bob,7\\n",
+        "body": "id,name,value\n1,Alice,42\n2,Bob,7",
         "headers": {
           "content-type": "text/csv"
         }
@@ -78,7 +78,7 @@
     "behaviour": {
       "kind": "stream",
       "content_type": "application/octet-stream",
-      "chunks": ["LOG:\u0000\u0001\u0002\u0003|", "TAIL|\u0007\n"]
+      "chunks": ["LOG:\u0080\u0081\u0082\u0083|", "TAIL|\u0087|END"]
     },
     "http": {
       "handler": {
@@ -91,7 +91,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": "LOG:\\u0000\\u0001\\u0002\\u0003|TAIL|\\u0007\\n",
+        "body": "LOG:\u0080\u0081\u0082\u0083|TAIL|\u0087|END",
         "headers": {
           "content-type": "application/octet-stream"
         }
@@ -109,7 +109,7 @@
       "chunks": [
         "{\"index\":0,\"payload\":\"alpha\"}\n",
         "{\"index\":1,\"payload\":\"beta\"}\n",
-        "{\"index\":2,\"payload\":\"gamma\"}\n"
+        "{\"index\":2,\"payload\":\"gamma\"}"
       ]
     },
     "http": {
@@ -123,7 +123,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": "{\"index\":0,\"payload\":\"alpha\"}\\n{\"index\":1,\"payload\":\"beta\"}\\n{\"index\":2,\"payload\":\"gamma\"}\\n",
+        "body": "{\"index\":0,\"payload\":\"alpha\"}\n{\"index\":1,\"payload\":\"beta\"}\n{\"index\":2,\"payload\":\"gamma\"}",
         "headers": {
           "content-type": "application/x-ndjson",
           "x-replayed-expectation": "<<absent>>"

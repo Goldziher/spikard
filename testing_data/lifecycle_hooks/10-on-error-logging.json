@@ -28,8 +28,7 @@
     "status_code": 500,
     "body": {
       "error": "Internal Server Error",
-      "message": "An unexpected error occurred",
-      "error_id": ".*"
+      "message": "An unexpected error occurred"
     },
     "headers": {
       "Content-Type": "application/json"

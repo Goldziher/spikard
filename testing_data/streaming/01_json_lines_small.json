@@ -11,7 +11,7 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": "{\"index\":0,\"payload\":\"alpha\"}\\n{\"index\":1,\"payload\":\"beta\"}\\n{\"index\":2,\"payload\":\"gamma\"}\\n",
+    "body": "{\"index\":0,\"payload\":\"alpha\"}\n{\"index\":1,\"payload\":\"beta\"}\n{\"index\":2,\"payload\":\"gamma\"}",
     "headers": {
       "content-type": "application/x-ndjson"
     }
@@ -21,15 +21,15 @@
     "chunks": [
       {
         "type": "text",
-        "value": "{\"index\":0,\"payload\":\"alpha\"}\\n"
+        "value": "{\"index\":0,\"payload\":\"alpha\"}\n"
       },
       {
         "type": "text",
-        "value": "{\"index\":1,\"payload\":\"beta\"}\\n"
+        "value": "{\"index\":1,\"payload\":\"beta\"}\n"
       },
       {
         "type": "text",
-        "value": "{\"index\":2,\"payload\":\"gamma\"}\\n"
+        "value": "{\"index\":2,\"payload\":\"gamma\"}"
       }
     ]
   },

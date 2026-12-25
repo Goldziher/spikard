@@ -32,7 +32,7 @@
       "has_request_id": true
     },
     "headers": {
-      "X-Request-ID": ".*"
+      "X-Request-ID": "<<present>>"
     }
   }
 }
