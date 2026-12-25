@@ -40,11 +40,11 @@ static bool failed(void) {
 }
 
 static bool invalid_handle(void) {
-    return failed() && spikard_last_error_code() == SpikardAlefInvalidHandle;
+    return failed() && spikard_last_error_code() == SpikardErrorCodeInvalidHandle;
 }
 
 static void check_strings(void) {
-    SPIKARDAlefHandle cors = spikard_cors_config_from_json(CORS);
+    SpikardHandle cors = spikard_cors_config_from_json(CORS);
     CHECK(cors != 0);
     char *json = spikard_cors_config_to_json(cors);
     spikard_cors_config_free(cors);
@@ -56,7 +56,7 @@ static void check_strings(void) {
 }
 
 static void check_bytes(void) {
-    SPIKARDAlefHandle upload = spikard_upload_file_from_json(UPLOAD);
+    SpikardHandle upload = spikard_upload_file_from_json(UPLOAD);
     uint8_t *bytes = NULL;
     uintptr_t length = 0;
     uintptr_t capacity = 0;
@@ -75,7 +75,7 @@ static void check_bytes(void) {
 }
 
 static void check_bad_handles(void) {
-    SPIKARDAlefHandle cors = spikard_cors_config_from_json(CORS);
+    SpikardHandle cors = spikard_cors_config_from_json(CORS);
     CHECK(cors != 0);
 
     CHECK(spikard_cors_config_to_json(0) == NULL);
@@ -106,7 +106,7 @@ static void check_bad_input(void) {
 }
 
 static void check_app(void) {
-    SPIKARDAlefHandle app = spikard_app_new();
+    SpikardHandle app = spikard_app_new();
     CHECK(app != 0);
     spikard_app_free(app);
     spikard_app_free(app);
@@ -116,7 +116,7 @@ static void check_app(void) {
 /* Drops the pointers in its own frame, so no live register or stack slot keeps the strings
  * reachable. */
 static __attribute__((noinline)) void plant_leak(void) {
-    SPIKARDAlefHandle cors = spikard_cors_config_from_json(CORS);
+    SpikardHandle cors = spikard_cors_config_from_json(CORS);
     for (int i = 0; i < ROUNDS; i++) {
         volatile char first = spikard_cors_config_to_json(cors)[0];
         (void)first;
@@ -125,7 +125,7 @@ static __attribute__((noinline)) void plant_leak(void) {
 }
 
 static int plant_use_after_free(void) {
-    SPIKARDAlefHandle cors = spikard_cors_config_from_json(CORS);
+    SpikardHandle cors = spikard_cors_config_from_json(CORS);
     char *json = spikard_cors_config_to_json(cors);
     spikard_cors_config_free(cors);
     spikard_free_string(json);
