@@ -74,7 +74,9 @@ module AppHarness
 
   # The app_class config must include the full constant path (e.g., "SampleApp::App")
   # so it resolves correctly within the AppHarness module block.
-  APP = {{ app_class }}.new
+  # SPIKARD_E2E_WORKERS sets the number of handler threads; without it the default of the binding applies.
+  WORKERS = ENV["SPIKARD_E2E_WORKERS"]
+  APP = {{ app_class }}.new(workers: WORKERS && Integer(WORKERS))
 
   # `add_route` takes a Dry::Struct for the body and a type for each parameter. A fixture that states a
   # JSON Schema document needs a route builder.

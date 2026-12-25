@@ -684,3 +684,23 @@ pub fn emit(
 
     Ok(files)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::render_app_harness;
+    use alef::e2e::config::E2eConfig;
+
+    /// The suite runs with one worker and with eight, so the size must reach the binding.
+    #[test]
+    fn the_harness_passes_the_number_of_workers_on() {
+        let mut config = E2eConfig::default();
+        config.harness.imports = vec!["spikard".to_owned()];
+        let harness = render_app_harness(&config, &[]);
+        for line in [
+            r#"  WORKERS = ENV["SPIKARD_E2E_WORKERS"]"#,
+            "  APP = Spikard::App.new(workers: WORKERS && Integer(WORKERS))",
+        ] {
+            assert_eq!(harness.matches(line).count(), 1, "{line}");
+        }
+    }
+}
