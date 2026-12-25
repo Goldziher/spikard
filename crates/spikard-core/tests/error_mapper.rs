@@ -5,6 +5,7 @@
 
 use http::StatusCode;
 use serde_json::json;
+use spikard_core::ProblemCode;
 use spikard_core::problem::ProblemDetails;
 use spikard_core::validation::SchemaValidator;
 
@@ -497,13 +498,13 @@ fn test_error_context_for_enum() {
 #[test]
 fn test_problem_details_structure() {
     let problem = ProblemDetails::new(
-        ProblemDetails::TYPE_VALIDATION_ERROR,
+        ProblemCode::ValidationError.type_uri(),
         "Validation Error",
         StatusCode::UNPROCESSABLE_ENTITY,
     )
     .with_detail("1 validation error in request");
 
-    assert_eq!(problem.type_uri, ProblemDetails::TYPE_VALIDATION_ERROR);
+    assert_eq!(problem.type_uri, ProblemCode::ValidationError.type_uri());
     assert_eq!(problem.title, "Validation Error");
     assert_eq!(problem.status, 422);
     assert_eq!(problem.detail, Some("1 validation error in request".to_string()));
@@ -512,7 +513,7 @@ fn test_problem_details_structure() {
 #[test]
 fn test_problem_details_with_instance() {
     let problem = ProblemDetails::new(
-        ProblemDetails::TYPE_VALIDATION_ERROR,
+        ProblemCode::ValidationError.type_uri(),
         "Validation Error",
         StatusCode::UNPROCESSABLE_ENTITY,
     )
@@ -524,7 +525,7 @@ fn test_problem_details_with_instance() {
 #[test]
 fn test_problem_details_with_extensions() {
     let mut problem = ProblemDetails::new(
-        ProblemDetails::TYPE_VALIDATION_ERROR,
+        ProblemCode::ValidationError.type_uri(),
         "Validation Error",
         StatusCode::UNPROCESSABLE_ENTITY,
     );
@@ -542,37 +543,37 @@ fn test_problem_details_with_extensions() {
 
 #[test]
 fn test_problem_details_not_found() {
-    let problem = ProblemDetails::new(ProblemDetails::TYPE_NOT_FOUND, "Not Found", StatusCode::NOT_FOUND)
+    let problem = ProblemDetails::new(ProblemCode::NotFound.type_uri(), "Not Found", StatusCode::NOT_FOUND)
         .with_detail("Resource not found");
 
     assert_eq!(problem.status, 404);
-    assert_eq!(problem.type_uri, ProblemDetails::TYPE_NOT_FOUND);
+    assert_eq!(problem.type_uri, ProblemCode::NotFound.type_uri());
 }
 
 #[test]
 fn test_problem_details_internal_server_error() {
     let problem = ProblemDetails::new(
-        ProblemDetails::TYPE_INTERNAL_SERVER_ERROR,
+        ProblemCode::InternalServerError.type_uri(),
         "Internal Server Error",
         StatusCode::INTERNAL_SERVER_ERROR,
     )
     .with_detail("An unexpected error occurred");
 
     assert_eq!(problem.status, 500);
-    assert_eq!(problem.type_uri, ProblemDetails::TYPE_INTERNAL_SERVER_ERROR);
+    assert_eq!(problem.type_uri, ProblemCode::InternalServerError.type_uri());
 }
 
 #[test]
 fn test_problem_details_serialization() {
     let problem = ProblemDetails::new(
-        ProblemDetails::TYPE_VALIDATION_ERROR,
+        ProblemCode::ValidationError.type_uri(),
         "Validation Error",
         StatusCode::UNPROCESSABLE_ENTITY,
     )
     .with_detail("Validation failed");
 
     let serialized = serde_json::to_value(&problem).expect("Failed to serialize");
-    assert_eq!(serialized["type"], ProblemDetails::TYPE_VALIDATION_ERROR);
+    assert_eq!(serialized["type"], ProblemCode::ValidationError.type_uri());
     assert_eq!(serialized["title"], "Validation Error");
     assert_eq!(serialized["status"], 422);
     assert_eq!(serialized["detail"], "Validation failed");
