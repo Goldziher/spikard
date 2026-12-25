@@ -187,7 +187,7 @@ impl SpikardMcp {
 
     /// Generate GraphQL code.
     #[tool(
-        description = "Generate GraphQL types, resolvers, or schema definitions for a target language.",
+        description = "Generate GraphQL types, resolvers, or schema definitions for a target language. The generator is a preview, outside the stability policy.",
         output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate GraphQL",
