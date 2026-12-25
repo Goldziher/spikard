@@ -36,7 +36,9 @@ app = {{ app.class }}(ServerConfig(host="{{ host }}", port=port))
         "request_id": True,
 {% endif %}
 {% if route.jwt_auth %}
-        "jwt_auth": JwtAuthConfig(secret={{ route.jwt_auth.secret }}, algorithm={{ route.jwt_auth.algorithm }}),
+        "jwt_auth": JwtAuthConfig(
+            enabled=True, algorithm={{ route.jwt_auth.algorithm }}, leeway=0, secret={{ route.jwt_auth.secret }}
+        ),
 {% endif %}
 {% if route.compression %}
         "compression": CompressionConfig(

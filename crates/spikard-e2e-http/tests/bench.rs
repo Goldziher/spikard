@@ -243,26 +243,56 @@ fn every_app_waits_without_blocking_as_long_as_the_route_says() {
 
 #[test]
 fn middleware_settings_reach_every_app() {
-    let files = emit(EMITTED_WITH, &e2e_config());
-    for ((language, path), settings) in APPS.into_iter().zip([
-        [".request_id(true)", ".jwt_auth(", "min_size: 256", "brotli: false"],
-        ["\"request_id\": True", "JwtAuthConfig(", "min_size=256", "brotli=False"],
-        [".requestId(true)", ".jwtAuth(", "minSize: 256", "brotli: false"],
+    let mut route = text_route("ok");
+    route["request_id"] = json!({ "enabled": true });
+    route["jwt_auth"] = json!({ "algorithm": "HS256", "secret": "k" });
+    route["compression"] = json!({ "gzip": true, "brotli": false, "min_size": 256, "quality": 6 });
+    let files = render_one(&route);
+    // Each call is complete, because an argument that is missing stops the app when it starts.
+    for ((language, path), settings) in APPS.into_iter().take(3).zip([
         [
-            "request_id(true)",
-            "jwt_auth(",
-            "\"min_size\": 256",
-            "\"brotli\": false",
+            ".request_id(true)",
+            ".jwt_auth(JwtAuthConfig { enabled: true, secret: Some(\"k\".to_owned()), public_key: None, \
+             algorithm: \"HS256\".to_owned(), audience: None, issuer: None, leeway: 0, })",
+            ".compression(CompressionConfig { gzip: true, brotli: false, min_size: 256, quality: 6, })",
+        ],
+        [
+            "\"request_id\": True,",
+            "\"jwt_auth\": JwtAuthConfig( enabled=True, algorithm=\"HS256\", leeway=0, secret=\"k\" ),",
+            "\"compression\": CompressionConfig( gzip=True, brotli=False, min_size=256, quality=6 ),",
+        ],
+        [
+            ".requestId(true)",
+            ".jwtAuth({ enabled: true, secret: \"k\", algorithm: \"HS256\", leeway: 0 })",
+            ".compression({ gzip: true, brotli: false, minSize: 256, quality: 6, })",
         ],
     ]) {
+        let code: Vec<&str> = content(&files, path).split_whitespace().collect();
+        let code = code.join(" ");
         for setting in settings {
-            assert!(content(&files, path).contains(setting), "{language} lacks `{setting}`");
+            assert!(code.contains(setting), "{language} lacks `{setting}`:\n{code}");
         }
+    }
+
+    let ruby = content(&files, "ruby/app.rb");
+    assert!(ruby.contains("builder.request_id(true)"), "{ruby}");
+    for (setter, expected) in [
+        (
+            "jwt_auth",
+            json!({ "enabled": true, "algorithm": "HS256", "secret": "k", "leeway": 0 }),
+        ),
+        (
+            "compression",
+            json!({ "gzip": true, "brotli": false, "min_size": 256, "quality": 6 }),
+        ),
+    ] {
+        let settings = documents(ruby, &format!("builder.{setter}(<<~'JSON')\n"), "\nJSON\n");
+        assert_eq!(settings, [expected], "{setter}");
     }
 }
 
-/// The harness refuses an app whose answer differs, so a template that ignores the workload file must not
-/// look like one that follows it.
+/// Shows only that every template follows the workload file. That a wrong response is refused is tested in
+/// `tools/benchmark-harness/tests/harness/smoke.rs`, with the reference app and not with these ones.
 #[test]
 fn a_different_response_changes_every_app() {
     let (hello, bye) = (
