@@ -1,7 +1,8 @@
 //! The problem that a status alone stands for, for host languages that build a problem document.
 //!
-//! One entry per status that the core registers a general problem code for. A binding uses
-//! `about:blank` for any other status.
+//! The table is a copy, written by hand, of the general problem of each status that Spikard answers
+//! with. Nothing compares it with the core, so change both together. A binding uses `about:blank` for
+//! any other status.
 
 use minijinja::{Value, context};
 
