@@ -6,6 +6,7 @@
 //! The client of an application and the tests that call it have a view of their own, [`client`].
 //! What a language cannot express becomes a [`Diagnostic`], as in a front end.
 
+mod addresses;
 mod client;
 mod credentials;
 mod json_rpc;

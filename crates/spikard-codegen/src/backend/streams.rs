@@ -1,18 +1,18 @@
 //! What the templates of the message channels read.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde::Serialize;
 use serde_json::Value;
 
+use super::addresses::{self, Plan};
 use super::client::is_sendable;
 use super::sample::Sampler;
 use super::{Profile, schema, union, url};
 use crate::escape::{Escaped, IdentifierKind, Scope};
 use crate::frontend::{DiagnosticKind, Diagnostics};
 use crate::ir::{
-    Api, MediaKind, ParameterLocation, Schema, SecurityRequirement, Stream, StreamAction, StreamMessage,
-    StreamTransport, Type,
+    Api, MediaKind, ParameterLocation, Schema, Stream, StreamAction, StreamMessage, StreamTransport, Type,
 };
 
 /// What a language can express of a message channel, and the names its templates use.
@@ -109,18 +109,12 @@ pub(super) fn views(
         api,
         profile,
         models,
-        refused_routes: api
-            .streams
-            .iter()
-            .filter(|stream| cannot_check_security(profile, stream))
-            .map(|stream| route(&stream.address))
-            .collect(),
-        routes: HashSet::new(),
         diagnostics,
     };
     api.streams
         .iter()
-        .filter_map(|stream| builder.stream(stream, &mut functions, type_names))
+        .zip(addresses::plans(&api.streams, streams))
+        .filter_map(|(stream, plan)| builder.stream(stream, plan, &mut functions, type_names))
         .collect()
 }
 
@@ -128,11 +122,6 @@ struct Builder<'a, 'd> {
     api: &'a Api,
     profile: &'a Profile,
     models: &'a HashMap<&'a str, Escaped>,
-    /// The addresses of the channels whose security requirements a handler cannot check, in the form
-    /// of [`route`].
-    refused_routes: HashSet<String>,
-    /// The addresses that have code, without the names of their parameters.
-    routes: HashSet<String>,
     diagnostics: &'d mut Diagnostics,
 }
 
@@ -142,11 +131,14 @@ impl Builder<'_, '_> {
             .push(DiagnosticKind::Unsupported, stream.pointer.as_str(), message);
     }
 
-    fn stream(&mut self, stream: &Stream, functions: &mut Scope, types: &mut Scope) -> Option<StreamView> {
+    fn stream(&mut self, stream: &Stream, plan: Plan, functions: &mut Scope, types: &mut Scope) -> Option<StreamView> {
         let received = stream.messages_for(StreamAction::Receive);
         let sent = stream.messages_for(StreamAction::Send);
         self.report_replies(stream);
-        if !self.has_code(stream, &received, &sent) {
+        for note in plan.notes {
+            self.unsupported(stream, note);
+        }
+        if !plan.has_code {
             return None;
         }
         self.report_request(stream);
@@ -185,31 +177,6 @@ impl Builder<'_, '_> {
         })
     }
 
-    /// Whether code is generated for the channel. An unchecked requirement would open a channel that
-    /// the document protects, so a handler that cannot check it gets no channel, and neither does any
-    /// other channel with the same address.
-    fn has_code(&mut self, stream: &Stream, received: &[&StreamMessage], sent: &[&StreamMessage]) -> bool {
-        let is_socket = stream.transport == StreamTransport::WebSocket;
-        let route = route(&stream.address);
-        let reason = if received.is_empty() && sent.is_empty() {
-            "it has no message that the application sends or receives"
-        } else if !is_socket && sent.is_empty() {
-            "the application sends no event on it"
-        } else if is_socket && received.is_empty() && !self.profile.streams.has_push {
-            "a handler can only answer a message, and the application receives none"
-        } else if cannot_check_security(self.profile, stream) {
-            "a handler cannot check its security requirements"
-        } else if self.refused_routes.contains(&route) {
-            "a handler cannot check the security requirements of another channel with the same address"
-        } else if !self.routes.insert(route) {
-            "another channel has the same address"
-        } else {
-            return true;
-        };
-        self.unsupported(stream, format!("no code is generated for this channel: {reason}"));
-        false
-    }
-
     /// Report the replies that go to another channel, whose handler does not know of them.
     fn report_replies(&mut self, stream: &Stream) {
         for operation in &stream.operations {
@@ -229,7 +196,7 @@ impl Builder<'_, '_> {
     /// Report what the document says about the request that opens the channel.
     fn report_request(&mut self, stream: &Stream) {
         if self.profile.streams.has_request {
-            if is_secured(stream) {
+            if addresses::is_secured(stream) {
                 self.unsupported(
                     stream,
                     "the security requirements of this channel are not checked; its handler has to do it",
@@ -307,35 +274,4 @@ impl Builder<'_, '_> {
         };
         Some(TestView { path, message })
     }
-}
-
-/// The address without the names of its parameters: `/a/{x}` and `/a/{y}` are one route.
-fn route(address: &str) -> String {
-    let mut route = String::with_capacity(address.len());
-    let mut in_name = false;
-    for character in address.chars() {
-        in_name &= character != '}';
-        if !in_name {
-            route.push(character);
-        }
-        in_name |= character == '{';
-    }
-    route
-}
-
-/// Whether the document protects the channel and a handler does not see the request that opens it.
-fn cannot_check_security(profile: &Profile, stream: &Stream) -> bool {
-    !profile.streams.has_request && is_secured(stream)
-}
-
-/// Whether an anonymous client cannot use the whole channel.
-fn is_secured(stream: &Stream) -> bool {
-    let is_required = |requirements: &[SecurityRequirement]| {
-        !requirements.is_empty() && requirements.iter().all(|requirement| !requirement.schemes.is_empty())
-    };
-    is_required(&stream.security)
-        || stream
-            .operations
-            .iter()
-            .any(|operation| is_required(&operation.security))
 }
