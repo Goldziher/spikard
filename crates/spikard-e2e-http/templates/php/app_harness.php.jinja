@@ -34,11 +34,15 @@ if (($argv[1] ?? null) !== 'serve') {
     supervise('{{ host }}', $_port);
 }
 
-// The published package brings the app class. Without it, take the class of this repository. The
-// extension defines all the others.
+// The Composer package brings the app class, and the extension defines all the others.
 require_once __DIR__ . '/vendor/autoload.php';
 if (!class_exists('{{ app_namespace }}\{{ app_class }}')) {
-    require_once __DIR__ . '/{{ pkg_path }}/src/{{ app_class }}.php';
+    $_package = __DIR__ . '/{{ package_entry }}';
+    if (!is_file($_package)) {
+        fwrite(STDERR, "Harness cannot load the package, {$_package} does not exist\n");
+        exit(1);
+    }
+    require_once $_package;
 }
 
 $_ROUTES = json_decode(<<<'ROUTES_END'

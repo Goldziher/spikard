@@ -15,6 +15,7 @@ use spikard_e2e_http::harness::{Plan, plan, unknown_path_satisfies};
 use spikard_e2e_http::middleware::MIDDLEWARE;
 
 const ABSENT: &str = "<<absent>>";
+const GO_MODULE: &str = "github.com/Goldziher/spikard/packages/go";
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
@@ -46,6 +47,8 @@ fn e2e_config() -> E2eConfig {
     };
     config.harness.imports = vec!["spikard".to_owned()];
     config.harness.response_body_field = "content".to_owned();
+    let go = serde_json::from_value(json!({ "module": GO_MODULE })).expect("call override");
+    config.call.overrides.insert("go".to_owned(), go);
     config
 }
 
@@ -611,6 +614,27 @@ fn harnesses_import_the_package_entry_point_only() {
             "ruby",
             "require \"spikard\"",
             &["require \"spikard/", "require 'spikard/"][..],
+        ),
+        (
+            "php",
+            "use Spikard\\App;\n",
+            &["app_run", "app_into_router", "app_config_json", "/src/"][..],
+        ),
+        (
+            "elixir",
+            "alias Spikard.App\n",
+            &["Spikard.Native", ":spikard_nif", "Spikard.Internal"][..],
+        ),
+        (
+            "go",
+            "\"github.com/Goldziher/spikard/packages/go\"\n",
+            &["import \"C\"", "\"unsafe\"", "spikard/packages/go/"][..],
+        ),
+        (
+            "java",
+            // The name stands for the package that `alef.toml` sets. ~keep
+            "import unconfigured.alef.*;\n",
+            &["import static unconfigured.alef", "NativeLib", "java.lang.foreign"][..],
         ),
     ] {
         let code = harness_code(language);

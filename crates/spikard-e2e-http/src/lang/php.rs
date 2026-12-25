@@ -11,7 +11,7 @@
 
 use alef::GeneratedFile;
 use alef::core::hash::{self, CommentStyle};
-use alef::e2e::config::E2eConfig;
+use alef::e2e::config::{DependencyMode, E2eConfig};
 use alef::e2e::escape::sanitize_filename;
 use alef::e2e::fixture::FixtureGroup;
 use anyhow::Result;
@@ -69,6 +69,18 @@ fn app_namespace(e2e_config: &E2eConfig) -> String {
     )
 }
 
+/// The file that makes the app class available, relative to the harness.
+///
+/// The suite of the repository loads the package as a user does, through the autoloader that Composer
+/// writes from the package's own `composer.json`. A test app installs the published extension with PIE,
+/// which brings no Composer package, so it takes the class from the repository.
+fn package_entry(e2e_config: &E2eConfig, pkg_path: &str, app_class: &str) -> String {
+    match e2e_config.dep_mode {
+        DependencyMode::Local => format!("{pkg_path}/vendor/autoload.php"),
+        DependencyMode::Registry => format!("{pkg_path}/src/{app_class}.php"),
+    }
+}
+
 /// Render the script that serves the fixture routes with the binding.
 fn render_app_harness(
     env: &Environment<'static>,
@@ -80,10 +92,11 @@ fn render_app_harness(
     let app_namespace = app_namespace(e2e_config);
     let extension_namespace = format!("{app_namespace}\\Php");
     let app_class = harness.app_class_for_lang(LANGUAGE);
+    let app_class = app_class.as_deref().unwrap_or("App");
     let run_method = harness.run_method_for_lang(LANGUAGE);
     Ok(env.get_template("app_harness.php")?.render(context! {
         header => hash::header(CommentStyle::DoubleSlash),
-        app_class => app_class.as_deref().unwrap_or("App"),
+        app_class => app_class,
         app_namespace => app_namespace,
         route_builder_import => &extension_namespace,
         route_builder_class => "RouteBuilder",
@@ -95,7 +108,7 @@ fn render_app_harness(
         response_body_field => harness.response_body_field.as_str(),
         host => harness.host.as_str(),
         port => harness.port,
-        pkg_path => pkg_path,
+        package_entry => package_entry(e2e_config, pkg_path, app_class),
         routes_json => routes_json(routes),
     })?)
 }
@@ -185,6 +198,7 @@ pub fn emit(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<Gener
 mod tests {
     use std::path::Path;
 
+    use alef::e2e::config::DependencyMode;
     use alef::{E2eConfig, GeneratedFile, group_fixtures, load_fixtures};
 
     use super::{comment_text, emit};
@@ -194,10 +208,15 @@ mod tests {
     const ALEF_CONFIG: &str = include_str!("../../../../alef.toml");
 
     fn files() -> Vec<GeneratedFile> {
+        files_in(DependencyMode::Local)
+    }
+
+    fn files_in(dep_mode: DependencyMode) -> Vec<GeneratedFile> {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
         let groups = group_fixtures(&load_fixtures(&fixtures).unwrap());
         let mut config = E2eConfig {
             fixtures: fixtures.display().to_string(),
+            dep_mode,
             ..E2eConfig::default()
         };
         config.harness.imports = vec!["spikard".to_owned()];
@@ -205,8 +224,12 @@ mod tests {
     }
 
     fn file(name: &str) -> String {
+        content(files(), name)
+    }
+
+    fn content(files: Vec<GeneratedFile>, name: &str) -> String {
         let path = Path::new("php").join(name);
-        files()
+        files
             .into_iter()
             .find(|file| file.path.ends_with(&path))
             .unwrap()
@@ -271,6 +294,22 @@ mod tests {
         for project in [PROJECT, REGISTRY_PROJECT] {
             assert!(project.contains(r#""Spikard\\Php\\E2e\\": "tests/""#));
         }
+    }
+
+    #[test]
+    fn the_harness_loads_the_package_through_composer() {
+        let local = file("app_harness.php");
+        assert!(local.contains("__DIR__ . '/../../packages/php/vendor/autoload.php'"));
+        assert!(!local.contains("/src/"), "the harness reaches into the package");
+        let registry = content(files_in(DependencyMode::Registry), "app_harness.php");
+        assert!(registry.contains("__DIR__ . '/../../packages/php/src/App.php'"));
+
+        let (_, table) = ALEF_CONFIG.split_once("\n[crates.test.php]\n").unwrap();
+        let command = table.lines().find(|line| line.starts_with("e2e = ")).unwrap();
+        let install = command
+            .find("composer install --working-dir=../../packages/php")
+            .unwrap();
+        assert!(install < command.find("run php --").unwrap());
     }
 
     #[test]
