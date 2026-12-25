@@ -1,0 +1,335 @@
+using System;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Spikard;
+
+/// <summary>
+/// Collects routes and configuration, then runs one server.
+/// </summary>
+/// <remarks>
+/// A handler that throws a <see cref="SpikardHttpException"/> answers with its problem. Any other
+/// exception answers with a 500 problem that does not carry the message. The token of a handler is
+/// cancelled when the client disconnects or the request times out. An App is safe for concurrent use.
+/// </remarks>
+public sealed class App : IAsyncDisposable
+{
+    // The options of FfiJsonExtensions leave out a value that is the default of its type, which turns
+    // port 0 into the default port.
+    private static readonly JsonSerializerOptions ConfigOptions = new()
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower), new ByteArrayJsonConverter() },
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    // Codes and values of the C ABI.
+    private const int Ok = 0;
+    private const int DrainTimeout = 6;
+    private const int AlreadyStopped = 8;
+    private const ulong ConfiguredTimeout = 0;
+    private const ulong NoTimeout = ulong.MaxValue;
+
+    // Holds the longest IPv6 address with a zone, a port and the final NUL.
+    private const int MaxAddressBytes = 128;
+
+    private readonly Lock _gate = new();
+    private AppHandle? _app;
+    private ulong _server;
+    private Task? _start;
+    private Task? _end;
+    private Task? _stop;
+    private bool _disposed;
+
+    /// <summary>Creates an app without routes.</summary>
+    /// <exception cref="SpikardException">The native library cannot create the app.</exception>
+    public App()
+    {
+        var app = NativeMethods.spikard_app_new();
+        if (app == 0)
+        {
+            throw SpikardException.FromLastError("The app cannot be created");
+        }
+        _app = new AppHandle(app);
+    }
+
+    /// <summary>
+    /// The address the server is bound to, or null before it has started. It holds the real port when
+    /// the configured port is 0.
+    /// </summary>
+    public IPEndPoint? LocalEndPoint { get; private set; }
+
+    /// <summary>Sets the server configuration, such as the host and the port. Port 0 picks a free port.</summary>
+    /// <exception cref="SpikardException">The configuration is not valid.</exception>
+    public App Config(ServerConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var json = JsonSerializer.Serialize(config, ConfigOptions);
+        lock (_gate)
+        {
+            var app = OpenApp();
+            var nativeConfig = NativeMethods.ServerConfigFromJson(json);
+            if (nativeConfig == 0)
+            {
+                throw SpikardException.FromLastError("The configuration is not valid");
+            }
+            try
+            {
+                var configured = NativeMethods.spikard_app_config(app.Value, nativeConfig);
+                if (configured == 0)
+                {
+                    throw SpikardException.FromLastError("The app cannot be configured");
+                }
+                if (configured != app.Value)
+                {
+                    app.SetHandleAsInvalid();
+                    _app = new AppHandle(configured);
+                }
+            }
+            finally
+            {
+                NativeMethods.ServerConfigFree(nativeConfig);
+            }
+        }
+        return this;
+    }
+
+    /// <summary>Registers a handler for the route that <paramref name="builder"/> describes.</summary>
+    /// <remarks>The app copies the builder, so the caller still disposes it.</remarks>
+    /// <exception cref="SpikardException">The route is not valid.</exception>
+    public unsafe App Route(RouteBuilder builder, Func<Request, CancellationToken, Task<Response>> handler)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return Register(handler, (app, context) =>
+        {
+            var code = NativeMethods.spikard_app_register_route(
+                app, builder.Handle, HandlerBridge.HandleCallback, context, HandlerBridge.ReleaseCallback);
+            GC.KeepAlive(builder);
+            return code;
+        });
+    }
+
+    /// <inheritdoc cref="Route(RouteBuilder, Func{Request, CancellationToken, Task{Response}})"/>
+    public App Route(RouteBuilder builder, Func<Request, Response> handler) => Route(builder, Async(handler));
+
+{% for route in routes %}
+    /// <summary>Registers a handler for {{ route.verb }} requests to <paramref name="path"/>.</summary>
+    /// <exception cref="SpikardException">The route is not valid.</exception>
+    public unsafe App {{ route.method }}(string path, Func<Request, CancellationToken, Task<Response>> handler)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return Register(handler, (app, context) => NativeMethods.spikard_app_{{ route.name }}(
+            app, path, HandlerBridge.HandleCallback, context, HandlerBridge.ReleaseCallback));
+    }
+
+    /// <inheritdoc cref="{{ route.method }}(string, Func{Request, CancellationToken, Task{Response}})"/>
+    public App {{ route.method }}(string path, Func<Request, Response> handler) => {{ route.method }}(path, Async(handler));
+
+{% endfor %}
+    /// <summary>
+    /// Binds the configured address and serves requests in the background. The task ends once the
+    /// server accepts connections, or with the error of the bind.
+    /// </summary>
+    /// <remarks>
+    /// A token that is already cancelled leaves the app unchanged. Otherwise an app starts once, also
+    /// if the start fails, and the token has no effect once the bind has begun: call
+    /// <see cref="StopAsync"/> to stop the server.
+    /// </remarks>
+    /// <exception cref="SpikardException">The server cannot start, for example because the port is taken.</exception>
+    public Task StartAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled(cancellationToken);
+        }
+        lock (_gate)
+        {
+            var app = OpenApp();
+            _app = null;
+            app.SetHandleAsInvalid();
+            _start = Task.Run(() => Start(app.Value), CancellationToken.None);
+            return _start;
+        }
+    }
+
+    /// <summary>
+    /// Serves requests until <see cref="StopAsync"/> is called, the token is cancelled or the server
+    /// fails. It starts the server unless <see cref="StartAsync"/> did, and stops it before it returns.
+    /// </summary>
+    /// <remarks>To cancel the token is the normal way to end a running server, so it is not an exception.</remarks>
+    /// <exception cref="SpikardException">
+    /// The server cannot start, failed, or stopped with requests still in flight at
+    /// <see cref="ServerConfig.ShutdownTimeout"/>.
+    /// </exception>
+    public async Task RunAsync(CancellationToken cancellationToken = default)
+    {
+        Task? start;
+        lock (_gate)
+        {
+            start = _start;
+        }
+        await (start ?? StartAsync(cancellationToken)).ConfigureAwait(false);
+        Task end;
+        lock (_gate)
+        {
+            end = _stop is null
+                ? _end ??= Task.Factory.StartNew(
+                    Wait, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+                : Task.CompletedTask;
+        }
+        try
+        {
+            // StopAsync returns the same task below, where its error is seen.
+            using var registration = cancellationToken.UnsafeRegister(static app => _ = ((App)app!).StopAsync(), this);
+            await end.ConfigureAwait(false);
+        }
+        finally
+        {
+            await StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Stops accepting connections and waits for the requests in flight, up to
+    /// <see cref="ServerConfig.ShutdownTimeout"/>. It does nothing if the server has not started.
+    /// </summary>
+    /// <param name="cancellationToken">Ends the wait. The server still stops.</param>
+    /// <exception cref="SpikardException">Requests were still in flight at the timeout.</exception>
+    public Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (_start is null)
+            {
+                return Task.CompletedTask;
+            }
+            _stop ??= StopStartedAsync(_start);
+            return _stop.WaitAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Stops the server if it runs, and releases the app. It does not throw: call
+    /// <see cref="StopAsync"/> to learn whether the requests in flight were answered.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _app?.Dispose();
+            _app = null;
+        }
+        await StopAsync(CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    private static Func<Request, CancellationToken, Task<Response>> Async(Func<Request, Response> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return (request, _) => Task.FromResult(handler(request));
+    }
+
+    private App Register(Func<Request, CancellationToken, Task<Response>> handler, Func<ulong, nint, int> call)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        lock (_gate)
+        {
+            var app = OpenApp();
+            var context = HandlerBridge.Add(handler);
+            try
+            {
+                if (call(app.Value, context) != 0)
+                {
+                    throw SpikardException.FromLastError("The route cannot be registered");
+                }
+            }
+            catch
+            {
+                HandlerBridge.Remove(context);
+                throw;
+            }
+        }
+        return this;
+    }
+
+    private AppHandle OpenApp()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _app ?? throw new InvalidOperationException("The app has already started a server");
+    }
+
+    private void Start(ulong app)
+    {
+        var server = NativeMethods.spikard_app_start(app);
+        if (server == 0)
+        {
+            throw SpikardException.FromLastError("The server cannot start");
+        }
+        try
+        {
+            LocalEndPoint = ReadAddress(server);
+        }
+        catch
+        {
+            _ = NativeMethods.spikard_server_stop(server, ConfiguredTimeout);
+            NativeMethods.spikard_server_free(server);
+            throw;
+        }
+        _server = server;
+    }
+
+    private static unsafe IPEndPoint ReadAddress(ulong server)
+    {
+        var buffer = stackalloc byte[MaxAddressBytes];
+        if (NativeMethods.spikard_server_local_addr(server, buffer, MaxAddressBytes, out var needed) != 0)
+        {
+            throw SpikardException.FromLastError("The server has no address");
+        }
+        return IPEndPoint.Parse(Encoding.UTF8.GetString(buffer, checked((int)needed) - 1));
+    }
+
+    private void Wait()
+    {
+        if (EndError(NativeMethods.spikard_server_wait(_server, NoTimeout)) is { } error)
+        {
+            throw error;
+        }
+    }
+
+    private async Task StopStartedAsync(Task start)
+    {
+        await start.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ForceYielding);
+        if (!start.IsCompletedSuccessfully)
+        {
+            // StartAsync has reported the error, and there is no server.
+            return;
+        }
+        var error = await Task.Run(Stop).ConfigureAwait(false);
+        if (_end is { } end)
+        {
+            await end.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+        NativeMethods.spikard_server_free(_server);
+        if (error is not null)
+        {
+            throw error;
+        }
+    }
+
+    private Exception? Stop()
+    {
+        var code = NativeMethods.spikard_server_stop(_server, ConfiguredTimeout);
+        return code == AlreadyStopped ? null : EndError(code);
+    }
+
+    // The library keeps the last error per thread, so call this on the thread of the native call.
+    private static Exception? EndError(int code) => code switch
+    {
+        Ok => null,
+        DrainTimeout => new SpikardException(code, "The server stopped with requests still in flight"),
+        _ => SpikardException.FromLastError("The server failed"),
+    };
+}

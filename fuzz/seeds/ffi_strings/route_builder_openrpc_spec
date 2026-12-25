@@ -1,0 +1,2 @@
+route_builder_openrpc_spec
+{"type":"object","properties":{"id":{"type":"integer","source":"path"}}}

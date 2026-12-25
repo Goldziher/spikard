@@ -62,11 +62,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Check the tag, its required checks and the release notes
+      - name: Check the tag, its protection, its required checks and the release notes
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/release/release_plan.py
+      - name: Check that the plugin and its skill have the version
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: python3 scripts/sync_plugin_version.py --expect "$VERSION"
       # ~keep The same check is part of `mise run docs:check`. validate-versions below does not read prose.
       - name: Check the version in README.md and the build files alef skips
         run: python3 scripts/ci/release/version_pins.py
@@ -187,7 +191,7 @@ jobs:
           retention-days: 30
 
   build-node-typescript-defs:
-    name: Generate Node TypeScript definitions
+    name: Generate the Node loader
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -202,15 +206,12 @@ jobs:
         with:
           install: "false"
       - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-      - name: Generate TypeScript definitions
-        # ~keep napi build emits index.js as a side effect; it is platform-agnostic
-        # ~keep (the platform binary lives in @spikard/node-<rid>). index.d.ts is
-        # ~keep written by alef and committed: `--dts` sends napi's own definitions to
-        # ~keep the ignored index.native.d.ts, so they do not replace it.
-        # ~keep Generated once on linux-x86_64 and shared across publish-node staging.
-        # ~keep service.cjs is alef-generated source — committed in the repo, not
-        # ~keep produced by napi — so we copy it from the checkout, not from a build
-        # ~keep artifact.
+      - name: Generate the loader
+        # ~keep napi build emits index.js as a side effect. It is platform-agnostic
+        # ~keep (the platform binary lives in @spikard/node-<rid>), so it is generated
+        # ~keep once on linux-x86_64 and shared across the staging jobs.
+        # ~keep The declarations and service.cjs are alef output in the checkout. Without
+        # ~keep --dts napi would replace alef's index.d.ts, which the package types build on.
         # ~keep `--platform` is required to make napi-rs 3.x emit the index.js JS
         # ~keep shim alongside the binary; without it only the native module is
         # ~keep produced and the cp step below fails with "No such file or directory".
@@ -218,12 +219,11 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --filter ./crates/spikard-node...
-          pnpm --filter ./crates/spikard-node exec napi build --platform --release --dts index.native.d.ts
+          pnpm --filter ./crates/spikard-node exec napi build --platform --dts index.native.d.ts --release
+          # ~keep napi's loader exports the raw binding; binding.cjs adds the error properties index.d.ts declares.
+          printf '\nmodule.exports = require("./binding.cjs")(nativeBinding);\n' >> crates/spikard-node/index.js
           mkdir -p typescript-defs
-          cp crates/spikard-node/index.js \
-             crates/spikard-node/index.d.ts \
-             crates/spikard-node/service.cjs \
-             typescript-defs/
+          cp crates/spikard-node/index.js typescript-defs/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: node-typescript-defs
@@ -380,7 +380,7 @@ jobs:
           for archive in "$GITHUB_WORKSPACE"/node-artifacts/*.tar.gz; do
             tar -xzf "$archive"
           done
-          cp "$GITHUB_WORKSPACE"/typescript-defs/{index.js,index.d.ts,service.cjs} .
+          cp "$GITHUB_WORKSPACE"/typescript-defs/index.js .
           jq '.version as $version | .optionalDependencies |= map_values($version)' package.json > "$RUNNER_TEMP/package.json"
           mv "$RUNNER_TEMP/package.json" package.json
       - name: Check that every platform package holds a binary
@@ -700,6 +700,51 @@ jobs:
         with:
           name: release-cli-${{ matrix.target }}
           path: dist/cli/*
+          if-no-files-found: error
+          retention-days: 30
+
+  package-npm-cli:
+    name: Package the npm packages of the CLI
+    needs: [prepare, build-cli]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-cli-*
+          path: dist/cli
+          merge-multiple: true
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: node python=3.14
+      - name: Build and pack every package
+        # ~keep Two directories: npm must serve the platform packages before the main package that depends on them.
+        run: |
+          python3 crates/spikard-cli/scripts/build_npm_packages.py --version "$VERSION" --archives dist/cli --out dist/packages
+          mkdir -p dist/npm-cli/platform dist/npm-cli/main
+          for package in dist/packages/platform/*; do
+            npm pack "./$package" --pack-destination dist/npm-cli/platform
+          done
+          npm pack ./dist/packages/main --pack-destination dist/npm-cli/main
+      # ~keep Before anything is published: the binary, the plugin and the skill have the version of the release.
+      - name: Install the packages on a clean image and list the MCP tools
+        run: |
+          docker run --rm --volume "$PWD:/src:ro" --env VERSION node:22-trixie-slim sh -euc '
+            npm install --global \
+              "/src/dist/npm-cli/platform/spikard-cli-linux-x64-gnu-$VERSION.tgz" \
+              "/src/dist/npm-cli/main/spikard-cli-$VERSION.tgz"
+            sh /src/crates/spikard-cli/scripts/check_installation.sh "$VERSION" spikard
+            node /src/scripts/plugin_launchers.mjs "$VERSION"
+          '
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-npm-cli
+          path: dist/npm-cli
           if-no-files-found: error
           retention-days: 30
 
@@ -1139,7 +1184,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Write the version the package publishes
-        run: python3 scripts/ci/release/tier_versions.py write kotlin
+        # ~keep The Kotlin build compares its version with packages/java/pom.xml, so both get the published one.
+        run: python3 scripts/ci/release/tier_versions.py write java kotlin
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.101.0"
@@ -1176,13 +1222,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-android-natives
-          path: packages/kotlin-android/src/main/kotlin/dev/spikard/android/src/main/jniLibs
+          path: packages/kotlin-android/src/main/jniLibs
       - name: Build
-        run: gradle assembleRelease --no-daemon -p packages/kotlin-android/src/main/kotlin/dev/spikard/android
+        run: gradle assembleRelease --no-daemon -p packages/kotlin-android
       - name: Check the version it would publish
         uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          working-directory: packages/kotlin-android/src/main/kotlin/dev/spikard/android
+          working-directory: packages/kotlin-android
           expected-version: ${{ fromJSON(needs.prepare.outputs.versions).kotlin_android }}
           dry-run: "true"
 
@@ -1457,6 +1503,8 @@ jobs:
       attestations: read
       contents: read
     env:
+      # ~keep Package.swift promises macOS 13. The workflow default of 14.0 would build a library that needs macOS 14.
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1504,6 +1552,9 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    env:
+      # ~keep The deployment target of the published library; see swift-artifactbundle.
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -1534,6 +1585,7 @@ jobs:
       - build-ruby-source
       - build-php
       - build-cli
+      - package-npm-cli
       - build-elixir
       - package-hex
       - package-crates
@@ -1690,6 +1742,55 @@ jobs:
           npm-tag: ${{ needs.prepare.outputs.npm_tag }}
           expected-version: ${{ needs.prepare.outputs.version }}
 
+  publish-npm-cli:
+    name: Publish the npm packages of the CLI
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          ignore-scripts: "true"
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-npm-cli
+          path: dist/npm-cli
+      - name: Publish the platform packages
+        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          packages-dir: dist/npm-cli/platform
+          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
+      # ~keep `npm install` fails while npm does not serve the platform packages that the main package lists.
+      - name: Read the manifest of the main package
+        run: tar -xOzf dist/npm-cli/main/*.tgz package/package.json > dist/npm-cli/package.json
+      - name: Wait until npm serves every platform package
+        uses: xberg-io/actions/verify-platform-packages@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          manifest-path: dist/npm-cli/package.json
+          mode: registry
+          max-attempts: "60"
+      - name: Publish the main package
+        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          packages-dir: dist/npm-cli/main
+          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
+
   publish-wasm:
     name: Publish npm (WASM)
     needs: [prepare, gate]
@@ -1799,7 +1900,8 @@ jobs:
 
   publish-kotlin:
     name: Publish Maven (Kotlin)
-    needs: [prepare, gate]
+    # ~keep The published POM depends on the Java artifact of the same version.
+    needs: [prepare, gate, publish-maven]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1809,7 +1911,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Write the version the package publishes
-        run: python3 scripts/ci/release/tier_versions.py write kotlin
+        # ~keep The Kotlin build compares its version with packages/java/pom.xml, so both get the published one.
+        run: python3 scripts/ci/release/tier_versions.py write java kotlin
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       # ~keep The project applies the vanniktech plugin, whose default task also releases the Central deployment.
       - uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -1844,7 +1947,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-android-natives
-          path: packages/kotlin-android/src/main/kotlin/dev/spikard/android/src/main/jniLibs
+          path: packages/kotlin-android/src/main/jniLibs
       # ~keep The project applies the vanniktech plugin, whose default task also releases the Central deployment.
       - uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         env:
@@ -1853,7 +1956,7 @@ jobs:
           MAVEN_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         with:
-          working-directory: packages/kotlin-android/src/main/kotlin/dev/spikard/android
+          working-directory: packages/kotlin-android
           expected-version: ${{ fromJSON(needs.prepare.outputs.versions).kotlin_android }}
 
   publish-nuget:
@@ -1909,6 +2012,7 @@ jobs:
       - publish-crates
       - publish-pypi
       - publish-node
+      - publish-npm-cli
       - publish-wasm
       - publish-rubygems
       - publish-maven
@@ -2081,21 +2185,6 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: python3 scripts/ci/release/github.py ref "refs/heads/release/swift/$VERSION" "$GITHUB_SHA"
 
-  verify-binstall:
-    name: Verify cargo-binstall install
-    needs: [prepare, github-release]
-    if: ${{ github.event_name == 'push' }}
-    permissions:
-      contents: read
-    uses: xberg-io/actions/.github/workflows/reusable-binstall-verify.yml@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-    with:
-      package-name: spikard-cli
-      binary-name: spikard
-      manifest-path: crates/spikard-cli
-      checkout-ref: ${{ github.sha }}
-      smoke-command: |
-        spikard --version
-
   # ~keep The tap has one formula, so a candidate would become what every `brew install` and `brew upgrade` gives. The three
   # ~keep Homebrew jobs run for a stable version only, and verify_registries.py expects no formula for a candidate.
   publish-homebrew-formula:
@@ -2238,6 +2327,16 @@ jobs:
           git add Formula/spikard.rb
           git commit -m "spikard $VERSION: add bottle DSL"
           git push origin HEAD
+
+  verify-cli:
+    name: Verify every install channel of the CLI
+    needs: [prepare, github-release, publish-homebrew-bottles]
+    if: ${{ github.event_name == 'push' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cli-distribution.yaml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
 
   verify-published:
     name: Verify the released packages

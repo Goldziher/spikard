@@ -77,19 +77,21 @@ impl Extension for HttpExtension {
         Ok(ExtensionConfig::empty())
     }
 
-    /// Augment the API surface by injecting HTTP-domain IR loaded from `alef.toml`.
+    /// Hide the consuming service entrypoints from the C ABI and the bindings on top of it; see
+    /// [`emit::ffi::hide_consuming_entrypoints`]. Give each error variant its code in the C ABI; see
+    /// [`emit::ffi::assign_error_codes`].
     ///
-    /// Currently a no-op: the HTTP IR is self-contained in the extension config and
-    /// does not need to be reflected back into `ApiSurface` fields (those fields were
-    /// removed from alef core). Extension files are emitted directly from
-    /// [`emit_for_language`] without an intermediate surface mutation step.
+    /// The HTTP IR from `alef.toml` is self-contained in the extension config. It is not reflected
+    /// back into `ApiSurface` fields; [`emit_for_language`] emits from it directly.
     ///
     /// # Errors
     ///
-    /// Returns an error if `spikard-http.toml` cannot be read or parsed.
-    fn augment_surface(&self, _api: &mut ApiSurface, _cfg: &ExtensionConfig) -> Result<()> {
+    /// Returns an error if `spikard-http.toml` cannot be read or parsed, or if a listed error variant
+    /// does not exist.
+    fn augment_surface(&self, api: &mut ApiSurface, _cfg: &ExtensionConfig) -> Result<()> {
         self.loaded_config()?;
-        Ok(())
+        emit::ffi::hide_consuming_entrypoints(api);
+        emit::ffi::assign_error_codes(api)
     }
 
     /// Emit extra files for the given language using the HTTP IR from `alef.toml`.
@@ -112,17 +114,18 @@ impl Extension for HttpExtension {
     /// Rewrite scaffold-pass entry files so the ergonomic surface is reachable
     /// through the package's real resolution path.
     ///
-    /// For Node the package `main` is the `CommonJS` `index-wrapper.cjs` (a scaffold
-    /// file), so an ESM `export * from './app'` in the types file never affects
-    /// `require()` resolution and `transform_emitted_files` — which only sees the
-    /// bindings pass — cannot reach it. This scaffold hook rewrites the CJS wrapper
-    /// to also spread the ergonomic `app.cjs` exports (shadowing the low-level
-    /// `App`), appends the type re-export to `index.d.ts`, and adds the zod runtime
-    /// dependencies to `package.json`. Every Node rewrite is idempotent.
+    /// For Node this points `package.json` at the emitted entry files. It is a scaffold
+    /// file, which `transform_emitted_files` cannot reach because it only sees the
+    /// bindings pass. See [`emit::napi::wire_ergonomic_entry`].
+    ///
+    /// For Java, build the package without preview features; see [`emit::java::drop_preview_features`].
+    ///
+    /// For C#, the `.editorconfig` gets the naming rule of the package.
     ///
     /// # Errors
     ///
-    /// Returns an error if the scaffolded `composer.json` or the Elixir `mix.exs` has a form the rewrite does not
+    /// Returns an error if the scaffolded gemspec, Node entry files, `composer.json`, Elixir `mix.exs`, Java
+    /// `pom.xml`, the manifest of the C ABI crate or that of a Tier 3 package has a form the rewrite does not
     /// recognize.
     fn transform_scaffold_files(
         &self,
@@ -133,58 +136,80 @@ impl Extension for HttpExtension {
         _env: &TemplateEnv,
     ) -> Result<()> {
         match language {
-            Language::Node => emit::napi::wire_ergonomic_entry(files),
-            // ~keep The alef ruby scaffold owns the Steepfile and ignores only the native
-            // module, but Steep also false-positives on the generated impl files
-            // because they reopen the native app class and call runtime-only methods
-            // that RBS cannot see, so we extend the Steepfile with the spikard impl
-            // ignores.
-            Language::Ruby => emit::magnus::wire_steep_ignores(files),
-            // The alef service-api Go file carries no generated header and has no
-            // extension hook, so golangci lints its alef-owned identifiers; we exclude
-            // the revive linter on that file in the scaffolded golangci config.
-            Language::Go => emit::go::wire_golangci_service_exclusion(files),
+            Language::Node => emit::napi::wire_ergonomic_entry(files)?,
+            Language::Ruby => {
+                emit::magnus::rewrite_gemspec(files)?;
+                emit::magnus::wire_steep_libraries(files);
+            }
+            Language::Ffi => emit::ffi::use_workspace_lints(files)?,
+            Language::Java => emit::java::drop_preview_features(files)?,
+            Language::Kotlin => emit::kotlin::drop_sample(files),
             Language::Php => emit::php::wire_composer_manifests(files)?,
+            Language::Csharp => emit::csharp::add_naming_rule(files),
             Language::Elixir => {
                 emit::rustler::wire_nif_source_lint_scope(files);
-                emit::rustler::compile_lib_only(files)?;
+                emit::rustler::rewrite_mix_project(files)?;
+            }
+            Language::Wasm | Language::Dart | Language::Swift | Language::Zig => {
+                emit::tier::state_in_scaffold(files, language)?;
             }
             _ => {}
         }
         Ok(())
     }
 
+    /// For Kotlin, drop the bindings alef generates: the package is a hand-written extension of the Java
+    /// artifact, see [`emit::kotlin`].
+    ///
     /// For Kotlin Android, make the value-method mappers write bytes the way Rust reads them; see
-    /// [`emit::kotlin::share_value_method_mapper`].
+    /// [`emit::kotlin::share_value_method_mapper`]. Also state its tier in the POM; see [`emit::tier`].
     ///
-    /// For Go, inject the standard alef generated header into the binding files that
-    /// otherwise lack it (`service.go` from alef core, plus this extension's
-    /// `app.go`).
-    ///
-    /// golangci-lint's `generated: lax` exclusion skips files carrying the header,
-    /// matching how `binding.go`/`native_setup.go` are already excluded. This clears
-    /// the `goconst`/`govet`/`revive` findings on those files — including
-    /// `revive` var-naming on alef-core-owned code this repository does not control —
-    /// without editing alef or duplicating its templates.
+    /// For Go, add the standard alef header to this extension's `app.go`, so that golangci-lint skips
+    /// it as a generated file; see [`emit::go::add_generated_headers`].
     ///
     /// Also removes the `FromHandle` decoders alef emits in `binding.go` for types the Go
-    /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`].
+    /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`]. Makes `lastError` return the
+    /// type of the core error; see [`emit::go_errors`].
     ///
     /// Also points the Go native-library installer and link flags at the archives a release publishes;
     /// see [`emit::go_native::use_release_archives`].
     ///
-    /// For Python and Ruby, compile the service glue from a file this extension can rewrite; see
-    /// [`emit::service_api`].
+    /// For Node, compile the service glue from a file this extension can rewrite; see
+    /// [`emit::service_api`]. For Python, Ruby and Elixir, compile the service glue of this extension
+    /// instead of alef's; see [`emit::pyo3::transform`], [`emit::magnus::transform`] and
+    /// [`emit::rustler::transform`].
     ///
     /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo, and add the server
     /// functions `App.php` calls; see [`emit::php::transform`].
     ///
-    /// For Elixir, also pass the server configuration to the native app; see
-    /// [`emit::rustler::transform`].
+    /// For Elixir, add the server NIFs that `Spikard.Server` uses; see [`emit::rustler::transform`].
     ///
-    /// For Swift, fit the handler bridge to the `Handler` trait; see [`emit::swift::transform`].
+    /// For Node, PHP, Ruby and Elixir, replace the panics in the Rust sources; see [`emit::panics`].
     ///
-    /// The JNI route makes no change.
+    /// For the C ABI, compile this extension's service glue, drop unused declarations and add the function
+    /// that creates a string; see [`emit::ffi::transform`] and [`emit::ffi_string`].
+    ///
+    /// For the C ABI and the bindings that load it, add the ABI version and the check of it; see
+    /// [`emit::abi`].
+    ///
+    /// For Java, let the configuration builder take the port as an `int`; see
+    /// [`emit::java::accept_int_port`]. Hide the FFI class behind `Spikard`; see
+    /// [`emit::java_ffi::hide_ffi_class`].
+    ///
+    /// For JNI, reject an export that takes a native handle or lets a panic through; see
+    /// [`emit::jni::check_exports`]. Turn on the lints for unsafe code; see [`emit::jni::check_unsafe_code`].
+    ///
+    /// For JNI, Node, Python, PHP, Ruby, Elixir and Swift, document the unsafe code and deny undocumented
+    /// unsafe code; see [`emit::safety`].
+    ///
+    /// For C#, run the code style analyzers in a build; see [`emit::csharp::enforce_code_style`].
+    ///
+    /// For Zig, export the `App` of this extension from the module root; see [`emit::zig`].
+    ///
+    /// For Dart, export the typed `App` and repair its bridge; see [`emit::dart`].
+    ///
+    /// For Swift, add an `App` whose server configuration takes effect, and fit the handler bridge to the
+    /// `Handler` trait; see [`emit::swift`].
     ///
     /// # Errors
     ///
@@ -198,30 +223,63 @@ impl Extension for HttpExtension {
         files: &mut Vec<GeneratedFile>,
         _env: &TemplateEnv,
     ) -> Result<()> {
+        emit::abi::transform(language, files)?;
         match language {
-            Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,
+            Language::Ffi => {
+                emit::ffi::transform(api, files)?;
+                emit::ffi_string::export_alloc_string(files)?;
+            }
+            Language::Java => {
+                emit::java::accept_int_port(files)?;
+                emit::java_ffi::hide_ffi_class(files)?;
+            }
+            Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
+            Language::KotlinAndroid => {
+                emit::kotlin::share_value_method_mapper(files)?;
+                emit::tier::state_in_android_build(files)?;
+            }
             Language::Go => {
                 emit::go::add_generated_headers(files);
                 emit::go::drop_orphaned_handle_decoders(files);
                 emit::go_native::use_release_archives(files, self.loaded_config()?)?;
+                emit::go_errors::transform(api, files)?;
             }
+            Language::Csharp => emit::csharp::enforce_code_style(files)?,
             Language::Python => emit::pyo3::transform(api, files)?,
-            Language::Ruby => emit::magnus::transform(api, files)?,
-            Language::Php => emit::php::transform(files)?,
-            Language::Elixir => emit::rustler::transform(api, files)?,
-            Language::Jni => emit::jni::transform(files)?,
+            Language::Node => {
+                emit::service_api::take_over(api, Language::Node, files)?;
+                emit::panics::remove_from_node(files)?;
+            }
+            Language::Ruby => {
+                emit::magnus::transform(api, files)?;
+                emit::panics::remove_from_ruby(files)?;
+            }
+            Language::Php => {
+                emit::php::transform(files)?;
+                emit::panics::remove_from_php(files)?;
+            }
+            Language::Elixir => {
+                emit::rustler::transform(api, files)?;
+                emit::panics::remove_from_elixir(files)?;
+            }
+            Language::Jni => {
+                emit::jni::check_exports(files)?;
+                emit::jni::check_unsafe_code(files)?;
+            }
+            Language::Zig => emit::zig::transform(files)?,
             Language::Swift => emit::swift::transform(api, files)?,
+            Language::Dart => emit::dart::transform(api, files)?,
             _ => {}
         }
-        Ok(())
+        emit::safety::document(language, files)
     }
 
     /// Contribute the ergonomic public-API re-exports to language-specific initialization files.
     ///
     /// For Python: Appends lines to `packages/python/spikard/__init__.py` with exact-line
     /// de-duplication. The appended content does not feed the generation-inputs hash,
-    /// so `alef verify` remains fast. `from .app import App` is last to shadow the
-    /// low-level `from .service import App` and make `from spikard import App` ergonomic.
+    /// so `alef verify` remains fast. They add the parameter markers and take the native `Method`
+    /// out of the package root: a route names its method with a string.
     ///
     /// For Node (TypeScript): Appends re-export lines to the generated index file so
     /// `import { App } from '@spikard/node'` resolves to the ergonomic App (not the
@@ -247,15 +305,17 @@ impl Extension for HttpExtension {
 
 /// Raw lines appended to `packages/python/spikard/__init__.py` to expose the ergonomic surface.
 ///
-/// Ordering matters: `from .app import App` is last among the `App` bindings so it shadows the
-/// low-level `from .service import App` the backend already emitted. The final line extends the
-/// backend-generated `__all__` with the ergonomic names (`App` is already listed by the backend).
+/// The `from .service import App` the backend emits already gives the `App` of `app.py`, because
+/// `service.py` only re-exports it. The last lines change the backend-generated `__all__`, which lists
+/// `App` and the native enum `Method`; nothing in the package root takes a `Method`.
 const PYTHON_INIT_ADDITIONS: &[&str] = &[
-    // `# noqa: F811`: the re-import deliberately shadows the low-level
+    // `# noqa: F811`: the backend already imports the same class from `service.py`.
     "from .app import App  # noqa: F811",
     "from .params import Body, Cookie, Header, Path, Query",
     "from ._internal.converters import register_decoder",
     "__all__ += [\"Body\", \"Cookie\", \"Header\", \"Path\", \"Query\", \"register_decoder\"]",
+    "__all__.remove(\"Method\")",
+    "del Method",
 ];
 
 /// Raw lines appended to `packages/node/@spikard/node/index.ts` to expose the ergonomic surface.
@@ -336,6 +396,7 @@ mod tests {
                 .any(|l| l == "from ._internal.converters import register_decoder")
         );
         assert!(lines.iter().any(|l| l.starts_with("__all__ += [")));
+        assert!(lines.ends_with(&["__all__.remove(\"Method\")".to_owned(), "del Method".to_owned()]));
     }
 
     #[test]
@@ -415,6 +476,16 @@ mod tests {
                 ],
             ),
             (
+                "napi/app.cjs",
+                include_str!("templates/napi/app.cjs.jinja"),
+                &["authorization", "lifecycleHooks", "openrpcSpec", "MIDDLEWARE_OPTIONS"],
+            ),
+            (
+                "napi/app.d.ts",
+                include_str!("templates/napi/app.d.ts.jinja"),
+                &["authorization", "lifecycleHooks", "openrpcSpec", "RouteMiddleware"],
+            ),
+            (
                 "php/app.php",
                 include_str!("templates/php/app.php.jinja"),
                 &[
@@ -424,16 +495,6 @@ mod tests {
                     "applyRouteOptions",
                     "registerRoute",
                 ],
-            ),
-            (
-                "napi/app.cjs",
-                include_str!("templates/napi/app.cjs.jinja"),
-                &["jwtAuth", "authorization", "unknown route options", "configToWire"],
-            ),
-            (
-                "napi/app.d.ts",
-                include_str!("templates/napi/app.d.ts.jinja"),
-                &["jwtAuth", "apiKeyAuth", "authorization", "openrpcSpec"],
             ),
         ];
 

@@ -1,4 +1,4 @@
-"""Tests for the workflow policy check, the ci-ok aggregate, cargo-deny and the advisory issues."""
+"""Tests for the workflow policy check, the ci-ok aggregate, cargo-deny, the advisory issues and the native build."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -29,6 +29,7 @@ import check_public_api  # noqa: E402
 import check_workflows  # noqa: E402
 import ci_ok  # noqa: E402
 import file_advisory_issues  # noqa: E402
+import native_build  # noqa: E402
 
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 CODEQL_LANGUAGES = {
@@ -48,7 +49,7 @@ PINNED = f"actions/checkout@{SHA} # v7.0.1"
 
 def workflow(uses: str = PINNED, *, trigger: str = "  pull_request:\n", needs: str = "[changes, build]") -> str:
     return (
-        f"name: Sample\non:\n{trigger}jobs:\n"
+        f"name: Sample\non:\n{trigger}permissions:\n  contents: read\njobs:\n"
         "  changes:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: 'true'\n"
         f"  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - uses: {uses}\n"
         f"  ci-ok:\n    if: always()\n    needs: {needs}\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n"
@@ -95,7 +96,7 @@ class CheckWorkflowsTests(unittest.TestCase):
             with self.subTest(reference=reference):
                 result = run_check(workflow(reference))
                 assert result.returncode == 1
-                assert f"sample.yaml:14: {reference} is not pinned" in result.stderr
+                assert f"sample.yaml:16: {reference} is not pinned" in result.stderr
 
     def test_rejects_an_input_pasted_into_a_run_script(self) -> None:
         """A run script with an inputs expression fails; the same value passed through env passes."""
@@ -103,7 +104,7 @@ class CheckWorkflowsTests(unittest.TestCase):
             with self.subTest(expression=expression):
                 result = run_check(workflow().replace("run: 'true'", f'run: echo "{expression}"', 1))
                 assert result.returncode == 1
-                assert f"sample.yaml:9: {expression} is pasted into a run script" in result.stderr
+                assert f"sample.yaml:11: {expression} is pasted into a run script" in result.stderr
         through_env = workflow().replace("run: 'true'", "run: 'true'\n        env:\n          V: ${{ inputs.v }}", 1)
         assert run_check(through_env).returncode == 0
 
@@ -151,6 +152,19 @@ class CheckWorkflowsTests(unittest.TestCase):
                 result = run_check(workflow().replace("    timeout-minutes: 5\n", limit, 1))
                 assert result.returncode == 1
                 assert f"job changes may run for {minutes} minutes" in result.stderr
+
+    def test_rejects_a_write_permission_for_every_job(self) -> None:
+        """Only a job grants a write, and a missing block means the default of the repository."""
+        for block, message in (
+            ("permissions:\n  contents: write\n", "the workflow grants contents: write to every job"),
+            ("permissions: write-all\n", "must declare its permissions as a mapping, found 'write-all'"),
+            ("", "must declare its permissions as a mapping, found None"),
+        ):
+            with self.subTest(block=block):
+                result = run_check(workflow().replace("permissions:\n  contents: read\n", block))
+                assert result.returncode == 1
+                assert message in result.stderr
+        assert run_check(workflow().replace("permissions:\n  contents: read\n", "permissions: {}\n")).returncode == 0
 
     def test_rejects_an_aggregate_that_misses_a_job(self) -> None:
         """Every job is in needs."""
@@ -291,6 +305,65 @@ class FileAdvisoryIssuesTests(unittest.TestCase):
         assert file_issues(None, []) == []
 
 
+class NativeBuildTests(unittest.TestCase):
+    """Build both parts, or use the files of another job."""
+
+    def setUp(self) -> None:
+        """An empty checkout."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def run_script(self, *names: str, prebuilt: str = "", status: int = 0) -> tuple[int, list[list[str]], str]:
+        """The exit code, the cargo commands and the output."""
+        output = io.StringIO()
+        cargo = mock.Mock(return_value=mock.Mock(returncode=status))
+        with (
+            mock.patch.object(native_build.subprocess, "run", cargo),
+            mock.patch.dict(os.environ, {native_build.PREBUILT: prebuilt}),
+            redirect_stdout(output),
+            redirect_stderr(output),
+        ):
+            code = native_build.main(["native_build.py", *names], self.root)
+        return code, [call.args[0] for call in cargo.call_args_list], output.getvalue()
+
+    def write(self, *names: str) -> list[Path]:
+        """Create the files of a build, without the executable bit."""
+        paths = [self.root / file for name in names for file in native_build.BUILDS[name].files]
+        for path in paths:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"built")
+            path.chmod(0o644)
+        return paths
+
+    def test_builds_what_it_is_asked_for(self) -> None:
+        """Without the variable, cargo runs once for each part, and its failure is the result."""
+        builds = native_build.BUILDS
+        assert self.run_script("ffi", "mock-server")[:2] == (0, [builds["ffi"].command, builds["mock-server"].command])
+        assert self.run_script("ffi", "mock-server", status=101)[:2] == (101, [builds["ffi"].command])
+
+    def test_prebuilt_files_are_used_and_made_executable(self) -> None:
+        """Nothing is compiled a second time."""
+        paths = self.write("ffi", "mock-server")
+        code, commands, _ = self.run_script("ffi", "mock-server", prebuilt="1")
+        assert (code, commands) == (0, [])
+        assert all(os.access(path, os.X_OK) for path in paths)
+
+    def test_a_missing_or_empty_prebuilt_file_fails(self) -> None:
+        """A silent build would hide that the shared job is not used."""
+        self.write("ffi")
+        code, commands, output = self.run_script("ffi", "mock-server", prebuilt="1")
+        assert (code, commands) == (1, [])
+        assert "there is no e2e/rust/target/release/mock-server" in output
+        self.write("mock-server")[0].write_bytes(b"")
+        assert self.run_script("mock-server", prebuilt="1")[0] == 1
+
+    def test_an_unknown_part_fails(self) -> None:
+        """A typo builds nothing."""
+        assert self.run_script("fii")[0] == 2
+        assert self.run_script()[0] == 2
+
+
 # poly.toml excludes the generated plugin packages, and ai-rulez-validation.yml checks them. ~keep
 NOT_LINTED = ("plugin/", "skills/", ".agents/", ".claude-plugin/")
 
@@ -420,48 +493,43 @@ class RepositoryWorkflowTests(unittest.TestCase):
         assert languages
         assert sorted(leg["language"] for leg in legs) == languages
 
-    def test_one_job_builds_the_c_library_for_every_linux_leg(self) -> None:
-        """Neither a step nor `alef test` may build it again, and a leg without a build must download it."""
+    def test_the_shared_native_code_is_compiled_once(self) -> None:
+        """No Linux leg compiles the C library or the mock server, in a step or in the `before` command of its suite."""
         jobs = self.read("ci-bindings.yaml")["jobs"]
-        builds = "cargo build --locked --release -p spikard-ffi"
-        assert builds in [step.get("run") for step in jobs["ffi"]["steps"]]
-        (upload,) = [step["with"] for step in jobs["ffi"]["steps"] if "upload-artifact@" in step.get("uses", "")]
-        shared = jobs["ffi-bindings"]
-        assert "ffi" in shared["needs"]
-        assert set(shared["env"]) == {"SPIKARD_FFI_PREBUILT"}
-        (download,) = [step for step in shared["steps"] if "download-artifact@" in step.get("uses", "")]
-        assert download["if"] == "env.SPIKARD_FFI_PREBUILT"
-        assert download["with"]["name"] == upload["name"]
-        assert {str(Path(path).parent) for path in upload["path"].split()} == {download["with"]["path"]}
-        (own,) = [step["if"] for step in shared["steps"] if step.get("run") == builds]
-        assert own == "matrix.language == 'swift'"
-        tests = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
-        uses_it = {name for name, test in tests.items() if "-p spikard-ffi" in str(test.get("before"))}
-        legs = {leg["language"] for leg in shared["strategy"]["matrix"]["include"]}
-        assert legs == uses_it - {"swift", "kotlin_android"}
-        guard = '{ test -n "${SPIKARD_FFI_PREBUILT:-}" || cargo build --release -p spikard-ffi; } && '
-        assert [name for name in sorted(legs) if not tests[name]["before"].startswith(guard)] == []
+        crates = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
+        uploaded = next(step["with"] for step in jobs["native"]["steps"] if "upload-artifact" in step.get("uses", ""))
+        files = [file for build in native_build.BUILDS.values() for file in build.files]
+        assert uploaded["path"].split() == [file.replace(".dylib", ".so") for file in files]
+        for job in ("bindings", "ffi-bindings"):
+            assert "native" in jobs[job]["needs"]
+            steps = jobs[job]["steps"]
+            legs = jobs[job]["strategy"]["matrix"]["include"]
+            linux = [leg["language"] for leg in legs if leg["os"].startswith("ubuntu")]
+            linux = [language for language in linux if language not in {"rust", "php"}]
+            assert linux
+            for language in linux:
+                with self.subTest(job=job, language=language):
+                    before = crates[language.replace("-", "_")]["before"]
+                    assert "native_build.py" in before
+                    assert "-p spikard-ffi" not in before
+                    assert "--bin mock-server" not in before
+            builds = [step for step in steps if "spikard-ffi" in str(step) or "native_build.py" in str(step)]
+            assert [step["if"] for step in builds] == ["matrix.language == 'swift'"]
+            downloaded = next(step["with"] for step in steps if "download-artifact" in step.get("uses", ""))
+            assert uploaded["name"] == downloaded["name"]
+            suite = next(step for step in steps if step.get("run") == "mise run ${{ matrix.language }}:e2e")
+            assert "runner.os == 'Linux'" in suite["env"][native_build.PREBUILT]
 
-    def test_a_prebuilt_library_skips_only_its_own_build(self) -> None:
-        """The other commands of the hook still run, and a failed build still stops it."""
-        tests = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
-        shell = shutil.which("sh")
-        assert shell is not None
-        with tempfile.TemporaryDirectory() as directory:
-            cargo = Path(directory) / "cargo"
-            cargo.write_text('#!/bin/sh\necho "$*"\ncase "$*" in *"$FAIL"*) exit 1 ;; esac\n', encoding="utf-8")
-            cargo.chmod(0o755)
-            ffi, mock_server = "build --release -p spikard-ffi", "build --manifest-path e2e/rust/Cargo.toml"
-            for prebuilt, fail, expected in (("", "none", [ffi, mock_server]), ("1", "none", [mock_server])):
-                variables = {"PATH": directory, "SPIKARD_FFI_PREBUILT": prebuilt, "FAIL": fail}
-                command = [shell, "-c", tests["csharp"]["before"]]
-                result = subprocess.run(command, env=variables, check=False, capture_output=True, text=True)
-                calls = result.stdout.splitlines()
-                assert (result.returncode, len(calls)) == (0, len(expected))
-                assert all(call.startswith(start) for call, start in zip(calls, expected, strict=True))
-            variables = {"PATH": directory, "SPIKARD_FFI_PREBUILT": "", "FAIL": "spikard-ffi"}
-            result = subprocess.run(command, env=variables, check=False, capture_output=True, text=True)
-            assert (result.returncode, result.stdout.split("\n")) == (1, [ffi, ""])
+    def test_the_languages_that_load_the_c_library_share_a_job(self) -> None:
+        """A change of the C ABI starts the job `ffi-bindings`, so a language outside it would not be tested."""
+        crates = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
+        uses_it = {
+            name.replace("_", "-")
+            for name, test in crates.items()
+            if re.search(r"native_build\.py [^&]*\bffi\b", str(test.get("before")))
+        }
+        legs = self.read("ci-bindings.yaml")["jobs"]["ffi-bindings"]["strategy"]["matrix"]["include"]
+        assert {leg["language"] for leg in legs} == uses_it
 
     def test_a_job_runs_every_test_script(self) -> None:
         """A test file that no job names passes for ever."""
@@ -569,7 +637,7 @@ class CargoDenyTests(unittest.TestCase):
         assert git is not None
         command = [git, "ls-files", "*Cargo.lock"]
         listing = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout.split()
-        shipped = {path for path in listing if not path.startswith(("e2e/", "examples/", "test_apps/"))}
+        shipped = {path for path in listing if not path.startswith(("e2e/", "examples/", "fuzz/", "test_apps/"))}
         checked = {path.removesuffix("toml") + "lock" for path in cargo_deny.manifests(ROOT)}
         assert len(shipped) > 1
         assert checked == shipped

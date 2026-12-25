@@ -6,13 +6,14 @@
  * registering one route per fixture. Each handler does what the fixture's
  * `behaviour` says; everything else in a response must come from the framework.
  *
- * It imports the package entry point only, the way its users do. A route whose
- * configuration the verb methods of `{{ app_class }}` cannot take (a JSON Schema document,
- * declared parameters, middleware) goes through `getServiceApp()`, the
- * documented way down to `{{ route_builder_class }}`.
+ * It imports the public entry points only, the way its users do. A route whose
+ * configuration `{{ app_class }}` cannot take (a JSON Schema document, declared
+ * parameters, middleware) goes through `getServiceApp()`, the documented way down
+ * to the `{{ route_builder_class }}` of `{{ import_name }}/service`.
  */
 
-import { {{ app_class }}, {{ method_enum }}, {{ route_builder_class }}, {{ server_config_factory_import }} } from '{{ import_name }}';
+import { {{ app_class }}, {{ server_config_factory_import }} } from '{{ import_name }}';
+import { {{ method_enum }}, {{ route_builder_class }} } from '{{ import_name }}/service';
 
 const _ROUTES = {{ routes_json }};
 

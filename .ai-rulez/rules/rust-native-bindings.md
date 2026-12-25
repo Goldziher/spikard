@@ -6,7 +6,6 @@ paths:
   - "crates/*-py/**"
   - "packages/python/**"
   - "crates/*-node/**"
-  - "packages/node/**"
   - "packages/ruby/**"
   - "crates/*-php/**"
   - "packages/php/**"

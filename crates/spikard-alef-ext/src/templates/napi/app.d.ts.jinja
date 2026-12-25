@@ -1,19 +1,13 @@
 /**
- * Ergonomic typed-handler App wrapper for spikard (TypeScript definitions).
+ * Types of the typed-handler `App` for spikard.
  *
- * This module provides a high-level `App` interface with verb decorators
- * (@app.post, @app.get, etc.) that support typed request/response handling via zod schemas.
+ * A route takes zod schemas for the request body, the query string and the path parameters. A request
+ * that one of them rejects is answered with a 422 problem response and never reaches the handler.
  *
- * Request validation happens in the Rust core and returns 422 ProblemDetails on validation
- * failure. Zod schemas are converted to JSON Schema and attached to routes. Handlers receive
- * validated, typed request data.
- *
- * The low-level service App (supporting raw handler registration) is available via
- * `import { App } from 'spikard/service'` for advanced use cases.
+ * The low-level service `App`, which registers raw handlers, is exported by `@spikard/node/service`.
  */
 
-import type { z } from 'zod';
-import type { JsonSchema7Type } from 'zod-to-json-schema';
+import type { z } from "zod";
 import type {
   ApiKeyConfig,
   AuthorizationConfig,
@@ -23,62 +17,59 @@ import type {
   JwtConfig,
   LifecycleHooksConfig,
   RateLimitConfig,
-} from './index';
+  ServerConfig,
+} from "./index";
+import type { App as ServiceApp } from "./service.cjs";
 
-/**
- * Request object passed to typed handlers.
- * Contains validated request data + extracted parameters from RequestData.
- */
-export interface TypedRequest<T = unknown> {
-  /** Validated and parsed request body (type-safe, matches schema) */
-  body: T;
-  /** Path parameters (e.g., /users/:id → { id: "123" }) */
-  params: Record<string, string>;
-  /** Query string parameters */
-  query: Record<string, string>;
-  /** HTTP headers (case-insensitive access recommended) */
+/** Name of an HTTP method whose routes can declare a request body. */
+export type BodyMethod = "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** Name of an HTTP method. */
+export type Method = BodyMethod | "GET" | "HEAD" | "OPTIONS" | "CONNECT" | "TRACE";
+
+/** Query parameters of a route without a `query` schema. Text such as `1` or `true` is already converted. */
+export type QueryParams = Record<string, JsonValue>;
+
+/** Path parameters of a route without a `params` schema. */
+export type PathParams = Record<string, string>;
+
+/** Request passed to a handler. */
+export interface TypedRequest<Body = unknown, Query = QueryParams, Params = PathParams> {
+  /** Request body: the output of the `body` schema, or the decoded body without one. */
+  body: Body;
+  /** Path parameters: the output of the `params` schema, or strings without one. */
+  params: Params;
+  /** Query parameters: the output of the `query` schema, or the decoded query without one. */
+  query: Query;
+  /** HTTP headers. The names are lower-case. */
   headers: Record<string, string>;
-  /** Cookies */
+  /** Cookies. */
   cookies: Record<string, string>;
-  /** HTTP method (GET, POST, etc.) */
+  /** HTTP method, for example `GET`. */
   method: string;
-  /** Request path */
+  /** Request path. */
   path: string;
-  /** Content-Type header value, if present */
+  /** Value of the Content-Type header. */
   contentType?: string;
 }
 
-/**
- * Response object returned by typed handlers.
- * The handler can omit fields; defaults are applied.
- */
-export interface TypedResponse<T = unknown> {
-  /** HTTP status code (default: 200) */
+/** Response returned by a handler. */
+export interface TypedResponse<Content = unknown> {
+  /** HTTP status code. The default is 200. */
   statusCode?: number;
-  /** Response content (will be JSON-serialized if not a string/buffer) */
-  content?: T;
-  /** Response headers */
+  /** Response body: a string is sent as it is, another value as JSON. */
+  content?: Content;
+  /** Response headers. */
   headers?: Record<string, string>;
 }
 
-/**
- * Handler function signature: receives a typed request, returns a response.
- */
-export type Handler<ReqBody = unknown, ResBody = unknown> = (
-  req: TypedRequest<ReqBody>
-) => Promise<TypedResponse<ResBody>>;
+/** Route handler, synchronous or asynchronous. */
+export type Handler<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown> = (
+  request: TypedRequest<Body, Query, Params>,
+) => TypedResponse<Content> | Promise<TypedResponse<Content>>;
 
-/**
- * Route configuration with optional schema validation.
- * Schemas are converted to JSON Schema and attached to the Rust core for validation.
- */
-export interface RouteConfig<ReqBody = unknown> {
-  /** Zod schema to validate the request body (converted to JSON Schema in Rust core) */
-  body?: z.ZodType<ReqBody>;
-  /** Optional query parameters schema (for future use) */
-  query?: z.ZodType<unknown>;
-  /** Optional path parameters schema (for future use) */
-  params?: z.ZodType<unknown>;
+/** Middleware and security settings of one route. Each overrides the server-wide setting. */
+export interface RouteMiddleware {
   /** Cross-origin resource sharing. */
   cors?: CorsConfig;
   /** Response compression. */
@@ -103,97 +94,141 @@ export interface RouteConfig<ReqBody = unknown> {
   openrpcSpec?: JsonValue;
 }
 
-/**
- * Ergonomic, typed-handler App wrapper.
- *
- * Provides a clean interface for defining routes with type-safe handlers.
- * Automatically converts zod schemas to JSON Schema and attaches them to routes.
- * The Rust core validates all inputs and returns 422 ProblemDetails on validation failure.
- * Handlers receive typed, validated request data.
- */
+/** Schemas, middleware and security settings of a route that cannot declare a request body. */
+export interface BodylessRouteOptions<Query = QueryParams, Params = PathParams> extends RouteMiddleware {
+  /** Only a `POST`, `PUT`, `PATCH` or `DELETE` route takes a body schema. */
+  body?: never;
+  /** Schema of the query string: an object schema with one property for each parameter. */
+  query?: z.ZodType<Query>;
+  /** Schema of the path parameters: an object schema with one property for each parameter. */
+  params?: z.ZodType<Params>;
+}
+
+/** Schemas, middleware and security settings of a route. */
+export interface RouteOptions<Body = unknown, Query = QueryParams, Params = PathParams> extends RouteMiddleware {
+  /** Schema of the request body. */
+  body?: z.ZodType<Body>;
+  /** Schema of the query string: an object schema with one property for each parameter. */
+  query?: z.ZodType<Query>;
+  /** Schema of the path parameters: an object schema with one property for each parameter. */
+  params?: z.ZodType<Params>;
+}
+
+/** Application that registers routes with typed handlers. */
 export declare class App {
   constructor();
 
-  /**
-   * Register a GET route with optional typed request validation.
-   */
-  get<ReqBody = unknown, ResBody = unknown>(
+  /** Register a GET route. */
+  get<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
+  /** Register a GET route with schemas, middleware or security settings. */
+  get<Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    config?: RouteConfig<ReqBody>,
-    handler?: Handler<ReqBody, ResBody>
-  ): void;
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
+  ): this;
 
-  /**
-   * Register a POST route with optional typed request validation.
-   */
-  post<ReqBody = unknown, ResBody = unknown>(
+  /** Register a POST route. */
+  post<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
+  /** Register a POST route with schemas, middleware or security settings. */
+  post<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    config?: RouteConfig<ReqBody>,
-    handler?: Handler<ReqBody, ResBody>
-  ): void;
+    options: RouteOptions<Body, Query, Params>,
+    handler: Handler<Body, Query, Params, Content>,
+  ): this;
 
-  /**
-   * Register a PUT route with optional typed request validation.
-   */
-  put<ReqBody = unknown, ResBody = unknown>(
+  /** Register a PUT route. */
+  put<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
+  /** Register a PUT route with schemas, middleware or security settings. */
+  put<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    config?: RouteConfig<ReqBody>,
-    handler?: Handler<ReqBody, ResBody>
-  ): void;
+    options: RouteOptions<Body, Query, Params>,
+    handler: Handler<Body, Query, Params, Content>,
+  ): this;
 
-  /**
-   * Register a PATCH route with optional typed request validation.
-   */
-  patch<ReqBody = unknown, ResBody = unknown>(
+  /** Register a PATCH route. */
+  patch<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
+  /** Register a PATCH route with schemas, middleware or security settings. */
+  patch<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    config?: RouteConfig<ReqBody>,
-    handler?: Handler<ReqBody, ResBody>
-  ): void;
+    options: RouteOptions<Body, Query, Params>,
+    handler: Handler<Body, Query, Params, Content>,
+  ): this;
 
-  /**
-   * Register a DELETE route with optional typed request validation.
-   */
-  delete<ReqBody = unknown, ResBody = unknown>(
+  /** Register a DELETE route. */
+  delete<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
+  /** Register a DELETE route with schemas, middleware or security settings. */
+  delete<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    config?: RouteConfig<ReqBody>,
-    handler?: Handler<ReqBody, ResBody>
-  ): void;
+    options: RouteOptions<Body, Query, Params>,
+    handler: Handler<Body, Query, Params, Content>,
+  ): this;
 
-  /**
-   * Register a HEAD route with optional typed request validation.
-   */
-  head<ReqBody = unknown, ResBody = unknown>(
+  /** Register a HEAD route. */
+  head<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
+  /** Register a HEAD route with schemas, middleware or security settings. */
+  head<Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    config?: RouteConfig<ReqBody>,
-    handler?: Handler<ReqBody, ResBody>
-  ): void;
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
+  ): this;
 
-  /**
-   * Register an OPTIONS route with optional typed request validation.
-   */
-  options<ReqBody = unknown, ResBody = unknown>(
+  /** Register an OPTIONS route. */
+  options<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
+  /** Register an OPTIONS route with schemas, middleware or security settings. */
+  options<Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    config?: RouteConfig<ReqBody>,
-    handler?: Handler<ReqBody, ResBody>
-  ): void;
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
+  ): this;
 
-  /**
-   * Configure the server (host, port, etc.).
-   */
-  config(config: any): void;
+  /** Register a CONNECT route. */
+  connect<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
+  /** Register a CONNECT route with schemas, middleware or security settings. */
+  connect<Query = QueryParams, Params = PathParams, Content = unknown>(
+    path: string,
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
+  ): this;
 
-  /**
-   * Start the HTTP server.
-   */
+  /** Register a TRACE route. */
+  trace<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
+  /** Register a TRACE route with schemas, middleware or security settings. */
+  trace<Query = QueryParams, Params = PathParams, Content = unknown>(
+    path: string,
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
+  ): this;
+
+  /** Register a route for an HTTP method given by name. */
+  route<Content = unknown>(
+    method: Method,
+    path: string,
+    handler: Handler<unknown, QueryParams, PathParams, Content>,
+  ): this;
+  /** Register a route that can declare a request body, with schemas, middleware or security settings. */
+  route<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+    method: BodyMethod,
+    path: string,
+    options: RouteOptions<Body, Query, Params>,
+    handler: Handler<Body, Query, Params, Content>,
+  ): this;
+  /** Register a route for any HTTP method with schemas, middleware or security settings. */
+  route<Query = QueryParams, Params = PathParams, Content = unknown>(
+    method: Method,
+    path: string,
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
+  ): this;
+
+  /** Set the server configuration. */
+  config(config: ServerConfig): this;
+
+  /** Start the HTTP server. The promise settles when the server stops. */
   run(): Promise<void>;
 
-  /**
-   * Build a router (returns the underlying router, advanced use case).
-   */
+  /** Check that the configuration and the routes build a router, without starting a server. */
   intoRouter(): Promise<void>;
 
-  /**
-   * Get the underlying low-level service App (for advanced use cases).
-   */
-  getServiceApp(): any;
+  /** The low-level service `App` that this one registers its routes with. */
+  getServiceApp(): ServiceApp;
 }

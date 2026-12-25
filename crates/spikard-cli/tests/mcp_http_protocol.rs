@@ -284,12 +284,12 @@ fn a_client_with_the_token_can_use_the_tools() {
         "method": "tools/call",
         "params": {
             "name": "generate_openapi",
-            "arguments": { "schema": "openapi.yaml", "output": "api" }
+            "arguments": { "schema": "openapi.yaml", "language": "python", "out": "code" }
         }
     }))
     .result();
     assert_eq!(called["structuredContent"]["files"][0]["action"], "create", "{called}");
-    assert!(work.join("api/handlers.py").is_file());
+    assert!(work.join("code/handlers.py").is_file());
 
     let (stdout, log) = server.stop();
     assert_eq!(stdout, "");
@@ -405,6 +405,41 @@ fn an_address_that_others_can_reach_needs_the_flag() {
         let hint = error["hint"].as_str().expect("a hint");
         assert!(hint.contains("--allow-non-loopback"), "{hint}");
     }
+}
+
+/// The HTTP transport leaves stdout free, so a server that does not start reports the document there.
+#[test]
+fn an_address_in_use_is_reported_as_a_document() {
+    let (_directory, work) = project();
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let port = taken.local_addr().expect("the address").port().to_string();
+    let output = Command::new(env!("CARGO_BIN_EXE_spikard"))
+        .args([
+            "mcp",
+            "--transport",
+            "http",
+            "--port",
+            &port,
+            "--format",
+            "json",
+            "--root",
+        ])
+        .arg(&work)
+        .env(TOKEN_VARIABLE, TOKEN)
+        .output()
+        .expect("spikard should start");
+    assert_eq!(output.status.code(), Some(1));
+    let error = &document(&output)["error"];
+    assert_eq!(error["code"], "internal_error");
+    assert!(
+        error["message"].as_str().is_some_and(|text| text.contains(&port)),
+        "{error}"
+    );
+    assert_ne!(error["causes"], json!([]), "{error}");
+    assert!(
+        error["hint"].as_str().is_some_and(|hint| hint.contains("--port")),
+        "{error}"
+    );
 }
 
 /// The flag lifts the restriction on the address, not the need for a usable token.

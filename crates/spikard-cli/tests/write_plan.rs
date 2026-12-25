@@ -147,7 +147,12 @@ fn a_second_run_keeps_the_handlers_of_the_user() {
     }
     assert_eq!(
         with_handlers,
-        BTreeSet::from(["generate_asyncapi_handlers", "generate_jsonrpc", "generate_openapi"])
+        BTreeSet::from([
+            "generate_asyncapi_handlers",
+            "generate_jsonrpc",
+            "generate_openapi",
+            "generate_project"
+        ])
     );
 }
 

@@ -8,20 +8,24 @@ x-ai-rulez:
 
 # Code Generation
 
-Spikard reads an API description and writes models, handler stubs or fixtures. The commands are in `crates/spikard-cli/src/cli.rs`; the MCP tools in `crates/spikard-cli/src/mcp/server.rs` call the same functions in `crates/spikard-cli/src/app.rs`.
+Spikard reads an API description and writes models and handler stubs. The commands are in `crates/spikard-cli/src/cli.rs` and the MCP tools in `crates/spikard-cli/src/mcp/server.rs`. Both call the functions in `crates/spikard-cli/src/operations/`, whose request types are the arguments of the command and of the tool. Add an option there, not in a front end.
 
 ## Where the code is
 
 | Input | Parser and generators |
 | --- | --- |
-| OpenAPI | `crates/spikard-cli/src/codegen/openapi.rs` and one file per language beside it |
+| OpenAPI | `crates/spikard-cli/src/codegen/openapi.rs`, with `php.rs` and `elixir.rs` for the preview languages |
 | AsyncAPI | `crates/spikard-cli/src/codegen/asyncapi/` |
-| OpenRPC | `crates/spikard-cli/src/codegen/openrpc/` |
+| OpenRPC | `crates/spikard-cli/src/codegen/openrpc.rs` |
 | GraphQL | `crates/spikard-cli/src/codegen/graphql/` |
 | Protobuf | `crates/spikard-cli/src/codegen/protobuf/` |
 | SQL | `crates/spikard-codegen/src/sql/`, called from `crates/spikard-cli/src/codegen/sql.rs` |
 
-`crates/spikard-cli/src/codegen/engine.rs` dispatches a request. `crates/spikard-cli/src/codegen/quality/` runs the target language's toolchain on the result; a missing tool fails the command.
+For Python, TypeScript, Ruby and Rust, the code of the first three comes from `crates/spikard-codegen`: `src/frontend/` reads the document, `src/ir/` holds the result and `src/backend/` renders it with one set of templates per language.
+
+`crates/spikard-cli/src/codegen/engine.rs` dispatches a request. Generation runs no toolchain; `crates/spikard-cli/src/doctor.rs` runs the checks of a project.
+
+The generators for AsyncAPI fixtures, AsyncAPI test applications and the PHP DTO classes serve only this repository. They are not commands of `spikard`: run `cargo run -p spikard-cli --example repository-tools -- --help`.
 
 Two things with similar names are not code generation from a spec:
 
@@ -34,9 +38,11 @@ Python, TypeScript, Rust, Ruby, PHP and Elixir. SQL writes route metadata, an Op
 
 ## v1.0.0 design
 
-ADR 0032: one intermediate representation in `spikard-codegen`, templates with one escaping module per language, generated files separate from user-owned files, `--check` and `--diff`, and no toolchain calls from `spikard generate`. ADR 0033 gives the CLI and the MCP server one operation layer and a JSON contract.
+Not all of this has shipped. ADR 0032: one intermediate representation in `spikard-codegen`, templates with one escaping module per language, generated files separate from user-owned files, `--check` and `--diff`, and no toolchain calls from `spikard generate`. ADR 0033 gives the CLI and the MCP server one operation layer and a JSON contract.
 
 ## Tests
+
+Check a change of a generator by running the real command or the library function, not only by comparing the text of a snapshot. Keep the AsyncAPI fixtures and the generated test applications in step with their schema.
 
 - `crates/spikard-cli/tests/` covers the CLI, the engine and the generators.
 - Spec inputs: `testing_data/schemas/`, `testing_data/openapi_schemas/`, `testing_data/asyncapi_schemas/`, `testing_data/openrpc_schemas/` and `testing_data/sql_handlers/`.

@@ -2,8 +2,8 @@
 
 usage: release_plan.py [--wait-minutes 60] [repository-root]
 
-A tag push is refused unless the tag is `v` plus the version in Cargo.toml, its commit is on `origin/main`, and each
-check in REQUIRED_CHECKS succeeded on that commit. A check that is still running is waited for. Any other event is a
+A tag push is refused unless the tag is `v` plus the version in Cargo.toml, its commit is on `origin/main`, a ruleset
+keeps published tags where they are (tag_protection.py), and each check in REQUIRED_CHECKS succeeded on that commit. A check that is still running is waited for. Any other event is a
 rehearsal: it builds the version in Cargo.toml and publishes nothing. Both need release notes: see changelog.py.
 
 Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA and GH_TOKEN. Writes `version`, `tag`, `npm_tag`,
@@ -27,10 +27,11 @@ if TYPE_CHECKING:
 
 import changelog
 import platforms
+import tag_protection
 import tier_versions
 import verify_registries
 
-REQUIRED_CHECKS = ("ci-ok (bindings)", "ci-ok (rust)", "ci-ok (validate)")
+REQUIRED_CHECKS = ("ci-ok (bindings)", "ci-ok (codegen)", "ci-ok (rust)", "ci-ok (validate)")
 # These move to REQUIRED_CHECKS when the ruleset on main requires them (ADR 0040). ~keep
 TRIAL_CHECKS = ("ci-ok (bench)",)
 MAIN_BRANCH = "origin/main"
@@ -133,6 +134,9 @@ def check_tag(root: Path, version: str, wait_seconds: float) -> None:
     if not is_on_main(root, commit):
         raise PlanError(f"the tagged commit {commit} is not on {MAIN_BRANCH}")
     repository = os.environ["GITHUB_REPOSITORY"]
+    if missing := tag_protection.missing_rules(verify_registries.fetch, repository):
+        guide = "docs/contributing/releasing.md, Protect the tags"
+        raise PlanError(f"no tag ruleset forbids the {', '.join(missing)}; see {guide}")
     wait_for_checks(lambda: fetch_check_runs(verify_registries.fetch, repository, commit), wait_seconds)
 
 

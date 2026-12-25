@@ -1,0 +1,335 @@
+//! The server entry points of the Python extension.
+//!
+//! No Tokio worker runs Python code or waits for the GIL. An `async def` handler runs as a task on
+//! the asyncio event loop of the application: [`Dispatcher`] passes its calls to that loop from a
+//! thread of its own. A `def` handler runs on a blocking thread, on at most `sync_workers` at a time.
+
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::{PyList, PyTuple};
+use std::num::NonZeroUsize;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use tokio::sync::{Semaphore, oneshot};
+
+/// The most messages [`Dispatcher`] hands to the event loop in one callback.
+const MAX_BATCH: usize = 64;
+
+/// Why a call has no answer: the loop has closed, or it cancelled the task before the handler ran.
+const LOOP_STOPPED: &str = "the event loop stopped before the handler answered";
+
+/// Any reason a handler call gave no response.
+type Failure = Box<dyn std::error::Error + Send + Sync>;
+
+/// The JSON text of a response, or the text of the exception the callable raised.
+///
+/// The exception itself never reaches Tokio: converting a [`PyErr`] to text takes the GIL and runs the
+/// `__str__` of the exception.
+type Outcome = Result<String, String>;
+
+/// The one-shot answer to a call on the event loop. Dropping it unanswered fails the request.
+#[pyclass(frozen)]
+struct Reply {
+    sender: Mutex<Option<oneshot::Sender<Outcome>>>,
+}
+
+#[pymethods]
+impl Reply {
+    /// Answer with the JSON text of the response.
+    fn resolve(&self, response_json: String) {
+        self.send(Ok(response_json));
+    }
+
+    /// Answer with the exception the handler raised.
+    fn fail(&self, error: Bound<'_, PyAny>) {
+        self.send(Err(PyErr::from_value(error).to_string()));
+    }
+}
+
+impl Reply {
+    fn send(&self, outcome: Outcome) {
+        let sender = self.sender.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(sender) = sender {
+            // This fails when the request is already over. Nobody needs the answer then.
+            let _ = sender.send(outcome);
+        }
+    }
+}
+
+/// One call of an async handler.
+struct Call {
+    id: u64,
+    handler: Arc<Py<PyAny>>,
+    request_json: String,
+    reply: oneshot::Sender<Outcome>,
+}
+
+enum Message {
+    Call(Call),
+    /// The request of this call is over: it timed out, or the client has gone.
+    Cancel(u64),
+}
+
+/// Passes calls from Tokio to the event loop through the thread `spikard-dispatch`.
+///
+/// The thread is the only one that takes the GIL for async handlers, and it takes it once for all the
+/// messages that are waiting. It ends when the last handler of the server is dropped.
+struct Dispatcher {
+    messages: mpsc::Sender<Message>,
+    next_id: AtomicU64,
+}
+
+impl Dispatcher {
+    /// Start the thread. `run_batch` is called on `event_loop` with a list of calls and a list of the
+    /// identifiers to cancel.
+    fn start(event_loop: Py<PyAny>, run_batch: Py<PyAny>) -> std::io::Result<Arc<Self>> {
+        let (messages, received) = mpsc::channel::<Message>();
+        std::thread::Builder::new()
+            .name("spikard-dispatch".to_owned())
+            .spawn(move || {
+                while let Ok(first) = received.recv() {
+                    let batch: Vec<Message> = std::iter::once(first)
+                        .chain(received.try_iter().take(MAX_BATCH - 1))
+                        .collect();
+                    let scheduled = Python::try_attach(|py| {
+                        // This fails when the loop is closed. The batch is dropped, so its requests fail.
+                        let _ = schedule(py, &event_loop, &run_batch, batch);
+                    });
+                    if scheduled.is_none() {
+                        // The interpreter is shutting down.
+                        break;
+                    }
+                }
+            })?;
+        Ok(Arc::new(Self {
+            messages,
+            next_id: AtomicU64::new(0),
+        }))
+    }
+
+    /// Run `handler` on the event loop and wait for the JSON text of its response.
+    ///
+    /// Dropping the future cancels the task of the handler.
+    async fn call(&self, handler: Arc<Py<PyAny>>, request_json: String) -> Result<String, Failure> {
+        let (reply, answer) = oneshot::channel();
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        self.messages
+            .send(Message::Call(Call {
+                id,
+                handler,
+                request_json,
+                reply,
+            }))
+            .map_err(|_| LOOP_STOPPED)?;
+        let mut pending = PendingCall {
+            messages: &self.messages,
+            id,
+            answered: false,
+        };
+        let outcome = answer.await;
+        pending.answered = true;
+        Ok(outcome.map_err(|_| LOOP_STOPPED)??)
+    }
+}
+
+/// Cancels a call when its request ends before the answer.
+struct PendingCall<'a> {
+    messages: &'a mpsc::Sender<Message>,
+    id: u64,
+    answered: bool,
+}
+
+impl Drop for PendingCall<'_> {
+    fn drop(&mut self) {
+        if !self.answered {
+            // This fails when the thread has ended, and then no task is left to cancel.
+            let _ = self.messages.send(Message::Cancel(self.id));
+        }
+    }
+}
+
+/// Hand a batch to the event loop with one callback.
+///
+/// The channel keeps the order, so the call a `Cancel` names is in this batch or in an earlier one.
+fn schedule(py: Python<'_>, event_loop: &Py<PyAny>, run_batch: &Py<PyAny>, batch: Vec<Message>) -> PyResult<()> {
+    let calls = PyList::empty(py);
+    let mut cancelled: Vec<u64> = Vec::new();
+    for message in batch {
+        match message {
+            Message::Call(call) => {
+                let reply = Bound::new(
+                    py,
+                    Reply {
+                        sender: Mutex::new(Some(call.reply)),
+                    },
+                )?;
+                calls.append((call.id, call.handler.bind(py), call.request_json, reply))?;
+            }
+            Message::Cancel(id) => cancelled.push(id),
+        }
+    }
+    event_loop
+        .bind(py)
+        .call_method1("call_soon_threadsafe", (run_batch.bind(py), calls, cancelled))?;
+    Ok(())
+}
+
+/// Where the calls of one handler run.
+enum Execution {
+    /// `async def`: a task on the event loop.
+    EventLoop(Arc<Dispatcher>),
+    /// `def`: a blocking thread, while a permit is held.
+    Worker(Arc<Semaphore>),
+}
+
+/// The bridge from the `Handler` contract to a Python callable.
+///
+/// The callable takes the JSON object of the request as a `dict` and returns a response `dict`.
+struct PyHandlerBridge {
+    callable: Arc<Py<PyAny>>,
+    execution: Execution,
+}
+
+impl PyHandlerBridge {
+    async fn respond(&self, request_data: spikard::RequestData) -> Result<spikard::Response, Failure> {
+        let request_json = serde_json::to_string(&request_data)?;
+        let callable = Arc::clone(&self.callable);
+        let response_json = match &self.execution {
+            Execution::EventLoop(dispatcher) => dispatcher.call(callable, request_json).await?,
+            Execution::Worker(workers) => call_on_worker(workers, callable, request_json).await?,
+        };
+        Ok(serde_json::from_str(&response_json)?)
+    }
+}
+
+impl spikard::Handler for PyHandlerBridge {
+    fn call(
+        &self,
+        request_data: spikard::RequestData,
+    ) -> Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
+        Box::pin(async move { spikard::handler_result_from_response(self.respond(request_data).await) })
+    }
+}
+
+/// Run a sync callable on a blocking thread.
+///
+/// A request that ends while it waits for a permit never reaches the callable. One that ends later
+/// cannot stop the callable, so the permit moves into the thread and is released when it returns.
+async fn call_on_worker(
+    workers: &Arc<Semaphore>,
+    callable: Arc<Py<PyAny>>,
+    request_json: String,
+) -> Result<String, Failure> {
+    let permit = Arc::clone(workers).acquire_owned().await?;
+    let response_json = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        Python::attach(|py| call_with_json(callable.bind(py), &request_json).map_err(|error| error.to_string()))
+    })
+    .await??;
+    Ok(response_json)
+}
+
+fn call_with_json(callable: &Bound<'_, PyAny>, request_json: &str) -> PyResult<String> {
+    let json = callable.py().import("json")?;
+    let request = json.call_method1("loads", (request_json,))?;
+    let response = callable.call1((request,))?;
+    json.call_method1("dumps", (response,))?.extract()
+}
+
+/// Build the application from the `(name, arguments, callable)` tuples the `App` class collects.
+///
+/// Without a dispatcher every callable counts as sync. That is for a router that is never served.
+fn build_app(
+    registrations: &Bound<'_, PyList>,
+    config_json: Option<&str>,
+    dispatcher: Option<&Arc<Dispatcher>>,
+    workers: &Arc<Semaphore>,
+) -> PyResult<spikard::App> {
+    let is_coroutine_function = registrations.py().import("inspect")?.getattr("iscoroutinefunction")?;
+    let mut owner = configured_owner(config_json)?;
+    for entry in registrations.iter() {
+        let registration = entry.cast::<PyTuple>()?;
+        let name: String = registration.get_item(0)?.extract()?;
+        if name != "route" {
+            return Err(PyValueError::new_err(format!("unknown registration method: {name}")));
+        }
+        let arguments = registration.get_item(1)?;
+        let builder: crate::RouteBuilder = arguments.cast::<PyTuple>()?.get_item(0)?.extract()?;
+        let callable = registration.get_item(2)?;
+        let execution = match dispatcher {
+            Some(dispatcher) if is_coroutine_function.call1((&callable,))?.is_truthy()? => {
+                Execution::EventLoop(Arc::clone(dispatcher))
+            }
+            _ => Execution::Worker(Arc::clone(workers)),
+        };
+        let handler: Arc<dyn spikard::Handler> = Arc::new(PyHandlerBridge {
+            callable: Arc::new(callable.unbind()),
+            execution,
+        });
+        owner
+            .route((*builder.inner).clone(), handler)
+            .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
+    }
+    Ok(owner)
+}
+
+/// Build the application with the server configuration in `config_json`, or with the defaults.
+fn configured_owner(config_json: Option<&str>) -> PyResult<spikard::App> {
+    let owner = spikard::App::new();
+    let Some(json) = config_json else {
+        return Ok(owner);
+    };
+    let config = serde_json::from_str::<spikard::ServerConfig>(json)
+        .map_err(|error| PyValueError::new_err(describe_config_error(json, &error)))?;
+    Ok(owner.config(config))
+}
+
+/// Describe why `json` is not a server configuration, with the name of the rejected field.
+///
+/// `serde_json` does not say which field it rejects, so this parses the fields one at a time to find
+/// it. That works because every field of `ServerConfig` has a default.
+fn describe_config_error(json: &str, error: &serde_json::Error) -> String {
+    let fields = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(json).unwrap_or_default();
+    for (name, value) in fields {
+        let field: serde_json::Map<String, serde_json::Value> = std::iter::once((name.clone(), value)).collect();
+        if let Err(error) = serde_json::from_value::<spikard::ServerConfig>(serde_json::Value::Object(field)) {
+            return format!("invalid server configuration: {name}: {error}");
+        }
+    }
+    format!("invalid server configuration: {error}")
+}
+
+/// Serve the registered routes until the server stops.
+///
+/// `runtime` is the `HandlerRuntime` of `spikard._internal.runtime`: its `loop` is running, and its
+/// `sync_workers` is the most `def` handlers that run at the same time.
+#[pyfunction]
+#[pyo3(signature = (registrations, config_json, runtime))]
+pub fn app_run(
+    py: Python<'_>,
+    registrations: &Bound<'_, PyList>,
+    config_json: Option<String>,
+    runtime: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let sync_workers: NonZeroUsize = runtime.getattr("sync_workers")?.extract()?;
+    let workers = Arc::new(Semaphore::new(sync_workers.get().min(Semaphore::MAX_PERMITS)));
+    let dispatcher = Dispatcher::start(
+        runtime.getattr("loop")?.unbind(),
+        runtime.getattr("run_batch")?.unbind(),
+    )?;
+    let owner = build_app(registrations, config_json.as_deref(), Some(&dispatcher), &workers)?;
+    let tokio_runtime = crate::alef_default_runtime::get_runtime()?;
+    py.detach(move || tokio_runtime.block_on(owner.run()))
+        .map_err(|error| PyRuntimeError::new_err(error.to_string()))
+}
+
+/// Build the router of the registered routes and drop it, to check that the application is valid.
+#[pyfunction]
+#[pyo3(signature = (registrations, config_json=None))]
+pub fn app_into_router(py: Python<'_>, registrations: &Bound<'_, PyList>, config_json: Option<String>) -> PyResult<()> {
+    let workers = Arc::new(Semaphore::new(1));
+    let owner = build_app(registrations, config_json.as_deref(), None, &workers)?;
+    py.detach(move || owner.into_router().map(drop))
+        .map_err(|error| PyRuntimeError::new_err(error.to_string()))
+}

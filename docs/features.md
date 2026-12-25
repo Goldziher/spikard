@@ -61,16 +61,14 @@ These bindings start a server and register routes with JSON handlers:
 - Elixir: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/elixir/app_harness.exs), [reference](reference/api-elixir.md)
 - Go: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/go/cmd/harness/main.go), [reference](reference/api-go.md)
 - Java: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/java/src/test/java/dev/spikard/e2e/HarnessMain.java), [reference](reference/api-java.md)
+- Kotlin, an extension of the Java artifact with `suspend` handlers: [server test](https://github.com/Goldziher/spikard/blob/main/packages/kotlin/src/test/kotlin/dev/spikard/RoutesTest.kt)
 
 Some of them also have one of these features, with an example or a description in a guide:
 
 - Validation of JSON bodies against a declared type, in Python, TypeScript/Node, Ruby and PHP: [guide](guides/validation.md)
 - Per-route middleware options, in Python, Ruby, PHP and Go: [guide](guides/middleware.md)
 
-C# and Kotlin have an `App` class, but no test or example starts a server with it:
-
-- C#: [reference](reference/api-csharp.md)
-- Kotlin: [reference](reference/api-kotlin.md)
+C# has an `App` class, but no test or example starts a server with it: [reference](reference/api-csharp.md).
 
 CI has jobs that test the programs in `examples/` for Rust, Python, TypeScript, Ruby, PHP and Elixir, but
 [some of these programs do not work yet](guides/examples.md). CI does not run the example apps in `e2e/ergonomic/`, and
@@ -83,6 +81,8 @@ These bindings are experimental:
 - Dart: [reference](reference/api-dart.md)
 - Zig: [reference](reference/api-zig.md)
 - WebAssembly, which has no server: [reference](reference/api-wasm.md)
+
+The Kotlin-Android package has codecs, validation and configuration, and no server.
 
 The fourteenth binding is the C FFI, which several of the others use: [header](https://github.com/Goldziher/spikard/blob/main/crates/spikard-ffi/include/spikard.h),
 [reference](reference/api-c.md).

@@ -61,8 +61,10 @@ serde_json.workspace = true
 spikard-codegen = { workspace = true }
 similar = "3.3"
 subtle = { version = "2.6", optional = true }
+tempfile = "3.27"
 thiserror.workspace = true
 tokio.workspace = true
+toml = "1.2"
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
@@ -71,8 +73,6 @@ assert_cmd = "2.2"
 jsonschema.workspace = true
 predicates = "3.1"
 spikard-core.workspace = true
-tempfile = "3.27"
-toml = "1.2"
 
 [lints]
 workspace = true

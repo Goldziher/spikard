@@ -1,18 +1,19 @@
 # Examples
 
 Each program on this page is a file in [`examples/`](https://github.com/Goldziher/spikard/tree/main/examples) and has a
-test there. The programs in the list below do not work with the current packages. A binding without a tab has no example
+test there. The programs in the list below do not work with the published packages. A binding without a tab has no example
 for the topic yet; the README of its language in that directory gives the reason.
 
-!!! warning "Some programs do not work with the current packages"
-    - Go and C#: every program. They use handler types, such as `Request`, that the packages do not have.
-    - Java: the test on this page. It needs `Server`, `App.config` and `App.start`, which the package does not have. The
-      programs use the existing API, but their tests do not compile.
-    - Elixir: the error-handling program, and the handler test. `Spikard.Request` is named `Spikard.Conn`. The handler
-      test does not compile, which stops the tests of all Elixir programs.
-    - TypeScript: every program runs, but none passes the type check. The type declarations of the package describe
-      another class `App`, without `get`, `post` and `run`. Older versions of the package also ignore the authentication
-      options and answer every request.
+!!! warning "Some programs do not work with the published packages"
+    Up to and including 0.18, the packages lack a part of the API that these programs use:
+
+    - Go and C#: every program. They use handler types, such as `Request`. The server part of both packages also needs
+      functions that the C ABI does not have yet
+      ([#250](https://github.com/Goldziher/spikard/issues/250), [#253](https://github.com/Goldziher/spikard/issues/253)).
+    - Java: the test on this page. It needs `Server`, `App.config` and `App.start`.
+    - Elixir: the error-handling program, and the handler test. `Spikard.Request` was named `Spikard.Conn`.
+    - TypeScript: the authentication program. The `App` of 0.18 ignores the authentication options, so do not use this
+      program with it.
 
 ## Validate a request body
 

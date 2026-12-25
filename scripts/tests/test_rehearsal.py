@@ -127,6 +127,7 @@ class RehearsalTests(unittest.TestCase):
         code, output = self.run_script(*arguments)
         assert code == 0, output
         assert "| npm | 8 | 8 |" in output
+        assert "| npm-cli | " in output
         expected = rehearsal.expected_counts(VERSION)
         for registry, patterns in expected.items():
             files = [path for path in artifacts.rglob("*") if path.is_file()]
@@ -141,7 +142,7 @@ class RehearsalTests(unittest.TestCase):
             assert code == 1
             assert f"{registry} has {len(patterns) - 1} of {len(patterns)} files" in output, output
             path.write_text(content, encoding="utf-8")
-        assert len(expected) == 14
+        assert len(expected) == 15
 
     def test_a_maven_repository_without_a_file_fails(self) -> None:
         """The jar and the POM must be there."""

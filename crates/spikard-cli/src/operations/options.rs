@@ -106,6 +106,79 @@ impl From<Language> for TargetLanguage {
     }
 }
 
+/// Kind of schema that code is generated from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
+pub enum SpecInput {
+    Openapi,
+    Asyncapi,
+    Openrpc,
+    Graphql,
+    Protobuf,
+    Sql,
+}
+
+impl SpecInput {
+    /// Every kind, in report order.
+    pub const ALL: [Self; 6] = [
+        Self::Openapi,
+        Self::Asyncapi,
+        Self::Openrpc,
+        Self::Graphql,
+        Self::Protobuf,
+        Self::Sql,
+    ];
+
+    /// Spelling of the kind in options and results.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Openapi => "openapi",
+            Self::Asyncapi => "asyncapi",
+            Self::Openrpc => "openrpc",
+            Self::Graphql => "graphql",
+            Self::Protobuf => "protobuf",
+            Self::Sql => "sql",
+        }
+    }
+
+    /// Subcommand of `spikard generate`, and table in `spikard.toml`, that reads the kind.
+    #[must_use]
+    pub const fn generator(self) -> &'static str {
+        match self {
+            Self::Openrpc => "jsonrpc",
+            _ => self.id(),
+        }
+    }
+
+    /// Languages whose generator reads the kind. For `AsyncAPI`, the preview languages have none.
+    #[must_use]
+    pub const fn languages(self) -> &'static [Language] {
+        match self {
+            Self::Asyncapi => &[Language::Python, Language::TypeScript, Language::Rust, Language::Ruby],
+            _ => &Language::ALL,
+        }
+    }
+}
+
+impl fmt::Display for SpecInput {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Openapi => "OpenAPI",
+            Self::Asyncapi => "AsyncAPI",
+            Self::Openrpc => "OpenRPC",
+            Self::Graphql => "GraphQL",
+            Self::Protobuf => "Protobuf",
+            Self::Sql => "SQL",
+        })
+    }
+}
+
 /// How request and response models are declared; each value belongs to one language.
 ///
 /// `dataclass` and `msgspec` belong to Python, `zod` to TypeScript, `dry-schema` to Ruby, `serde` to

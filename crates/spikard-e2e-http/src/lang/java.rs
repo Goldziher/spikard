@@ -52,8 +52,8 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
 /// Render HarnessMain.java for server-pattern e2e tests.
 ///
 /// This harness loads its routes from a classpath resource, registers them via
-/// the app binding, and serves on a port read from SUT_URL env var or the
-/// configured default. Tests hit the real SUT at /fixtures/<fixture_id>{path}.
+/// the app binding, and serves on the port from SPIKARD_SERVER_PORT or SUT_URL, or
+/// on the configured harness port. Tests hit the real SUT at /fixtures/<fixture_id>{path}.
 #[must_use]
 fn render_harness_main(e2e_config: &E2eConfig, java_group_id: &str, binding_pkg: &str) -> String {
     let host = &e2e_config.harness.host;
@@ -73,8 +73,6 @@ fn render_harness_main(e2e_config: &E2eConfig, java_group_id: &str, binding_pkg:
     };
     let body_field = &e2e_config.harness.response_body_field;
 
-    let default_harness_port = E2eConfig::default().harness.port;
-
     let ctx = context! {
         java_group_id => java_group_id,
         binding_pkg => binding_pkg,
@@ -84,7 +82,6 @@ fn render_harness_main(e2e_config: &E2eConfig, java_group_id: &str, binding_pkg:
         response_body_field => body_field.as_str(),
         host => host,
         port => port,
-        default_port => default_harness_port,
     };
 
     render(&make_env(), "java/harness_main.jinja", ctx)

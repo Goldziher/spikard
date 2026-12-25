@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Spikard;
+using Xunit;
+
+namespace Spikard.E2e;
+
+/// <summary>One server for every test class. xUnit runs the classes of a collection one by one.</summary>
+[CollectionDefinition(Name)]
+public sealed class FixtureServerCollection : ICollectionFixture<FixtureServer>
+{
+    public const string Name = "fixture server";
+}
+
+/// <summary>
+/// Registers one route per fixture on the binding's <see cref="App"/> and serves them until the last
+/// test has run. A handler does what the fixture's behaviour says; everything else in a response must
+/// come from the framework.
+/// </summary>
+public sealed class FixtureServer : IAsyncLifetime
+{
+    private static readonly TimeSpan ShutdownLimit = TimeSpan.FromSeconds(60);
+
+    private readonly App _app = new();
+
+    public async Task InitializeAsync()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "server", "harness_routes.json");
+        using var routes = JsonDocument.Parse(await File.ReadAllBytesAsync(path));
+        var failures = new List<string>();
+        foreach (var route in routes.RootElement.EnumerateArray())
+        {
+            try
+            {
+                Register(route.Clone());
+            }
+            catch (Exception error)
+            {
+                failures.Add($"cannot register {Text(route, "id")}: {error.Message}");
+            }
+        }
+        // The binding is expected to drive every route here, so a missing one must not look like a
+        // failed test.
+        if (failures.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(Environment.NewLine, failures));
+        }
+
+        _app.Config(new ServerConfig { Host = "127.0.0.1", Port = 0 });
+        await _app.StartAsync();
+        Environment.SetEnvironmentVariable("SUT_URL", $"http://{_app.LocalEndPoint}");
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _app.StopAsync().WaitAsync(ShutdownLimit);
+        await _app.DisposeAsync();
+    }
+
+    private void Register(JsonElement route)
+    {
+        var method = Enum.Parse<Method>(Text(route, "method"), ignoreCase: true);
+        var builder = new RouteBuilder(method, $"/fixtures/{Text(route, "id")}{Text(route, "route")}");
+        try
+        {
+            foreach (var setting in route.EnumerateObject())
+            {
+                builder = setting.Name switch
+                {
+                    "request_schema_json" => builder.RequestSchemaJson(Text(setting.Value)),
+                    "params_schema_json" => builder.ParamsSchemaJson(Text(setting.Value)),
+                    "file_params_json" => builder.FileParamsJson(Text(setting.Value)),
+                    _ => builder,
+                };
+            }
+            foreach (var setting in route.GetProperty("middleware").EnumerateObject())
+            {
+                builder = Configure(builder, setting.Name, setting.Value);
+            }
+            var behaviour = route.GetProperty("behaviour");
+            _app.Route(builder, HandlerFor(behaviour));
+        }
+        finally
+        {
+            builder.Dispose();
+        }
+    }
+
+    private static RouteBuilder Configure(RouteBuilder builder, string name, JsonElement value) => name switch
+    {
+        "cors" => builder.Cors(CorsConfig.FromJson(Text(value))),
+        "compression" => builder.Compression(CompressionConfig.FromJson(Text(value))),
+        "rate_limit" => builder.RateLimit(RateLimitConfig.FromJson(Text(value))),
+        "jwt_auth" => builder.JwtAuth(JwtConfig.FromJson(Text(value))),
+        "api_key_auth" => builder.ApiKeyAuth(ApiKeyConfig.FromJson(Text(value))),
+        "authorization" => builder.Authorization(AuthorizationConfig.FromJson(Text(value))),
+        "body_limit" => builder.BodyLimit(value.GetUInt64()),
+        "request_timeout" => builder.RequestTimeout(value.GetUInt64()),
+        "request_id" => builder.RequestId(value.GetBoolean()),
+        _ => throw new InvalidOperationException($"unknown middleware {name}"),
+    };
+
+    private static Func<Request, System.Threading.CancellationToken, Task<Response>> HandlerFor(JsonElement behaviour)
+    {
+        switch (Text(behaviour, "kind"))
+        {
+            case "echo":
+                var part = Text(behaviour, "from");
+                return (request, _) => Task.FromResult(Respond(behaviour, RequestPart(request, part)));
+            case "fixed":
+                var body = FixedBody(behaviour);
+                return (_, _) => Task.FromResult(Respond(behaviour, body));
+            case "raise":
+                var message = $"{Text(behaviour, "error")}: {Text(behaviour, "message")}";
+                return (_, _) => throw new InvalidOperationException(message);
+            case "sleep":
+                var late = FixedBody(behaviour);
+                var delay = TimeSpan.FromMilliseconds(behaviour.GetProperty("ms").GetInt64());
+                return async (_, cancellationToken) =>
+                {
+                    await Task.Delay(delay, cancellationToken);
+                    return Respond(behaviour, late);
+                };
+            case var kind:
+                throw new InvalidOperationException($"unknown behaviour {kind}");
+        }
+    }
+
+    private static JsonElement? RequestPart(Request request, string name) => name switch
+    {
+        "body" => Json(request.BodyJson),
+        "validated_params" => Json(request.ValidatedParams),
+        "path_params" => JsonSerializer.SerializeToElement(request.PathParams),
+        _ => throw new InvalidOperationException($"unknown request part {name}"),
+    };
+
+    private static JsonElement? Json(ReadOnlyMemory<byte> json) =>
+        json.IsEmpty ? null : JsonSerializer.Deserialize<JsonElement>(json.Span);
+
+    private static JsonElement? FixedBody(JsonElement behaviour) =>
+        JsonSerializer.Deserialize<JsonElement>(Text(behaviour, "body_json"));
+
+    private static Response Respond(JsonElement behaviour, JsonElement? body) => new()
+    {
+        StatusCode = behaviour.GetProperty("status").GetUInt16(),
+        Content = body is { ValueKind: JsonValueKind.Null } ? null : body,
+        Headers = behaviour
+            .GetProperty("headers")
+            .EnumerateObject()
+            .ToDictionary(header => header.Name, header => Text(header.Value)),
+    };
+
+    private static string Text(JsonElement parent, string name) => Text(parent.GetProperty(name));
+
+    private static string Text(JsonElement value) =>
+        value.GetString() ?? throw new InvalidOperationException("the harness expects a string, not null");
+}

@@ -1,7 +1,7 @@
 {#- Java HarnessMain for server-pattern e2e tests
 
-   This harness registers one route per fixture and serves on a port from SUT_URL env var
-   (or falls back to the alef e2e default harness port). Each handler does what the fixture's
+   This harness registers one route per fixture and serves on the port from SPIKARD_SERVER_PORT or
+   SUT_URL (or on the configured harness port). Each handler does what the fixture's
    `behaviour` says; everything else in a response must come from the framework.
 
    The routes come from the classpath resource harness_routes.json (see harness.rs), because a
@@ -15,7 +15,7 @@
    - register_method: app method to register routes (e.g., "registerAppRoute")
    - response_body_field: field name in Response for body (e.g., "body")
    - host: binding host (e.g., "127.0.0.1")
-   - default_port: alef e2e default harness port (e.g., 8000) — used when SUT_URL is unset
+   - port: the configured harness port, used when neither environment variable is set
 #}
 package {{ java_group_id }}.e2e;
 
@@ -33,10 +33,11 @@ public class HarnessMain {
         try {
             // Resolve the port: SPIKARD_SERVER_PORT (set by the spawner when it
             // allocates a free ephemeral port) takes priority, then SUT_URL (e.g.,
-            // http://127.0.0.1:8000), then the configured default.
+            // http://127.0.0.1:{{ port }}), then the configured default.
             String spikardServerPort = System.getenv("SPIKARD_SERVER_PORT");
             String sutUrl = System.getenv("SUT_URL");
             int effectivePort;
+            // The host in SUT_URL can be a name, but the server binds IP addresses only.
             String effectiveHost = "{{ host }}";
 
             if (spikardServerPort != null && !spikardServerPort.isEmpty()) {
@@ -45,25 +46,24 @@ public class HarnessMain {
                     parsedPort = Integer.parseInt(spikardServerPort);
                 } catch (NumberFormatException e) {
                     System.err.println("Warning: failed to parse SPIKARD_SERVER_PORT: " + e.getMessage());
-                    parsedPort = {{ default_port }};
+                    parsedPort = {{ port }};
                 }
                 effectivePort = parsedPort;
             } else if (sutUrl != null && !sutUrl.isEmpty()) {
                 try {
                     URI uri = new URI(sutUrl);
-                    effectiveHost = uri.getHost() != null ? uri.getHost() : effectiveHost;
-                    effectivePort = uri.getPort() > 0 ? uri.getPort() : {{ default_port }};
+                    effectivePort = uri.getPort() > 0 ? uri.getPort() : {{ port }};
                 } catch (Exception e) {
                     System.err.println("Warning: failed to parse SUT_URL: " + e.getMessage());
-                    effectivePort = {{ default_port }};
+                    effectivePort = {{ port }};
                 }
             } else {
-                // Fall back to the alef e2e default harness port
-                effectivePort = {{ default_port }};
+                effectivePort = {{ port }};
             }
 
             // Create and configure the app
             {{ app_class }} app = new {{ app_class }}();
+            app.config(ServerConfig.builder().withHost(effectiveHost).withPort(effectivePort).build());
 
             JsonNode routes;
             try (InputStream input = HarnessMain.class.getResourceAsStream("/harness_routes.json")) {
@@ -84,20 +84,13 @@ public class HarnessMain {
                 System.exit(1);
             }
 
-            // The Java `App` has no `config` method: alef's Java service generator emits only
-            // registrations and entrypoints, so `effectivePort` cannot reach the server from
-            // here. Until it can, the server binds the port the Rust core reads from
-            // SPIKARD_SERVER_PORT, or the core default; a port taken from SUT_URL is only
-            // printed. ~keep
-
             // Optionally emit the harness port for debugging, but the test runner
             // does not rely on this message due to Java process-pipe buffering.
-            // Instead, tests use TCP polling against the configured default port.
+            // Instead, tests use TCP polling against the port they chose.
             System.out.println("HARNESS_HOST=" + effectiveHost + " HARNESS_PORT=" + effectivePort);
             System.out.flush();
 
             // Run the app (blocks indefinitely)
-            // The app is expected to listen on the configured default port.
             app.{{ run_method }}();
         } catch (Exception e) {
             e.printStackTrace();

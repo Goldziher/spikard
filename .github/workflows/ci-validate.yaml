@@ -72,6 +72,7 @@ jobs:
               - "scripts/**"
               - "testing_data/**"
               - "tools/**"
+              - "fuzz/**"
 
   validate:
     name: Validate generated files and workflow syntax
@@ -182,6 +183,9 @@ jobs:
       # check reports spurious drift.
       - name: Verify Alef output
         run: mise run alef:verify
+
+      - name: Check the App sections of the API references
+        run: mise run docs:reference:check
 
       - name: Lint (poly)
         run: mise run lint

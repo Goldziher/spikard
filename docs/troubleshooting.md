@@ -321,7 +321,7 @@ Generated TypeScript files aren't in the expected location or the module resolut
 spikard generate openapi \
   ./api.yaml \
   --lang typescript \
-  --output ./src/gen
+  --out ./src/gen
 ```
 
 2. Check `tsconfig.json` paths configuration:
@@ -374,7 +374,7 @@ The code generator produced invalid Ruby syntax, often due to schema edge cases 
 spikard generate openapi \
   ./api.yaml \
   --lang ruby \
-  --output ./lib/gen
+  --out ./lib/gen
 ```
 
 3. If the issue persists, report the schema pattern to the Spikard team.
@@ -1320,11 +1320,9 @@ subscriber, and set `RUST_LOG=debug`.
 ### Validate Schemas
 
 ```bash
-# AsyncAPI
-spikard validate-asyncapi asyncapi.yaml
-
-# Protobuf syntax
-protoc --descriptor_set_out=/dev/null user.proto
+spikard validate openapi openapi.yaml
+spikard validate asyncapi asyncapi.yaml
+spikard validate protobuf user.proto
 ```
 
 ### Test Generated Code

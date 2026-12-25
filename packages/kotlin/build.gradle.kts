@@ -17,61 +17,48 @@ plugins {
 group = "dev.spikard"
 version = "0.18.0"
 
+// The Java package states the JDK baseline and the version of the artifact this one extends.
+val javaPom = file("../java/pom.xml").readText()
+val jdkBaseline =
+    Regex("<maven\\.compiler\\.release>(\\d+)</").find(javaPom)?.groupValues?.get(1)
+        ?: error("packages/java/pom.xml states no maven.compiler.release")
+val javaVersion = javaPom.substringAfter("<artifactId>spikard</artifactId>").substringAfter("<version>").substringBefore("<")
+check(javaVersion == version) {
+    "packages/kotlin is at $version but packages/java is at $javaVersion; run `mise run alef:sync`"
+}
+
 repositories {
     mavenCentral()
 }
 
 dependencies {
-    api("net.java.dev.jna:jna:5.19.1")
-    // Jackson is on the public surface because the alef-emitted Java records
-    // include `@JsonProperty` annotations for serialization round-tripping.
-    api("com.fasterxml.jackson.core:jackson-annotations:2.23")
-    api("com.fasterxml.jackson.core:jackson-databind:2.23.1")
-    api("com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.23.1")
-    // jspecify ships the `@Nullable` / `@NonNull` annotations referenced by the
-    // alef-emitted Java facade; it must be on the api configuration so Kotlin
-    // consumers see the annotations on cross-language types.
-    api("org.jspecify:jspecify:1.0.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    testImplementation("org.jetbrains.kotlin:kotlin-test:2.5.0")
-    testImplementation("junit:junit:4.13.2")
+    api(project(":spikard"))
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.23.1")
+    testImplementation(kotlin("test"))
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
-// Include the alef-emitted Java facade (sibling package) so the Kotlin object
-// can call into the JNA-loaded native bridge. The Kotlin backend places its
-// generated files in a sub-package (`<group>.kt`) to avoid colliding with the
-// Java facade that uses the canonical `<group>` package.
-sourceSets {
-    main {
-        java {
-            // Pull in the Java facade emitted by the alef Java backend so the
-            // Kotlin module compiles against the same on-disk sources. The alef
-            // Java backend writes to `packages/java/` (package-root layout), not
-            // the Maven `src/main/java/` convention.
-            srcDir("../java")
-            exclude("src/test/**")
-        }
-    }
+    sourceCompatibility = JavaVersion.toVersion(jdkBaseline)
+    targetCompatibility = JavaVersion.toVersion(jdkBaseline)
 }
 
 kotlin {
+    explicitApi()
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_21)
+        jvmTarget.set(JvmTarget.fromTarget(jdkBaseline))
     }
 }
 
-// JNA needs the native lib on java.library.path; default to the workspace
+// The Java artifact needs the C library on java.library.path; default to the workspace
 // `target/release` cargo output. Override with `-Pnative.lib.path=<dir>`.
 tasks.withType<Test>().configureEach {
     val libPath = (project.findProperty("native.lib.path") as String?) ?: "$rootDir/../../target/release"
-    systemProperty("jna.library.path", libPath)
     systemProperty("java.library.path", libPath)
-    useJUnit()
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    useJUnitPlatform()
 }
 
 // Publish to Maven Central via the vanniktech plugin: signs all publications
@@ -99,7 +86,7 @@ mavenPublishing {
 
     pom {
         name.set("spikard-kotlin")
-        description.set("Codegen-first polyglot web toolkit with a Rust core and bindings for 14 languages")
+        description.set("Suspend route handlers, a route DSL and request helpers for the Spikard Java artifact")
         url.set("https://github.com/Goldziher/spikard")
         licenses {
             license {

@@ -1,0 +1,207 @@
+package dev.spikard;
+
+import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
+
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
+import java.lang.invoke.MethodHandle;
+import java.util.Objects;
+
+/**
+ * The C functions behind {@link App}.
+ *
+ * <p>Every function is resolved and linked once, when this class is initialized. No method links a
+ * function, so a request pays only for the calls it makes.
+ */
+@SuppressWarnings("PMD")
+final class AppLib {
+    private static final Linker LINKER = Linker.nativeLinker();
+    private static final SymbolLookup LOOKUP = nativeLookup();
+
+    /** The parameters are the app, the callback, response_free, the context, context_free and the path. */
+    private static final FunctionDescriptor REGISTRATION =
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
+
+    static final MethodHandle GET = link("spikard_app_get", REGISTRATION);
+    static final MethodHandle POST = link("spikard_app_post", REGISTRATION);
+    static final MethodHandle PUT = link("spikard_app_put", REGISTRATION);
+    static final MethodHandle PATCH = link("spikard_app_patch", REGISTRATION);
+    static final MethodHandle DELETE = link("spikard_app_delete", REGISTRATION);
+    static final MethodHandle HEAD = link("spikard_app_head", REGISTRATION);
+    static final MethodHandle OPTIONS = link("spikard_app_options", REGISTRATION);
+    static final MethodHandle CONNECT = link("spikard_app_connect", REGISTRATION);
+    static final MethodHandle TRACE = link("spikard_app_trace", REGISTRATION);
+
+    private static final MethodHandle REGISTER_ROUTE = link(
+            "spikard_app_register_route",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG));
+    private static final MethodHandle NEW = link("spikard_app_new", FunctionDescriptor.of(JAVA_LONG));
+    private static final MethodHandle FREE = link("spikard_app_free", FunctionDescriptor.ofVoid(JAVA_LONG));
+    private static final MethodHandle CONFIG =
+            link("spikard_app_config", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG));
+    private static final MethodHandle RUN = link("spikard_app_ep_run", FunctionDescriptor.of(JAVA_INT, JAVA_LONG));
+    private static final MethodHandle SERVER_CONFIG_FROM_JSON =
+            link("spikard_server_config_from_json", FunctionDescriptor.of(JAVA_LONG, ADDRESS));
+    private static final MethodHandle SERVER_CONFIG_FREE =
+            link("spikard_server_config_free", FunctionDescriptor.ofVoid(JAVA_LONG));
+    private static final MethodHandle LAST_ERROR_CONTEXT =
+            link("spikard_last_error_context", FunctionDescriptor.of(ADDRESS));
+    // The function only copies the bytes, so the JVM may lend it the array itself.
+    private static final MethodHandle ALLOC_STRING = link(
+            "spikard_alloc_string",
+            FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_LONG),
+            Linker.Option.critical(true));
+
+    private static final MemorySegment FREE_STRING_ADDRESS = find("spikard_free_string");
+    private static final MethodHandle FREE_STRING =
+            LINKER.downcallHandle(FREE_STRING_ADDRESS, FunctionDescriptor.ofVoid(ADDRESS));
+
+    private AppLib() {}
+
+    /** A call of a native function. */
+    @FunctionalInterface
+    interface NativeCall<T> {
+        /**
+         * Calls the function.
+         *
+         * @return the result
+         * @throws Throwable what {@link MethodHandle#invokeExact} declares
+         */
+        T invoke() throws Throwable;
+    }
+
+    /** Links the function {@code name}. Call this only to initialize a static field. */
+    static MethodHandle link(
+            final String name, final FunctionDescriptor descriptor, final Linker.Option... linkerOptions) {
+        return LINKER.downcallHandle(find(name), descriptor, linkerOptions);
+    }
+
+    static <T> T call(final NativeCall<T> function) {
+        try {
+            return function.invoke();
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new IllegalStateException("A native call failed", failure);
+        }
+    }
+
+    /** Describes why the last native call of this thread failed. */
+    static IllegalStateException failure(final String action) {
+        MemorySegment context = call(() -> (MemorySegment) LAST_ERROR_CONTEXT.invokeExact());
+        String reason = context.address() == 0 ? "the native library gave no reason" : text(context);
+        return new IllegalStateException("Failed to " + action + ": " + reason);
+    }
+
+    /** Creates a function pointer that is valid until the JVM ends. */
+    static MemorySegment upcallStub(final MethodHandle method, final FunctionDescriptor descriptor) {
+        return LINKER.upcallStub(method, descriptor, Arena.global());
+    }
+
+    static long create() {
+        long app = call(() -> (long) NEW.invokeExact());
+        if (app == 0) {
+            throw failure("create the app");
+        }
+        return app;
+    }
+
+    static void free(final long app) {
+        call(() -> {
+            FREE.invokeExact(app);
+            return null;
+        });
+    }
+
+    /** Applies a server configuration and returns the handle of the configured app. */
+    static long configure(final long app, final String configJson) {
+        long config = call(() -> {
+            try (Arena arena = Arena.ofConfined()) {
+                return (long) SERVER_CONFIG_FROM_JSON.invokeExact(arena.allocateFrom(configJson));
+            }
+        });
+        if (config == 0) {
+            throw failure("read the server configuration");
+        }
+        try {
+            long configured = call(() -> (long) CONFIG.invokeExact(app, config));
+            if (configured == 0) {
+                throw failure("configure the app");
+            }
+            return configured;
+        } finally {
+            call(() -> {
+                SERVER_CONFIG_FREE.invokeExact(config);
+                return null;
+            });
+        }
+    }
+
+    /** Registers a handler. The server releases {@code context} also when the registration fails. */
+    static int register(final MethodHandle function, final long app, final MemorySegment context, final String path) {
+        return call(() -> {
+            try (Arena arena = Arena.ofConfined()) {
+                return (int) function.invokeExact(
+                        app,
+                        Handlers.CALLBACK,
+                        FREE_STRING_ADDRESS,
+                        context,
+                        Handlers.RELEASE,
+                        arena.allocateFrom(path));
+            }
+        });
+    }
+
+    /** Registers a handler. The server releases {@code context} also when the registration fails. */
+    static int registerRoute(final long app, final MemorySegment context, final long builder) {
+        return call(() -> (int) REGISTER_ROUTE.invokeExact(
+                app, Handlers.CALLBACK, FREE_STRING_ADDRESS, context, Handlers.RELEASE, builder));
+    }
+
+    /** Serves until the server ends. The call uses up {@code app}. */
+    static void run(final long app) {
+        int status = call(() -> (int) RUN.invokeExact(app));
+        if (status != 0) {
+            throw failure("run the server");
+        }
+    }
+
+    /**
+     * Copies UTF-8 text into a native string.
+     *
+     * @return the string, which {@code spikard_free_string} frees, or a null pointer if {@code utf8}
+     *     contains a NUL byte
+     */
+    static MemorySegment allocString(final byte[] utf8) {
+        return call(() -> (MemorySegment) ALLOC_STRING.invokeExact(MemorySegment.ofArray(utf8), (long) utf8.length));
+    }
+
+    static void freeString(final MemorySegment string) {
+        call(() -> {
+            FREE_STRING.invokeExact(string);
+            return null;
+        });
+    }
+
+    /** Reads a native string. A pointer that crosses the boundary has no size, so it gets one here. */
+    static String text(final MemorySegment string) {
+        return string.reinterpret(Long.MAX_VALUE).getString(0);
+    }
+
+    private static MemorySegment find(final String name) {
+        return LOOKUP.find(name)
+                .orElseThrow(() -> new UnsatisfiedLinkError(
+                        "The loaded spikard_ffi library does not export " + name + "; rebuild or update it"));
+    }
+
+    private static SymbolLookup nativeLookup() {
+        // Reading a field of NativeLib loads the library into the class loader that this lookup searches.
+        Objects.requireNonNull(NativeLib.SPIKARD_FREE_STRING);
+        return SymbolLookup.loaderLookup();
+    }
+}

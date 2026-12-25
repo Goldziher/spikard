@@ -27,9 +27,10 @@ The check also compares each version in `runtimes` with the versions that **Test
 `publish.yaml` starts when a version tag is pushed. Each stage starts only when every job of the stage before it
 succeeded.
 
-1. **Prepare.** The tag must match the version in `Cargo.toml`, its commit must be on `main`, and the three `ci-ok` checks
-   of that commit must be green. The job waits up to an hour for checks that still run. The version needs a section in
-   `CHANGELOG.md`, and `README.md`, `packages/kotlin/build.gradle.kts` and `examples/java/pom.xml` must name it. The docs pages take the version from
+1. **Prepare.** The tag must match the version in `Cargo.toml`, its commit must be on `main`, a
+   [tag ruleset](#protect-the-tags) must exist, and the four `ci-ok` checks of that commit must be green. The job waits up
+   to an hour for checks that still run. The version needs a section in `CHANGELOG.md`, and `README.md`,
+   `packages/kotlin/build.gradle.kts` and `examples/java/pom.xml` must name it. The docs pages take the version from
    `Cargo.toml` when the site is built.
 2. **Build.** Every package is built and saved as a workflow artifact. Each Python wheel, Node binding and Ruby gem is
    installed on its own platform and called.
@@ -55,11 +56,17 @@ the gate.
 Run **Publish Release** by hand on any branch. It builds everything, runs the gate and publishes nothing. With
 `fail_build`, the WebAssembly build fails on purpose, and every job after the builds must be skipped.
 
-`release-rehearsal.yaml` starts such a run every Monday, or by hand. It then counts the files of every registry, verifies
-their attestations, installs the packages from registries that exist only on the runner and runs the published-package
-tests. `REHEARSALS` in `scripts/ci/release/rehearsal.py` says how each registry is rehearsed. pub.dev gets a dry run, and
-the Homebrew formula is not rehearsed because it is written after the release. A failure opens an issue, or adds a comment
-to the open one.
+**Release Rehearsal** goes further. It runs every Monday on `main`, and by hand on any branch. It starts **Publish Release**
+as above, counts the files of each registry, and verifies the attestation of every file except a Swift bundle that it built
+itself. Then it installs the packages from these files, through a registry on the runner where one exists, and runs the
+published-package tests. A failure opens an issue, or adds a comment to the open one.
+
+It has no secret and no identity token, so it cannot publish. The run summary says for each registry whether it is
+rehearsed locally, as a dry run or not at all. This prints the same table:
+
+```bash
+python3 scripts/ci/release/rehearsal.py plan
+```
 
 Until the version is tagged, a rehearsal uses the Swift bundle that `Package.swift` pins and fails when the sources have
 changed since. Once the tag exists, it builds its own bundle, which has no attestation.
@@ -89,8 +96,8 @@ changed since. Once the tag exists, it builds its own bundle, which has no attes
    brings the change: the release refuses a bundle built from other sources. It compares the contents, so a squash merge
    is fine. GitHub keeps the bundle for 90 days. `alef generate` can put the
    placeholder back, so check the file before you merge.
-5. Rehearse on the branch, then merge it.
-6. Check that the three `ci-ok` checks of the merged commit are green. A later push to `main` does not cancel them. The
+5. [Rehearse](#rehearse-a-release) on the branch, then merge it.
+6. Check that the four `ci-ok` checks of the merged commit are green. A later push to `main` does not cancel them. The
    release refuses a failed or cancelled check, so re-run its workflow on that commit:
 
    ```bash
@@ -116,7 +123,14 @@ version. npm gives the candidate the dist-tag `next`, and the GitHub release is 
 
 Before you tag it:
 
-- [ ] The rehearsal on the release branch is green, and a second one with `fail_build` skips every job after the builds.
+- [ ] **Release Rehearsal** on the release branch is green, and **Publish Release** with `fail_build` skips every job after
+  the builds.
+- [ ] For the first candidate of 1.0: the scheduled rehearsals of the last two weeks are green.
+
+  ```bash
+  gh run list --workflow release-rehearsal.yaml --event schedule --limit 2
+  ```
+
 - [ ] `mise run docs:check` passes, and you have read the output of `changelog.py`.
 - [ ] `Package.swift` has the checksum of a bundle built from this branch.
 - [ ] **Agent Evaluation** has run on the release branch for Python, TypeScript and Ruby, and you have downloaded its three
@@ -152,6 +166,7 @@ version back. The pipeline does not use this for a final version:
   ```bash
   npm dist-tag add @spikard/node@VERSION latest
   npm dist-tag add @spikard/node-wasm@VERSION latest
+  npm dist-tag add @spikard/cli@VERSION latest
   ```
 
 - **Maven Central.** The Central Portal can hold a validated deployment until a maintainer publishes or drops it. This
@@ -198,7 +213,7 @@ contents for a version, except Hex within its short time limit.
 | Zig, C FFI and CLI archives | `gh release edit vVERSION --prerelease --notes-file FILE`, with a warning above the old text | Do not delete files: Zig, Elixir, PHP and Homebrew users download them by checksum |
 | Homebrew | Releasing the next version replaces the formula in `Goldziher/homebrew-tap` | Not needed |
 
-`PACKAGE` at npm is `@spikard/node`, each of its platform packages, and `@spikard/node-wasm`. At NuGet it is `Spikard` and
+`PACKAGE` at npm is `@spikard/node`, each of its platform packages, `@spikard/node-wasm`, and `@spikard/cli` with its platform packages. At NuGet it is `Spikard` and
 each `Spikard.runtime.*` package. The three Maven packages are `dev.spikard:spikard`, `dev.spikard:spikard-kotlin` and
 `dev.spikard:spikard-android`.
 
@@ -242,24 +257,17 @@ These steps need a maintainer, and this page does not claim that they are done.
 token for them, so the release fails there while the other registries already serve the version. npm and NuGet still
 accept the stored token, and the registries under [Tokens that stay](#tokens-that-stay) need theirs.
 
-Until the environment and the tag ruleset exist, nobody is asked for approval and nothing stops a moved tag.
+A release is refused until the tag ruleset exists. Until the environment exists, nobody is asked for approval.
 
 ### Protect the tags
 
 ```bash
-gh api repos/Goldziher/spikard/rulesets --method POST --input - <<'JSON'
-{
-  "name": "Published tags are immutable",
-  "target": "tag",
-  "enforcement": "active",
-  "bypass_actors": [],
-  "conditions": {
-    "ref_name": { "include": ["refs/tags/v*", "refs/tags/packages/go/v*"], "exclude": [] }
-  },
-  "rules": [{ "type": "update" }, { "type": "deletion" }]
-}
-JSON
+gh api repos/Goldziher/spikard/rulesets --method POST --input scripts/ci/release/tag_ruleset.json
+python3 scripts/ci/release/tag_protection.py Goldziher/spikard
 ```
+
+The ruleset forbids moving or deleting `v*` and `packages/go/v*` tags. The second command checks it, and so does the
+**Prepare** job of a release. Neither can see who may bypass the ruleset, so leave that list empty.
 
 Creating a tag stays allowed, which the release needs for `packages/go/v*`.
 
@@ -267,9 +275,10 @@ Creating a tag stays allowed, which the release needs for `packages/go/v*`.
 
 1. Under **Settings, Environments**, open or create `release`. GitHub creates it without protection when a job first uses
    it.
-2. Add the maintainers as required reviewers. Allow only the tag pattern `v*` and the branch `main` to deploy. The release
-   uses the tag. `main` is for `plugin-artifacts.yaml`, whose `plugins-only` run starts only from there.
+2. Add the maintainers as required reviewers and allow only the tag pattern `v*` to deploy.
 3. Save each secret of the table below in the environment, then delete the repository secret with the same name.
+4. Add the same reviewers to the environments `plugins` and `pypi`, and allow only `main` and the tag pattern `v*` to
+   deploy. The jobs of **Plugin release artifacts** use them.
 
 ### Set up trusted publishing
 
@@ -280,18 +289,23 @@ Each registry gets the owner `Goldziher`, the repository `spikard` and the envir
 | --- | --- | --- |
 | crates.io | Crate, Settings, Trusted Publishing | `spikard`, `spikard-cli`, `spikard-codegen`, `spikard-core`, `spikard-ffi`, `spikard-graphql`, `spikard-http` |
 | PyPI | Project, Publishing | `spikard` |
-| npm | Package, Settings, Trusted publisher | `@spikard/node`, `@spikard/node-wasm` and each package in `optionalDependencies` of `crates/spikard-node/package.json` |
+| npm | Package, Settings, Trusted publisher | `@spikard/node`, `@spikard/node-wasm`, `@spikard/cli` and each package in `optionalDependencies` of `crates/spikard-node/package.json` and `crates/spikard-cli/npm/package.json` |
 | RubyGems | Gem, Trusted publishers | `spikard` |
 | NuGet | Account `nhirschfeld`, Trusted Publishing | One policy for the package owner; it covers `Spikard` and `Spikard.runtime.*` |
 | pub.dev | Package, Admin, Automated publishing | `spikard`, with the workflow `publish-pubdev.yaml` and publishing from `workflow_dispatch` enabled |
-| npm | Package, Settings, Trusted publisher | `@goldziher/opencode-spikard`, with the workflow `plugin-artifacts.yaml` |
-| PyPI | Project, Publishing | `spikard-hermes-plugin`, with the workflow `plugin-artifacts.yaml` |
 
 crates.io and npm accept a trusted publisher only for a package that exists. Publish the first version of a new one, such
-as the npm packages for musl, with a token.
+as the npm packages for musl or of the CLI, with a token.
 
 npm and NuGet use the stored token while it exists. After one release with trusted publishing, delete
 `NPM_TOKEN`, `NUGET_API_KEY` and any unused `CARGO_REGISTRY_TOKEN`, and revoke them at the registry.
+
+The two plugin packages have their own publishers, for the workflow `plugin-artifacts.yaml`:
+
+| Registry | Package | Environment |
+| --- | --- | --- |
+| npm | `@goldziher/opencode-spikard` | `plugins` |
+| PyPI | `spikard-hermes-plugin` | `pypi` |
 
 ### Tokens that stay
 
@@ -305,8 +319,11 @@ These registries have no trusted publishing that this pipeline can use. A mainta
 | `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN` | Packagist update | not recorded | not recorded |
 | `HOMEBREW_TOKEN` | Push to `Goldziher/homebrew-tap` | not recorded | not recorded |
 
+`mise run ci:workflows:check` fails when a publish workflow uses a secret that this page does not name.
+
 ## Change the workflow
 
 `mise run ci:workflows:check` runs `scripts/ci/release/check_release_flow.py`. It lets each build job fail in turn and
-checks that no publish job would run. It also checks the permissions and environment of each job, and that no workflow
-moves a ref. A new build job must be listed in `needs` of the `gate` job.
+checks that no publish job would run. It also checks the permissions and environment of each job, that no workflow
+moves a ref, and that some job uploads every artifact that another one downloads. A new build job must be listed in
+`needs` of the `gate` job.

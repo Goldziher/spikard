@@ -1,12 +1,18 @@
 //! Errors of the operations, in the form both front ends report them.
 
-use super::options::{DtoStyle, Language};
+use super::locate::SpecLocation;
+use super::options::{DtoStyle, Language, SpecInput};
 use crate::doctor::DoctorError;
-use crate::workspace::WorkspaceError;
-use serde::Serialize;
+use crate::workspace::{PROJECT_FILE, WorkspaceError};
+use clap::ValueEnum;
+use serde::{Deserialize, Serialize};
 use std::error::Error as StdError;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
+
+/// What to do about a failure that the request did not cause.
+pub const INTERNAL_ERROR_HINT: &str = "The causes say what failed. If they do not name a file to correct, run \
+    the command again with RUST_LOG=debug and report the output at https://github.com/Goldziher/spikard/issues.";
 
 /// Why an operation failed.
 #[derive(Debug, Error)]
@@ -26,6 +32,47 @@ pub enum OperationError {
     /// A list that needs a value is empty
     #[error("at least one `{option}` is required")]
     MissingValue { option: &'static str },
+
+    /// An option was given that only another kind of schema has
+    #[error("`{option}` belongs to {owner} schemas, not to {kind}")]
+    OptionOfAnotherKind {
+        /// Name of the option
+        option: &'static str,
+        /// Kind of schema that has the option
+        owner: SpecInput,
+        /// Kind of schema of the request
+        kind: SpecInput,
+    },
+
+    /// Neither the request nor `spikard.toml` names a language
+    #[error("no language to generate code for")]
+    MissingLanguage,
+
+    /// The code was requested as a result and in a directory at once
+    #[error("`stdout` writes no file, so it cannot be used together with an output directory")]
+    StdoutAndDirectory,
+
+    /// The code was requested as a result, and it is not one file
+    #[error("`stdout` returns the code of one file, and this request generates {files}")]
+    StdoutNeedsOneFile { files: usize },
+
+    /// Everything of the project was requested, and no file says what that is
+    #[error("nothing says what to generate: '{root}' holds no {PROJECT_FILE}")]
+    NoProjectFile {
+        /// Project root
+        root: PathBuf,
+    },
+
+    /// The project file cannot be read, or has a key or value that is not valid
+    #[error("{PROJECT_FILE} is not valid: {reason}")]
+    InvalidProjectFile {
+        /// Path of the file
+        path: PathBuf,
+        /// Line and column of the key or value, starting at 1
+        position: Option<(u64, u64)>,
+        /// What is wrong, with the name of the key
+        reason: String,
+    },
 
     /// Two options were given that answer different questions
     #[error("`{first}` and `{second}` cannot be combined")]
@@ -55,10 +102,19 @@ pub enum OperationError {
     /// A schema cannot be read, parsed or turned into code
     #[error("{error}")]
     InvalidInput {
-        /// Schema of the request
-        path: PathBuf,
+        /// Where the schema is wrong
+        location: SpecLocation,
         /// What is wrong with it
         error: anyhow::Error,
+    },
+
+    /// The schema is of a kind that the operation cannot use
+    #[error("'{path}' cannot be used: {reason}")]
+    UnusableSchema {
+        /// Path of the schema
+        path: PathBuf,
+        /// Why not
+        reason: &'static str,
     },
 
     /// Files that Spikard did not generate are at the paths to write
@@ -127,7 +183,8 @@ fn join(paths: &[PathBuf]) -> String {
 }
 
 /// Kind of a failure. The names are part of the output format and do not change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
+#[value(rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(
     feature = "mcp",
@@ -185,7 +242,7 @@ impl ErrorCode {
             Self::PathUnresolvable => "A path cannot be followed, for example because of a dangling symbolic link.",
             Self::NoProjectRoot => "There is no project root, or it is not a readable directory.",
             Self::InputNotFound => "A file or directory to read does not exist.",
-            Self::InvalidInput => "A schema cannot be parsed, or code cannot be generated from it.",
+            Self::InvalidInput => "A schema or spikard.toml is not valid, or code cannot be generated from it.",
             Self::StaleOutput => "`check` found files that a run would change. Nothing was written.",
             Self::WriteConflict => "Files that Spikard did not generate would be overwritten. They stay as they are.",
             Self::InternalError => "The operation failed for a reason other than the request, such as a failed write.",
@@ -201,7 +258,7 @@ pub enum ExitStatus {
     InternalError = 1,
     /// The command line is wrong, or names a path outside the project root
     UsageError = 2,
-    /// A schema is missing or not valid
+    /// A schema is missing, or a schema or `spikard.toml` is not valid
     InvalidInput = 3,
     /// `generate --check` found files that do not match the schema
     StaleOutput = 4,
@@ -244,10 +301,23 @@ impl From<ErrorCode> for ExitStatus {
 pub struct ErrorLocation {
     /// File or directory
     pub path: PathBuf,
-    /// Line in the file, starting at 1, if the parser reported one
+    /// Line in the file, starting at 1, if it is known
     pub line: Option<u64>,
-    /// Column in the line, starting at 1, if the parser reported one
+    /// Column in the line, starting at 1, if it is known
     pub column: Option<u64>,
+    /// JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line
+    pub pointer: Option<String>,
+}
+
+impl From<&SpecLocation> for ErrorLocation {
+    fn from(location: &SpecLocation) -> Self {
+        Self {
+            path: location.path.clone(),
+            line: location.line,
+            column: location.column,
+            pointer: location.pointer.clone(),
+        }
+    }
 }
 
 impl ErrorLocation {
@@ -256,6 +326,7 @@ impl ErrorLocation {
             path: path.to_path_buf(),
             line: None,
             column: None,
+            pointer: None,
         }
     }
 }
@@ -314,6 +385,11 @@ impl OperationError {
             | Self::UnsupportedAsyncapiLanguage { .. }
             | Self::RbsWithoutRuby { .. }
             | Self::MissingValue { .. }
+            | Self::OptionOfAnotherKind { .. }
+            | Self::MissingLanguage
+            | Self::StdoutAndDirectory
+            | Self::StdoutNeedsOneFile { .. }
+            | Self::NoProjectFile { .. }
             | Self::ExclusiveOptions { .. }
             | Self::InvalidArguments(_)
             | Self::InvalidProjectName { .. }
@@ -327,6 +403,7 @@ impl OperationError {
             Self::InvalidInput { error, .. } => {
                 find::<WorkspaceError>(error).map_or(ErrorCode::InvalidInput, workspace_code)
             }
+            Self::InvalidProjectFile { .. } | Self::UnusableSchema { .. } => ErrorCode::InvalidInput,
             Self::StaleOutput { .. } => ErrorCode::StaleOutput,
             Self::WriteConflict { .. } => ErrorCode::WriteConflict,
             Self::Failed(_) => ErrorCode::InternalError,
@@ -341,7 +418,7 @@ impl OperationError {
             message: self.to_string(),
             causes: self.causes(),
             location: self.location(),
-            hint: self.hint(),
+            hint: Some(self.hint()),
         }
     }
 
@@ -360,18 +437,18 @@ impl OperationError {
 
     fn location(&self) -> Option<ErrorLocation> {
         match self {
-            Self::InvalidInput { path, error } => {
-                let position = position(error);
-                Some(ErrorLocation {
-                    path: path.clone(),
-                    line: position.map(|(line, _)| line),
-                    column: position.map(|(_, column)| column),
-                })
-            }
+            Self::InvalidInput { location, .. } => Some(location.into()),
+            Self::InvalidProjectFile { path, position, .. } => Some(ErrorLocation {
+                path: path.clone(),
+                line: position.map(|(line, _)| line),
+                column: position.map(|(_, column)| column),
+                pointer: None,
+            }),
             Self::StaleOutput { paths } | Self::WriteConflict { paths } => {
                 paths.first().map(|path| ErrorLocation::of_path(path))
             }
             Self::InputNotFound { path, .. }
+            | Self::UnusableSchema { path, .. }
             | Self::OutputIsDirectory { path }
             | Self::OutputIsFile { path }
             | Self::DuplicateOutput { path }
@@ -387,30 +464,53 @@ impl OperationError {
         }
     }
 
-    fn hint(&self) -> Option<String> {
+    fn hint(&self) -> String {
         let hint = match self {
             Self::InputNotFound { root, .. } => {
-                return Some(format!(
-                    "Relative paths start at the project root '{}'.",
-                    root.display()
-                ));
+                return format!("Relative paths start at the project root '{}'.", root.display());
             }
-            Self::UnsupportedDto { language, .. } => return Some(dto_hint(*language)),
+            Self::UnsupportedDto { language, .. } => return dto_hint(*language),
+            Self::MissingLanguage => {
+                let languages = Language::ALL.map(Language::id).join(", ");
+                return format!(
+                    "Pass --lang (`language` in MCP), or set `lang` below `[generate]` in {PROJECT_FILE}. One of: \
+                     {languages}."
+                );
+            }
+            Self::OptionOfAnotherKind { .. } => "Leave the option out, or name the kind that it belongs to.",
+            Self::UnsupportedAsyncapiLanguage { .. } => {
+                "Generate the handlers for one of the languages in the message."
+            }
+            Self::ExclusiveOptions { .. } => "Leave one of the two options out.",
+            Self::StdoutAndDirectory => "Use either `stdout` or `out`.",
+            Self::StdoutNeedsOneFile { .. } => {
+                "Leave `stdout` out to write the files to a directory, or request a smaller part with `target`."
+            }
+            Self::NoProjectFile { .. } => {
+                "Name a schema, as in `spikard generate openapi <schema> --lang python`, or create a spikard.toml \
+                 with a `[[generate.openapi]]` table. `spikard init` writes an example."
+            }
+            Self::InvalidProjectFile { .. } => "Correct spikard.toml at the location of the error.",
             Self::InvalidArguments(_) => {
                 "`tools/list` returns the parameters of every tool with their types and allowed values."
             }
             Self::RbsWithoutRuby { .. } => "Use the target `all`, `types`, `resolvers` or `schema`.",
-            Self::OutputIsDirectory { .. } => "Name a file in the directory, or another path.",
+            Self::OutputIsDirectory { .. } => "Name another directory, or move the one that is in the way.",
             Self::OutputIsFile { .. } => "Name a directory. The files of the output are written into it.",
             Self::DuplicateOutput { .. } => {
-                "Name an output file with the extension of the language. Files that belong to it, such as the \
-                 RBS signatures of Ruby, have the same name with another extension."
+                "Two targets of one kind and language need different `out` directories. A file named with the \
+                 deprecated --output needs the extension of the language, because the RBS signatures of Ruby have \
+                 the same name with another extension."
             }
             Self::InvalidInput { error, .. } if find::<WorkspaceError>(error).is_some() => {
                 "Move the imported file into the project root, or start spikard with another --root."
             }
             Self::InvalidInput { .. } => {
                 "Correct the schema at the location of the error. The causes say what is wrong."
+            }
+            Self::UnusableSchema { .. } => {
+                "Create the project without it, move the schema and its imports to the project directory, and list \
+                 them in spikard.toml."
             }
             Self::StaleOutput { .. } => {
                 "Run the command without --check (`check` in MCP) to update them. --diff (`diff`) shows the changes."
@@ -425,9 +525,20 @@ impl OperationError {
             Self::Workspace(WorkspaceError::OutsideRoot { .. } | WorkspaceError::Unresolvable { .. }) => {
                 "Use a path inside the project root, or start spikard with another --root."
             }
-            _ => return None,
+            Self::Workspace(WorkspaceError::UnusableRoot { .. }) => {
+                "Pass --root with a directory that exists and can be read."
+            }
+            Self::MissingValue { .. } => "Pass the option at least once (a list with one entry in MCP).",
+            Self::InvalidProjectName { .. } => "Choose another name. The message says what the language allows.",
+            Self::Doctor(DoctorError::NotADirectory { .. }) => {
+                "Pass the root directory of a project as --dir (`directory` in MCP)."
+            }
+            Self::Doctor(DoctorError::NoLanguageDetected { .. }) => {
+                "Pass --lang (`languages` in MCP), or name the root of a project with --dir (`directory`)."
+            }
+            Self::Failed(_) => INTERNAL_ERROR_HINT,
         };
-        Some(hint.to_string())
+        hint.to_string()
     }
 }
 
@@ -456,12 +567,12 @@ pub fn sources(error: &dyn StdError) -> Vec<String> {
         .collect()
 }
 
-fn find<T: StdError + 'static>(error: &anyhow::Error) -> Option<&T> {
+pub(super) fn find<T: StdError + 'static>(error: &anyhow::Error) -> Option<&T> {
     error.chain().find_map(|cause| cause.downcast_ref::<T>())
 }
 
 /// Line and column at which a parser stopped.
-fn position(error: &anyhow::Error) -> Option<(u64, u64)> {
+pub(super) fn position(error: &anyhow::Error) -> Option<(u64, u64)> {
     let position = if let Some(error) = find::<serde_json::Error>(error) {
         (u64::try_from(error.line()).ok()?, u64::try_from(error.column()).ok()?)
     } else if let Some(error) = find::<serde_saphyr::Error>(error) {
@@ -478,11 +589,16 @@ fn position(error: &anyhow::Error) -> Option<(u64, u64)> {
 fn position_in(message: &str) -> Option<(u64, u64)> {
     let (_, position) = message.split_once("Parse error at ")?;
     let (line, column) = position.lines().next()?.split_once(':')?;
+    line_and_column(line, column)
+}
+
+pub(super) fn line_and_column(line: &str, column: &str) -> Option<(u64, u64)> {
     Some((line.trim().parse().ok()?, column.trim().parse().ok()?))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::locate::in_document;
     use super::*;
     use anyhow::Context;
 
@@ -492,8 +608,9 @@ mod tests {
             .context("Failed to parse")
             .context("Failed to generate")
             .expect_err("not JSON");
+        let text = "{\n  \"a\": }";
         let report = OperationError::InvalidInput {
-            path: "api.json".into(),
+            location: in_document(SpecInput::Openapi, Path::new("api.json"), text, &error),
             error,
         }
         .report();
@@ -514,7 +631,7 @@ mod tests {
             root: "/project".into(),
         };
         let error = OperationError::InvalidInput {
-            path: "api.proto".into(),
+            location: SpecLocation::of_file(Path::new("api.proto")),
             error: anyhow::Error::from(refused).context("Refused the import"),
         };
         assert_eq!(error.code(), ErrorCode::PathOutsideRoot);
@@ -563,8 +680,20 @@ mod tests {
         );
         for code in ErrorCode::ALL {
             assert_eq!(serde_json::to_value(code).expect("serialize"), code.as_str());
+            assert_eq!(ErrorCode::from_str(code.as_str(), false), Ok(code));
         }
+        assert_eq!(ErrorCode::value_variants(), ErrorCode::ALL);
         assert_eq!(ExitStatus::ChecksFailed.code(), 6);
+    }
+
+    #[test]
+    fn a_missing_language_lists_the_languages() {
+        let report = OperationError::MissingLanguage.report();
+        assert_eq!(report.code, ErrorCode::UsageError);
+        let hint = report.hint.expect("a hint");
+        for language in Language::ALL {
+            assert!(hint.contains(language.id()), "{hint}");
+        }
     }
 
     #[cfg(feature = "mcp")]

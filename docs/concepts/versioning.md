@@ -66,15 +66,35 @@ months old.
 
 ### C ABI
 
-The guarantee covers the functions that the Tier 2 core feature set needs. For those functions it overrides the
-Tier 2 row below, although the C FFI package itself is Tier 2:
+The C ABI has a version of its own, an integer that starts at 1:
 
-- A change to a struct size, a field offset, a function signature or a callback signature needs a MAJOR version.
-- Removing a function needs a MAJOR version.
+- `SPIKARD_ABI_VERSION` in `spikard.h` is the version a program was compiled for.
+- `spikard_abi_version()` is the version of the library that was loaded.
+
+Compare the two before any other call and stop when they differ. The Go, Java and C# bindings do this when they load
+the library. Zig runs no code at that point, so call `spikard.checkAbiVersion()` before you use the library.
+`SPIKARD_VERSION`, `SPIKARD_VERSION_MAJOR`, `SPIKARD_VERSION_MINOR` and `SPIKARD_VERSION_PATCH` name the release of the
+header.
+
+The ABI version goes up by one when a release:
+
+- removes or renames a function, or changes its parameters, its return type or the signature of a callback,
+- changes the size, the fields or the field order of a struct,
+- changes the meaning of an error code or the value of an enum member,
+- changes who frees a value, or how long a pointer or a callback context must stay valid.
+
+It stays the same when a release adds a function, an error code or a macro, or fixes a bug behind an unchanged
+signature. A program must therefore accept error codes it does not know. A shared library can replace an older one
+without a rebuild only if it has the same ABI version.
+
+Before 1.0.0, any release can change the ABI version. From 1.0.0, the guarantee covers the functions that the Tier 2
+core feature set needs. For those functions it overrides the Tier 2 row below, although the C FFI package itself is
+Tier 2:
+
+- A change that raises the ABI version needs a MAJOR version.
 - A new function needs a MINOR version. A PATCH version adds, changes and removes none.
 
-The library will export `spikard_abi_version()` so that a wrapper can reject a library it was not built for
-([#251](https://github.com/Goldziher/spikard/issues/251)).
+Other functions can still change in any release.
 
 ## Binding tiers
 

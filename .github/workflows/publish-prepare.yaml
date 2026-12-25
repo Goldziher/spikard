@@ -16,7 +16,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  MACOSX_DEPLOYMENT_TARGET: "14.0"
+  # ~keep Package.swift promises macOS 13, so the library must not need a later one.
+  MACOSX_DEPLOYMENT_TARGET: "13.0"
 
 jobs:
   swift-bundle:

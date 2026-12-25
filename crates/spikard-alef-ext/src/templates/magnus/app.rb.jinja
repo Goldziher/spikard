@@ -3,24 +3,31 @@
 # Ergonomic typed-handler application layer for Spikard.
 #
 # This module provides the public +App+ — the ergonomic, FastAPI-style entry
-# point for the Ruby binding. It sits on top of the thin, Alef-generated low-level
-# +Spikard.service.App+ (which forwards registrations to the Rust core) and adds:
+# point for the Ruby binding. It collects the route registrations that the private
+# +Spikard::Native.app_run+ hands to the Rust core, and provides:
 #
-# - verb methods (+get+, +post+, +put+, +patch+, +delete+, +head+, +options+);
+# - verb methods (+get+, +post+, +put+, +patch+, +delete+, +head+, +options+, +trace+, +connect+);
 # - automatic parameter extraction and validation via Method#parameters introspection;
-# - a per-route Ruby adapter that bridges the Rust +handler_bridge+ contract:
-#   the bridge calls +adapter.call(request_data_hash)+ with one positional hash
-#   (a JSON-parsed +spikard::RequestData+) and returns the Rust struct encoding
-#   the wire +{content, status_code, headers}+ response envelope.
+# - a per-route Ruby adapter: +adapter.call(request_data_hash)+ takes one positional hash
+#   (a JSON-parsed +spikard::RequestData+) and returns the wire response envelope
+#   +{content, status_code, headers}+;
+# - the threads that run the handlers, so that a slow handler does not stop the server.
 #
 # All business logic (routing, validation, middleware) lives in the Rust core. This
 # layer only performs type introspection at registration time and type hydration/
-# serialization at request time using Dry::Struct.
+# serialization at request time.
+#
+# Dry::Struct bodies are supported when the application loads the optional dry-struct gem.
+# This library neither requires nor loads it.
 
+require "json"
 require_relative "params"
 require_relative "introspection"
 
 module Spikard
+  # +App+ is the one application class. The native functions and the route builder below it are internal.
+  private_constant :Native, :RouteBuilder
+
   # Ergonomic application with typed handlers and DTO binding.
   #
   # @example
@@ -35,16 +42,41 @@ module Spikard
   #     user
   #   end
   #
+  #   app.get("/agent") { |request| { agent: request["headers"]["user-agent"] } }
+  #
   #   app.run
   class App
+    # The native spelling of each HTTP method.
+    NATIVE_METHODS = {
+      "GET" => :Get,
+      "POST" => :Post,
+      "PUT" => :Put,
+      "PATCH" => :Patch,
+      "DELETE" => :Delete,
+      "HEAD" => :Head,
+      "OPTIONS" => :Options,
+      "CONNECT" => :Connect,
+      "TRACE" => :Trace
+    }
+      .freeze
+
     # Valid HTTP methods
-    VALID_METHODS = Set.new(%w[GET POST PUT PATCH DELETE HEAD OPTIONS CONNECT TRACE]).freeze
+    VALID_METHODS = NATIVE_METHODS.keys.to_set.freeze
+
+    # The request field that holds the values of each parameter source.
+    SOURCE_FIELDS = {
+      "path" => "path_params",
+      "query" => "query_params",
+      "header" => "headers",
+      "cookie" => "cookies"
+    }
+      .freeze
 
     # Parameter names that are never treated as request-derived kwargs
     SPECIAL_PARAM_NAMES = Set.new(%w[self]).freeze
 
     # Middleware keys whose value is forwarded as-is to the identically named
-    # +Spikard::RouteBuilder+ setter. +:openrpc_spec+ is handled separately because its
+    # +RouteBuilder+ setter. +:openrpc_spec+ is handled separately because its
     # setter takes a JSON string rather than a native config object. ~keep
     ROUTE_MIDDLEWARE_SETTERS = %i[
       cors
@@ -65,12 +97,22 @@ module Spikard
     # keys raise rather than being dropped. ~keep
     ROUTE_MIDDLEWARE_KEYS = (ROUTE_MIDDLEWARE_SETTERS + [:openrpc_spec]).to_set.freeze
 
+    # The number of handlers that can run at the same time, unless +workers+ says otherwise.
+    DEFAULT_WORKERS = 16
+
     # +config+ is the server configuration; see +#config+ for the accepted forms.
-    def initialize(config = nil)
-      # Create a low-level App via the native extension interface
-      # The low-level App is already available in the Spikard namespace
+    #
+    # +workers+ is the number of Ruby threads that run handlers, by default +DEFAULT_WORKERS+. Each runs
+    # one handler at a time; more requests wait. The +workers+ field of the configuration has no effect.
+    def initialize(config: nil, workers: nil)
+      workers = DEFAULT_WORKERS if workers.nil?
+      unless workers.is_a?(Integer) && workers.positive?
+        raise ArgumentError, "workers must be a positive Integer, got #{workers.inspect}"
+      end
+
       @registrations = []
       @config = config
+      @workers = workers
     end
 
     # Set the server configuration and return self for chaining.
@@ -88,27 +130,34 @@ module Spikard
     # +middleware+ configures the per-route middleware (CORS, compression, rate limiting,
     # auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec) — see
     # +ROUTE_MIDDLEWARE_KEYS+ for the accepted keys.
+    #
+    # +handler+ is called with the converted body when +body_type+ is given, then with the request
+    # Hash. It gets only as many of the two as it declares positional parameters. Its keywords are
+    # bound to path and query values by name.
+    #
+    # An error keeps its class. An unsupported method or middleware key, and a body type for a method
+    # that takes no body, raise ArgumentError.
     def add_route(method, path, handler, body_type: nil, middleware: nil)
       method_upper = method.upcase
-      raise "Unsupported HTTP method: #{method.inspect}" unless VALID_METHODS.include?(method_upper)
+      raise ArgumentError, "Unsupported HTTP method: #{method.inspect}" unless VALID_METHODS.include?(method_upper)
+      if body_type && Introspection::BODYLESS_METHODS.include?(method_upper)
+        raise ArgumentError, "#{method_upper} takes no body"
+      end
 
       spec = Introspection.introspect(handler, method_upper, path, body_type)
 
       # Create a RouteBuilder and attach schemas for Rust-side validation.
-      # The native RouteBuilder.new accepts the lowercase HTTP method string
-      # (e.g. "post") and maps it to the core Method internally.
-      builder = create_route_builder_with_schemas(method_upper.downcase, path, spec)
+      builder = create_route_builder_with_schemas(NATIVE_METHODS.fetch(method_upper), path, spec)
       builder = apply_middleware(builder, middleware) if middleware
 
-      # Build the adapter that bridges Rust RequestData → handler kwargs → response
+      # Build the adapter: request Hash → handler arguments → response envelope
       adapter = make_adapter(spec)
 
-      # Store as a "route" registration with the RouteBuilder and adapter
-      @registrations.push(["route", [builder], adapter])
+      @registrations.push([builder, adapter])
 
       handler
     rescue StandardError => e
-      raise "Failed to register route #{method_upper} #{path}: #{e.message}"
+      raise e.exception("Failed to register route #{method} #{path}: #{e.message}")
     end
 
     # Register a GET route.
@@ -156,39 +205,88 @@ module Spikard
       add_route("CONNECT", path, block, middleware: middleware)
     end
 
-    # Register a route with an explicit HTTP method (defaults to GET).
-    def route(path, method: "GET", body: nil, middleware: nil, &block)
+    # Register a route for any supported HTTP method, for example +"DELETE"+.
+    def route(method, path, body: nil, middleware: nil, &block)
       add_route(method, path, block, body_type: body, middleware: middleware)
     end
 
-    # Run the HTTP server using the configured routes.
+    # Run the HTTP server using the configured routes, and block until it stops.
+    #
+    # Call it on the main thread. SIGINT and SIGTERM then stop it after the open requests have their
+    # responses, unless +graceful_shutdown+ is off in the configuration. An exception raised in this
+    # thread, for example by +Timeout.timeout+, stops it at once.
+    #
+    # A handler that raises gives a 500 response without the message; the exception goes to +warn+.
+    #
+    # The handlers run in +workers+ threads that this method starts. Code that they share must be
+    # thread-safe.
     def run
-      Spikard.app_run(@registrations, @config)
+      handlers = @registrations.map(&:last)
+      calls = Native::CallQueue.new(@workers)
+      threads = []
+      @workers.times { start_worker(threads, calls, handlers) }
+      Native.app_run(@registrations.map(&:first), @config, calls)
+    ensure
+      calls&.close
+      # Nobody waits for a handler that still runs now.
+      threads&.each(&:kill)
+      # A thread that ends can still add the one that replaces it.
+      while (thread = threads&.shift)
+        thread.kill
+        thread.join
+      end
     end
 
     # Build the underlying Axum router (for embedding/testing).
     def into_router
-      Spikard.app_into_router(@registrations, @config)
+      Native.app_into_router(@registrations.map(&:first), @config)
     end
 
     private
 
-    # Create a RouteBuilder with request and params schemas attached for Rust-side validation.
-    def create_route_builder_with_schemas(method_name, path, spec)
-      # Create the base RouteBuilder with the HTTP method and path.
-      # method_name is the lowercase HTTP verb (e.g. "post"); the native
-      # RouteBuilder maps it to the core Method.
-      builder = Spikard::RouteBuilder.new(method_name, path)
-      builder = builder.handler_name(spec.handler.respond_to?(:name) ? spec.handler.name : "handler")
+    # Register a handler for a +RouteBuilder+ and return self.
+    #
+    # The handler is called with the request Hash and returns the response envelope,
+    # +{ status_code:, content:, headers: }+. Nothing is bound or converted.
+    def register_route(builder, handler)
+      @registrations.push([builder, handler])
+      self
+    end
 
-      # Attach request schema for body validation if a body parameter exists.
-      # Introspection.introspect only sets body_param_name for body-capable
-      # methods, so no HTTP-method re-check is needed here.
-      if spec.body_param_name
-        request_schema = Introspection.derive_json_schema(spec.body_type)
-        if request_schema
-          builder = builder.request_schema_json(JSON.dump(request_schema))
+    # Add a thread to +threads+ that answers calls until the queue is closed.
+    #
+    # A handler can end its thread, for example with +Thread.exit+. Another one then takes its place.
+    def start_worker(threads, calls, handlers)
+      threads << Thread.new do
+        while (call = calls.pop)
+          answer(call, handlers.fetch(call.route))
         end
+      ensure
+        # First add, then remove: +run+ waits for every thread that it finds in +threads+.
+        start_worker(threads, calls, handlers) unless calls.closed?
+        threads.delete(Thread.current)
+      end
+    end
+
+    # Run a handler for a call. Nothing that it raises ends the thread, not even +exit+: the client gets
+    # a 500 response.
+    def answer(call, handler)
+      call.respond(JSON.generate(handler.call(JSON.parse(call.request))))
+    rescue Exception => e # rubocop:disable Lint/RescueException
+      warn(e.full_message(highlight: false))
+    ensure
+      call.abandon
+    end
+
+    # Create a RouteBuilder with request and params schemas attached for Rust-side validation.
+    def create_route_builder_with_schemas(native_method, path, spec)
+      builder = RouteBuilder.new(native_method, path)
+      builder = builder.handler_name(spec.handler.respond_to?(:name) ? spec.handler.name.to_s : "handler")
+
+      # Validate a declared body, also when the handler does not take it.
+      request_schema = Introspection.derive_json_schema(spec.body_type)
+      if request_schema
+        builder = builder.request_schema_json(JSON.dump(request_schema))
       end
 
       # Attach params schema for query/path/header/cookie validation
@@ -239,10 +337,9 @@ module Spikard
       builder.openrpc_spec(spec.is_a?(String) ? spec : JSON.dump(spec))
     end
 
-    # Create the synchronous Ruby callable registered with the Rust bridge for one route.
+    # Create the callable that a worker thread runs for one route.
     #
-    # The Rust bridge invokes the returned callable as adapter.call(request_data_hash)
-    # and expects it to return { status_code:, content:, headers: }.
+    # It is called as adapter.call(request_data_hash) and returns { status_code:, content:, headers: }.
     #
     # Validation errors are caught by Rust core (via attached JSON schemas) before
     # the adapter is called, so only unexpected errors are handled here.
@@ -258,53 +355,32 @@ module Spikard
 
     # Build positional and keyword arguments for handler invocation.
     #
-    # If body_type is provided, the hydrated body DTO is the FIRST positional arg.
-    # Remaining bindings become keyword args (path, query, header, cookie by name).
+    # The positional arguments are the hydrated body DTO, then the request Hash, as the
+    # handler declares them. Remaining bindings become keyword args (path, query, header, cookie by name).
     def build_call_args(request_dict, spec)
-      validated = request_dict["validated_params"] || {}
-      sources = {
-        "path" => request_dict["path_params"] || {},
-        "query" => request_dict["query_params"] || {},
-        "header" => request_dict["headers"] || {},
-        "cookie" => request_dict["cookies"] || {}
-      }
+      [positional_args(request_dict, spec), keyword_args(request_dict, spec)]
+    end
 
-      positional = []
-      kwargs = {}
-
-      # First positional arg: the hydrated body DTO (if body_type provided)
-      if spec.body_param_name && spec.body_type
-        body = request_dict["body"]
-        positional << convert_value(body, spec.body_type)
+    def positional_args(request_dict, spec)
+      spec.arguments.map do |argument|
+        argument == :body ? convert_value(request_dict["body"], spec.body_type) : request_dict
       end
+    end
 
-      # Keyword args: non-body bindings by name
-      spec.bindings.each do |binding|
-        raw = nil
-        found = false
+    def keyword_args(request_dict, spec)
+      spec.bindings.filter_map { |binding| keyword_arg(request_dict, binding) }.to_h
+    end
 
-        if validated.is_a?(Hash) && validated.key?(binding.name)
-          raw = validated[binding.name]
-          found = true
-        else
-          container = sources[binding.source] || {}
-          if container.is_a?(Hash) && container.key?(binding.name)
-            raw = container[binding.name]
-            found = true
-          end
-        end
+    # The keyword and its value for one binding, or nil when the request has no value and the
+    # binding has no default. A validated value is preferred to the raw one.
+    def keyword_arg(request_dict, binding)
+      name = binding.name
+      fields = [request_dict["validated_params"], request_dict[SOURCE_FIELDS.fetch(binding.source)]]
+      values = fields.find { |field| field.is_a?(Hash) && field.key?(name) }
+      return [name.to_sym, convert_value(values[name], binding.target_type)] if values
 
-        unless found
-          if binding.param_default.is_a?(ParamBase) && binding.param_default.has_default?
-            kwargs[binding.name.to_sym] = binding.param_default.get_default
-          end
-          next
-        end
-
-        kwargs[binding.name.to_sym] = convert_value(raw, binding.target_type)
-      end
-
-      [positional, kwargs]
+      default = binding.param_default
+      [name.to_sym, default.get_default] if default.is_a?(ParamBase) && default.has_default?
     end
 
     # Interpret a handler return value into the wire response envelope.
@@ -315,17 +391,26 @@ module Spikard
       return { status_code: 200, content: nil, headers: {} } if result.nil?
 
       if result.is_a?(Hash) && result.key?(:status_code) && result.key?(:content) && result.key?(:headers)
-        return result
+        return result.merge(content: to_content(result[:content]))
       end
 
-      # If the result is a Dry::Struct, serialize it to hash
-      content = if result.respond_to?(:to_h)
-                  result.to_h
-                else
-                  result
-                end
+      { status_code: 200, content: to_content(result), headers: {} }
+    end
 
-      { status_code: 200, content: content, headers: {} }
+    # Convert each Dry::Struct, or another object with +to_h+, to a Hash, also inside an Array or a Hash.
+    #
+    # +nil+ responds to +to_h+ as well, but stays +nil+.
+    def to_content(value)
+      case value
+      when nil
+        nil
+      when Array
+        value.map { |element| to_content(element) }
+      when Hash
+        value.transform_values { |element| to_content(element) }
+      else
+        value.respond_to?(:to_h) ? to_content(value.to_h) : value
+      end
     end
 
     # Convert a raw request value to the target type.
@@ -333,10 +418,9 @@ module Spikard
     def convert_value(raw, target_type)
       return raw if raw.nil?
 
-      # Check if target_type is a Dry::Struct subclass. The core delivers the
-      # JSON body as a Hash with STRING keys; Dry::Struct expects symbol keys,
-      # so deep-symbolize before instantiating.
-      if target_type.is_a?(Class) && target_type < Dry::Struct
+      # The core delivers the JSON body as a Hash with STRING keys; Dry::Struct
+      # expects symbol keys, so deep-symbolize before instantiating.
+      if Introspection.dry_struct?(target_type)
         return target_type.new(deep_symbolize_keys(raw))
       end
 
@@ -348,7 +432,7 @@ module Spikard
     def deep_symbolize_keys(value)
       case value
       when Hash
-        value.each_with_object({}) { |(k, v), acc| acc[k.to_sym] = deep_symbolize_keys(v) }
+        value.to_h { |k, v| [k.to_sym, deep_symbolize_keys(v)] }
       when Array
         value.map { |element| deep_symbolize_keys(element) }
       else
@@ -358,30 +442,28 @@ module Spikard
 
     # Build JSON Schema for query/path/header/cookie parameters.
     #
-    # Returns a hash suitable for validation by Rust core, or nil if no bindings.
+    # Returns a hash suitable for validation by Rust core, or nil if no bindings. The core derives the
+    # schema of a parameter without a target type from the path.
     def build_params_schema(bindings)
+      bindings = bindings.select(&:target_type)
       return nil if bindings.empty?
-
-      properties = {}
-      required = []
-
-      bindings.each do |binding|
-        properties[binding.name] = {
-          "type" => type_to_json_schema_type(binding.target_type),
-          "source" => binding.source
-        }
-
-        # Path parameters are always required; others depend on defaults
-        if binding.source == "path" || !binding.param_default&.is_a?(ParamBase) || !binding.param_default.has_default?
-          required << binding.name
-        end
-      end
 
       {
         "type" => "object",
-        "properties" => properties,
-        "required" => required
+        "properties" => bindings.to_h do |binding|
+          [binding.name, { "type" => type_to_json_schema_type(binding.target_type), "source" => binding.source }]
+        end,
+        "required" => bindings.select { |binding| required_binding?(binding) }.map(&:name)
       }
+    end
+
+    # Path parameters are always required; the others are required unless they have a default.
+    def required_binding?(binding)
+      return true if binding.source == "path"
+      return false if binding.optional?
+
+      default = binding.param_default
+      !default.is_a?(ParamBase) || !default.has_default?
     end
 
     # Map Ruby types to JSON Schema type strings.

@@ -90,6 +90,7 @@ run = [
   { task = "format:check" },
   { task = "lint" },
   { task = "docs:check" },
+  { task = "docs:reference:check" },
   { task = "docs:tasks:check" },
   { task = "adr:check" },
   { task = "ci:workflows:check" },
@@ -261,8 +262,8 @@ description = "Run Node e2e tests via alef"
 run = "alef test --e2e --lang node"
 
 [tasks."ruby:e2e"]
-description = "Run Ruby e2e tests via alef"
-run = "alef test --e2e --lang ruby"
+description = "Run Ruby e2e tests via alef with one handler thread and with eight"
+run = ["SPIKARD_E2E_WORKERS=1 alef test --e2e --lang ruby", "SPIKARD_E2E_WORKERS=8 alef test --e2e --lang ruby"]
 
 [tasks."php:e2e"]
 description = "Run PHP e2e tests via alef"
@@ -286,8 +287,11 @@ run = "alef test --e2e --lang csharp"
 
 [tasks."kotlin:e2e"]
 description = "Run Kotlin e2e tests via alef"
-alias = "kotlin-android:e2e"
 run = "alef test --e2e --lang kotlin"
+
+[tasks."kotlin-android:e2e"]
+description = "Run Kotlin-Android e2e tests via alef"
+run = "alef test --e2e --lang kotlin_android"
 
 [tasks."dart:e2e"]
 description = "Run Dart e2e tests via alef"
@@ -304,6 +308,10 @@ run = "alef test --e2e --lang zig"
 [tasks."wasm:e2e"]
 description = "Run WASM e2e tests via alef"
 run = "alef test --e2e --lang wasm"
+
+[tasks."wasm:test"]
+description = "Build the WASM package and run its unit suite in Node.js and Deno"
+run = "alef test --lang wasm"
 
 # ---- Rust --------------------------------------------------------------------------------------
 
@@ -361,6 +369,43 @@ run = "cargo build --locked --release --package spikard-ffi"
 [tasks."rust:ffi:sanitize"]
 description = "Run the C ABI or JNI library under Miri or ASan and LSan on Linux: -- miri, -- c-abi or -- jni"
 run = "python3 scripts/ci/python/sanitize_ffi.py"
+
+[tasks."rust:ffi:check"]
+description = "Check the C header, its committed copies and the Java and C# declarations against the C ABI crate"
+run = [
+  "python3 scripts/check_ffi.py header",
+  "python3 scripts/check_ffi.py drift",
+  "python3 scripts/check_ffi.py callers",
+]
+
+[tasks."rust:ffi:lint"]
+description = "Lint the C ABI crate, its tests and unsafe code included"
+run = "cargo clippy --locked --package spikard-ffi --all-targets -- -D warnings"
+
+[tasks."rust:ffi:test"]
+description = "Run the unit tests of the C ABI crate and the C smoke test"
+run = ["cargo test --locked --package spikard-ffi", { task = "rust:ffi:build" }, "python3 scripts/check_ffi.py smoke"]
+
+[tasks."rust:ffi:abi:go"]
+description = "Check that the Go binding rejects a library with another ABI version"
+dir = "packages/go"
+run = "python3 ../../scripts/check_ffi.py abi -- go test -count=1 ."
+
+[tasks."rust:ffi:abi:zig"]
+description = "Check that the Zig binding rejects a library with another ABI version"
+dir = "packages/zig"
+run = "python3 ../../scripts/check_ffi.py abi -- zig build test -Dffi_path={library_dir}"
+
+[tasks."rust:ffi:abi:java"]
+description = "Check that the Java binding rejects a library with another ABI version"
+run = [
+  "mvn -B -q -f packages/java/pom.xml -DskipTests compile",
+  "python3 scripts/check_ffi.py abi -- java -cp packages/java/target/classes crates/spikard-ffi/tests/abi/LoadNative.java",
+]
+
+[tasks."rust:ffi:abi:csharp"]
+description = "Check that the C# binding rejects a library with another ABI version"
+run = "python3 scripts/check_ffi.py abi -- dotnet run crates/spikard-ffi/tests/abi/LoadNative.cs"
 
 [tasks."rust:test"]
 description = "Run all Rust tests"
@@ -650,6 +695,11 @@ for project in . crates/spikard-wasm e2e/wasm; do
 done
 """
 
+[tasks."elixir:lint"]
+description = "Lint Elixir binding with credo and dialyzer"
+dir = "packages/elixir"
+run = ["mix credo --strict", "mix dialyzer"]
+
 [tasks."elixir:typecheck"]
 description = "Typecheck Elixir binding with dialyzer"
 # ~keep Salvaged from `[crates.lint.elixir] typecheck` in alef.toml, which alef 0.82.0
@@ -660,9 +710,9 @@ dir = "packages/elixir"
 run = "mix dialyzer"
 
 [tasks."go:lint"]
-description = "Lint Go binding with golangci-lint"
+description = "Lint Go binding with golangci-lint and go vet, and check its C strings"
 dir = "packages/go"
-run = "golangci-lint run ./..."
+run = ["golangci-lint run ./...", "go vet ./...", "python3 ../../scripts/ci/go/check_c_strings.py"]
 
 [tasks."ruby:format"]
 description = "Format Ruby binding with rubocop"
@@ -681,6 +731,11 @@ run = "poly fmt --fix packages/php"
 [tasks."php:lint"]
 description = "Lint PHP binding with poly"
 run = "poly lint packages/php"
+
+[tasks."php:typecheck"]
+description = "Analyse the PHP package with PHPStan"
+dir = "packages/php"
+run = "composer run analyse"
 
 [tasks."csharp:format"]
 description = "Format C# binding with dotnet format"
@@ -708,19 +763,22 @@ dir = "packages/java"
 run = "mvn -B -DskipTests package"
 
 [tasks."kotlin-android:format"]
-description = "Format Kotlin/Android binding with ktlint via gradle"
-dir = "packages/kotlin"
-run = "gradle ktlintFormat --no-daemon"
+description = "Format the Kotlin packages"
+run = "poly fmt --fix packages/kotlin packages/kotlin-android"
 
 [tasks."kotlin-android:lint"]
-description = "Lint Kotlin/Android binding with ktlint via gradle"
-dir = "packages/kotlin"
-run = "gradle ktlintCheck --no-daemon"
+description = "Lint the Kotlin packages"
+run = "poly lint packages/kotlin packages/kotlin-android"
 
-[tasks."kotlin-android:test"]
-description = "Run Kotlin/Android binding tests"
+[tasks."kotlin:test"]
+description = "Run the tests of the Kotlin module, which start its server"
 dir = "packages/kotlin"
 run = ["cargo build --locked --release -p spikard-ffi", "gradle test --no-daemon"]
+
+[tasks."kotlin-android:test"]
+description = "Run the Kotlin-Android codec tests on the host JVM (needs the Android SDK)"
+dir = "packages/kotlin-android"
+run = "gradle test --no-daemon"
 
 [tasks."dart:format"]
 description = "Format Dart binding with dart format"
@@ -735,7 +793,11 @@ run = "dart analyze"
 [tasks."dart:test"]
 description = "Run Dart binding tests"
 dir = "packages/dart"
-run = ["cargo build --locked --release --manifest-path packages/dart/rust/Cargo.toml", "dart pub get", "dart test"]
+run = [
+  "cargo build --locked --release --manifest-path rust/Cargo.toml",
+  "dart pub get",
+  "FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR=$PWD/rust/target/release dart test",
+]
 
 [tasks."swift:format"]
 description = "Format Swift binding with swift format"
@@ -750,7 +812,7 @@ run = "swift format lint --recursive Sources"
 [tasks."swift:test"]
 description = "Run Swift binding tests"
 dir = "packages/swift"
-run = ["cargo build --locked --release -p spikard-ffi", "swift test"]
+run = ["cargo build --locked --release -p spikard-swift", "swift test"]
 
 [tasks."zig:format"]
 description = "Format Zig binding with zig fmt"
@@ -767,10 +829,14 @@ description = "Run Zig binding tests"
 dir = "packages/zig"
 run = "zig build test"
 
+[tasks."bindings:panics"]
+description = "Check that the generated binding crates cannot panic"
+run = ["uv run --no-project python scripts/check_binding_panics.py"]
+
 # ---- Docs and READMEs --------------------------------------------------------------------------
 
 [tasks."docs:check"]
-description = "Check that every language manifest, README.md and the build files alef skips match the Cargo.toml workspace version"
+description = "Check that every language manifest, README.md and the build files `alef validate versions` does not read match the Cargo.toml workspace version"
 run = ["{{vars.alef}} validate versions --exit-code", "python3 scripts/ci/release/version_pins.py"]
 
 [tasks."adr:check"]
@@ -819,6 +885,16 @@ run = [
   "python3 scripts/ci/python/readme_examples_check.py",
   "python3 scripts/ci/python/docs_build.py check",
 ]
+
+[tasks."docs:reference:render"]
+description = "Write the App sections of the API references into alef.toml, and the decision records into the navigation"
+# Run it between two runs of alef:generate: the first writes the packages it reads, the second applies its rules to
+# the pages and records the new alef.toml. alef:docs does not record it, and alef:verify then fails. ~keep
+run = "python3 scripts/ci/python/docs_reference.py render"
+
+[tasks."docs:reference:check"]
+description = "Check that each API reference documents the App of its package and the navigation lists every ADR"
+run = ["python3 scripts/tests/test_docs_reference.py", "python3 scripts/ci/python/docs_reference.py check"]
 
 [tasks."docs:support:check"]
 description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs"
@@ -956,14 +1032,15 @@ run = """\
 cargo test --locked --no-fail-fast -p spikard-codegen -p spikard-cli \
   --test matrix_snapshots --test openapi_backends --test openapi_ir_snapshots --test asyncapi_ir_snapshots \
   --test openrpc_frontend --test openrpc_backends --test determinism --test protobuf_snapshots \
-  --test mcp_tool_schemas --test cli_json_output"""
+  --test mcp_tool_schemas --test cli_json_output --test project_file"""
 
 # ---- Workflows ---------------------------------------------------------------------------------
 
 [tasks."ci:workflows:check"]
-description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml"
+description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml and [go_native]"
 run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_codegen_projects.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project python scripts/tests/test_rust_tests.py",
@@ -980,11 +1057,17 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
   "uv run --no-project python scripts/tests/test_mutation_check.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
+  "uv run --no-project python scripts/tests/test_handler_api_page.py",
+  "uv run --no-project python scripts/tests/test_doc_symbols.py",
   "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
+  "uv run --no-project python scripts/tests/test_check_binding_panics.py",
+  "uv run --no-project python scripts/tests/test_check_ffi.py",
+  "uv run --no-project python scripts/tests/test_check_jvm_artifacts.py",
   "uv run --no-project python scripts/tests/test_merge_corpus.py",
   "uv run --no-project --with jsonschema==4.26.0 python scripts/tests/test_validate_corpus.py",
   "uv run --no-project --with pytest==9.2.0 pytest crates/spikard-e2e-http/scripts/tests",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_go_release_checks.py",
+  "uv run --no-project python scripts/tests/test_go_c_strings.py",
   "python3 scripts/ci/go/check_module_path.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/go/check_native_assets.py",
 ]
@@ -1015,7 +1098,7 @@ run = ["bundle install", "bundle exec rspec"]
 [tasks."test-apps:php"]
 description = "Run PHP published package test app"
 dir = "test_apps/php"
-run = ["cd ../rust && cargo build --release --bin mock-server", "composer install --no-interaction", "composer test"]
+run = ["composer install --no-interaction", "composer test"]
 
 [tasks."test-apps:rust"]
 description = "Run Rust published package test app"
@@ -1110,6 +1193,7 @@ run = [
 description = "Generate all plugin runtimes and public skill exports"
 run = [
   "python3 scripts/sync_plugin_version.py",
+  { task = "docs:render" },
   "npx -y ai-rulez@latest generate --plugin --no-local",
   "python3 scripts/sync_public_skills.py",
   "npx -y ai-rulez@latest lock --content-only",

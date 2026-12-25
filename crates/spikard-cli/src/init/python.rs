@@ -8,7 +8,7 @@
 //! - `.gitignore` for Python projects
 //! - README with setup instructions
 
-use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use super::scaffolder::{BIND_ADDRESS_NOTE, ProjectScaffolder, ScaffoldedFile};
 use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::Path;
@@ -53,9 +53,13 @@ dev = [
     /// Generate the main application module
     fn generate_app_module(_package_name: &str) -> String {
         r#""""Main application module."""
-from spikard import ServerConfig, Spikard
+import os
 
-app = Spikard()
+from spikard import App, ServerConfig
+
+# The server accepts connections from this machine only, unless HOST names another address.
+app = App(ServerConfig(host=os.environ.get("HOST", "127.0.0.1"), port=8000))
+
 
 @app.get("/health")
 async def health() -> dict[str, str]:
@@ -64,7 +68,7 @@ async def health() -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    app.run(config=ServerConfig(host="127.0.0.1", port=8000))
+    app.run()
 "#
         .to_string()
     }
@@ -78,22 +82,14 @@ if __name__ == "__main__":
     fn generate_test_app(package_name: &str) -> String {
         format!(
             r#""""Tests for the application."""
-import pytest
-from {package_name}.app import app
+import asyncio
+
+from {package_name}.app import health
 
 
-@pytest.fixture
-def client():
-    """Create a test client."""
-    from spikard.testing import TestClient
-    return TestClient(app)
-
-
-def test_health(client):
-    """Test health endpoint."""
-    response = client.get("/health")
-    assert response.status_code == 200
-    assert response.json() == {{"status": "ok"}}
+def test_health() -> None:
+    """The route decorator returns the handler unchanged, so a test calls it without a server."""
+    assert asyncio.run(health()) == {{"status": "ok"}}
 "#
         )
     }
@@ -159,6 +155,8 @@ Start the development server:
 uv run python -m {package_name}.app
 ```
 
+The server will start on `http://127.0.0.1:8000`. {BIND_ADDRESS_NOTE}
+
 ## Test
 
 Run the test suite:
@@ -187,8 +185,7 @@ uv run ruff format src/{package_name}/ tests/
 ## Documentation
 
 For more information about Spikard, visit:
-- [Spikard Documentation](https://goldziher.github.io/spikard)
-- [Spikard GitHub](https://github.com/Goldziher/spikard)
+- [Spikard Documentation](https://goldziher.github.io/spikard/)
 "
         )
     }
@@ -290,7 +287,8 @@ mod tests {
         assert!(content.contains("@app.get(\"/health\")"));
         assert!(content.contains("status"));
         assert!(content.contains("ok"));
-        assert!(content.contains("Spikard()"));
-        assert!(content.contains("ServerConfig"));
+        assert!(content.contains("from spikard import App, ServerConfig\n"));
+        assert!(content.contains("app = App(ServerConfig("));
+        assert!(content.contains("app.run()\n"));
     }
 }

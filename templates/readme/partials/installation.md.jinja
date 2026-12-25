@@ -33,15 +33,25 @@ Build with the FFI native library — see [Native library]({{ repository }}/tree
 implementation '{{ package_name }}:{{ version }}'
 ```
 
+{% elif pm == "gradle" %}
+```gradle
+implementation("{{ package_name }}:{{ version }}")
+```
+
 {% elif pm == "rubygems" %}
 ```bash
 gem install {{ package_name }}
 ```
 
 {% elif pm == "composer" %}
+[PIE](https://github.com/php/pie) installs the extension:
+
 ```bash
-composer require {{ package_name }}
+pie install {{ package_name }}
 ```
+
+The [installation guide](https://goldziher.github.io/spikard/getting-started/installation/) shows how to add the
+`Spikard\App` class, a PHP library in the same repository.
 
 {% elif pm == "mix" %}
 Add to `mix.exs`:
@@ -163,18 +173,24 @@ The [support matrix](https://goldziher.github.io/spikard/reference/support-matri
 - **.NET {{ facts.minimum.csharp }}+** required
 {% elif language == "elixir" %}
 - **Elixir {{ facts.minimum.elixir }}+** and **Erlang/OTP {{ facts.minimum.otp }}+** required
+- A precompiled NIF is downloaded for the targets listed in `Spikard.Native`; on any other platform, set
+  `SPIKARD_BUILD=1` to compile the NIF, which needs a Rust toolchain
 {% elif language == "wasm" %}
 - Modern browser with WebAssembly support, or Node.js {{ facts.minimum.node }}+, or Deno 1.0+
 {% elif language == "kotlin" %}
 - Built with **Kotlin {{ facts.minimum.kotlin }}** for **JVM {{ facts.minimum.kotlin_jvm }}**
 {% elif language == "dart" %}
 - **Dart {{ facts.minimum.dart }}+** required
+- The package needs exactly `flutter_rust_bridge` 2.13.0, because the runtime must have the version that generated the bridge. An application that needs another version of it cannot use this package.
 {% elif language == "gleam" %}
 - **Gleam 1.0+** and **Erlang/OTP 25+** required
 {% elif language == "swift" %}
-- **Swift {{ facts.minimum.swift }}+** and **macOS {{ facts.minimum.macos }}+** or **iOS {{ facts.minimum.ios }}+** required
+- **Swift {{ facts.minimum.swift }}+** on macOS {{ facts.minimum.macos }}+, iOS {{ facts.minimum.ios }}+ or Linux required
+- **Apple Silicon** required on macOS and in the iOS simulator
 {% elif language == "zig" %}
-- **Zig {{ facts.minimum.zig }}+** required; needs `spikard-ffi` static library at link time
+- **Zig {{ facts.minimum.zig }}+** required
+- The release tarball bundles the `spikard-ffi` library for Linux (x86_64, aarch64), macOS (arm64) and Windows (x86_64)
+- A build from source needs the library first: `cargo build --release -p spikard-ffi`
 {% elif language == "ffi" %}
 - C99 or C++11 compiler; `spikard-ffi` static/shared library from [GitHub Releases](https://github.com/Goldziher/spikard/releases)
 {% else %}

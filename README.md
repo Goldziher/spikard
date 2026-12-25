@@ -46,8 +46,8 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
   <a href="https://www.nuget.org/packages/Spikard/">
     <img src="https://img.shields.io/nuget/v/Spikard?color=007ec6&style=flat-square" alt="C#">
   </a>
-  <a href="https://central.sonatype.com/artifact/dev.spikard/spikard">
-    <img src="https://img.shields.io/maven-central/v/dev.spikard/spikard?label=Kotlin&color=007ec6&style=flat-square" alt="Kotlin">
+  <a href="https://central.sonatype.com/artifact/dev.spikard/spikard-kotlin">
+    <img src="https://img.shields.io/maven-central/v/dev.spikard/spikard-kotlin?label=Kotlin&color=007ec6&style=flat-square" alt="Kotlin">
   </a>
   <a href="https://pub.dev/packages/spikard">
     <img src="https://img.shields.io/pub/v/spikard?color=007ec6&style=flat-square" alt="Dart">
@@ -218,12 +218,12 @@ Each binding ships through its native package manager.
 | Target | Package | Install |
 | --- | --- | --- |
 | Rust | `spikard` on crates.io | `cargo add spikard` |
-| CLI | `spikard-cli` on crates.io | `cargo install spikard-cli` or `cargo binstall spikard-cli` |
+| CLI | `spikard-cli` on crates.io | `brew install goldziher/tap/spikard`, `cargo binstall spikard-cli`, or `npm install -g @spikard/cli` once it is published |
 | Python | `spikard` on PyPI | `pip install spikard` |
 | Node.js | `@spikard/node` on npm | `pnpm add @spikard/node` |
 | WASM | `@spikard/node-wasm` on npm | `pnpm add @spikard/node-wasm` |
 | Ruby | `spikard` on RubyGems | `gem install spikard` |
-| PHP | `goldziher/spikard` on Packagist | `composer require goldziher/spikard` |
+| PHP | `goldziher/spikard` on Packagist | `pie install goldziher/spikard` |
 | Elixir | `spikard` on Hex | Add `{:spikard, "~> 0.18"}` to `mix.exs` |
 | Go | `github.com/Goldziher/spikard/packages/go` | `go get github.com/Goldziher/spikard/packages/go` |
 | Java | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Java README](packages/java) |
@@ -290,12 +290,12 @@ stdio out of the box; streamable HTTP is available via the `mcp-http` feature.
 ```
 
 Twelve tools are exposed, covering project init, codegen from every supported spec format, the
-SQL→HTTP pipeline, AsyncAPI fixture generation, schema validation, project checks, and a feature summary.
+SQL→HTTP pipeline, schema validation, project checks, a feature summary, and explanations of error codes.
 See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the full tool list and worked flows.
 
 ## Coding agent plugins
 
-The Spikard plugin gives a coding agent the `skills/spikard` skill, which shows how to build, test and generate a service, and a connection to the MCP server of the installed `spikard` command.
+The Spikard plugin gives a coding agent the `skills/spikard` skill, which shows how to build, test and generate a service, and a connection to the MCP server of the `spikard` CLI.
 
 - Install it in Claude Code, OpenCode, Pi and Hermes. The [installation guide](docs/guides/agent-plugins.md) has the commands, and says which of them are tested. Pi gets the skill only.
 - Only manifests, without an install command: Codex, Cursor, Gemini, Kimi, Factory, Copilot and Agent Plugins.

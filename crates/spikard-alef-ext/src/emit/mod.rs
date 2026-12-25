@@ -1,19 +1,31 @@
 //! Per-language emission dispatch for the HTTP extension.
 
+pub mod abi;
+pub mod app_routes;
 pub mod csharp;
 pub mod dart;
+pub mod ffi;
+pub mod ffi_string;
 pub mod go;
+pub mod go_errors;
 pub mod go_native;
+pub mod go_server;
+pub mod java;
+pub mod java_ffi;
 pub mod jni;
 pub mod kotlin;
 pub mod magnus;
 pub mod napi;
+pub mod panics;
 pub mod php;
+pub mod problem;
 pub mod pyo3;
 pub mod rewrite;
 pub mod rustler;
+pub mod safety;
 pub mod service_api;
 pub mod swift;
+pub mod tier;
 pub mod zig;
 
 use crate::config::HttpExtensionConfig;

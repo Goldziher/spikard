@@ -96,6 +96,7 @@ criterion = { workspace = true, features = ["async_tokio"] }
 doc-comment = "0.3"
 # The version axum pins, so that the instruction-count gate measures the lookup that serves requests. ~keep
 matchit = "=0.8.4"
+proptest.workspace = true
 tempfile = "3.27"
 tracing-subscriber.workspace = true
 

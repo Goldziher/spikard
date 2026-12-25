@@ -1,0 +1,331 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:developer' as developer;
+import 'dart:typed_data';
+
+import 'spikard_bridge_generated/frb_generated.dart' show RustLib;
+import 'spikard_bridge_generated/lib.dart' hide Response;
+import 'spikard_bridge_generated/service_api.dart' as bridge;
+
+/// Answers a [Request].
+typedef Handler = FutureOr<Response> Function(Request request);
+
+/// Receives an error that a [Handler] threw. The client gets a 500 without its text.
+typedef ErrorCallback = void Function(Object error, StackTrace stackTrace);
+
+/// A failure that the server reported.
+sealed class SpikardException implements Exception {
+  const SpikardException(this.message);
+
+  /// What failed.
+  final String message;
+
+  @override
+  String toString() => '$runtimeType: $message';
+}
+
+/// The server configuration is not valid.
+final class ConfigurationException extends SpikardException {
+  /// Creates the exception for the reason in [message].
+  const ConfigurationException(super.message);
+}
+
+/// The app rejected a route, for example because a schema of the route does not compile.
+final class RouteRegistrationException extends SpikardException {
+  /// Creates the exception for the reason in [message].
+  const RouteRegistrationException(super.message);
+}
+
+/// The server did not start, or stopped with an error.
+final class ServerException extends SpikardException {
+  /// Creates the exception for the reason in [message].
+  const ServerException(super.message);
+}
+
+/// An HTTP request.
+final class Request {
+  /// Creates a request, for example to call a handler in a test.
+  const Request({
+    required this.method,
+    required this.path,
+    this.pathParams = const {},
+    this.queryParams = const {},
+    this.headers = const {},
+    this.cookies = const {},
+    this.body,
+    this.rawBody,
+  });
+
+  factory Request._fromWire(String json) {
+    final wire = jsonDecode(json) as Map<String, dynamic>;
+    final query = wire['raw_query_params'] as Map<String, dynamic>;
+    final rawBody = wire['raw_body'] as List<dynamic>?;
+    return Request(
+      method: wire['method'] as String,
+      path: wire['path'] as String,
+      pathParams: _strings(wire['path_params']),
+      queryParams: {
+        for (final MapEntry(:key, :value) in query.entries)
+          key: (value as List<dynamic>).cast<String>(),
+      },
+      headers: _strings(wire['headers']),
+      cookies: _strings(wire['cookies']),
+      body: wire['body'],
+      rawBody: rawBody == null ? null : Uint8List.fromList(rawBody.cast<int>()),
+    );
+  }
+
+  /// The method, for example `GET`.
+  final String method;
+
+  /// The path without the query string.
+  final String path;
+
+  /// The value of each parameter in the path of the route.
+  final Map<String, String> pathParams;
+
+  /// The values of each query parameter, in the order of the request.
+  final Map<String, List<String>> queryParams;
+
+  /// The headers, with names in lower case.
+  final Map<String, String> headers;
+
+  /// The cookies.
+  final Map<String, String> cookies;
+
+  /// The decoded JSON or form body, or null if there is none.
+  final Object? body;
+
+  /// The bytes of the body, or null if there is none.
+  final Uint8List? rawBody;
+
+  /// The value of the header [name] in any letter case.
+  String? header(String name) => headers[name.toLowerCase()];
+
+  static Map<String, String> _strings(Object? value) =>
+      (value as Map<String, dynamic>).cast<String, String>();
+}
+
+/// An HTTP response.
+final class Response {
+  /// Creates a response with [body] as it is.
+  const Response({
+    this.statusCode = 200,
+    this.body = '',
+    this.headers = const {},
+  });
+
+  /// Creates a response with [value] encoded as JSON.
+  ///
+  /// The content type is `application/json` unless [headers] names another one.
+  factory Response.json(
+    Object? value, {
+    int statusCode = 200,
+    Map<String, String> headers = const {},
+  }) {
+    final hasContentType = headers.keys.any(
+      (name) => name.toLowerCase() == 'content-type',
+    );
+    return Response(
+      statusCode: statusCode,
+      body: jsonEncode(value),
+      headers: {
+        if (!hasContentType) 'content-type': 'application/json',
+        ...headers,
+      },
+    );
+  }
+
+  /// The status code, from 100 to 999.
+  final int statusCode;
+
+  /// The body.
+  final String body;
+
+  /// The headers.
+  final Map<String, String> headers;
+
+  static final _headerName = RegExp(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$");
+  static final _controlCharacter = RegExp(r'[\x00-\x08\x0A-\x1F\x7F]');
+
+  /// The core sends 200 for an invalid status code and drops an invalid header, so this method
+  /// refuses both.
+  String _toWire() {
+    RangeError.checkValueInInterval(statusCode, 100, 999, 'statusCode');
+    for (final MapEntry(key: name, :value) in headers.entries) {
+      if (!_headerName.hasMatch(name) || _controlCharacter.hasMatch(value)) {
+        throw ArgumentError.value(name, 'headers', 'not a valid HTTP header');
+      }
+    }
+    return jsonEncode({
+      'content': body,
+      'status_code': statusCode,
+      'headers': headers,
+    });
+  }
+}
+
+/// An HTTP server.
+///
+/// Every registration method throws a [RouteRegistrationException] if the app rejects the route,
+/// and a [StateError] after [run].
+final class App {
+  App._(this._app, this._onError);
+
+  final bridge.App _app;
+  final ErrorCallback _onError;
+  bool _started = false;
+
+  static Future<void>? _loading;
+
+  /// Loads the native library if necessary and creates an app that listens on [host] and [port].
+  ///
+  /// [onError] receives each error that a handler throws. The default writes it to the log of
+  /// `dart:developer`. Throws a [ConfigurationException] if [port] is not valid.
+  static Future<App> create({
+    String host = '127.0.0.1',
+    int port = 8000,
+    ErrorCallback onError = _log,
+  }) async {
+    await _load();
+    final ServerConfig config;
+    try {
+      config = await createServerConfigFromJson(
+        json: jsonEncode({'host': host, 'port': port}),
+      );
+    } on Object catch (error) {
+      throw ConfigurationException('$error');
+    }
+    return App._(bridge.App(), onError)..config(config);
+  }
+
+  /// Replaces the whole server configuration, the host and the port included.
+  void config(ServerConfig config) {
+    _checkNotStarted();
+    _app.config(config: config);
+  }
+
+  /// Registers [handler] for the route that [builder] describes. The call uses up [builder].
+  void route(RouteBuilder builder, Handler handler) => _register(
+    'the route',
+    () => _app.route(builder: builder, cb: _bridge(handler)),
+  );
+
+  /// Registers [handler] for `GET` requests to [path].
+  void get(String path, Handler handler) =>
+      _register('GET $path', () => _app.get_(path: path, cb: _bridge(handler)));
+
+  /// Registers [handler] for `POST` requests to [path].
+  void post(String path, Handler handler) => _register(
+    'POST $path',
+    () => _app.post(path: path, cb: _bridge(handler)),
+  );
+
+  /// Registers [handler] for `PUT` requests to [path].
+  void put(String path, Handler handler) =>
+      _register('PUT $path', () => _app.put(path: path, cb: _bridge(handler)));
+
+  /// Registers [handler] for `PATCH` requests to [path].
+  void patch(String path, Handler handler) => _register(
+    'PATCH $path',
+    () => _app.patch(path: path, cb: _bridge(handler)),
+  );
+
+  /// Registers [handler] for `DELETE` requests to [path].
+  void delete(String path, Handler handler) => _register(
+    'DELETE $path',
+    () => _app.delete(path: path, cb: _bridge(handler)),
+  );
+
+  /// Registers [handler] for `HEAD` requests to [path].
+  void head(String path, Handler handler) => _register(
+    'HEAD $path',
+    () => _app.head(path: path, cb: _bridge(handler)),
+  );
+
+  /// Registers [handler] for `OPTIONS` requests to [path].
+  void options(String path, Handler handler) => _register(
+    'OPTIONS $path',
+    () => _app.options(path: path, cb: _bridge(handler)),
+  );
+
+  /// Registers [handler] for `CONNECT` requests to [path].
+  void connect(String path, Handler handler) => _register(
+    'CONNECT $path',
+    () => _app.connect(path: path, cb: _bridge(handler)),
+  );
+
+  /// Registers [handler] for `TRACE` requests to [path].
+  void trace(String path, Handler handler) => _register(
+    'TRACE $path',
+    () => _app.trace(path: path, cb: _bridge(handler)),
+  );
+
+  /// Serves requests until the process gets an interrupt or a termination signal.
+  ///
+  /// The native library keeps the program alive. Call `RustLib.dispose()` after this method to let
+  /// the program end. Throws a [ServerException] if the server does not start, for example because
+  /// the port is in use. An app runs once.
+  Future<void> run() async {
+    _checkNotStarted();
+    _started = true;
+    try {
+      await _app.run();
+    } on Object catch (error) {
+      throw ServerException('$error');
+    }
+  }
+
+  void _register(String route, int Function() register) {
+    _checkNotStarted();
+    if (register() != 0) {
+      throw RouteRegistrationException('The app rejected $route');
+    }
+  }
+
+  /// While the server runs, it holds the native app, and a call would block the isolate.
+  void _checkNotStarted() {
+    if (_started) {
+      throw StateError('The app already runs');
+    }
+  }
+
+  FutureOr<String> Function(String) _bridge(Handler handler) =>
+      (request) async {
+        try {
+          final response = await handler(Request._fromWire(request));
+          return response._toWire();
+        } on Object catch (error, stackTrace) {
+          _onError(error, stackTrace);
+          return _internalError;
+        }
+      };
+
+  static final String _internalError = Response.json(
+    {
+      'type': 'https://goldziher.github.io/spikard/errors/internal-server-error',
+      'title': 'Internal Server Error',
+      'status': 500,
+      'detail': 'The server failed to process the request',
+      'code': 'internal_server_error',
+    },
+    statusCode: 500,
+    headers: {'content-type': 'application/problem+json'},
+  )._toWire();
+
+  static void _log(Object error, StackTrace stackTrace) => developer.log(
+    'A handler threw an error',
+    name: 'spikard',
+    error: error,
+    stackTrace: stackTrace,
+  );
+
+  static Future<void> _load() {
+    if (RustLib.instance.initialized) {
+      return Future.value();
+    }
+    return _loading ??= RustLib.init().whenComplete(() {
+      _loading = null;
+    });
+  }
+}

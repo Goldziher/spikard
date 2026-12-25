@@ -1,0 +1,97 @@
+"""The application that test_app.py starts and sends requests to."""
+
+import dataclasses
+import sys
+from typing import Any, NoReturn
+
+import msgspec
+
+from spikard import App, Body, Cookie, Header, Query, Response, ServerConfig
+
+
+class Address(msgspec.Struct):
+    """A struct inside a request body."""
+
+    city: str
+
+
+class User(msgspec.Struct):
+    """A body marked with ``Body``."""
+
+    name: str
+    age: int
+    address: Address | None = None
+
+
+@dataclasses.dataclass
+class Order:
+    """A body recognised by its type."""
+
+    sku: str
+    quantity: int
+    note: str = "none"
+
+
+app = App(ServerConfig(port=int(sys.argv[1])))
+
+
+@app.post("/users")
+async def create_user(user: Body[User]) -> User:
+    if not isinstance(user, User):
+        raise TypeError(type(user).__name__)
+    user.age += 1
+    return user
+
+
+@app.post("/orders")
+def create_order(order: Order) -> dict[str, Any]:
+    return {"type": type(order).__name__, "sku": order.sku, "quantity": order.quantity, "note": order.note}
+
+
+@app.delete("/orders")
+def delete_order(order: Order) -> dict[str, Any]:
+    return {"type": type(order).__name__, "sku": order.sku, "quantity": order.quantity}
+
+
+@app.delete("/users/{name}")
+async def delete_user(name: str, reason: Body[dict[str, Any]]) -> dict[str, Any]:
+    return {"name": name, "reason": reason}
+
+
+@app.route("PATCH", "/orders/{sku}")
+def update_order(sku: str) -> dict[str, Any]:
+    return {"updated": sku}
+
+
+@app.get("/items/{item_id:int}")
+def read_item(item_id: int, tags: list[str], limit: int = 10, *, verbose: bool = False) -> dict[str, Any]:
+    return {"item_id": item_id, "tags": tags, "limit": limit, "verbose": verbose}
+
+
+@app.get("/session")
+async def read_session(
+    x_request_source: str = Header(),
+    session: str = Cookie(),
+    theme: str = Cookie(default="light"),
+    page: Query[int] = Query(default=1),  # noqa: B008
+) -> dict[str, Any]:
+    return {"source": x_request_source, "session": session, "theme": theme, "page": page}
+
+
+@app.get("/teapot")
+def teapot() -> Response:
+    return Response(status_code=418, headers={"x-kind": "teapot"}, content="short and stout")
+
+
+@app.get("/raise-sync")
+def raise_sync() -> NoReturn:
+    raise ValueError("refused by the handler")
+
+
+@app.get("/raise-async")
+async def raise_async() -> NoReturn:
+    raise LookupError("refused by the handler")
+
+
+if __name__ == "__main__":
+    app.run()

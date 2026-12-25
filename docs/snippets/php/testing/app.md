@@ -6,7 +6,7 @@ use Spikard\App;
 
 $app = new App();
 
-$app->post('/sum', Numbers::class, Calculator::add(...));
+$app->post('/sum', Calculator::add(...), body: Numbers::class);
 
 $app->run();
 ```

@@ -1,9 +1,14 @@
 # frozen_string_literal: true
 
-# Parameter types for dependency injection.
+# Descriptions of request parameters: a default value or factory, and a JSON schema.
 #
-# These types are used to extract values from request headers, cookies, etc.
-# and to specify default values and factories for query/body/path parameters.
+# +Spikard::App+ does not read these types from a handler yet. It binds the keywords of a handler to path
+# and query values by name, and a plain keyword default such as +limit: 10+ applies when the query leaves
+# the value out. Headers and cookies are in the request, the last positional argument of a handler:
+#
+#   app.get("/items") do |request|
+#     { agent: request["headers"]["user-agent"], session: request["cookies"]["session"] }
+#   end
 
 module Spikard
   # Base class for all parameter wrappers.
@@ -39,17 +44,6 @@ module Spikard
 
   # Query parameter with optional default or default_factory.
   #
-  # Use this to specify defaults for query string parameters, similar to FastAPI.
-  #
-  # @example
-  #   app.get("/items") do |tags: Query(default_factory: -> { [] })|
-  #     { tags: tags }
-  #   end
-  #
-  #   app.get("/items") do |limit: Query(default: 10)|
-  #     { limit: limit }
-  #   end
-  #
   # @param default [Object] Static default value (if no default_factory provided)
   # @param default_factory [Proc] Callable that generates default value when invoked
   # @param schema [Hash] Optional JSON schema dict for custom validation (passed to Rust)
@@ -57,13 +51,6 @@ module Spikard
   end
 
   # Request body parameter with optional default or default_factory.
-  #
-  # Use this to specify defaults for request body parameters.
-  #
-  # @example
-  #   app.post("/items") do |data: Body(default_factory: -> { {} })|
-  #     data
-  #   end
   #
   # @param default [Object] Static default value (if no default_factory provided)
   # @param default_factory [Proc] Callable that generates default value when invoked
@@ -82,22 +69,7 @@ module Spikard
   class Path < ParamBase
   end
 
-  # Extract a value from request headers.
-  #
-  # Use this as a default parameter value to inject header values into route handlers.
-  #
-  # @example
-  #   app.get("/items") do |user_agent: Header(default: "unknown")|
-  #     { user_agent: user_agent }
-  #   end
-  #
-  #   app.get("/users/me") do |authorization: Header(default: nil)|
-  #     if authorization
-  #       { authenticated: true }
-  #     else
-  #       { authenticated: false }
-  #     end
-  #   end
+  # Description of a request header. No handler parameter is bound from it yet.
   #
   # @param default [Object] Default value if header is not present
   # @param default_factory [Proc] Callable that generates default value when invoked
@@ -107,29 +79,14 @@ module Spikard
   class Header < ParamBase
     attr_reader :header_alias, :convert_underscores
 
-    def initialize(default = nil, default_factory: nil, header_alias: nil, convert_underscores: true, schema: nil)
-      super(default, default_factory: default_factory, schema: schema)
+    def initialize(default: nil, default_factory: nil, header_alias: nil, convert_underscores: true, schema: nil)
+      super(default: default, default_factory: default_factory, schema: schema)
       @header_alias = header_alias
       @convert_underscores = convert_underscores
     end
   end
 
-  # Extract a value from request cookies.
-  #
-  # Use this as a default parameter value to inject cookie values into route handlers.
-  #
-  # @example
-  #   app.get("/items") do |session_id: Cookie(default: nil)|
-  #     { session_id: session_id }
-  #   end
-  #
-  #   app.get("/users/me") do |key: Cookie(schema: { minLength: 10 })|
-  #     if key == "secret"
-  #       { username: "secret" }
-  #     else
-  #       { error: "Invalid key" }
-  #     end
-  #   end
+  # Description of a request cookie. No handler parameter is bound from it yet.
   #
   # @param default [Object] Default value if cookie is not present
   # @param default_factory [Proc] Callable that generates default value when invoked

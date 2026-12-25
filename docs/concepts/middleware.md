@@ -4,7 +4,7 @@ Middleware runs in Rust. The bindings turn on a fixed set of middleware for each
 
 ## Per-route options
 
-A route can set these options. The Python, Ruby and PHP `App` classes and the Go `TypedApp` accept them, and the Rust `RouteBuilder` has a method for each. The TypeScript `App` does not accept them.
+A route can set these options. The Python, TypeScript, Ruby and PHP `App` classes and the Go `TypedApp` accept them, and the Rust `RouteBuilder` has a method for each.
 
 - CORS and compression
 - Request body limit and request timeout
@@ -13,7 +13,7 @@ A route can set these options. The Python, Ruby and PHP `App` classes and the Go
 - JWT authentication, API key authentication, and authorization
 - An OpenRPC document, which `GET /openrpc.json` serves when JSON-RPC is on
 
-The option names follow each language: `rate_limit` in Python, Ruby and Rust, `rateLimit` in PHP. In Go, pass option functions such as `WithRateLimit` or `WithCors` after the handler. See [Middleware](../guides/middleware.md) for examples.
+The option names follow each language: `rate_limit` in Python, Ruby and Rust, `rateLimit` in TypeScript and PHP. In Go, pass option functions such as `WithRateLimit` or `WithCors` after the handler. See [Middleware](../guides/middleware.md) for examples.
 
 Middleware does not pass values to a handler in the bindings. A handler receives the request data that its language defines, as [Requests & Responses](../guides/requests.md) shows.
 

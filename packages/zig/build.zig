@@ -60,4 +60,26 @@ pub fn build(b: *std.Build) void {
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_tests.step);
+
+    const example_module = b.createModule(.{
+        .root_source_file = b.path("examples/example.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    example_module.addImport("spikard", module);
+    example_module.addLibraryPath(ffi_path);
+    example_module.addIncludePath(ffi_include);
+    example_module.linkSystemLibrary("spikard_ffi", .{});
+
+    const example_exe = b.addExecutable(.{
+        .name = "example",
+        .root_module = example_module,
+    });
+    const run_example = b.addRunArtifact(example_exe);
+    const example_step = b.step("example", "Run the example");
+    example_step.dependOn(&run_example.step);
+
+    // ~keep The tests do not import the example, so compile it with them.
+    test_step.dependOn(&example_exe.step);
 }

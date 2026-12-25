@@ -156,6 +156,20 @@ def read_junit(directory: Path, category_of: Callable[[str], str | None]) -> Out
     return merge(results())
 
 
+def read_trx(directory: Path, names: Names) -> Outcomes:
+    """Read the reports of `dotnet test --logger trx`, whose test names start with the namespace and the class."""
+
+    def results() -> Iterator[tuple[str | None, str, bool]]:
+        for path in sorted(directory.rglob("*.trx")):
+            for result in ET.parse(path).getroot().iter():  # noqa: S314
+                if result.tag.endswith("}UnitTestResult") and result.get("outcome") != "NotExecuted":
+                    name = result.get("testName", "")
+                    test_class = name.partition("(")[0].rpartition(".")[0].rpartition(".")[2]
+                    yield names.find(test_class, suffix="Tests"), name, result.get("outcome") == "Passed"
+
+    return merge(results())
+
+
 def read_rspec(directory: Path, names: Names) -> Outcomes:
     """Read the report of `rspec --format json`."""
     return merge(
@@ -279,6 +293,20 @@ SUITES: dict[str, Suite] = {
         ],
         read=lambda run, _: read_rspec(run.reports, run.names),
     ),
+    "php": Suite(
+        directory="e2e/php",
+        setup=(
+            ("composer", "install", "--no-interaction", "--quiet"),
+            ("composer", "install", "--working-dir=../../packages/php", "--no-interaction", "--quiet"),
+        ),
+        command=lambda run: [
+            *("php", "run_tests.php", "--log-junit", f"{run.reports}/php.xml"),
+            *("--filter", rf"/\\({'|'.join(f'{pascal(category)}Test' for category in run.categories)})::/"),
+        ],
+        read=lambda run, _: read_junit(
+            run.reports, lambda name: run.names.find(name.rpartition(".")[2], suffix="Test")
+        ),
+    ),
     "elixir": Suite(
         directory="e2e/elixir",
         setup=(("mix", "deps.get"), ("mix", "deps.compile")),
@@ -305,6 +333,14 @@ SUITES: dict[str, Suite] = {
         read=lambda run, _: read_junit(
             run.reports, lambda name: run.names.find(name.rpartition(".")[2], suffix="Test")
         ),
+    ),
+    "csharp": Suite(
+        directory="e2e/csharp",
+        command=lambda run: [
+            *("dotnet", "test", "-p:NuGetAudit=false", "--logger", "trx", "--results-directory", str(run.reports)),
+            *("--filter", "|".join(f"FullyQualifiedName~.{pascal(category)}Tests." for category in run.categories)),
+        ],
+        read=lambda run, _: read_trx(run.reports, run.names),
     ),
     "swift": Suite(
         directory="e2e/swift_e2e",

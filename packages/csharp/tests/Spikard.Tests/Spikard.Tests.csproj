@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.5.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Spikard/Spikard.csproj" />
+  </ItemGroup>
+
+  <!-- The library that `cargo build` wrote for this machine. -->
+  <ItemGroup>
+    <None Include="../../../../target/release/libspikard_ffi.so" Condition="Exists('../../../../target/release/libspikard_ffi.so')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Include="../../../../target/release/libspikard_ffi.dylib" Condition="Exists('../../../../target/release/libspikard_ffi.dylib')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Include="../../../../target/release/spikard_ffi.dll" Condition="Exists('../../../../target/release/spikard_ffi.dll')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

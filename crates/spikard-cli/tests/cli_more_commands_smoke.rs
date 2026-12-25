@@ -148,27 +148,3 @@ service UserService {
     assert!(generated.contains("defstruct"));
     assert!(generated.contains("@callback get_user"));
 }
-
-#[test]
-fn cli_can_generate_php_dtos() {
-    let exe = env!("CARGO_BIN_EXE_spikard");
-    let dir = tempfile::tempdir().expect("tempdir");
-
-    let output = Command::new(exe)
-        .arg("generate")
-        .arg("php-dto")
-        .arg("--output")
-        .arg(dir.path())
-        .arg("--root")
-        .arg(dir.path())
-        .output()
-        .expect("run failed");
-
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let entries = std::fs::read_dir(dir.path()).expect("read dir").count();
-    assert!(entries > 0);
-}

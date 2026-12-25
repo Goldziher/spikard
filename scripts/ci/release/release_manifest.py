@@ -44,10 +44,10 @@ def library(name: str, target: platforms.Target) -> str:
     return f"lib{name}.dylib" if "apple" in target.triple else f"lib{name}.so"
 
 
-def npm_names(matrix: platforms.Matrix) -> list[str]:
-    """The npm packages of the Node binding, the main package and the platform packages."""
-    main = matrix.registries["npm"].packages[0]
-    platform_packages = [f"{main}-{target.names['node']}" for target in matrix.bindings["node"].targets]
+def npm_names(matrix: platforms.Matrix, registry: platforms.Registry) -> list[str]:
+    """The npm packages of a registry entry, the main package and the platform packages of its binding."""
+    main = registry.packages[0]
+    platform_packages = [f"{main}-{target.names['node']}" for target in matrix.bindings[registry.binding].targets]
     return [main, *platform_packages]
 
 
@@ -68,7 +68,7 @@ def registry_files(matrix: platforms.Matrix, version: str) -> dict[str, list[str
             f"spikard-{pypi}.tar.gz",
             *(f"spikard-{pypi}-*-{target.names['wheel']}.whl" for target in bindings["python"].targets),
         ],
-        "npm": [npm_file(name, version) for name in npm_names(matrix)],
+        **{key: [npm_file(name, version) for name in npm_names(matrix, registries[key])] for key in ("npm", "npm-cli")},
         "npm-wasm": [npm_file(name, published["wasm"]) for name in registries["npm-wasm"].packages],
         "rubygems": [
             f"spikard-{gem}.gem",

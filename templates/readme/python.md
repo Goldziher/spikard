@@ -8,6 +8,8 @@
 
 {{ description }}
 
+{% include 'partials/tier.md.jinja' %}
+
 {% include 'partials/badges.html.jinja' %}
 
 [Install](#installation) · [Quick example](#quick-example) · [Async/await](#asyncawait-support) · [Docs]({{ docs_url }})
@@ -21,7 +23,6 @@
 > same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
 > this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
 > awkward, or missing.
-{% include 'partials/tier.md.jinja' %}
 
 ## What you get
 
@@ -63,7 +64,7 @@ Save the example as `app.py` and run it:
 <details>
 <summary><strong>Validation</strong></summary>
 
-{{ 'validation_basic.md' | include_snippet('python') }}
+{{ 'validation/app.md' | include_snippet('python') }}
 
 </details>
 

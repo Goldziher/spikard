@@ -1,0 +1,39 @@
+#nullable enable
+
+using System;
+using System.Runtime.InteropServices;
+
+namespace Spikard;
+
+internal static partial class NativeMethods
+{
+    /// <summary>The version of the C ABI that this binding calls.</summary>
+    private const uint BindingAbiVersion = @VERSION@;
+
+    // ~keep Runs before the first native call. A call into a library with another ABI is undefined behaviour.
+    static NativeMethods()
+    {
+        uint library;
+        try
+        {
+            library = AbiVersion();
+        }
+        catch (EntryPointNotFoundException error)
+        {
+            throw new InvalidOperationException(
+                $"The native library has no ABI version, but this binding needs ABI version {BindingAbiVersion}; "
+                + "install the library and the binding of one release",
+                error);
+        }
+
+        if (library != BindingAbiVersion)
+        {
+            throw new InvalidOperationException(
+                $"The native library has ABI version {library}, but this binding needs ABI version "
+                + $"{BindingAbiVersion}; install the library and the binding of one release");
+        }
+    }
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "spikard_abi_version")]
+    private static extern uint AbiVersion();
+}

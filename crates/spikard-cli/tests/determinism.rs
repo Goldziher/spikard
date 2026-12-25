@@ -8,6 +8,7 @@
 mod cases;
 
 use cases::{read_tree, run_cli};
+use spikard_cli::repository_tools;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -15,14 +16,7 @@ use tempfile::tempdir;
 
 const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
 
-const LANGUAGES: [(&str, &str); 6] = [
-    ("python", "py"),
-    ("typescript", "ts"),
-    ("rust", "rs"),
-    ("ruby", "rb"),
-    ("php", "php"),
-    ("elixir", "ex"),
-];
+const LANGUAGES: [&str; 6] = ["python", "typescript", "rust", "ruby", "php", "elixir"];
 
 /// Specifications of the repository whose maps have several entries.
 const SPECIFICATIONS: [&str; 6] = [
@@ -107,11 +101,14 @@ fn write_inputs(work: &Path) {
     }
 }
 
+fn words(line: &str) -> Vec<String> {
+    line.split(' ').map(ToOwned::to_owned).collect()
+}
+
 /// The arguments of every run: each protocol and preview in each language it is generated for.
 fn runs() -> Vec<Vec<String>> {
     let mut runs = Vec::new();
-    let mut add = |line: String| runs.push(line.split(' ').map(ToOwned::to_owned).collect());
-    for (language, extension) in LANGUAGES {
+    for language in LANGUAGES {
         // The document model of the previews is OpenAPI 3.0.
         let openapi = if matches!(language, "php" | "elixir") {
             "generate openapi todo-api.openapi.yaml"
@@ -120,34 +117,39 @@ fn runs() -> Vec<Vec<String>> {
         };
         if !matches!(language, "php" | "elixir") {
             for specification in ["chat-service", "events-stream"] {
-                add(format!(
+                runs.push(words(&format!(
                     "generate asyncapi {specification}.asyncapi.yaml --lang {language} \
-                     --output asyncapi/{specification}/{language}"
-                ));
+                     --out asyncapi/{specification}/{language}"
+                )));
             }
         }
-        for (command, output) in [
-            (openapi, format!("openapi/{language}")),
-            ("generate jsonrpc user-api.openrpc.json", format!("openrpc/{language}")),
-            (
-                "generate graphql schema.graphql",
-                format!("graphql/{language}/schema.{extension}"),
-            ),
-            (
-                "generate protobuf user-service.proto",
-                format!("protobuf/{language}/service.{extension}"),
-            ),
+        for (command, out) in [
+            (openapi, "openapi"),
+            ("generate jsonrpc user-api.openrpc.json", "openrpc"),
+            ("generate graphql schema.graphql", "graphql"),
+            ("generate protobuf user-service.proto", "protobuf"),
         ] {
-            add(format!("{command} --lang {language} --output {output}"));
+            runs.push(words(&format!("{command} --lang {language} --out {out}/{language}")));
         }
     }
-    add("generate openapi reference_3_1.yaml --dto msgspec --output openapi/python-msgspec".to_owned());
-    add("generate sql queries.sql --schema tables.sql --lang python typescript rust --output sql".to_owned());
-    add("generate php-dto --output php-dto".to_owned());
+    for language in ["python", "typescript", "rust"] {
+        runs.push(words(&format!(
+            "generate sql queries.sql --schema tables.sql --lang {language} --out sql/{language}"
+        )));
+    }
+    runs.push(words(
+        "generate openapi reference_3_1.yaml --lang python --dto msgspec --out openapi/python-msgspec",
+    ));
+    runs
+}
+
+/// The arguments of the generators that only this repository uses.
+fn repository_runs() -> Vec<Vec<String>> {
+    let mut runs = vec![words("repository-tools php-dto --out php-dto")];
     for specification in ["chat-service", "events-stream"] {
-        add(format!(
-            "testing asyncapi fixtures {specification}.asyncapi.yaml --output fixtures/{specification}"
-        ));
+        runs.push(words(&format!(
+            "repository-tools asyncapi-fixtures {specification}.asyncapi.yaml --out fixtures/{specification}"
+        )));
     }
     runs
 }
@@ -165,6 +167,10 @@ fn generate(work: &Path) -> BTreeMap<String, Vec<u8>> {
             run.join(" "),
             String::from_utf8_lossy(&output.stderr)
         );
+    }
+    for mut run in repository_runs() {
+        run.extend(["--root".to_owned(), work.to_str().expect("UTF-8").to_owned()]);
+        repository_tools::run_from(&run).unwrap_or_else(|error| panic!("{}: {error}", run.join(" ")));
     }
     read_tree(work)
         .into_iter()
@@ -196,7 +202,8 @@ fn two_processes_and_every_platform_generate_the_same_bytes() {
     let (first, second) = (tempdir().expect("temp dir"), tempdir().expect("temp dir"));
     let files = generate(first.path());
     let again = generate(second.path());
-    assert!(files.len() >= runs().len(), "only {} files were written", files.len());
+    let expected_runs = runs().len() + repository_runs().len();
+    assert!(files.len() >= expected_runs, "only {} files were written", files.len());
     assert_eq!(files.keys().collect::<Vec<_>>(), again.keys().collect::<Vec<_>>());
     for (path, content) in &files {
         assert!(*content == again[path], "{path} differs between two processes");

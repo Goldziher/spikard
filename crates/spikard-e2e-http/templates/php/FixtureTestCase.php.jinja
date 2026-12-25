@@ -1,0 +1,205 @@
+<?php
+{{ header }}
+declare(strict_types=1);
+
+namespace {{ namespace }}\E2e;
+
+use CurlHandle;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use stdClass;
+
+/** Sends the request of a fixture to `SUT_URL` and checks the response. */
+abstract class FixtureTestCase extends TestCase
+{
+    private const int TIMEOUT_SECONDS = 30;
+
+    /** Headers whose value is a comma-separated list without an order. */
+    private const array LIST_HEADERS = [
+        'access-control-allow-headers',
+        'access-control-allow-methods',
+        'access-control-expose-headers',
+        'connection',
+        'vary',
+    ];
+
+    private static ?stdClass $fixtures = null;
+
+    private string $baseUrl = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $baseUrl = getenv('SUT_URL');
+        if ($baseUrl === false || $baseUrl === '') {
+            throw new RuntimeException('SUT_URL is not set, so there is no server to test');
+        }
+        $this->baseUrl = $baseUrl;
+    }
+
+    final protected function check(string $id): void
+    {
+        $fixture = self::fixture($id);
+        for ($count = $fixture->warmup; $count > 0; $count--) {
+            [$status] = $this->send($fixture);
+            self::assertSame(2, intdiv($status, 100), "warm-up request answered {$status}");
+        }
+
+        [$status, $headers, $body] = $this->send($fixture);
+        self::assertSame($fixture->status, $status, "The response is: {$body}");
+        foreach ($fixture->response_headers as $name => $expected) {
+            self::checkHeader($headers[strtolower($name)] ?? [], $name, $expected);
+        }
+        self::checkBody($body, $fixture);
+    }
+
+    private static function fixture(string $id): stdClass
+    {
+        self::$fixtures ??= json_decode(
+            (string) file_get_contents(__DIR__ . '/requests.json'),
+            false,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+
+        return self::$fixtures->{$id};
+    }
+
+    /** @return array{int, array<string, list<string>>, string} status, headers by lower-case name, body */
+    private function send(stdClass $fixture): array
+    {
+        // A header without a value is left out. curl would otherwise add its own defaults.
+        $lines = ['accept' => 'Accept:', 'content-type' => 'Content-Type:', 'expect' => 'Expect:'];
+        foreach ($fixture->headers as $name => $value) {
+            $lines[strtolower($name)] = $value === '' ? "{$name};" : "{$name}: {$value}";
+        }
+        $received = [];
+        $options = [
+            CURLOPT_URL => $this->baseUrl . $fixture->path,
+            CURLOPT_PATH_AS_IS => true,
+            CURLOPT_PROXY => '',
+            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+            CURLOPT_HTTPHEADER => array_values($lines),
+            CURLOPT_HEADERFUNCTION => static function (CurlHandle $_, string $line) use (&$received): int {
+                [$name, $value] = explode(':', $line, 2) + ['', null];
+                if ($value !== null) {
+                    $received[strtolower(trim($name))][] = trim($value);
+                } elseif (str_starts_with($line, 'HTTP/')) {
+                    $received = [];
+                }
+
+                return strlen($line);
+            },
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => self::TIMEOUT_SECONDS,
+        ];
+        if ($fixture->method === 'HEAD') {
+            $options[CURLOPT_NOBODY] = true;
+        }
+        if ($fixture->body !== null) {
+            $options[CURLOPT_POSTFIELDS] = $fixture->body;
+        }
+        if (isset($lines['accept-encoding'])) {
+            // Decodes the body and keeps the headers. The request still has the value of the fixture.
+            $options[CURLOPT_ENCODING] = '';
+        }
+        $options[CURLOPT_CUSTOMREQUEST] = $fixture->method;
+
+        $curl = curl_init();
+        curl_setopt_array($curl, $options);
+        $body = curl_exec($curl);
+        if (!is_string($body)) {
+            self::fail("the request failed: {$fixture->method} {$fixture->path}: " . curl_error($curl));
+        }
+
+        return [curl_getinfo($curl, CURLINFO_RESPONSE_CODE), $received, $body];
+    }
+
+    /** @param list<string> $values */
+    private static function checkHeader(array $values, string $name, string $expected): void
+    {
+        if ($expected === '<<absent>>') {
+            self::assertSame([], $values, "{$name} must be absent");
+            return;
+        }
+        self::assertNotSame([], $values, "{$name} is absent");
+        $actual = implode(', ', $values);
+        if (strcasecmp($name, 'content-type') === 0 && !str_contains($expected, ';')) {
+            // The fixture names a media type only. The server may add a parameter such as the charset.
+            $actual = rtrim(explode(';', $actual, 2)[0]);
+        }
+        match ($expected) {
+            '<<present>>' => null,
+            '<<uuid>>' => self::assertMatchesRegularExpression(
+                '/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iD',
+                $actual,
+                "{$name} is not a UUID",
+            ),
+            default => self::assertSame(self::comparable($name, $expected), self::comparable($name, $actual), $name),
+        };
+    }
+
+    /** The tokens of a list header in one order, or the value of any other header as it is. */
+    private static function comparable(string $name, string $value): string
+    {
+        $name = strtolower($name);
+        if (!in_array($name, self::LIST_HEADERS, true)) {
+            return $value;
+        }
+        // Only the methods are case-sensitive.
+        $list = $name === 'access-control-allow-methods' ? $value : strtolower($value);
+        $tokens = array_unique(array_map(trim(...), explode(',', $list)));
+        sort($tokens, SORT_STRING);
+
+        return implode(', ', $tokens);
+    }
+
+    private static function checkBody(string $text, stdClass $fixture): void
+    {
+        if (is_string($fixture->response_body)) {
+            self::assertSame($fixture->response_body, $text);
+        } elseif ($fixture->response_body !== null) {
+            self::assertSame(self::canonical($fixture->response_body), self::canonical(self::decode($text)));
+        }
+        if ($fixture->partial_body instanceof stdClass) {
+            $body = self::decode($text);
+            self::assertInstanceOf(stdClass::class, $body, $text);
+            foreach ($fixture->partial_body as $name => $expected) {
+                self::assertObjectHasProperty((string) $name, $body, $text);
+                self::assertSame(self::canonical($expected), self::canonical($body->{$name}), (string) $name);
+            }
+        }
+        if ($fixture->validation_messages !== []) {
+            $reported = array_column(self::decode($text)->errors ?? [], 'msg');
+            foreach ($fixture->validation_messages as $message) {
+                self::assertStringContainsString($message, implode("\n", $reported), $text);
+            }
+        }
+    }
+
+    private static function decode(string $text): mixed
+    {
+        return json_decode($text, false, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** The JSON text of a value with the fields of each object in one order, so that `===` compares it. */
+    private static function canonical(mixed $value): string
+    {
+        return json_encode(
+            self::sorted($value),
+            JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        );
+    }
+
+    private static function sorted(mixed $value): mixed
+    {
+        if ($value instanceof stdClass) {
+            $fields = get_object_vars($value);
+            ksort($fields, SORT_STRING);
+
+            return (object) array_map(self::sorted(...), $fields);
+        }
+
+        return is_array($value) ? array_map(self::sorted(...), $value) : $value;
+    }
+}

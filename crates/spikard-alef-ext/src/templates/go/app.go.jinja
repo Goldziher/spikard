@@ -1,16 +1,19 @@
 package spikard
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"reflect"
 	"strings"
 )
 
 // TypedHandler is the handler function signature for ergonomic route registration.
-// It receives a hydrated DTO (or nil for routes without a body) and returns the response
-// value and an optional error.
-type TypedHandler func(dto any) (any, error)
+//
+// dto is the decoded body, or nil for a route without a body. The result is a *Response, or a value
+// that is sent as JSON with status 200. ctx, req and the error are those of a Handler.
+type TypedHandler func(ctx context.Context, req *Request, dto any) (any, error)
 
 // TypedApp wraps the low-level *App with typed-handler and JSON Schema support.
 type TypedApp struct {
@@ -28,7 +31,6 @@ func NewTypedApp() (*TypedApp, error) {
 
 // Get registers a GET route.
 // dto should be nil for routes without a body.
-// handler is called with (dto) and returns (response, error).
 // opts configure per-route middleware; see RouteOption.
 func (a *TypedApp) Get(path string, dto any, handler TypedHandler, opts ...RouteOption) error {
 	return a.registerRoute("GET", path, dto, handler, opts...)
@@ -36,7 +38,6 @@ func (a *TypedApp) Get(path string, dto any, handler TypedHandler, opts ...Route
 
 // Post registers a POST route with optional body DTO.
 // dto is a prototype instance (or nil) whose type drives schema derivation.
-// handler is called with the hydrated DTO (or nil) and returns (response, error).
 // opts configure per-route middleware; see RouteOption.
 func (a *TypedApp) Post(path string, dto any, handler TypedHandler, opts ...RouteOption) error {
 	return a.registerRoute("POST", path, dto, handler, opts...)
@@ -163,14 +164,14 @@ func WithOpenrpcSpec(spec json.RawMessage) RouteOption {
 	}
 }
 
-// Run starts the HTTP server using the configured routes.
-func (a *TypedApp) Run() error {
-	return a.inner.Run()
+// Run serves requests until ctx is cancelled or the server fails; see App.Run.
+func (a *TypedApp) Run(ctx context.Context) error {
+	return a.inner.Run(ctx)
 }
 
-// StartBackground starts the server in a background goroutine.
-func (a *TypedApp) StartBackground(host string, port uint16) (*ServerHandle, error) {
-	return a.inner.StartBackground(host, port)
+// Start binds the configured address and serves requests in the background; see App.Start.
+func (a *TypedApp) Start(ctx context.Context) (*Server, error) {
+	return a.inner.Start(ctx)
 }
 
 // Config sets the server configuration.
@@ -178,13 +179,12 @@ func (a *TypedApp) Config(config *ServerConfig) error {
 	return a.inner.Config(config)
 }
 
-// Close closes the application and releases resources.
+// Close frees an application that has not started a server; see App.Close.
 func (a *TypedApp) Close() {
 	a.inner.Close()
 }
 
-// private: registerRoute creates a RouteBuilder with the derived schema and registers
-// the handler with an adapter that unmarshals the JSON body into the DTO type.
+// registerRoute creates a RouteBuilder with the schema derived from the DTO and registers the handler.
 func (a *TypedApp) registerRoute(
 	method, path string,
 	dtoProto any,
@@ -202,6 +202,8 @@ func (a *TypedApp) registerRoute(
 	if err != nil {
 		return fmt.Errorf("failed to create RouteBuilder: %w", err)
 	}
+	// The App copies the builder. The options return the same builder, or nil when they fail. ~keep
+	defer builder.Free()
 
 	// If dto is provided (not nil), derive JSON Schema from its type and attach
 	if dtoProto != nil {
@@ -224,60 +226,32 @@ func (a *TypedApp) registerRoute(
 		}
 	}
 
-	// Create an adapter function that unmarshals the request body into the DTO type
-	// and calls the user handler
-	dtoType := reflect.TypeOf(dtoProto)
-	adapter := func(reqBytes []byte) ([]byte, error) {
-		var reqData map[string]any
-		if err := json.Unmarshal(reqBytes, &reqData); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal request: %w", err)
-		}
+	return a.inner.RegisterRoute(builder, typedHandler(reflect.TypeOf(dtoProto), handler))
+}
 
-		// Extract body from the request envelope
-		bodyRaw := reqData["body"]
-
-		// Hydrate DTO if a type was provided
-		var dto any
-		if dtoType != nil && bodyRaw != nil {
-			dtoVal := reflect.New(dtoType).Interface()
-			bodyJSON, marshalErr := json.Marshal(bodyRaw)
-			if marshalErr != nil {
-				return nil, fmt.Errorf("failed to marshal body: %w", marshalErr)
-			}
-			if err := json.Unmarshal(bodyJSON, dtoVal); err != nil {
-				return nil, fmt.Errorf("failed to unmarshal DTO: %w", err)
-			}
-			// Dereference pointer to get the actual value
-			dto = reflect.ValueOf(dtoVal).Elem().Interface()
-		}
-
-		// Call the user handler
-		result, err := handler(dto)
-		if err != nil {
-			// Return error as ProblemDetails
-			errResp := map[string]any{
-				"status": 500,
-				"title":  "InternalError",
-				"detail": err.Error(),
-			}
-			respJSON, marshalErr := json.Marshal(errResp)
-			if marshalErr != nil {
-				return nil, fmt.Errorf("failed to marshal error response: %w", marshalErr)
-			}
-			return respJSON, nil
-		}
-
-		// Convert result to response envelope
-		resp := toResponseEnvelope(result)
-		respJSON, marshalErr := json.Marshal(resp)
-		if marshalErr != nil {
-			return nil, fmt.Errorf("failed to marshal response: %w", marshalErr)
-		}
-		return respJSON, nil
+// typedHandler decodes the body into a dtoType, unless that is nil, before it calls handler.
+func typedHandler(dtoType reflect.Type, handler TypedHandler) Handler {
+	if handler == nil {
+		return nil
 	}
-
-	// Register the adapter with the low-level App
-	return a.inner.RegisterRoute(adapter, builder)
+	return func(ctx context.Context, req *Request) (*Response, error) {
+		var dto any
+		if dtoType != nil && len(req.BodyJSON()) > 0 {
+			target := reflect.New(dtoType)
+			if err := decodeBody(req, target.Interface()); err != nil {
+				return nil, err
+			}
+			dto = target.Elem().Interface()
+		}
+		result, err := handler(ctx, req, dto)
+		if err != nil {
+			return nil, err
+		}
+		if response, ok := result.(*Response); ok {
+			return response, nil
+		}
+		return JSON(http.StatusOK, result)
+	}
 }
 
 // stringToMethod converts an HTTP method string to the Method constant
@@ -398,35 +372,4 @@ func jsonFieldName(field reflect.StructField) (string, bool) {
 	}
 
 	return field.Name, false
-}
-
-// toResponseEnvelope converts a handler result into the wire response envelope.
-// If the result is a map with status_code, content, headers keys, use it as-is.
-// Otherwise, wrap it as a 200 response with the result as content.
-func toResponseEnvelope(result any) map[string]any {
-	if result == nil {
-		return map[string]any{
-			"status_code": 200,
-			"content":     nil,
-			"headers":     map[string]string{},
-		}
-	}
-
-	// Check if result is already an envelope (has status_code, content, headers)
-	if m, ok := result.(map[string]any); ok {
-		if _, hasStatus := m["status_code"]; hasStatus {
-			if _, hasContent := m["content"]; hasContent {
-				if _, hasHeaders := m["headers"]; hasHeaders {
-					return m
-				}
-			}
-		}
-	}
-
-	// Otherwise, wrap as a successful 200 response
-	return map[string]any{
-		"status_code": 200,
-		"content":     result,
-		"headers":     map[string]string{},
-	}
 }

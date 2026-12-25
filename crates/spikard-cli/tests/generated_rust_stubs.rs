@@ -11,41 +11,25 @@ const PANICS: [&str; 4] = ["unreachable!", "todo!", "unimplemented!", "panic!"];
 
 /// Every command that writes Rust.
 const COMMANDS: [&[&str]; 5] = [
-    &[
-        "generate",
-        "openapi",
-        "openapi.yaml",
-        "--lang",
-        "rust",
-        "--output",
-        "out",
-    ],
+    &["generate", "openapi", "openapi.yaml", "--lang", "rust", "--out", "out"],
     &[
         "generate",
         "asyncapi",
         "asyncapi.yaml",
         "--lang",
         "rust",
-        "--output",
-        "out/events",
+        "--out",
+        "out",
     ],
-    &[
-        "generate",
-        "jsonrpc",
-        "openrpc.json",
-        "--lang",
-        "rust",
-        "--output",
-        "out/rpc",
-    ],
+    &["generate", "jsonrpc", "openrpc.json", "--lang", "rust", "--out", "out"],
     &[
         "generate",
         "graphql",
         "schema.graphql",
         "--lang",
         "rust",
-        "--output",
-        "out/graphql.rs",
+        "--out",
+        "out",
     ],
     &[
         "generate",
@@ -55,8 +39,8 @@ const COMMANDS: [&[&str]; 5] = [
         "rust",
         "--include",
         "proto",
-        "--output",
-        "out/echo.rs",
+        "--out",
+        "out",
     ],
 ];
 
@@ -117,7 +101,7 @@ fn the_sql_generator_writes_documents_that_openapi_turns_into_rust() {
         "tables.sql",
         "--lang",
         "rust",
-        "--output",
+        "--out",
         "out",
     ]);
     let written: Vec<_> = read_tree(&workdir.join("out")).into_keys().collect();
@@ -132,7 +116,7 @@ fn the_sql_generator_writes_documents_that_openapi_turns_into_rust() {
         "out/openapi.json",
         "--lang",
         "rust",
-        "--output",
+        "--out",
         "api",
     ]);
     assert_no_panic("generate sql", &workdir.join("api"));

@@ -33,7 +33,7 @@ zeroize = "1.9"
 
 [dev-dependencies]
 criterion.workspace = true
-proptest = { version = "1.12", default-features = false, features = ["std"] }
+proptest.workspace = true
 tokio-test = "0.4"
 
 [[bench]]

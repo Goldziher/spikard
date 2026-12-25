@@ -24,11 +24,11 @@ x-ai-rulez:
 
 ## Configuration
 
-`ServerConfig` covers host and port, request IDs, body limit, timeout, compression, rate limit, JWT and API key auth, static files, graceful shutdown, the OpenAPI, AsyncAPI, JSON-RPC and gRPC endpoints, lifecycle hooks, background tasks and, with the `di` feature, a dependency container. Per-route settings travel in the route metadata.
+`ServerConfig` covers host and port, request IDs, body limit, timeout, compression, rate limit, JWT and API key auth, static files, graceful shutdown, the OpenAPI, AsyncAPI, JSON-RPC and gRPC endpoints, lifecycle hooks, background tasks and a dependency container. Per-route settings travel in the route metadata.
 
 ## Request pipeline
 
-The layer order in `src/server/mod.rs` is the current behaviour. ADR 0028 defines the v1.0.0 order and the two-phase router build. ADR 0030 sets the secure defaults.
+The layer order in `src/server/mod.rs` is the current behaviour. ADR 0028 defines the v1.0.0 order and the two-phase router build. ADR 0030 sets the secure defaults. Neither has fully shipped.
 
 ## Tests
 

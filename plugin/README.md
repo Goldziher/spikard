@@ -15,11 +15,13 @@ The guide linked below covers OpenCode, Pi and Hermes, and lists the clients tha
 
 ## Requirement
 
-The plugin does not contain the server. Install the `spikard` command first and make sure it is on `PATH`:
+The plugin does not contain the server. It starts the `spikard` command on `PATH`. If there is none, it runs the npm package `@spikard/cli` through `npx`, which needs Node.js. That package is not published yet, so install the command:
 
 ```bash
-cargo install spikard-cli --locked
+brew install goldziher/tap/spikard
 ```
+
+`cargo binstall spikard-cli` and the archives of the [releases](https://github.com/Goldziher/spikard/releases) have the same command.
 
 The Pi package contains the skill only, without the MCP connection.
 

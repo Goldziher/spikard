@@ -166,7 +166,7 @@ suite = "elixir"
 
 [bindings.go]
 page = "api-go.md"
-app = ["packages/go/app.go", "packages/go/service.go"]
+app = ["packages/go/app.go", "packages/go/server.go"]
 suite = "go"
 
 [bindings.java]
@@ -176,15 +176,12 @@ suite = "java"
 
 [bindings.kotlin]
 page = "api-kotlin.md"
-app = [
-  "packages/java/src/main/java/dev/spikard/App.java",
-  "packages/kotlin/src/main/kotlin/dev/spikard/App.kt|packages/kotlin/src/main/kotlin/dev/spikard/kt/App.kt",
-]
+app = ["packages/java/src/main/java/dev/spikard/App.java", "packages/kotlin/src/main/kotlin/dev/spikard/App.kt"]
 suite = "kotlin"
 
 [bindings.csharp]
 page = "api-csharp.md"
-app = ["packages/csharp/src/Spikard/App.cs"]
+app = ["packages/csharp/src/Spikard/AppService.cs"]
 suite = "csharp"
 
 [bindings.ffi]

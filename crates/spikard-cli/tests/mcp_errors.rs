@@ -53,9 +53,9 @@ fn refused_call(message: &Value) -> Value {
 fn different_failures_have_different_codes_causes_and_locations() {
     let (_directory, work) = project();
 
-    let missing = failed_result(&call(&work, &json!({ "schema": "missing.yaml" })));
-    let broken = failed_result(&call(&work, &json!({ "schema": "broken.json" })));
-    let outside = failed_result(&call(&work, &json!({ "schema": "../api.yaml" })));
+    let missing = failed_result(&call(&work, &json!({ "schema": "missing.yaml", "language": "python" })));
+    let broken = failed_result(&call(&work, &json!({ "schema": "broken.json", "language": "python" })));
+    let outside = failed_result(&call(&work, &json!({ "schema": "../api.yaml", "language": "python" })));
     let language = refused_call(&call(&work, &json!({ "schema": "openapi.yaml", "language": "cobol" })));
 
     assert_eq!(missing["error"]["code"], "input_not_found");
@@ -93,19 +93,30 @@ fn an_unknown_tool_is_a_protocol_error() {
 #[test]
 fn the_cli_prints_the_document_that_the_tool_returns() {
     let (_directory, work) = project();
-    std::fs::write(work.join("mine.py"), "mine = True\n").expect("write user file");
+    std::fs::create_dir(work.join("mine")).expect("create directory");
+    std::fs::write(work.join("mine/models.py"), "mine = True\n").expect("write user file");
 
     let cases = [
-        (vec!["missing.yaml"], json!({ "schema": "missing.yaml" })),
-        (vec!["broken.json"], json!({ "schema": "broken.json" })),
-        (vec!["../api.yaml"], json!({ "schema": "../api.yaml" })),
+        (vec!["openapi.yaml"], json!({ "schema": "openapi.yaml" })),
         (
-            vec!["openapi.yaml", "--output", "mine.py"],
-            json!({ "schema": "openapi.yaml", "output": "mine.py" }),
+            vec!["missing.yaml", "--lang", "python"],
+            json!({ "schema": "missing.yaml", "language": "python" }),
         ),
         (
-            vec!["openapi.yaml", "--dto", "zod"],
-            json!({ "schema": "openapi.yaml", "dto": "zod" }),
+            vec!["broken.json", "--lang", "python"],
+            json!({ "schema": "broken.json", "language": "python" }),
+        ),
+        (
+            vec!["../api.yaml", "--lang", "python"],
+            json!({ "schema": "../api.yaml", "language": "python" }),
+        ),
+        (
+            vec!["openapi.yaml", "--lang", "python", "--out", "mine"],
+            json!({ "schema": "openapi.yaml", "language": "python", "out": "mine" }),
+        ),
+        (
+            vec!["openapi.yaml", "--lang", "python", "--dto", "zod"],
+            json!({ "schema": "openapi.yaml", "language": "python", "dto": "zod" }),
         ),
     ];
     for (options, arguments) in cases {

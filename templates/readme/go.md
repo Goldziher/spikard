@@ -8,6 +8,8 @@
 
 Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via cgo.
 
+{% include 'partials/tier.md.jinja' %}
+
 {% include 'partials/badges.html.jinja' %}
 
 [Install](#installation) · [Quick example](#quick-example) · [Native library](#native-library) · [Docs]({{ docs_url }})
@@ -21,7 +23,6 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via cg
 > same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
 > this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
 > awkward, or missing.
-{% include 'partials/tier.md.jinja' %}
 
 ## What you get
 
@@ -40,6 +41,9 @@ go get {{ package_name }}@latest
 ## Quick example
 
 {{ snippets.quickstart | include_snippet(language) }}
+
+`ctx` ends when the client disconnects. An `HTTPError` answers with an RFC 9457 problem. Any other error,
+and a panic, answers 500 without the error text.
 
 Install the native library as described below, then run `go build`.
 
@@ -114,6 +118,7 @@ go build -v
 | **Middleware** | Via FFI bridge to Rust middleware stack (compression, rate limiting, auth) |
 | **Native library** | Prebuilt shared library through `cmd/setup`, or a static library built from source |
 | **Validation errors** | `422` responses with RFC 9457 problem details |
+| **Error handling** | `HTTPError` answers with RFC 9457 problem details; `errors.As` finds `AppError`, `SchemaError` and `GraphQLError` |
 
 ## Troubleshooting
 

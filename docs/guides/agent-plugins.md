@@ -1,6 +1,6 @@
 # Coding agent plugins
 
-The Spikard plugin gives a coding agent one skill and a connection to the local Spikard MCP server. The skill shows how to build and test a service in Python, TypeScript, Ruby and Rust, and how to generate code from an API schema. Its programs come from the [examples](https://github.com/Goldziher/spikard/tree/main/examples) in the repository, which have tests. `mise run examples:typescript` stops at the type check, before the tests, so no CI job proves the TypeScript programs today.
+The Spikard plugin gives a coding agent one skill and a connection to the local Spikard MCP server. The skill shows how to build and test a service in Python, TypeScript, Ruby and Rust, and how to generate code from an API schema. Its programs come from the [examples](https://github.com/Goldziher/spikard/tree/main/examples) in the repository, which have tests.
 
 Install it in Claude Code, OpenCode, Pi and Hermes. The [sections below](#install) have the commands.
 
@@ -8,14 +8,14 @@ Only manifests, without an install command: Codex, Cursor, Gemini, Kimi, Factory
 
 ## The Spikard CLI
 
-The plugin starts the `spikard` command, which it does not contain. Install it first and make sure that it is on `PATH`. The language packages do not install it:
+The MCP server is part of the Spikard CLI. The plugin starts the first of these that works:
 
-```bash
-cargo install {{ package.cli }} --locked
-spikard mcp --help
-```
+1. The `spikard` command on `PATH`.
+2. `@spikard/cli` from npm, through `npx`, in the version of the plugin. This needs Node.js and no installation. The package is not published yet, so install the command until then.
 
-Plugins use the stdio transport. The server needs a [project root](../mcp.md#project-root), so a client without MCP roots needs a `spikard.toml` in the project. No provider key is needed, and stdio needs no authentication. [MCP Server](../mcp.md#tool-reference) lists the tools and their parameters.
+If neither works, the launcher says so and lists the ways to [install the CLI](../getting-started/installation.md#cli), for example `brew install goldziher/tap/spikard`. The framework bindings do not contain it. The launcher is part of the MCP configuration, so it does not depend on the working directory of the client. It needs `sh` on `PATH`; on Windows, Git Bash and WSL have one.
+
+Plugins use the stdio transport. The server needs a [project root](../mcp.md#project-root), so a client without MCP roots needs a `spikard.toml` in the project. No provider key is needed, and stdio needs no authentication. The server has twelve tools; [MCP Server](../mcp.md#tool-reference) lists their parameters.
 
 ## Install
 
@@ -55,7 +55,7 @@ mkdir -p "$HERMES_HOME/plugins"
 cp -R plugin/.hermes/plugins/spikard "$HERMES_HOME/plugins/spikard"
 ```
 
-The PyPI package `spikard-hermes-plugin` has the same files. The tool `spikard_call` takes a `tool` and optional `tool_arguments`, and `list_tools` returns the schemas of the installed server.
+The PyPI package `spikard-hermes-plugin` has the same files. The tool `spikard_call` takes a `tool` and optional `tool_arguments`, and `list_tools` returns the schemas of the server.
 
 ## What is tested
 

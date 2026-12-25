@@ -25,7 +25,6 @@ await app.run();
 - `app.get`, `app.post`, `app.put`, `app.patch`, `app.delete`, `app.head` and `app.options` take the path, an optional configuration of the route, and the handler.
 - The handler gets one request with `body`, `params`, `query`, `headers` and `cookies`. Path and query parameters are strings: convert and check them.
 - It returns `{ statusCode, content, headers }`. Every field is optional, and the status is 200 by default. A value without `content` gives an empty body.
-- The type declarations of the package describe another class `App`, without `get`, `post`, `config` and `run`. `tsc` reports these names as errors, but Node.js runs the program. Do not change a working program because of these errors.
 
 ## Validation
 

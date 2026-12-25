@@ -1,6 +1,6 @@
 # Middleware
 
-Middleware handles behavior that many routes share, such as auth, rate limits, and request IDs. In Python, Ruby, PHP and Go, turn on the built-in middleware with [per-route options](../concepts/middleware.md#per-route-options). Go passes them as functions, such as `WithRateLimit`, after the handler of a `TypedApp` route. In Rust, you can also write your own.
+Middleware handles behavior that many routes share, such as auth, rate limits, and request IDs. In Python, TypeScript, Ruby, PHP and Go, turn on the built-in middleware with [per-route options](../concepts/middleware.md#per-route-options). Go passes them as functions, such as `WithRateLimit`, after the handler of a `TypedApp` route. In Rust, you can also write your own.
 
 ## Add middleware
 
@@ -10,7 +10,7 @@ Middleware handles behavior that many routes share, such as auth, rate limits, a
 
 === "TypeScript"
 
-    Example pending: see [#387](https://github.com/Goldziher/spikard/issues/387).
+    --8<-- "snippets/typescript/middleware_basic.md"
 
 === "Ruby"
 

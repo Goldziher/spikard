@@ -21,7 +21,7 @@
   "interface": {
     "displayName": "Spikard",
     "shortDescription": "Build HTTP services with Spikard",
-    "longDescription": "A skill for writing and testing HTTP services with Spikard in Python, TypeScript, Ruby and Rust, and a local MCP connection to the installed Spikard CLI, which generates code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL.",
+    "longDescription": "A skill for writing and testing HTTP services with Spikard in Python, TypeScript, Ruby and Rust, and a local MCP connection to the Spikard CLI, which generates code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL.",
     "developerName": "Goldziher",
     "category": "developer-tools",
     "capabilities": [

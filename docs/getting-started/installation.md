@@ -86,6 +86,8 @@ and the fixtures its test suite passes.
     implementation("{{ package.kotlin }}:{{ version }}")
     ```
 
+    The artifact adds `suspend` handlers and a route DSL to `{{ package.java }}`, which it depends on.
+
 === "Dart"
 
     Add to `pubspec.yaml`:
@@ -103,6 +105,8 @@ and the fixtures its test suite passes.
     .package(url: "https://github.com/Goldziher/spikard.git", from: "{{ version }}")
     ```
 
+    On macOS and in the iOS simulator the package needs Apple Silicon.
+
 === "Zig"
 
     Add to your `build.zig.zon`. `zig fetch` downloads the release and writes its URL and hash:
@@ -111,9 +115,11 @@ and the fixtures its test suite passes.
     zig fetch --save=spikard https://github.com/Goldziher/spikard/releases/download/v{{ version }}/spikard-zig-v{{ version }}.tar.gz
     ```
 
+    The tarball bundles the C library for Linux, macOS on Apple Silicon and Windows.
+
 === "C"
 
-    Download the prebuilt C library and header from [GitHub Releases](https://github.com/Goldziher/spikard/releases):
+    Download the prebuilt C library and header of `spikard-ffi` from [GitHub Releases](https://github.com/Goldziher/spikard/releases). The archive is `spikard-c-ffi-<version>-<platform>.tar.gz`.
 
     ```c
     #include "spikard.h"
@@ -143,11 +149,19 @@ the bind address in containers, TLS and a security checklist.
 
 ## CLI
 
-Install the CLI for code generation and schema validation:
+Install the CLI for code generation, schema validation and the [MCP server](../mcp.md):
 
 ```bash
-cargo install {{ package.cli }}
+brew install goldziher/tap/spikard    # needs Homebrew
+cargo binstall spikard-cli            # needs cargo and cargo-binstall
+npm install -g @spikard/cli           # needs Node.js, and a release that publishes the package
 ```
+
+The npm package is not in the registry yet.
+
+Each of them installs a prebuilt binary, so none compiles Rust. The [releases page](https://github.com/Goldziher/spikard/releases)
+has the same binaries as archives named `spikard-cli-<version>-<target>`: unpack one and put `spikard` on your `PATH`.
+There are binaries for Linux with glibc 2.28 or later (x86-64 and arm64), macOS on Apple silicon and Windows on x86-64.
 
 ## Local repo setup
 

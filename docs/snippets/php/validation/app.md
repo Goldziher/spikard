@@ -14,7 +14,7 @@ final readonly class Order
 $app = new App();
 
 // An invalid body gets a 422 response and never reaches the handler.
-$app->post('/orders', Order::class, static fn(Order $order): Order => $order);
+$app->post('/orders', static fn(Order $order): Order => $order, body: Order::class);
 
 $app->run();
 ```

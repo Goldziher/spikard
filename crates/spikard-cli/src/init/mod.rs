@@ -25,7 +25,7 @@
 //!     project_name: "my_api".to_string(),
 //!     language: TargetLanguage::Python,
 //!     project_dir: PathBuf::from("."),
-//!     schema_path: None,
+//!     schema: None,
 //! };
 //!
 //! let response = InitEngine::execute(request)?;
@@ -44,7 +44,7 @@ pub mod scaffolder;
 pub mod typescript;
 
 pub use elixir::ElixirScaffolder;
-pub use engine::{InitEngine, InitError, InitPlan, InitRequest, InitResponse};
+pub use engine::{InitEngine, InitError, InitPlan, InitRequest, InitResponse, InitSchema};
 pub use php::PhpScaffolder;
 pub use python::PythonScaffolder;
 pub use ruby::RubyScaffolder;

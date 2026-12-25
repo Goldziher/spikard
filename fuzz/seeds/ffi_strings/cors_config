@@ -1,0 +1,2 @@
+cors_config
+{"allowed_origins": ["*"], "allowed_methods": ["GET"], "max_age": 60}

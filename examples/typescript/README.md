@@ -1,11 +1,5 @@
 # TypeScript examples
 
-> [!WARNING]
-> The type declarations of the package describe another class `App`, without `get`, `post` and `run`, so
-> `mise run examples:typescript` fails at the type check, before the tests. Node.js runs the programs without that check.
-> `openapi` adds an error of its own there: the package does not export the types `TypedRequest` and `TypedResponse` that
-> the generated `api/routes.ts` imports.
-
 Small applications that use the public API of the `@spikard/node` package. Each directory holds the program (`app.ts`),
 its tests (`app.test.ts`) and a README with the command to run it and the expected output.
 

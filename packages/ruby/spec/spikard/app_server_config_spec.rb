@@ -69,21 +69,21 @@ RSpec.describe Spikard::App do
   end
 
   it "treats a nil configuration as absent" do
-    expect { described_class.new(nil).into_router }.not_to(raise_error)
+    expect { described_class.new(config: nil).into_router }.not_to(raise_error)
   end
 
   it "accepts a native call without the configuration argument" do
-    expect { Spikard.app_into_router([]) }.not_to(raise_error)
+    expect { Spikard.const_get(:Native).app_into_router([]) }.not_to(raise_error)
   end
 
   it "names the invalid field" do
-    app = described_class.new({enable_request_id: true, port: "eighty"})
+    app = described_class.new(config: {enable_request_id: true, port: "eighty"})
 
     expect { app.into_router }.to(raise_error(ArgumentError, /server configuration: `port`: invalid type: string/))
   end
 
   it "rejects a configuration that is not an object" do
-    app = described_class.new("[]")
+    app = described_class.new(config: "[]")
 
     expect { app.into_router }.to(raise_error(ArgumentError, /invalid server configuration/))
   end

@@ -1,0 +1,2 @@
+json_rpc_method_info
+{"method_name": "a.b", "params_schema": {"type": "object"}}

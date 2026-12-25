@@ -120,7 +120,7 @@ fn handler_names_and_inline_property_names_are_valid() {
                 "required": ["user-id"],
                 "properties": { "name": { "type": "string" }, "user-id": { "type": "string" } }
             } } } } } },
-            "delete": { "operationId": "delete", "responses": {} }
+            "delete": { "operationId": "delete", "responses": { "200": { "description": "ok" } } }
         }
     }));
     position(&output, "export async function getUserProfiles(");

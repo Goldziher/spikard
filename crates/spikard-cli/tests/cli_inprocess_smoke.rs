@@ -26,22 +26,3 @@ fn cli_can_generate_jsonrpc_in_process() {
 
     assert!(output_path.join("handlers.py").exists());
 }
-
-#[test]
-fn cli_can_generate_php_dtos_in_process() {
-    let dir = tempfile::tempdir().expect("tempdir");
-
-    run_from([
-        "spikard".to_string(),
-        "generate".to_string(),
-        "php-dto".to_string(),
-        "--output".to_string(),
-        dir.path().display().to_string(),
-        "--root".to_string(),
-        dir.path().display().to_string(),
-    ])
-    .expect("cli run");
-
-    let entries = std::fs::read_dir(dir.path()).expect("read dir").count();
-    assert!(entries > 0);
-}

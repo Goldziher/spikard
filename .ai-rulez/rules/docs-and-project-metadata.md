@@ -21,11 +21,13 @@ places. Before editing any README, docs page, or package description, use the ca
 - **The 14 bindings**: Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift,
   Zig, C FFI, WebAssembly. Rust is the **core**, not a binding — "a Rust core plus 14 language
   bindings" is the correct phrasing. Never write 15 (that miscounts Rust as a binding), and never list R.
-- **Tiers**: the bindings are not equals. ADR 0026 puts Python, TypeScript/Node and Ruby in
+- **Tiers**: the bindings are not equals. [ADR 0026](https://github.com/Goldziher/spikard/blob/main/docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md) puts Python, TypeScript/Node and Ruby in
   Tier 1; PHP, Elixir, Go, Java, Kotlin, C# and the C FFI in Tier 2; Swift, Dart, Zig, WebAssembly and
-  the Kotlin-Android package in Tier 3. Say "planned for 1.0.0", not "guaranteed", until 1.0.0 ships.
-- **Decisions**: the ADR log is `docs/adr/` (`.adrlint.toml`). ADR 0025 to 0039 are `status: accepted`:
-  they describe the v1.0.0 design, not shipped behaviour.
+  the Kotlin-Android package in Tier 3. The guarantee starts with the 1.0.0 release: until then
+  say "planned for 1.0.0", not "guaranteed".
+- **Decisions**: the ADR log is `docs/adr/` (`.adrlint.toml`). ADR 0025 to 0039 are accepted and
+  decide the v1.0.0 design. Not all of it has shipped, so check the code before you describe a part as
+  available.
 - **Maturity**: experimental and pre-1.0. APIs change between releases. Do **not** claim the project
   or its Rust core is "stable" or "production-ready" — that claim was removed deliberately. The
   honest framing also recruits contributors, which is the current goal (feedback, users, contributors).
@@ -71,6 +73,10 @@ Editing a generated file wastes the edit; the next regen reverts it.
 - `packages/*/README.md` and the README of each binding crate ← `templates/readme/*.md` + the
   per-language `[crates.readme.languages.*]` blocks in `alef.toml` (`mise run readme:generate`).
 - `docs/reference/**` — wiped and rewritten by `alef all --clean`.
+  The App section of each page comes from the `App` of the package, through rules that `mise run docs:reference:render`
+  writes into `alef.toml`. After a change of an App, run `mise run alef:generate`, `mise run docs:render`,
+  `mise run docs:reference:render` and `mise run alef:generate` again. `mise run alef:docs` does not replace the last run:
+  it does not record the changed `alef.toml`, so `mise run alef:verify` fails.
 - Package manifests (`package.json`, `composer.json`, `pubspec.yaml`, `*.gemspec`) ← `alef.toml`, with
   the version from `Cargo.toml` (`mise run alef:sync`).
 - Binding sources, `e2e/<lang>/` and `test_apps/`. The file header says so; `.alef-ownership.toml` lists
@@ -81,6 +87,7 @@ Editing a generated file wastes the edit; the next regen reverts it.
 
 - `README.md` at the repo root ← `templates/readme/root.md`, rendered by `mise run readme:generate`.
   Edit the template and commit both files.
+- The ADR entries of `zensical.toml` ← `docs/adr/` (`mise run docs:reference:render`).
 - `plugin/` except `plugin/.ai-rulez/` and `plugin/README.md`, and `skills/` ← `plugin/.ai-rulez/`
   (`mise run plugin:generate`).
 - `AGENTS.md`, `CLAUDE.md` and the per-tool directories ← `.ai-rulez/`. They are gitignored.

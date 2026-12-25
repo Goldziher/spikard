@@ -39,6 +39,21 @@ user_owned = [
   # alef writes it only when absent, so it could never carry a hash line and was reported
   # stale on every run forever.
   "rust-toolchain.toml",
+  # Files without code that keep alef from writing its service wrappers. crates/spikard-alef-ext renders
+  # the compiled ones beside them: service_configured.rs, server.go, AppService.cs and
+  # AppNativeMethods.cs. Nothing that is compiled is frozen here. ~keep
+  "crates/spikard-ffi/src/service.rs",
+  "packages/go/service.go",
+  "packages/csharp/src/Spikard/App.cs",
+  "packages/csharp/src/Spikard/ServiceNativeMethods.cs",
+  # alef's Ruby service template declares `def get(path: String)` and calls `spikard::Method::Get`,
+  # which raises NameError, and alef writes the file in a stage no extension hook reaches. The
+  # committed file only loads app.rb, where spikard-alef-ext emits `Spikard::App`, so it holds no
+  # generated code that can go stale. Remove this entry once alef fixes the template. ~keep
+  "packages/ruby/lib/spikard/service.rb",
+  # alef writes a second Python `App` here, in a stage no extension hook reaches. The committed file only
+  # re-exports the `App` of app.py, which spikard-alef-ext emits, so it holds no generated code. ~keep
+  "packages/python/spikard/service.py",
   # The two PHP files below declare no class. alef writes a global `App` to Service.php and an `App` whose
   # methods all throw to App.php, both in stages no extension hook reaches, and no option turns them off.
   # spikard-alef-ext emits the one application class, `Spikard\App`, to packages/php/src. ~keep
@@ -60,8 +75,8 @@ user_owned = [
   # declaring a path `user_owned` freezes generated output and buys a green verify over a
   # binding that does not build. Deleted rather than re-declared. ~keep
   #
-  # App.java and Callable.java were listed here too and must never be: `user_owned` stops alef
-  # writing a path at all, so declaring a file alef genuinely generates freezes it. Both went
+  # App.java and Callable.java were once listed here while they held alef output. `user_owned` stops
+  # alef writing a path at all, so declaring a file alef genuinely generates freezes it. Both went
   # stale against the java service-registration template -- App.java's FFI descriptor lost the
   # `response_free` upcall the C export grew, so every route registration returned non-zero and
   # the whole java e2e suite answered 404. Silencing an orphan report by claiming ownership of
@@ -81,6 +96,17 @@ user_owned = [
   # The two zig `build.zig` files were listed here too. They hold no hand-written content, and the
   # frozen test app kept calling `Build.pathFromRoot`, which Zig 0.17 removed, and never ran
   # asyncapi_test.zig. Only build.zig.zon stays: its URL and hash are set per release. ~keep
+  # The Java service class is hand-written, unlike the frozen copy described above: alef has no
+  # template for the configuration, for start and stop or for a failing handler, and renders its class
+  # in a stage that calls no extension hook. A test in crates/spikard-alef-ext compares it with
+  # [[crates.services]]. ~keep
+  "packages/java/src/main/java/dev/spikard/App.java",
+  # The Kotlin package is a hand-written extension module of the Java artifact. alef writes its own
+  # service wrapper to this path in a stage that calls no extension hook. ~keep
+  "packages/kotlin/src/main/kotlin/dev/spikard/App.kt",
+  # alef renders exports for the App service here although the service skips Kotlin-Android. No Kotlin
+  # class declares them, so the committed file holds only a comment. ~keep
+  "crates/spikard-jni/src/service.rs",
   "e2e/csharp/Spikard.E2eTests.csproj",
   "e2e/dart/pubspec.yaml",
   "e2e/elixir/test/test_helper.exs",
@@ -148,6 +174,9 @@ text_replacements = [
   { path = "docs/reference/types.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
   { path = "docs/reference/configuration.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
 ]
+
+# ~keep docs_reference.py render writes the rules between this line and the end marker.
+# ~keep End of the rules of docs_reference.py.
 
 [workspace.opaque_types]
 RequestData = "spikard_core::request_data::RequestData"
@@ -350,6 +379,9 @@ release_gil = true
 # package (converters/schema/datastructures); without it the wheel shipped an
 # empty requires_dist and `import spikard` failed with ModuleNotFoundError.
 pip_dependencies = ["msgspec>=0.21.1"]
+# ~keep Keeps an empty `App` dataclass out of options.py: alef writes one there for every type with a default, except
+# the types listed here. `spikard.App` comes from app.py.
+reexported_types = ["App"]
 
 [crates.python.stubs]
 output = "packages/python/spikard/"
@@ -414,7 +446,6 @@ core_crate_override = "spikard-http"
 # ~keep `spikard-core` stays a dependency: the generated code converts API keys through its `SecretString`.
 exclude_extra_dependencies = ["spikard-http", "spikard-graphql"]
 source_crate_remaps = ["spikard-core", "spikard"]
-custom_rust_modules = ["dispatch"]
 exclude_types = [
   "App",
   "AppError",
@@ -442,13 +473,6 @@ exclude_types = [
   "FullSchemaConfig",
 ]
 
-[crates.wasm.extra_dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tower-log"] }
-http-body-util = "0.1"
-serde = { version = "1", features = ["derive"] }
-serde_bytes = "0.11"
-tower = "0.5"
-
 [crates.wasm.exclude_fields]
 ServerConfig = ["grpc", "background_tasks", "enable_http_trace", "security_headers"]
 
@@ -464,6 +488,17 @@ exclude_types = [
   "GraphQLSubscriptionSnapshot",
   "WebSocketMessage",
   "MultipartFilePart",
+  # ~keep No exported function returns these, so their `_free` functions and accessors could never
+  # receive a handle. scripts/check_ffi.py fails on the next such type.
+  "HandlerResult",
+  "HookRegistry",
+  "IntoHandler",
+  "ParseRequest",
+  "Request",
+  "RequestData",
+  "TestingSseEvent",
+  "ValidateRequest",
+  "ValidationResponse",
 ]
 
 [crates.go]
@@ -495,10 +530,16 @@ target = "jvm"
 
 [crates.kotlin_android]
 package = "dev.spikard"
+# Every type here wraps a native handle and none has a constructor in this package, which holds codecs,
+# validation and configuration but no server. Without them the JNI crate exports no function that takes a
+# handle; `emit::jni` in crates/spikard-alef-ext fails the generation if one comes back. ~keep
+exclude_types = ["App", "GraphQLRouteConfig", "RouteBuilder"]
 
 [crates.swift]
 module_name = "Spikard"
 package_name = "Spikard"
+min_macos_version = "13.0"
+min_ios_version = "16.0"
 
 [crates.swift.extra_dependencies]
 spikard-core = { path = "../../../crates/spikard-core" }
@@ -518,7 +559,7 @@ owner_type = "App"
 constructor = "new"
 configurators = ["config"]
 skip_languages = ["wasm", "kotlin_android"]
-host_app_inner_accessor = "self.inner.lock().expect(\"app mutex poisoned\")"
+host_app_inner_accessor = "self.inner.lock().map_err(|error| napi::Error::from_reason(error.to_string()))?"
 
 # NOTE: websocket/sse registrations are temporarily omitted. Their contracts
 [[crates.services.registrations]]
@@ -612,22 +653,31 @@ response_adapter = "spikard::handler_result_from_response"
 
 # NOTE: lifecycle_hooks, websocket_routes, sse_routes, and error_types sections
 
+[crates.verify]
+# ~keep alef's Node backend writes service.ts to crates/spikard-node and a second copy to this path, and no
+# option turns the copy off. No package contains the copy, so it is gitignored. Remove this once alef stops
+# writing it.
+ignore_ephemeral = ["packages/node/@spikard/node/service.ts"]
+
 [crates.output]
 python = "crates/spikard-py/src/"
 node = "crates/spikard-node/src/"
 ruby = "packages/ruby/ext/spikard_rb/src/"
 php = "crates/spikard-php/src/"
 # ~keep Rust under the NIF crate, so the Hex `lib` file set holds only Elixir. A path containing
-# `/native/` also makes alef write the struct modules to packages/elixir/lib; service.ex follows
-# the Rust sources, but Mix compiles the copy spikard-alef-ext writes to packages/elixir/lib instead.
+# `/native/` also makes alef write the struct modules to packages/elixir/lib. alef's service.ex follows
+# the Rust sources, but Mix does not compile it: spikard-alef-ext writes `Spikard.App` to lib.
 elixir = "packages/elixir/native/spikard_nif/src/"
 ffi = "crates/spikard-ffi/src/"
 wasm = "crates/spikard-wasm/src/"
 go = "packages/go/"
 java = "packages/java/src/main/java/"
 csharp = "packages/csharp/src/"
-kotlin = "packages/kotlin/src/main/kotlin/dev/spikard/kt/"
-kotlin_android = "packages/kotlin-android/src/main/kotlin/dev/spikard/android/"
+# The path must end in the package directory: alef derives the Gradle project root from it, and
+# `alef sync-versions` updates the build file there. The extension drops what alef generates here,
+# because the package is hand-written. ~keep
+kotlin = "packages/kotlin/src/main/kotlin/dev/spikard/"
+kotlin_android = "packages/kotlin-android/"
 dart = "packages/dart/lib/src/"
 swift = "packages/swift/Sources/Spikard/"
 zig = "packages/zig/src/"
@@ -699,6 +749,8 @@ types = [
   "FactoryDependency",
   "FactoryDependencyBuilder",
   "HandlerResult",
+  # ~keep Its one method returns the `Handler` trait, which no binding declares: `index.d.ts` did not compile.
+  "IntoHandler",
   "LifecycleHooks",
   "LifecycleHooksBuilder",
   "RequestContext",
@@ -811,20 +863,21 @@ e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run rust -- cargo
 
 [crates.test.python]
 precondition = "command -v uv >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py mock-server"
 command = "uv run pytest packages/python/tests/ crates/spikard-e2e-http/scripts/"
 e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run python -- uv run pytest e2e/python/ --junitxml=@REPORTS@/python.xml"
 
 [crates.test.node]
 precondition = "command -v pnpm >/dev/null 2>&1"
-# ~keep `--dts` keeps napi's own type definitions out of index.d.ts, which alef writes and which is committed.
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && pnpm install && pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts"
-command = ":"
+# ~keep Without --dts napi replaces alef's index.d.ts, and types.test.mjs would check the wrong declarations.
+before = "python3 scripts/ci/python/native_build.py mock-server && pnpm install && pnpm --filter @spikard/node exec napi build --platform --dts index.native.d.ts --release"
+command = "pnpm --filter @spikard/node run test"
 e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run node -- pnpm --filter @spikard/node-e2e-typescript exec vitest run --config vitest.config.ts --reporter dot --reporter junit --outputFile.junit=@REPORTS@/node.xml"
 
 [crates.test.ruby]
 precondition = "command -v bundle >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cd packages/ruby && bundle install --quiet && bundle exec rake compile"
+before = "python3 scripts/ci/python/native_build.py mock-server && cd packages/ruby && bundle install --quiet && bundle exec rake compile"
+command = "cd packages/ruby && bundle exec rspec"
 e2e = "cd e2e/ruby && bundle install --quiet && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run ruby -- bundle exec rspec --format progress --format json --out @REPORTS@/rspec.json"
 
 [crates.test.php]
@@ -834,72 +887,73 @@ precondition = "command -v php >/dev/null 2>&1"
 # dragged into) and its whole crate body sits behind `--features extension-module`, so no other
 # build step in the matrix produces it. Without this the harness looks for a cdylib nothing
 # emits and fails with "no spikard_php PHP extension build found". ~keep
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
-e2e = "cd e2e/php && composer install --no-interaction --quiet && composer install --working-dir=../../packages/php --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && echo 'contract-php: runs against the mock server, not the spikard binding' && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run php -- php run_tests.php --log-junit @REPORTS@/php.xml"
+before = "cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
+command = "cd packages/php && composer install --no-interaction --quiet && php vendor/bin/phpunit tests"
+e2e = "cd e2e/php && composer install --no-interaction --quiet && composer install --working-dir=../../packages/php --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run php -- php run_tests.php --log-junit @REPORTS@/php.xml"
 
 [crates.test.elixir]
 precondition = "command -v mix >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py mock-server"
+command = "cd packages/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix test"
 e2e = "cd e2e/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix deps.compile && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run elixir -- mix test && MIX_ENV=test RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix run ../ergonomic/elixir/check.exs"
 
-# The `ffi-bindings` job of ci-bindings.yaml sets SPIKARD_FFI_PREBUILT: another job built the library for it. ~keep
+# native_build.py builds nothing when SPIKARD_PREBUILT is set: ci-bindings.yaml builds these files once. ~keep
 [crates.test.go]
 precondition = "command -v go >/dev/null 2>&1"
 # The go suite's TestMain forks `cmd/harness/harness`, so that binary has to exist before any
 # test runs -- without it every go run dies in TestMain with "fork/exec ...: no such file or
 # directory" before a single assertion executes. It is built in this hook, not in a CI workflow, so
 # that `alef test --e2e --lang go` runs the suite locally and in CI alike. ~keep
-before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cd e2e/go && go build -o cmd/harness/harness ./cmd/harness/"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server && cd e2e/go && go build -o cmd/harness/harness ./cmd/harness/"
 e2e = "cd e2e/go && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run go -- go test ./... -count=1 -v"
 
 [crates.test.java]
 precondition = "command -v mvn >/dev/null 2>&1"
-before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && mvn -f packages/java/pom.xml package -DskipTests -q"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server && mvn -f packages/java/pom.xml package -DskipTests -q"
 command = ":"
 e2e = "cd e2e/java && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run java --reports target/surefire-reports -- mvn test -q"
 
 [crates.test.csharp]
 precondition = "command -v dotnet >/dev/null 2>&1"
-before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
-command = ":"
-e2e = "echo 'contract-csharp: runs against the mock server, not the spikard binding' && python3 crates/spikard-e2e-http/scripts/suite_counts.py run csharp -- dotnet test e2e/csharp -p:NuGetAudit=false --logger trx --results-directory @REPORTS@"
+before = "python3 scripts/ci/python/native_build.py ffi"
+command = "dotnet test packages/csharp/tests/Spikard.Tests -p:NuGetAudit=false"
+e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run csharp -- dotnet test e2e/csharp -p:NuGetAudit=false --logger trx --results-directory @REPORTS@"
 
 [crates.test.kotlin]
 precondition = "command -v gradle >/dev/null 2>&1"
-before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server"
 command = "cd packages/kotlin && gradle test --no-daemon"
 e2e = "echo 'contract-kotlin: runs against the mock server, not the spikard binding' && rm -f /tmp/alef_contract_kotlin_ms.log; (tail -f /dev/null | e2e/rust/target/release/mock-server fixtures) >/tmp/alef_contract_kotlin_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 200); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_contract_kotlin_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; echo \"MOCK_SERVER_URL=$U\"; if [ -z \"$U\" ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_ms.log; kill $MS 2>/dev/null || true; exit 1; fi; cd e2e/kotlin && SUT_URL=\"$U\" python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run kotlin --reports build/test-results -- gradle test --no-daemon; RC=$?; if [ $RC -ne 0 ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_ms.log; fi; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
 [crates.test.kotlin_android]
 precondition = "command -v gradle >/dev/null 2>&1"
-before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server"
 command = "cd packages/kotlin-android && gradle test --no-daemon"
 e2e = "echo 'contract-kotlin-android: runs against the mock server, not the spikard binding' && rm -f /tmp/alef_contract_kotlin_android_ms.log; (tail -f /dev/null | e2e/rust/target/release/mock-server fixtures) >/tmp/alef_contract_kotlin_android_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 200); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_contract_kotlin_android_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; echo \"MOCK_SERVER_URL=$U\"; if [ -z \"$U\" ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_android_ms.log; kill $MS 2>/dev/null || true; exit 1; fi; cd e2e/kotlin_android && SUT_URL=\"$U\" python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run kotlin_android --reports build/test-results -- gradle test --no-daemon; RC=$?; if [ $RC -ne 0 ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_android_ms.log; fi; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
 [crates.test.dart]
 precondition = "command -v dart >/dev/null 2>&1"
-before = "cargo build --release --manifest-path packages/dart/rust/Cargo.toml && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "cargo build --release --manifest-path packages/dart/rust/Cargo.toml && python3 scripts/ci/python/native_build.py mock-server"
 command = ":"
 e2e = "echo 'contract-dart: runs against the mock server, not the spikard binding' && cd e2e/dart && mkdir -p rust/target/release && DART_LIB_EXT=so; case \"$(uname)\" in Darwin) DART_LIB_EXT=dylib;; MINGW*|MSYS*|CYGWIN*) DART_LIB_EXT=dll;; esac; cp \"../../packages/dart/rust/target/release/libspikard_dart.$DART_LIB_EXT\" rust/target/release/ && export FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR=\"$PWD/rust/target/release\" && dart pub get && rm -f /tmp/alef_contract_dart_ms.log; (tail -f /dev/null | ../rust/target/release/mock-server ../../fixtures) >/tmp/alef_contract_dart_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 100); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_contract_dart_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; MOCK_SERVER_URL=\"$U\" python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run dart -- dart test --file-reporter json:@REPORTS@/dart.json; RC=$?; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
 [crates.test.swift]
 precondition = "command -v swift >/dev/null 2>&1"
-# spikard-ffi is a transitive Cargo dependency of spikard-swift, so `-p spikard-swift` alone
-# only builds it as an rlib and never emits target/release/libspikard_ffi.a; the App.swift
-# service code links that archive directly via @_silgen_name, so it must be built explicitly. ~keep
-before = "cargo build --release -p spikard-swift -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "cargo build --release -p spikard-swift && python3 scripts/ci/python/native_build.py mock-server"
 command = ":"
 e2e = "cd e2e/swift_e2e && CLANG_MODULE_CACHE_PATH=.build/clang-module-cache python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run swift -- swift test"
 
 [crates.test.zig]
 precondition = "command -v zig >/dev/null 2>&1"
-before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server"
 command = ":"
 e2e = "echo 'contract-zig: runs against the mock server, not the spikard binding' && cd e2e/zig && rm -f /tmp/alef_contract_zig_ms.log; (tail -f /dev/null | ../rust/target/release/mock-server ../../fixtures) >/tmp/alef_contract_zig_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 200); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_contract_zig_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; echo \"MOCK_SERVER_URL=$U\"; if [ -z \"$U\" ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_zig_ms.log; kill $MS 2>/dev/null || true; exit 1; fi; MOCK_SERVER_URL=\"$U\" python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run zig -- zig build test --summary all; RC=$?; if [ $RC -ne 0 ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_zig_ms.log; fi; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
 [crates.test.wasm]
 precondition = "command -v wasm-pack >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && wasm-pack build crates/spikard-wasm --release --target bundler && cd e2e/wasm && pnpm install"
+before = "python3 scripts/ci/python/native_build.py mock-server && wasm-pack build crates/spikard-wasm --release --target bundler && cd e2e/wasm && pnpm install"
+# ~keep `alef test` runs the unit suite, which loads the built package; the e2e suite below never does (ADR 0024).
+command = "cd crates/spikard-wasm && pnpm install --ignore-workspace --frozen-lockfile && pnpm run build:ci && pnpm run test && pnpm run build:wasm:deno && pnpm run test:deno"
 e2e = "echo 'contract-wasm: runs against the mock server, not the spikard binding' && cd e2e/wasm && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run wasm -- pnpm vitest run --reporter default --reporter junit --outputFile.junit=@REPORTS@/wasm.xml"
 
 [crates.publish]
@@ -952,6 +1006,9 @@ imports = ["Spikard"]
 result_var = "response"
 async = true
 method = "POST"
+# alef renders the tests of these languages against its mock server. crates/spikard-e2e-http emits them
+# instead, against the binding's own server. ~keep
+skip_languages = ["php"]
 
 [crates.e2e.packages.python]
 name = "spikard"
@@ -1044,7 +1101,7 @@ name = "Spikard"
 name = "spikard-kotlin"
 
 [crates.e2e.registry.packages.kotlin_android]
-name = "spikard-kotlin-android"
+name = "spikard-android"
 
 [crates.e2e.registry.packages.dart]
 name = "spikard"
@@ -1052,6 +1109,8 @@ name = "spikard"
 [crates.e2e.registry.packages.swift]
 name = "Spikard"
 
+# No `hash`: it is known only when the release tarball exists. publish.yaml writes it into the README of the tarball,
+# and scripts/ci/zig-inject-dep-hashes.py into the test app. ~keep
 [crates.e2e.registry.packages.zig]
 name = "spikard"
 
@@ -1071,6 +1130,10 @@ template_dir = "templates/readme"
 snippets_dir = "docs/snippets"
 output_pattern = "packages/{language}/README.md"
 
+# ~keep `tier` is the assignment of ADR 0026; templates/readme/partials/tier.md.jinja states it. The templates
+# ~keep list hooks, WebSocket and SSE only for a language that sets `lifecycle_hooks` or `websocket_sse`, and list
+# ~keep server features unless `server = false`. `codegen` marks the output languages of `spikard generate`, and
+# ~keep `request_data` says what a handler gets where that is not typed structs.
 [crates.readme.languages.python]
 tier = 1
 template = "python.md"
@@ -1080,10 +1143,11 @@ badge_url = "https://img.shields.io/pypi/v/spikard?label=Python&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Native Python bindings with async/await support."
 package_manager = ["pip"]
-snippets = { quickstart = "hello-world/app.md", request_data = "request_data.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md", run_app = "run_app.md" }
+snippets = { quickstart = "hello-world/app.md", request_data = "request_data.md", validation_basic = "validation/app.md", middleware_basic = "middleware_basic.md", run_app = "run_app.md" }
 
 [crates.readme.languages.typescript]
 tier = 1
+codegen = true
 template = "language_package.md"
 output_path = "crates/spikard-node/README.md"
 name = "Spikard"
@@ -1092,10 +1156,11 @@ badge_url = "https://img.shields.io/npm/v/@spikard/node?label=TypeScript&color=0
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Native NAPI-RS bindings for Node.js with TypeScript type definitions."
 package_manager = ["pnpm"]
-snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation/app.md" }
 
 [crates.readme.languages.ruby]
 tier = 1
+codegen = true
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1103,10 +1168,11 @@ badge_url = "https://img.shields.io/gem/v/spikard?label=Ruby&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Ruby bindings via Magnus with idiomatic Ruby API."
 package_manager = ["rubygems", "bundler"]
-snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation/app.md", middleware_basic = "middleware_basic.md" }
 
 [crates.readme.languages.php]
 tier = 2
+codegen = true
 template = "language_package.md"
 name = "Spikard"
 package_name = "goldziher/spikard"
@@ -1114,10 +1180,11 @@ badge_url = "https://img.shields.io/packagist/v/goldziher/spikard?label=PHP&colo
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. PHP 8.3+ bindings via ext-php-rs. Applications use the `Spikard\\App` class."
 package_manager = ["composer"]
-snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation/app.md", middleware_basic = "middleware_basic.md" }
 
 [crates.readme.languages.elixir]
 tier = 2
+codegen = true
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1135,7 +1202,7 @@ name = "Spikard FFI"
 package_name = "spikard-ffi"
 badge_url = "https://img.shields.io/badge/C%2FC%2B%2B-spikard--ffi-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "C/C++ FFI bindings for the spikard HTTP framework. Shared library for native integration, cross-language bridging (Go, Zig, Kotlin JNI), and embedding the Rust HTTP core into any C-compatible host."
+description = "C ABI of the Spikard Rust core, as a shared and a static library. It is a preview (Tier 2) with a versioned ABI: compare SPIKARD_ABI_VERSION in the header with spikard_abi_version() before any other call. The Go, Java, C# and Zig bindings use it."
 package_manager = ["cargo"]
 snippets = {}
 
@@ -1157,7 +1224,7 @@ name = "Spikard"
 package_name = "dev.spikard:spikard"
 badge_url = "https://img.shields.io/maven-central/v/dev.spikard/spikard?label=Java&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Java bindings via the Panama Foreign Function & Memory API."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Java bindings for Java 25 and later, through the foreign function and memory API."
 package_manager = ["maven", "gradle"]
 snippets = { quickstart = "hello-world/app.md" }
 
@@ -1174,72 +1241,80 @@ snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.kotlin]
 tier = 2
-template = "language_package.md"
-name = "Spikard"
+template = "kotlin.md"
+name = "Spikard for Kotlin"
 package_name = "dev.spikard:spikard-kotlin"
 badge_url = "https://img.shields.io/badge/Kotlin-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Kotlin/JVM bindings with idiomatic data classes and coroutine-based async."
+description = "Suspend route handlers, a route DSL and request helpers for the Spikard Java artifact. Experimental, pre-1.0."
 package_manager = ["gradle", "maven"]
 snippets = {}
 
 [crates.readme.languages.kotlin_android]
 tier = 3
+server = false
 template = "kotlin_android.md"
 output_path = "packages/kotlin-android/README.md"
 name = "Spikard for Android"
 package_name = "dev.spikard:spikard-android"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Kotlin bindings for Android to the types, validation and configuration of the Spikard Rust core. This package has no HTTP server. Experimental, pre-1.0."
+description = "The Spikard types as Kotlin data classes for Android: codecs, validation and configuration, without a server. Experimental, pre-1.0."
 package_manager = ["gradle"]
 snippets = {}
 
 [crates.readme.languages.dart]
 tier = 3
+request_data = "`Request` with path, query, header and cookie values, the decoded body, and its bytes"
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/pub/v/spikard?label=Dart&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Dart bindings via flutter_rust_bridge with isolate-safe Future/Stream APIs."
+description = "Experimental Dart bindings for Spikard, a codegen-first web toolkit with a Rust core. Built with flutter_rust_bridge, with Future and Stream APIs."
 package_manager = ["pub"]
-snippets = {}
+snippets = { hello_route = "hello_route.md" }
 
 [crates.readme.languages.wasm]
 tier = 3
+server = false
 template = "language_package.md"
 output_path = "crates/spikard-wasm/README.md"
 name = "Spikard WASM"
 package_name = "@spikard/node-wasm"
 badge_url = "https://img.shields.io/npm/v/@spikard/node-wasm?label=WASM&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. WebAssembly bindings for browsers, Deno, and Cloudflare Workers."
+description = "Experimental WebAssembly package of Spikard for browsers, Node.js, and Deno. It provides types, validation and configuration from the Rust core, not a server."
 package_manager = ["pnpm"]
 snippets = {}
 
 [crates.readme.languages.swift]
 tier = 3
+request_data = "Handlers take the request and return the response as JSON text"
 template = "language_package.md"
 name = "Spikard"
 package_name = "Spikard"
 badge_url = "https://img.shields.io/badge/Swift-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Swift bindings via swift-bridge for macOS and Linux."
+description = "Experimental Swift bindings for Spikard, a codegen-first web toolkit with a Rust core. Built with swift-bridge for macOS 13+ on Apple Silicon, iOS 16+ and Linux."
 package_manager = ["spm"]
 snippets = {}
 
 [crates.readme.languages.zig]
 tier = 3
+request_data = "`App.Request` with path, query, header and cookie values, the raw body, and `json(T, allocator)` for a typed body"
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/badge/Zig-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Zig bindings via C FFI with comptime-safe wrapper."
+description = "Experimental Zig bindings for Spikard, a codegen-first web toolkit with a Rust core. A Zig wrapper over the C FFI."
 package_manager = ["zig"]
-snippets = {}
+snippets = { hello_route = "hello_route.md" }
 
 [crates.readme.languages.rust]
+codegen = true
+lifecycle_hooks = true
+websocket_sse = true
 template = "language_package.md"
 output_path = "crates/spikard/README.md"
 name = "Spikard"

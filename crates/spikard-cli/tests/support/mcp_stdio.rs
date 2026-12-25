@@ -31,6 +31,28 @@ impl StdioServer {
         Self::spawn(workdir, &["--root", root], &json!({}), Vec::new())
     }
 
+    /// Start the server that the client configuration `.mcp.json` in `workdir` describes.
+    pub fn start_from_config(workdir: &Path) -> Self {
+        let text = std::fs::read_to_string(workdir.join(".mcp.json")).expect("read .mcp.json");
+        let config: Value = serde_json::from_str(&text).expect(".mcp.json is JSON");
+        let servers = config["mcpServers"].as_object().expect("a map of servers");
+        assert_eq!(servers.len(), 1, "{config}");
+        let server = &servers["spikard"];
+        // A client finds the command on PATH. The test uses the binary under test, which has the same name.
+        let binary = Path::new(env!("CARGO_BIN_EXE_spikard"))
+            .file_stem()
+            .expect("a file name");
+        assert_eq!(server["command"].as_str(), binary.to_str());
+        let args: Vec<&str> = server["args"]
+            .as_array()
+            .expect("a list of arguments")
+            .iter()
+            .map(|arg| arg.as_str().expect("a string"))
+            .collect();
+        assert_eq!(args.first(), Some(&"mcp"));
+        Self::spawn(workdir, &args[1..], &json!({}), Vec::new())
+    }
+
     /// Start the server in `workdir` without a project root, for a client that names `roots`.
     pub fn start_with_client_roots(workdir: &Path, roots: Vec<String>) -> Self {
         Self::spawn(workdir, &[], &json!({ "roots": {} }), roots)

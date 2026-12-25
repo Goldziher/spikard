@@ -1,0 +1,38 @@
+module Spikard
+  module Introspection
+    BODYLESS_METHODS: Set[String]
+    SPECIAL_PARAM_NAMES: Set[String]
+
+    def self.dry_struct?: (untyped type) -> bool
+
+    def self.derive_json_schema: (untyped body_type) -> Hash[String, untyped]?
+
+    def self.json_schema_type_for: (untyped dry_type) -> String
+
+    def self.introspect: (App::handler handler, String method, String path, untyped body_type) -> RouteSpec
+
+    def self.path_param_names: (String path) -> Set[String]
+
+    class Binding
+      attr_reader name: String
+      attr_reader source: String
+      attr_reader target_type: untyped
+      attr_reader param_default: untyped
+
+      def initialize: (String name, String source, untyped target_type, untyped param_default, ?optional: bool) -> void
+
+      def optional?: () -> bool
+
+      def has_plain_default?: () -> boolish
+    end
+
+    class RouteSpec
+      attr_reader handler: App::handler
+      attr_reader bindings: Array[Binding]
+      attr_reader arguments: Array[Symbol]
+      attr_reader body_type: untyped
+
+      def initialize: (App::handler handler, Array[Binding] bindings, Array[Symbol] arguments, untyped body_type) -> void
+    end
+  end
+end

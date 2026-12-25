@@ -1,0 +1,6 @@
+asyncapi: 3.0.0
+info: {title: Chat, version: "1"}
+channels:
+  room:
+    messages:
+      text: {payload: {type: string}}

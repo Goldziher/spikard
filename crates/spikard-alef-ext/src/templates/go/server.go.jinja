@@ -1,0 +1,556 @@
+package spikard
+
+/*
+#include <stdint.h>
+#include <stdlib.h>
+#include "spikard.h"
+
+extern void spikardGoHandleRequest(uintptr_t handler, SPIKARDRequestView* view, uint64_t token);
+extern void spikardGoCancelRequest(uintptr_t call);
+extern void spikardGoReleaseHandler(uintptr_t handler);
+
+// A handler context is a cgo.Handle and a cancellation context is a counter. Both are integers and
+// not pointers. Only C converts them to void* and back, because Go must not hold an integer in an
+// unsafe.Pointer.
+static inline void spikard_go_handle_request(void* context, const SPIKARDRequestView* view, uint64_t token) {
+	spikardGoHandleRequest((uintptr_t)context, (SPIKARDRequestView*)view, token);
+}
+static inline void spikard_go_cancel_request(void* context) {
+	spikardGoCancelRequest((uintptr_t)context);
+}
+static inline void spikard_go_release_handler(void* context) {
+	spikardGoReleaseHandler((uintptr_t)context);
+}
+static inline int32_t spikard_go_respond(uint64_t token, const SPIKARDResponseView* view) {
+	return spikard_respond(token, view);
+}
+static inline int32_t spikard_go_respond_error(uint64_t token, SPIKARDSlice type_name, SPIKARDSlice message) {
+	return spikard_respond_error(token, type_name, message);
+}
+static inline int32_t spikard_go_request_on_cancel(uint64_t token, uintptr_t call) {
+	return spikard_request_on_cancel(token, spikard_go_cancel_request, (void*)call);
+}
+static inline int32_t spikard_go_app_register_route(SpikardHandle owner, SpikardHandle builder, uintptr_t handler) {
+	return spikard_app_register_route(owner, builder, spikard_go_handle_request, (void*)handler, spikard_go_release_handler);
+}
+{% for route in routes %}
+static inline int32_t spikard_go_app_{{ route.name }}(SpikardHandle owner, const char* path, uintptr_t handler) {
+	return spikard_app_{{ route.name }}(owner, path, spikard_go_handle_request, (void*)handler, spikard_go_release_handler);
+}
+{% endfor %}
+*/
+import "C"
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net"
+	"net/http"
+	"net/netip"
+	"runtime"
+	"runtime/cgo"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unsafe"
+)
+
+// ErrAppClosed is returned by an App that has started a server or that was closed.
+var ErrAppClosed = errors.New("app is closed or already started")
+
+// registeredHandler is the value behind the cgo.Handle that the native library stores for a route.
+type registeredHandler struct {
+	handler Handler
+	handle  cgo.Handle
+	release sync.Once
+}
+
+func registerHandler(handler Handler) *registeredHandler {
+	registered := &registeredHandler{handler: handler}
+	registered.handle = cgo.NewHandle(registered)
+	return registered
+}
+
+// free deletes the handle. The native library frees the handler of a route it drops, and a failed
+// registration may or may not have reached that point, so a second call does nothing.
+func (h *registeredHandler) free() {
+	h.release.Do(h.handle.Delete)
+}
+
+//export spikardGoReleaseHandler
+func spikardGoReleaseHandler(handler C.uintptr_t) {
+	if registered, ok := cgo.Handle(handler).Value().(*registeredHandler); ok {
+		registered.free()
+	}
+}
+
+// spikardGoHandleRequest starts the handler and returns. The view stays valid until the token is
+// answered, but the Request owns its data, so that a handler may keep it.
+//
+//export spikardGoHandleRequest
+func spikardGoHandleRequest(handler C.uintptr_t, view *C.SPIKARDRequestView, token C.uint64_t) {
+	registered, ok := cgo.Handle(handler).Value().(*registeredHandler)
+	if !ok {
+		respondError(token, "MissingHandler", "no handler is registered for this route")
+		return
+	}
+	go serve(token, registered.handler, newRequest(view))
+}
+
+// serve runs the handler and answers the token once, also if the handler panics or ends its
+// goroutine.
+func serve(token C.uint64_t, handler Handler, req *Request) {
+	ctx, cancel := cancelledWith(token)
+	defer cancel()
+	answered := false
+	defer func() {
+		if answered {
+			return
+		}
+		reason := recover()
+		if reason == nil {
+			reason = "the handler ended its goroutine"
+		}
+		respondError(token, "panic", fmt.Sprint(reason))
+	}()
+	response, err := handler(ctx, req)
+	respond(token, response, err)
+	answered = true
+}
+
+// runningCalls maps the context of a cancellation callback to the function that ends the Go context
+// of the request. The library may still run the callback while the request is answered, so the
+// callback gets a number that is never used again, and finding nothing for it is not an error.
+var (
+	runningCalls sync.Map
+	lastCall     atomic.Uintptr
+)
+
+// cancelledWith returns a context that ends when the client disconnects or the request times out.
+func cancelledWith(token C.uint64_t) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	call := lastCall.Add(1)
+	runningCalls.Store(call, cancel)
+	C.spikard_go_request_on_cancel(token, C.uintptr_t(call))
+	return ctx, func() {
+		runningCalls.Delete(call)
+		cancel()
+	}
+}
+
+//export spikardGoCancelRequest
+func spikardGoCancelRequest(call C.uintptr_t) {
+	found, ok := runningCalls.LoadAndDelete(uintptr(call))
+	if !ok {
+		return
+	}
+	if cancel, ok := found.(context.CancelFunc); ok {
+		cancel()
+	}
+}
+
+func newRequest(view *C.SPIKARDRequestView) *Request {
+	req := &Request{
+		method:          copyString(view.method),
+		path:            copyString(view.path),
+		route:           copyString(view.route),
+		rawQuery:        copyString(view.query),
+		id:              copyString(view.request_id),
+		header:          http.Header{},
+		pathParams:      make(map[string]string, int(view.path_params_len)),
+		validatedParams: copyBytes(view.validated_params_json),
+		body:            copyBytes(view.body),
+		bodyJSON:        copyBytes(view.body_json),
+	}
+	for _, header := range unsafe.Slice(view.headers, int(view.headers_len)) {
+		req.header.Add(copyString(header.name), copyString(header.value))
+	}
+	for _, param := range unsafe.Slice(view.path_params, int(view.path_params_len)) {
+		req.pathParams[copyString(param.name)] = copyString(param.value)
+	}
+	return req
+}
+
+func borrowed(slice C.SPIKARDSlice) []byte {
+	if slice.len == 0 {
+		return nil
+	}
+	return unsafe.Slice((*byte)(slice.data), int(slice.len))
+}
+
+func copyBytes(slice C.SPIKARDSlice) []byte { return bytes.Clone(borrowed(slice)) }
+
+func copyString(slice C.SPIKARDSlice) string { return string(borrowed(slice)) }
+
+// Kinds of a response body in the C ABI.
+const (
+	emptyBody = 0
+	jsonBody  = 1
+	textBody  = 3
+)
+
+// respond answers with the outcome of a handler. The library rejects a response that is not valid,
+// for example because of a header name, and that is a failure of the handler too.
+func respond(token C.uint64_t, response *Response, err error) {
+	if failure, ok := errors.AsType[*HTTPError](err); ok {
+		response, err = failure.response()
+	}
+	if err == nil {
+		err = sendResponse(token, response)
+	}
+	if err != nil {
+		respondError(token, fmt.Sprintf("%T", err), err.Error())
+	}
+}
+
+func sendResponse(token C.uint64_t, response *Response) error {
+	if response == nil {
+		response = &Response{StatusCode: http.StatusNoContent}
+	}
+	kind, body, err := encodeBody(response.Content)
+	if err != nil {
+		return err
+	}
+	status := response.StatusCode
+	if status == 0 {
+		status = http.StatusOK
+	}
+
+	var pinner runtime.Pinner
+	defer pinner.Unpin()
+	view := C.SPIKARDResponseView{
+		status:    C.int32_t(status),
+		body_kind: C.int32_t(kind),
+		body:      pinnedSlice(&pinner, body),
+	}
+	view.struct_size = C.uintptr_t(unsafe.Sizeof(view))
+	if len(response.Headers) > 0 {
+		headers := make([]C.SPIKARDHeader, 0, len(response.Headers))
+		for name, value := range response.Headers {
+			headers = append(headers, C.SPIKARDHeader{
+				name:  pinnedSlice(&pinner, []byte(name)),
+				value: pinnedSlice(&pinner, []byte(value)),
+			})
+		}
+		pinner.Pin(&headers[0])
+		view.headers = &headers[0]
+		view.headers_len = C.uintptr_t(len(headers))
+	}
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if code := C.spikard_go_respond(token, &view); code != 0 {
+		return wrapLastError("send response")
+	}
+	return nil
+}
+
+// encodeBody returns the kind and the bytes of the body. A JSON string is sent as text.
+func encodeBody(content *json.RawMessage) (kind int, body []byte, err error) {
+	if content == nil || len(*content) == 0 {
+		return emptyBody, nil, nil
+	}
+	if !json.Valid(*content) {
+		return emptyBody, nil, errors.New("send response: the content is not valid JSON")
+	}
+	if trimmed := bytes.TrimSpace(*content); trimmed[0] == '"' {
+		var text string
+		if err := json.Unmarshal(trimmed, &text); err != nil {
+			return emptyBody, nil, fmt.Errorf("send response: %w", err)
+		}
+		return textBody, []byte(text), nil
+	}
+	return jsonBody, *content, nil
+}
+
+// respondError answers with a 500 problem. The library records the type and the message, and does
+// not send them. It returns an error if the token was answered before, which leaves nothing to do.
+func respondError(token C.uint64_t, typeName, message string) {
+	var pinner runtime.Pinner
+	defer pinner.Unpin()
+	C.spikard_go_respond_error(token, pinnedSlice(&pinner, []byte(typeName)), pinnedSlice(&pinner, []byte(message)))
+}
+
+// pinnedSlice lends data to C until pinner is unpinned.
+func pinnedSlice(pinner *runtime.Pinner, data []byte) C.SPIKARDSlice {
+	if len(data) == 0 {
+		return C.SPIKARDSlice{}
+	}
+	pinner.Pin(&data[0])
+	return C.SPIKARDSlice{data: (*C.uint8_t)(&data[0]), len: C.uintptr_t(len(data))}
+}
+
+// App collects routes and configuration, then starts a server with Start or Run.
+//
+// An App starts at most one server. It is safe for concurrent use.
+type App struct {
+	mu    sync.Mutex
+	owner C.SpikardHandle
+}
+
+// appError returns the last error of a call on an App or a Server. The library reports a failure of
+// the core App without the variant of its error, so the code says nothing about it.
+func appError(what string) error {
+	err := wrapLastError(what)
+	if native, ok := errors.AsType[*NativeError](err); ok && native.Code == unknownErrorCode {
+		return fmt.Errorf("%s: %w", what, &AppError{Code: "Unknown", Message: native.Message})
+	}
+	return err
+}
+
+// unknownErrorCode is the code of the C ABI for an error of the core without a code of its own.
+const unknownErrorCode = "2"
+
+// NewApp creates an App without routes. Call Close if the App never starts a server.
+func NewApp() (*App, error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	owner := C.spikard_app_new()
+	if owner == 0 {
+		return nil, appError("create app")
+	}
+	return &App{owner: owner}, nil
+}
+
+// Close frees an App that has not started a server. It does nothing otherwise: a running server
+// belongs to the Server that Start returned, and Shutdown stops it.
+func (s *App) Close() {
+	if owner, err := s.take(); err == nil {
+		C.spikard_app_free(owner)
+	}
+}
+
+// take moves the native app out of s, so that nothing holds the lock while a server runs.
+func (s *App) take() (C.SpikardHandle, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.owner == 0 {
+		return 0, ErrAppClosed
+	}
+	owner := s.owner
+	s.owner = 0
+	return owner, nil
+}
+
+// register hands handler to the native registration call.
+func (s *App) register(handler Handler, call func(owner C.SpikardHandle, handler C.uintptr_t) C.int32_t) error {
+	if handler == nil {
+		return errors.New("register route: handler is nil")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.owner == 0 {
+		return ErrAppClosed
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	registered := registerHandler(handler)
+	if code := call(s.owner, C.uintptr_t(registered.handle)); code != 0 {
+		err := appError("register route")
+		registered.free()
+		return err
+	}
+	return nil
+}
+
+// RegisterRoute registers a handler for the route that builder describes. The App copies the
+// builder, so the caller still owns it and calls its Free method.
+func (s *App) RegisterRoute(builder *RouteBuilder, handler Handler) error {
+	if builder == nil {
+		return errors.New("register route: builder is nil")
+	}
+	return s.register(handler, func(owner C.SpikardHandle, handler C.uintptr_t) C.int32_t {
+		return C.spikard_go_app_register_route(owner, C.SpikardHandle(builder.ptr), handler)
+	})
+}
+
+{% for route in routes %}
+// {{ route.method }} registers a handler for {{ route.verb }} requests to path.
+func (s *App) {{ route.method }}(path string, handler Handler) error {
+	cPath := C.CString(path)
+	defer C.free(unsafe.Pointer(cPath))
+	return s.register(handler, func(owner C.SpikardHandle, handler C.uintptr_t) C.int32_t {
+		return C.spikard_go_app_{{ route.name }}(owner, cPath, handler)
+	})
+}
+
+{% endfor %}
+// Config sets the server configuration, such as the host and the port. Port 0 picks a free port.
+func (s *App) Config(config *ServerConfig) error {
+	configJSON, err := json.Marshal(config)
+	if err != nil {
+		return fmt.Errorf("configure app: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.owner == 0 {
+		return ErrAppClosed
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	cConfigJSON := C.CString(string(configJSON))
+	defer C.free(unsafe.Pointer(cConfigJSON))
+	cConfig := C.spikard_server_config_from_json(cConfigJSON)
+	if cConfig == 0 {
+		return appError("configure app")
+	}
+	defer C.spikard_server_config_free(cConfig)
+	owner := C.spikard_app_config(s.owner, cConfig)
+	if owner == 0 {
+		return appError("configure app")
+	}
+	s.owner = owner
+	return nil
+}
+
+// Start binds the configured address and serves requests in the background. It returns once the
+// server accepts connections. A bind failure, such as a port that is taken, is returned.
+//
+// If ctx is already done, Start returns its error and leaves the App unchanged. Any other call uses
+// up the App, also when it fails. Cancelling ctx after the bind has begun does not stop the server:
+// call Shutdown for that, or use Run.
+func (s *App) Start(ctx context.Context) (*Server, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("start server: %w", err)
+	}
+	owner, err := s.take()
+	if err != nil {
+		return nil, err
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	handle := C.spikard_app_start(owner)
+	if handle == 0 {
+		return nil, appError("start server")
+	}
+	server := &Server{handle: handle, stopped: make(chan struct{})}
+	if server.addr, err = nativeAddr(handle); err != nil {
+		return nil, errors.Join(err, server.stop(0))
+	}
+	return server, nil
+}
+
+// Run serves requests until ctx is cancelled or the server fails. A cancellation shuts the server
+// down: Run waits for the requests in flight, up to ServerConfig.ShutdownTimeout, and returns nil if
+// they all finish. Any failure is returned, including a bind failure.
+//
+// If ctx is already done, Run returns its error and leaves the App unchanged. Otherwise it uses up
+// the App once the server starts, also when the start fails.
+func (s *App) Run(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("run server: %w", err)
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	token := C.spikard_cancel_token_new()
+	if token == 0 {
+		return appError("run server")
+	}
+	defer C.spikard_cancel_token_free(token)
+	owner, err := s.take()
+	if err != nil {
+		return err
+	}
+	cancelled := make(chan struct{})
+	detach := context.AfterFunc(ctx, func() {
+		defer close(cancelled)
+		C.spikard_cancel_token_cancel(token)
+	})
+	if code := C.spikard_app_ep_run(owner, token); code != 0 {
+		err = appError("run server")
+	}
+	if !detach() {
+		// The token must outlive the callback that cancels it.
+		<-cancelled
+	}
+	return err
+}
+
+// Server is a running server. Start returns it.
+type Server struct {
+	handle   C.SpikardHandle
+	addr     net.Addr
+	stopOnce sync.Once
+	stopped  chan struct{}
+	stopErr  error
+}
+
+// Addr returns the address the server is bound to. It holds the real port when the configured port
+// is 0.
+func (s *Server) Addr() net.Addr {
+	return s.addr
+}
+
+// Shutdown stops accepting connections and waits until the requests in flight are answered and the
+// handlers are released. It returns an error that wraps context.DeadlineExceeded or
+// context.Canceled if ctx ends first.
+//
+// The first call decides how long the server waits for the requests in flight: until the deadline
+// of its ctx, or without a limit if there is none. A later call waits for the same shutdown.
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.stopOnce.Do(func() {
+		timeout := stopTimeout(ctx)
+		go func() {
+			defer close(s.stopped)
+			s.stopErr = s.stop(timeout)
+		}()
+	})
+	select {
+	case <-s.stopped:
+		return s.stopErr
+	case <-ctx.Done():
+		return fmt.Errorf("shut down server: %w", ctx.Err())
+	}
+}
+
+// maxStopTimeout stands for a shutdown without a deadline.
+const maxStopTimeout = math.MaxUint32 * time.Millisecond
+
+func stopTimeout(ctx context.Context) time.Duration {
+	if ctx.Err() != nil {
+		return 0
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return maxStopTimeout
+	}
+	return min(max(time.Until(deadline), 0), maxStopTimeout)
+}
+
+// stop stops and frees the native server. It must run once. The library reads a timeout of 0 as the
+// configured one, so the shortest is 1 ms.
+func (s *Server) stop(timeout time.Duration) error {
+	timeout = max(timeout, time.Millisecond)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer C.spikard_server_free(s.handle)
+	started := time.Now()
+	if code := C.spikard_server_stop(s.handle, C.uint64_t(timeout.Milliseconds())); code == 0 {
+		return nil
+	}
+	err := appError("shut down server")
+	if time.Since(started) >= timeout.Truncate(time.Millisecond) {
+		return errors.Join(err, context.DeadlineExceeded)
+	}
+	return err
+}
+
+// maxAddrBytes holds the longest IPv6 address with a zone, a port and the final NUL.
+const maxAddrBytes = 128
+
+func nativeAddr(handle C.SpikardHandle) (net.Addr, error) {
+	var buffer [maxAddrBytes]C.char
+	var needed C.uintptr_t
+	if code := C.spikard_server_local_addr(handle, &buffer[0], maxAddrBytes, &needed); code != 0 {
+		return nil, appError("read server address")
+	}
+	addr, err := netip.ParseAddrPort(C.GoString(&buffer[0]))
+	if err != nil {
+		return nil, fmt.Errorf("read server address: %w", err)
+	}
+	return net.TCPAddrFromAddrPort(addr), nil
+}

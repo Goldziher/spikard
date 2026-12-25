@@ -342,7 +342,9 @@ impl<'a> SdlBuilder<'a> {
 
             if value.is_deprecated {
                 if let Some(reason) = &value.deprecation_reason {
-                    result.push_str(&format!(" @deprecated(reason: {})", graphql_string(reason)));
+                    result.push_str(" @deprecated(reason: ");
+                    result.push_str(&graphql_string(reason));
+                    result.push(')');
                 } else {
                     result.push_str(" @deprecated");
                 }
@@ -486,7 +488,9 @@ impl<'a> SdlBuilder<'a> {
         ));
 
         if let Some(reason) = &field.deprecation_reason {
-            result.push_str(&format!(" @deprecated(reason: {})", graphql_string(reason)));
+            result.push_str(" @deprecated(reason: ");
+            result.push_str(&graphql_string(reason));
+            result.push(')');
         }
 
         result.push('\n');

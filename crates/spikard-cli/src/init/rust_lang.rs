@@ -3,7 +3,7 @@
 //! Generates a minimal Rust project structure with Spikard integration.
 //! Creates both library and binary targets with integration tests.
 
-use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use super::scaffolder::{BIND_ADDRESS_NOTE, ProjectScaffolder, ScaffoldedFile};
 use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -86,10 +86,8 @@ name = "{kebab_name}"
 version = "0.1.0"
 edition = "2024"
 rust-version = "{RUST_VERSION}"
-authors = ["Your Name <you@example.com>"]
 license = "MIT"
 description = "A Spikard-powered HTTP application"
-repository = "https://github.com/yourusername/{kebab_name}"
 
 [dependencies]
 {spikard} = "{PACKAGE_VERSION}"
@@ -120,9 +118,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
+    // The server accepts connections from this machine only, unless HOST names another address.
+    let host = std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+
     // Create server configuration
     let config = ServerConfig::builder()
-        .host("127.0.0.1")
+        .host(host.as_str())
         .port(8000)
         .enable_http_trace(true)
         .build()?;
@@ -140,7 +141,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
 
-    tracing::info!("Server starting on http://127.0.0.1:8000");
+    tracing::info!("Server starting on http://{host}:8000");
     tracing::info!("Press Ctrl+C to stop");
 
     app.run().await?;
@@ -252,7 +253,7 @@ cargo build --release
 cargo run
 ```
 
-The server will start on `http://127.0.0.1:8000`.
+The server will start on `http://127.0.0.1:8000`. {BIND_ADDRESS_NOTE}
 
 ### Test
 

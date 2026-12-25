@@ -42,7 +42,7 @@
           "has_request_id": true
         },
         "headers": {
-          "X-Request-ID": ".*"
+          "X-Request-ID": "<<present>>"
         }
       }
     }
@@ -453,7 +453,7 @@
           "message": "Response with timing info"
         },
         "headers": {
-          "X-Response-Time": ".*ms"
+          "X-Response-Time": "<<present>>"
         }
       }
     }
@@ -498,8 +498,7 @@
         "status_code": 500,
         "body": {
           "error": "Internal Server Error",
-          "message": "An unexpected error occurred",
-          "error_id": ".*"
+          "message": "An unexpected error occurred"
         },
         "headers": {
           "Content-Type": "application/json"
@@ -617,12 +616,11 @@
         "body": {
           "message": "Action completed successfully",
           "user_id": "user-123",
-          "action": "update_profile",
-          "request_id": ".*"
+          "action": "update_profile"
         },
         "headers": {
-          "X-Request-ID": ".*",
-          "X-Response-Time": ".*ms",
+          "X-Request-ID": "<<present>>",
+          "X-Response-Time": "<<present>>",
           "X-Content-Type-Options": "nosniff",
           "X-Frame-Options": "DENY"
         }
@@ -719,7 +717,7 @@
           "has_request_id": true
         },
         "headers": {
-          "X-Request-ID": ".*",
+          "X-Request-ID": "<<present>>",
           "x-replayed-expectation": "<<absent>>"
         }
       }

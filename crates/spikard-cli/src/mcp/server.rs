@@ -3,10 +3,10 @@
 use super::contract::{Parameters, ToolError, output_schema};
 use super::roots;
 use crate::operations::{
-    self, AsyncApiValidationSummary, DoctorReport, DoctorRequest, FeatureSummary, FeaturesRequest,
-    GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
-    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
-    InitProjectRequest, InitResult, OperationError, ValidateAsyncapiRequest,
+    self, DoctorReport, DoctorRequest, ErrorExplanation, ExplainErrorRequest, FeatureSummary, FeaturesRequest,
+    GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
+    GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest,
+    InitResult, OperationError, ValidateRequest, ValidationResult,
 };
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
@@ -124,6 +124,26 @@ impl SpikardMcp {
             .await
     }
 
+    /// Generate everything that the project file lists.
+    #[tool(
+        description = "Generate everything that the spikard.toml of the project lists. Prefer this to the other generate tools if the project has a spikard.toml with targets.",
+        output_schema = output_schema::<GenerationResult>(),
+        annotations(
+            title = "Generate Project",
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn generate_project(
+        &self,
+        Parameters(request): Parameters<GenerateProjectRequest>,
+    ) -> Result<Json<GenerationResult>, ToolError> {
+        self.run(move |workspace| operations::generate_project(workspace, &request))
+            .await
+    }
+
     /// Generate `OpenAPI` server handlers.
     #[tool(
         description = "Generate Spikard server handlers from an OpenAPI schema.",
@@ -224,26 +244,6 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate PHP DTO helper classes.
-    #[tool(
-        description = "Generate the PHP DTO classes used for Spikard integrations.",
-        output_schema = output_schema::<GenerationResult>(),
-        annotations(
-            title = "Generate PHP DTO",
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn generate_php_dto(
-        &self,
-        Parameters(request): Parameters<GeneratePhpDtoRequest>,
-    ) -> Result<Json<GenerationResult>, ToolError> {
-        self.run(move |workspace| operations::generate_php_dto(workspace, &request))
-            .await
-    }
-
     /// Write routes, an `OpenAPI` spec, and a language sidecar for annotated SQL.
     #[tool(
         description = "Preview: write route metadata, an OpenAPI 3.1 document and a language sidecar for annotated SQL queries, as JSON files. It writes no handlers; pass the OpenAPI document to generate_openapi for handler skeletons.",
@@ -264,42 +264,22 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate `AsyncAPI` fixtures.
+    /// Check whether code can be generated from a schema.
     #[tool(
-        description = "Generate AsyncAPI test fixtures used by Spikard's codegen-first testing flows.",
-        output_schema = output_schema::<GenerationResult>(),
+        description = "Check whether code can be generated from an OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf or SQL schema. Returns `valid` and diagnostics with their locations, and writes nothing.",
+        output_schema = output_schema::<ValidationResult>(),
         annotations(
-            title = "Generate AsyncAPI Fixtures",
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn generate_asyncapi_fixtures(
-        &self,
-        Parameters(request): Parameters<GenerateAsyncapiFixturesRequest>,
-    ) -> Result<Json<GenerationResult>, ToolError> {
-        self.run(move |workspace| operations::generate_asyncapi_fixtures(workspace, &request))
-            .await
-    }
-
-    /// Validate an `AsyncAPI` schema and return the summary.
-    #[tool(
-        description = "Validate an AsyncAPI schema and return its protocol and channel summary.",
-        output_schema = output_schema::<AsyncApiValidationSummary>(),
-        annotations(
-            title = "Validate AsyncAPI",
+            title = "Validate",
             read_only_hint = true,
             idempotent_hint = true,
             open_world_hint = false
         )
     )]
-    async fn validate_asyncapi(
+    async fn validate(
         &self,
-        Parameters(request): Parameters<ValidateAsyncapiRequest>,
-    ) -> Result<Json<AsyncApiValidationSummary>, ToolError> {
-        self.run(move |workspace| operations::validate_asyncapi(workspace, &request))
+        Parameters(request): Parameters<ValidateRequest>,
+    ) -> Result<Json<ValidationResult>, ToolError> {
+        self.run(move |workspace| operations::validate(workspace, &request))
             .await
     }
 
@@ -317,6 +297,25 @@ impl SpikardMcp {
     )]
     async fn doctor(&self, Parameters(request): Parameters<DoctorRequest>) -> Result<Json<DoctorReport>, ToolError> {
         self.run(move |workspace| operations::doctor(workspace, &request)).await
+    }
+
+    /// Explain an error code.
+    #[tool(
+        description = "Explain an error code that a Spikard tool or command returned: what it means, how to fix it, and the exit code of the CLI.",
+        output_schema = output_schema::<ErrorExplanation>(),
+        annotations(
+            title = "Explain Error",
+            read_only_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    #[allow(clippy::unused_self, reason = "the tool router calls every tool as a method")]
+    async fn explain_error(
+        &self,
+        Parameters(request): Parameters<ExplainErrorRequest>,
+    ) -> Result<Json<ErrorExplanation>, ToolError> {
+        Ok(Json(operations::explain_error(&request)))
     }
 
     /// Return the current feature summary.
@@ -353,14 +352,14 @@ impl ServerHandler for SpikardMcp {
         let server_info = Implementation::new("spikard-mcp", env!("CARGO_PKG_VERSION"))
             .with_title("Spikard MCP Server")
             .with_description(
-                "Codegen-first MCP server for project scaffolding, schema validation, and fixture generation.",
+                "Codegen-first MCP server for project scaffolding, schema validation, and code generation.",
             )
             .with_website_url("https://goldziher.github.io/spikard/");
 
         InitializeResult::new(capabilities)
             .with_server_info(server_info)
             .with_instructions(
-                "Use these tools to scaffold new Spikard projects, generate code from API schemas, validate AsyncAPI documents, and create fixture-driven test assets.",
+                "Use these tools to scaffold new Spikard projects, generate code from API schemas and validate schemas of every kind. If a call fails, `explain_error` returns the meaning of the error code and how to fix it.",
             )
     }
 }
@@ -442,8 +441,9 @@ mod tests {
 
     #[tokio::test]
     async fn an_invalid_request_is_reported_as_invalid_params() {
-        let request = serde_json::from_value(serde_json::json!({ "schema": "missing.yaml", "dto": "zod" }))
-            .expect("request parses");
+        let request =
+            serde_json::from_value(serde_json::json!({ "schema": "missing.yaml", "language": "python", "dto": "zod" }))
+                .expect("request parses");
         let error = server()
             .generate_openapi(Parameters(request))
             .await
@@ -457,7 +457,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_refused_path_carries_the_structured_error() {
-        let request = serde_json::from_value(serde_json::json!({ "schema": "../../../api.yaml" })).expect("request");
+        let request =
+            serde_json::from_value(serde_json::json!({ "schema": "../../../api.yaml", "language": "python" }))
+                .expect("request");
         let error = server()
             .generate_openapi(Parameters(request))
             .await
@@ -502,7 +504,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(with("dry_run"), with("force"));
-        assert_eq!(with("dry_run").len(), 9);
+        assert_eq!(with("dry_run").len(), 8);
         // A new project has nothing to compare with.
         let mut generators = with("dry_run");
         generators.retain(|name| name != "init_project");

@@ -1,0 +1,2 @@
+rate_limit_config
+{"requests": 10, "period_ms": 1000, "burst": 20}

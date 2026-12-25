@@ -4,36 +4,41 @@
 //! initialization workflow: request validation, scaffolder selection,
 //! file creation, and user guidance generation.
 
+use super::scaffolder::{BIND_ADDRESS_NOTE, ScaffoldedFile};
 use crate::codegen::{RenderedFile, TargetLanguage};
+use crate::coordinates::{self, PackageCoordinate};
+use crate::transaction::{self, NewFile, TransactionError};
+use crate::workspace::PROJECT_FILE;
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 use thiserror::Error;
 
+/// Schema of a new project that is not made from one.
+const EXAMPLE_SCHEMA: &str = "api/openapi.yaml";
+
+const DOCUMENTATION_URL: &str = "https://goldziher.github.io/spikard/";
+
+/// Starts the development MCP server. It finds the project through `spikard.toml`, so it needs no `--root`.
+const MCP_CONFIG: &str = r#"{
+  "mcpServers": {
+    "spikard": {
+      "command": "spikard",
+      "args": ["mcp"]
+    }
+  }
+}
+"#;
+
 /// Errors that can occur during project initialization.
-///
-/// # Variants
-///
-/// - `InvalidProjectName`: The project name does not conform to naming rules
-/// - `DirectoryAlreadyExists`: The target directory already exists
-/// - `SchemaPathNotFound`: A schema path was specified but does not exist
-/// - `ScaffoldingFailed`: An error occurred during file generation or writing
 #[derive(Debug, Error)]
 pub enum InitError {
     /// Project name does not conform to language-specific naming conventions
     #[error("Invalid project name '{name}': {reason}")]
     InvalidProjectName { name: String, reason: String },
 
-    /// The target directory already exists and init should not overwrite it
-    #[error("Directory '{path}' already exists; initialize in a new directory")]
-    DirectoryAlreadyExists { path: PathBuf },
-
-    /// The provided schema path does not exist or cannot be read
-    #[error("Schema file not found: {path}")]
-    SchemaPathNotFound { path: PathBuf },
-
-    /// An error occurred during scaffolding or file creation
-    #[error("Scaffolding failed: {reason}")]
-    ScaffoldingFailed { reason: String },
+    /// The project directory holds one of the files of the project
+    #[error("'{path}' already exists")]
+    FileAlreadyExists { path: PathBuf },
 }
 
 /// Request to initialize a new Spikard project.
@@ -43,7 +48,7 @@ pub enum InitError {
 /// - `project_name`: The name of the project (used for packages, modules, etc.)
 /// - `language`: Target implementation language
 /// - `project_dir`: Root directory where the project will be created
-/// - `schema_path`: Optional path to an existing API schema to include in setup
+/// - `schema`: The API schema of the project, if it already has one
 ///
 /// # Example
 ///
@@ -56,7 +61,7 @@ pub enum InitError {
 ///     project_name: "my_api".to_string(),
 ///     language: TargetLanguage::Python,
 ///     project_dir: PathBuf::from("."),
-///     schema_path: Some(PathBuf::from("openapi.json")),
+///     schema: None,
 /// };
 /// ```
 #[derive(Debug, Clone)]
@@ -67,8 +72,21 @@ pub struct InitRequest {
     pub language: TargetLanguage,
     /// Directory where the project will be initialized
     pub project_dir: PathBuf,
-    /// Optional path to an existing schema to include in setup
-    pub schema_path: Option<PathBuf>,
+    /// The API schema of the project, or `None` for an example
+    pub schema: Option<InitSchema>,
+}
+
+/// The API schema that a project is made from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InitSchema {
+    /// Name of the `generate` subcommand and of the table in `spikard.toml`, such as `openapi`
+    pub generator: &'static str,
+    /// Kind of the schema in `spikard validate`, such as `openapi`
+    pub kind: &'static str,
+    /// Path below the project directory, separated by `/`
+    pub path: String,
+    /// Content to write there, or `None` if the file is in the project directory already
+    pub content: Option<String>,
 }
 
 /// Response from a successful project initialization.
@@ -107,6 +125,150 @@ pub struct InitPlan {
     pub next_steps: Vec<String>,
 }
 
+const fn coordinate(language: TargetLanguage) -> PackageCoordinate {
+    match language {
+        TargetLanguage::Python => coordinates::PYTHON,
+        TargetLanguage::TypeScript => coordinates::TYPESCRIPT,
+        TargetLanguage::Rust => coordinates::RUST,
+        TargetLanguage::Ruby => coordinates::RUBY,
+        TargetLanguage::Php => coordinates::PHP,
+        TargetLanguage::Elixir => coordinates::ELIXIR,
+    }
+}
+
+/// The files that every language gets: the project file, the schema that it refers to and the files for agents.
+fn project_files(request: &InitRequest) -> Vec<ScaffoldedFile> {
+    let schema = request
+        .schema
+        .clone()
+        .unwrap_or_else(|| example_schema(&request.project_name));
+    let mut files = vec![
+        ScaffoldedFile::new(PROJECT_FILE.into(), project_file(request.language, &schema)),
+        ScaffoldedFile::new("AGENTS.md".into(), agents_file(request, &schema)),
+        ScaffoldedFile::new(".mcp.json".into(), MCP_CONFIG.to_string()),
+    ];
+    if let Some(content) = schema.content {
+        files.push(ScaffoldedFile::new(schema.path.into(), content));
+    }
+    files
+}
+
+fn project_file(language: TargetLanguage, schema: &InitSchema) -> String {
+    format!(
+        r#"# What `spikard generate` generates. Relative paths start at the directory of this file.
+
+[generate]
+lang = "{lang}"
+out = "generated"
+
+[[generate.{generator}]]
+schema = {path}
+"#,
+        lang = coordinate(language).id,
+        generator = schema.generator,
+        path = toml::Value::from(schema.path.as_str()),
+    )
+}
+
+/// Commands of a new project.
+struct Commands {
+    install: &'static str,
+    run: String,
+    test: &'static str,
+}
+
+fn commands(request: &InitRequest) -> Commands {
+    let (install, run, test) = match request.language {
+        TargetLanguage::Python => (
+            "uv sync",
+            format!("uv run python -m {}.app", request.project_name),
+            "uv run pytest",
+        ),
+        TargetLanguage::TypeScript => ("pnpm install", "pnpm dev".to_string(), "pnpm test:run"),
+        TargetLanguage::Rust => ("cargo fetch", "cargo run".to_string(), "cargo test"),
+        TargetLanguage::Ruby => (
+            "bundle install",
+            "bundle exec ruby bin/server".to_string(),
+            "bundle exec rspec",
+        ),
+        TargetLanguage::Php => ("composer install", "php bin/server.php".to_string(), "composer test"),
+        TargetLanguage::Elixir => ("mix deps.get", "mix run run.exs".to_string(), "mix test"),
+    };
+    Commands { install, run, test }
+}
+
+/// What a coding agent has to know about the project.
+fn agents_file(request: &InitRequest, schema: &InitSchema) -> String {
+    let Commands { install, run, test } = commands(request);
+    let InitSchema { kind, path, .. } = schema;
+    format!(
+        r"# {name}
+
+An HTTP service in {language}, built with Spikard.
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Install the dependencies | `{install}` |
+| Run the server | `{run}` |
+| Run the tests | `{test}` |
+| Check the schema | `spikard validate {kind} {path}` |
+| Generate the code again | `spikard generate` |
+
+{BIND_ADDRESS_NOTE}
+
+## Generated code
+
+- `{path}` is the source of the API. Change it first, then generate the code again.
+- `{PROJECT_FILE}` lists what is generated, from which schema and to which directory.
+- `generated/` holds the result. The header of each file says whether it is replaced on every run or yours to
+  edit. `spikard generate --dry-run` shows what happens to each file and writes nothing.
+- `.mcp.json` starts the Spikard development server for MCP clients, with one tool for each command.
+
+Documentation: <{DOCUMENTATION_URL}>
+",
+        name = request.project_name,
+        language = coordinate(request.language).name,
+    )
+}
+
+/// A small `OpenAPI` document, so that `spikard generate` works in a new project.
+fn example_schema(project_name: &str) -> InitSchema {
+    let content = format!(
+        r##"openapi: 3.0.3
+info:
+  title: "{project_name}"
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        "200":
+          description: The service is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+"##
+    );
+    InitSchema {
+        generator: "openapi",
+        kind: "openapi",
+        path: EXAMPLE_SCHEMA.to_string(),
+        content: Some(content),
+    }
+}
+
 /// Orchestrates the project initialization workflow.
 ///
 /// # Overview
@@ -116,14 +278,13 @@ pub struct InitPlan {
 ///
 /// 1. **Validation**: Ensures project name and paths are valid
 /// 2. **Scaffolder Selection**: Routes to the correct language scaffolder
-/// 3. **File Creation**: Writes scaffolded files to disk
+/// 3. **File Creation**: Writes all scaffolded files to disk, or none
 /// 4. **Guidance**: Returns user-friendly next steps
 ///
 /// # Validation Rules
 ///
 /// - **Project Name**: Must be a valid identifier in the target language
-/// - **Directory**: The project directory must not already exist
-/// - **Schema Path**: If provided, must exist and be readable
+/// - **Directory**: The project directory may exist, but none of the project's files
 ///
 /// # Architecture
 ///
@@ -142,7 +303,7 @@ pub struct InitPlan {
 ///     project_name: "my_api".to_string(),
 ///     language: TargetLanguage::Python,
 ///     project_dir: PathBuf::from("."),
-///     schema_path: None,
+///     schema: None,
 /// };
 ///
 /// let response = InitEngine::execute(request)?;
@@ -169,15 +330,13 @@ impl InitEngine {
     /// # Errors
     ///
     /// - `InvalidProjectName`: If the project name is not valid for the target language
-    /// - `DirectoryAlreadyExists`: If the project directory already exists
-    /// - `SchemaPathNotFound`: If a schema path was provided but doesn't exist
-    /// - `ScaffoldingFailed`: If file creation or writing fails
+    /// - `FileAlreadyExists`: If the project directory holds one of the files already
+    /// - Any other error if a file cannot be written
     ///
     /// # Side Effects
     ///
-    /// This method creates the project directory and all scaffolded files on disk.
-    /// If any error occurs after directory creation, the directory is left as-is
-    /// for the user to clean up (to avoid accidental data loss).
+    /// This method creates the project directory, unless it exists, and all scaffolded files on disk.
+    /// After an error the disk is as it was.
     ///
     /// # Example
     ///
@@ -186,23 +345,31 @@ impl InitEngine {
     ///     project_name: "my_api".to_string(),
     ///     language: TargetLanguage::Python,
     ///     project_dir: PathBuf::from("."),
-    ///     schema_path: None,
+    ///     schema: None,
     /// };
     ///
     /// let response = InitEngine::execute(request)?;
     /// # Ok::<(), anyhow::Error>(())
     /// ```
-    #[allow(clippy::needless_pass_by_value, reason = "a request is made for one run")]
-    pub fn execute(request: InitRequest) -> Result<InitResponse> {
-        Self::validate_request(&request).context("Project initialization request validation failed")?;
+    pub fn execute(mut request: InitRequest) -> Result<InitResponse> {
+        request.project_dir = std::path::absolute(&request.project_dir)
+            .with_context(|| format!("Failed to resolve {}", request.project_dir.display()))?;
         let plan = Self::plan(&request)?;
-
-        let mut files_created = Vec::with_capacity(plan.files.len());
-        for file in plan.files {
-            files_created.push(file.write()?.path);
-        }
+        let files: Vec<NewFile> = plan
+            .files
+            .into_iter()
+            .map(|file| NewFile {
+                path: file.path,
+                content: file.content,
+                replace: false,
+            })
+            .collect();
+        transaction::write_all(&request.project_dir, &files).map_err(|error| match error {
+            TransactionError::Exists { path } => anyhow::Error::from(InitError::FileAlreadyExists { path }),
+            error => anyhow::Error::from(error),
+        })?;
         Ok(InitResponse {
-            files_created,
+            files_created: files.into_iter().map(|file| file.path).collect(),
             next_steps: plan.next_steps,
         })
     }
@@ -222,6 +389,7 @@ impl InitEngine {
             .scaffold(&request.project_dir, &request.project_name)
             .context("Failed to scaffold project files")?
             .into_iter()
+            .chain(project_files(request))
             .map(|file| {
                 RenderedFile::scaffolded(
                     request.project_dir.join(&file.path),
@@ -246,46 +414,6 @@ impl InitEngine {
             TargetLanguage::Php => Box::new(super::php::PhpScaffolder),
             TargetLanguage::Elixir => Box::new(super::elixir::ElixirScaffolder),
         }
-    }
-
-    /// Validate the initialization request.
-    ///
-    /// This method checks:
-    ///
-    /// - Project name is valid for the target language
-    /// - Project directory doesn't already exist
-    /// - Schema path (if provided) exists and is accessible
-    ///
-    /// # Arguments
-    ///
-    /// - `request`: The `InitRequest` to validate
-    ///
-    /// # Returns
-    ///
-    /// Returns `Ok(())` if all validations pass, otherwise returns an appropriate error.
-    ///
-    /// # Errors
-    ///
-    /// Returns validation errors with context about what failed.
-    fn validate_request(request: &InitRequest) -> Result<()> {
-        Self::validate_project_name(&request.project_name, request.language)
-            .context("Project name validation failed")?;
-
-        if request.project_dir.exists() {
-            bail!(InitError::DirectoryAlreadyExists {
-                path: request.project_dir.clone(),
-            });
-        }
-
-        if let Some(schema_path) = &request.schema_path
-            && !schema_path.exists()
-        {
-            bail!(InitError::SchemaPathNotFound {
-                path: schema_path.clone(),
-            });
-        }
-
-        Ok(())
     }
 
     /// Validate that a project name is appropriate for the target language.
