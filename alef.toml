@@ -118,6 +118,25 @@ csharp = "record"
 
 [workspace.sync]
 extra_paths = []
+# alef renders these tests with a default server address. Without SUT_URL they must fail, not test whatever listens there.
+# Each search also matches its own replacement, so a second run changes nothing. `alef all` and `alef e2e generate` do
+# not apply the rules: run `alef sync-versions` after them. ~keep
+text_replacements = [
+  { path = "e2e/python/tests/test_*.py", search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])', replace = 'os.environ["SUT_URL"]' },
+  { path = "e2e/node/tests/*.test.ts", search = 'process\.env\.SUT_URL \|\| (?:"http://[0-9.:]+"|expect\.unreachable\("SUT_URL is not set"\))', replace = 'process.env.SUT_URL || expect.unreachable("SUT_URL is not set")' },
+  { path = "e2e/elixir/test/*_test.exs", search = '\(System\.get_env\("SUT_URL"\) \|\| mock_server_url\(\)\)|System\.fetch_env!\("SUT_URL"\)', replace = 'System.fetch_env!("SUT_URL")' },
+  { path = "e2e/elixir/test/*_test.exs", search = '(  use ExUnit\.Case, async: true\n)(?:\n  defp mock_server_url do\n[^\n]*\n  end\n)?', replace = '${1}' },
+  { path = "e2e/go/*_test.go", search = '(if baseURL == "" \{\s+)(?:baseURL = "http://[0-9.:]+"|t\.Fatal\("SUT_URL is not set"\))', replace = '${1}t.Fatal("SUT_URL is not set")' },
+  { path = "e2e/java/src/test/java/dev/spikard/e2e/*Test.java", search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);', replace = 'String baseUrl = sutUrl;' },
+  { path = "test_apps/python/tests/test_*.py", search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])', replace = 'os.environ["SUT_URL"]' },
+  { path = "test_apps/node/tests/*.test.ts", search = 'process\.env\.SUT_URL \|\| (?:"http://[0-9.:]+"|expect\.unreachable\("SUT_URL is not set"\))', replace = 'process.env.SUT_URL || expect.unreachable("SUT_URL is not set")' },
+  { path = "test_apps/elixir/test/*_test.exs", search = '\(System\.get_env\("SUT_URL"\) \|\| mock_server_url\(\)\)|System\.fetch_env!\("SUT_URL"\)', replace = 'System.fetch_env!("SUT_URL")' },
+  { path = "test_apps/elixir/test/*_test.exs", search = '(  use ExUnit\.Case, async: true\n)(?:\n  defp mock_server_url do\n[^\n]*\n  end\n)?', replace = '${1}' },
+  { path = "test_apps/go/*_test.go", search = '(if baseURL == "" \{\s+)(?:baseURL = "http://[0-9.:]+"|t\.Fatal\("SUT_URL is not set"\))', replace = '${1}t.Fatal("SUT_URL is not set")' },
+  { path = "test_apps/java/src/test/java/dev/spikard/e2e/*Test.java", search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);', replace = 'String baseUrl = sutUrl;' },
+  { path = "e2e/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
+  { path = "test_apps/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
+]
 
 # alef puts every URL of a reference page in angle brackets, also inside code, where they become part of the value. The
 # pattern also matches a URL without brackets, so that a corrected page does not count as a rule without effect. ~keep

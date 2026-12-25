@@ -400,12 +400,19 @@ def test_a_default_address_is_found(tmp_path: Path, source: str) -> None:
     assert suite_counts.url_fallbacks("go", tmp_path / "e2e") == []
 
 
-def test_a_default_address_fails_a_real_suite(
-    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], root: Path
-) -> None:
+def test_the_java_harness_is_not_a_test(tmp_path: Path) -> None:
+    directory = tmp_path / "e2e/java/src/test/java"
+    directory.mkdir(parents=True)
+    source = "// SUT_URL (e.g., http://127.0.0.1:8000)"
+    (directory / "HarnessMain.java").write_text(source)
+    assert suite_counts.url_fallbacks("java", tmp_path / "e2e") == []
+    (directory / "CorsTest.java").write_text(source)
+    assert len(suite_counts.url_fallbacks("java", tmp_path / "e2e")) == 1
+
+
+def test_a_default_address_fails_a_real_suite(capfd: pytest.CaptureFixture[str], root: Path) -> None:
     path = root / "e2e/go/auth_test.go"
     path.write_text(path.read_text() + '\n// os.Getenv("SUT_URL") "http://localhost:8000"\n')
-    monkeypatch.setattr(suite_counts, "KNOWN_URL_FALLBACKS", {})
     assert suite_counts.run_suite("go", go_suite("PASS", "SKIP"), None, root) == 1
     assert "falls back to a default address" in capfd.readouterr().err
 
@@ -413,11 +420,55 @@ def test_a_default_address_fails_a_real_suite(
     assert suite_counts.run_suite("go", go_suite("PASS", "SKIP"), None, root) == 0
 
 
-def test_only_suites_that_still_have_a_default_address_are_excused() -> None:
-    real = set(LANGUAGES) - contract_suites(REPO_ROOT) - suite_counts.NO_SERVER
+def replaced_suites(target: Path) -> list[dict[str, str]]:
+    """Copy the generated tests of the repository to a directory, and apply the replacements of alef.toml to them."""
+    alef = tomllib.loads((REPO_ROOT / "alef.toml").read_text(encoding="utf-8"))
+    rules = alef["workspace"]["sync"]["text_replacements"]
+    for rule in rules:
+        # The regex crate writes a group as `${1}`. ~keep
+        replacement = re.sub(r"\$\{(\d+)\}", r"\\g<\1>", rule["replace"])
+        matches = 0
+        for source in REPO_ROOT.glob(rule["path"]):
+            copy = target / source.relative_to(REPO_ROOT)
+            before = (copy if copy.exists() else source).read_text(encoding="utf-8")
+            after, count = re.subn(rule["search"], replacement, before)
+            assert re.sub(rule["search"], replacement, after) == after, f"{rule['path']} is not idempotent"
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_text(after, encoding="utf-8")
+            matches += count
+        assert matches, f"{rule['path']}: the search matches nothing"
+    return rules
 
-    found = {language for language in real if suite_counts.url_fallbacks(language, REPO_ROOT / "e2e")}
-    assert found == suite_counts.KNOWN_URL_FALLBACKS.keys()
+
+def test_no_generated_suite_has_a_default_address(tmp_path: Path) -> None:
+    paths = {rule["path"] for rule in replaced_suites(tmp_path)}
+
+    # This crate renders the Ruby specs, and tests/harness.rs checks them. ~keep
+    for language in sorted(set(LANGUAGES) - contract_suites(REPO_ROOT) - suite_counts.NO_SERVER - {"ruby"}):
+        pattern, _ = suite_counts.MARKERS[language]
+        assert list((tmp_path / "e2e").glob(pattern)), f"no test of {language} was examined"
+        assert suite_counts.url_fallbacks(language, tmp_path / "e2e") == []
+    assert {path.replace("e2e/", "test_apps/", 1) for path in paths if path.startswith("e2e/")} <= paths
+
+
+def test_the_replaced_tests_only_use_names_they_define(tmp_path: Path) -> None:
+    replaced_suites(tmp_path)
+
+    used = 0
+    for path in (path for path in tmp_path.rglob("*") if path.is_file()):
+        text = path.read_text(encoding="utf-8")
+        needs = {
+            "String baseUrl = sutUrl;": "private static String sutUrl;",
+            "expect.unreachable(": "import { describe, expect,",
+            "mock_server_url()": "defp mock_server_url do",
+        }
+        for name, definition in needs.items():
+            if name in text:
+                used += 1
+                assert definition in text, f"{path} uses {name}"
+        for signature, body in re.findall(r"    func test\w+\(\)([^{]*)\{\n(.*?)\n    \}", text, re.DOTALL):
+            assert "try XCTUnwrap(ProcessInfo" not in body or "throws" in signature, path
+    assert used
 
 
 def test_repository_skip_list_is_consistent() -> None:
