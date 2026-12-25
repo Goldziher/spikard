@@ -125,7 +125,8 @@ pub fn encode_grpc_message(payload: Bytes) -> Result<Bytes, Status> {
 ///
 /// Reads the gRPC frame format from the body stream, validating each frame
 /// and yielding individual message bytes. The body is read as the messages are
-/// taken, so at most one message is in memory besides the ones that the caller keeps.
+/// taken: the parser holds the message that it reads and what follows it in the
+/// last chunk of the body. Each yielded message is a copy of its own.
 /// This function waits for the first message.
 ///
 /// # Arguments
@@ -189,7 +190,7 @@ pub async fn parse_grpc_client_stream(
             Err(status) => Some((Err(status), None)),
         }
     });
-    Ok(Box::pin(stream::iter([Ok(first)]).chain(rest)))
+    Ok(Box::pin(stream::iter([Ok(first)]).chain(rest).fuse()))
 }
 
 /// Reads the messages of a request body one at a time.
@@ -272,9 +273,10 @@ impl FrameDecoder {
         }
 
         buffer.advance(GRPC_MESSAGE_HEADER_LEN);
-        let message = buffer.split_to(message_length).freeze();
+        let message = buffer.split_to(message_length);
         if compression_flag == 0 {
-            Ok(Some(message))
+            // A part of `buffer` would keep all of it in memory for as long as the message lives. ~keep
+            Ok(Some(Bytes::copy_from_slice(&message)))
         } else {
             decompress_message(
                 &message,
@@ -407,6 +409,36 @@ mod tests {
 
         let result = stream.next().await;
         assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn the_end_of_a_stream_can_be_read_again() {
+        let one_message = [0x00, 0x00, 0x00, 0x00, 0x01, b'a'];
+        let invalid_second = [&one_message[..], &[0x02, 0x00, 0x00, 0x00, 0x00]].concat();
+        for (body, count) in [(Vec::new(), 0), (one_message.to_vec(), 1), (invalid_second, 2)] {
+            let body = axum::body::Body::from(body);
+            let mut stream = parse_grpc_client_stream(body, 1024, None, true).await.unwrap();
+            for _ in 0..count {
+                assert!(stream.next().await.is_some());
+            }
+            assert!(stream.next().await.is_none());
+            assert!(stream.next().await.is_none());
+        }
+    }
+
+    #[test]
+    fn a_message_does_not_share_the_read_buffer() {
+        let decoder = FrameDecoder {
+            max_message_size: 1024,
+            grpc_encoding: None,
+            compression_enabled: true,
+        };
+        let mut buffer = BytesMut::from(&[0x00, 0x00, 0x00, 0x00, 0x01, b'a', 0x00][..]);
+        let message = decoder.decode(&mut buffer).unwrap().unwrap();
+
+        assert_eq!(message, b"a"[..]);
+        assert!(message.is_unique());
+        assert_eq!(buffer, [0x00][..]);
     }
 
     #[tokio::test]
