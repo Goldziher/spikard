@@ -1053,7 +1053,8 @@ output_pattern = "packages/{language}/README.md"
 
 # ~keep `tier` is the assignment of ADR 0026; templates/readme/partials/tier.md.jinja states it. The templates
 # ~keep list hooks, WebSocket and SSE only for a language that sets `lifecycle_hooks` or `websocket_sse`, and list
-# ~keep server features unless `server = false`.
+# ~keep server features unless `server = false`. `codegen` marks the output languages of `spikard generate`, and
+# ~keep `request_data` says what a handler gets where that is not typed structs.
 [crates.readme.languages.python]
 tier = 1
 template = "python.md"
@@ -1067,6 +1068,7 @@ snippets = { quickstart = "hello-world/app.md", request_data = "request_data.md"
 
 [crates.readme.languages.typescript]
 tier = 1
+codegen = true
 template = "language_package.md"
 output_path = "crates/spikard-node/README.md"
 name = "Spikard"
@@ -1079,6 +1081,7 @@ snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.m
 
 [crates.readme.languages.ruby]
 tier = 1
+codegen = true
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1090,6 +1093,7 @@ snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.m
 
 [crates.readme.languages.php]
 tier = 2
+codegen = true
 template = "language_package.md"
 name = "Spikard"
 package_name = "goldziher/spikard"
@@ -1101,6 +1105,7 @@ snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.m
 
 [crates.readme.languages.elixir]
 tier = 2
+codegen = true
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1181,6 +1186,7 @@ snippets = {}
 
 [crates.readme.languages.dart]
 tier = 3
+request_data = "`Request` with path, query, header and cookie values, the decoded body, and its bytes"
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1205,17 +1211,19 @@ snippets = {}
 
 [crates.readme.languages.swift]
 tier = 3
+request_data = "Handlers take the request and return the response as JSON text"
 template = "language_package.md"
 name = "Spikard"
 package_name = "Spikard"
 badge_url = "https://img.shields.io/badge/Swift-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Experimental Swift bindings for Spikard, a codegen-first web toolkit with a Rust core. Built with swift-bridge for macOS 13+, iOS 16+ and Linux."
+description = "Experimental Swift bindings for Spikard, a codegen-first web toolkit with a Rust core. Built with swift-bridge for macOS 13+ on Apple Silicon, iOS 16+ and Linux."
 package_manager = ["spm"]
 snippets = {}
 
 [crates.readme.languages.zig]
 tier = 3
+request_data = "`App.Request` with path, query, header and cookie values, the raw body, and `json(T, allocator)` for a typed body"
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1226,6 +1234,7 @@ package_manager = ["zig"]
 snippets = { hello_route = "hello_route.md" }
 
 [crates.readme.languages.rust]
+codegen = true
 lifecycle_hooks = true
 websocket_sse = true
 template = "language_package.md"

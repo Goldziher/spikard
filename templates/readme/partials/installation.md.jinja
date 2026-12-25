@@ -179,8 +179,11 @@ The [support matrix](https://goldziher.github.io/spikard/reference/support-matri
 - **Gleam 1.0+** and **Erlang/OTP 25+** required
 {% elif language == "swift" %}
 - **Swift {{ facts.minimum.swift }}+** on macOS {{ facts.minimum.macos }}+, iOS {{ facts.minimum.ios }}+ or Linux required
+- **Apple Silicon** required on macOS and in the iOS simulator
 {% elif language == "zig" %}
-- **Zig {{ facts.minimum.zig }}+** required; needs `spikard-ffi` static library at link time
+- **Zig {{ facts.minimum.zig }}+** required
+- The release tarball bundles the `spikard-ffi` library for Linux (x86_64, aarch64), macOS (arm64) and Windows (x86_64)
+- A build from source needs the library first: `cargo build --release -p spikard-ffi`
 {% elif language == "ffi" %}
 - C99 or C++11 compiler; `spikard-ffi` static/shared library from [GitHub Releases](https://github.com/Goldziher/spikard/releases)
 {% else %}

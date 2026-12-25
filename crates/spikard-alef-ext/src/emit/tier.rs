@@ -250,6 +250,44 @@ mod tests {
         }
     }
 
+    /// `spikard generate` writes these languages. Python has its own template.
+    #[test]
+    fn only_an_output_language_of_the_generator_advertises_codegen() {
+        const GENERATED: &[&str] = &["typescript", "ruby", "php", "elixir", "rust"];
+        const CLAIMS: &[&str] = &["Spec-driven codegen", "Spec support"];
+
+        let languages = crate_config()["readme"]["languages"].as_table().unwrap().clone();
+        let mut rendered = 0;
+        for (language, config) in &languages {
+            if config["template"].as_str() != Some("language_package.md") {
+                continue;
+            }
+            let readme = render(language);
+            for claim in CLAIMS {
+                assert_eq!(
+                    readme.contains(claim),
+                    GENERATED.contains(&language.as_str()),
+                    "{language}: `{claim}`"
+                );
+            }
+            rendered += 1;
+        }
+        assert_eq!(
+            rendered,
+            languages.len() - 2,
+            "all but Python and Go share the template"
+        );
+    }
+
+    #[test]
+    fn a_tier_3_server_readme_describes_the_request_of_its_handlers() {
+        for language in ["swift", "dart", "zig"] {
+            let readme = render(language);
+            assert_eq!(readme.matches("| **Request data** |").count(), 1, "{language}");
+            assert!(!readme.contains("Typed structs"), "{language}");
+        }
+    }
+
     #[test]
     fn the_shared_description_is_the_configured_one() {
         assert_eq!(

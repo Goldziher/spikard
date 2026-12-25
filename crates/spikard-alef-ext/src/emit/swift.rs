@@ -241,6 +241,7 @@ mod tests {
         }
         for template in [README_TEMPLATE, INSTALLATION_TEMPLATE] {
             assert_eq!(template.matches("macOS 13+, iOS 16+").count(), 1);
+            assert!(template.contains("Apple Silicon"));
         }
     }
 }

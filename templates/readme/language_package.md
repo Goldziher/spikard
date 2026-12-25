@@ -59,7 +59,7 @@
 {% elif language == "wasm" %}
 - **WebAssembly module** — wasm-bindgen classes for browsers, Node.js and Deno
 {% elif language == "swift" %}
-- **SwiftPM package** — swift-bridge over the shared HTTP core
+- **SwiftPM package** — swift-bridge over the shared HTTP core; Apple Silicon only on macOS and in the iOS simulator
 {% elif language == "zig" %}
 - **Zig wrapper** — explicit memory management over the C FFI
 - **Module root** — `@import("spikard")` exports `App` (with `App.Request`, `App.Response` and `App.Error`), `RouteBuilder`, and the configuration and data types
@@ -75,7 +75,9 @@
 There is no server in this package: it has no application, route, or handler API.
 {% else %}
 - **Type-safe routing** — HTTP definitions with path, query, body, and header validation across all bindings
+{% if codegen is defined and codegen %}
 - **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and JSON-RPC 2.0 support
+{% endif %}
 - **Shared fixtures** — the [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 - **Tower middleware** — compression, rate limiting, timeouts, auth (JWT/API key), static files
 {% if lifecycle_hooks is defined and lifecycle_hooks %}
@@ -123,8 +125,14 @@ exports and which tests it passes.
 | Feature | Support |
 |---|---|
 | **Type-safe routing** | Path, query, body, and header parameter validation |
+{% if request_data is defined %}
+| **Request data** | {{ request_data }} |
+{% else %}
 | **Request extraction** | Typed structs for JSON, form data, multipart, and raw bodies |
+{% endif %}
+{% if codegen is defined and codegen %}
 | **Spec support** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · JSON-RPC 2.0 |
+{% endif %}
 | **Middleware** | Compression, rate limiting, timeouts, authentication, static files |
 {% if lifecycle_hooks is defined and lifecycle_hooks %}
 | **Lifecycle hooks** | Request, pre-validation, pre-handler, response, and error hooks |

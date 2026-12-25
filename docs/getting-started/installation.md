@@ -105,6 +105,8 @@ and the fixtures its test suite passes.
     .package(url: "https://github.com/Goldziher/spikard.git", from: "{{ version }}")
     ```
 
+    On macOS and in the iOS simulator the package needs Apple Silicon.
+
 === "Zig"
 
     Add to your `build.zig.zon`. `zig fetch` downloads the release and writes its URL and hash:
@@ -112,6 +114,8 @@ and the fixtures its test suite passes.
     ```bash
     zig fetch --save=spikard https://github.com/Goldziher/spikard/releases/download/v{{ version }}/spikard-zig-v{{ version }}.tar.gz
     ```
+
+    The tarball bundles the C library for Linux, macOS on Apple Silicon and Windows.
 
 === "C"
 
