@@ -169,15 +169,16 @@ A failed tool call has `isError: true`, and its structured content is one docume
     "code": "path_outside_root",
     "message": "'../api.yaml' is outside the project root '/path/to/project'",
     "causes": [],
-    "location": { "path": "../api.yaml", "line": null, "column": null },
+    "location": { "path": "../api.yaml", "line": null, "column": null, "pointer": null },
     "hint": "..."
   }
 }
 ```
 
 `code` is stable within a release and is the field to branch on. `causes` runs from the direct cause to the
-root cause. `explain_error` returns the explanation and the fixes of a `code`. `location` and `hint` can be `null`, and the line and column of a location
-are set only when the parser reports them. The CLI prints the same document with `--format json`.
+root cause. `explain_error` returns the explanation and the fixes of a `code`. `location` and `hint` can be `null`.
+A place in a schema is a line and a column, or a JSON Pointer in `pointer`. The CLI prints the same document with
+`--format json`.
 
 ### Changes from 0.17
 
