@@ -11,10 +11,11 @@ use axum::{
     http::{Method, StatusCode},
     response::{IntoResponse, Response},
 };
-use jsonschema::error::ValidationErrorKind;
-use serde_json::Value;
+use jsonschema::JsonType;
+use jsonschema::error::{TypeKind, ValidationErrorKind};
+use serde_json::{Value, json};
 use spikard_core::ProblemFieldError;
-use spikard_core::validation::error_mapper::ErrorCondition;
+use spikard_core::validation::error_mapper::{ErrorCondition, ErrorMapper};
 use std::sync::Arc;
 use tracing::{debug, error, trace, warn};
 
@@ -337,7 +338,10 @@ fn refuse_handshake(rejection: &WebSocketUpgradeRejection) -> Response {
     error.into_axum()
 }
 
-/// Check a message against its schema. The failures have the same shape as those of a request body.
+/// Check a message against its schema.
+///
+/// The failures have the types, texts and limits that [`ErrorMapper`] gives those of a request body, but not the
+/// rejected values: the client already has them.
 fn check_message(validator: &jsonschema::Validator, message: &Value) -> Result<(), Error> {
     if validator.is_valid(message) {
         return Ok(());
@@ -345,13 +349,13 @@ fn check_message(validator: &jsonschema::Validator, message: &Value) -> Result<(
     Err(Error::Validation {
         errors: validator
             .iter_errors(message)
-            .map(|failure| field_error(&failure))
+            .flat_map(|failure| field_errors(&failure))
             .collect(),
     })
 }
 
-/// Describe one failure without the rejected value, which the client already has.
-fn field_error(failure: &jsonschema::ValidationError<'_>) -> ProblemFieldError {
+/// Describe one failure of the validator: one entry, or one for each property that is not allowed.
+fn field_errors(failure: &jsonschema::ValidationError<'_>) -> Vec<ProblemFieldError> {
     let mut loc = vec!["body".to_string()];
     loc.extend(
         failure
@@ -362,17 +366,108 @@ fn field_error(failure: &jsonschema::ValidationError<'_>) -> ProblemFieldError {
             .map(|segment| segment.replace("~1", "/").replace("~0", "~")),
     );
     match failure.kind() {
-        ValidationErrorKind::Required { property } => loc.extend(property.as_str().map(ToString::to_string)),
-        ValidationErrorKind::AdditionalProperties { unexpected } => loc.extend(unexpected.first().cloned()),
-        _ => {}
+        ValidationErrorKind::AdditionalProperties { unexpected } => unexpected
+            .iter()
+            .map(|field| {
+                let mut loc = loc.clone();
+                loc.push(field.clone());
+                let condition = ErrorCondition::AdditionalProperties { field: field.clone() };
+                field_error(loc, &condition, &Value::Null, "")
+            })
+            .collect(),
+        ValidationErrorKind::Required { property } => {
+            loc.extend(property.as_str().map(ToString::to_string));
+            vec![field_error(loc, &ErrorCondition::Missing, &Value::Null, "")]
+        }
+        kind => {
+            let (condition, rule) = broken_rule(kind);
+            vec![field_error(loc, &condition, &rule, &masked_text(failure))]
+        }
     }
+}
 
-    let condition = ErrorCondition::from_schema_error(failure.schema_path().as_str(), &failure.to_string());
+/// `rule` holds the keyword that failed, from which the mapper reads the limit.
+fn field_error(loc: Vec<String>, condition: &ErrorCondition, rule: &Value, text: &str) -> ProblemFieldError {
+    let (error_type, msg, ctx) = ErrorMapper::map_error(condition, rule, "", text);
     ProblemFieldError {
-        error_type: condition.error_type().to_string(),
+        error_type,
         loc,
-        msg: condition.default_message().to_string(),
-        ..ProblemFieldError::default()
+        msg,
+        input: None,
+        ctx,
+    }
+}
+
+/// The condition of a failure and the keyword of the schema that failed.
+///
+/// `ErrorCondition::from_schema_error` is not used: it searches the schema path and the message, which contain
+/// property names and the rejected value, for the names of keywords. ~keep
+fn broken_rule(kind: &ValidationErrorKind) -> (ErrorCondition, Value) {
+    match kind {
+        ValidationErrorKind::MinLength { limit } => (
+            ErrorCondition::StringTooShort { min_length: None },
+            json!({ "minLength": limit }),
+        ),
+        ValidationErrorKind::MaxLength { limit } => (
+            ErrorCondition::StringTooLong { max_length: None },
+            json!({ "maxLength": limit }),
+        ),
+        ValidationErrorKind::ExclusiveMinimum { limit } => (
+            ErrorCondition::GreaterThan { value: None },
+            json!({ "exclusiveMinimum": limit }),
+        ),
+        ValidationErrorKind::Minimum { limit } => (
+            ErrorCondition::GreaterThanEqual { value: None },
+            json!({ "minimum": limit }),
+        ),
+        ValidationErrorKind::ExclusiveMaximum { limit } => (
+            ErrorCondition::LessThan { value: None },
+            json!({ "exclusiveMaximum": limit }),
+        ),
+        ValidationErrorKind::Maximum { limit } => (
+            ErrorCondition::LessThanEqual { value: None },
+            json!({ "maximum": limit }),
+        ),
+        ValidationErrorKind::Enum { options } => (ErrorCondition::Enum { values: None }, json!({ "enum": **options })),
+        ValidationErrorKind::Pattern { pattern } => (
+            ErrorCondition::StringPatternMismatch { pattern: None },
+            json!({ "pattern": pattern }),
+        ),
+        ValidationErrorKind::MinItems { limit } => (
+            ErrorCondition::TooFewItems { min_items: None },
+            json!({ "minItems": limit }),
+        ),
+        ValidationErrorKind::MaxItems { limit } => (ErrorCondition::TooManyItems, json!({ "maxItems": limit })),
+        ValidationErrorKind::Format { format } => {
+            let condition = match format.as_str() {
+                "email" | "idn-email" => ErrorCondition::EmailFormat,
+                "uuid" => ErrorCondition::UuidFormat,
+                "date-time" => ErrorCondition::DatetimeFormat,
+                "date" => ErrorCondition::DateFormat,
+                _ => ErrorCondition::FormatError,
+            };
+            (condition, Value::Null)
+        }
+        ValidationErrorKind::Type { kind } => {
+            let expected_type = match kind {
+                TypeKind::Single(expected) => expected.to_string(),
+                TypeKind::Multiple(expected) => {
+                    let names: Vec<&str> = expected.iter().map(JsonType::as_str).collect();
+                    names.join(" or ")
+                }
+            };
+            (ErrorCondition::TypeMismatch { expected_type }, Value::Null)
+        }
+        _ => (ErrorCondition::ValidationError, Value::Null),
+    }
+}
+
+/// The text of the validator with a placeholder for the rejected value.
+fn masked_text(failure: &jsonschema::ValidationError<'_>) -> String {
+    match failure.kind() {
+        // The mask of the outer error does not reach the inner one, whose value is a property name. ~keep
+        ValidationErrorKind::PropertyNames { error } => error.masked().to_string(),
+        _ => failure.masked().to_string(),
     }
 }
 
@@ -586,46 +681,150 @@ mod tests {
 
     #[test]
     fn an_invalid_message_lists_each_failure_without_its_value() {
-        let validator = jsonschema::validator_for(&serde_json::json!({
+        let validator = jsonschema::validator_for(&json!({
             "type": "object",
             "properties": {
+                "type": { "const": "chat" },
                 "channel": { "type": "string" },
+                "tags": { "type": "array", "minItems": 2 },
                 "user": { "type": "object", "properties": { "a/b": { "minLength": 3 } } }
             },
             "required": ["channel"],
             "additionalProperties": false
         }))
         .unwrap();
+        let message = json!({
+            "type": "SENTINEL minLength",
+            "tags": ["SENTINEL"],
+            "user": { "a/b": "hi" },
+            "other": "SENTINEL",
+            "second": "SENTINEL"
+        });
 
-        let error = check_message(&validator, &serde_json::json!({ "user": { "a/b": "hi" }, "other": 1 }))
-            .expect_err("the message is invalid");
+        let error = check_message(&validator, &message).expect_err("the message is invalid");
         let problem = serde_json::to_value(error.to_problem()).unwrap();
-        let mut failures: Vec<(Value, Value)> = problem["errors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|failure| (failure["loc"].clone(), failure["type"].clone()))
-            .collect();
-        failures.sort_by_key(|(loc, _)| loc.to_string());
+        let mut failures = problem["errors"].as_array().unwrap().clone();
+        failures.sort_by_key(|failure| failure["loc"].to_string());
 
         assert_eq!(problem["code"], "validation_error");
         assert_eq!(problem["status"], 422);
         assert_eq!(
-            failures,
-            [
-                (serde_json::json!(["body", "channel"]), serde_json::json!("missing")),
-                (
-                    serde_json::json!(["body", "other"]),
-                    serde_json::json!("validation_error")
-                ),
-                (
-                    serde_json::json!(["body", "user", "a/b"]),
-                    serde_json::json!("string_too_short")
-                ),
-            ]
+            Value::Array(failures),
+            json!([
+                { "type": "missing", "loc": ["body", "channel"], "msg": "Field required" },
+                {
+                    "type": "validation_error",
+                    "loc": ["body", "other"],
+                    "msg": "Additional properties are not allowed",
+                    "ctx": { "additional_properties": false, "unexpected_field": "other" }
+                },
+                {
+                    "type": "validation_error",
+                    "loc": ["body", "second"],
+                    "msg": "Additional properties are not allowed",
+                    "ctx": { "additional_properties": false, "unexpected_field": "second" }
+                },
+                {
+                    "type": "too_short",
+                    "loc": ["body", "tags"],
+                    "msg": "List should have at least 2 item after validation",
+                    "ctx": { "min_length": 2 }
+                },
+                { "type": "validation_error", "loc": ["body", "type"], "msg": "\"chat\" was expected" },
+                {
+                    "type": "string_too_short",
+                    "loc": ["body", "user", "a/b"],
+                    "msg": "String should have at least 3 characters",
+                    "ctx": { "min_length": 3 }
+                }
+            ])
         );
+        assert!(!problem.to_string().contains("SENTINEL"), "{problem}");
         assert!(!problem.to_string().contains("\"hi\""), "{problem}");
-        assert!(check_message(&validator, &serde_json::json!({ "channel": "chat" })).is_ok());
+        assert!(check_message(&validator, &json!({ "channel": "chat" })).is_ok());
+    }
+
+    #[test]
+    fn a_message_failure_reads_like_that_of_a_request_body() {
+        use spikard_core::validation::SchemaValidator;
+
+        for (rule, value) in [
+            (json!({ "minLength": 3 }), json!("ab")),
+            (json!({ "maxLength": 3 }), json!("abcd")),
+            (json!({ "minimum": 3 }), json!(2)),
+            (json!({ "exclusiveMinimum": 3 }), json!(3)),
+            (json!({ "maximum": 3 }), json!(4)),
+            (json!({ "exclusiveMaximum": 3 }), json!(3)),
+            (json!({ "enum": ["a", "b", "c"] }), json!("d")),
+            (json!({ "pattern": "^a+$" }), json!("b")),
+            (json!({ "type": "array", "minItems": 2 }), json!([1])),
+            (json!({ "type": "array", "maxItems": 1 }), json!([1, 2])),
+            (json!({ "type": "string" }), json!(1)),
+            (json!({ "type": "integer" }), json!("x")),
+            (json!({ "type": "number" }), json!("x")),
+            (json!({ "type": "boolean" }), json!("x")),
+            (json!({ "type": "object" }), json!("x")),
+            (json!({ "type": "string", "format": "email" }), json!("x")),
+            (json!({ "type": "string", "format": "uuid" }), json!("x")),
+            (json!({ "type": "string", "format": "date-time" }), json!("x")),
+            (json!({ "type": "string", "format": "date" }), json!("x")),
+        ] {
+            let schema = json!({ "type": "object", "properties": { "field": rule } });
+            let message = json!({ "field": value });
+            let validator = jsonschema::options()
+                .should_validate_formats(true)
+                .build(&schema)
+                .unwrap();
+            let body_failures: Vec<ProblemFieldError> = SchemaValidator::new(schema.clone())
+                .unwrap()
+                .validate(&message)
+                .expect_err("the body is invalid")
+                .errors
+                .into_iter()
+                .map(|detail| ProblemFieldError {
+                    input: None,
+                    ..ProblemFieldError::from(detail)
+                })
+                .collect();
+
+            let Err(Error::Validation { errors }) = check_message(&validator, &message) else {
+                panic!("expected a validation error for {schema}");
+            };
+
+            assert_eq!(errors.len(), 1, "{schema}");
+            assert_eq!(errors, body_failures, "{schema}");
+        }
+    }
+
+    #[test]
+    fn a_failure_without_a_condition_of_its_own_masks_the_value() {
+        for (schema, message, msg) in [
+            (
+                json!({ "propertyNames": { "maxLength": 3 } }),
+                json!({ "SENTINEL": 1 }),
+                "value is longer than 3 characters",
+            ),
+            (
+                json!({ "uniqueItems": true }),
+                json!(["SENTINEL", "SENTINEL"]),
+                "value has non-unique elements",
+            ),
+            (
+                json!({ "type": ["string", "null"] }),
+                json!({ "SENTINEL": 1 }),
+                "Input should be a valid null or string",
+            ),
+        ] {
+            let validator = jsonschema::validator_for(&schema).unwrap();
+
+            let Err(Error::Validation { errors }) = check_message(&validator, &message) else {
+                panic!("expected a validation error for {schema}");
+            };
+
+            assert_eq!(errors.len(), 1, "{schema}");
+            assert_eq!(errors[0].msg, msg, "{schema}");
+            assert_eq!(errors[0].loc, ["body"], "{schema}");
+        }
     }
 
     #[derive(Debug)]
