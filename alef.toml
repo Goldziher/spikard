@@ -1224,7 +1224,7 @@ badge_url = "https://img.shields.io/badge/Zig-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Experimental Zig bindings for Spikard, a codegen-first web toolkit with a Rust core. A Zig wrapper over the C FFI."
 package_manager = ["zig"]
-snippets = {}
+snippets = { hello_route = "hello_route.md" }
 
 [crates.readme.languages.rust]
 lifecycle_hooks = true

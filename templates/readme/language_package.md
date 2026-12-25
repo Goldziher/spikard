@@ -61,6 +61,7 @@
 - **SwiftPM package** — swift-bridge over the shared HTTP core
 {% elif language == "zig" %}
 - **Zig wrapper** — explicit memory management over the C FFI
+- **Module root** — `@import("spikard")` exports `App` (with `App.Request`, `App.Response` and `App.Error`), `RouteBuilder`, and the configuration and data types
 {% else %}
 - **{{ name }}** — compiled from the shared Rust HTTP core via alef-generated bindings
 {% endif %}
