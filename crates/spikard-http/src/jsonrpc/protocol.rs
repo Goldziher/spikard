@@ -446,13 +446,21 @@ pub mod error_codes {
     /// Invalid params
     ///
     /// Invalid method parameter(s).
-    #[cfg(test)]
     pub const INVALID_PARAMS: i32 = -32602;
 
     /// Internal error
     ///
     /// Internal JSON-RPC error.
     pub const INTERNAL_ERROR: i32 = -32603;
+
+    /// The route of the method requires credentials that the request does not have
+    pub const UNAUTHORIZED: i32 = -32001;
+
+    /// The credentials of the request do not permit the call
+    pub const FORBIDDEN: i32 = -32003;
+
+    /// The caller sent more calls than the rate limit of the route allows
+    pub const RATE_LIMITED: i32 = -32029;
 
     /// Server error (base)
     ///

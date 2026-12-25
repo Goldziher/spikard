@@ -45,6 +45,7 @@ use super::router::{JsonRpcRequestOrBatch, JsonRpcRouter};
 use crate::error::Error;
 use crate::handler_trait::RequestData;
 use axum::{
+    Extension,
     extract::{State, rejection::StringRejection},
     http::{HeaderMap, Method, StatusCode, header},
     response::{IntoResponse, Response as AxumResponse},
@@ -74,6 +75,7 @@ pub struct JsonRpcState {
 /// * `state` - The application state containing the JSON-RPC router
 /// * `headers` - HTTP request headers (used for Content-Type validation)
 /// * `uri` - HTTP request URI (used for extracting path and query params)
+/// * `carrier` - The request as the `on_request` hooks left it, with the address of the client
 /// * `body` - The raw request body as a string, or the reason why it could not be read
 ///
 /// # Returns
@@ -105,6 +107,7 @@ pub async fn handle_jsonrpc(
     State(state): State<Arc<JsonRpcState>>,
     headers: HeaderMap,
     uri: axum::http::Uri,
+    carrier: Option<Extension<RequestData>>,
     body: Result<String, StringRejection>,
 ) -> AxumResponse {
     if !validate_content_type(&headers) {
@@ -127,7 +130,10 @@ pub async fn handle_jsonrpc(
         }
     };
 
-    let request_data = create_jsonrpc_request_data(&headers, &uri);
+    let request_data = match carrier {
+        Some(Extension(data)) => data,
+        None => create_jsonrpc_request_data(&headers, &uri),
+    };
 
     let response = match request {
         JsonRpcRequestOrBatch::Single(req) => {
@@ -216,10 +222,20 @@ fn body_error(rejection: &StringRejection) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jsonrpc::{method_registry::JsonRpcMethodRegistry, router::JsonRpcRouter};
+    use crate::auth::ApiKeyVerifier;
+    use crate::jsonrpc::method_registry::{JsonRpcMethodRegistry, MethodMetadata, RegistryError};
+    use crate::jsonrpc::protocol::error_codes;
+    use crate::rate_limiter::RateLimiter;
+    use crate::server::layers::StepProbe;
+    use crate::server::pipeline::testing::{policy, runtime_with};
+    use crate::server::policy::RoutePolicy;
+    use crate::{ApiKeyConfig, Handler, HandlerResult, HttpResponse, RateLimitConfig, Route, SchemaValidator};
     use axum::body::Body;
     use axum::http::Request;
     use serde_json::json;
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Helper to create a test state
     fn create_test_state() -> Arc<JsonRpcState> {
@@ -272,7 +288,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"test.method","params":{},"id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
 
@@ -291,7 +307,7 @@ mod tests {
         ]"#
         .to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
 
@@ -306,7 +322,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"test","id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
 
@@ -337,6 +353,7 @@ mod tests {
                 State(create_test_state()),
                 create_json_headers(),
                 create_test_uri(),
+                None,
                 Err(rejection),
             )
             .await;
@@ -353,7 +370,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"test.method","params":{},"id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -365,7 +382,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"invalid json"}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -382,7 +399,7 @@ mod tests {
         ]"#
         .to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -431,7 +448,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"nonexistent.method","params":{},"id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -448,7 +465,7 @@ mod tests {
         ]"#
         .to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -467,7 +484,7 @@ mod tests {
         ]"#
         .to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -479,7 +496,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"[]"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -498,7 +515,7 @@ mod tests {
         }))
         .unwrap();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -511,8 +528,122 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"test","id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, None, Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    /// Counts its calls and answers with the `params`.
+    struct CountingHandler(Arc<AtomicUsize>);
+
+    impl Handler for CountingHandler {
+        fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move { Ok(HttpResponse::json(request.json()?.clone())) })
+        }
+    }
+
+    /// Serves `route` as the method `pay` with these settings.
+    fn state_with(
+        route: Route,
+        policy: RoutePolicy,
+        calls: &Arc<AtomicUsize>,
+    ) -> Result<Arc<JsonRpcState>, RegistryError> {
+        let registry = JsonRpcMethodRegistry::new();
+        let handler = Arc::new(CountingHandler(Arc::clone(calls)));
+        let runtime = runtime_with(route, handler, policy, StepProbe::default());
+        registry.register("pay", Arc::new(runtime), MethodMetadata::new("pay"))?;
+        let router = Arc::new(JsonRpcRouter::new(Arc::new(registry), true, 100));
+        Ok(Arc::new(JsonRpcState { router }))
+    }
+
+    /// Send a body through the endpoint, with the request that step 7 left behind.
+    async fn call(state: &Arc<JsonRpcState>, carrier: RequestData, body: &serde_json::Value) -> serde_json::Value {
+        let response = handle_jsonrpc(
+            State(Arc::clone(state)),
+            create_json_headers(),
+            create_test_uri(),
+            Some(Extension(carrier)),
+            Ok(body.to_string()),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_protected_method_is_refused_through_a_public_endpoint() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let verifier = ApiKeyVerifier::new("api_key_auth", &ApiKeyConfig::from_keys(["secret"])).unwrap();
+        let policy = RoutePolicy {
+            api_key: Some(Arc::new(verifier)),
+            ..policy()
+        };
+        let state = state_with(Route::default(), policy, &calls).unwrap();
+        let pay = json!({"jsonrpc": "2.0", "method": "pay", "params": {"amount": 1}, "id": 1});
+
+        let single = call(&state, RequestData::default(), &pay).await;
+        let batch = call(&state, RequestData::default(), &json!([pay.clone(), pay.clone()])).await;
+
+        assert_eq!(single["error"]["code"], error_codes::UNAUTHORIZED);
+        assert_eq!(batch.as_array().map(Vec::len), Some(2));
+        assert_eq!(batch[1]["error"]["code"], error_codes::UNAUTHORIZED);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        let mut carrier = RequestData::default();
+        carrier
+            .headers_mut()
+            .insert("x-api-key", header::HeaderValue::from_static("secret"));
+        let accepted = call(&state, carrier, &pay).await;
+
+        assert_eq!(accepted["result"], json!({"amount": 1}));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn the_schema_of_the_route_checks_the_params() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let schema = json!({"type": "object", "required": ["amount"]});
+        let route = Route {
+            request_validator: Some(Arc::new(SchemaValidator::new(schema).unwrap())),
+            ..Route::default()
+        };
+        let state = state_with(route, policy(), &calls).unwrap();
+
+        let response = call(
+            &state,
+            RequestData::default(),
+            &json!([
+                {"jsonrpc": "2.0", "method": "pay", "params": {}, "id": 1},
+                {"jsonrpc": "2.0", "method": "pay", "params": {"amount": 1}, "id": 2}
+            ]),
+        )
+        .await;
+
+        assert_eq!(response[0]["error"]["code"], error_codes::INVALID_PARAMS);
+        assert_eq!(response[1]["result"], json!({"amount": 1}));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn the_rate_limit_of_the_route_counts_each_item_of_a_batch() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let config = RateLimitConfig {
+            requests: 1,
+            ..RateLimitConfig::default()
+        };
+        let policy = RoutePolicy {
+            rate_limit: Some(Arc::new(RateLimiter::from_config("rate_limit", &config).unwrap())),
+            ..policy()
+        };
+        let state = state_with(Route::default(), policy, &calls).unwrap();
+        let pay = |id: u32| json!({"jsonrpc": "2.0", "method": "pay", "id": id});
+
+        let response = call(&state, RequestData::default(), &json!([pay(1), pay(2)])).await;
+
+        assert_eq!(response[0]["result"], json!(null));
+        assert_eq!(response[1]["error"]["code"], error_codes::RATE_LIMITED);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }

@@ -1,9 +1,9 @@
 //! JSON-RPC method registry for handler registration and lookup
 //!
 //! This module provides thread-safe registration and retrieval of JSON-RPC methods
-//! with their associated handlers and metadata.
+//! with the routes that answer them and their metadata.
 
-use crate::handler_trait::Handler;
+use crate::server::pipeline::RouteRuntime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -127,42 +127,21 @@ impl MethodMetadata {
     }
 }
 
-/// Type alias for handler and metadata pair
-type MethodEntry = (Arc<dyn Handler>, MethodMetadata);
+/// The route that a method maps to, and the metadata of the method
+type MethodEntry = (Arc<RouteRuntime>, MethodMetadata);
 
 /// Type alias for the internal storage structure
 type MethodStorage = Arc<RwLock<HashMap<String, MethodEntry>>>;
 
-/// Type alias for list_all return type: (name, handler, metadata)
-type MethodListEntry = (String, Arc<dyn Handler>, MethodMetadata);
+/// Type alias for list_all return type: (name, route, metadata)
+type MethodListEntry = (String, Arc<RouteRuntime>, MethodMetadata);
 
 /// Thread-safe registry for JSON-RPC methods
 ///
-/// Stores handlers along with their metadata. The registry uses `Arc<RwLock>` for
-/// thread-safe concurrent access with low contention for reads.
-///
-/// # Example
-///
-/// ```ignore
-/// use spikard_http::jsonrpc::method_registry::{JsonRpcMethodRegistry, MethodMetadata};
-/// use std::sync::Arc;
-///
-/// let registry = JsonRpcMethodRegistry::new();
-///
-/// // Register a method (handler implementation omitted for brevity)
-/// registry.register(
-///     "add",
-///     Arc::new(add_handler),
-///     MethodMetadata::new("add").with_description("Add two numbers"),
-/// );
-///
-/// // Lookup a method
-/// if let Some(handler) = registry.get("add") {
-///     // Use handler
-/// }
-/// ```
+/// Maps each method to its route, so that a call passes the same steps as a request to that route. The registry
+/// uses `Arc<RwLock>` for thread-safe concurrent access with low contention for reads.
 pub struct JsonRpcMethodRegistry {
-    /// Internal storage: method name -> (handler, metadata)
+    /// Internal storage: method name -> (route, metadata)
     methods: MethodStorage,
 }
 
@@ -174,50 +153,32 @@ impl JsonRpcMethodRegistry {
         }
     }
 
-    /// Register a method with its handler and metadata
+    /// Register a method with its route and metadata
     ///
     /// If a method with the same name already exists, it will be replaced.
     ///
     /// # Arguments
     ///
     /// * `name` - The method name (e.g., "add", "multiply")
-    /// * `handler` - The handler that processes this method
+    /// * `runtime` - The route that answers the method
     /// * `metadata` - Metadata describing the method
     ///
     /// # Returns
     ///
     /// Returns `Ok(())` on success, or `Err(RegistryError)` if the lock cannot be acquired.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// # use spikard_http::jsonrpc::{JsonRpcMethodRegistry, MethodMetadata};
-    /// # use std::sync::Arc;
-    /// # struct DummyHandler;
-    /// # impl spikard_http::handler_trait::Handler for DummyHandler {
-    /// #     fn call(&self, _: spikard_http::RequestData) -> std::pin::Pin<Box<dyn std::future::Future<Output = spikard_http::handler_trait::HandlerResult> + Send + '_>> {
-    /// #         Box::pin(async { Err(spikard_http::Error::RouteNotFound) })
-    /// #     }
-    /// # }
-    /// let registry = JsonRpcMethodRegistry::new();
-    /// let handler = Arc::new(DummyHandler);
-    /// let metadata = MethodMetadata::new("test");
-    /// registry.register("test", handler, metadata)?;
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
     pub fn register(
         &self,
         name: impl Into<String>,
-        handler: Arc<dyn Handler>,
+        runtime: Arc<RouteRuntime>,
         metadata: MethodMetadata,
     ) -> Result<(), RegistryError> {
         let name = name.into();
         let mut methods = self.methods.write().map_err(|_| RegistryError::lock_poisoned())?;
-        methods.insert(name, (handler, metadata));
+        methods.insert(name, (runtime, metadata));
         Ok(())
     }
 
-    /// Get a handler by method name
+    /// Get the route of a method
     ///
     /// Returns `None` if the method is not registered.
     ///
@@ -227,24 +188,24 @@ impl JsonRpcMethodRegistry {
     ///
     /// # Returns
     ///
-    /// `Ok(Option<Arc<dyn Handler>>)` containing the handler if found, `Ok(None)` if not found,
+    /// `Ok(Some)` with the route if found, `Ok(None)` if not found,
     /// or `Err(RegistryError)` if the lock cannot be acquired.
-    pub fn get(&self, name: &str) -> Result<Option<Arc<dyn Handler>>, RegistryError> {
+    pub fn get(&self, name: &str) -> Result<Option<Arc<RouteRuntime>>, RegistryError> {
         let methods = self.methods.read().map_err(|_| RegistryError::lock_poisoned())?;
-        Ok(methods.get(name).map(|(handler, _)| Arc::clone(handler)))
+        Ok(methods.get(name).map(|(runtime, _)| Arc::clone(runtime)))
     }
 
     /// Get all methods with their metadata
     ///
     /// # Returns
     ///
-    /// `Ok(Vec)` containing tuples of method name, handler, and metadata,
+    /// `Ok(Vec)` containing tuples of method name, route, and metadata,
     /// or `Err(RegistryError)` if the lock cannot be acquired.
     pub fn list_all(&self) -> Result<Vec<MethodListEntry>, RegistryError> {
         let methods = self.methods.read().map_err(|_| RegistryError::lock_poisoned())?;
         Ok(methods
             .iter()
-            .map(|(name, (handler, metadata))| (name.clone(), Arc::clone(handler), metadata.clone()))
+            .map(|(name, (runtime, metadata))| (name.clone(), Arc::clone(runtime), metadata.clone()))
             .collect())
     }
 }
@@ -265,6 +226,17 @@ impl Clone for JsonRpcMethodRegistry {
 
 #[cfg(test)]
 impl JsonRpcMethodRegistry {
+    /// Register a method whose route has no settings of its own.
+    pub fn register_handler(
+        &self,
+        name: impl Into<String>,
+        handler: Arc<dyn crate::Handler>,
+        metadata: MethodMetadata,
+    ) -> Result<(), RegistryError> {
+        let runtime = crate::server::pipeline::testing::runtime(crate::Route::default(), handler);
+        self.register(name, Arc::new(runtime), metadata)
+    }
+
     pub fn get_metadata(&self, name: &str) -> Result<Option<MethodMetadata>, RegistryError> {
         let methods = self.methods.read().map_err(|_| RegistryError::lock_poisoned())?;
         Ok(methods.get(name).map(|(_, metadata)| metadata.clone()))
@@ -274,7 +246,7 @@ impl JsonRpcMethodRegistry {
         let methods = self.methods.read().map_err(|_| RegistryError::lock_poisoned())?;
         Ok(methods
             .get(name)
-            .map(|(handler, metadata)| (Arc::clone(handler), metadata.clone())))
+            .map(|(runtime, metadata)| (Arc::clone(runtime), metadata.clone())))
     }
 
     pub fn list_methods(&self) -> Result<Vec<String>, RegistryError> {
@@ -322,7 +294,7 @@ impl JsonRpcMethodRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::handler_trait::{HandlerResult, RequestData};
+    use crate::handler_trait::{Handler, HandlerResult, RequestData};
 
     /// Mock handler for testing
     struct MockHandler;
@@ -359,7 +331,7 @@ mod tests {
         let metadata = MethodMetadata::new("test_method");
 
         registry
-            .register("test_method", handler.clone(), metadata.clone())
+            .register_handler("test_method", handler.clone(), metadata.clone())
             .unwrap();
 
         assert!(!registry.is_empty().unwrap());
@@ -385,13 +357,13 @@ mod tests {
         let handler = create_mock_handler();
 
         registry
-            .register("zebra", handler.clone(), MethodMetadata::new("zebra"))
+            .register_handler("zebra", handler.clone(), MethodMetadata::new("zebra"))
             .unwrap();
         registry
-            .register("apple", handler.clone(), MethodMetadata::new("apple"))
+            .register_handler("apple", handler.clone(), MethodMetadata::new("apple"))
             .unwrap();
         registry
-            .register("banana", handler.clone(), MethodMetadata::new("banana"))
+            .register_handler("banana", handler.clone(), MethodMetadata::new("banana"))
             .unwrap();
 
         let methods = registry.list_methods().unwrap();
@@ -405,12 +377,12 @@ mod tests {
         let handler2 = create_mock_handler();
 
         registry
-            .register("method", handler1, MethodMetadata::new("method"))
+            .register_handler("method", handler1, MethodMetadata::new("method"))
             .unwrap();
         assert_eq!(registry.len().unwrap(), 1);
 
         registry
-            .register("method", handler2, MethodMetadata::new("method"))
+            .register_handler("method", handler2, MethodMetadata::new("method"))
             .unwrap();
         assert_eq!(registry.len().unwrap(), 1);
     }
@@ -421,7 +393,7 @@ mod tests {
         let handler = create_mock_handler();
 
         registry
-            .register("method", handler, MethodMetadata::new("method"))
+            .register_handler("method", handler, MethodMetadata::new("method"))
             .unwrap();
         assert_eq!(registry.len().unwrap(), 1);
 
@@ -444,13 +416,13 @@ mod tests {
         let handler = create_mock_handler();
 
         registry
-            .register("method1", handler.clone(), MethodMetadata::new("method1"))
+            .register_handler("method1", handler.clone(), MethodMetadata::new("method1"))
             .unwrap();
         registry
-            .register("method2", handler.clone(), MethodMetadata::new("method2"))
+            .register_handler("method2", handler.clone(), MethodMetadata::new("method2"))
             .unwrap();
         registry
-            .register("method3", handler.clone(), MethodMetadata::new("method3"))
+            .register_handler("method3", handler.clone(), MethodMetadata::new("method3"))
             .unwrap();
 
         assert_eq!(registry.len().unwrap(), 3);
@@ -465,7 +437,7 @@ mod tests {
         let handler = create_mock_handler();
         let metadata = MethodMetadata::new("method").with_description("Test method");
 
-        registry.register("method", handler.clone(), metadata).unwrap();
+        registry.register_handler("method", handler.clone(), metadata).unwrap();
 
         let result = registry.get_with_metadata("method").unwrap();
         assert!(result.is_some());
@@ -481,10 +453,10 @@ mod tests {
         let handler = create_mock_handler();
 
         registry
-            .register("add", handler.clone(), MethodMetadata::new("add"))
+            .register_handler("add", handler.clone(), MethodMetadata::new("add"))
             .unwrap();
         registry
-            .register("subtract", handler.clone(), MethodMetadata::new("subtract"))
+            .register_handler("subtract", handler.clone(), MethodMetadata::new("subtract"))
             .unwrap();
 
         let all = registry.list_all().unwrap();
@@ -501,7 +473,7 @@ mod tests {
         let handler = create_mock_handler();
 
         registry1
-            .register("method", handler, MethodMetadata::new("method"))
+            .register_handler("method", handler, MethodMetadata::new("method"))
             .unwrap();
 
         let registry2 = registry1.clone();
@@ -568,7 +540,7 @@ mod tests {
 
         let handler = create_mock_handler();
         let err = registry
-            .register("method", handler, MethodMetadata::new("method"))
+            .register_handler("method", handler, MethodMetadata::new("method"))
             .expect_err("poisoned lock should error");
         assert!(err.to_string().contains("lock was poisoned"));
 

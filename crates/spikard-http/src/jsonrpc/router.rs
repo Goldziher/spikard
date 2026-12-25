@@ -39,9 +39,13 @@
 
 use super::method_registry::JsonRpcMethodRegistry;
 use super::protocol::*;
+use crate::error::Error;
 use crate::handler_trait::RequestData;
 use crate::response::into_axum;
+use crate::server::pipeline::{RouteRuntime, admit, execute};
+use axum::http::StatusCode;
 use serde_json::Value;
+use spikard_core::HttpResponse;
 use std::sync::Arc;
 
 /// JSON-RPC router for handling single and batch requests
@@ -95,7 +99,8 @@ impl JsonRpcRouter {
     /// Processes a single request by:
     /// 1. Checking if the method exists in the registry
     /// 2. Handling notifications (requests without IDs)
-    /// 3. Invoking the handler with the HTTP request context and the call's `params` as the request body
+    /// 3. Running the steps of the route of the method, with the HTTP request context and the call's `params` as the
+    ///    request body: rate limit and authentication, then hooks, validation and handler
     /// 4. Converting handler responses to JSON-RPC format
     /// 5. Returning appropriately formatted responses
     ///
@@ -110,8 +115,8 @@ impl JsonRpcRouter {
     /// # Returns
     ///
     /// A `JsonRpcResponseType` containing either a success response with the
-    /// handler's result or an error response if the method is not found or
-    /// the handler fails
+    /// handler's result or an error response if the method is not found, the
+    /// route refuses the call or the handler fails
     pub async fn route_single(&self, request: JsonRpcRequest, request_data: &RequestData) -> JsonRpcResponseType {
         if let Err(validation_error) = super::protocol::validate_method_name(&request.method) {
             let id = request.id.unwrap_or(Value::Null);
@@ -122,8 +127,8 @@ impl JsonRpcRouter {
             ));
         }
 
-        let handler = match self.registry.get(&request.method) {
-            Ok(Some(h)) => h,
+        let runtime = match self.registry.get(&request.method) {
+            Ok(Some(runtime)) => runtime,
             Ok(None) => {
                 let id = request.id.unwrap_or(Value::Null);
                 return JsonRpcResponseType::Error(JsonRpcErrorResponse::error(
@@ -146,9 +151,8 @@ impl JsonRpcRouter {
         let _is_notification = request.is_notification();
 
         let call_data = request_data_for_call(request_data, request.params);
-        let handler_result = handler.call(call_data).await;
 
-        match handler_result {
+        match call_route(&runtime, call_data).await {
             Ok(response) => {
                 let body_bytes = axum::body::to_bytes(into_axum(response).into_body(), usize::MAX)
                     .await
@@ -174,12 +178,8 @@ impl JsonRpcRouter {
                 let error_data = serde_json::json!({
                     "details": error.to_problem().detail
                 });
-                JsonRpcResponseType::Error(JsonRpcErrorResponse::error_with_data(
-                    error_codes::INTERNAL_ERROR,
-                    "Internal error from handler",
-                    error_data,
-                    id,
-                ))
+                let (code, message) = code_and_message(&error);
+                JsonRpcResponseType::Error(JsonRpcErrorResponse::error_with_data(code, message, error_data, id))
             }
         }
     }
@@ -330,6 +330,23 @@ fn request_data_for_call(http_data: &RequestData, params: Option<Value>) -> Requ
     data
 }
 
+/// Runs the pipeline of the route of a method, except for the steps that the carrying HTTP request has passed.
+async fn call_route(runtime: &RouteRuntime, mut call: RequestData) -> Result<HttpResponse, Error> {
+    admit(&runtime.policy, &mut call).await?;
+    execute(runtime, call).await
+}
+
+/// The JSON-RPC error of a call that its route refused or could not answer.
+fn code_and_message(error: &Error) -> (i32, &'static str) {
+    match error.status() {
+        StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => (error_codes::INVALID_PARAMS, "Invalid params"),
+        StatusCode::UNAUTHORIZED => (error_codes::UNAUTHORIZED, "Unauthorized"),
+        StatusCode::FORBIDDEN => (error_codes::FORBIDDEN, "Forbidden"),
+        StatusCode::TOO_MANY_REQUESTS => (error_codes::RATE_LIMITED, "Rate limit exceeded"),
+        _ => (error_codes::INTERNAL_ERROR, "Internal error from handler"),
+    }
+}
+
 /// Represents either a single JSON-RPC request or a batch of requests
 ///
 /// Used to distinguish between single and batch requests after parsing,
@@ -474,7 +491,7 @@ mod tests {
     async fn test_route_single_success_non_json_utf8_body_returns_string() {
         let registry = Arc::new(JsonRpcMethodRegistry::new());
         registry
-            .register("echo", Arc::new(MockTextHandler), MethodMetadata::new("echo"))
+            .register_handler("echo", Arc::new(MockTextHandler), MethodMetadata::new("echo"))
             .unwrap();
 
         let router = JsonRpcRouter::new(registry, true, 100);
@@ -494,7 +511,7 @@ mod tests {
     async fn test_route_single_success_non_utf8_body_returns_placeholder_string() {
         let registry = Arc::new(JsonRpcMethodRegistry::new());
         registry
-            .register("bin", Arc::new(MockBinaryHandler), MethodMetadata::new("bin"))
+            .register_handler("bin", Arc::new(MockBinaryHandler), MethodMetadata::new("bin"))
             .unwrap();
 
         let router = JsonRpcRouter::new(registry, true, 100);
@@ -618,7 +635,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("notify_method");
-        registry.register("notify_method", handler, metadata).unwrap();
+        registry.register_handler("notify_method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -643,7 +660,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("test_method");
-        registry.register("test_method", handler, metadata).unwrap();
+        registry.register_handler("test_method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -667,7 +684,7 @@ mod tests {
 
         let handler = Arc::new(MockErrorHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("error_method");
-        registry.register("error_method", handler, metadata).unwrap();
+        registry.register_handler("error_method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -739,7 +756,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1042,7 +1059,7 @@ mod tests {
 
         let handler = Arc::new(MockErrorHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("error_method");
-        registry.register("error_method", handler, metadata).unwrap();
+        registry.register_handler("error_method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1167,7 +1184,7 @@ mod tests {
 
         let handler = Arc::new(MockErrorHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("error_method");
-        registry.register("error_method", handler, metadata).unwrap();
+        registry.register_handler("error_method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1195,7 +1212,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("test");
-        registry.register("test", handler, metadata).unwrap();
+        registry.register_handler("test", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1215,7 +1232,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("test");
-        registry.register("test", handler, metadata).unwrap();
+        registry.register_handler("test", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1245,7 +1262,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("valid");
-        registry.register("valid", handler, metadata).unwrap();
+        registry.register_handler("valid", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1355,7 +1372,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("notify");
-        registry.register("notify", handler, metadata).unwrap();
+        registry.register_handler("notify", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1378,7 +1395,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1403,7 +1420,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1449,7 +1466,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("test");
-        registry.register("test", handler, metadata).unwrap();
+        registry.register_handler("test", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1481,7 +1498,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("valid");
-        registry.register("valid", handler, metadata).unwrap();
+        registry.register_handler("valid", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1527,13 +1544,13 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method1");
-        registry.register("method1", handler.clone(), metadata).unwrap();
+        registry.register_handler("method1", handler.clone(), metadata).unwrap();
 
         let metadata = super::super::method_registry::MethodMetadata::new("method2");
-        registry.register("method2", handler.clone(), metadata).unwrap();
+        registry.register_handler("method2", handler.clone(), metadata).unwrap();
 
         let metadata = super::super::method_registry::MethodMetadata::new("method3");
-        registry.register("method3", handler.clone(), metadata).unwrap();
+        registry.register_handler("method3", handler.clone(), metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1659,7 +1676,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1686,7 +1703,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1725,7 +1742,7 @@ mod tests {
             let handler = Arc::new(MockSuccessHandler);
             let method_name = format!("method{}", i);
             let metadata = super::super::method_registry::MethodMetadata::new(&method_name);
-            registry.register(&method_name, handler, metadata).unwrap();
+            registry.register_handler(&method_name, handler, metadata).unwrap();
         }
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
@@ -1753,7 +1770,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1786,7 +1803,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("success");
-        registry.register("success", handler, metadata).unwrap();
+        registry.register_handler("success", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1845,7 +1862,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1892,11 +1909,11 @@ mod tests {
 
         let error_handler = Arc::new(MockErrorHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("failing");
-        registry.register("failing", error_handler, metadata).unwrap();
+        registry.register_handler("failing", error_handler, metadata).unwrap();
 
         let success_handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("success");
-        registry.register("success", success_handler, metadata).unwrap();
+        registry.register_handler("success", success_handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1935,7 +1952,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1964,7 +1981,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -1995,7 +2012,9 @@ mod tests {
         for method_name in &["user.getById", "post.create", "comment.delete", "admin.stats"] {
             let handler = Arc::new(MockSuccessHandler);
             let metadata = super::super::method_registry::MethodMetadata::new(method_name.to_string());
-            registry.register(method_name.to_string(), handler, metadata).unwrap();
+            registry
+                .register_handler(method_name.to_string(), handler, metadata)
+                .unwrap();
         }
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
@@ -2027,7 +2046,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("exists");
-        registry.register("exists", handler, metadata).unwrap();
+        registry.register_handler("exists", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -2075,7 +2094,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
@@ -2109,7 +2128,7 @@ mod tests {
 
         let handler = Arc::new(MockSuccessHandler);
         let metadata = super::super::method_registry::MethodMetadata::new("method");
-        registry.register("method", handler, metadata).unwrap();
+        registry.register_handler("method", handler, metadata).unwrap();
 
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
