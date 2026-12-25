@@ -599,7 +599,7 @@ impl QualityValidator {
                 let libraries = workdir.path().to_string_lossy();
                 self.run_tool_in_dir(
                     "ruby",
-                    &["-I", &libraries, "-r", "./handlers.rb", "-e", ""],
+                    &["-I", &libraries, "-r", "./handlers.rb", "-r", "./client.rb", "-e", ""],
                     directory,
                     "",
                 )
@@ -800,10 +800,7 @@ impl QualityValidator {
         )
         .map_err(|e| QualityError::IoError(e.to_string()))?;
 
-        Ok(TypeScriptTempProject {
-            workdir,
-            config_path,
-        })
+        Ok(TypeScriptTempProject { workdir, config_path })
     }
 
     fn write_temp_elixir_project(&self, code: &str) -> Result<ElixirTempProject, QualityError> {
@@ -1324,6 +1321,35 @@ def convert(value: object, *, type: object) -> Any:
     return value
 
 def to_builtins(value: object) -> object: ...
+
+class MsgspecError(Exception): ...
+
+class _Json:
+    def encode(self, value: object) -> bytes: ...
+
+    def decode(self, value: str | bytes, *, type: object) -> Any: ...
+
+json = _Json()
+"#,
+    )?;
+
+    write_stub_file(
+        &root.join("pytest.py"),
+        r#"from collections.abc import Callable
+from contextlib import AbstractContextManager
+from typing import NoReturn, TypeVar
+
+F = TypeVar("F", bound=Callable[..., object])
+
+def fixture(*, scope: str = "function") -> Callable[[F], F]: ...
+
+def fail(reason: str) -> NoReturn: ...
+
+class MonkeyPatch:
+    @classmethod
+    def context(cls) -> AbstractContextManager["MonkeyPatch"]: ...
+
+    def setenv(self, name: str, value: str) -> None: ...
 "#,
     )?;
 
@@ -1380,6 +1406,11 @@ class Cookie:
     def __init__(self, default: object = ...) -> None: ...
 
 class Request: ...
+
+class Response:
+    def __init__(
+        self, content: str | None = None, status_code: int = 200, headers: dict[str, str] | None = None
+    ) -> None: ...
 
 class App:
     def _route(self, _path: str) -> Callable[[F], F]:
