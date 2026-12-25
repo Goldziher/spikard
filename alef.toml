@@ -491,6 +491,8 @@ exclude_types = ["App", "GraphQLRouteConfig", "RouteBuilder"]
 [crates.swift]
 module_name = "Spikard"
 package_name = "Spikard"
+min_macos_version = "13.0"
+min_ios_version = "16.0"
 # ~keep Swift generation fails on the flattened `HashMap` bag in `ProblemDetails.extensions`
 # (xberg-io/alef#1234). Remove once that is fixed.
 exclude_types = ["ProblemDetails"]
@@ -863,10 +865,7 @@ e2e = "echo 'contract-dart: runs against the mock server, not the spikard bindin
 
 [crates.test.swift]
 precondition = "command -v swift >/dev/null 2>&1"
-# spikard-ffi is a transitive Cargo dependency of spikard-swift, so `-p spikard-swift` alone
-# only builds it as an rlib and never emits target/release/libspikard_ffi.a; the App.swift
-# service code links that archive directly via @_silgen_name, so it must be built explicitly. ~keep
-before = "cargo build --release -p spikard-swift -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "cargo build --release -p spikard-swift && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
 command = ":"
 e2e = "cd e2e/swift_e2e && CLANG_MODULE_CACHE_PATH=.build/clang-module-cache python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run swift -- swift test"
 
@@ -1211,7 +1210,7 @@ name = "Spikard"
 package_name = "Spikard"
 badge_url = "https://img.shields.io/badge/Swift-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Experimental Swift bindings for Spikard, a codegen-first web toolkit with a Rust core. Built with swift-bridge for macOS and Linux."
+description = "Experimental Swift bindings for Spikard, a codegen-first web toolkit with a Rust core. Built with swift-bridge for macOS 13+, iOS 16+ and Linux."
 package_manager = ["spm"]
 snippets = {}
 

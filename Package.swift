@@ -1,18 +1,18 @@
 // swift-tools-version: 6.2
-// Root-level Package.swift — alef-generated for published distributions.
+// The published manifest: `.package(url: "https://github.com/Goldziher/spikard", from: "...")`.
 //
-// This manifest uses `.binaryTarget` for pre-built XCFramework/artifact bundles.
-// External consumers depend on this via `.package(url: "...", from: "...")`.
+// It links the library of a GitHub release. On `main` the version and the checksum are tokens,
+// because a release has a checksum only after its build. The publish workflow replaces both and
+// moves the tag to the result, so depend on a tag and not on `main`.
 //
-// For in-tree development, see `packages/swift/Package.swift` and
-// `packages/swift/README.md` for the source-based workflow.
+// `packages/swift/Package.swift` is the manifest for development in this repository.
 // Spikard for Swift is experimental (Tier 3, ADR 0026): any release may break it.
 import PackageDescription
 
 let package = Package(
   name: "Spikard",
   platforms: [
-    .macOS(.v26),
+    .macOS(.v13),
     .iOS(.v16),
   ],
   products: [
@@ -34,7 +34,7 @@ let package = Package(
     // sibling RustBridge target below and link against this binary.
     .binaryTarget(
       name: "RustBridgeBinary",
-      url: "https://github.com/Goldziher/spikard/releases/download/v0.18.0/Spikard-rs.artifactbundle.zip",
+      url: "https://github.com/Goldziher/spikard/releases/download/v__SPIKARD_RELEASE_VERSION__/Spikard-rs.artifactbundle.zip",
       checksum: "__ALEF_SWIFT_CHECKSUM__"
     ),
     // RustBridge: Swift wrapper module owning the swift-bridge generated
@@ -81,7 +81,9 @@ let package = Package(
     .target(
       name: "Spikard",
       dependencies: ["RustBridge", "RustBridgeC"],
-      path: "packages/swift/Sources/Spikard"
+      path: "packages/swift/Sources/Spikard",
+      // ConfiguredApp.swift replaces App.swift; see crates/spikard-alef-ext/src/emit/swift.rs.
+      exclude: ["LICENSE", "App.swift"]
     ),
   ]
 )

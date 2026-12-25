@@ -200,6 +200,8 @@ impl Extension for HttpExtension {
     ///
     /// For Zig, export the `App` of this extension from the module root; see [`emit::zig`].
     ///
+    /// For Swift, add an `App` whose server configuration takes effect; see [`emit::swift`].
+    ///
     /// # Errors
     ///
     /// Returns an error if alef output has a form a rewrite does not recognize, or if
@@ -247,6 +249,7 @@ impl Extension for HttpExtension {
             }
             Language::Jni => emit::jni::check_no_handles(files)?,
             Language::Zig => emit::zig::transform(files)?,
+            Language::Swift => emit::swift::transform(api, files)?,
             _ => {}
         }
         Ok(())

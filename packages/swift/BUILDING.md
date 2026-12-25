@@ -3,6 +3,10 @@
 The Swift package wraps a Rust library via [swift-bridge](https://github.com/chinedufn/swift-bridge).
 SwiftPM cannot invoke Cargo directly, so you must run the cargo build step first.
 
+This directory holds the manifest for development. It links the archive that cargo built, with
+`unsafeFlags`, and SwiftPM refuses such a package as a versioned dependency. An application depends on the
+`Package.swift` at the repository root, which links the library of a GitHub release.
+
 ## Workflow
 
 ### 1. Build the Rust binding crate
@@ -46,6 +50,13 @@ picks the most recently modified one.
 ```sh
 swift build --package-path packages/swift
 swift test --package-path packages/swift
+```
+
+### 4. Run the demo
+
+```sh
+swift run --package-path packages/swift Demo
+curl http://127.0.0.1:8000/hello
 ```
 
 ## Release builds
