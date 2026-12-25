@@ -262,9 +262,9 @@ fn render_service(api: &ApiSurface) -> Result<String> {
     environment.set_undefined_behavior(UndefinedBehavior::Strict);
     environment.add_template("service.rs.jinja", SERVICE_TEMPLATE)?;
     let rendered = environment.get_template("service.rs.jinja")?.render(context! {
-        app => service.rust_path,
-        contract => contract.rust_path,
-        register_method => registration.method,
+        app => &service.rust_path,
+        contract => &contract.rust_path,
+        register_method => &registration.method,
         routes,
     })?;
     Ok(rendered)
@@ -324,7 +324,7 @@ fn route(variant: &RegistrationVariant) -> Result<Value> {
         .doc
         .as_deref()
         .with_context(|| format!("App::{}: no description", variant.name))?;
-    Ok(context! { name => variant.name, method => value_expr, doc })
+    Ok(context! { name => &variant.name, method => value_expr, doc })
 }
 
 fn neutralize_runtime_comment(files: &mut [GeneratedFile]) -> Result<()> {
