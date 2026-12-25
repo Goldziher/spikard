@@ -30,11 +30,11 @@ static inline int32_t spikard_go_respond_error(uint64_t token, SPIKARDSlice type
 static inline int32_t spikard_go_request_on_cancel(uint64_t token, uintptr_t call) {
 	return spikard_request_on_cancel(token, spikard_go_cancel_request, (void*)call);
 }
-static inline int32_t spikard_go_app_register_route(SPIKARDAlefHandle owner, SPIKARDAlefHandle builder, uintptr_t handler) {
+static inline int32_t spikard_go_app_register_route(SpikardHandle owner, SpikardHandle builder, uintptr_t handler) {
 	return spikard_app_register_route(owner, builder, spikard_go_handle_request, (void*)handler, spikard_go_release_handler);
 }
 {% for route in routes %}
-static inline int32_t spikard_go_app_{{ route.name }}(SPIKARDAlefHandle owner, const char* path, uintptr_t handler) {
+static inline int32_t spikard_go_app_{{ route.name }}(SpikardHandle owner, const char* path, uintptr_t handler) {
 	return spikard_app_{{ route.name }}(owner, path, spikard_go_handle_request, (void*)handler, spikard_go_release_handler);
 }
 {% endfor %}
@@ -289,7 +289,7 @@ func pinnedSlice(pinner *runtime.Pinner, data []byte) C.SPIKARDSlice {
 // An App starts at most one server. It is safe for concurrent use.
 type App struct {
 	mu    sync.Mutex
-	owner C.SPIKARDAlefHandle
+	owner C.SpikardHandle
 }
 
 // appError returns the last error of a call on an App or a Server. The library reports a failure of
@@ -325,7 +325,7 @@ func (s *App) Close() {
 }
 
 // take moves the native app out of s, so that nothing holds the lock while a server runs.
-func (s *App) take() (C.SPIKARDAlefHandle, error) {
+func (s *App) take() (C.SpikardHandle, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.owner == 0 {
@@ -337,7 +337,7 @@ func (s *App) take() (C.SPIKARDAlefHandle, error) {
 }
 
 // register hands handler to the native registration call.
-func (s *App) register(handler Handler, call func(owner C.SPIKARDAlefHandle, handler C.uintptr_t) C.int32_t) error {
+func (s *App) register(handler Handler, call func(owner C.SpikardHandle, handler C.uintptr_t) C.int32_t) error {
 	if handler == nil {
 		return errors.New("register route: handler is nil")
 	}
@@ -363,8 +363,8 @@ func (s *App) RegisterRoute(builder *RouteBuilder, handler Handler) error {
 	if builder == nil {
 		return errors.New("register route: builder is nil")
 	}
-	return s.register(handler, func(owner C.SPIKARDAlefHandle, handler C.uintptr_t) C.int32_t {
-		return C.spikard_go_app_register_route(owner, C.SPIKARDAlefHandle(builder.ptr), handler)
+	return s.register(handler, func(owner C.SpikardHandle, handler C.uintptr_t) C.int32_t {
+		return C.spikard_go_app_register_route(owner, C.SpikardHandle(builder.ptr), handler)
 	})
 }
 
@@ -373,7 +373,7 @@ func (s *App) RegisterRoute(builder *RouteBuilder, handler Handler) error {
 func (s *App) {{ route.method }}(path string, handler Handler) error {
 	cPath := C.CString(path)
 	defer C.free(unsafe.Pointer(cPath))
-	return s.register(handler, func(owner C.SPIKARDAlefHandle, handler C.uintptr_t) C.int32_t {
+	return s.register(handler, func(owner C.SpikardHandle, handler C.uintptr_t) C.int32_t {
 		return C.spikard_go_app_{{ route.name }}(owner, cPath, handler)
 	})
 }
@@ -472,7 +472,7 @@ func (s *App) Run(ctx context.Context) error {
 
 // Server is a running server. Start returns it.
 type Server struct {
-	handle   C.SPIKARDAlefHandle
+	handle   C.SpikardHandle
 	addr     net.Addr
 	stopOnce sync.Once
 	stopped  chan struct{}
@@ -542,7 +542,7 @@ func (s *Server) stop(timeout time.Duration) error {
 // maxAddrBytes holds the longest IPv6 address with a zone, a port and the final NUL.
 const maxAddrBytes = 128
 
-func nativeAddr(handle C.SPIKARDAlefHandle) (net.Addr, error) {
+func nativeAddr(handle C.SpikardHandle) (net.Addr, error) {
 	var buffer [maxAddrBytes]C.char
 	var needed C.uintptr_t
 	if code := C.spikard_server_local_addr(handle, &buffer[0], maxAddrBytes, &needed); code != 0 {

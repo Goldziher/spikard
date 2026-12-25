@@ -104,7 +104,7 @@ fn typed_error(record: &ErrorDef, others: &[&ErrorDef], source: &str) -> String 
     }
     format!(
         "// NativeError is an error of the native layer itself, such as an invalid handle or an argument it\n\
-         // cannot convert. Code is the decimal SPIKARDAlefFfiErrorCode.\n\
+         // cannot convert. Code is the decimal SpikardErrorCode.\n\
          type NativeError struct {{\n\tCode    string\n\tMessage string\n}}\n\n\
          // Error returns the message reported by the native layer.\n\
          func (e *NativeError) Error() string {{ return e.Message }}\n\n\

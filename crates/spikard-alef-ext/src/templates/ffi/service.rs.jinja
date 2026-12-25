@@ -23,7 +23,7 @@
 //! beside it holds no code.
 
 use super::{
-    ALEF_FFI_CONVERSION_ERROR, ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefFfiErrorCode, AlefHandle,
+    ALEF_FFI_INVALID_ARGUMENT_ERROR, ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefFfiErrorCode, AlefHandle,
     HandleError, LAST_ERROR_CODE, alef_block_on, clear_last_error, get_ffi_runtime, insert_handle, remove_handle,
     set_handle_error, set_last_error, set_last_error_from, set_panic_error, take_handle, with_handle, with_handle_mut,
 };
@@ -68,7 +68,7 @@ impl Failure {
     fn report(&self) -> i32 {
         match self {
             Self::Handle(error) => set_handle_error(error),
-            Self::Argument(message) => set_last_error(ALEF_FFI_CONVERSION_ERROR, message),
+            Self::Argument(message) => set_last_error(ALEF_FFI_INVALID_ARGUMENT_ERROR, message),
             Self::Lost => set_last_error(
                 ALEF_INVALID_HANDLE_ERROR,
                 "the application was lost when an earlier call panicked",

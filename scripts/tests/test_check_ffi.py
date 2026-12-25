@@ -26,16 +26,16 @@ import check_ffi as gate  # noqa: E402
 GOOD_HEADER = """\
 #ifndef SPIKARD_H
 #define SPIKARD_H
-/* Forward declarations; spikard_comment_free(SPIKARDAlefHandle handle); is only a comment. */
+/* Forward declarations; spikard_comment_free(SpikardHandle handle); is only a comment. */
 typedef struct SPIKARDFailure SPIKARDFailure;
 typedef uint64_t SPIKARDRouteBuilder;
-SPIKARDAlefHandle spikard_app_new(void);
-SPIKARDAlefHandle spikard_app_config(SPIKARDAlefHandle owner,
-                                     SPIKARDAlefHandle config);
-int32_t spikard_app_get(SPIKARDAlefHandle owner,
+SpikardHandle spikard_app_new(void);
+SpikardHandle spikard_app_config(SpikardHandle owner,
+                                 SpikardHandle config);
+int32_t spikard_app_get(SpikardHandle owner,
                         char *(*callback)(void*, const char*),
                         const char *path);
-void spikard_app_free(SPIKARDAlefHandle handle);
+void spikard_app_free(SpikardHandle handle);
 char *spikard_failure_type(const struct SPIKARDFailure *error);
 void spikard_failure_type_free(char *value);
 #endif  /* SPIKARD_H */
@@ -105,7 +105,7 @@ class HeaderTests(unittest.TestCase):
 
     def test_a_free_function_without_a_constructor_fails(self) -> None:
         """A free function without a constructor fails."""
-        for removed in ("SPIKARDAlefHandle spikard_app_new(void);", "char *spikard_failure_type("):
+        for removed in ("SpikardHandle spikard_app_new(void);", "char *spikard_failure_type("):
             with self.subTest(removed=removed):
                 status, output = self.check(GOOD_HEADER.replace(removed, removed.replace("spikard_", "spikard_no_")))
                 assert status == 1
@@ -113,7 +113,7 @@ class HeaderTests(unittest.TestCase):
 
     def test_a_function_that_takes_a_handle_is_no_constructor(self) -> None:
         """A function that takes a handle is no constructor."""
-        header = GOOD_HEADER.replace("spikard_app_new(void)", "spikard_app_copy(SPIKARDAlefHandle handle)")
+        header = GOOD_HEADER.replace("spikard_app_new(void)", "spikard_app_copy(SpikardHandle handle)")
         status, output = self.check(header)
         assert status == 1
         assert "no-constructor: spikard_app_free" in output
@@ -127,7 +127,7 @@ class HeaderTests(unittest.TestCase):
 
     def test_a_header_without_free_functions_is_an_error(self) -> None:
         """A header without free functions is an error."""
-        for text in ("", "SPIKARDAlefHandle spikard_app_new(void);\n"):
+        for text in ("", "SpikardHandle spikard_app_new(void);\n"):
             with self.subTest(text=text):
                 assert "no `_free` function" in error_of(partial(self.check, text))
 
@@ -233,9 +233,9 @@ class DriftTests(unittest.TestCase):
 
 
 CALLER_HEADER = """\
-int32_t spikard_app_get(SPIKARDAlefHandle owner, char *(*callback)(void *context, const char *request),
+int32_t spikard_app_get(SpikardHandle owner, char *(*callback)(void *context, const char *request),
                         void *context, void (*context_free)(void *context), const char *path);
-int32_t spikard_app_ep_run(SPIKARDAlefHandle owner);
+int32_t spikard_app_ep_run(SpikardHandle owner);
 """
 JAVA_CALLER = """\
 /** Calls spikard_app_get. */

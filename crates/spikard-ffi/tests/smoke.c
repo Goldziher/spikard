@@ -26,7 +26,7 @@
 typedef char *(*Handler)(void *, const char *);
 typedef void (*ResponseFree)(char *);
 typedef void (*ContextFree)(void *);
-typedef int32_t (*Register)(SPIKARDAlefHandle, Handler, ResponseFree, void *, ContextFree, const char *);
+typedef int32_t (*Register)(SpikardHandle, Handler, ResponseFree, void *, ContextFree, const char *);
 
 typedef struct {
     const char *path;
@@ -129,9 +129,9 @@ static int released(Context *contexts, size_t count) {
 static void check_registration(void) {
     static Context contexts[ROUTE_COUNT + 1];
     Context *builder_context = &contexts[ROUTE_COUNT];
-    SPIKARDAlefHandle app = spikard_app_new();
-    SPIKARDAlefHandle config = spikard_server_config_default();
-    SPIKARDAlefHandle builder = spikard_route_builder_new(0, "/builder");
+    SpikardHandle app = spikard_app_new();
+    SpikardHandle config = spikard_server_config_default();
+    SpikardHandle builder = spikard_route_builder_new(0, "/builder");
     size_t i;
 
     CHECK(app != 0);
@@ -177,15 +177,15 @@ typedef struct {
 static const Failure failure_table[] = {
     {ZERO_OWNER, SpikardAlefInvalidHandle, "zero"},
     {FREED_OWNER, SpikardAlefInvalidHandle, "handle"},
-    {NULL_PATH, SpikardAlefConversion, "'path'"},
-    {INVALID_PATH, SpikardAlefConversion, "UTF-8"},
-    {NULL_CALLBACK, SpikardAlefConversion, "'callback'"},
-    {NULL_RELEASE, SpikardAlefConversion, "'response_free'"},
+    {NULL_PATH, SpikardAlefInvalidArgument, "'path'"},
+    {INVALID_PATH, SpikardAlefInvalidArgument, "UTF-8"},
+    {NULL_CALLBACK, SpikardAlefInvalidArgument, "'callback'"},
+    {NULL_RELEASE, SpikardAlefInvalidArgument, "'response_free'"},
     {INVALID_SCHEMA, SpikardAppErrorRoute, "chema"},
 };
 
-static int32_t register_with_schema(SPIKARDAlefHandle app, const char *schema, Context *context) {
-    SPIKARDAlefHandle builder =
+static int32_t register_with_schema(SpikardHandle app, const char *schema, Context *context) {
+    SpikardHandle builder =
         spikard_route_builder_request_schema_json(spikard_route_builder_new(1, "/schema"), schema);
     int32_t code;
     CHECK(builder != 0);
@@ -197,7 +197,7 @@ static int32_t register_with_schema(SPIKARDAlefHandle app, const char *schema, C
     return code;
 }
 
-static int32_t register_with(Fault fault, SPIKARDAlefHandle app, SPIKARDAlefHandle freed, Context *context) {
+static int32_t register_with(Fault fault, SpikardHandle app, SpikardHandle freed, Context *context) {
     switch (fault) {
     case ZERO_OWNER:
         return spikard_app_get(0, answer, release, context, release_context, "/fault");
@@ -221,8 +221,8 @@ static void check_failures(void) {
     enum { FAILURE_COUNT = sizeof failure_table / sizeof failure_table[0] };
     static Context contexts[FAILURE_COUNT];
     static Context accepted;
-    SPIKARDAlefHandle app = spikard_app_new();
-    SPIKARDAlefHandle freed = spikard_app_new();
+    SpikardHandle app = spikard_app_new();
+    SpikardHandle freed = spikard_app_new();
     size_t i;
 
     CHECK(app != 0);
@@ -252,15 +252,15 @@ static void check_failures(void) {
 }
 
 static void check_rejected_arguments(void) {
-    SPIKARDAlefHandle app = spikard_app_new();
+    SpikardHandle app = spikard_app_new();
     size_t i;
 
     CHECK(app != 0);
     for (i = 0; i < ROUTE_COUNT; i++) {
         CHECK(routes[i].add(0, answer, release, NULL, NULL, routes[i].path) == SpikardAlefInvalidHandle);
         CHECK(failed_with(SpikardAlefInvalidHandle, "zero"));
-        CHECK(routes[i].add(app, answer, release, NULL, NULL, NULL) == SpikardAlefConversion);
-        CHECK(failed_with(SpikardAlefConversion, "'path'"));
+        CHECK(routes[i].add(app, answer, release, NULL, NULL, NULL) == SpikardAlefInvalidArgument);
+        CHECK(failed_with(SpikardAlefInvalidArgument, "'path'"));
     }
     CHECK(spikard_app_register_route(app, answer, release, NULL, NULL, 0) == SpikardAlefInvalidHandle);
     CHECK(failed_with(SpikardAlefInvalidHandle, "zero"));
@@ -271,7 +271,7 @@ static void check_rejected_arguments(void) {
     CHECK(spikard_app_ep_run(0) == SpikardAlefInvalidHandle);
     CHECK(failed_with(SpikardAlefInvalidHandle, "zero"));
     CHECK(spikard_route_builder_new(-1, "/unknown") == 0);
-    CHECK(failed_with(SpikardAlefConversion, "Method"));
+    CHECK(failed_with(SpikardAlefInvalidArgument, "Method"));
     CHECK(spikard_server_config_from_json(NULL) == 0);
     CHECK(spikard_last_error_code() != 0);
     CHECK(spikard_server_config_from_json("{") == 0);
@@ -281,7 +281,7 @@ static void check_rejected_arguments(void) {
 }
 
 typedef struct {
-    SPIKARDAlefHandle app;
+    SpikardHandle app;
     int32_t status;
     atomic_int returned;
 } Server;

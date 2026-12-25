@@ -37,7 +37,7 @@ HEADER = CRATE / "include" / HEADER_NAME
 HEADER_COPIES = (HEADER, Path("packages/go/include") / HEADER_NAME)
 SMOKE_SOURCE = CRATE / "tests" / "smoke.c"
 LIBRARY = "spikard_ffi"
-HANDLE = "SPIKARDAlefHandle"
+HANDLE = "SpikardHandle"
 
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 PREPROCESSOR = re.compile(r"^[ \t]*#[^\n]*$", re.MULTILINE)
