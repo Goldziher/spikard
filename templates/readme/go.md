@@ -1,3 +1,4 @@
+{% import 'partials/facts.md.jinja' as facts %}
 <!-- markdownlint-disable MD033 MD041 -->
 <div align="center">
 
@@ -35,7 +36,7 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via cg
 go get {{ package_name }}@latest
 ```
 
-**System requirements:** Go 1.27+, CGO enabled (default). You need the `spikard-ffi` native library to build — see [Native library](#native-library).
+**System requirements:** Go {{ facts.minimum.go }}+, CGO enabled (default). You need the `spikard-ffi` native library to build — see [Native library](#native-library).
 
 ## Quick example
 
