@@ -433,9 +433,10 @@ final class App
         // Already a valid response envelope — pass through.
         if (
             is_array($result)
-            && isset($result['status_code'], $result['content'], $result['headers'])
+            && isset($result['status_code'], $result['headers'])
+            && array_key_exists('content', $result)
         ) {
-            return $result;
+            return [...$result, 'headers' => (object) $result['headers']];
         }
 
         // Convert objects (e.g. readonly DTOs) to plain arrays so serde_json
