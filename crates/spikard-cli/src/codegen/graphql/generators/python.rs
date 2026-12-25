@@ -179,7 +179,7 @@ impl GraphQLGenerator for PythonGenerator {
         code.push_str("if TYPE_CHECKING:\n");
         code.push_str("    from graphql import GraphQLResolveInfo\n");
 
-        let mut used_types: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut used_types = std::collections::BTreeSet::new();
 
         for query in &schema.queries {
             if let Some(type_name) = extract_base_type_name(&query.type_name)
@@ -227,9 +227,7 @@ impl GraphQLGenerator for PythonGenerator {
         }
 
         if !used_types.is_empty() {
-            let mut sorted_types: Vec<_> = used_types.iter().collect();
-            sorted_types.sort();
-            let types_list = sorted_types
+            let types_list = used_types
                 .iter()
                 .map(|name| type_identifier(Language::Python, name))
                 .collect::<Vec<_>>()

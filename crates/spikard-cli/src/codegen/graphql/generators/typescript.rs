@@ -460,7 +460,7 @@ fn template_line(line: &str) -> String {
 mod tests {
     use super::*;
     use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField};
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_map_type_non_nullable() {
@@ -592,7 +592,7 @@ mod tests {
     fn test_generate_resolvers_empty_schema() {
         let generator = TypeScriptGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -609,7 +609,7 @@ mod tests {
     fn test_generate_resolvers_with_query() {
         let generator = TypeScriptGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -639,7 +639,7 @@ mod tests {
     fn test_generate_resolvers_with_mutation() {
         let generator = TypeScriptGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![GraphQLField {
                 name: "createUser".to_string(),

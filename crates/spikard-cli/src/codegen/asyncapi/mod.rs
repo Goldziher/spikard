@@ -99,14 +99,14 @@ pub fn extract_channel_info(spec: &AsyncApiV3Spec) -> Result<Vec<ChannelInfo>> {
     let message_schemas = extract_message_schemas(spec)?;
     let (_message_channels, alias_map) = collect_message_channels(spec);
 
-    for (channel_path, channel_ref_or) in &spec.channels {
+    for (channel_path, channel_ref_or) in spec_parser::by_name(&spec.channels) {
         match channel_ref_or {
             Either::Right(channel) => {
-                let messages: Vec<String> = channel.messages.keys().cloned().collect();
+                let declared = spec_parser::by_name(&channel.messages);
+                let messages: Vec<String> = declared.keys().copied().cloned().collect();
                 let slug = channel_path.trim_start_matches('/').replace('/', "_");
-                let message_definitions = channel
-                    .messages
-                    .iter()
+                let message_definitions = declared
+                    .into_iter()
                     .map(|(message_name, message_ref_or)| {
                         let inline_key = format!("{slug}_{message_name}");
                         let schema_name = match message_ref_or {
@@ -409,5 +409,41 @@ mod tests {
         assert_eq!(channels[0].message_definitions.len(), 1);
         assert_eq!(channels[0].message_definitions[0].name, "chatEvent");
         assert!(channels[0].message_definitions[0].schema.is_some());
+    }
+
+    #[test]
+    fn channels_and_messages_are_in_name_order() {
+        let messages = |names: [&str; 3]| -> serde_json::Value {
+            names
+                .into_iter()
+                .map(|name| (name.to_string(), serde_json::json!({ "payload": { "type": "string" } })))
+                .collect::<serde_json::Map<_, _>>()
+                .into()
+        };
+        let spec_value = serde_json::json!({
+            "asyncapi": "3.0.0",
+            "info": { "title": "Ordered", "version": "1.0.0" },
+            "channels": {
+                "zulu": { "address": "/zulu", "messages": messages(["third", "first", "second"]) },
+                "alpha": { "address": "/alpha", "messages": messages(["c", "a", "b"]) },
+                "mike": { "address": "/mike", "messages": messages(["y", "z", "x"]) }
+            }
+        });
+        let AsyncApiSpec::V3_0_0(spec) =
+            serde_json::from_value::<AsyncApiSpec>(spec_value).expect("valid asyncapi spec");
+
+        let channels = extract_channel_info(&spec).expect("channel extraction should succeed");
+        let order: Vec<_> = channels
+            .iter()
+            .map(|channel| (channel.name.as_str(), channel.messages.join(" ")))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("alpha", "a b c".to_string()),
+                ("mike", "x y z".to_string()),
+                ("zulu", "first second third".to_string()),
+            ]
+        );
     }
 }

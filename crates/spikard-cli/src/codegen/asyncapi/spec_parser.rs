@@ -6,7 +6,7 @@
 use anyhow::{Context, Result};
 use asyncapiv3::spec::{AsyncApiSpec, AsyncApiV3Spec};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -67,14 +67,14 @@ pub fn parse_asyncapi_schema(path: &Path) -> Result<AsyncApiV3Spec> {
 /// # Errors
 ///
 /// Returns an error if a referenced message or schema cannot be resolved.
-pub fn extract_message_schemas(spec: &AsyncApiV3Spec) -> Result<HashMap<String, MessageDefinition>> {
+pub fn extract_message_schemas(spec: &AsyncApiV3Spec) -> Result<BTreeMap<String, MessageDefinition>> {
     use asyncapiv3::spec::common::Either;
     use asyncapiv3::spec::{channel::Channel, message::Message};
 
-    let mut schemas = HashMap::new();
+    let mut schemas = BTreeMap::new();
     let spec_doc = serde_json::to_value(spec).context("Failed to serialize AsyncAPI spec for $ref resolution")?;
 
-    for (message_name, message_ref_or) in &spec.components.messages {
+    for (message_name, message_ref_or) in by_name(&spec.components.messages) {
         tracing::debug!("Processing message: {}", message_name);
 
         match message_ref_or {
@@ -99,7 +99,7 @@ pub fn extract_message_schemas(spec: &AsyncApiV3Spec) -> Result<HashMap<String, 
         }
     }
 
-    for (channel_name, channel_ref_or) in &spec.channels {
+    for (channel_name, channel_ref_or) in by_name(&spec.channels) {
         tracing::debug!("Processing channel: {}", channel_name);
 
         match channel_ref_or {
@@ -123,12 +123,12 @@ fn process_channel_messages(
     channel_name: &str,
     channel: &asyncapiv3::spec::channel::Channel,
     spec_doc: &Value,
-    schemas: &mut HashMap<String, MessageDefinition>,
+    schemas: &mut BTreeMap<String, MessageDefinition>,
 ) -> Result<()> {
     use asyncapiv3::spec::common::Either;
     use asyncapiv3::spec::message::Message;
 
-    for (msg_name, msg_ref_or) in &channel.messages {
+    for (msg_name, msg_ref_or) in by_name(&channel.messages) {
         let full_name = format!("{}_{}", channel_name.trim_start_matches('/'), msg_name);
         match msg_ref_or {
             Either::Right(message) => {
@@ -156,6 +156,23 @@ fn process_channel_messages(
     Ok(())
 }
 
+/// The entries of a map of the document in the order of their names.
+///
+/// `asyncapiv3` parses every map of the document into a `HashMap`, whose order differs between
+/// two runs, so every loop that affects generated files goes through this function.
+pub(super) fn by_name<T>(map: &HashMap<String, T>) -> BTreeMap<&String, &T> {
+    map.iter().collect()
+}
+
+fn sorted_payload(payload: &HashMap<String, Value>) -> Value {
+    Value::Object(
+        payload
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect(),
+    )
+}
+
 fn build_message_definition(
     message: &asyncapiv3::spec::message::Message,
     message_name: &str,
@@ -169,7 +186,7 @@ fn build_message_definition(
     let mut examples: Vec<Value> = Vec::new();
     for example in &message.examples {
         if !example.payload.is_empty() {
-            examples.push(sorted_payload_to_value(&example.payload)?);
+            examples.push(sorted_payload(&example.payload));
         }
     }
 
@@ -178,28 +195,6 @@ fn build_message_definition(
     }
 
     Ok(Some(MessageDefinition { schema, examples }))
-}
-
-/// Convert an `AsyncAPI` message example payload to a JSON object with deterministic key order.
-///
-/// `asyncapiv3::spec::message::MessageExample::payload` is a `HashMap<String, serde_json::Value>`,
-/// so its iteration order is randomized per process and does not reflect the source document's
-/// key order. Sorting keys before building the JSON object keeps generated fixtures byte-identical
-/// across runs regardless of the upstream `HashMap`'s iteration order.
-fn sorted_payload_to_value(payload: &HashMap<String, Value>) -> Result<Value> {
-    let mut keys: Vec<&String> = payload.keys().collect();
-    keys.sort();
-
-    let mut object = serde_json::Map::with_capacity(payload.len());
-    for key in keys {
-        let value = payload
-            .get(key)
-            .cloned()
-            .context("AsyncAPI message example payload key vanished during sort")?;
-        object.insert(key.clone(), value);
-    }
-
-    Ok(Value::Object(object))
 }
 
 /// Extract JSON Schema from an `AsyncAPI` Message object
@@ -392,7 +387,7 @@ pub fn detect_primary_protocol(spec: &AsyncApiV3Spec) -> Result<Protocol> {
     let spec_doc =
         serde_json::to_value(spec).context("Failed to serialize AsyncAPI spec for server $ref resolution")?;
 
-    for server_or_ref in spec.servers.values() {
+    for server_or_ref in by_name(&spec.servers).into_values() {
         match server_or_ref {
             Either::Right(server) => {
                 let protocol = Protocol::from_protocol_string(&server.protocol);
@@ -547,13 +542,13 @@ pub const fn operation_action_name(action: &asyncapiv3::spec::operation::Operati
 
 /// Collect message channel addresses from spec
 #[must_use]
-pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (HashMap<String, String>, HashMap<String, String>) {
+pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     use asyncapiv3::spec::common::Either;
 
-    let mut map = HashMap::new();
-    let mut aliases = HashMap::new();
+    let mut map = BTreeMap::new();
+    let mut aliases = BTreeMap::new();
 
-    for (channel_path, channel_ref_or) in &spec.channels {
+    for (channel_path, channel_ref_or) in by_name(&spec.channels) {
         let address = match channel_ref_or {
             Either::Right(channel) => channel.address.clone().unwrap_or_else(|| channel_path.clone()),
             Either::Left(_) => continue,
@@ -565,7 +560,7 @@ pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (HashMap<String, Strin
         };
 
         if let Either::Right(channel) = channel_ref_or {
-            for (message_name, message_ref) in &channel.messages {
+            for (message_name, message_ref) in by_name(&channel.messages) {
                 let slug = channel_path.trim_start_matches('/').replace('/', "_");
                 let inline_key = format!("{slug}_{message_name}");
                 match message_ref {
@@ -591,13 +586,13 @@ pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (HashMap<String, Strin
 #[must_use]
 pub fn collect_message_operations(
     spec: &AsyncApiV3Spec,
-    aliases: &HashMap<String, String>,
-) -> HashMap<String, Vec<MessageOperationMetadata>> {
+    aliases: &BTreeMap<String, String>,
+) -> BTreeMap<String, Vec<MessageOperationMetadata>> {
     use asyncapiv3::spec::common::Either;
 
-    let mut map: HashMap<String, Vec<MessageOperationMetadata>> = HashMap::new();
+    let mut map: BTreeMap<String, Vec<MessageOperationMetadata>> = BTreeMap::new();
 
-    for (op_name, operation_ref) in &spec.operations {
+    for (op_name, operation_ref) in by_name(&spec.operations) {
         let operation = match operation_ref {
             Either::Right(op) => op,
             Either::Left(_) => continue,
@@ -632,12 +627,12 @@ pub fn collect_message_operations(
 
 /// Collect channel operations from spec
 #[must_use]
-pub fn collect_channel_operations(spec: &AsyncApiV3Spec) -> HashMap<String, Vec<ChannelOperation>> {
+pub fn collect_channel_operations(spec: &AsyncApiV3Spec) -> BTreeMap<String, Vec<ChannelOperation>> {
     use asyncapiv3::spec::common::Either;
 
-    let mut map: HashMap<String, Vec<ChannelOperation>> = HashMap::new();
+    let mut map: BTreeMap<String, Vec<ChannelOperation>> = BTreeMap::new();
 
-    for (op_name, operation_ref) in &spec.operations {
+    for (op_name, operation_ref) in by_name(&spec.operations) {
         let operation = match operation_ref {
             Either::Right(op) => op,
             Either::Left(_) => continue,
