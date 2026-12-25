@@ -20,7 +20,12 @@ WORKFLOW = ".github/workflows/publish.yaml"
 BUILD_JOB = "build-go-ffi"
 UPLOAD_JOB = "upload-release-assets"
 CHECKSUM_SUFFIX = ".sha256"
+BUILD_OUTPUT = "dist/go"
 EXAMPLE_VERSION = "1.2.3"
+
+COMMENT = re.compile(r"(?:^|(?<=\s))#.*$", re.MULTILINE)
+# A redirection or `tee` into a checksum file; reading or deleting one does not count.
+CHECKSUM_WRITE = re.compile(rf"(?:>\s*|\btee\s+(?:-a\s+)?)\S*{re.escape(CHECKSUM_SUFFIX)}(?![\w.])")
 
 OPERATING_SYSTEMS = {"linux": "linux", "apple": "macos", "windows": "windows"}
 
@@ -38,9 +43,46 @@ def platform_label(triple: str) -> str:
 
 
 def workflow_job(workflow: str, name: str) -> str:
-    """Return the YAML text of one job, or an empty string."""
+    """Return the YAML text of one job without comments, or an empty string."""
     match = re.search(rf"^  {re.escape(name)}:\n((?:(?:   .*)?\n)+)", workflow, re.MULTILINE)
-    return match[1] if match else ""
+    return COMMENT.sub("", match[1]) if match else ""
+
+
+def job_steps(job: str) -> list[str]:
+    """Split a job into the text of its steps."""
+    steps = re.split(r"^    steps:\n", job, maxsplit=1, flags=re.MULTILINE)[-1]
+    return re.split(r"^(?=      - )", steps, flags=re.MULTILINE)[1:]
+
+
+def step_lines(step: str, key: str) -> list[str]:
+    """Return the lines of a key's plain or block scalar in one step."""
+    found = re.search(rf"^(?P<indent> +(?:- )?){key}:[ ]*(?P<value>.*)\n", step, re.MULTILINE)
+    if not found:
+        return []
+    if not re.fullmatch(r"[|>][+-]?\s*", found["value"]):
+        return [found["value"].strip().strip("'\"")]
+    lines = []
+    for line in step[found.end() :].splitlines():
+        if line.strip() and len(line) - len(line.lstrip()) <= len(found["indent"]):
+            break
+        lines.append(line.strip())
+    return [line for line in lines if line]
+
+
+def build_artifacts(steps: list[str]) -> tuple[bool, list[str]]:
+    """Return whether a step writes checksum files before the upload, and the uploaded paths."""
+    written = False
+    for step in steps:
+        if "actions/upload-artifact@" in step:
+            return written, step_lines(step, "path")
+        written = written or any(CHECKSUM_WRITE.search(line) for line in step_lines(step, "run"))
+    return written, []
+
+
+def matches(file: str, patterns: list[str]) -> bool:
+    """Report whether a pattern selects the file and no `!` pattern excludes it."""
+    excluded = any(fnmatch(file, pattern[1:]) for pattern in patterns if pattern.startswith("!"))
+    return not excluded and any(fnmatch(file, pattern) for pattern in patterns)
 
 
 def compare(label: str, found: object, expected: object) -> list[str]:
@@ -83,14 +125,18 @@ def check_workflow(source: str, asset_name: str, targets: list[str]) -> list[str
     errors = [
         *compare(f"{WORKFLOW} matrix", matrix, sorted((platform_label(target), target) for target in targets)),
         *compare(f"{WORKFLOW} archive name", template, asset_name),
-        *compare(f"{WORKFLOW} {BUILD_JOB} handles {CHECKSUM_SUFFIX}", CHECKSUM_SUFFIX in build, expected=True),
     ]
-    patterns = [line.strip() for line in upload.splitlines() if "*" in line]
+    written, artifacts = build_artifacts(job_steps(build))
+    errors += compare(f"{WORKFLOW} {BUILD_JOB} writes a {CHECKSUM_SUFFIX} file before upload", written, expected=True)
+    assets = [
+        line for step in job_steps(upload) if "/upload-release-assets@" in step for line in step_lines(step, "assets")
+    ]
     for target in targets:
         archive = asset_name.format(version=EXAMPLE_VERSION, platform=platform_label(target))
         for file in (archive, archive + CHECKSUM_SUFFIX):
-            uploaded = any(fnmatch(file, pattern) for pattern in patterns)
-            errors += compare(f"{WORKFLOW} uploads {file}", uploaded, expected=True)
+            built = f"{BUILD_OUTPUT}/{file}"
+            errors += compare(f"{WORKFLOW} {BUILD_JOB} uploads {built}", matches(built, artifacts), expected=True)
+            errors += compare(f"{WORKFLOW} {UPLOAD_JOB} uploads {file}", matches(file, assets), expected=True)
     return errors
 
 
@@ -103,17 +149,19 @@ def check(root: Path) -> list[str]:
         return [f"{CONFIG}: [go_native] must set asset_name and at least one target"]
     platforms = sorted(platform_label(target) for target in targets)
     print(f"{CONFIG}: {asset_name} for {platforms}")
-    sources = {}
-    for path in (INSTALLER, BINDING, WORKFLOW):
+    checks = {
+        INSTALLER: lambda source: check_installer(source, asset_name, platforms),
+        BINDING: lambda source: check_binding(source, platforms),
+        WORKFLOW: lambda source: check_workflow(source, asset_name, targets),
+    }
+    errors: list[str] = []
+    for path, check_source in checks.items():
         file = root / path
-        if not file.is_file():
-            return [f"{path} does not exist"]
-        sources[path] = file.read_text(encoding="utf-8")
-    return [
-        *check_installer(sources[INSTALLER], asset_name, platforms),
-        *check_binding(sources[BINDING], platforms),
-        *check_workflow(sources[WORKFLOW], asset_name, targets),
-    ]
+        if file.is_file():
+            errors += check_source(file.read_text(encoding="utf-8"))
+        else:
+            errors.append(f"{path} does not exist")
+    return errors
 
 
 def main() -> int:

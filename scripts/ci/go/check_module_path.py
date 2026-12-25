@@ -23,19 +23,21 @@ SCANNED = (
     "packages/go/README.md",
     ".ai-rulez/rules",
     ".github/workflows",
+    "e2e/ergonomic/go",
 )
-# AGENTS.md is generated and not tracked; its source, .ai-rulez/rules, is scanned as well.
-OPTIONAL = frozenset({"AGENTS.md"})
+# Generated, untracked files and the scanned source of each.
+OPTIONAL = {"AGENTS.md": ".ai-rulez/rules"}
 # ADRs quote the wrong path to record the decision against it.
 EXCLUDED = ("docs/adr",)
 
-# A repository URL follows `://` or `@`. The Go proxy and pkg.go.dev put a module path after a host.
+# A repository URL follows `://` or `@`. The Go proxy and pkg.go.dev put a module path after a host,
+# and the proxy writes an uppercase letter as `!` and its lowercase form.
 GO_COORDINATE = re.compile(
-    r"(?:(?<![\w./@:-])|(?<=pkg\.go\.dev/)|(?<=proxy\.golang\.org/))"
-    r"github\.com/goldziher/spikard(?P<module>/packages/go(?![\w-]))?(?![\w-])",
+    r"(?:(?<![\w./@:-])|(?<=pkg\.go\.dev/)|(?<=pkg\.go\.dev/badge/)|(?<=proxy\.golang\.org/))"
+    r"github\.com/!?goldziher/spikard(?P<module>/packages/go(?![\w-]))?(?![\w-])",
     re.IGNORECASE,
 )
-WRONG_TAG = re.compile(r"(?<![\w/.-])go/v[X\d]")
+WRONG_TAG = re.compile(r"(?<![\w/.-])go/v[X\d${<]")
 
 
 def scanned_files(root: Path) -> list[Path]:
@@ -48,7 +50,9 @@ def scanned_files(root: Path) -> list[Path]:
             files.append(path)
         elif path.is_dir():
             files.extend(file for file in sorted(path.rglob("*")) if file.is_file())
-        elif entry not in OPTIONAL:
+        elif entry in OPTIONAL:
+            print(f"{entry}: not present, scanned its source {OPTIONAL[entry]}")
+        else:
             message = f"{entry} does not exist; update SCANNED"
             raise FileNotFoundError(message)
     return [file for file in files if not any(file.is_relative_to(path) for path in excluded)]

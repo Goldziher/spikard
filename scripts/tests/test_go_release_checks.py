@@ -42,14 +42,23 @@ jobs:
     steps:
       - with:
           archive-name: spikard-go-ffi-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}.tar.gz
-      - with:
+      - name: Write checksums
+        run: |
+          cd dist/go
+          for archive in *.tar.gz; do
+            sha256sum "$archive" > "$archive.sha256"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: go-ffi-${{ matrix.platform }}
           path: |
             dist/go/*.tar.gz
             dist/go/*.tar.gz.sha256
 
   upload-release-assets:
     steps:
-      - with:
+      - uses: xberg-io/actions/upload-release-assets@v1
+        with:
           assets: |
             spikard-*-ffi-*.tar.gz
             spikard-*-ffi-*.tar.gz.sha256
@@ -87,7 +96,8 @@ class ModulePathTests(CheckCase):
     def setUp(self) -> None:
         """Create every required path with correct content."""
         super().setUp()
-        self.check = load("check_module_path").check
+        self.module_check = load("check_module_path").check
+        self.write("AGENTS.md", "")
         self.write("README.md", f"`go get {MODULE}` and https://{ROOT_MODULE} and {MODULE}@v1.2.3\n")
         for path in (
             "alef.toml",
@@ -96,14 +106,52 @@ class ModulePathTests(CheckCase):
             "packages/go/README.md",
             ".ai-rulez/rules/project.md",
             ".github/workflows/publish.yaml",
+            "e2e/ergonomic/go/go.mod",
         ):
             self.write(path, "")
+
+    def check(self) -> tuple[int, int, list[str]]:
+        """Run the check without its progress output."""
+        with contextlib.redirect_stdout(io.StringIO()):
+            return self.module_check(self.root)
 
     def test_accepts_the_module_path_repository_urls_and_module_tags(self) -> None:
         """Repository URLs and packages/go tags are not module coordinates of the root."""
         self.write("docs/index.md", f"git@{ROOT_MODULE}, https://{ROOT_MODULE}/releases, tag packages/go/v1.2.3\n")
 
-        assert self.check(self.root) == (7, 2, [])
+        assert self.check() == (9, 2, [])
+
+    def test_counts_the_escaped_proxy_path_and_the_badge_as_correct(self) -> None:
+        """The proxy writes `!g` for `G`; variable tags with the module prefix are correct."""
+        escaped = MODULE.replace("Goldziher", "!goldziher")
+        self.write(
+            "docs/index.md",
+            f"https://proxy.golang.org/{escaped}/@v/v1.info\n"
+            f"https://pkg.go.dev/badge/{MODULE}.svg\n"
+            "packages/go/v$VERSION and packages/go/v{{ version }}\n",
+        )
+
+        assert self.check() == (9, 4, [])
+
+    def test_names_the_scanned_source_of_an_absent_generated_file(self) -> None:
+        """AGENTS.md is not tracked, so a CI log must show it was not read."""
+        (self.root / "AGENTS.md").unlink()
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            files, _, _ = self.module_check(self.root)
+
+        assert files == 8
+        assert output.getvalue() == "AGENTS.md: not present, scanned its source .ai-rulez/rules\n"
+
+    def test_scans_the_ergonomic_smoke_app(self) -> None:
+        """Its go.mod requires the binding and needs the module path too."""
+        self.write("e2e/ergonomic/go/go.mod", f"module smoke\n\nrequire {ROOT_MODULE} v0.16.1\n")
+
+        _, _, wrong = self.check()
+
+        assert len(wrong) == 1, wrong
+        assert wrong[0].startswith("e2e/ergonomic/go/go.mod:3: "), wrong
 
     def test_rejects_the_repository_root_as_a_module(self) -> None:
         """Every form the repository used for the wrong coordinate is reported."""
@@ -114,11 +162,17 @@ class ModulePathTests(CheckCase):
             f"| Go | `{ROOT_MODULE}` |",
             f"https://pkg.go.dev/{ROOT_MODULE}@v1.2.3",
             f"https://proxy.golang.org/{ROOT_MODULE.lower()}/@v/v1.2.3.info",
+            f"https://proxy.golang.org/{ROOT_MODULE.replace('Goldziher', '!goldziher')}/@v/v1.info",
+            f"https://pkg.go.dev/badge/{ROOT_MODULE}.svg",
             "git tag `go/vX.Y.Z`",
+            'git tag "go/v$VERSION"',
+            "git tag go/v${VERSION}",
+            "git tag go/v{{ version }}",
+            "git tag go/v<version>",
         ):
             with self.subTest(line=line):
                 self.write("docs/index.md", f"intro\n{line}\n")
-                _, _, wrong = self.check(self.root)
+                _, _, wrong = self.check()
                 assert len(wrong) == 1, wrong
                 assert wrong[0].startswith("docs/index.md:2: "), wrong
 
@@ -126,14 +180,14 @@ class ModulePathTests(CheckCase):
         """An ADR may quote the coordinate it rejects."""
         self.write("docs/adr/0036.md", f"`go get {ROOT_MODULE}` cannot resolve\n")
 
-        assert self.check(self.root)[2] == []
+        assert self.check()[2] == []
 
     def test_fails_when_a_scanned_path_is_missing(self) -> None:
         """A renamed directory must not turn into a smaller scan."""
         (self.root / "alef.toml").unlink()
 
         try:
-            self.check(self.root)
+            self.check()
         except FileNotFoundError as error:
             received = str(error)
         else:
@@ -177,7 +231,8 @@ class NativeAssetsTests(CheckCase):
             ("packages/go/binding.go", "macos-arm64", "macos-x86_64", "link flags"),
             (".github/workflows/publish.yaml", "platform: macos-arm64", "platform: macos", "matrix"),
             (".github/workflows/publish.yaml", "spikard-go-ffi-", "spikard-go-v", "archive name"),
-            (".github/workflows/publish.yaml", "            dist/go/*.tar.gz.sha256\n", "", "handles .sha256"),
+            (".github/workflows/publish.yaml", "            dist/go/*.tar.gz.sha256\n", "", "uploads dist/go/"),
+            (".github/workflows/publish.yaml", ' > "$archive.sha256"', "", "writes a .sha256 file"),
             (
                 ".github/workflows/publish.yaml",
                 "            spikard-*-ffi-*.tar.gz.sha256\n",
@@ -193,6 +248,57 @@ class NativeAssetsTests(CheckCase):
                 self.write(path, self.files[path])
                 assert any(path in error or path == "spikard-http.toml" for error in errors), errors
                 assert any(expected in error for error in errors), errors
+
+    def test_rejects_a_checksum_that_is_written_but_not_uploaded(self) -> None:
+        """The artifact path must cover the checksum file of every archive."""
+        old = "path: |\n            dist/go/*.tar.gz\n            dist/go/*.tar.gz.sha256\n"
+        assert old in WORKFLOW
+        self.write(".github/workflows/publish.yaml", WORKFLOW.replace(old, "path: dist/go/*.tar.gz\n"))
+
+        errors = self.errors()
+
+        assert len(errors) == 2, errors
+        assert all("build-go-ffi uploads dist/go/" in error and ".sha256: found False" in error for error in errors)
+
+    def test_rejects_a_checksum_that_only_a_comment_names(self) -> None:
+        """Comments neither write nor upload a file."""
+        workflow = WORKFLOW
+        for old, new in (
+            ('sha256sum "$archive" > "$archive.sha256"', '# TODO sha256sum "$archive" > "$archive.sha256"'),
+            ("            dist/go/*.tar.gz.sha256\n", "            # dist/go/*.tar.gz.sha256\n"),
+        ):
+            assert old in workflow
+            workflow = workflow.replace(old, new)
+        self.write(".github/workflows/publish.yaml", workflow)
+
+        errors = self.errors()
+
+        assert len(errors) == 3, errors
+        assert "writes a .sha256 file" in errors[0], errors
+
+    def test_rejects_a_checksum_written_after_the_upload(self) -> None:
+        """A checksum file created after the upload step is not in the artifact."""
+        start = WORKFLOW.index("      - name: Write checksums\n")
+        upload = WORKFLOW.index("      - uses: actions/upload-artifact@v7\n")
+        end = WORKFLOW.index("\n  upload-release-assets:")
+        reordered = WORKFLOW[:start] + WORKFLOW[upload:end] + WORKFLOW[start:upload] + WORKFLOW[end:]
+        self.write(".github/workflows/publish.yaml", reordered)
+
+        errors = self.errors()
+
+        assert len(errors) == 1, errors
+        assert "before upload" in errors[0], errors
+
+    def test_checks_the_other_files_when_one_is_missing(self) -> None:
+        """A missing installer must not hide a workflow mismatch."""
+        (self.root / "packages/go/cmd/setup/native_assets.go").unlink()
+        self.write(".github/workflows/publish.yaml", WORKFLOW.replace("spikard-go-ffi-", "spikard-go-v"))
+
+        errors = self.errors()
+
+        assert len(errors) == 2, errors
+        assert errors[0] == "packages/go/cmd/setup/native_assets.go does not exist"
+        assert "archive name" in errors[1], errors
 
     def test_rejects_an_empty_config(self) -> None:
         """No configured targets is an error, not a pass."""
