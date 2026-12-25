@@ -11,7 +11,7 @@ use std::fmt;
 use std::thread;
 use std::time::Instant;
 use tracing::Span;
-use tracing::field::{Empty, debug};
+use tracing::field::Empty;
 
 /// The status of a request that ended without a response. HTTP does not define it, and no client receives it.
 const CLIENT_CLOSED_REQUEST: u16 = 499;

@@ -173,7 +173,7 @@ pub(super) struct SilentStream(Duration);
 
 /// The silence that a body failed for, also when later steps wrapped the error.
 #[cfg(feature = "unstable-grpc")]
-pub(super) fn silence_in(error: &(dyn std::error::Error + 'static)) -> Option<&SilentStream> {
+pub(super) fn silence_in<'error>(error: &'error (dyn std::error::Error + 'static)) -> Option<&'error SilentStream> {
     std::iter::successors(Some(error), |error| error.source()).find_map(|error| error.downcast_ref())
 }
 

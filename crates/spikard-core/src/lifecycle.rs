@@ -32,6 +32,10 @@ pub type HookFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, HookError>> +
 /// There are exactly two outcomes, so a `match` needs no wildcard.
 #[derive(Debug)]
 #[cfg_attr(alef, alef(skip))]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a request usually continues, so a box would cost every hook call an allocation"
+)]
 pub enum HookOutcome {
     /// Continue with this request
     Continue(RequestData),
