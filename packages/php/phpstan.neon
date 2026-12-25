@@ -15,8 +15,3 @@ parameters:
     # The generated RouteBuilder stub leaves out the constructor of the extension class.
     - identifier: new.noConstructor
       path: src/App.php
-
-services:
-  - class: Spikard\PHPStan\NamespacedDeclarationRule
-    tags:
-      - phpstan.rules.rule

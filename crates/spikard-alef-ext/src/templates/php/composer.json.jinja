@@ -17,7 +17,8 @@
   },
   "autoload-dev": {
     "psr-4": {
-      "Spikard\\PHPStan\\": "phpstan/"
+      "Spikard\\PHPStan\\": "phpstan/",
+      "Spikard\\Tests\\": "tests/"
     }
   },
   "config": {
@@ -26,7 +27,10 @@
     }
   },
   "scripts": {
-    "analyse": "phpstan analyse",
+    "analyse": [
+      "phpstan analyse",
+      "phpstan analyse --configuration phpstan/namespaces.neon"
+    ],
     "format": "poly fmt --fix",
     "format:check": "poly fmt --check",
     "test": "php vendor/bin/phpunit tests",

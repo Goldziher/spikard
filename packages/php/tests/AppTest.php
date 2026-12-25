@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+namespace Spikard\Tests;
+
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -67,7 +69,7 @@ final class AppTest extends TestCase
         self::assertSame(200, $status);
         self::assertEquals(
             [
-                'class' => 'Order',
+                'class' => 'Spikard\Tests\Order',
                 'order' => ['sku' => 'a-1', 'quantity' => 2, 'price' => 1.5, 'gift' => false, 'tags' => []],
             ],
             json_decode($body, true),
