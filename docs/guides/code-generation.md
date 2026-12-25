@@ -755,13 +755,13 @@ spikard generate graphql schema.graphql --lang python --target resolvers --outpu
 
 Some outputs import from the others, so the files need these names:
 
-| Input    | Language   | Output                         | Imports from                       |
-| -------- | ---------- | ------------------------------ | ---------------------------------- |
-| GraphQL  | Python     | `resolvers`                    | `.types`                           |
-| GraphQL  | TypeScript | `resolvers`                    | `./types.js`                       |
-| GraphQL  | Rust       | `types`, `resolvers`, `schema` | `super::types`, `super::resolvers` |
-| Protobuf | Rust       | `services`                     | `super::messages`                  |
-| Protobuf | TypeScript | `services`                     | `./messages.js`                    |
+| Command    | Language   | `--target`                     | Imports from                       |
+| ---------- | ---------- | ------------------------------ | ---------------------------------- |
+| `graphql`  | Python     | `resolvers`                    | `.types`                           |
+| `graphql`  | TypeScript | `resolvers`                    | `./types.js`                       |
+| `graphql`  | Rust       | `types`, `resolvers`, `schema` | `super::types`, `super::resolvers` |
+| `protobuf` | Rust       | `services`                     | `super::messages`                  |
+| `protobuf` | TypeScript | `services`                     | `./messages.js`                    |
 
 The other languages write no such import.
 
