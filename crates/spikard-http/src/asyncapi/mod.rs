@@ -9,10 +9,12 @@
 //!
 //! All business logic lives here. Language bindings only wire config and convert types.
 
+mod document;
 mod schemas;
 
 pub use schemas::{AsyncApiError, ChannelSchemas};
 
+use self::document::Document;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -20,7 +22,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use spikard_core::SchemaValidator;
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 /// AsyncAPI HTTP endpoint configuration
@@ -263,8 +264,8 @@ fn extract_schema_from_message(message: &asyncapiv3::spec::message::Message, spe
 ///
 /// # Errors
 ///
-/// Returns an error string if the spec cannot be parsed, has no such channel or message, or holds a
-/// message schema that [`SchemaValidator::new`] refuses.
+/// Returns an error string if the spec cannot be parsed, has no such channel or message, holds a reference
+/// that points to nothing, or holds a message schema that [`SchemaValidator::new`] refuses.
 pub fn validate_message(
     spec: &Value,
     channel_name: &str,
@@ -272,45 +273,24 @@ pub fn validate_message(
     payload: &Value,
 ) -> Result<(bool, Vec<String>), String> {
     use asyncapiv3::spec::AsyncApiSpec;
-    use asyncapiv3::spec::common::Either;
 
-    let raw: AsyncApiSpec =
+    // The document has to be AsyncAPI 3.0.0, as for `parse_asyncapi_value`. ~keep
+    let _: AsyncApiSpec =
         serde_json::from_value(spec.clone()).map_err(|e| format!("Failed to parse AsyncAPI spec: {e}"))?;
-    let AsyncApiSpec::V3_0_0(v3) = raw;
 
-    let spec_doc = serde_json::to_value(&v3).map_err(|e| format!("Failed to serialize spec: {e}"))?;
-
-    let channel = v3
-        .channels
-        .get(channel_name)
-        .ok_or_else(|| format!("Channel '{channel_name}' not found in spec"))?;
-
-    let channel = match channel {
-        Either::Right(c) => c,
-        Either::Left(_) => return Err(format!("Channel '{channel_name}' is a $ref, not inline")),
-    };
-
-    let msg_ref_or = channel
-        .messages
-        .get(message_name)
+    let document = Document::new(spec);
+    let message = document
+        .channel(channel_name)
+        .map_err(|error| error.to_string())?
+        .messages()
+        .into_iter()
+        .find(|message| message.key() == message_name)
         .ok_or_else(|| format!("Message '{message_name}' not found on channel '{channel_name}'"))?;
+    let message = document.message(message).map_err(|error| error.to_string())?;
 
-    let schema = match msg_ref_or {
-        Either::Right(msg) => extract_schema_from_message(msg, &spec_doc),
-        Either::Left(reference) => {
-            use asyncapiv3::spec::message::Message;
-            resolve_ref_as::<Message>(&spec_doc, &reference.reference)
-                .and_then(|msg| extract_schema_from_message(&msg, &spec_doc))
-        }
+    let Some(schema) = message.schema else {
+        return Ok((true, Vec::new()));
     };
-
-    let schema = match schema {
-        Some(s) => s,
-        None => {
-            return Ok((true, Vec::new()));
-        }
-    };
-
     let errors = SchemaValidator::new(schema)?.violations(payload);
 
     Ok((errors.is_empty(), errors))
@@ -320,33 +300,10 @@ fn decode_pointer_segment(segment: &str) -> String {
     segment.replace("~1", "/").replace("~0", "~")
 }
 
-fn reference_to_pointer(reference: &str) -> Option<String> {
-    let raw = reference.strip_prefix("#/")?;
-    let mut pointer = String::new();
-    for segment in raw.split('/') {
-        pointer.push('/');
-        pointer.push_str(&decode_pointer_segment(segment));
-    }
-    Some(pointer)
-}
-
 fn resolve_ref_value(document: &Value, reference: &str) -> Option<Value> {
-    let mut current = reference.to_string();
-    let mut visited = HashSet::new();
-
-    for _ in 0..32 {
-        if !visited.insert(current.clone()) {
-            return None;
-        }
-        let pointer = reference_to_pointer(&current)?;
-        let value = document.pointer(&pointer)?;
-        if let Some(next_ref) = value.get("$ref").and_then(Value::as_str) {
-            current = next_ref.to_string();
-            continue;
-        }
-        return Some(value.clone());
-    }
-    None
+    let document = Document::new(document);
+    let target = document.target(reference).and_then(|node| document.resolve(node));
+    target.ok().map(|node| node.value().clone())
 }
 
 fn resolve_ref_as<T: serde::de::DeserializeOwned>(document: &Value, reference: &str) -> Option<T> {
@@ -721,6 +678,32 @@ mod tests {
     }
 
     #[test]
+    fn a_message_schema_can_refer_to_other_schemas() {
+        let mut spec = chat_api_spec();
+        spec["channels"]["chat"]["messages"]["ChatMessage"]["payload"]["properties"]["user_id"] =
+            serde_json::json!({ "$ref": "#/components/schemas/UserId" });
+        spec["components"] = serde_json::json!({ "schemas": { "UserId": { "type": "integer" } } });
+        let validate = |user_id: Value| {
+            let payload = serde_json::json!({ "text": "hello", "user_id": user_id });
+            validate_message(&spec, "chat", "ChatMessage", &payload).map(|(valid, _)| valid)
+        };
+
+        assert_eq!(validate(7.into()), Ok(true));
+        assert_eq!(validate("seven".into()), Ok(false));
+    }
+
+    #[test]
+    fn a_message_reference_to_nothing_is_an_error() {
+        let mut spec = chat_api_spec();
+        spec["channels"]["chat"]["messages"]["ChatMessage"] =
+            serde_json::json!({ "$ref": "#/components/messages/Missing" });
+
+        let error = validate_message(&spec, "chat", "ChatMessage", &Value::Null).expect_err("nothing to check with");
+
+        assert!(error.contains("#/components/messages/Missing"), "{error}");
+    }
+
+    #[test]
     fn test_decode_pointer_segment() {
         assert_eq!(decode_pointer_segment("hello~1world"), "hello/world");
         assert_eq!(decode_pointer_segment("test~0value"), "test~value");
@@ -739,5 +722,16 @@ mod tests {
         let resolved = resolve_ref_value(&doc, "#/components/schemas/A").expect("resolved schema");
         assert_eq!(resolved["type"], "object");
         assert!(resolved["properties"].get("id").is_some());
+    }
+
+    #[test]
+    fn a_reference_finds_a_channel_with_a_slash_in_its_name() {
+        let doc = serde_json::json!({
+            "channels": { "orders/new": { "messages": { "NewOrder": { "name": "order" } } } }
+        });
+
+        let resolved = resolve_ref_value(&doc, "#/channels/orders~1new/messages/NewOrder");
+
+        assert_eq!(resolved, Some(serde_json::json!({ "name": "order" })));
     }
 }
