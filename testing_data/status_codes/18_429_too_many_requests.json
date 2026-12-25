@@ -13,7 +13,11 @@
   "expected_response": {
     "status_code": 429,
     "body": {
-      "detail": "Rate limit exceeded. Try again in 60 seconds."
+      "type": "https://goldziher.github.io/spikard/errors/rate-limited",
+      "title": "Rate Limit Exceeded",
+      "status": 429,
+      "detail": "Too many requests; try again later",
+      "code": "rate_limited"
     },
     "headers": {
       "Retry-After": "60",

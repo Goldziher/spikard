@@ -58,16 +58,11 @@ const OTHER_BODIES: &[(&str, &str)] = &[
     ),
     ("onerror_error_logging", "a hook writes the body"),
     ("jsonrpc_config_batch_disabled", "JSON-RPC has its own error object"),
-    ("graphql_schema_build_error_variant", "GraphQL has its own error format"),
-    (
-        "graphql_authentication_error_variant",
-        "GraphQL has its own error format",
-    ),
-    (
-        "graphql_authorization_error_variant",
-        "GraphQL has its own error format",
-    ),
 ];
+
+/// Fixtures of framework errors that expect only the status: their purpose is to fail when a server replays the
+/// expected response.
+const WITHOUT_BODY: &[&str] = &["negative_control_response", "negative_control_server_config"];
 
 fn repository_dir(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(name)
@@ -208,17 +203,21 @@ fn every_error_body_that_the_framework_makes_is_a_registered_problem() {
     let mut examined = 0;
     let mut wrong = Vec::new();
     let mut excused = BTreeSet::new();
-    for (file, fixture) in http_fixtures()
-        .iter()
-        .filter(|(_, fixture)| is_framework_error(fixture))
-    {
-        let body = &fixture["http"]["expected_response"]["body"];
+    let mut without_body = BTreeSet::new();
+    let fixtures = http_fixtures();
+    for (file, fixture) in fixtures.iter().filter(|(_, fixture)| is_framework_error(fixture)) {
+        let id = fixture["id"].as_str().unwrap_or_default();
+        let response = &fixture["http"]["expected_response"];
+        let body = &response["body"];
         if body.is_null() {
+            without_body.insert(id);
             continue;
         }
         examined += 1;
-        let id = fixture["id"].as_str().unwrap_or_default();
-        if body["code"].as_str().and_then(ProblemCode::from_code).is_some() {
+        if let Some(code) = body["code"].as_str().and_then(ProblemCode::from_code) {
+            if response["status_code"] != code.status().as_u16() {
+                wrong.push(format!("{file} {id}: {} with the body {body}", response["status_code"]));
+            }
             continue;
         }
         if OTHER_BODIES.iter().any(|(other, _)| *other == id) {
@@ -229,7 +228,16 @@ fn every_error_body_that_the_framework_makes_is_a_registered_problem() {
     }
 
     assert!(examined > OTHER_BODIES.len(), "only {examined} error bodies found");
-    assert!(wrong.is_empty(), "not a registered problem:\n{}", wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "not a registered problem with the status of its code:\n{}",
+        wrong.join("\n")
+    );
+    let status_only: BTreeSet<&str> = WITHOUT_BODY.iter().copied().collect();
+    assert_eq!(
+        without_body, status_only,
+        "give the fixture a body, or list it in WITHOUT_BODY"
+    );
     let listed: BTreeSet<String> = OTHER_BODIES.iter().map(|(id, _)| (*id).to_string()).collect();
     assert_eq!(
         excused, listed,

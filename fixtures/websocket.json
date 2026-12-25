@@ -81,7 +81,7 @@
   },
   {
     "id": "ws_schema_validated_message_rejected",
-    "description": "Tests that a message failing schema validation receives an error envelope instead of being processed",
+    "description": "Tests that a message failing schema validation receives a problem document instead of being processed",
     "category": "websocket",
     "docs": {
       "topic": "websocket",
@@ -105,11 +105,18 @@
         "messages": [
           {
             "direction": "send",
-            "payload": { "wrong_field": "value" }
+            "payload": { "type": "subscribe" }
           },
           {
             "direction": "receive",
-            "payload": { "error": "Message validation failed" }
+            "payload": {
+              "type": "https://goldziher.github.io/spikard/errors/validation-error",
+              "title": "Request Validation Failed",
+              "status": 422,
+              "detail": "1 validation error in request",
+              "code": "validation_error",
+              "errors": [{ "type": "missing", "loc": ["body", "channel"], "msg": "Field required" }]
+            }
           }
         ],
         "close_code": 1000
@@ -361,7 +368,7 @@
   },
   {
     "id": "ws_invalid_json_error_response",
-    "description": "Tests that sending non-JSON text receives a structured error message",
+    "description": "Tests that sending non-JSON text receives a problem document",
     "category": "websocket",
     "docs": {
       "topic": "websocket",
@@ -380,7 +387,13 @@
           },
           {
             "direction": "receive",
-            "payload": { "type": "error", "message": "Invalid JSON" }
+            "payload": {
+              "type": "https://goldziher.github.io/spikard/errors/bad-request",
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "Invalid JSON in WebSocket message",
+              "code": "bad_request"
+            }
           }
         ],
         "close_code": 1000

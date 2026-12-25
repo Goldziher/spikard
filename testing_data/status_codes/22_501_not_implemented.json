@@ -16,7 +16,14 @@
     "path": "/data"
   },
   "expected_response": {
-    "status_code": 405
+    "status_code": 405,
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/method-not-allowed",
+      "title": "Method Not Allowed",
+      "status": 405,
+      "detail": "The path does not accept this method",
+      "code": "method_not_allowed"
+    }
   },
   "tags": ["status_codes", "501", "unsupported_method", "error"]
 }

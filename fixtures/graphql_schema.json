@@ -579,7 +579,7 @@
   },
   {
     "id": "graphql_schema_build_error_variant",
-    "description": "Tests GraphQL schema build error",
+    "description": "Tests GraphQL schema build error; no server reads the schema_type `invalid`, so a server cannot produce the 500 from it yet",
     "category": "graphql_schema",
     "docs": {
       "topic": "graphql_schema",
@@ -625,7 +625,11 @@
       "expected_response": {
         "status_code": 500,
         "body": {
-          "error": "<<present>>"
+          "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
+          "title": "Internal Server Error",
+          "status": 500,
+          "detail": "The server failed to process the request",
+          "code": "internal_server_error"
         }
       }
     },
@@ -746,7 +750,11 @@
       "expected_response": {
         "status_code": 401,
         "body": {
-          "error": "<<present>>"
+          "type": "https://goldziher.github.io/spikard/errors/unauthorized",
+          "title": "Unauthorized",
+          "status": 401,
+          "detail": "The credentials are missing or invalid",
+          "code": "unauthorized"
         }
       }
     },
@@ -754,7 +762,7 @@
   },
   {
     "id": "graphql_authorization_error_variant",
-    "description": "Tests GraphQL authorization error when access denied",
+    "description": "Tests GraphQL authorization error when access denied; the fixture has no access rule, so a server cannot produce the 403 from it yet",
     "category": "graphql_schema",
     "docs": {
       "topic": "graphql_schema",
@@ -809,7 +817,10 @@
       "expected_response": {
         "status_code": 403,
         "body": {
-          "error": "<<present>>"
+          "type": "https://goldziher.github.io/spikard/errors/forbidden",
+          "title": "Forbidden",
+          "status": 403,
+          "code": "forbidden"
         }
       }
     },
