@@ -10,6 +10,7 @@ use super::OpenRpcGenerator;
 pub struct RubyOpenRpcGenerator;
 
 impl OpenRpcGenerator for RubyOpenRpcGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, spec: &OpenRpcSpec) -> Result<String> {
         let mut code = String::new();
 

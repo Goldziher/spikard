@@ -177,6 +177,10 @@ impl ProtoType {
 ///
 /// # Returns
 /// Parsed `ProtobufSchema` or error (rejects proto2 syntax)
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_proto_schema(path: &Path) -> Result<ProtobufSchema> {
     let content = fs::read_to_string(path).with_context(|| format!("Failed to read proto file: {}", path.display()))?;
 
@@ -187,12 +191,20 @@ pub fn parse_proto_schema(path: &Path) -> Result<ProtobufSchema> {
 ///
 /// Imported files are resolved relative to the source file first and then against
 /// any additional include paths supplied by the caller.
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_proto_schema_with_includes(path: &Path, include_paths: &[PathBuf]) -> Result<ProtobufSchema> {
     let mut visited = HashSet::new();
     parse_proto_schema_recursive(path, include_paths, &mut visited)
 }
 
 /// Parse a Protobuf schema from a string
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_proto_schema_string(content: &str) -> Result<ProtobufSchema> {
     let mut schema = ProtobufSchema {
         package: None,
@@ -700,11 +712,10 @@ fn parse_streaming_type(declaration: &str) -> (bool, String) {
 }
 
 fn extract_block_name(header: &str, keyword: &str) -> Option<String> {
-    header
-        .strip_prefix(keyword)?
-        .trim()
+    let declaration = header.strip_prefix(keyword)?.trim();
+    declaration
         .strip_suffix('{')
-        .unwrap_or_else(|| header.strip_prefix(keyword).unwrap().trim())
+        .unwrap_or(declaration)
         .split_whitespace()
         .next()
         .map(std::string::ToString::to_string)

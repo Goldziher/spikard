@@ -22,7 +22,7 @@
 //!
 //! let builder = SdlBuilder::new(&schema);
 //! let sdl = builder.build();
-//! println!("{}", sdl);
+//! assert!(sdl.contains("type Query"));
 //! ```
 //!
 //! # Built-in Type Handling
@@ -67,6 +67,7 @@ impl<'a> SdlBuilder<'a> {
     /// # Returns
     ///
     /// A new `SdlBuilder` instance ready to generate SDL.
+    #[must_use]
     pub const fn new(schema: &'a GraphQLSchema) -> Self {
         Self { schema }
     }
@@ -80,6 +81,7 @@ impl<'a> SdlBuilder<'a> {
     /// # Returns
     ///
     /// A formatted GraphQL SDL string.
+    #[must_use]
     pub fn build(&self) -> String {
         let mut sdl = String::new();
 

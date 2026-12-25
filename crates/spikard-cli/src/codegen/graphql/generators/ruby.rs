@@ -31,6 +31,7 @@ impl RubyGenerator {
     /// - Nullable types: `String | nil`
     /// - Lists: `Array[String]` or `Array[String | nil]`
     /// - Modules: `module Types` for type grouping
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_rbs_signatures(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut rbs = String::new();
 
@@ -366,6 +367,7 @@ impl GraphQLGenerator for RubyGenerator {
         Ok(code)
     }
 
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_types(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = String::new();
 

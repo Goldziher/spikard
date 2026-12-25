@@ -1,6 +1,7 @@
 //! Ruby code generation from `OpenAPI` schemas
 
 use super::RubyDtoStyle;
+use super::schema_index::reference_name;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
@@ -156,7 +157,7 @@ end
                                 None,
                             ),
                             ReferenceOr::Reference { reference } => {
-                                let ref_name = reference.split('/').next_back().unwrap();
+                                let ref_name = reference_name(reference);
                                 if is_required {
                                     ref_name.to_pascal_case()
                                 } else {
@@ -252,7 +253,7 @@ end
     fn extract_type_from_schema_ref(&self, schema_ref: &ReferenceOr<Schema>) -> String {
         match schema_ref {
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 ref_name.to_pascal_case()
             }
             ReferenceOr::Item(schema) => self.schema_to_ruby_return_type(None, None, schema, None),
@@ -271,7 +272,7 @@ end
                 })
             }),
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 Some(ref_name.to_pascal_case())
             }
         })
@@ -303,7 +304,7 @@ end
                     }
                 }
                 ReferenceOr::Reference { reference } => {
-                    let ref_name = reference.split('/').next_back().unwrap();
+                    let ref_name = reference_name(reference);
                     return ref_name.to_pascal_case();
                 }
             }
@@ -341,7 +342,7 @@ end
                                 .as_deref(),
                         ),
                         Some(ReferenceOr::Reference { reference }) => {
-                            let ref_name = reference.split('/').next_back().unwrap();
+                            let ref_name = reference_name(reference);
                             format!("Types.Instance({})", ref_name.to_pascal_case())
                         }
                         None => "Types::Any".to_string(),
@@ -373,7 +374,7 @@ end
                                             None,
                                         ),
                                         ReferenceOr::Reference { reference } => {
-                                            let ref_name = reference.split('/').next_back().unwrap().to_pascal_case();
+                                            let ref_name = reference_name(reference).to_pascal_case();
                                             if is_required {
                                                 format!("Types.Instance({ref_name})")
                                             } else {
@@ -448,7 +449,7 @@ end
                             .as_deref(),
                     ),
                     Some(ReferenceOr::Reference { reference }) => {
-                        let ref_name = reference.split('/').next_back().unwrap();
+                        let ref_name = reference_name(reference);
                         ref_name.to_pascal_case()
                     }
                     None => "Object".to_string(),
@@ -473,9 +474,7 @@ end
                                     ReferenceOr::Item(prop_schema) => {
                                         self.schema_to_ruby_return_type(None, None, prop_schema, None)
                                     }
-                                    ReferenceOr::Reference { reference } => {
-                                        reference.split('/').next_back().unwrap().to_pascal_case()
-                                    }
+                                    ReferenceOr::Reference { reference } => reference_name(reference).to_pascal_case(),
                                 };
                                 if !value_types.contains(&prop_type) {
                                     value_types.push(prop_type);
@@ -835,7 +834,7 @@ API.run!(host: '0.0.0.0', port: 4567) if __FILE__ == $PROGRAM_NAME
                         ReferenceOr::Reference { reference } => self
                             .resolve_schema_reference(reference)
                             .map(|schema| self.schema_to_ruby_return_type(None, None, schema, None))
-                            .unwrap_or_else(|| reference.split('/').next_back().unwrap().to_pascal_case()),
+                            .unwrap_or_else(|| reference_name(reference).to_pascal_case()),
                     };
                     if optional {
                         format!("{base_type}, nil")

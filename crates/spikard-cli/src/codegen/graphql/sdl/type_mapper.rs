@@ -85,6 +85,7 @@ impl<'a> TypeMapper<'a> {
     /// let mapper = TypeMapper::new(TargetLanguage::TypeScript, None);
     /// let python_mapper = TypeMapper::new(TargetLanguage::Python, Some(&schema));
     /// ```
+    #[must_use]
     pub const fn new(language: TargetLanguage, schema: Option<&'a GraphQLSchema>) -> Self {
         Self { language, schema }
     }
@@ -112,6 +113,7 @@ impl<'a> TypeMapper<'a> {
     /// assert_eq!(mapper.map_scalar("DateTime"), "DateTime"); // Custom type
     /// assert_eq!(mapper.map_scalar("[String!]!"), "str"); // Strips brackets
     /// ```
+    #[must_use]
     pub fn map_scalar(&self, gql_type: &str) -> String {
         let base_type = gql_type.trim_matches(|c| c == '!' || c == '[' || c == ']');
 
@@ -225,6 +227,7 @@ impl<'a> TypeMapper<'a> {
     /// assert_eq!(mapper.map_type("String", true, true), "list[str | None] | None");
     /// ```
     #[allow(dead_code)]
+    #[must_use]
     pub fn map_type(&self, field_type: &str, is_nullable: bool, is_list: bool) -> String {
         self.map_type_with_list_nullability(field_type, is_nullable, is_list, true)
     }
@@ -266,6 +269,7 @@ impl<'a> TypeMapper<'a> {
     ///     "string[] | null"
     /// );
     /// ```
+    #[must_use]
     pub fn map_type_with_list_nullability(
         &self,
         field_type: &str,
@@ -383,6 +387,7 @@ impl<'a> TypeMapper<'a> {
     /// assert_eq!(mapper.format_gql_type("String", true, true, true), "[String]");
     /// ```
     #[allow(dead_code)]
+    #[must_use]
     pub fn format_gql_type(
         &self,
         type_name: &str,

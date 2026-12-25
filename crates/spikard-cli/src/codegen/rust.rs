@@ -1,6 +1,7 @@
 //! Rust code generation from `OpenAPI` schemas
 
 use super::RustDtoStyle;
+use super::schema_index::reference_name;
 use crate::codegen::common::{TargetLanguage, sanitize_identifier_snake_case};
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
@@ -274,7 +275,7 @@ use spikard::{{{}}};
                         self.inline_field_type(struct_name, prop_name, prop_schema, *is_required)
                     }
                     ReferenceOr::Reference { reference } => {
-                        let ref_name = reference.split('/').next_back().unwrap();
+                        let ref_name = reference_name(reference);
                         let base_type = ref_name.to_pascal_case();
                         if *is_required {
                             base_type
@@ -336,7 +337,7 @@ use spikard::{{{}}};
     fn extract_type_from_schema_ref(&self, schema_ref: &ReferenceOr<Schema>) -> String {
         match schema_ref {
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 ref_name.to_pascal_case()
             }
             ReferenceOr::Item(schema) => Self::schema_to_rust_type(schema, false),
@@ -355,7 +356,7 @@ use spikard::{{{}}};
                 })
             }),
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 Some(ref_name.to_pascal_case())
             }
         })
@@ -387,7 +388,7 @@ use spikard::{{{}}};
                     }
                 }
                 ReferenceOr::Reference { reference } => {
-                    let ref_name = reference.split('/').next_back().unwrap();
+                    let ref_name = reference_name(reference);
                     return Some(ref_name.to_pascal_case());
                 }
             }
@@ -460,7 +461,7 @@ use spikard::{{{}}};
                 for (index, variant) in one_of.iter().enumerate() {
                     let (variant_name, variant_type) = match variant {
                         ReferenceOr::Reference { reference } => {
-                            let ref_name = reference.split('/').next_back().unwrap();
+                            let ref_name = reference_name(reference);
                             (ref_name.to_pascal_case(), ref_name.to_pascal_case())
                         }
                         ReferenceOr::Item(item_schema) => (
@@ -497,7 +498,7 @@ use spikard::{{{}}};
                 let item_type = match &arr.items {
                     Some(ReferenceOr::Item(item_schema)) => Self::schema_to_rust_type(item_schema, false),
                     Some(ReferenceOr::Reference { reference }) => {
-                        let ref_name = reference.split('/').next_back().unwrap();
+                        let ref_name = reference_name(reference);
                         ref_name.to_pascal_case()
                     }
                     None => "serde_json::Value".to_string(),

@@ -48,6 +48,10 @@ impl PhpDtoGenerator {
     /// Generate all DTOs and write to directory
     ///
     /// Returns a map of filename -> generated PHP code
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the generator does not support a construct of the schema.
     pub fn generate_all(&self) -> Result<HashMap<String, String>> {
         let mut generated = HashMap::new();
 
@@ -67,6 +71,7 @@ impl PhpDtoGenerator {
     }
 
     /// Render Request DTO class
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn render_request(&self, definition: &DtoDefinition) -> Result<String> {
         let headers_doc = self.php_doc_for(&definition.fields, "headers");
         let cookies_doc = self.php_doc_for(&definition.fields, "cookies");
@@ -341,6 +346,7 @@ final class Response
     }
 
     /// Create default Request and Response metadata
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn default_metadata() -> Vec<DtoDefinition> {
         vec![
             DtoDefinition {

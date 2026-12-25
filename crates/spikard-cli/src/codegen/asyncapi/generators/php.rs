@@ -125,6 +125,7 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
         Ok(code)
     }
 
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, channels: &[ChannelInfo], protocol: &str) -> Result<String> {
         if channels.is_empty() {
             bail!("AsyncAPI spec does not define any channels");
@@ -363,6 +364,7 @@ fn camel_identifier(name: &str) -> String {
     }
 }
 
+#[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
 fn generate_php_asyncapi_assertions() -> String {
     let mut code = String::new();
     code.push_str("/**\n");

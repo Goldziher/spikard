@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 #[allow(dead_code)]
+#[must_use]
 pub fn map_graphql_type_to_language(graphql_type: &str, language: &str, is_nullable: bool) -> String {
     let base_type = match (graphql_type, language) {
         ("String", "python") => "str",
@@ -37,6 +38,7 @@ pub fn map_graphql_type_to_language(graphql_type: &str, language: &str, is_nulla
 }
 
 #[allow(dead_code)]
+#[must_use]
 pub fn generate_field_docs(field_description: &str, comment_style: &str) -> String {
     match comment_style {
         "python" => format!("    \"\"\"{field_description}\"\"\""),
@@ -49,6 +51,7 @@ pub fn generate_field_docs(field_description: &str, comment_style: &str) -> Stri
 }
 
 #[allow(dead_code)]
+#[must_use]
 pub fn to_camel_case(s: &str) -> String {
     let parts: Vec<&str> = s.split('_').collect();
     if parts.is_empty() {
@@ -67,6 +70,7 @@ pub fn to_camel_case(s: &str) -> String {
 }
 
 #[allow(dead_code)]
+#[must_use]
 pub fn to_pascal_case(s: &str) -> String {
     let parts: Vec<&str> = s.split(|c: char| !c.is_alphanumeric()).collect();
     parts
@@ -83,6 +87,7 @@ pub fn to_pascal_case(s: &str) -> String {
 }
 
 #[allow(dead_code)]
+#[must_use]
 pub fn indent(code: &str, spaces: usize) -> String {
     let indent_str = " ".repeat(spaces);
     code.lines()
@@ -97,6 +102,7 @@ pub fn indent(code: &str, spaces: usize) -> String {
         .join("\n")
 }
 
+#[must_use]
 pub fn sanitize_identifier(name: &str) -> String {
     let mut ident: String = name
         .chars()
@@ -114,13 +120,14 @@ pub fn sanitize_identifier(name: &str) -> String {
     }
     if ident.is_empty() {
         "field".to_string()
-    } else if ident.chars().next().unwrap().is_ascii_digit() {
+    } else if ident.starts_with(|c: char| c.is_ascii_digit()) {
         format!("_{ident}")
     } else {
         ident
     }
 }
 
+#[must_use]
 pub fn sanitize_typescript_identifier(name: &str) -> String {
     let identifier = sanitize_identifier(name);
     let parts: Vec<&str> = identifier.split('_').collect();
@@ -140,6 +147,7 @@ pub fn sanitize_typescript_identifier(name: &str) -> String {
 }
 
 #[allow(dead_code)]
+#[must_use]
 pub fn format_description(description: &str, max_width: usize) -> String {
     let words: Vec<&str> = description.split_whitespace().collect();
     let mut lines = Vec::new();
@@ -162,6 +170,7 @@ pub fn format_description(description: &str, max_width: usize) -> String {
 }
 
 #[allow(dead_code)]
+#[must_use]
 pub fn escape_string(s: &str, for_language: &str) -> String {
     match for_language {
         "php" => s
@@ -186,6 +195,7 @@ pub struct TypeNameCache {
 
 impl TypeNameCache {
     #[allow(dead_code)]
+    #[must_use]
     pub fn new() -> Self {
         Self { cache: HashMap::new() }
     }

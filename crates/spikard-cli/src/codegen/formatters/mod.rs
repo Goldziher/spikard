@@ -28,7 +28,7 @@
 //! };
 //!
 //! let header = formatter.format_header(&metadata);
-//! println!("{}", header);
+//! assert!(!header.is_empty());
 //! ```
 
 mod php;
@@ -77,6 +77,7 @@ impl Import {
     /// assert_eq!(import.module, "typing");
     /// assert!(import.items.is_empty());
     /// ```
+    #[must_use]
     pub fn new(module: impl Into<String>) -> Self {
         Self {
             module: module.into(),
@@ -94,6 +95,7 @@ impl Import {
     /// let import = Import::with_items("typing", vec!["List", "Dict"]);
     /// assert_eq!(import.items.len(), 2);
     /// ```
+    #[must_use]
     pub fn with_items(module: impl Into<String>, items: Vec<&str>) -> Self {
         Self {
             module: module.into(),

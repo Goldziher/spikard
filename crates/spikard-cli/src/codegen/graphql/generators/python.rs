@@ -15,6 +15,7 @@ use anyhow::Result;
 pub struct PythonGenerator;
 
 impl GraphQLGenerator for PythonGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_types(&self, schema: &GraphQLSchema) -> Result<String> {
         use crate::codegen::graphql::spec_parser::TypeKind;
 
@@ -146,6 +147,7 @@ impl GraphQLGenerator for PythonGenerator {
         Ok(code)
     }
 
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_resolvers(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = String::new();
         code.push_str("#!/usr/bin/env python3\n");
@@ -336,6 +338,7 @@ impl GraphQLGenerator for PythonGenerator {
         Ok(code)
     }
 
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_schema_definition(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = String::new();
 
@@ -462,6 +465,7 @@ impl GraphQLGenerator for PythonGenerator {
     /// 1. types header + imports from types section
     /// 2. external imports from resolvers/schema
     /// 3. all code from all sections
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_complete(&self, schema: &GraphQLSchema) -> Result<String> {
         let types = self.generate_types(schema)?;
         let resolvers = self.generate_resolvers(schema)?;

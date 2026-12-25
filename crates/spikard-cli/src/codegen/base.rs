@@ -3,6 +3,7 @@
 //! Provides a language-neutral abstraction for code generation from `OpenAPI` specs,
 //! eliminating duplication across Python, TypeScript, Ruby, and PHP generators.
 
+use super::schema_index::reference_name;
 use crate::codegen::SchemaRegistry;
 use anyhow::Result;
 use openapiv3::{OpenAPI, Operation, ReferenceOr, Schema};
@@ -106,7 +107,7 @@ pub trait OpenApiGenerator {
                     .map(|schema_ref| self.extract_type_from_schema_ref(schema_ref))
             }),
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 Some(self.format_type_name(ref_name))
             }
         })
@@ -133,7 +134,7 @@ pub trait OpenApiGenerator {
                     }
                 }
                 ReferenceOr::Reference { reference } => {
-                    let ref_name = reference.split('/').next_back().unwrap();
+                    let ref_name = reference_name(reference);
                     return self.format_type_name(ref_name);
                 }
             }
@@ -146,7 +147,7 @@ pub trait OpenApiGenerator {
     fn extract_type_from_schema_ref(&self, schema_ref: &ReferenceOr<Schema>) -> String {
         match schema_ref {
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 self.format_type_name(ref_name)
             }
             ReferenceOr::Item(_schema) => self.default_response_type(),

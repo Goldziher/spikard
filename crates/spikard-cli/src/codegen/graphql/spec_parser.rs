@@ -255,6 +255,10 @@ struct IntrospectionTypeRef {
 ///
 /// # Returns
 /// Parsed `GraphQLSchema` or error
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_graphql_sdl(path: &Path) -> Result<GraphQLSchema> {
     let content =
         fs::read_to_string(path).with_context(|| format!("Failed to read GraphQL SDL file: {}", path.display()))?;
@@ -263,6 +267,11 @@ pub fn parse_graphql_sdl(path: &Path) -> Result<GraphQLSchema> {
 }
 
 /// Parse GraphQL SDL from a string
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
+#[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
 pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
     let doc: Document<String> = parse_schema(content).map_err(|e| anyhow!("GraphQL parsing error: {e}"))?;
 
@@ -497,6 +506,10 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
 ///
 /// # Returns
 /// Parsed `GraphQLSchema` or error
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_graphql_schema(path: &Path) -> Result<GraphQLSchema> {
     let ext = path.extension().and_then(|s| s.to_str()).map(str::to_lowercase);
 

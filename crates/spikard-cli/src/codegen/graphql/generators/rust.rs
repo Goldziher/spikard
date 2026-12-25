@@ -25,6 +25,7 @@ pub struct RustGenerator {
 
 impl RustGenerator {
     /// Create a new Rust GraphQL generator with default settings
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             include_serde: true,
@@ -35,6 +36,7 @@ impl RustGenerator {
 
     /// Builder method to disable serde derives
     #[allow(dead_code)]
+    #[must_use]
     pub const fn without_serde(mut self) -> Self {
         self.include_serde = false;
         self
@@ -42,6 +44,7 @@ impl RustGenerator {
 
     /// Builder method to disable debug derives
     #[allow(dead_code)]
+    #[must_use]
     pub const fn without_debug(mut self) -> Self {
         self.include_debug = false;
         self
@@ -49,6 +52,7 @@ impl RustGenerator {
 
     /// Builder method to use bare types instead of Result
     #[allow(dead_code)]
+    #[must_use]
     pub const fn with_bare_types(mut self) -> Self {
         self.use_result_types = false;
         self
@@ -325,6 +329,7 @@ impl RustGenerator {
         code
     }
 
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn gen_resolvers_body(&self, schema: &GraphQLSchema) -> String {
         let mut code = String::new();
         let has_mutations = !schema.mutations.is_empty();

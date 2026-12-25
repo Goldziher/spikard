@@ -14,6 +14,7 @@ use super::OpenRpcGenerator;
 pub struct RustOpenRpcGenerator;
 
 impl OpenRpcGenerator for RustOpenRpcGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, spec: &OpenRpcSpec) -> Result<String> {
         let mut code = String::new();
 

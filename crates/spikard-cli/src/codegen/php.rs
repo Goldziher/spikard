@@ -1,6 +1,7 @@
 //! PHP code generation from `OpenAPI` schemas
 
 use super::PhpDtoStyle;
+use super::schema_index::reference_name;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
@@ -22,6 +23,10 @@ impl PhpGenerator {
 
     /// Generate complete PHP code from `OpenAPI` spec
     /// Returns the complete PHP file as a string
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the generator does not support a construct of the schema.
     pub fn generate(&self) -> Result<String> {
         let mut output = String::new();
         match self.style {
@@ -450,7 +455,7 @@ impl PhpGenerator {
 
     /// Extract the last component of a JSON reference path
     fn extract_ref_name(&self, reference: &str) -> String {
-        reference.split('/').next_back().unwrap_or("UnknownType").to_string()
+        reference_name(reference).to_string()
     }
 
     fn resolve_schema_reference<'a>(&'a self, reference: &str) -> Option<&'a Schema> {
@@ -940,6 +945,7 @@ impl PhpGenerator {
 
     /// Generate `PHPDoc` type annotation for arrays
     #[allow(dead_code)]
+    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
     fn schema_to_phpdoc_type(
         &self,
         parent_class_name: Option<&str>,
@@ -1009,7 +1015,7 @@ impl PhpGenerator {
                                 .as_deref(),
                         ),
                         Some(ReferenceOr::Reference { reference }) => {
-                            let ref_name = reference.split('/').next_back().unwrap();
+                            let ref_name = reference_name(reference);
                             ref_name.to_pascal_case()
                         }
                         None => "mixed".to_string(),
@@ -1040,7 +1046,7 @@ impl PhpGenerator {
                                             None,
                                         ),
                                         ReferenceOr::Reference { reference } => {
-                                            let ref_name = reference.split('/').next_back().unwrap();
+                                            let ref_name = reference_name(reference);
                                             let mut base = ref_name.to_pascal_case();
                                             if !is_required {
                                                 base.push_str("|null");

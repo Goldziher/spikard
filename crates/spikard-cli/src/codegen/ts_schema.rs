@@ -12,6 +12,10 @@ pub struct TypeScriptDto {
 }
 
 /// Generate TypeScript + Zod declarations for a JSON Schema payload.
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_typescript_dto(message_name: &str, schema: &Value) -> Result<TypeScriptDto> {
     let type_ident = format!("{}Message", camel_case(message_name));
     let schema_ident = format!("{type_ident}Schema");
@@ -231,6 +235,7 @@ fn literal_type(value: &Value) -> String {
 }
 
 /// Convert a JSON value to a TypeScript literal expression.
+#[must_use]
 pub fn json_value_to_ts_literal(value: &Value) -> String {
     match value {
         Value::Object(map) => {
