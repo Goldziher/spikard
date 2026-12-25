@@ -104,6 +104,12 @@ impl SchemaValidator {
     /// The largest schema accepted, in bytes of compact JSON.
     pub const MAX_SCHEMA_BYTES: usize = 1_024 * 1_024;
 
+    /// The most failures that are described for one value. The rest are left out.
+    const MAX_FAILURES: usize = 100;
+
+    /// The most bytes of compact JSON that the `input` values of one [`ValidationError`] hold together.
+    const MAX_INPUT_BYTES: usize = 64 * 1_024;
+
     /// Create a new validator from a JSON Schema
     ///
     /// A schema can come from outside the application, so each one gets the same limits:
@@ -149,7 +155,8 @@ impl SchemaValidator {
     /// Validate JSON data against the schema
     ///
     /// # Errors
-    /// Returns a `ValidationError` if the data does not conform to the schema.
+    /// Returns a `ValidationError` if the data does not conform to the schema. It describes the first 100 failures.
+    /// The rejected values in `input` are at most 64 KiB together; one that does not fit is `null`.
     pub fn validate(&self, data: &Value) -> Result<(), ValidationError> {
         let processed_data = self.preprocess_binary_fields(data);
 
@@ -165,18 +172,24 @@ impl SchemaValidator {
         }
     }
 
-    /// Describe every violation in `processed_data`; `data` is the value before preprocessing.
+    /// Describe the violations in `processed_data`; `data` is the value before preprocessing.
     ///
     /// # Too Many Lines
     /// This function is complex due to error mapping logic.
     #[allow(clippy::option_if_let_else, clippy::uninlined_format_args, clippy::too_many_lines)]
     fn collect_errors(&self, data: &Value, processed_data: &Value) -> Vec<ValidationErrorDetail> {
+        let mut input_bytes = Self::MAX_INPUT_BYTES;
         self.compiled
             .iter_errors(processed_data)
+            .take(Self::MAX_FAILURES)
             .map(|err| {
                 let instance_path = err.instance_path().to_string();
                 let schema_path_str = err.schema_path().as_str();
                 let error_msg = err.to_string();
+                let base_path = instance_path
+                    .strip_prefix('/')
+                    .filter(|path| !path.is_empty())
+                    .unwrap_or("body");
 
                 let param_name = if schema_path_str.ends_with("/required") {
                     let field_name = if let Some(start) = error_msg.find('"') {
@@ -206,7 +219,7 @@ impl SchemaValidator {
                         if let Some(quote_start) = error_msg[start..].find('\'') {
                             let abs_start = start + quote_start + 1;
                             error_msg[abs_start..].find('\'').map_or_else(
-                                || instance_path[1..].to_string(),
+                                || base_path.to_string(),
                                 |quote_end| {
                                     let property_name = error_msg[abs_start..abs_start + quote_end].to_string();
                                     if instance_path.starts_with('/') && instance_path.len() > 1 {
@@ -217,7 +230,7 @@ impl SchemaValidator {
                                 },
                             )
                         } else {
-                            instance_path[1..].to_string()
+                            base_path.to_string()
                         }
                     } else if instance_path.starts_with('/') && instance_path.len() > 1 {
                         instance_path[1..].to_string()
@@ -232,11 +245,15 @@ impl SchemaValidator {
                     instance_path
                 };
 
-                let input_value = if schema_path_str == "/required" {
-                    data.clone()
+                let rejected: &Value = if schema_path_str == "/required" {
+                    data
                 } else {
-                    err.instance().clone().into_owned()
+                    err.instance()
                 };
+                let input_value = compile::json_len_within(rejected, input_bytes).map_or(Value::Null, |length| {
+                    input_bytes -= length;
+                    rejected.clone()
+                });
 
                 let schema_prop_path = if param_name.contains('/') {
                     format!("/properties/{}", param_name.replace('/', "/properties/"))
@@ -310,11 +327,13 @@ impl SchemaValidator {
 
     /// Describe each violation as one sentence, or return an empty list if the data matches the schema
     ///
-    /// The sentences quote the data. Use [`Self::validate`] for errors with a type and a location.
+    /// Only the first 100 are described. The sentences quote the data. Use [`Self::validate`] for errors with a type and a
+    /// location.
     #[must_use]
     pub fn violations(&self, data: &Value) -> Vec<String> {
         self.compiled
             .iter_errors(&self.preprocess_binary_fields(data))
+            .take(Self::MAX_FAILURES)
             .map(|error| error.to_string())
             .collect()
     }
@@ -322,7 +341,8 @@ impl SchemaValidator {
     /// Describe each violation without the rejected value, or return an empty list if the data matches the schema
     ///
     /// The entries read like those of [`Self::validate`], but none has an `input` or quotes a rejected value,
-    /// and each unexpected property gets an entry of its own. An entry can name the properties it is about.
+    /// and each unexpected property gets an entry of its own. An entry can name the properties it is about. There
+    /// are at most 100 entries.
     #[must_use]
     pub fn failures(&self, data: &Value) -> Vec<ProblemFieldError> {
         let data = self.preprocess_binary_fields(data);
@@ -331,7 +351,8 @@ impl SchemaValidator {
         }
         self.compiled
             .iter_errors(&data)
-            .flat_map(|error| failures::describe(&error))
+            .flat_map(|error| failures::describe(&error, Self::MAX_FAILURES))
+            .take(Self::MAX_FAILURES)
             .collect()
     }
 }

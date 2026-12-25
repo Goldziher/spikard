@@ -7,12 +7,14 @@ use jsonschema::JsonType;
 use jsonschema::error::{TypeKind, ValidationErrorKind};
 use serde_json::{Value, json};
 
-/// Describe one failure of the validator: one entry, or one for each property that is not allowed.
-pub(super) fn describe(failure: &jsonschema::ValidationError<'_>) -> Vec<ProblemFieldError> {
+/// Describe one failure of the validator: one entry, or one for each of the first `limit` properties that are not
+/// allowed.
+pub(super) fn describe(failure: &jsonschema::ValidationError<'_>, limit: usize) -> Vec<ProblemFieldError> {
     let mut loc = instance_location(failure);
     match failure.kind() {
         ValidationErrorKind::AdditionalProperties { unexpected } => unexpected
             .iter()
+            .take(limit)
             .map(|field| {
                 let mut loc = loc.clone();
                 loc.push(field.clone());
