@@ -1184,9 +1184,9 @@
             "schema_type": "query_only"
           },
           "rate_limit": {
-            "per_second": 1,
+            "requests": 1,
             "burst": 1,
-            "ip_based": false,
+            "key": "global",
             "warmup_requests": 1,
             "warmup_expect_status": 200
           }
