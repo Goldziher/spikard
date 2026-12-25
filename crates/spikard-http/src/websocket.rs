@@ -11,11 +11,8 @@ use axum::{
     http::{Method, StatusCode},
     response::{IntoResponse, Response},
 };
-use jsonschema::JsonType;
-use jsonschema::error::{TypeKind, ValidationErrorKind};
-use serde_json::{Value, json};
-use spikard_core::ProblemFieldError;
-use spikard_core::validation::error_mapper::{ErrorCondition, ErrorMapper};
+use serde_json::Value;
+use spikard_core::SchemaValidator;
 use std::sync::Arc;
 use tracing::{debug, error, trace, warn};
 
@@ -96,9 +93,9 @@ pub struct WebSocketState<H: WebSocketHandler> {
     /// Factory for producing per-connection handlers
     handler_factory: Arc<dyn Fn() -> Result<Arc<H>, String> + Send + Sync>,
     /// Optional JSON Schema for validating incoming messages
-    message_schema: Option<Arc<jsonschema::Validator>>,
+    message_schema: Option<Arc<SchemaValidator>>,
     /// Optional JSON Schema for validating outgoing responses
-    response_schema: Option<Arc<jsonschema::Validator>>,
+    response_schema: Option<Arc<SchemaValidator>>,
 }
 
 impl<H: WebSocketHandler> std::fmt::Debug for WebSocketState<H> {
@@ -189,7 +186,7 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
     ) -> Result<Self, String> {
         let message_validator = if let Some(schema) = message_schema {
             Some(Arc::new(
-                jsonschema::validator_for(&schema).map_err(|e| format!("Invalid message schema: {}", e))?,
+                SchemaValidator::new(schema).map_err(|e| format!("Invalid message schema: {}", e))?,
             ))
         } else {
             None
@@ -197,7 +194,7 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
 
         let response_validator = if let Some(schema) = response_schema {
             Some(Arc::new(
-                jsonschema::validator_for(&schema).map_err(|e| format!("Invalid response schema: {}", e))?,
+                SchemaValidator::new(schema).map_err(|e| format!("Invalid response schema: {}", e))?,
             ))
         } else {
             None
@@ -228,7 +225,7 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
     {
         let message_validator = if let Some(schema) = message_schema {
             Some(Arc::new(
-                jsonschema::validator_for(&schema).map_err(|e| format!("Invalid message schema: {}", e))?,
+                SchemaValidator::new(schema).map_err(|e| format!("Invalid message schema: {}", e))?,
             ))
         } else {
             None
@@ -236,7 +233,7 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
 
         let response_validator = if let Some(schema) = response_schema {
             Some(Arc::new(
-                jsonschema::validator_for(&schema).map_err(|e| format!("Invalid response schema: {}", e))?,
+                SchemaValidator::new(schema).map_err(|e| format!("Invalid response schema: {}", e))?,
             ))
         } else {
             None
@@ -340,134 +337,13 @@ fn refuse_handshake(rejection: &WebSocketUpgradeRejection) -> Response {
 
 /// Check a message against its schema.
 ///
-/// The failures have the types, texts and limits that [`ErrorMapper`] gives those of a request body, but not the
-/// rejected values: the client already has them.
-fn check_message(validator: &jsonschema::Validator, message: &Value) -> Result<(), Error> {
-    if validator.is_valid(message) {
-        return Ok(());
-    }
-    Err(Error::Validation {
-        errors: validator
-            .iter_errors(message)
-            .flat_map(|failure| field_errors(&failure))
-            .collect(),
-    })
-}
-
-/// Describe one failure of the validator: one entry, or one for each property that is not allowed.
-fn field_errors(failure: &jsonschema::ValidationError<'_>) -> Vec<ProblemFieldError> {
-    let mut loc = vec!["body".to_string()];
-    loc.extend(
-        failure
-            .instance_path()
-            .as_str()
-            .split('/')
-            .skip(1)
-            .map(|segment| segment.replace("~1", "/").replace("~0", "~")),
-    );
-    match failure.kind() {
-        ValidationErrorKind::AdditionalProperties { unexpected } => unexpected
-            .iter()
-            .map(|field| {
-                let mut loc = loc.clone();
-                loc.push(field.clone());
-                let condition = ErrorCondition::AdditionalProperties { field: field.clone() };
-                field_error(loc, &condition, &Value::Null, "")
-            })
-            .collect(),
-        ValidationErrorKind::Required { property } => {
-            loc.extend(property.as_str().map(ToString::to_string));
-            vec![field_error(loc, &ErrorCondition::Missing, &Value::Null, "")]
-        }
-        kind => {
-            let (condition, rule) = broken_rule(kind);
-            vec![field_error(loc, &condition, &rule, &masked_text(failure))]
-        }
-    }
-}
-
-/// `rule` holds the keyword that failed, from which the mapper reads the limit.
-fn field_error(loc: Vec<String>, condition: &ErrorCondition, rule: &Value, text: &str) -> ProblemFieldError {
-    let (error_type, msg, ctx) = ErrorMapper::map_error(condition, rule, "", text);
-    ProblemFieldError {
-        error_type,
-        loc,
-        msg,
-        input: None,
-        ctx,
-    }
-}
-
-/// The condition of a failure and the keyword of the schema that failed.
-///
-/// `ErrorCondition::from_schema_error` is not used: it searches the schema path and the message, which contain
-/// property names and the rejected value, for the names of keywords. ~keep
-fn broken_rule(kind: &ValidationErrorKind) -> (ErrorCondition, Value) {
-    match kind {
-        ValidationErrorKind::MinLength { limit } => (
-            ErrorCondition::StringTooShort { min_length: None },
-            json!({ "minLength": limit }),
-        ),
-        ValidationErrorKind::MaxLength { limit } => (
-            ErrorCondition::StringTooLong { max_length: None },
-            json!({ "maxLength": limit }),
-        ),
-        ValidationErrorKind::ExclusiveMinimum { limit } => (
-            ErrorCondition::GreaterThan { value: None },
-            json!({ "exclusiveMinimum": limit }),
-        ),
-        ValidationErrorKind::Minimum { limit } => (
-            ErrorCondition::GreaterThanEqual { value: None },
-            json!({ "minimum": limit }),
-        ),
-        ValidationErrorKind::ExclusiveMaximum { limit } => (
-            ErrorCondition::LessThan { value: None },
-            json!({ "exclusiveMaximum": limit }),
-        ),
-        ValidationErrorKind::Maximum { limit } => (
-            ErrorCondition::LessThanEqual { value: None },
-            json!({ "maximum": limit }),
-        ),
-        ValidationErrorKind::Enum { options } => (ErrorCondition::Enum { values: None }, json!({ "enum": **options })),
-        ValidationErrorKind::Pattern { pattern } => (
-            ErrorCondition::StringPatternMismatch { pattern: None },
-            json!({ "pattern": pattern }),
-        ),
-        ValidationErrorKind::MinItems { limit } => (
-            ErrorCondition::TooFewItems { min_items: None },
-            json!({ "minItems": limit }),
-        ),
-        ValidationErrorKind::MaxItems { limit } => (ErrorCondition::TooManyItems, json!({ "maxItems": limit })),
-        ValidationErrorKind::Format { format } => {
-            let condition = match format.as_str() {
-                "email" | "idn-email" => ErrorCondition::EmailFormat,
-                "uuid" => ErrorCondition::UuidFormat,
-                "date-time" => ErrorCondition::DatetimeFormat,
-                "date" => ErrorCondition::DateFormat,
-                _ => ErrorCondition::FormatError,
-            };
-            (condition, Value::Null)
-        }
-        ValidationErrorKind::Type { kind } => {
-            let expected_type = match kind {
-                TypeKind::Single(expected) => expected.to_string(),
-                TypeKind::Multiple(expected) => {
-                    let names: Vec<&str> = expected.iter().map(JsonType::as_str).collect();
-                    names.join(" or ")
-                }
-            };
-            (ErrorCondition::TypeMismatch { expected_type }, Value::Null)
-        }
-        _ => (ErrorCondition::ValidationError, Value::Null),
-    }
-}
-
-/// The text of the validator with a placeholder for the rejected value.
-fn masked_text(failure: &jsonschema::ValidationError<'_>) -> String {
-    match failure.kind() {
-        // The mask of the outer error does not reach the inner one, whose value is a property name. ~keep
-        ValidationErrorKind::PropertyNames { error } => error.masked().to_string(),
-        _ => failure.masked().to_string(),
+/// The failures read like those of a request body, but without the rejected values: the client already has them.
+fn check_message(validator: &SchemaValidator, message: &Value) -> Result<(), Error> {
+    let errors = validator.failures(message);
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Validation { errors })
     }
 }
 
@@ -631,6 +507,7 @@ async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSoc
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -681,7 +558,7 @@ mod tests {
 
     #[test]
     fn an_invalid_message_lists_each_failure_without_its_value() {
-        let validator = jsonschema::validator_for(&json!({
+        let validator = SchemaValidator::new(json!({
             "type": "object",
             "properties": {
                 "type": { "const": "chat" },
@@ -746,7 +623,7 @@ mod tests {
 
     #[test]
     fn a_message_failure_reads_like_that_of_a_request_body() {
-        use spikard_core::validation::SchemaValidator;
+        use spikard_core::ProblemFieldError;
 
         for (rule, value) in [
             (json!({ "minLength": 3 }), json!("ab")),
@@ -771,12 +648,8 @@ mod tests {
         ] {
             let schema = json!({ "type": "object", "properties": { "field": rule } });
             let message = json!({ "field": value });
-            let validator = jsonschema::options()
-                .should_validate_formats(true)
-                .build(&schema)
-                .unwrap();
-            let body_failures: Vec<ProblemFieldError> = SchemaValidator::new(schema.clone())
-                .unwrap()
+            let validator = SchemaValidator::new(schema.clone()).unwrap();
+            let body_failures: Vec<ProblemFieldError> = validator
                 .validate(&message)
                 .expect_err("the body is invalid")
                 .errors
@@ -815,7 +688,7 @@ mod tests {
                 "Input should be a valid null or string",
             ),
         ] {
-            let validator = jsonschema::validator_for(&schema).unwrap();
+            let validator = SchemaValidator::new(schema.clone()).unwrap();
 
             let Err(Error::Validation { errors }) = check_message(&validator, &message) else {
                 panic!("expected a validation error for {schema}");
@@ -825,6 +698,33 @@ mod tests {
             assert_eq!(errors[0].msg, msg, "{schema}");
             assert_eq!(errors[0].loc, ["body"], "{schema}");
         }
+    }
+
+    #[test]
+    fn a_catastrophic_pattern_checks_an_adversarial_message_in_bounded_time() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        // On its own thread, so a hang fails the test instead of blocking it. ~keep
+        std::thread::spawn(move || {
+            let schema = json!({ "type": "string", "pattern": "^(a+)+$" });
+            let state = WebSocketState::with_schemas(EchoHandler, Some(schema), None).unwrap();
+            let message = Value::String("a".repeat(100_000) + "!");
+            sender.send(check_message(state.message_schema.as_ref().unwrap(), &message).is_err())
+        });
+
+        let refused = receiver
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("the check panicked or exceeded the time limit");
+        assert!(refused);
+    }
+
+    #[test]
+    fn a_pattern_that_needs_backtracking_is_refused_when_the_state_is_built() {
+        let schema = json!({ "type": "string", "pattern": r"^(a+)+\1$" });
+
+        let message = WebSocketState::with_schemas(EchoHandler, Some(schema.clone()), None).unwrap_err();
+        assert!(message.contains("Invalid message schema"), "{message}");
+        let message = WebSocketState::with_factory(|| Ok(EchoHandler), None, Some(schema)).unwrap_err();
+        assert!(message.contains("Invalid response schema"), "{message}");
     }
 
     #[derive(Debug)]
@@ -1144,7 +1044,7 @@ mod tests {
         assert!(state.response_schema.is_none());
 
         let valid_msg: Value = serde_json::json!({"type": "test"});
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
         assert!(validator.is_valid(&valid_msg));
 
         let invalid_msg: Value = serde_json::json!({"other": "field"});
@@ -1167,7 +1067,7 @@ mod tests {
         assert!(state.response_schema.is_some());
 
         let valid_response: Value = serde_json::json!({"status": "ok"});
-        let validator: &jsonschema::Validator = state.response_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.response_schema.as_ref().unwrap();
         assert!(validator.is_valid(&valid_response));
 
         let invalid_response: Value = serde_json::json!({"other": "field"});
@@ -1245,7 +1145,7 @@ mod tests {
             "user": {"id": 123, "name": "Alice"},
             "action": "create"
         });
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
         assert!(validator.is_valid(&valid_msg));
 
         let invalid_msg: Value = serde_json::json!({
@@ -1360,7 +1260,7 @@ mod tests {
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
         let invalid_msg: Value = serde_json::json!({"id": "not_an_integer"});
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
         assert!(!validator.is_valid(&invalid_msg));
     }
 
@@ -1378,7 +1278,7 @@ mod tests {
             WebSocketState::with_schemas(handler, None, Some(response_schema)).unwrap();
 
         let invalid_response: Value = serde_json::json!([1, 2, 3]);
-        let validator: &jsonschema::Validator = state.response_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.response_schema.as_ref().unwrap();
         assert!(!validator.is_valid(&invalid_response));
     }
 
@@ -1400,7 +1300,7 @@ mod tests {
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
         let invalid_msg: Value = serde_json::json!({"other": "value"});
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
         assert!(!validator.is_valid(&invalid_msg));
 
         let partial_msg: Value = serde_json::json!({"user_id": 123});
@@ -1439,7 +1339,7 @@ mod tests {
                 "request": {}
             }
         });
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
         assert!(!validator.is_valid(&invalid_msg));
     }
 
@@ -1460,7 +1360,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let valid_msg: Value = serde_json::json!({"ids": [1, 2, 3]});
         assert!(validator.is_valid(&valid_msg));
@@ -1490,7 +1390,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let valid_msg: Value = serde_json::json!({"status": "active"});
         assert!(validator.is_valid(&valid_msg));
@@ -1518,7 +1418,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let valid_msg: Value = serde_json::json!({"age": 25});
         assert!(validator.is_valid(&valid_msg));
@@ -1549,7 +1449,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let valid_msg: Value = serde_json::json!({"username": "alice"});
         assert!(validator.is_valid(&valid_msg));
@@ -1580,7 +1480,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let valid_msg: Value = serde_json::json!({"email": "user@example.com"});
         assert!(validator.is_valid(&valid_msg));
@@ -1607,7 +1507,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let valid_msg: Value = serde_json::json!({"name": "Alice"});
         assert!(validator.is_valid(&valid_msg));
@@ -1637,7 +1537,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let valid_msg: Value = serde_json::json!({"type": "text"});
         assert!(validator.is_valid(&valid_msg));
@@ -1661,7 +1561,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let msg1: Value = serde_json::json!({"value": "text"});
         assert!(validator.is_valid(&msg1));
@@ -1699,7 +1599,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, None, Some(response_schema)).unwrap();
 
-        let validator: &jsonschema::Validator = state.response_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.response_schema.as_ref().unwrap();
 
         let valid_response: Value = serde_json::json!({
             "success": true,
@@ -1739,7 +1639,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let msg1: Value = serde_json::json!({
             "optional_field": null,
@@ -1771,7 +1671,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let msg: Value = serde_json::json!({});
         assert!(validator.is_valid(&msg));
@@ -1795,8 +1695,8 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), Some(response_schema)).unwrap();
 
-        let msg_validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
-        let resp_validator: &jsonschema::Validator = state.response_schema.as_ref().unwrap();
+        let msg_validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
+        let resp_validator: &SchemaValidator = state.response_schema.as_ref().unwrap();
 
         let valid_msg: Value = serde_json::json!({"action": "test"});
         let invalid_response: Value = serde_json::json!({"data": "oops"});
@@ -1829,7 +1729,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let mut items = Vec::new();
         for i in 0..10_000 {
@@ -1863,7 +1763,7 @@ mod tests {
         let state: WebSocketState<EchoHandler> =
             WebSocketState::with_schemas(handler, Some(message_schema), None).unwrap();
 
-        let validator: &jsonschema::Validator = state.message_schema.as_ref().unwrap();
+        let validator: &SchemaValidator = state.message_schema.as_ref().unwrap();
 
         let valid_msg: Value = serde_json::json!({"a": "text", "b": 42});
         assert!(validator.is_valid(&valid_msg));

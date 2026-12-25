@@ -91,7 +91,6 @@ futures = "0.3"
 futures-util = "0.3"
 http-body = "1.1"
 http-body-util = "0.1"
-jsonschema.workspace = true
 jsonwebtoken.workspace = true
 lazy_static = "1.5"
 lru = "0.19"
