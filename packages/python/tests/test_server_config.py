@@ -98,7 +98,9 @@ def test_run_sends_api_keys_given_as_strings(sent_configs: list[str | None]) -> 
 
 
 def test_a_route_takes_the_same_auth_settings_as_the_server() -> None:
-    jwt_auth = JwtConfig(algorithm=JwtAlgorithm("HS512"), key=JwtKeySource.secret("test-secret-key-do-not-use-in-production"))
+    jwt_auth = JwtConfig(
+        algorithm=JwtAlgorithm("HS512"), key=JwtKeySource.secret("test-secret-key-do-not-use-in-production")
+    )
     api_key_auth = ApiKeyConfig(keys=["test-key"])
     app = App(ServerConfig(jwt_auth=jwt_auth, api_key_auth=api_key_auth))
 
