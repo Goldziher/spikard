@@ -2,9 +2,9 @@
 //! [`crate::repository_tools`] does.
 
 use super::error::OperationError;
-use super::generate::{GenerateOptions, finish, into_files, language, output_file, render, write_files};
+use super::generate::{GenerateOptions, finish, into_files, language, output_file, render};
 use super::options::Language;
-use super::plan::{GenerationResult, WriteOptions, input};
+use super::plan::{self, GenerationResult, WriteOptions, input};
 use crate::codegen::{CodegenRequest, CodegenTargetKind, PhpDtoGenerator, RenderedFile, SchemaKind};
 use crate::workspace::{ProjectPath, Workspace};
 use anyhow::Context;
@@ -53,6 +53,7 @@ pub struct PhpDtoRequest {
 
 /// Where a generator writes that has several files.
 #[derive(Debug, Clone, Args)]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct OutputOptions {
     /// Directory to write to, created if missing
     #[arg(long, value_name = "DIRECTORY")]
@@ -62,14 +63,22 @@ pub struct OutputOptions {
     #[arg(long)]
     pub dry_run: bool,
 
+    /// Compare the generated files with those on disk and write nothing. Fails if a run would change a file
+    #[arg(long)]
+    pub check: bool,
+
+    /// Print what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate
     #[arg(long)]
     pub force: bool,
 }
 
 impl OutputOptions {
-    const fn write(&self) -> WriteOptions {
-        WriteOptions::new(self.dry_run, self.force)
+    const fn write(&self) -> Result<WriteOptions, OperationError> {
+        WriteOptions::new(self.dry_run, self.force).comparing(self.check, self.diff)
     }
 }
 
@@ -90,7 +99,7 @@ pub fn asyncapi_fixtures(
         "Failed to generate fixtures from AsyncAPI schema",
     )?;
     let (files, _) = into_files(rendered)?;
-    write_files(workspace, files, request.output.write())
+    plan::generate(workspace, files, request.output.write()?)
 }
 
 pub fn asyncapi_test_app(
@@ -131,7 +140,7 @@ pub fn asyncapi_bundle(
         "Failed to generate assets from AsyncAPI schema",
     )?;
     let (files, _) = into_files(rendered)?;
-    write_files(workspace, files, request.output.write())
+    plan::generate(workspace, files, request.output.write()?)
 }
 
 pub fn php_dto(workspace: &Workspace, request: &PhpDtoRequest) -> Result<GenerationResult, OperationError> {
@@ -145,7 +154,7 @@ pub fn php_dto(workspace: &Workspace, request: &PhpDtoRequest) -> Result<Generat
             RenderedFile::generated(output.join(filename), description, Language::Php.into(), &code)
         })
         .collect();
-    write_files(workspace, files, request.output.write())
+    plan::generate(workspace, files, request.output.write()?)
 }
 
 #[cfg(test)]
@@ -158,6 +167,8 @@ mod tests {
         let output = OutputOptions {
             out: "dto".into(),
             dry_run,
+            check: false,
+            diff: false,
             force: false,
         };
         php_dto(workspace, &PhpDtoRequest { output }).expect("generate")

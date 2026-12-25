@@ -65,6 +65,10 @@ pub enum OperationError {
         reason: String,
     },
 
+    /// Two options were given that answer different questions
+    #[error("`{first}` and `{second}` cannot be combined")]
+    ExclusiveOptions { first: &'static str, second: &'static str },
+
     /// The arguments of an MCP tool call do not match the input schema of the tool
     #[error("the arguments do not match the input schema of the tool")]
     InvalidArguments(#[source] serde_json::Error),
@@ -111,6 +115,13 @@ pub enum OperationError {
         paths: Vec<PathBuf>,
     },
 
+    /// `check` found files that a run would change
+    #[error("{} not up to date with the schema: {}", differ(.paths), join(.paths))]
+    StaleOutput {
+        /// Paths of the files that are missing or have another content
+        paths: Vec<PathBuf>,
+    },
+
     /// A directory is where a file should be written
     #[error("cannot write the file '{path}': a directory is there")]
     OutputIsDirectory {
@@ -142,6 +153,14 @@ const fn exist(paths: &[PathBuf]) -> &'static str {
     }
 }
 
+const fn differ(paths: &[PathBuf]) -> &'static str {
+    if paths.len() == 1 {
+        "a generated file is"
+    } else {
+        "generated files are"
+    }
+}
+
 fn join(paths: &[PathBuf]) -> String {
     let paths: Vec<String> = paths.iter().map(|path| path.display().to_string()).collect();
     paths.join(", ")
@@ -163,19 +182,21 @@ pub enum ErrorCode {
     NoProjectRoot,
     InputNotFound,
     InvalidInput,
+    StaleOutput,
     WriteConflict,
     InternalError,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the documentation.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::UsageError,
         Self::PathOutsideRoot,
         Self::PathUnresolvable,
         Self::NoProjectRoot,
         Self::InputNotFound,
         Self::InvalidInput,
+        Self::StaleOutput,
         Self::WriteConflict,
         Self::InternalError,
     ];
@@ -190,6 +211,7 @@ impl ErrorCode {
             Self::NoProjectRoot => "no_project_root",
             Self::InputNotFound => "input_not_found",
             Self::InvalidInput => "invalid_input",
+            Self::StaleOutput => "stale_output",
             Self::WriteConflict => "write_conflict",
             Self::InternalError => "internal_error",
         }
@@ -205,6 +227,7 @@ impl ErrorCode {
             Self::NoProjectRoot => "There is no project root, or it is not a readable directory.",
             Self::InputNotFound => "A file or directory to read does not exist.",
             Self::InvalidInput => "A schema or spikard.toml is not valid, or code cannot be generated from it.",
+            Self::StaleOutput => "`check` found files that a run would change. Nothing was written.",
             Self::WriteConflict => "Files that Spikard did not generate would be overwritten. They stay as they are.",
             Self::InternalError => "The operation failed for a reason other than the request, such as a failed write.",
         }
@@ -221,7 +244,7 @@ pub enum ExitStatus {
     UsageError = 2,
     /// A schema is missing, or a schema or `spikard.toml` is not valid
     InvalidInput = 3,
-    /// The generated files do not match the schema. Reserved for `generate --check`.
+    /// `generate --check` found files that do not match the schema
     StaleOutput = 4,
     /// Files that Spikard did not generate would be overwritten
     WriteConflict = 5,
@@ -245,6 +268,7 @@ impl From<ErrorCode> for ExitStatus {
             | ErrorCode::PathUnresolvable
             | ErrorCode::NoProjectRoot => Self::UsageError,
             ErrorCode::InputNotFound | ErrorCode::InvalidInput => Self::InvalidInput,
+            ErrorCode::StaleOutput => Self::StaleOutput,
             ErrorCode::WriteConflict => Self::WriteConflict,
             ErrorCode::InternalError => Self::InternalError,
         }
@@ -335,6 +359,7 @@ impl OperationError {
             | Self::StdoutAndDirectory
             | Self::StdoutNeedsOneFile { .. }
             | Self::NoProjectFile { .. }
+            | Self::ExclusiveOptions { .. }
             | Self::InvalidArguments(_)
             | Self::InvalidProjectName { .. }
             | Self::OutputIsDirectory { .. }
@@ -347,6 +372,7 @@ impl OperationError {
                 find::<WorkspaceError>(error).map_or(ErrorCode::InvalidInput, workspace_code)
             }
             Self::InvalidProjectFile { .. } | Self::UnusableSchema { .. } => ErrorCode::InvalidInput,
+            Self::StaleOutput { .. } => ErrorCode::StaleOutput,
             Self::WriteConflict { .. } => ErrorCode::WriteConflict,
             Self::Failed(_) => ErrorCode::InternalError,
         }
@@ -392,7 +418,9 @@ impl OperationError {
                 line: position.map(|(line, _)| line),
                 column: position.map(|(_, column)| column),
             }),
-            Self::WriteConflict { paths } => paths.first().map(|path| ErrorLocation::of_path(path)),
+            Self::StaleOutput { paths } | Self::WriteConflict { paths } => {
+                paths.first().map(|path| ErrorLocation::of_path(path))
+            }
             Self::InputNotFound { path, .. }
             | Self::UnusableSchema { path, .. }
             | Self::OutputIsDirectory { path }
@@ -454,6 +482,9 @@ impl OperationError {
             Self::UnusableSchema { .. } => {
                 "Create the project without it, move the schema and its imports to the project directory, and list \
                  them in spikard.toml."
+            }
+            Self::StaleOutput { .. } => {
+                "Run the command without --check (`check` in MCP) to update them. --diff (`diff`) shows the changes."
             }
             Self::WriteConflict { .. } => {
                 "Write to another path, move the files, or pass --force (`force` in MCP) to overwrite them. \
@@ -600,6 +631,7 @@ mod tests {
                 ("no_project_root", 2),
                 ("input_not_found", 3),
                 ("invalid_input", 3),
+                ("stale_output", 4),
                 ("write_conflict", 5),
                 ("internal_error", 1),
             ]
@@ -609,7 +641,6 @@ mod tests {
             assert_eq!(ErrorCode::from_str(code.as_str(), false), Ok(code));
         }
         assert_eq!(ErrorCode::value_variants(), ErrorCode::ALL);
-        assert_eq!(ExitStatus::StaleOutput.code(), 4);
         assert_eq!(ExitStatus::ChecksFailed.code(), 6);
     }
 

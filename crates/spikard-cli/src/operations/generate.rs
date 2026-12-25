@@ -26,6 +26,7 @@ const DEFAULT_OUT: &str = "generated";
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateOptions {
     /// Language to generate code for. Required unless `generate.lang` in spikard.toml names one
     #[arg(long = "lang", short = 'l', value_enum)]
@@ -49,6 +50,17 @@ pub struct GenerateOptions {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -63,16 +75,35 @@ pub struct GenerateOptions {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateProjectRequest {
     /// Report what would be written and write nothing
     #[arg(long)]
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
     pub force: bool,
+}
+
+impl GenerateProjectRequest {
+    /// Whether any option is set.
+    pub(crate) const fn has_options(&self) -> bool {
+        self.dry_run || self.check || self.diff || self.force
+    }
 }
 
 /// Generate REST handlers from an `OpenAPI` schema.
@@ -288,11 +319,12 @@ pub(super) fn default_api_version() -> String {
 /// # Errors
 ///
 /// Returns an error if there is no `spikard.toml`, if it is not valid or lists nothing, if a schema cannot
-/// be turned into code or if the output cannot be written.
+/// be turned into code, if the output cannot be written or, with `check`, if it is not up to date.
 pub fn generate_project(
     workspace: &Workspace,
     request: &GenerateProjectRequest,
 ) -> Result<GenerationResult, OperationError> {
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let project = ProjectFile::load(workspace)?.ok_or_else(|| OperationError::NoProjectFile {
         root: workspace.root().to_path_buf(),
     })?;
@@ -303,7 +335,7 @@ pub fn generate_project(
         let schema = target.schema();
         warnings.extend(diagnostics.iter().map(|diagnostic| format!("'{schema}': {diagnostic}")));
     }
-    let mut result = write_files(workspace, files, WriteOptions::new(request.dry_run, request.force))?;
+    let mut result = plan::generate(workspace, files, options)?;
     result.warnings.extend(warnings);
     Ok(result)
 }
@@ -628,8 +660,8 @@ fn render_sql(workspace: &Workspace, request: &GenerateSqlRequest) -> Result<Ren
 }
 
 impl GenerateOptions {
-    const fn write(&self) -> WriteOptions {
-        WriteOptions::new(self.dry_run, self.force)
+    const fn write(&self) -> Result<WriteOptions, OperationError> {
+        WriteOptions::new(self.dry_run, self.force).comparing(self.check, self.diff)
     }
 }
 
@@ -724,12 +756,19 @@ pub(super) fn finish(
     stdout: bool,
     options: &GenerateOptions,
 ) -> Result<GenerationResult, OperationError> {
+    let write = options.write()?;
     let warnings: Vec<String> = rendered.diagnostics.iter().map(ToString::to_string).collect();
     let mut result = if stdout {
+        if write.compares() {
+            return Err(OperationError::ExclusiveOptions {
+                first: "stdout",
+                second: if options.check { "check" } else { "diff" },
+            });
+        }
         inline(rendered.artifacts, options)?
     } else {
         let (files, _) = into_files(rendered)?;
-        write_files(workspace, files, options.write())?
+        plan::generate(workspace, files, write)?
     };
     result.warnings.extend(warnings);
     Ok(result)
@@ -752,21 +791,9 @@ fn inline(artifacts: Artifacts, options: &GenerateOptions) -> Result<GenerationR
         dry_run: options.dry_run,
         files: Vec::new(),
         inline_code: Some(code),
+        up_to_date: None,
+        diff: None,
         warnings: Vec::new(),
-    })
-}
-
-pub(super) fn write_files(
-    workspace: &Workspace,
-    files: Vec<RenderedFile>,
-    options: WriteOptions,
-) -> Result<GenerationResult, OperationError> {
-    let files = plan::run(workspace, files, options)?;
-    Ok(GenerationResult {
-        dry_run: options.dry_run,
-        warnings: plan::warnings(&files),
-        files,
-        inline_code: None,
     })
 }
 
@@ -996,6 +1023,50 @@ mod tests {
         assert!(plan.files.iter().all(|file| file.action == FileAction::Create));
         assert_eq!(plan.files.len(), 2);
         assert!(!directory.path().join("code").exists());
+    }
+
+    #[test]
+    fn every_command_compares_its_files_with_those_on_disk() {
+        let (_directory, workspace) = graphql_project();
+        std::fs::write(
+            workspace.root().join("spikard.toml"),
+            "[generate]\nlang = \"python\"\n\n[[generate.graphql]]\nschema = \"schema.graphql\"\n",
+        )
+        .expect("write project file");
+        let project = |options: serde_json::Value| {
+            let request: GenerateProjectRequest = serde_json::from_value(options).expect("request");
+            generate_project(&workspace, &request)
+        };
+        for check in [
+            project(json!({ "check": true })),
+            generate_graphql(&workspace, &graphql(json!({ "check": true }))),
+        ] {
+            let error = check.expect_err("nothing is generated yet");
+            assert_eq!(error.code(), ErrorCode::StaleOutput);
+        }
+        assert!(!workspace.root().join(DEFAULT_OUT).exists());
+
+        project(json!({})).expect("generate");
+        for check in [
+            project(json!({ "check": true })),
+            generate_graphql(&workspace, &graphql(json!({ "check": true }))),
+        ] {
+            assert_eq!(check.expect("up to date").up_to_date, Some(true));
+        }
+        let diff = project(json!({ "diff": true })).expect("diff").diff;
+        assert_eq!(diff.as_deref(), Some(""));
+    }
+
+    #[test]
+    fn a_comparison_needs_files() {
+        let (_directory, workspace) = graphql_project();
+        for option in ["check", "diff"] {
+            let mut request = json!({ "language": "python", "stdout": true });
+            request[option] = json!(true);
+            let error = generate_graphql(&workspace, &graphql(request)).expect_err("no files to compare");
+            assert_eq!(error.to_string(), format!("`stdout` and `{option}` cannot be combined"));
+            assert_eq!(error.code(), ErrorCode::UsageError);
+        }
     }
 
     #[test]

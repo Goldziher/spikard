@@ -111,6 +111,15 @@ const fn entry(code: ErrorCode) -> (&'static str, &'static [&'static str]) {
                 "Check that the command fits the kind of the schema, for example `generate jsonrpc` for OpenRPC.",
             ],
         ),
+        ErrorCode::StaleOutput => (
+            "`--check` compared the output with the schema and found files that are missing or that a run would \
+             change. Files that are yours to edit count only if they are missing. No file was written.",
+            &[
+                "Run the same command without `--check` (`check` in MCP) and commit the result.",
+                "Show the changes with `--diff` (`diff` in MCP).",
+                "Do not edit a generated file. Change the schema, or the files that later runs keep.",
+            ],
+        ),
         ErrorCode::WriteConflict => (
             "At least one output path holds a file that Spikard did not generate, so it may be yours. The run stopped \
              and every such file is as it was. Conflicts are found before the first write, unless another program \

@@ -71,6 +71,7 @@ serde_json.workspace = true
 spikard.workspace = true
 spikard-codegen = { workspace = true }
 spikard-http = { workspace = true }
+similar = "3.3"
 subtle = { version = "2.6", optional = true }
 tempfile = "3.27"
 thiserror.workspace = true

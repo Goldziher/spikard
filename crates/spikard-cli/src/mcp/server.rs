@@ -505,5 +505,10 @@ mod tests {
         };
         assert_eq!(with("dry_run"), with("force"));
         assert_eq!(with("dry_run").len(), 8);
+        // A new project has nothing to compare with.
+        let mut generators = with("dry_run");
+        generators.retain(|name| name != "init_project");
+        assert_eq!(with("check"), generators);
+        assert_eq!(with("diff"), generators);
     }
 }

@@ -161,7 +161,7 @@ fn stdout_prints_the_code_and_writes_nothing() {
 fn an_option_in_front_of_a_subcommand_is_not_ignored() {
     let (_directory, work) = project();
     let before = read_tree(&work);
-    for option in ["--dry-run", "--force"] {
+    for option in ["--dry-run", "--check", "--diff", "--force"] {
         let args = [
             "generate",
             option,

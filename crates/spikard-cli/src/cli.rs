@@ -38,7 +38,7 @@ Exit codes:
   1  internal error, such as a failed write
   2  usage error, or a path outside the project root
   3  invalid input: a schema is missing, or a schema or spikard.toml is not valid
-  4  stale output (reserved for generate --check)
+  4  stale output: generate --check found files that a run would change
   5  write conflict: files that spikard did not generate would be overwritten
   6  doctor found a failing check, or could run none
 
@@ -380,7 +380,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Commands::Mcp(args) => serve_mcp(root, &args),
         Commands::Generate(GenerateArgs { project, target }) => {
             let result = match target {
-                Some(_) if project.dry_run || project.force => return Err(misplaced_options()),
+                Some(_) if project.has_options() => return Err(misplaced_options()),
                 Some(target) => generate(&workspace(root)?, &target)?,
                 None => {
                     tracing::info!("generating what spikard.toml lists");
@@ -405,7 +405,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
 
 /// `spikard generate --force openapi ...` would otherwise run without the option.
 fn misplaced_options() -> CliError {
-    let message = "`--dry-run` and `--force` belong after the subcommand of `generate`";
+    let message = "`--dry-run`, `--check`, `--diff` and `--force` belong after the subcommand of `generate`";
     Cli::command().error(ErrorKind::ArgumentConflict, message).into()
 }
 
@@ -581,10 +581,15 @@ fn print_result<T: Serialize>(format: OutputFormat, result: &T, text_of: TextOf<
         }
         OutputFormat::Json => to_json(result)?,
     };
-    emit(text.trim_end()).map_err(CliError::Output)
+    if text.is_empty() {
+        return Ok(());
+    }
+    // The last line of a diff can be a space, which stands for an empty line.
+    emit(text.trim_end_matches('\n')).map_err(CliError::Output)
 }
 
-/// Print the result of a generation. Code on stdout may go into a file, so its warnings go to stderr.
+/// Print the result of a generation. Code and diffs on stdout may go into a file, so their warnings go to
+/// stderr.
 pub(crate) fn print_generation(format: OutputFormat, result: &GenerationResult) -> Result<(), CliError> {
     if format == OutputFormat::Text
         && let Some(warnings) = inline_warnings(result)
@@ -594,9 +599,9 @@ pub(crate) fn print_generation(format: OutputFormat, result: &GenerationResult) 
     print_result(format, result, generation_text)
 }
 
-/// Warnings that the text form of `result` leaves out, because it is the generated code alone.
+/// Warnings that the text form of `result` leaves out, because it is the generated code or the diff alone.
 fn inline_warnings(result: &GenerationResult) -> Option<String> {
-    (result.inline_code.is_some() && !result.warnings.is_empty())
+    ((result.inline_code.is_some() || result.diff.is_some()) && !result.warnings.is_empty())
         .then(|| format!("warning: {}", result.warnings.join("\nwarning: ")))
 }
 
@@ -616,10 +621,17 @@ fn init_text(out: &mut String, result: &InitResult) -> fmt::Result {
 }
 
 fn generation_text(out: &mut String, result: &GenerationResult) -> fmt::Result {
-    match &result.inline_code {
-        Some(code) => writeln!(out, "{code}"),
-        None => files_text(out, result.dry_run, &result.files, &result.warnings),
+    if let Some(code) = &result.inline_code {
+        return writeln!(out, "{code}");
     }
+    if let Some(diff) = &result.diff {
+        return out.write_str(diff);
+    }
+    if result.up_to_date == Some(true) {
+        writeln!(out, "Up to date: {} files checked", result.files.len())?;
+        return files_text(out, false, &[], &result.warnings);
+    }
+    files_text(out, result.dry_run, &result.files, &result.warnings)
 }
 
 fn files_text(out: &mut String, dry_run: bool, files: &[FileReport], warnings: &[String]) -> fmt::Result {
@@ -868,6 +880,8 @@ mod tests {
             dry_run: false,
             files: Vec::new(),
             inline_code: inline_code.map(ToString::to_string),
+            up_to_date: None,
+            diff: None,
             warnings: vec!["first".to_string(), "second".to_string()],
         };
         let text = |result: &GenerationResult| {
@@ -886,6 +900,22 @@ mod tests {
         let files = result(None);
         assert_eq!(text(&files), "warning: first\nwarning: second\n");
         assert_eq!(inline_warnings(&files), None);
+
+        let checked = GenerationResult {
+            up_to_date: Some(true),
+            ..result(None)
+        };
+        assert_eq!(
+            text(&checked),
+            "Up to date: 0 files checked\nwarning: first\nwarning: second\n"
+        );
+
+        let diff = GenerationResult {
+            diff: Some("--- a/x\n".to_string()),
+            ..result(None)
+        };
+        assert_eq!(text(&diff), "--- a/x\n");
+        assert!(inline_warnings(&diff).is_some());
     }
 
     #[test]

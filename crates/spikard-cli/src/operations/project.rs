@@ -269,7 +269,7 @@ pub fn init_project(workspace: &Workspace, request: &InitProjectRequest) -> Resu
     let mut warnings = plan::warnings(&files);
     warnings.extend(unsupported.iter().map(ToString::to_string));
     Ok(InitResult {
-        dry_run: options.dry_run,
+        dry_run: !options.writes(),
         warnings,
         files,
         next_steps: next_steps(workspace, &target, plan.next_steps, request.from.is_some()),
