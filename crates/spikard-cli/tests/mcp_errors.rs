@@ -1,5 +1,6 @@
 //! Failures of MCP tools: bad arguments are protocol errors, failed operations are tool results, and both
 //! carry the document that the CLI prints.
+#![cfg(feature = "mcp")]
 
 #[path = "support/cases.rs"]
 mod cases;

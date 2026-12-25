@@ -1,4 +1,5 @@
 //! No path of a request leaves the project root, through the CLI or the MCP server.
+#![cfg(feature = "mcp")]
 #![cfg(unix)]
 
 #[path = "support/cases.rs"]

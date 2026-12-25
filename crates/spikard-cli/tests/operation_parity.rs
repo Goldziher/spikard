@@ -1,5 +1,6 @@
 //! The CLI and the MCP server run the same operations: the same request writes the same files and
 //! returns the same document.
+#![cfg(feature = "mcp")]
 
 #[path = "support/cases.rs"]
 mod cases;

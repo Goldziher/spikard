@@ -91,7 +91,7 @@ const QUERIES: &str = "-- @name GetUser\n-- @returns :one\n-- @http GET /users/{
 pub struct Case {
     pub tool: &'static str,
     pub command: &'static str,
-    options: &'static [&'static str],
+    pub options: &'static [&'static str],
     pub arguments: Value,
     /// Files the operation has to create, relative to the working directory
     pub creates: &'static [&'static str],

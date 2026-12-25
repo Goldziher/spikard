@@ -1,4 +1,5 @@
 //! Over-the-wire test of the MCP server: stdout must carry protocol messages and nothing else.
+#![cfg(feature = "mcp")]
 
 #[path = "support/mcp_stdio.rs"]
 mod mcp_stdio;

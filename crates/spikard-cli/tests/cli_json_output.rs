@@ -1,5 +1,6 @@
 //! `--format json` prints one document of the published schema for every command, whether it succeeds or
 //! fails. Diagnostics go to stderr, and every kind of failure has its own exit code.
+#![cfg(feature = "mcp")]
 
 #[path = "support/cases.rs"]
 mod cases;

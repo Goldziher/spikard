@@ -1,5 +1,6 @@
 //! Every operation that writes files can report its plan first, and never replaces a file of the user
 //! unless it is forced to.
+#![cfg(feature = "mcp")]
 
 #[path = "support/cases.rs"]
 mod cases;
