@@ -46,6 +46,7 @@ def workflow(uses: str = PINNED, *, trigger: str = "  pull_request:\n", needs: s
         f"  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - uses: {uses}\n"
         f"  ci-ok:\n    if: always()\n    needs: {needs}\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n"
         "    steps:\n      - run: 'true'\n"
+        "permissions:\n  contents: read\n"
     )
 
 
@@ -134,6 +135,19 @@ class CheckWorkflowsTests(unittest.TestCase):
                 result = run_check(workflow().replace("    timeout-minutes: 5\n", limit, 1))
                 assert result.returncode == 1
                 assert f"job changes may run for {minutes} minutes" in result.stderr
+
+    def test_rejects_a_write_permission_for_every_job(self) -> None:
+        """Only a job grants a write, and a missing block means the default of the repository."""
+        for block, message in (
+            ("permissions:\n  contents: write\n", "the workflow grants contents: write to every job"),
+            ("permissions: write-all\n", "must declare its permissions as a mapping, found 'write-all'"),
+            ("", "must declare its permissions as a mapping, found None"),
+        ):
+            with self.subTest(block=block):
+                result = run_check(workflow().replace("permissions:\n  contents: read\n", block))
+                assert result.returncode == 1
+                assert message in result.stderr
+        assert run_check(workflow().replace("permissions:\n  contents: read\n", "permissions: {}\n")).returncode == 0
 
     def test_rejects_an_aggregate_that_misses_a_job(self) -> None:
         """Every job is in needs."""

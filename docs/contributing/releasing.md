@@ -50,6 +50,18 @@ the gate.
 Run **Publish Release** by hand on any branch. It builds everything, runs the gate and publishes nothing. With
 `fail_build`, the WebAssembly build fails on purpose, and every job after the builds must be skipped.
 
+**Release Rehearsal** goes further. It runs every Monday on `main`, and by hand on any branch. It starts **Publish Release**
+as above, counts the files of each registry, and verifies the attestation of every file except a Swift bundle that it built
+itself. Then it installs the packages from these files, through a registry on the runner where one exists, and runs the
+tests of `test_apps/`. A failure opens an issue, or adds a comment to the open one.
+
+It has no secret and no identity token, so it cannot publish. The run summary says for each registry whether it is
+rehearsed locally, as a dry run or not at all. This prints the same table:
+
+```bash
+python3 scripts/ci/release/rehearsal.py plan
+```
+
 ## Release a version
 
 1. On a release branch, run `mise run version:set VERSION`. It updates every manifest, lockfile and installation
@@ -73,7 +85,7 @@ Run **Publish Release** by hand on any branch. It builds everything, runs the ga
 4. Commit `Package.swift`. Run the workflow again if a Rust source or `Cargo.lock` changes afterwards: the release
    refuses a bundle built from other sources. GitHub keeps the bundle for 90 days. `alef generate` can put the
    placeholder back, so check the file before you merge.
-5. Rehearse on the branch, then merge it.
+5. [Rehearse](#rehearse-a-release) on the branch, then merge it.
 6. Tag the merged commit and push the tag:
 
    ```bash
@@ -92,7 +104,14 @@ prerelease.
 
 Before you tag it:
 
-- [ ] The rehearsal on the release branch is green, and a second one with `fail_build` skips every job after the builds.
+- [ ] **Release Rehearsal** on the release branch is green, and **Publish Release** with `fail_build` skips every job after
+  the builds.
+- [ ] For the first candidate of 1.0: the scheduled rehearsals of the last two weeks are green.
+
+  ```bash
+  gh run list --workflow release-rehearsal.yaml --event schedule --limit 2
+  ```
+
 - [ ] `mise run docs:check` passes, and you have read the output of `changelog.py`.
 - [ ] `Package.swift` has the checksum of a bundle built from this branch.
 - [ ] The stored tokens in [Tokens that stay](#tokens-that-stay) are valid, and an owner of each one can be reached.
@@ -223,6 +242,8 @@ Creating a tag stays allowed, which the release needs for `packages/go/v*`.
    it.
 2. Add the maintainers as required reviewers, and allow only the tag pattern `v*` to deploy.
 3. Save each secret of the table below in the environment, then delete the repository secret with the same name.
+4. Add the same reviewers to the environments `plugins` and `pypi`, and allow only `main` and the tag pattern `v*` to
+   deploy. The jobs of **Plugin release artifacts** use them.
 
 ### Set up trusted publishing
 
@@ -245,6 +266,13 @@ crates.io, PyPI, RubyGems and pub.dev have no token in the workflow: a release f
 up. npm and NuGet use the stored token while it exists. After one release with trusted publishing, delete
 `NPM_TOKEN`, `NUGET_API_KEY` and any unused `CARGO_REGISTRY_TOKEN`, and revoke them at the registry.
 
+The two plugin packages have their own publishers, for the workflow `plugin-artifacts.yaml`:
+
+| Registry | Package | Environment |
+| --- | --- | --- |
+| npm | `@goldziher/opencode-spikard` | `plugins` |
+| PyPI | `spikard-hermes-plugin` | `pypi` |
+
 ### Tokens that stay
 
 These registries have no trusted publishing that this pipeline can use. A maintainer fills in the owner and the date.
@@ -256,6 +284,8 @@ These registries have no trusted publishing that this pipeline can use. A mainta
 | `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Maven Central signatures | not recorded | not recorded |
 | `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN` | Packagist update | not recorded | not recorded |
 | `HOMEBREW_TOKEN` | Push to `Goldziher/homebrew-tap` | not recorded | not recorded |
+
+`mise run ci:workflows:check` fails when a publish workflow uses a secret that this page does not name.
 
 ## Change the workflow
 
