@@ -991,7 +991,9 @@ service UserService {
                 QualityValidator::new(TargetLanguage::Rust)
                     .check_project(&output_path)
                     .expect("the files fit together");
-                assert!(code.contains("pub fn build_app(handlers: impl Handlers) -> Result<App, AppError>"));
+                assert!(code.contains(
+                    "pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, AppError>"
+                ));
                 assert!(code.contains("pub struct AuthErrorResponse"));
             }
             other => panic!("expected file output, got {other:?}"),
