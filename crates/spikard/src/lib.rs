@@ -51,7 +51,7 @@ pub use spikard_http::{
     websocket::WebSocketHandler,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use spikard_http::{AppService, RouterBuilder};
+use spikard_http::{AppService, RouterBuilder, ServerError};
 pub use spikard_http::{
     BodyError, ByteSender, ByteStream, Claims, ConnectionClosed, EventSender, EventStream, HandlerCapabilities,
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
@@ -353,9 +353,37 @@ impl App {
     /// Returns an error if server construction or execution fails.
     pub async fn run(self) -> std::result::Result<(), AppError> {
         let (service, _) = self.into_service()?;
-        Server::run(service)
-            .await
-            .map_err(|err| AppError::Server(err.to_string()))
+        Server::run(service).await.map_err(|error| server_error(&error))
+    }
+
+    /// Start the server and return its handle once it listens.
+    ///
+    /// The server runs in a task of its own until the handle stops it. It does not react to signals. It logs like
+    /// [`App::run`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if server construction fails, or if the server cannot listen on the configured address.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard::{App, ServerConfig};
+    ///
+    /// # #[tokio::main(flavor = "current_thread")]
+    /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let config = ServerConfig::builder().port(0).build()?;
+    /// let server = App::new().config(config).start().await?;
+    ///
+    /// println!("listening on {}", server.local_addr());
+    /// server.shutdown().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[cfg_attr(alef, alef(skip))]
+    pub async fn start(self) -> std::result::Result<ServerHandle, AppError> {
+        let (service, _) = self.into_service()?;
+        Server::start(service).await.map_err(|error| server_error(&error))
     }
 
     /// Hand every route to one builder, so that the whole pipeline applies to each of them.
@@ -388,6 +416,13 @@ impl App {
         let service = builder.build().map_err(|error| AppError::Server(error.to_string()))?;
         Ok((service, config))
     }
+}
+
+/// Keep the cause, such as an address that is in use, because [`AppError`] holds text only.
+fn server_error(error: &ServerError) -> AppError {
+    AppError::Server(
+        std::error::Error::source(error).map_or_else(|| error.to_string(), |cause| format!("{error}: {cause}")),
+    )
 }
 
 /// Add the hooks of `added` after those that `hooks` already has.
