@@ -67,6 +67,13 @@ pub enum OperationError {
         path: PathBuf,
     },
 
+    /// Two files of one run have the same path
+    #[error("two generated files would be written to '{path}'")]
+    DuplicateOutput {
+        /// Path of both files
+        path: PathBuf,
+    },
+
     /// The doctor could not inspect the project
     #[error(transparent)]
     Doctor(#[from] DoctorError),
@@ -146,7 +153,7 @@ impl ErrorCode {
             Self::NoProjectRoot => "There is no project root, or it is not a readable directory.",
             Self::InputNotFound => "A file or directory to read does not exist.",
             Self::InvalidInput => "A schema cannot be parsed, or code cannot be generated from it.",
-            Self::WriteConflict => "Files that Spikard did not generate would be overwritten. Nothing was written.",
+            Self::WriteConflict => "Files that Spikard did not generate would be overwritten. They stay as they are.",
             Self::InternalError => "The operation failed for a reason other than the request, such as a failed write.",
         }
     }
@@ -274,6 +281,7 @@ impl OperationError {
             | Self::InvalidArguments(_)
             | Self::InvalidProjectName { .. }
             | Self::OutputIsDirectory { .. }
+            | Self::DuplicateOutput { .. }
             | Self::Doctor(_) => ErrorCode::UsageError,
             Self::Workspace(error) => workspace_code(error),
             Self::InputNotFound { .. } => ErrorCode::InputNotFound,
@@ -321,7 +329,9 @@ impl OperationError {
                     column: position.map(|(_, column)| column),
                 })
             }
-            Self::InputNotFound { path, .. } | Self::OutputIsDirectory { path } => Some(ErrorLocation::of_path(path)),
+            Self::InputNotFound { path, .. } | Self::OutputIsDirectory { path } | Self::DuplicateOutput { path } => {
+                Some(ErrorLocation::of_path(path))
+            }
             Self::WriteConflict { paths } => paths.first().map(|path| ErrorLocation::of_path(path)),
             Self::Workspace(
                 WorkspaceError::UnusableRoot { path, .. }
@@ -349,6 +359,10 @@ impl OperationError {
             }
             Self::RbsWithoutRuby { .. } => "Use the target `all`, `types`, `resolvers` or `schema`.",
             Self::OutputIsDirectory { .. } => "Name a file in the directory, or another path.",
+            Self::DuplicateOutput { .. } => {
+                "Name an output file with the extension of the language. Files that belong to it, such as the \
+                 RBS signatures of Ruby, have the same name with another extension."
+            }
             Self::InvalidInput { error, .. } if find::<WorkspaceError>(error).is_some() => {
                 "Move the imported file into the project root, or start spikard with another --root."
             }

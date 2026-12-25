@@ -226,8 +226,7 @@ impl CodegenEngine {
                     target,
                 },
             ) => {
-                let assets = Self::generate_graphql_code(&request.schema_path, *language, output, target)
-                    .context("Failed to generate code from GraphQL schema")?;
+                let assets = Self::generate_graphql_code(&request.schema_path, *language, output, target)?;
                 Ok(Rendered::Files(assets))
             }
             (
@@ -293,8 +292,7 @@ impl CodegenEngine {
                     api_title: api_title.clone(),
                     api_version: api_version.clone(),
                 };
-                let files = render_sql(&config, workspace).context("Failed to generate handlers from annotated SQL")?;
-                Ok(Rendered::Files(files))
+                Ok(Rendered::Files(render_sql(&config, workspace)?))
             }
             _ => bail!(
                 "Unsupported schema/target combination: {:?} -> {:?}",
