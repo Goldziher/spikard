@@ -1,5 +1,6 @@
 //! Request/response validation using JSON Schema
 
+mod compile;
 pub mod error_mapper;
 
 use jsonschema::Validator;
@@ -97,21 +98,24 @@ impl std::fmt::Debug for SchemaValidator {
 }
 
 impl SchemaValidator {
+    /// The largest schema accepted, in bytes of compact JSON.
+    pub const MAX_SCHEMA_BYTES: usize = 1_024 * 1_024;
+
     /// Create a new validator from a JSON Schema
     ///
+    /// A schema can come from outside the application, so each one gets the same limits:
+    ///
+    /// - `pattern` and `patternProperties` run on an engine that takes linear time. It has no
+    ///   lookaround and no backreferences, so a pattern that uses them is refused.
+    /// - `$ref` resolves inside the document only; nothing is read from the network or the file system.
+    /// - The schema is at most [`Self::MAX_SCHEMA_BYTES`] long.
+    ///
+    /// The schema is read as JSON Schema 2020-12, whatever its `$schema` says, and `format` is checked.
+    ///
     /// # Errors
-    /// Returns an error if the schema is invalid or compilation fails.
+    /// Returns an error if the schema is invalid or breaks one of the limits.
     pub fn new(schema: Value) -> Result<Self, String> {
-        let compiled = jsonschema::options()
-            .with_draft(jsonschema::Draft::Draft202012)
-            .should_validate_formats(true)
-            .with_pattern_options(jsonschema::PatternOptions::regex())
-            .build(&schema)
-            .map_err(|e| {
-                anyhow::anyhow!("Invalid JSON Schema")
-                    .context(format!("Schema compilation failed: {e}"))
-                    .to_string()
-            })?;
+        let compiled = compile::compile(&schema, Self::MAX_SCHEMA_BYTES).map_err(|error| error.to_string())?;
 
         Ok(Self {
             compiled: Arc::new(compiled),
@@ -300,6 +304,23 @@ impl SchemaValidator {
         self.validate(&value)?;
 
         Ok(value)
+    }
+
+    /// Whether JSON data matches the schema, without describing what does not
+    #[must_use]
+    pub fn is_valid(&self, data: &Value) -> bool {
+        self.compiled.is_valid(&self.preprocess_binary_fields(data))
+    }
+
+    /// Describe each violation as one sentence, or return an empty list if the data matches the schema
+    ///
+    /// The sentences quote the data. Use [`Self::validate`] for errors with a type and a location.
+    #[must_use]
+    pub fn violations(&self, data: &Value) -> Vec<String> {
+        self.compiled
+            .iter_errors(&self.preprocess_binary_fields(data))
+            .map(|error| error.to_string())
+            .collect()
     }
 }
 
