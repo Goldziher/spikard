@@ -1,3 +1,4 @@
+{% import 'partials/facts.md.jinja' as facts %}
 <!-- markdownlint-disable MD033 MD041 -->
 <div align="center">
 
@@ -25,7 +26,6 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via CG
 ## What you get
 
 - **Go module over Rust core** — Route definitions, request extraction, validation, and middleware through Go structs and errors
-- **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, JSON-RPC 2.0 — shared Rust implementation across all bindings
 - **Static-link workflow** — Build against `spikard-ffi` and ship a self-contained binary, no runtime library needed
 - **Shared fixtures** — The [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 
@@ -35,7 +35,7 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via CG
 go get {{ package_name }}@latest
 ```
 
-**System requirements:** Go 1.27+, CGO enabled (default). You need the `spikard-ffi` static library at build time — see [Static linking](#static-linking).
+**System requirements:** Go {{ facts.minimum.go }}+, CGO enabled (default). You need the `spikard-ffi` static library at build time — see [Static linking](#static-linking).
 
 ## Quick example
 
@@ -97,11 +97,9 @@ go build -v
 | Feature | Details |
 |---|---|
 | **HTTP routing** | Type-safe route definitions with parameter validation |
-| **Specs** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · JSON-RPC 2.0 |
 | **Middleware** | Via FFI bridge to Rust middleware stack (compression, rate limiting, auth) |
 | **Static linking** | Resulting binary is self-contained |
-| **Error handling** | Consistent ProblemDetails JSON across all bindings |
-| **Testing** | Shared fixture suite drives behavior across all language bindings |
+| **Validation errors** | `422` responses with RFC 9457 problem details |
 
 ## Troubleshooting
 
