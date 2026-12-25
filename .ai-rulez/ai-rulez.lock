@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:e92e059d08254776d7b89ea62e65994d8eb13066989133c2d617bc2c99663fd2'
+tree = 'sha256:e1341321cd175f9c8b6252e2412231e5effb13829e0be7e2a5f4bba798444493'
 
 [[include]]
 name = 'xberg-bindings'
@@ -257,7 +257,7 @@ digest = 'sha256:d701f287542d7a3b6a34ae244c7d65620f9ffd3146ec028b07b8814db925607
 name = 'release-workflow'
 source = '.ai-rulez/skills/release-workflow/SKILL.md'
 commit = ''
-digest = 'sha256:21e799f329e834b5512776e66578d339d7f529b7e67af58fb7ed60afbe21ca6f'
+digest = 'sha256:2c3f4579aa5286741ec92343ad662df628eb8528239aa36c59972bb325cb7fc6'
 
 [[served]]
 name = 'review'
@@ -419,7 +419,7 @@ digest = 'sha256:651a735b4cd5e1a460d2d630338067430e5c105d8c1567ba259eea3766cc0c3
 kind = 'rule'
 id = 'java'
 path = 'rules/java.md'
-digest = 'sha256:dfd725de8429814c9130b27e945ba04ae3cbff08a752bc3ee38bca08f371b43d'
+digest = 'sha256:0778a5154b23825e4b1a8ab730ff3e047b30ec7cf80aab75f12d98e58bd6a10d'
 
 [[item]]
 kind = 'rule'
@@ -461,4 +461,4 @@ digest = 'sha256:94f9a5daf2c8bb44a5432784232e11db1139ba5513d4b618d1aed73c2af8e81
 kind = 'skill'
 id = 'release-workflow'
 path = 'skills/release-workflow'
-digest = 'sha256:5489eae142a83864459da8583324f7cf3e22f6efe3167b6fa2991db66e74baa8'
+digest = 'sha256:7af631ccfa3c974f2980adeb500d50c02f0dbf0c417cb8de4760394dc71b4d49'
