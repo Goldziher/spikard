@@ -12,7 +12,9 @@
 //! `ApiSurface`.
 
 use crate::config::HttpExtensionConfig;
+use crate::emit::service_api;
 use alef::core::backend::GeneratedFile;
+use alef::core::config::Language;
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
 use std::path::PathBuf;
@@ -73,6 +75,17 @@ const STATIC_FILES: &[(&str, &str)] = &[
         include_str!("../templates/pyo3/_internal/utils.py.jinja"),
     ),
 ];
+
+/// Rewrite the Python bindings.
+///
+/// Compiles the service glue from [`service_api::SERVICE_FILE`]; see [`service_api::take_over`].
+///
+/// # Errors
+///
+/// Returns an error if the service glue cannot be rendered or `lib.rs` has an unexpected form.
+pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()> {
+    service_api::take_over(api, Language::Python, files)
+}
 
 /// Emit the Python HTTP extension files.
 ///

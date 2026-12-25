@@ -12,7 +12,7 @@ packages/python/spikard/app.py            App: reads type hints, builds schemas,
     |
 packages/python/spikard/service.py        low-level App: collects routes, starts the server
     |
-crates/spikard-py/src/service.rs          PyO3 bridge: calls Python from Rust
+crates/spikard-py/src/service_configured.rs  PyO3 bridge: calls Python from Rust
     |
 crates/spikard, crates/spikard-http       Axum server on the Tokio runtime
 ```
@@ -70,7 +70,7 @@ the response. The adapter then converts the body to the annotated type, for exam
 - **Low-level application**: `packages/python/spikard/service.py`
 - **Parameter markers** (`Body`, `Query`, `Path`, `Header`, `Cookie`): `packages/python/spikard/params.py`
 - **Configuration classes**: `packages/python/spikard/options.py`
-- **Rust bridge**: `crates/spikard-py/src/service.rs`
+- **Rust bridge**: `crates/spikard-py/src/service_configured.rs`
 
 The binding has no dependency injection API. See [Dependency Injection](../guides/dependency-injection.md) for the Rust
 API.

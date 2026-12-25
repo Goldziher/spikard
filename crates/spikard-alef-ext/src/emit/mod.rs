@@ -3,12 +3,15 @@
 pub mod csharp;
 pub mod dart;
 pub mod go;
+pub mod jni;
 pub mod kotlin;
 pub mod magnus;
 pub mod napi;
 pub mod php;
 pub mod pyo3;
+pub mod rewrite;
 pub mod rustler;
+pub mod service_api;
 pub mod swift;
 pub mod zig;
 

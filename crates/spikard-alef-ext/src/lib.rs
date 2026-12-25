@@ -165,14 +165,19 @@ impl Extension for HttpExtension {
     /// Also removes the `FromHandle` decoders alef emits in `binding.go` for types the Go
     /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`].
     ///
+    /// For Python and Ruby, compile the service glue from a file this extension can rewrite; see
+    /// [`emit::service_api`].
+    ///
     /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo.
+    ///
+    /// The Elixir and JNI routes make no change yet.
     ///
     /// # Errors
     ///
-    /// Returns an error if alef's Kotlin Android mapper has a form the rewrite does not recognize.
+    /// Returns an error if alef output has a form a rewrite does not recognize.
     fn transform_emitted_files(
         &self,
-        _api: &ApiSurface,
+        api: &ApiSurface,
         _cfg: &ExtensionConfig,
         language: Language,
         files: &mut Vec<GeneratedFile>,
@@ -184,7 +189,11 @@ impl Extension for HttpExtension {
                 emit::go::add_generated_headers(files);
                 emit::go::drop_orphaned_handle_decoders(files);
             }
-            Language::Php => emit::php::wire_config_m4(files),
+            Language::Python => emit::pyo3::transform(api, files)?,
+            Language::Ruby => emit::magnus::transform(api, files)?,
+            Language::Php => emit::php::transform(files)?,
+            Language::Elixir => emit::rustler::transform(files)?,
+            Language::Jni => emit::jni::transform(files)?,
             _ => {}
         }
         Ok(())

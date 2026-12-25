@@ -1,7 +1,9 @@
 //! Ruby (magnus) emission for HTTP extension: ergonomic App layer and error classes.
 
 use crate::config::HttpExtensionConfig;
+use crate::emit::service_api;
 use alef::core::backend::GeneratedFile;
+use alef::core::config::Language;
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
 use heck::ToUpperCamelCase;
@@ -165,6 +167,17 @@ fn emit_ergonomic(env: &Environment<'static>) -> Vec<GeneratedFile> {
     });
 
     files
+}
+
+/// Rewrite the Ruby bindings.
+///
+/// Compiles the service glue from [`service_api::SERVICE_FILE`]; see [`service_api::take_over`].
+///
+/// # Errors
+///
+/// Returns an error if the service glue cannot be rendered or `lib.rs` has an unexpected form.
+pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()> {
+    service_api::take_over(api, Language::Ruby, files)
 }
 
 /// Emit Ruby HTTP extension files.

@@ -50,6 +50,19 @@ pub fn wire_config_m4(files: &mut [GeneratedFile]) {
     }
 }
 
+/// Rewrite the PHP bindings.
+///
+/// Repairs `config.m4` with [`wire_config_m4`]. The `lib.rs` in `files` does not declare a `service`
+/// module, so the `service.rs` alef writes beside it is not compiled.
+///
+/// # Errors
+///
+/// Never fails; always returns `Ok(())`.
+pub fn transform(files: &mut [GeneratedFile]) -> Result<()> {
+    wire_config_m4(files);
+    Ok(())
+}
+
 /// Emit PHP HTTP extension files.
 ///
 /// # Errors
