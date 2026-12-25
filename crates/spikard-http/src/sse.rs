@@ -10,6 +10,7 @@ use axum::{
     },
 };
 use futures_util::stream;
+use spikard_core::SchemaValidator;
 use std::{convert::Infallible, sync::Arc, time::Duration};
 use tracing::{debug, error};
 
@@ -103,7 +104,7 @@ pub struct SseState<P: SseEventProducer> {
     /// The event producer implementation
     producer: Arc<P>,
     /// Optional JSON Schema for validating outgoing events
-    event_schema: Option<Arc<jsonschema::Validator>>,
+    event_schema: Option<Arc<SchemaValidator>>,
 }
 
 impl<P: SseEventProducer> Clone for SseState<P> {
@@ -166,7 +167,7 @@ impl<P: SseEventProducer + 'static> SseState<P> {
     pub fn with_schema(producer: P, event_schema: Option<serde_json::Value>) -> Result<Self, String> {
         let event_validator = if let Some(schema) = event_schema {
             Some(Arc::new(
-                jsonschema::validator_for(&schema).map_err(|e| format!("Invalid event schema: {}", e))?,
+                SchemaValidator::new(schema).map_err(|e| format!("Invalid event schema: {}", e))?,
             ))
         } else {
             None
