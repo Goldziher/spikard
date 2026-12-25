@@ -48,13 +48,16 @@ Set the address in `ServerConfig`. This Rust program keeps the safe default and 
 
 - `host` must be an IP address, such as `127.0.0.1`, `0.0.0.0` or `[::]`. A name such as `localhost` fails at startup.
 - `SPIKARD_HOST` and `SPIKARD_PORT` are names from this example. Spikard does not read them itself.
+- Spikard does read `SPIKARD_SERVER_PORT`. In every binding that has a server, a valid port number there overrides the
+  configured port, also in this example, and any other value is ignored. No such variable exists for the host.
 - `0.0.0.0` means every network interface. Use it only where something else limits who can connect: a private container
   network, a firewall or a reverse proxy.
 
 !!! warning "Python, Ruby, PHP and Elixir cannot change the address yet"
-    `run()` in these packages ignores the server configuration and always listens on `127.0.0.1`. To run one of them
-    in a container, put the reverse proxy in the same network namespace: the same pod in Kubernetes, or
-    `network_mode: "service:<name>"` in Docker Compose.
+    `run()` in these packages ignores the server configuration and always listens on `127.0.0.1`. Only the
+    address is fixed: set `SPIKARD_SERVER_PORT` to change the port. To run one of them in a container, put the reverse
+    proxy in the same network namespace: the same pod in Kubernetes, or `network_mode: "service:<name>"` in Docker
+    Compose.
 
 ### Container image
 

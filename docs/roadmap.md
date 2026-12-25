@@ -6,8 +6,8 @@ The next goal is Spikard 1.0.0: a small surface where a test backs every claim. 
 
 Each item has one of three statuses:
 
-- **Shipped**: the code is in the repository and has tests. It is not covered by a stability promise before 1.0.0
-  (see [Versioning and stability](concepts/versioning.md)).
+- **Shipped**: the code is in the repository and has a test or an example; [Features](features.md) says which. It is not
+  covered by a stability promise before 1.0.0 (see [Versioning and stability](concepts/versioning.md)).
 - **In progress**: the item belongs to phase 0 or 1, the current phases.
 - **Planned**: the item belongs to a later phase or to a release after 1.0.0. It does not exist yet, or not in the
   form described.
@@ -25,6 +25,9 @@ still needs for 1.0.0.
 | Route registration with JSON handlers in PHP, Elixir, Go and Java | Shipped | [#214](https://github.com/Goldziher/spikard/issues/214) |
 | Code generation from the `spikard` command line | Shipped | [#320](https://github.com/Goldziher/spikard/issues/320) |
 | Development MCP server in the CLI | Shipped | [#321](https://github.com/Goldziher/spikard/issues/321) |
+
+For the bindings, the evidence is an example or a harness app. The e2e suites do not yet show that
+every binding works ([#212](https://github.com/Goldziher/spikard/issues/212)).
 
 ## In progress
 

@@ -99,8 +99,8 @@ From 1.0.0, Tier 1 packages will publish it as is, and Tier 2
 and Tier 3 packages will publish it with the registry's pre-release marker
 ([#277](https://github.com/Goldziher/spikard/issues/277)).
 
-These manifests carry the workspace version. `mise run docs:check` compares them with the workspace version; CI does not run
-it yet.
+These manifests carry the workspace version. `mise run docs:check` reports each one that differs, but it does not fail on
+a difference, and CI does not run it yet.
 
 | Package | Manifest |
 | --- | --- |
