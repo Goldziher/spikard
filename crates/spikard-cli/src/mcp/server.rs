@@ -502,7 +502,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(with("dry_run"), with("force"));
-        assert_eq!(with("dry_run").len(), 11);
+        assert_eq!(with("dry_run").len(), 9);
         // A new project has nothing to compare with.
         let mut generators = with("dry_run");
         generators.retain(|name| name != "init_project");

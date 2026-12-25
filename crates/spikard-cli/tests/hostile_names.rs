@@ -180,8 +180,10 @@ fn openrpc_names_are_escaped_in_literals_and_comments() {
         for file in &project.files {
             literals += usize::from(file.code.contains(r#"say\"hi""#));
             if matches!(language, TargetLanguage::TypeScript | TargetLanguage::Php) {
+                // `*/` ends a block comment, but it is only text in a line comment.
+                let mut titles = file.code.lines().filter(|line| line.contains("Echo */"));
                 assert!(
-                    !file.code.contains("Echo */"),
+                    titles.all(|line| line.starts_with("// ")),
                     "{language:?} ends the header early:\n{}",
                     file.code
                 );

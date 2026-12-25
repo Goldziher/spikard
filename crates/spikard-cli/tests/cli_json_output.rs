@@ -85,7 +85,9 @@ fn every_command_reports_a_failure_as_a_document() {
 #[test]
 fn different_failures_have_their_documented_exit_codes() {
     let (_directory, work) = project();
-    std::fs::write(work.join("mine.py"), "mine = True\n").expect("write user file");
+    std::fs::create_dir(work.join("mine")).expect("create user directory");
+    let mine = work.join("mine/routes.py");
+    std::fs::write(&mine, "mine = True\n").expect("write user file");
     std::fs::write(work.join("broken.json"), "{\n  \"openapi\": [}\n").expect("write broken schema");
 
     let openapi = |schema: &'static str, output: &'static str| {
@@ -107,8 +109,14 @@ fn different_failures_have_their_documented_exit_codes() {
     assert_ne!(broken["causes"].as_array().map(Vec::len), Some(0));
     assert_eq!(broken["location"]["line"], 2);
 
-    let conflict = failure(&work, &openapi("openapi.yaml", "mine.py"), 5);
+    // The output is a directory, so the name of a file is a wrong argument.
+    let file = failure(&work, &openapi("openapi.yaml", "mine/routes.py"), 2);
+    assert_eq!(file["code"], "usage_error");
+    assert!(file["hint"].as_str().is_some_and(|hint| hint.contains("directory")));
+
+    let conflict = failure(&work, &openapi("openapi.yaml", "mine"), 5);
     assert_eq!(conflict["code"], "write_conflict");
+    assert_eq!(std::fs::read_to_string(&mine).expect("read user file"), "mine = True\n");
     assert!(conflict["hint"].as_str().is_some_and(|hint| hint.contains("--force")));
 
     // The report of the doctor is the document, even if it reports a failure.
