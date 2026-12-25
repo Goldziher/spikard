@@ -678,6 +678,14 @@ run = ["alef readme", { task = "readme:root" }, "git diff --exit-code"]
 
 # ---- OpenAPI code generation -------------------------------------------------------------------
 
+[tasks."codegen:snapshots"]
+description = "Update the snapshots of the generated code"
+env = { SPIKARD_UPDATE_SNAPSHOTS = "1" }
+run = [
+  "cargo test --locked -p spikard-codegen --test matrix_snapshots --test openapi_backends --test openapi_ir_snapshots --test asyncapi_backends --test asyncapi_ir_snapshots",
+  "cargo test --locked -p spikard-cli --test determinism",
+]
+
 [tasks."codegen:python"]
 description = "Generate Python server code from OpenAPI schema"
 depends = ["build:cli"]
