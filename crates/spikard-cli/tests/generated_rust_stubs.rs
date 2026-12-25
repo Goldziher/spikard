@@ -4,47 +4,33 @@
 mod cases;
 
 use cases::{read_tree, reset, run_cli};
+use spikard_cli::repository_tools;
+use std::path::Path;
 use tempfile::tempdir;
 
 const PANICS: [&str; 4] = ["unreachable!", "todo!", "unimplemented!", "panic!"];
 
 /// Every command that writes Rust.
-const COMMANDS: [&[&str]; 7] = [
-    &[
-        "generate",
-        "openapi",
-        "openapi.yaml",
-        "--lang",
-        "rust",
-        "--output",
-        "out",
-    ],
+const COMMANDS: [&[&str]; 6] = [
+    &["generate", "openapi", "openapi.yaml", "--lang", "rust", "--out", "out"],
     &[
         "generate",
         "asyncapi",
         "asyncapi.yaml",
         "--lang",
         "rust",
-        "--output",
-        "out/handlers.rs",
+        "--out",
+        "out",
     ],
-    &[
-        "generate",
-        "jsonrpc",
-        "openrpc.json",
-        "--lang",
-        "rust",
-        "--output",
-        "out/rpc.rs",
-    ],
+    &["generate", "jsonrpc", "openrpc.json", "--lang", "rust", "--out", "out"],
     &[
         "generate",
         "graphql",
         "schema.graphql",
         "--lang",
         "rust",
-        "--output",
-        "out/graphql.rs",
+        "--out",
+        "out",
     ],
     &[
         "generate",
@@ -54,8 +40,8 @@ const COMMANDS: [&[&str]; 7] = [
         "rust",
         "--include",
         "proto",
-        "--output",
-        "out/echo.rs",
+        "--out",
+        "out",
     ],
     &[
         "generate",
@@ -65,18 +51,8 @@ const COMMANDS: [&[&str]; 7] = [
         "tables.sql",
         "--lang",
         "rust",
-        "--output",
+        "--out",
         "out",
-    ],
-    &[
-        "testing",
-        "asyncapi",
-        "test-app",
-        "asyncapi.yaml",
-        "--lang",
-        "rust",
-        "--output",
-        "out/app.rs",
     ],
 ];
 
@@ -93,20 +69,35 @@ fn no_generator_writes_a_panic_into_rust() {
             "{command:?}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let files: Vec<_> = read_tree(&workdir)
-            .into_iter()
-            .filter(|(path, _)| path.extension().is_some_and(|extension| extension == "rs"))
-            .collect();
-        assert!(!files.is_empty(), "{command:?} wrote no Rust");
-        for (path, content) in files {
-            let code = String::from_utf8(content).expect("UTF-8");
-            for panic in PANICS {
-                assert!(
-                    !code.contains(panic),
-                    "{command:?} writes `{panic}` into {}",
-                    path.display()
-                );
-            }
+        assert_no_panics(&workdir, &command.join(" "));
+    }
+}
+
+#[test]
+fn the_rust_test_application_has_no_panic() {
+    let dir = tempdir().expect("temp dir");
+    let workdir = dir.path().join("work");
+    reset(&workdir);
+    let command = "repository-tools asyncapi-test-app asyncapi.yaml --lang rust --out out --root";
+    let root = workdir.to_str().expect("UTF-8");
+    repository_tools::run_from(command.split(' ').chain([root])).expect("generate the test application");
+    assert_no_panics(&workdir, command);
+}
+
+fn assert_no_panics(workdir: &Path, command: &str) {
+    let files: Vec<_> = read_tree(workdir)
+        .into_iter()
+        .filter(|(path, _)| path.extension().is_some_and(|extension| extension == "rs"))
+        .collect();
+    assert!(!files.is_empty(), "{command} wrote no Rust");
+    for (path, content) in files {
+        let code = String::from_utf8(content).expect("UTF-8");
+        for panic in PANICS {
+            assert!(
+                !code.contains(panic),
+                "{command} writes `{panic}` into {}",
+                path.display()
+            );
         }
     }
 }

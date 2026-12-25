@@ -175,7 +175,7 @@ pub trait OpenApiGenerator {
                     path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
                 )
             },
-            |id| heck::ToSnakeCase::to_snake_case(id.as_str()),
+            |id| elixir::identifier(id, IdentifierKind::Function).to_string(),
         )
     }
 }

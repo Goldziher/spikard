@@ -94,7 +94,7 @@ fn an_unknown_tool_is_a_protocol_error() {
 fn the_cli_prints_the_document_that_the_tool_returns() {
     let (_directory, work) = project();
     std::fs::create_dir(work.join("mine")).expect("create directory");
-    std::fs::write(work.join("mine/openapi_handlers.py"), "mine = True\n").expect("write user file");
+    std::fs::write(work.join("mine/models.py"), "mine = True\n").expect("write user file");
 
     let cases = [
         (vec!["openapi.yaml"], json!({ "schema": "openapi.yaml" })),

@@ -7,7 +7,7 @@ mod cases;
 #[path = "support/mcp_stdio.rs"]
 mod mcp_stdio;
 
-use cases::{document, read_tree, reset, run_cli};
+use cases::{document, openapi_routes, read_tree, reset, run_cli};
 use mcp_stdio::StdioServer;
 use serde_json::{Value, json};
 use spikard_cli::operations::Language;
@@ -221,7 +221,10 @@ fn every_scaffold_tells_an_agent_how_to_go_on() {
         let mut server = StdioServer::start_from_config(&project);
         assert!(server.list_tools().contains("generate_project"), "{language}");
         let result = server.call_tool("generate_project", &json!({}));
-        assert_eq!(actions(&project, &result).len(), 1, "{language}: {result}");
+        assert!(
+            actions(&project, &result).contains_key(&format!("generated/{}", openapi_routes(language.id()))),
+            "{language}: {result}"
+        );
         server.finish();
     }
 }
@@ -235,8 +238,8 @@ fn the_routes_of_a_schema_are_in_the_scaffold() {
         init(&work, &["demo", "--lang", language.id(), "--from", "openapi.yaml"], 0);
 
         let project = work.join("demo");
-        let handlers = project.join(format!("generated/openapi_handlers.{}", language.file_extension()));
-        let code = std::fs::read_to_string(&handlers).expect("read the generated code");
+        let routes = project.join("generated").join(openapi_routes(language.id()));
+        let code = std::fs::read_to_string(&routes).expect("read the generated code");
         assert!(code.contains("/notes"), "{language}:\n{code}");
         assert_eq!(
             std::fs::read(project.join("api/openapi.yaml")).expect("read the copy"),
@@ -287,7 +290,7 @@ fn a_schema_in_the_project_directory_is_not_copied() {
     assert!(!work.join("api").exists());
     let text = std::fs::read_to_string(work.join("spikard.toml")).expect("read project file");
     assert!(text.contains("schema = \"openapi.yaml\""), "{text}");
-    assert!(work.join("generated/openapi_handlers.py").is_file());
+    assert!(work.join("generated/routes.py").is_file());
 }
 
 #[test]

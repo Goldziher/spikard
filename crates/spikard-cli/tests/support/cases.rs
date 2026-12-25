@@ -300,6 +300,19 @@ pub fn report_cases() -> Vec<Case> {
     ]
 }
 
+/// The file of `generate openapi` that has the routes.
+pub fn openapi_routes(language: &str) -> &'static str {
+    match language {
+        "python" => "routes.py",
+        "typescript" => "routes.ts",
+        "rust" => "routes.rs",
+        "ruby" => "routes.rb",
+        "php" => "Routes.php",
+        "elixir" => "router.ex",
+        other => panic!("add the files of {other} to this function"),
+    }
+}
+
 /// Create `workdir` with the inputs of every case and nothing else.
 pub fn reset(workdir: &Path) {
     if workdir.exists() {

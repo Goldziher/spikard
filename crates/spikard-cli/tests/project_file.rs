@@ -4,7 +4,7 @@
 #[path = "support/cases.rs"]
 mod cases;
 
-use cases::{document, generation_cases, json_args, read_tree, reset, run_cli};
+use cases::{document, generation_cases, json_args, openapi_routes, read_tree, reset, run_cli};
 use serde_json::Value;
 use spikard_cli::operations::{Language, schemas};
 use std::collections::BTreeMap;
@@ -125,11 +125,7 @@ fn one_run_generates_every_target() {
     assert_eq!(read_tree(&work), before);
 
     assert_success(&run_cli(&below, &["generate"]));
-    for file in [
-        "code/openapi_handlers.py",
-        "code/graphql_schema.py",
-        "lib/jsonrpc_handlers.rb",
-    ] {
+    for file in ["code/routes.py", "code/graphql_schema.py", "lib/jsonrpc_handlers.rb"] {
         assert!(work.join(file).is_file(), "{file}");
     }
 }
@@ -223,8 +219,8 @@ fn init_writes_a_file_that_generate_accepts() {
         assert!(errors.is_empty(), "{language}: {errors:?}");
 
         assert_success(&run_cli(&project, &["generate"]));
-        let handlers = format!("generated/openapi_handlers.{}", language.file_extension());
-        assert!(project.join(&handlers).is_file(), "{language}: {handlers}");
+        let routes = format!("generated/{}", openapi_routes(language.id()));
+        assert!(project.join(&routes).is_file(), "{language}: {routes}");
     }
 }
 

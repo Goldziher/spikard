@@ -86,7 +86,7 @@ fn every_command_reports_a_failure_as_a_document() {
 fn different_failures_have_their_documented_exit_codes() {
     let (_directory, work) = project();
     std::fs::create_dir(work.join("mine")).expect("create directory");
-    std::fs::write(work.join("mine/openapi_handlers.py"), "mine = True\n").expect("write user file");
+    std::fs::write(work.join("mine/models.py"), "mine = True\n").expect("write user file");
     std::fs::write(work.join("broken.json"), "{\n  \"openapi\": [}\n").expect("write broken schema");
 
     let openapi = |schema: &'static str, out: &'static str| {
