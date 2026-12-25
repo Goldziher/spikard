@@ -10,16 +10,19 @@ brew install goldziher/tap/spikard
 
 ## State of the generated code
 
-The generators write models and handler stubs. Part of the output does not run with the current packages:
+The generators write models and handler stubs. For every language except Rust, treat a generated application and the registration of its routes as code that does not run with the current packages. The known causes:
 
-- The applications of `spikard init` for Python, TypeScript, PHP and Elixir import names that the packages do not export.
-- So do the handlers from OpenAPI for Python, TypeScript and Elixir, the handlers from AsyncAPI for every language except Rust, and most of the Elixir output.
+- `spikard init`: the applications for Python, TypeScript, PHP and Elixir import names that the packages do not export.
+- OpenAPI: the same is true of the handlers for Python, TypeScript and Elixir. The output for Ruby is a Sinatra application and does not use the `spikard` gem.
+- AsyncAPI: the same is true of the handlers for every language except Rust.
+- OpenRPC: the start-up block at the end of the Python file imports `Spikard`, which does not exist. The output for Ruby uses WEBrick, not the `spikard` gem.
+- Elixir: most of the output uses modules that the package does not have.
 
 A command that succeeds and a schema that is valid do not prove that the code runs. Work like this:
 
 1. Generate, and keep the models.
 2. Write the application and the handlers yourself, as in the reference of the language.
-3. Keep your code in other files than the generated ones, because the next run replaces those.
+3. Keep your code in other files than the generated ones. The next run replaces those, except the handler skeletons for AsyncAPI and OpenRPC, which only `--force` replaces.
 4. Start the application and send a request.
 
 ## Create a project

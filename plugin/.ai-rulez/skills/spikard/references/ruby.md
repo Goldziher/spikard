@@ -24,7 +24,8 @@ app.run
 
 - `app.get`, `app.post`, `app.put`, `app.patch`, `app.delete`, `app.head` and `app.options` take the path and a block.
 - A keyword of the block is a path parameter if the path has a segment of that name, else a required query parameter. Its value is a string.
-- The return value is the body of a 200 response. A Hash with exactly the keys `:status_code`, `:content` and `:headers` sets the status and the headers.
+- The return value, for example a Hash or a `Dry::Struct`, is the body of a 200 response. A Hash with the keys `:status_code`, `:content` and `:headers` sets the status and the headers.
+- Return a list as the `:content` of such a Hash, not as the return value itself: `{status_code: 200, content: [{id: 1}], headers: {}}`.
 
 ## Validation
 
@@ -175,7 +176,7 @@ app.post("/sum", body: Numbers, &Calculator.method(:add))
 app.run if $PROGRAM_NAME == __FILE__
 ```
 
-There is no test client in the gem: to test a route, start the program on a free port.
+The gem has a `Spikard::TestClient`, but it cannot be created for an application and has no method for HTTP routes. To test a route, start the program on a free port.
 
 <!-- example: ruby/testing/test -->
 

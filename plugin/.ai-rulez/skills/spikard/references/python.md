@@ -202,7 +202,7 @@ if __name__ == "__main__":
     app.run()
 ```
 
-A route decorator returns the function unchanged, so a test can call it. There is no test client in the package: to test a route, start the program on a free port.
+A route decorator returns the function unchanged, so a test can call it. The package exports a `TestClient`, but it cannot be created for an application and has no method for HTTP routes. To test a route, start the program on a free port.
 
 <!-- example: python/testing/test -->
 
