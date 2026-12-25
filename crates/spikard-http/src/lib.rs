@@ -184,6 +184,15 @@ pub struct ServerConfig {
     pub jwt_auth: Option<JwtConfig>,
     /// API Key authentication configuration
     pub api_key_auth: Option<ApiKeyConfig>,
+    /// Paths that a client reaches without the credentials of `jwt_auth` and `api_key_auth` above.
+    ///
+    /// An entry is the path of a route as it was registered, such as `/health` or `/orders/{id}`, or a
+    /// prefix that ends with `/*`. `/docs/*` stands for every route below `/docs/`, and not for `/docs`
+    /// itself. An entry that matches no route is an error when the server is built. The routes of an
+    /// attached Axum router are not known by path, so they cannot be listed.
+    ///
+    /// A route that has its own `jwt_auth`, `api_key_auth` or `authorization` still requires it.
+    pub public_routes: Vec<String>,
     /// Static file serving configuration
     pub static_files: Vec<StaticFilesConfig>,
     /// Enable graceful shutdown on SIGTERM/SIGINT
@@ -233,6 +242,7 @@ impl Default for ServerConfig {
             trusted_proxies: Vec::new(),
             jwt_auth: None,
             api_key_auth: None,
+            public_routes: Vec::new(),
             static_files: Vec::new(),
             graceful_shutdown: true,
             shutdown_timeout: 30,
@@ -400,6 +410,12 @@ impl ServerConfigBuilder {
     /// Set API key authentication configuration
     pub fn api_key_auth(mut self, api_key_auth: Option<ApiKeyConfig>) -> Self {
         self.config.api_key_auth = api_key_auth;
+        self
+    }
+
+    /// Set the paths that need no credentials of the server; see [`ServerConfig::public_routes`]
+    pub fn public_routes(mut self, paths: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.config.public_routes = paths.into_iter().map(Into::into).collect();
         self
     }
 
