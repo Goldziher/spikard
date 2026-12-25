@@ -216,6 +216,7 @@ class RepositoryTests(unittest.TestCase):
             "route_matching",
             "router",
             "serialize",
+            "stack",
             "validate",
         }
         assert set(thresholds.values()) == {0.05}
