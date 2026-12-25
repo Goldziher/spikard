@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +26,14 @@ class NativeMcpTests(unittest.IsolatedAsyncioTestCase):
         spec.loader.exec_module(self.adapter)
         self.adapter.CLI_COMMAND = executable
 
+        directory = tempfile.TemporaryDirectory(prefix="spikard-native-mcp-")
+        self.addCleanup(directory.cleanup)
+        self.project = Path(directory.name)
+        usage = subprocess.run([executable, "mcp", "--help"], check=True, capture_output=True, text=True, timeout=60)
+        # Releases up to 0.17 have no project root and refuse the option. ~keep
+        if "--root" in usage.stdout:
+            self.adapter.SERVER_ARGUMENTS = ["mcp", "--root", str(self.project)]
+
     async def test_should_expose_all_thirteen_actual_tool_schemas(self) -> None:
         """Require exact names, count and SQL request fields from the live server."""
         result = await self.adapter.call_tool({"tool": "list_tools"})
@@ -35,20 +44,19 @@ class NativeMcpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_should_scaffold_a_real_python_project_via_mcp(self) -> None:
         """Read the generated files rather than counting a successful response alone."""
-        with tempfile.TemporaryDirectory(prefix="spikard-native-mcp-") as temporary:
-            result = json.loads(
-                await self.adapter.handle_tool(
-                    {
-                        "tool": "init_project",
-                        "tool_arguments": {"name": "native_probe", "language": "python", "directory": temporary},
-                    }
-                )
+        result = json.loads(
+            await self.adapter.handle_tool(
+                {
+                    "tool": "init_project",
+                    "tool_arguments": {"name": "native_probe", "language": "python", "directory": str(self.project)},
+                }
             )
-            assert not result.get("isError", False), result
-            files = sorted(path for path in Path(temporary).rglob("*") if path.is_file())  # noqa: ASYNC240 ~keep Inspect files after the completed MCP call.
-            assert len(files) >= 3, files
-            assert "pyproject.toml" in [path.name for path in files]
-            assert all(path.stat().st_size > 0 for path in files), files
+        )
+        assert not result.get("isError", False), result
+        files = sorted(path for path in self.project.rglob("*") if path.is_file())  # noqa: ASYNC240 ~keep Inspect files after the completed MCP call.
+        assert len(files) >= 3, files
+        assert "pyproject.toml" in [path.name for path in files]
+        assert all(path.stat().st_size > 0 for path in files), files
 
 
 if __name__ == "__main__":
