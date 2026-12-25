@@ -144,7 +144,7 @@ class ZigPackageTests(unittest.TestCase):
         code, output = check({"alef.toml": "", "page.js": "{ SHOW_PLACEHOLDER: 100 }"})
         assert (code, "examined 2 files" in output) == (0, True), output
         assert "alef.toml:1" in check({"alef.toml": "x = 'PLACEHOLDER'"})[1]
-        assert check({"alef.toml": "", "a.zon": '.hash = "a-PLACEHOLDER1",'})[0] == 1
+        assert check({"alef.toml": "", "a.zon": f'.hash = "a-{zig_package.PLACEHOLDER}1",'})[0] == 1
         code, output = check({"other": ""})
         assert code == 1
         assert "alef.toml is not among the 1 files" in output
