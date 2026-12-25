@@ -10,8 +10,8 @@ pub mod validation;
 use axum::{
     body::Body,
     extract::State,
-    extract::{FromRequest, Multipart, Request},
-    http::{HeaderMap, HeaderValue, header},
+    extract::{DefaultBodyLimit, FromRequest, Multipart, Request},
+    http::{HeaderMap, HeaderValue, header, request::Parts},
     middleware::Next,
     response::Response,
 };
@@ -165,7 +165,7 @@ async fn validate_and_transform(route_info: &RouteInfo, request: Request) -> Res
 
     let (out_bytes, parsed_json) = match content_kind {
         Some(validation::ContentTypeKind::Multipart) => {
-            let (json_bytes, json_body) = multipart_to_json(&parts.headers, body_bytes).await?;
+            let (json_bytes, json_body) = multipart_to_json(parts.clone(), body_bytes).await?;
             set_json_body_headers(&mut parts.headers, json_bytes.len());
             (json_bytes, Some(json_body))
         }
@@ -178,13 +178,13 @@ async fn validate_and_transform(route_info: &RouteInfo, request: Request) -> Res
         }
         Some(validation::ContentTypeKind::Json | validation::ContentTypeKind::Other) => {
             if let Some(boundary) = sniff_multipart_boundary(&body_bytes) {
-                let mut multipart_headers = parts.headers.clone();
-                multipart_headers.insert(
+                let mut multipart_parts = parts.clone();
+                multipart_parts.headers.insert(
                     header::CONTENT_TYPE,
                     HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
                         .unwrap_or_else(|_| HeaderValue::from_static("multipart/form-data")),
                 );
-                let (json_bytes, json_body) = multipart_to_json(&multipart_headers, body_bytes).await?;
+                let (json_bytes, json_body) = multipart_to_json(multipart_parts, body_bytes).await?;
                 set_json_body_headers(&mut parts.headers, json_bytes.len());
                 (json_bytes, Some(json_body))
             } else {
@@ -268,10 +268,11 @@ fn is_length_limit(error: &axum::Error) -> bool {
 }
 
 /// Convert a multipart body to its JSON bytes and the value that they hold.
-async fn multipart_to_json(headers: &HeaderMap, body: Bytes) -> Result<(Bytes, serde_json::Value), Error> {
-    let mut request = Request::new(Body::from(body));
-    *request.headers_mut() = headers.clone();
-
+///
+/// `parts` is the head of the request with its extensions, because one of them is the [`DefaultBodyLimit`] that
+/// the extractor applies. Without it, axum falls back to 2 MB.
+async fn multipart_to_json(parts: Parts, body: Bytes) -> Result<(Bytes, serde_json::Value), Error> {
+    let request = Request::from_parts(parts, Body::from(body));
     let multipart = Multipart::from_request(request, &())
         .await
         .map_err(|rejection| Error::MalformedBody {
@@ -330,7 +331,8 @@ pub(crate) struct BodyLimitState {
 /// 2. Otherwise (e.g. chunked transfer-encoding with no `Content-Length`), the body
 ///    is buffered up to `max_bytes`. If the actual body exceeds `max_bytes`, the
 ///    same `413` response is returned; otherwise the request is reconstructed with
-///    the buffered body and forwarded to `next`.
+///    the buffered body and forwarded to `next`. The limit replaces the
+///    [`DefaultBodyLimit`] of the server for the extractors that follow.
 ///
 /// # Rejections
 ///
@@ -366,7 +368,9 @@ async fn enforce_body_limit(max_bytes: usize, request: Request) -> Result<Reques
             unreadable_body()
         }
     })?;
-    Ok(Request::from_parts(parts, Body::from(body_bytes)))
+    let mut request = Request::from_parts(parts, Body::from(body_bytes));
+    DefaultBodyLimit::max(max_bytes).apply(&mut request);
+    Ok(request)
 }
 
 #[cfg(test)]
@@ -390,23 +394,20 @@ mod tests {
 
         const BODY_LIMIT: usize = 8;
 
-        /// The route expects JSON and echoes the body that the middleware hands on.
-        fn validating_app() -> axum::Router {
+        /// Echo the body that the middleware hands on: the bytes that it read, or the untouched stream.
+        async fn echo(request: Request) -> Bytes {
+            let (parts, body) = request.into_parts();
+            match parts.extensions.get::<PreReadBody>() {
+                Some(body) => body.0.clone(),
+                None => axum::body::to_bytes(body, usize::MAX).await.expect("the body reads"),
+            }
+        }
+
+        fn validating_app(expects_json_body: bool) -> axum::Router {
             axum::Router::new()
-                .route(
-                    "/items",
-                    axum::routing::post(|request: Request| async move {
-                        request
-                            .extensions()
-                            .get::<PreReadBody>()
-                            .map(|body| body.0.clone())
-                            .unwrap_or_default()
-                    }),
-                )
+                .route("/items", axum::routing::get(echo).post(echo))
                 .layer(axum::middleware::from_fn_with_state(
-                    RouteInfo {
-                        expects_json_body: true,
-                    },
+                    RouteInfo { expects_json_body },
                     validate_content_type_middleware,
                 ))
         }
@@ -421,10 +422,14 @@ mod tests {
         }
 
         fn post(headers: &[(&str, &str)], body: impl Into<Body>) -> Request {
+            request("POST", headers, body)
+        }
+
+        fn request(method: &str, headers: &[(&str, &str)], body: impl Into<Body>) -> Request {
             headers
                 .iter()
                 .fold(
-                    Request::builder().method("POST").uri("/items"),
+                    Request::builder().method(method).uri("/items"),
                     |builder, (name, value)| builder.header(*name, *value),
                 )
                 .body(body.into())
@@ -542,8 +547,95 @@ mod tests {
             ];
 
             for (headers, body, code, expected_detail) in cases {
-                let detail = rejection_detail(validating_app(), post(headers, body), code).await;
+                let detail = rejection_detail(validating_app(true), post(headers, body), code).await;
                 assert_eq!(detail, expected_detail);
+            }
+        }
+
+        #[tokio::test]
+        async fn a_malformed_content_type_is_a_bad_request() {
+            let malformed = HeaderValue::from_static("not-a-media-type");
+            let non_ascii = HeaderValue::from_bytes(b"application/js\xffon").expect("the header value is valid");
+            let cases = [
+                ("GET", false, &malformed),
+                ("GET", true, &malformed),
+                ("POST", false, &malformed),
+                ("GET", false, &non_ascii),
+                ("POST", false, &non_ascii),
+                ("POST", true, &non_ascii),
+            ];
+
+            for (method, expects_json_body, content_type) in cases {
+                let mut request = request(method, &[], "{}");
+                request.headers_mut().insert(header::CONTENT_TYPE, content_type.clone());
+                let app = validating_app(expects_json_body);
+
+                let detail = rejection_detail(app, request, ProblemCode::BadRequest).await;
+
+                assert_eq!(detail, "Invalid Content-Type header", "{method}: {content_type:?}");
+            }
+        }
+
+        #[tokio::test]
+        async fn a_body_that_needs_no_conversion_reaches_the_handler_unchanged() {
+            const JSON: &[(&str, &str)] = &[("content-type", "application/json")];
+            const TEXT: &[(&str, &str)] = &[("content-type", "text/plain")];
+            const NONE: &[(&str, &str)] = &[];
+
+            let cases = [
+                ("GET", true, JSON, r#"{"a": "#),
+                ("GET", false, NONE, "a=b"),
+                ("POST", true, NONE, r#"{"a": "#),
+                ("POST", false, NONE, "a=b"),
+                ("POST", false, JSON, r#"{"a": "#),
+                ("POST", false, TEXT, "a=b"),
+            ];
+
+            for (method, expects_json_body, headers, sent) in cases {
+                let request = request(method, headers, sent);
+                let (status, _, body) = send(validating_app(expects_json_body), request).await;
+
+                assert_eq!(status, StatusCode::OK, "{method} {headers:?}: {sent}");
+                assert_eq!(body, sent, "{method} {headers:?}: {sent}");
+            }
+        }
+
+        /// The limits here are on both sides of the 2 MB that axum applies without a configured limit.
+        #[tokio::test]
+        async fn a_multipart_body_is_held_to_the_configured_limit() {
+            const KIB: usize = 1024;
+            const MIB: usize = 1024 * KIB;
+
+            fn upload(content_type: &str, size: usize) -> Request {
+                let mut body =
+                    b"--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\n\r\n".to_vec();
+                body.resize(body.len() + size, b'a');
+                body.extend_from_slice(b"\r\n--x--\r\n");
+                post(&[("content-type", content_type)], body)
+            }
+
+            let server_limit = |limit| validating_app(true).layer(DefaultBodyLimit::max(limit));
+            let route_limit = |limit| {
+                validating_app(true)
+                    .layer(axum::middleware::from_fn_with_state(
+                        BodyLimitState { max_bytes: limit },
+                        body_limit_middleware,
+                    ))
+                    .layer(DefaultBodyLimit::max(KIB))
+            };
+
+            // ~keep The second content type is wrong for the body, so the middleware finds the boundary itself.
+            for content_type in ["multipart/form-data; boundary=x", "application/json"] {
+                for app in [server_limit(4 * MIB), route_limit(4 * MIB)] {
+                    let (status, _, body) = send(app, upload(content_type, 3 * MIB)).await;
+                    assert_eq!(status, StatusCode::OK, "{content_type}");
+                    let received: Value = serde_json::from_slice(&body).expect("the handler received JSON");
+                    assert_eq!(received["file"]["size"], 3 * MIB, "{content_type}");
+                }
+
+                let request = upload(content_type, 2 * KIB);
+                let detail = rejection_detail(server_limit(KIB), request, ProblemCode::PayloadTooLarge).await;
+                assert_eq!(detail, "The multipart body is larger than the limit", "{content_type}");
             }
         }
 
@@ -569,7 +661,7 @@ mod tests {
 
             for (content_type, body, prefix) in cases {
                 let request = post(&[("content-type", content_type)], body);
-                let detail = rejection_detail(validating_app(), request, ProblemCode::BadRequest).await;
+                let detail = rejection_detail(validating_app(true), request, ProblemCode::BadRequest).await;
 
                 assert!(detail.starts_with(prefix), "{detail}");
                 assert!(detail.len() > prefix.len(), "the detail names no cause: {detail}");
@@ -579,14 +671,14 @@ mod tests {
         #[tokio::test]
         async fn a_body_that_stalls_is_a_timeout_or_a_length_mismatch() {
             let undeclared = post(&[("content-type", "application/json")], stalled_body());
-            let detail = rejection_detail(validating_app(), undeclared, ProblemCode::RequestTimeout).await;
+            let detail = rejection_detail(validating_app(true), undeclared, ProblemCode::RequestTimeout).await;
             assert_eq!(detail, "The request did not complete within the time limit");
 
             let declared = post(
                 &[("content-type", "application/json"), ("content-length", "100")],
                 stalled_body(),
             );
-            let detail = rejection_detail(validating_app(), declared, ProblemCode::ContentLengthMismatch).await;
+            let detail = rejection_detail(validating_app(true), declared, ProblemCode::ContentLengthMismatch).await;
             assert_eq!(detail, "Content-Length header does not match actual body size");
         }
 
@@ -595,7 +687,7 @@ mod tests {
             let body = Body::new(http_body_util::Limited::new(Body::from("{\"a\": 1}"), 2));
             let request = post(&[("content-type", "application/json")], body);
 
-            let detail = rejection_detail(validating_app(), request, ProblemCode::PayloadTooLarge).await;
+            let detail = rejection_detail(validating_app(true), request, ProblemCode::PayloadTooLarge).await;
 
             assert_eq!(detail, "The request body is larger than the limit");
         }
@@ -635,7 +727,7 @@ mod tests {
 
             for (content_type, sent) in cases {
                 let request = post(&[("content-type", content_type)], sent);
-                let (status, _, body) = send(validating_app(), request).await;
+                let (status, _, body) = send(validating_app(true), request).await;
 
                 assert_eq!(status, StatusCode::OK, "{content_type}: {sent}");
                 let received: Value = serde_json::from_slice(&body).expect("the handler received JSON");
