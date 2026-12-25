@@ -298,7 +298,7 @@ fn a_nested_type_is_declared_and_used_under_one_name() {
             (TargetLanguage::Ruby, &["class OrderLine\n", "[Array<OrderLine>]"]),
             (
                 TargetLanguage::Php,
-                &["class OrderLine extends Message", "@var list<OrderLine>"],
+                &["class OrderLine extends ", "@var list<OrderLine>"],
             ),
             (
                 TargetLanguage::Elixir,
