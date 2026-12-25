@@ -780,6 +780,13 @@ fn test_loc_names_each_property_as_the_data_does() {
     let err = validator
         .validate(&json!({"body": 1, "user": {"a/b~c": "hi", "f/g": 1}}))
         .unwrap_err();
+    let unexpected = err
+        .errors
+        .iter()
+        .find(|error| error.loc.ends_with(&["f/g".to_string()]));
+    let ctx = unexpected.and_then(|error| error.ctx.as_ref()).unwrap();
+    assert_eq!(ctx["unexpected_field"], "f/g");
+
     let mut failures: Vec<(Vec<String>, String)> = err
         .errors
         .into_iter()
@@ -788,7 +795,7 @@ fn test_loc_names_each_property_as_the_data_does() {
     failures.sort();
 
     let expected = [
-        (vec!["body", "body"], "type_error"),
+        (vec!["body", "body"], "string_type"),
         (vec!["body", "user", "a/b~c"], "string_too_short"),
         (vec!["body", "user", "d/e"], "missing"),
         (vec!["body", "user", "f/g"], "validation_error"),

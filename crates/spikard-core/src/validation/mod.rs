@@ -250,15 +250,13 @@ impl SchemaValidator {
                         ErrorCondition::TypeMismatch { expected_type }
                     }
                     ErrorCondition::AdditionalProperties { .. } => {
-                        #[allow(clippy::redundant_clone)]
-                        let unexpected_field = if param_name.contains('/') {
-                            param_name.split('/').next_back().unwrap_or(&param_name).to_string()
-                        } else {
-                            param_name.clone()
+                        let unexpected = match err.kind() {
+                            ValidationErrorKind::AdditionalProperties { unexpected } => unexpected.first().cloned(),
+                            _ => None,
                         };
-                        ErrorCondition::AdditionalProperties {
-                            field: unexpected_field,
-                        }
+                        let field =
+                            unexpected.unwrap_or_else(|| param_name.rsplit('/').next().unwrap_or_default().to_string());
+                        ErrorCondition::AdditionalProperties { field }
                     }
                     other => other,
                 };
