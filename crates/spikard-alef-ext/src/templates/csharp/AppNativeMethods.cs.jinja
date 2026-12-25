@@ -1,0 +1,122 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace Spikard;
+
+/// <summary>Borrowed bytes. <c>Data</c> is null only if <c>Length</c> is 0.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeSlice
+{
+    public byte* Data;
+    public nuint Length;
+
+    internal readonly ReadOnlySpan<byte> Bytes => new(Data, checked((int)Length));
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeHeader
+{
+    public NativeSlice Name;
+    public NativeSlice Value;
+}
+
+/// <summary>The request view of the C ABI. It is valid until its token is answered.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeRequestView
+{
+    public nuint StructSize;
+    public NativeSlice Method;
+    public NativeSlice Path;
+    public NativeSlice Query;
+    public NativeSlice Route;
+    public NativeHeader* Headers;
+    public nuint HeadersLength;
+    public NativeHeader* PathParams;
+    public nuint PathParamsLength;
+    public NativeSlice ValidatedParamsJson;
+    public NativeSlice Body;
+    public NativeSlice RequestId;
+    public NativeSlice BodyJson;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeResponseView
+{
+    public nuint StructSize;
+    public int Status;
+    public int BodyKind;
+    public NativeHeader* Headers;
+    public nuint HeadersLength;
+    public NativeSlice Body;
+}
+
+/// <summary>Owns an app that has not started a server.</summary>
+internal sealed class AppHandle(ulong value) : SafeHandle(IntPtr.Zero, ownsHandle: true)
+{
+    internal ulong Value { get; } = value;
+
+    public override bool IsInvalid => Value == 0;
+
+    protected override bool ReleaseHandle()
+    {
+        NativeMethods.spikard_app_free(Value);
+        return true;
+    }
+}
+
+internal static unsafe partial class NativeMethods
+{
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern ulong spikard_app_new();
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void spikard_app_free(ulong owner);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern ulong spikard_app_config(ulong owner, ulong config);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_app_register_route(
+        ulong owner,
+        ulong builder,
+        delegate* unmanaged[Cdecl]<nint, NativeRequestView*, ulong, void> handler,
+        nint context,
+        delegate* unmanaged[Cdecl]<nint, void> destroy);
+
+{% for route in routes %}
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_app_{{ route.name }}(
+        ulong owner,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        delegate* unmanaged[Cdecl]<nint, NativeRequestView*, ulong, void> handler,
+        nint context,
+        delegate* unmanaged[Cdecl]<nint, void> destroy);
+
+{% endfor %}
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern ulong spikard_app_start(ulong owner);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_server_stop(ulong server, ulong timeoutMilliseconds);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_server_wait(ulong server, ulong timeoutMilliseconds);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_server_local_addr(ulong server, byte* buffer, nuint capacity, out nuint needed);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void spikard_server_free(ulong server);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_respond(ulong token, NativeResponseView* response);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_respond_error(ulong token, NativeSlice typeName, NativeSlice message);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_request_on_cancel(
+        ulong token,
+        delegate* unmanaged[Cdecl]<nint, void> callback,
+        nint context);
+}

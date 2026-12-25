@@ -1,6 +1,7 @@
 //! Per-language emission dispatch for the HTTP extension.
 
 pub mod abi;
+pub mod app_routes;
 pub mod csharp;
 pub mod dart;
 pub mod ffi;

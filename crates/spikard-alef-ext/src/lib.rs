@@ -120,6 +120,8 @@ impl Extension for HttpExtension {
     ///
     /// For Java, build the package without preview features; see [`emit::java::drop_preview_features`].
     ///
+    /// For C#, the `.editorconfig` gets the naming rule of the package.
+    ///
     /// # Errors
     ///
     /// Returns an error if the scaffolded gemspec, Node entry files, `composer.json`, Elixir `mix.exs`, Java
@@ -146,6 +148,7 @@ impl Extension for HttpExtension {
             Language::Java => emit::java::drop_preview_features(files)?,
             Language::Kotlin => emit::kotlin::drop_sample(files),
             Language::Php => emit::php::wire_composer_manifests(files)?,
+            Language::Csharp => emit::csharp::add_naming_rule(files),
             Language::Elixir => {
                 emit::rustler::wire_nif_source_lint_scope(files);
                 emit::rustler::rewrite_mix_project(files)?;
@@ -201,6 +204,8 @@ impl Extension for HttpExtension {
     ///
     /// For JNI, reject an export that takes a native handle; see [`emit::jni::check_no_handles`].
     ///
+    /// For C#, run the code style analyzers in a build; see [`emit::csharp::enforce_code_style`].
+    ///
     /// # Errors
     ///
     /// Returns an error if alef output has a form a rewrite does not recognize, or if
@@ -229,6 +234,7 @@ impl Extension for HttpExtension {
                 emit::go_native::use_release_archives(files, self.loaded_config()?)?;
                 emit::go_errors::transform(api, files)?;
             }
+            Language::Csharp => emit::csharp::enforce_code_style(files)?,
             Language::Python => emit::pyo3::transform(api, files)?,
             Language::Node => emit::panics::remove_from_node(files)?,
             Language::Ruby => {

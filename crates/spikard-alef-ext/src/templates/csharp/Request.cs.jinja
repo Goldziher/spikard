@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+
+namespace Spikard;
+
+/// <summary>
+/// One HTTP request. It owns its data, so a handler may keep it.
+/// </summary>
+public sealed class Request
+{
+    private readonly byte[] _body;
+    private readonly byte[] _bodyJson;
+    private readonly byte[] _validatedParams;
+
+    internal unsafe Request(NativeRequestView* view)
+    {
+        if (view->StructSize < (nuint)sizeof(NativeRequestView))
+        {
+            throw new SpikardException("The native library is older than this package");
+        }
+        Method = Text(view->Method);
+        Path = Text(view->Path);
+        Route = Text(view->Route);
+        QueryString = Text(view->Query);
+        Id = view->RequestId.Length == 0 ? null : Text(view->RequestId);
+        _body = view->Body.Bytes.ToArray();
+        _bodyJson = view->BodyJson.Bytes.ToArray();
+        _validatedParams = view->ValidatedParamsJson.Bytes.ToArray();
+
+        var headers = new List<KeyValuePair<string, string>>();
+        foreach (var header in new ReadOnlySpan<NativeHeader>(view->Headers, checked((int)view->HeadersLength)))
+        {
+            headers.Add(new(Text(header.Name), Text(header.Value)));
+        }
+        Headers = Group(headers, StringComparer.OrdinalIgnoreCase);
+
+        var pathParams = new Dictionary<string, string>();
+        foreach (var param in new ReadOnlySpan<NativeHeader>(view->PathParams, checked((int)view->PathParamsLength)))
+        {
+            pathParams[Text(param.Name)] = Text(param.Value);
+        }
+        PathParams = pathParams.AsReadOnly();
+
+        Query = Group(ParseQuery(QueryString), StringComparer.Ordinal);
+        Cookies = ParseCookies(Headers.GetValueOrDefault("cookie") ?? []);
+    }
+
+    /// <summary>The HTTP method in upper case.</summary>
+    public string Method { get; }
+
+    /// <summary>The path of the URL, without the query.</summary>
+    public string Path { get; }
+
+    /// <summary>The path template that matched, such as <c>/users/{id}</c>.</summary>
+    public string Route { get; }
+
+    /// <summary>The query as the client sent it, without the question mark.</summary>
+    public string QueryString { get; }
+
+    /// <summary>The request ID, or null if request IDs are off.</summary>
+    public string? Id { get; }
+
+    /// <summary>The path parameters as they were matched.</summary>
+    public IReadOnlyDictionary<string, string> PathParams { get; }
+
+    /// <summary>The values of each query parameter, in the order of the query.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Query { get; }
+
+    /// <summary>The values of each header. A name matches in any case.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Headers { get; }
+
+    /// <summary>The cookies of the request.</summary>
+    public IReadOnlyDictionary<string, string> Cookies { get; }
+
+    /// <summary>The bytes of the body as the client sent them.</summary>
+    public ReadOnlyMemory<byte> Body => _body;
+
+    /// <summary>
+    /// The body as JSON: the body itself if it is JSON, and the parsed fields of a form or a multipart
+    /// body. It is empty for any other body.
+    /// </summary>
+    public ReadOnlyMemory<byte> BodyJson => _bodyJson;
+
+    /// <summary>
+    /// The declared parameters after validation and coercion, as a JSON object. It is empty if the
+    /// route has no parameter schema.
+    /// </summary>
+    public ReadOnlyMemory<byte> ValidatedParams => _validatedParams;
+
+    /// <summary>Returns the first value of a header, or null.</summary>
+    public string? Header(string name) => Headers.TryGetValue(name, out var values) ? values[0] : null;
+
+    /// <summary>Decodes a JSON, form or multipart body into a <typeparamref name="T"/>.</summary>
+    /// <param name="options">The JSON options, or null for <see cref="JsonSerializerOptions.Web"/>.</param>
+    /// <exception cref="SpikardHttpException">
+    /// 400 if the body is missing or is not JSON, and 422 if it does not fit the type.
+    /// </exception>
+    public T ReadBody<T>(JsonSerializerOptions? options = null)
+    {
+        if (_bodyJson.Length == 0)
+        {
+            throw new SpikardHttpException(BadRequest, "The request has no JSON or form body");
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<T>(_bodyJson, options ?? JsonSerializerOptions.Web)
+                ?? throw new SpikardHttpException(UnprocessableContent, "The request body is null");
+        }
+        catch (JsonException error) when (!IsJson(_bodyJson))
+        {
+            throw new SpikardHttpException(BadRequest, "The request body is not valid JSON", error);
+        }
+        catch (JsonException error)
+        {
+            throw new SpikardHttpException(
+                UnprocessableContent,
+                error.Path is null or "$"
+                    ? "The request body does not have the expected shape"
+                    : $"The value at {error.Path} does not have the expected type",
+                error);
+        }
+    }
+
+    private const int BadRequest = 400;
+    private const int UnprocessableContent = 422;
+
+    private static bool IsJson(byte[] body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string Text(NativeSlice slice) => Encoding.UTF8.GetString(slice.Bytes);
+
+    private static ReadOnlyDictionary<string, IReadOnlyList<string>> Group(
+        IEnumerable<KeyValuePair<string, string>> pairs,
+        StringComparer comparer) =>
+        pairs
+            .GroupBy(pair => pair.Key, pair => pair.Value, comparer)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group], comparer)
+            .AsReadOnly();
+
+    private static IEnumerable<KeyValuePair<string, string>> ParseQuery(string query) =>
+        query
+            .Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('=', 2))
+            .Select(pair => KeyValuePair.Create(DecodeQuery(pair[0]), pair.Length == 1 ? "" : DecodeQuery(pair[1])));
+
+    private static string DecodeQuery(string text) => Uri.UnescapeDataString(text.Replace('+', ' '));
+
+    private static ReadOnlyDictionary<string, string> ParseCookies(IEnumerable<string> headers)
+    {
+        var cookies = new Dictionary<string, string>();
+        var pairs = headers
+            .SelectMany(header => header.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .Select(pair => pair.Split('=', 2))
+            .Where(pair => pair.Length == 2);
+        foreach (var pair in pairs)
+        {
+            // The first cookie of a name has the most specific path (RFC 6265, section 5.4).
+            cookies.TryAdd(pair[0], pair[1].Trim('"'));
+        }
+        return cookies.AsReadOnly();
+    }
+}

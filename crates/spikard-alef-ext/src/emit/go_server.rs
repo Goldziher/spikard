@@ -31,11 +31,10 @@
 //! - `spikard_server_local_addr(server, buffer, capacity, *needed)` writes `ip:port` and a NUL.
 //! - `spikard_server_free(server)` frees the handle after a stop.
 
-use crate::emit::problem;
+use crate::emit::{app_routes, problem};
 use alef::core::backend::GeneratedFile;
-use alef::core::ir::{ApiSurface, RegistrationVariant, ServiceDef, TypeRef};
-use anyhow::{Context as _, Result, ensure};
-use heck::ToUpperCamelCase as _;
+use alef::core::ir::ApiSurface;
+use anyhow::Result;
 use minijinja::{Environment, context, syntax::SyntaxConfig};
 use std::path::PathBuf;
 
@@ -55,16 +54,7 @@ pub fn emit(api: &ApiSurface) -> Result<Vec<GeneratedFile>> {
     if api.services.is_empty() {
         return Ok(Vec::new());
     }
-    let routes: Vec<_> = path_routes(&api.services)?
-        .iter()
-        .map(|variant| {
-            context! {
-                name => &variant.name,
-                method => variant.name.to_upper_camel_case(),
-                verb => variant.name.to_uppercase(),
-            }
-        })
-        .collect();
+    let routes = app_routes::template_values(&api.services)?;
     let mut env = Environment::new();
     env.set_syntax(
         SyntaxConfig::builder()
@@ -90,82 +80,16 @@ pub fn emit(api: &ApiSurface) -> Result<Vec<GeneratedFile>> {
         .into())
 }
 
-/// Return the per-method shortcuts of `App::route`, each of which takes only a path.
-fn path_routes(services: &[ServiceDef]) -> Result<&[RegistrationVariant]> {
-    let [service] = services else {
-        anyhow::bail!("server.go wraps one service, found {}", services.len());
-    };
-    let registrations: Vec<_> = service.registrations.iter().map(|item| item.method.as_str()).collect();
-    let configurators: Vec<_> = service.configurators.iter().map(|item| item.name.as_str()).collect();
-    ensure!(
-        service.name == "App" && registrations == ["route"] && configurators == ["config"],
-        "server.go wraps App with the registration `route` and the configurator `config`, found {} with \
-         {registrations:?} and {configurators:?}; update templates/go/server.go.jinja",
-        service.name
-    );
-    let route = service.registrations.first().context("App has no registration")?;
-    for variant in &route.variants {
-        ensure!(
-            matches!(variant.signature_params.as_slice(), [param] if param.ty == TypeRef::String),
-            "server.go passes only a path to App.{}, but its signature differs; update \
-             templates/go/server.go.jinja",
-            variant.name
-        );
-    }
-    Ok(&route.variants)
-}
-
 #[cfg(test)]
 mod tests {
     use super::emit;
+    use crate::emit::app_routes::test_support::surface;
     use alef::core::config::NewAlefConfig;
-    use alef::core::ir::{ApiSurface, MethodDef, ParamDef, RegistrationDef, RegistrationVariant, ServiceDef, TypeRef};
+    use alef::core::ir::ApiSurface;
     use std::path::Path;
 
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
     const SERVICE_GO: &str = include_str!("../../../../packages/go/service.go");
-
-    fn named(name: &str) -> MethodDef {
-        MethodDef {
-            name: name.to_owned(),
-            ..MethodDef::default()
-        }
-    }
-
-    fn param(name: &str) -> ParamDef {
-        ParamDef {
-            name: name.to_owned(),
-            ty: TypeRef::String,
-            ..ParamDef::default()
-        }
-    }
-
-    fn surface(verbs: &[&str]) -> ApiSurface {
-        ApiSurface {
-            services: vec![ServiceDef {
-                name: "App".to_owned(),
-                rust_path: "spikard::App".to_owned(),
-                constructor: named("new"),
-                configurators: vec![named("config")],
-                registrations: vec![RegistrationDef {
-                    method: "route".to_owned(),
-                    variants: verbs
-                        .iter()
-                        .map(|&verb| RegistrationVariant {
-                            name: verb.to_owned(),
-                            signature_params: vec![param("path")],
-                            ..RegistrationVariant::default()
-                        })
-                        .collect(),
-                    ..RegistrationDef::default()
-                }],
-                entrypoints: Vec::new(),
-                doc: String::new(),
-                cfg: None,
-            }],
-            ..ApiSurface::default()
-        }
-    }
 
     fn rendered_file(verbs: &[&str], path: &str) -> String {
         let files = emit(&surface(verbs)).unwrap();
@@ -247,32 +171,6 @@ mod tests {
             assert!(!body.contains("s.mu"), "{method}");
         }
         assert!(!content.contains("StartBackground"));
-    }
-
-    #[test]
-    fn an_unknown_service_shape_is_an_error() {
-        let mut configurator = surface(&["get"]);
-        configurator.services[0].configurators.push(named("limits"));
-        let mut registration = surface(&["get"]);
-        registration.services[0].registrations.push(RegistrationDef {
-            method: "websocket".to_owned(),
-            ..RegistrationDef::default()
-        });
-        let mut signature = surface(&["get"]);
-        signature.services[0].registrations[0].variants[0]
-            .signature_params
-            .push(param("summary"));
-        let mut service = surface(&["get"]);
-        service.services.extend(surface(&["get"]).services);
-
-        for (name, api) in [
-            ("configurator", configurator),
-            ("registration", registration),
-            ("signature", signature),
-            ("service", service),
-        ] {
-            assert!(emit(&api).is_err(), "{name}");
-        }
     }
 
     #[test]

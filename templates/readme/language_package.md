@@ -68,7 +68,41 @@
 
 ## Quick example
 
-{% if snippets.quickstart %}
+{% if language == "csharp" %}
+```csharp
+using System.Text.Json;
+using Spikard;
+
+await using var app = new App();
+app.Config(ServerConfig.Default() with { Host = "127.0.0.1", Port = 8000 });
+
+app.Get("/users/{id}", async (request, cancellationToken) =>
+{
+    if (request.PathParams["id"] == "0")
+    {
+        throw new SpikardHttpException(404, "There is no user 0");
+    }
+    await Task.Delay(10, cancellationToken);
+    return new Response
+    {
+        Content = JsonSerializer.SerializeToElement(new { id = request.PathParams["id"] }),
+    };
+});
+
+using var shutdown = new CancellationTokenSource();
+Console.CancelKeyPress += (_, signal) =>
+{
+    signal.Cancel = true;
+    shutdown.Cancel();
+};
+await app.RunAsync(shutdown.Token);
+```
+
+A handler that throws a `SpikardHttpException` answers with an RFC 9457 problem. Any other exception
+answers with a 500 problem without its message. The token of a handler is cancelled when the client
+disconnects.
+
+{% elif snippets.quickstart %}
 {{ snippets.quickstart | include_snippet(language) }}
 
 {% elif snippets.hello_route %}
