@@ -770,7 +770,7 @@ end
 ```
 
 **Root Cause:**
-The JWT token is expired, malformed, or signed with wrong secret.
+The request has no bearer token, or the token is expired, malformed, signed with another key, or issued for another audience or by another issuer. The response is the same in every case. The server logs the reason at `info` level, in the `reason` field of the event `JWT authentication failed`.
 
 **Solution:**
 

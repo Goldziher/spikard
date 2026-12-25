@@ -8,8 +8,12 @@
 //!
 //! # Cargo features
 //!
-//! This crate declares no Cargo features. The server, gRPC, SSE, WebSocket, background task and
-//! testing modules are left out only when the target is `wasm32`.
+//! - `jwks`, off by default: fetches the public keys of a JWT issuer from the URL in
+//!   [`JwtKeySource::Jwks`]. It has no effect when the target is `wasm32`. Without it, a JWKS key
+//!   source is an error when the router is built.
+//!
+//! The server, gRPC, SSE, WebSocket, background task and testing modules are left out only when the
+//! target is `wasm32`.
 
 pub mod asyncapi;
 pub mod auth;

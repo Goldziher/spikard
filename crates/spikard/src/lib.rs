@@ -8,8 +8,11 @@
 //!
 //! # Cargo features
 //!
-//! This crate declares no Cargo features. Every item, dependency injection included, is always
-//! compiled.
+//! - `jwks`, on by default: enables `spikard-http/jwks`, which fetches the public keys of a JWT
+//!   issuer from the URL in [`JwtKeySource::Jwks`]. Without it, a JWKS key source is an error when
+//!   the router is built.
+//!
+//! The feature does not add or remove an item of this crate.
 
 pub mod upload;
 pub mod validation;
