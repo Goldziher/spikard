@@ -120,7 +120,7 @@ async def list_shipments(
 ) -> list[Shipment]:
     """Shipment collection"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("listShipments")
 
 
 @app.post("/shipments")
@@ -132,7 +132,7 @@ async def create_shipment(
 ) -> Shipment:
     """Shipment collection"""
     # The documented status is 201.
-    raise NotImplementedError
+    raise NotImplementedError("createShipment")
 
 
 @app.head("/shipments/{shipment_id}/label")
@@ -142,7 +142,7 @@ async def head_shipments_shipment_id_label(
 ) -> None:
     """Whether a label exists"""
     # The documented status is 204.
-    raise NotImplementedError
+    raise NotImplementedError("HeadShipmentsShipmentIdLabel")
 
 
 @app.put("/shipments/{shipment_id}/label")
@@ -154,7 +154,7 @@ async def upload_label(
 ) -> None:
     """Deprecated."""
     # The documented status is 204.
-    raise NotImplementedError
+    raise NotImplementedError("uploadLabel")
 
 
 if __name__ == "__main__":

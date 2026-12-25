@@ -47,12 +47,12 @@ module Handlers
 
   # The documented status is 201.
   def create_payment(_body)
-    raise NotImplementedError
+    raise NotImplementedError, "createPayment"
   end
 
   # The documented status is 200.
   def get_payment(payment_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "getPayment"
   end
 end
 

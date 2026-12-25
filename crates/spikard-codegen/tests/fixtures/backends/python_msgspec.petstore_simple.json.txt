@@ -115,7 +115,7 @@ async def list_pets(
     Retrieve a list of all pets in the store
     """
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("listPets")
 
 
 @app.post("/pets")
@@ -127,7 +127,7 @@ async def create_pet(
     Add a new pet to the store
     """
     # The documented status is 201.
-    raise NotImplementedError
+    raise NotImplementedError("createPet")
 
 
 @app.get("/pets/{pet_id}")
@@ -140,7 +140,7 @@ async def get_pet_by_id(
     Retrieve details of a specific pet
     """
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("getPetById")
 
 
 @app.put("/pets/{pet_id}")
@@ -154,7 +154,7 @@ async def update_pet(
     Update an existing pet
     """
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("updatePet")
 
 
 @app.delete("/pets/{pet_id}")
@@ -167,14 +167,14 @@ async def delete_pet(
     Remove a pet from the store
     """
     # The documented status is 204.
-    raise NotImplementedError
+    raise NotImplementedError("deletePet")
 
 
 @app.get("/users")
 async def list_users() -> ListUsersResponse200:
     """List all users"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("listUsers")
 
 
 @app.post("/users")
@@ -183,7 +183,7 @@ async def create_user(
 ) -> User:
     """Create a user"""
     # The documented status is 201.
-    raise NotImplementedError
+    raise NotImplementedError("createUser")
 
 
 @app.get("/users/{user_id}")
@@ -193,7 +193,7 @@ async def get_user_by_id(
 ) -> User:
     """Get user by ID"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("getUserById")
 
 
 if __name__ == "__main__":

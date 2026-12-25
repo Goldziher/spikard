@@ -133,8 +133,8 @@ impl Backend {
     /// user completes.
     ///
     /// The routes state an interface with one member for every operation. Handlers that lack a member
-    /// fail the type check, or in Ruby the start of the application. Rust and TypeScript also get a
-    /// client, and tests that call the application through it.
+    /// fail the type check, or in Ruby the start of the application. The tests call the application
+    /// through the client.
     ///
     /// # Errors
     ///

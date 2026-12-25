@@ -118,6 +118,17 @@ impl Expression {
     pub(super) fn names_model(&self) -> bool {
         self.name.is_some() || self.item.as_ref().is_some_and(|item| item.names_model())
     }
+
+    /// Add its kind and those of its items, and `limits` if there are any.
+    pub(super) fn collect_kinds(&self, kinds: &mut BTreeSet<&'static str>) {
+        kinds.insert(self.kind);
+        if !self.limits.is_empty() {
+            kinds.insert("limits");
+        }
+        if let Some(item) = &self.item {
+            item.collect_kinds(kinds);
+        }
+    }
 }
 
 #[derive(Serialize)]

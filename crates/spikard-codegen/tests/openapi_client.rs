@@ -3,8 +3,11 @@
 //! `openapi_backends` compares complete files. This states what holds for every document.
 
 use serde_json::{Value, json};
-use spikard_codegen::backend::{Backend, Owner, Project};
+use spikard_codegen::backend::{Backend, Owner, Project, PythonModels};
 use spikard_codegen::frontend::openapi;
+
+const DATACLASS: Backend = Backend::Python(PythonModels::Dataclass);
+const MSGSPEC: Backend = Backend::Python(PythonModels::Msgspec);
 
 /// A document with these paths and component schemas.
 fn project(backend: Backend, paths: &Value, schemas: &Value) -> Project {
@@ -27,10 +30,11 @@ fn file<'a>(project: &'a Project, name: &str) -> &'a str {
 fn scaffold(backend: Backend, project: &Project) -> &str {
     file(
         project,
-        if backend == Backend::Rust {
-            "tests"
-        } else {
-            "operations"
+        match backend {
+            Backend::Rust => "tests",
+            Backend::Python(_) => "test_operations",
+            Backend::TypeScript => "operations",
+            Backend::Ruby => "operations_spec",
         },
     )
 }
@@ -51,18 +55,20 @@ fn operation(id: &str) -> Value {
 #[test]
 fn every_operation_has_a_method_and_a_test() {
     let paths = json!({ "/notes": { "get": operation("listNotes"), "post": operation("addNote") } });
-    for (backend, method, test) in [
-        (Backend::Rust, "pub async fn ", "async fn "),
-        (Backend::TypeScript, "  async ", "test(\""),
+    let snake = ["list_notes", "add_note"];
+    let camel = ["listNotes", "addNote"];
+    for (backend, methods, method, tests, test) in [
+        (Backend::Rust, snake, "pub async fn ", snake, "async fn "),
+        (DATACLASS, snake, "    def ", snake, "def test_"),
+        (MSGSPEC, snake, "    def ", snake, "def test_"),
+        (Backend::TypeScript, camel, "  async ", camel, "test(\""),
+        (Backend::Ruby, snake, "  def ", camel, "it \""),
     ] {
         let project = project(backend, &paths, &json!({}));
-        let names = if backend == Backend::Rust {
-            ["list_notes", "add_note"]
-        } else {
-            ["listNotes", "addNote"]
-        };
-        for name in names {
-            assert_contains(file(&project, "client"), &format!("{method}{name}("));
+        for name in methods {
+            assert_contains(file(&project, "client"), &format!("{method}{name}"));
+        }
+        for name in tests {
             assert_contains(scaffold(backend, &project), &format!("{test}{name}"));
         }
         assert_eq!(messages(&project), Vec::<&str>::new());
@@ -77,12 +83,20 @@ fn every_operation_has_a_method_and_a_test() {
     }
 }
 
-/// `vitest` collects only names like this one.
+/// `vitest`, `pytest` and `rspec` collect only names like these.
 #[test]
 fn the_test_runner_finds_the_tests() {
     let typescript = project(Backend::TypeScript, &json!({}), &json!({}));
     let tests = typescript.files.iter().find(|file| file.name == "operations");
     assert_eq!(tests.map(|file| file.extension), Some("test.ts"));
+    for (backend, name, extension) in [
+        (MSGSPEC, "test_operations", "py"),
+        (Backend::Ruby, "operations_spec", "rb"),
+    ] {
+        let project = project(backend, &json!({}), &json!({}));
+        let tests = project.files.iter().find(|file| file.name == name);
+        assert_eq!(tests.map(|file| file.extension), Some(extension));
+    }
     let rust = project(Backend::Rust, &json!({}), &json!({}));
     assert_contains(file(&rust, "mod"), "#[cfg(test)]\nmod tests;\n");
 }
@@ -107,6 +121,45 @@ fn a_handler_stub_gives_a_typed_error() {
         assert_contains(file(&project, "handlers"), stub);
         assert!(!file(&project, "handlers").contains("TODO"));
     }
+    // These languages have such an error.
+    for (backend, stub) in [
+        (DATACLASS, "        raise NotImplementedError(\"listNotes\")\n"),
+        (MSGSPEC, "        raise NotImplementedError(\"listNotes\")\n"),
+        (Backend::Ruby, "    raise NotImplementedError, \"listNotes\"\n"),
+    ] {
+        let project = project(backend, &paths, &json!({}));
+        assert_contains(file(&project, "handlers"), stub);
+        assert!(!file(&project, "handlers").contains("TODO"));
+    }
+}
+
+/// The runtime answers 200 for a value, which the client refuses if the document has another status.
+#[test]
+fn a_route_answers_with_the_documented_status() {
+    let mut post = operation("addNote");
+    post["responses"] = json!({ "201": { "description": "Created" } });
+    let paths = json!({ "/notes": { "get": operation("listNotes"), "post": post } });
+    for (backend, lines) in [
+        (
+            MSGSPEC,
+            [
+                "        return _answer(\n            await api_handlers.list_notes(),\n            204,\n        )\n",
+                "        return _answer(\n            await api_handlers.add_note(),\n            201,\n        )\n",
+            ],
+        ),
+        (
+            Backend::Ruby,
+            [
+                "      answer(api_handlers.list_notes, 204)\n",
+                "      answer(api_handlers.add_note, 201)\n",
+            ],
+        ),
+    ] {
+        let project = project(backend, &paths, &json!({}));
+        for line in lines {
+            assert_contains(file(&project, "routes"), line);
+        }
+    }
 }
 
 /// A stub answers 501 or 500, so no test may accept these, even if the document has them.
@@ -121,24 +174,36 @@ fn a_test_accepts_success_and_refusals_that_depend_on_the_data() {
             .into();
         json!({ "/notes": { "get": operation } })
     };
-    for (statuses, rust, typescript) in [
+    for (statuses, rust, typescript, python, ruby) in [
         (
             &["200", "400", "404", "501"][..],
             "matches!(answer.status(), 200..=399 | 404)",
             "(status >= 200 && status < 400) || status === 404)",
+            "    assert 200 <= answer.status < 400 or answer.status == 404\n",
+            "{ |status| status.between?(200, 399) || status == 404 }",
         ),
         (
             &["default"][..],
             "matches!(answer.status(), 200..=399)",
             "=> status >= 200 && status < 400)",
+            "    assert 200 <= answer.status < 400\n",
+            "{ |status| status.between?(200, 399) }",
         ),
         (
             &["401"][..],
             "matches!(answer.status(), 200..=499)",
             "=> status >= 200 && status < 500)",
+            "    assert 200 <= answer.status < 500\n",
+            "{ |status| status.between?(200, 499) }",
         ),
     ] {
-        for (backend, line) in [(Backend::Rust, rust), (Backend::TypeScript, typescript)] {
+        for (backend, line) in [
+            (Backend::Rust, rust),
+            (Backend::TypeScript, typescript),
+            (DATACLASS, python),
+            (MSGSPEC, python),
+            (Backend::Ruby, ruby),
+        ] {
             assert_contains(scaffold(backend, &project(backend, &with(statuses), &json!({}))), line);
         }
     }
@@ -171,6 +236,42 @@ fn an_answer_is_matched_by_status_then_class_then_default() {
     return { kind: \"default\", status };
 ",
     );
+    let python = project(MSGSPEC, &paths, &json!({}));
+    assert_contains(
+        file(&python, "client"),
+        "        if answer.status == 404:
+            return GetNoteStatus404(status=404)
+        if 400 <= answer.status <= 499:
+            return GetNoteStatus4xx(status=answer.status, body=answer.body)
+        return GetNoteDefault(status=answer.status)
+",
+    );
+    let ruby = project(Backend::Ruby, &paths, &json!({}));
+    assert_contains(
+        file(&ruby, "client"),
+        "    when 404 then GetNoteStatus404.new(status: answer.status)
+    when 400..499 then GetNoteStatus4xx.new(status: answer.status, body: answer.body)
+    else GetNoteDefault.new(status: answer.status)
+    end
+",
+    );
+}
+
+#[test]
+fn an_undocumented_status_is_an_error() {
+    let paths = json!({ "/notes": { "get": operation("listNotes") } });
+    for (backend, line) in [
+        (
+            MSGSPEC,
+            "        raise ClientError(f\"the status {answer.status} is not documented\", answer)\n",
+        ),
+        (
+            Backend::Ruby,
+            "    else raise Error.new(\"the status #{answer.status} is not documented\", answer)\n",
+        ),
+    ] {
+        assert_contains(file(&project(backend, &paths, &json!({})), "client"), line);
+    }
 }
 
 #[test]
@@ -183,7 +284,9 @@ fn names_of_the_document_do_not_clash_with_those_of_the_client() {
             "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "string" } } } },
             "responses": { "204": { "description": "Done" } }
         },
-        "put": operation("connect")
+        "put": operation("connect"),
+        "delete": operation("perform"),
+        "patch": operation("models")
     } });
     let rust = project(Backend::Rust, &paths, &json!({}));
     for line in [
@@ -196,6 +299,14 @@ fn names_of_the_document_do_not_clash_with_those_of_the_client() {
     let typescript = project(Backend::TypeScript, &paths, &json!({}));
     for line in ["async constructor_(", "  body2: string;\n  body: string;\n"] {
         assert_contains(file(&typescript, "client"), line);
+    }
+    let python = project(MSGSPEC, &paths, &json!({}));
+    for line in ["    def models2(", "        body2: str,\n        body: str,\n"] {
+        assert_contains(file(&python, "client"), line);
+    }
+    let ruby = project(Backend::Ruby, &paths, &json!({}));
+    for line in ["  def perform2(", "  def constructor(body2:, body:)\n"] {
+        assert_contains(file(&ruby, "client"), line);
     }
 }
 
@@ -228,6 +339,24 @@ fn a_parameter_is_written_where_the_document_says() {
     ] {
         assert_contains(file(&typescript, "client"), line);
     }
+    let python = project(MSGSPEC, &paths, &json!({}));
+    for line in [
+        "            \"/a%20b/\" + _segment(\"id\", id) + \"/x\",\n",
+        "query=[(\"page-size\", page_size)],",
+        "headers=[(\"X-Trace\", x_trace)],",
+        "cookies=[(\"session\", session)],",
+    ] {
+        assert_contains(file(&python, "client"), line);
+    }
+    let ruby = project(Backend::Ruby, &paths, &json!({}));
+    for line in [
+        "      [\"/a%20b/\", segment(\"id\", id), \"/x\"].join,\n",
+        "query: [[\"page-size\", page_size]],",
+        "headers: [[\"X-Trace\", x_trace]],",
+        "cookies: [[\"session\", session]]\n",
+    ] {
+        assert_contains(file(&ruby, "client"), line);
+    }
 }
 
 #[test]
@@ -257,6 +386,16 @@ fn the_requests_hold_examples_or_values_that_fit() {
         scaffold(Backend::TypeScript, &typescript),
         "    id: 5,\n    body: JSON.parse(\"{\\\"text\\\":\\\"Milk\\\"}\"),\n",
     );
+    for backend in [DATACLASS, MSGSPEC] {
+        assert_contains(
+            scaffold(backend, &project(backend, &paths, &schemas)),
+            "        id=5,\n        body=msgspec.json.decode(\"{\\\"text\\\":\\\"Milk\\\"}\", type=models.Note),\n",
+        );
+    }
+    assert_contains(
+        scaffold(Backend::Ruby, &project(Backend::Ruby, &paths, &schemas)),
+        "      id: 5,\n      body: JSON.parse(\"{\\\"text\\\":\\\"Milk\\\"}\")\n",
+    );
 }
 
 #[test]
@@ -268,14 +407,15 @@ fn an_operation_without_a_derivable_request_has_a_method_but_no_test() {
     let paths = json!({ "/notes/{id}": { "get": get } });
     let expected = "the test scaffold does not call this operation: no value for the path `id` could be derived, so \
                     the document needs an example";
-    for (backend, method) in [(Backend::Rust, "fn get_note("), (Backend::TypeScript, "async getNote(")] {
+    for (backend, method, call) in [
+        (Backend::Rust, "fn get_note(", "get_note"),
+        (MSGSPEC, "def get_note(", "get_note"),
+        (Backend::TypeScript, "async getNote(", "getNote"),
+        (Backend::Ruby, "def get_note(", "get_note"),
+    ] {
         let project = project(backend, &paths, &json!({}));
         assert_contains(file(&project, "client"), method);
-        assert!(!scaffold(backend, &project).contains(if backend == Backend::Rust {
-            "get_note"
-        } else {
-            "getNote"
-        }));
+        assert!(!scaffold(backend, &project).contains(call));
         assert_eq!(messages(&project), [expected], "{backend:?}");
         assert_eq!(project.diagnostics[0].pointer, "/paths/~1notes~1{id}/get");
     }
@@ -308,7 +448,7 @@ fn a_sketch_has_no_client() {
         "info": { "title": "Test", "version": "1" },
         "paths": { "/notes/{id}": { "get": operation("getNote") } }
     });
-    for backend in [Backend::Rust, Backend::TypeScript] {
+    for backend in Backend::ALL {
         let generated = backend
             .generate(openapi::parse(&document.to_string()).expect("a valid document"))
             .expect("generated code");

@@ -14,8 +14,17 @@ use crate::ir::{
     Schema,
 };
 
-/// Functions of the generated client and its tests that are not operations.
+/// Functions of the client and the tests in Rust and TypeScript that are not operations.
 const RESERVED_FUNCTIONS: [&str; 6] = ["connect", "constructor", "new", "sample", "with_header", "with_query"];
+
+/// Names that the annotations and the bodies of the methods of a Python client use. A method or a
+/// parameter with one of these would hide it.
+const PYTHON_NAMES: [&str; 11] = [
+    "answer", "bool", "bytes", "dict", "dt", "float", "int", "list", "models", "msgspec", "str",
+];
+
+/// The private methods of a Ruby client.
+const RUBY_METHODS: [&str; 6] = ["cookie", "decode", "exchange", "perform", "segment", "texts"];
 
 /// Refusals that depend on the stored data: a test cannot know whether a resource exists.
 const DATA_DEPENDENT: [u16; 3] = [404, 409, 410];
@@ -30,7 +39,14 @@ pub(super) struct ClientView {
     /// - `inline_schemas`: an answer is checked against a schema that is written in place
     /// - `path`: a path has a parameter
     /// - `tests`, `inputs`, `samples`: there is a test, one with an input and one with a value
+    /// - `bodies`: a request has a body
+    /// - `answers`: an answer has a body in JSON
+    /// - `statuses`: an answer has a single status
     uses: BTreeSet<&'static str>,
+    /// The kinds of the types that the client names, and `limits`.
+    types: BTreeSet<&'static str>,
+    /// The same for the values in the tests that are not written as a literal.
+    sample_types: BTreeSet<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -89,11 +105,15 @@ struct SampleView {
     value: Value,
     json: String,
     is_scalar: bool,
+    /// Whether it is a value of its type as it is, unlike the text of a date.
+    is_literal: bool,
 }
 
 #[derive(Serialize)]
 struct ResponseView {
     name: Escaped,
+    /// The class of the answer, in a language that has one for every response.
+    type_name: Option<Escaped>,
     /// `200`, `4XX` or `default`.
     label: String,
     /// `status`, `class` or `default`.
@@ -107,11 +127,14 @@ struct ResponseView {
     docs: Option<String>,
 }
 
-impl From<Value> for SampleView {
-    fn from(value: Value) -> Self {
+impl SampleView {
+    fn new(value: Value, ty: &Expression) -> Self {
+        let is_scalar = !(value.is_array() || value.is_object());
+        let is_text = value.is_string() && !matches!(ty.kind, "any" | "literal" | "string");
         Self {
             json: value.to_string(),
-            is_scalar: !(value.is_array() || value.is_object()),
+            is_scalar,
+            is_literal: is_scalar && !is_text,
             value,
         }
     }
@@ -124,7 +147,7 @@ impl<'a> Builder<'a, '_> {
     /// and the diagnostics of the handlers name the limits of their bodies.
     pub(super) fn client(&mut self) -> ClientView {
         let mut functions = Scope::new(self.profile.language);
-        for name in RESERVED_FUNCTIONS {
+        for name in self.reserved_functions() {
             functions.reserve(name);
         }
         let mut types = Scope::new(self.profile.language);
@@ -156,6 +179,14 @@ impl<'a> Builder<'a, '_> {
         view
     }
 
+    const fn reserved_functions(&self) -> &'static [&'static str] {
+        match self.profile.language {
+            Language::Python => &PYTHON_NAMES,
+            Language::Ruby => &RUBY_METHODS,
+            _ => &RESERVED_FUNCTIONS,
+        }
+    }
+
     fn call(
         &mut self,
         operation: &'a Operation,
@@ -167,7 +198,7 @@ impl<'a> Builder<'a, '_> {
         let mut members = self.client_parameters(operation)?;
         let path = segments(path, &members)?;
         members.extend(self.client_body(operation, method)?);
-        let responses = self.client_responses(operation, method);
+        let responses = self.client_responses(operation, method, types);
         let is_success = |response: &ResponseView| response.kind == "default" || (200..400).contains(&response.first);
         let missing = members.iter().find(|member| member.required && member.sample.is_none());
         if let Some(member) = missing {
@@ -205,6 +236,14 @@ impl<'a> Builder<'a, '_> {
     fn client_parameters(&mut self, operation: &'a Operation) -> Result<Vec<MemberView>, String> {
         let mut names = Scope::new(self.profile.language);
         names.reserve("body");
+        let reserved: &[&str] = match self.profile.language {
+            Language::Python => &PYTHON_NAMES,
+            Language::Ruby => &["answer"],
+            _ => &[],
+        };
+        for name in reserved {
+            names.reserve(name);
+        }
         let mut seen = HashSet::new();
         let mut members = Vec::new();
         for parameter in &operation.parameters {
@@ -220,15 +259,16 @@ impl<'a> Builder<'a, '_> {
                 .required
                 .then(|| Sampler::new(self.api).parameter(parameter, |value| is_sendable(parameter, value)))
                 .flatten();
+            let ty = self.client_type(&parameter.schema, &operation.pointer);
             members.push(MemberView {
                 name: names.claim(&parameter.name, IdentifierKind::Variable),
                 wire: parameter.name.clone(),
                 location,
                 setter: self.profile.language.word(location),
                 required: parameter.required,
-                ty: self.client_type(&parameter.schema, &operation.pointer),
+                sample: sample.map(|value| SampleView::new(value, &ty)),
+                ty,
                 docs: documentation(&parameter.docs, parameter.schema.facets.default.as_ref()),
-                sample: sample.map(SampleView::from),
             });
         }
         Ok(members)
@@ -253,20 +293,29 @@ impl<'a> Builder<'a, '_> {
             .required
             .then(|| Sampler::new(self.api).body(media_type, schema))
             .flatten();
+        let ty = self.client_type(schema, &media_type.pointer);
         Ok(Some(MemberView {
             name: self.profile.language.identifier("body", IdentifierKind::Variable),
             wire: media_type.content_type.clone(),
             location: "body",
             setter: None,
             required: body.required,
-            ty: self.client_type(schema, &media_type.pointer),
+            sample: sample.map(|value| SampleView::new(value, &ty)),
+            ty,
             docs: body.description.clone(),
-            sample: sample.map(SampleView::from),
         }))
     }
 
-    fn client_responses(&mut self, operation: &'a Operation, method: HttpMethod) -> Vec<ResponseView> {
+    fn client_responses(
+        &mut self,
+        operation: &'a Operation,
+        method: HttpMethod,
+        types: &mut Scope,
+    ) -> Vec<ResponseView> {
         let mut names = Scope::new(self.profile.language);
+        let has_types = matches!(self.profile.language, Language::Python | Language::Ruby);
+        let mut type_name =
+            |name: &str| has_types.then(|| types.claim(&format!("{} {name}", operation.id), IdentifierKind::Type));
         let mut views: Vec<ResponseView> = operation
             .responses
             .iter()
@@ -289,6 +338,7 @@ impl<'a> Builder<'a, '_> {
                 let schema = json(&response.content).filter(|_| !empty);
                 Some(ResponseView {
                     name: names.claim(&name, IdentifierKind::Variant),
+                    type_name: type_name(&name),
                     label,
                     kind,
                     first,
@@ -304,7 +354,7 @@ impl<'a> Builder<'a, '_> {
             })
             .collect();
         if views.is_empty() {
-            views.push(undocumented(&mut names));
+            views.push(undocumented(&mut names, type_name("default")));
         }
         views.sort_by_key(|view| (view.last - view.first, view.first));
         views
@@ -322,7 +372,21 @@ impl<'a> Builder<'a, '_> {
 impl ClientView {
     fn collect_uses(&mut self) {
         for call in &self.operations {
+            for member in &call.members {
+                member.ty.collect_kinds(&mut self.types);
+                if member.location == "body" {
+                    self.uses.insert("bodies");
+                }
+                if call.is_tested && member.sample.as_ref().is_some_and(|sample| !sample.is_literal) {
+                    member.ty.collect_kinds(&mut self.sample_types);
+                }
+            }
+            if call.responses.iter().any(|response| response.kind == "status") {
+                self.uses.insert("statuses");
+            }
             for ty in call.responses.iter().filter_map(|response| response.ty.as_ref()) {
+                ty.collect_kinds(&mut self.types);
+                self.uses.insert("answers");
                 if ty.kind != "named" {
                     self.uses.insert("inline_schemas");
                 }
@@ -347,9 +411,10 @@ impl ClientView {
 }
 
 /// Stands for every answer of an operation whose document has no response.
-fn undocumented(names: &mut Scope) -> ResponseView {
+fn undocumented(names: &mut Scope, type_name: Option<Escaped>) -> ResponseView {
     ResponseView {
         name: names.claim("default", IdentifierKind::Variant),
+        type_name,
         label: "default".to_owned(),
         kind: "default",
         first: 0,

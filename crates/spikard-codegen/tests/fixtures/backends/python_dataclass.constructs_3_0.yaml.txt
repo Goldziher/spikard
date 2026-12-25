@@ -53,7 +53,7 @@ async def create_payment(
     body: Payment,
 ) -> None:
     # The documented status is 201.
-    raise NotImplementedError
+    raise NotImplementedError("createPayment")
 
 
 @app.get("/payments/{payment_id}")
@@ -62,7 +62,7 @@ async def get_payment(
     payment_id: UUID,
 ) -> Payment:
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("getPayment")
 
 
 if __name__ == "__main__":

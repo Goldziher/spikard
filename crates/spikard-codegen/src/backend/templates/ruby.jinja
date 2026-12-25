@@ -1,21 +1,3 @@
-{% macro literal(value) %}
-{% if value is none %}nil{% elif value is true %}true{% elif value is false %}false{% elif value is string %}{{ value | string_literal }}{% else %}{{ value }}{% endif %}
-{%- endmacro %}
-{# A predicate of Dry::Types for each JSON Schema keyword, by kind of type. #}
-{% set numbers = {"minimum": "gteq", "maximum": "lteq", "exclusiveMinimum": "gt", "exclusiveMaximum": "lt"} %}
-{% set texts = {"minLength": "min_size", "maxLength": "max_size", "pattern": "format"} %}
-{% set lists = {"minItems": "min_size", "maxItems": "max_size"} %}
-{% set predicates = {"integer": numbers, "number": numbers, "string": texts, "array": lists} %}
-{% macro limits(ty) %}
-{% for keyword, value in ty.limits | items if keyword in predicates[ty.kind] %}{% if loop.first %}.constrained({% endif %}{{ predicates[ty.kind][keyword] | identifier("variable") }}: {% if keyword == "pattern" %}Regexp.new({{ value | string_literal }}){% else %}{{ literal(value) }}{% endif %}{% if loop.last %}){% else %}, {% endif %}{% endfor %}
-{%- endmacro %}
-{% macro base(kind) %}
-{% if kind == "string" %}Types::String{% elif kind == "integer" %}Types::Integer{% elif kind == "number" %}Types::Coercible::Float{% elif kind == "boolean" %}Types::Bool{% else %}Types::Any{% endif %}
-{%- endmacro %}
-{# In a class, `Error` alone is the one of `Dry::Struct`, not the one of the document. #}
-{% macro type(ty, in_class=false) %}
-{% if ty.kind == "null" %}Types::Nil{% elif ty.kind in ["string", "uuid", "bytes"] %}Types::String{% elif ty.kind == "date" %}Types::JSON::Date{% elif ty.kind == "date_time" %}Types::JSON::DateTime{% elif ty.kind == "literal" %}{% if ty.value is string %}Types::String{% else %}Types::Any{% endif %}.enum({{ literal(ty.value) }}){% elif ty.kind == "array" %}Types::Array.of({{ type(ty.item, in_class) }}){% elif ty.kind == "map" %}Types::Hash.map(Types::Coercible::String, {{ type(ty.item, in_class) }}){% elif ty.kind == "named" %}{% if in_class %}::{% endif %}{{ ty.name }}{% else %}{{ base(ty.kind) }}{% endif %}{{ limits(ty) }}{% if ty.nullable %}.optional{% endif %}
-{%- endmacro %}
 # frozen_string_literal: true
 
 {# The parameters of the block of a route and of the method that handles it. #}
@@ -49,6 +31,18 @@ require_relative "routes"
 
 module Types
   include Dry.Types()
+{% if part == "models" %}
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
+{% endif %}
 end
 {% endif %}
 {% if part in ["sketch", "models"] %}
@@ -102,7 +96,7 @@ module Handlers
   # The documented status is {{ operation.status }}.
   def {{ operation.name }}{% if operation.body is not none or operation.parameters %}({{ signature(operation, "_body") }}){% endif %}
 
-    raise NotImplementedError
+    raise NotImplementedError, {{ operation.id | string_literal }}
   end
 {% endfor %}
 end
@@ -134,11 +128,20 @@ module Routes
     app = Spikard::App.new
 {% for operation in operations %}
     app.{{ route(operation) }}
-      api_handlers.{{ call(operation) }}
+      answer(api_handlers.{{ call(operation) }}, {{ operation.status }})
     end
 {% endfor %}
     app
   end
+{% if operations %}
+
+  # `result` with the documented status, unless the handler gave the hash of a complete answer.
+  def answer(result, status)
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
+  end
+{% endif %}
 end
 {% elif part == "handlers" %}
 

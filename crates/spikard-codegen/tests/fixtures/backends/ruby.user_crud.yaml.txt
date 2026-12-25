@@ -175,7 +175,7 @@ module Handlers
   #
   # The documented status is 200.
   def list_users
-    raise NotImplementedError
+    raise NotImplementedError, "listUsers"
   end
 
   # Create a new user
@@ -184,56 +184,56 @@ module Handlers
   #
   # The documented status is 201.
   def create_user(_body)
-    raise NotImplementedError
+    raise NotImplementedError, "createUser"
   end
 
   # Get user by ID
   #
   # The documented status is 200.
   def get_user_by_id(user_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "getUserById"
   end
 
   # Update user details
   #
   # The documented status is 200.
   def update_user(_body, user_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "updateUser"
   end
 
   # Delete user
   #
   # The documented status is 204.
   def delete_user(user_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "deleteUser"
   end
 
   # Get user profile
   #
   # The documented status is 200.
   def get_user_profile(user_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "getUserProfile"
   end
 
   # Update user profile
   #
   # The documented status is 200.
   def update_user_profile(_body, user_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "updateUserProfile"
   end
 
   # User login
   #
   # The documented status is 200.
   def login(_body)
-    raise NotImplementedError
+    raise NotImplementedError, "login"
   end
 
   # User logout
   #
   # The documented status is 204.
   def logout
-    raise NotImplementedError
+    raise NotImplementedError, "logout"
   end
 end
 

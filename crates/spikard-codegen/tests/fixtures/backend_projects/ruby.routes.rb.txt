@@ -19,17 +19,24 @@ module Routes
 
     app = Spikard::App.new
     app.get("/shipments") do
-      api_handlers.list_shipments
+      answer(api_handlers.list_shipments, 200)
     end
     app.post("/shipments", body: NewShipment) do |body|
-      api_handlers.create_shipment(body)
+      answer(api_handlers.create_shipment(body), 201)
     end
     app.head("/shipments/{shipment_id}/label") do |shipment_id:|
-      api_handlers.head_shipments_shipment_id_label(shipment_id: shipment_id)
+      answer(api_handlers.head_shipments_shipment_id_label(shipment_id: shipment_id), 204)
     end
     app.put("/shipments/{shipment_id}/label") do |shipment_id:|
-      api_handlers.upload_label(shipment_id: shipment_id)
+      answer(api_handlers.upload_label(shipment_id: shipment_id), 204)
     end
     app
+  end
+
+  # `result` with the documented status, unless the handler gave the hash of a complete answer.
+  def answer(result, status)
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
   end
 end

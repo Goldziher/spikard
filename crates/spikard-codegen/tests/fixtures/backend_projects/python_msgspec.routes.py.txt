@@ -5,12 +5,13 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import (
     Annotated,
+    Any,
     Protocol,
 )
 from uuid import UUID
 
 import msgspec
-from spikard import App, Cookie, Header
+from spikard import App, Cookie, Header, Response
 
 from . import models
 
@@ -70,8 +71,11 @@ def create_app(api_handlers: Handlers) -> App:
         *,
         x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None = Header(default=None),  # type: ignore[assignment]
     ) -> list[models.Shipment]:
-        return await api_handlers.list_shipments(
-            x_trace_id=x_trace_id,
+        return _answer(
+            await api_handlers.list_shipments(
+                x_trace_id=x_trace_id,
+            ),
+            200,
         )
 
     @app.post("/shipments")
@@ -80,9 +84,12 @@ def create_app(api_handlers: Handlers) -> App:
         *,
         x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None = Header(default=None),  # type: ignore[assignment]
     ) -> models.Shipment:
-        return await api_handlers.create_shipment(
-            body,
-            x_trace_id=x_trace_id,
+        return _answer(
+            await api_handlers.create_shipment(
+                body,
+                x_trace_id=x_trace_id,
+            ),
+            201,
         )
 
     @app.head("/shipments/{shipment_id}/label")
@@ -90,8 +97,11 @@ def create_app(api_handlers: Handlers) -> App:
         *,
         shipment_id: UUID,
     ) -> None:
-        return await api_handlers.head_shipments_shipment_id_label(
-            shipment_id=shipment_id,
+        return _answer(
+            await api_handlers.head_shipments_shipment_id_label(
+                shipment_id=shipment_id,
+            ),
+            204,
         )
 
     @app.put("/shipments/{shipment_id}/label")
@@ -100,9 +110,19 @@ def create_app(api_handlers: Handlers) -> App:
         shipment_id: UUID,
         session: str | None = Cookie(default=None),  # type: ignore[assignment]
     ) -> None:
-        return await api_handlers.upload_label(
-            shipment_id=shipment_id,
-            session=session,
+        return _answer(
+            await api_handlers.upload_label(
+                shipment_id=shipment_id,
+                session=session,
+            ),
+            204,
         )
 
     return app
+
+
+def _answer(result: object, status: int) -> Any:
+    """`result` with the documented status, unless the handler chose one with a `Response`."""
+    if isinstance(result, Response):
+        return result
+    return Response(content=result, status_code=status)  # type: ignore[arg-type]

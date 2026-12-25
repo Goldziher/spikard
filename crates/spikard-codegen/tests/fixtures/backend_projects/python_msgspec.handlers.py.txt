@@ -23,7 +23,7 @@ class ApiHandlers(Handlers):
     ) -> list[models.Shipment]:
         """Shipment collection"""
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("listShipments")
 
     async def create_shipment(
         self,
@@ -33,7 +33,7 @@ class ApiHandlers(Handlers):
     ) -> models.Shipment:
         """Shipment collection"""
         # The documented status is 201.
-        raise NotImplementedError
+        raise NotImplementedError("createShipment")
 
     async def head_shipments_shipment_id_label(
         self,
@@ -42,7 +42,7 @@ class ApiHandlers(Handlers):
     ) -> None:
         """Whether a label exists"""
         # The documented status is 204.
-        raise NotImplementedError
+        raise NotImplementedError("HeadShipmentsShipmentIdLabel")
 
     async def upload_label(
         self,
@@ -52,7 +52,7 @@ class ApiHandlers(Handlers):
     ) -> None:
         """Deprecated."""
         # The documented status is 204.
-        raise NotImplementedError
+        raise NotImplementedError("uploadLabel")
 
 
 app = create_app(ApiHandlers())

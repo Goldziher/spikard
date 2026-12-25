@@ -1,26 +1,5 @@
-{% macro literal(value) %}
-{% if value is string %}{{ value | string_literal }}{% else %}{{ value }}{% endif %}
-{%- endmacro %}
-{# The arguments of `msgspec.Meta` for the JSON Schema keywords of each kind of type. #}
-{% set numbers = {"minimum": "ge", "maximum": "le", "exclusiveMinimum": "gt", "exclusiveMaximum": "lt", "multipleOf": "multiple_of"} %}
-{% set texts = {"minLength": "min_length", "maxLength": "max_length", "pattern": "pattern"} %}
-{% set lists = {"minItems": "min_length", "maxItems": "max_length"} %}
-{% set arguments = {"integer": numbers, "number": numbers, "string": texts, "array": lists} %}
-{% macro limits(ty) %}
-{% for keyword, value in ty.limits | items if keyword in arguments[ty.kind] %}{{ arguments[ty.kind][keyword] | identifier("variable") }}={{ literal(value) }}{% if not loop.last %}, {% endif %}{% endfor %}
-{%- endmacro %}
-{% macro bare(ty) %}
-{% if ty.kind == "null" %}None{% elif ty.kind == "boolean" %}bool{% elif ty.kind == "integer" %}int{% elif ty.kind == "number" %}float{% elif ty.kind == "string" %}str{% elif ty.kind == "bytes" %}bytes{% elif ty.kind == "uuid" %}UUID{% elif ty.kind == "date" %}dt.date{% elif ty.kind == "date_time" %}dt.datetime{% elif ty.kind == "literal" %}Literal[{{ literal(ty.value) }}]{% elif ty.kind == "array" %}list[{{ type(ty.item) }}]{% elif ty.kind == "map" %}dict[str, {{ type(ty.item) }}]{% elif ty.kind == "named" %}{% if part in ["routes", "handlers"] %}models.{% endif %}{{ ty.name }}{% else %}Any{% endif %}
-{%- endmacro %}
-{% macro type(ty) %}
-{% if ty.limits %}Annotated[{{ bare(ty) }}, msgspec.Meta({{ limits(ty) }})]{% else %}{{ bare(ty) }}{% endif %}{% if ty.nullable %} | None{% endif %}
-{%- endmacro %}
 {% macro alias(type_) %}
 {% if type_.kind == "enum" %}{% if type_.values %}Literal[{% for value in type_.values %}{{ literal(value.value) }}{% if not loop.last %}, {% endif %}{% endfor %}]{% elif type_.base == "boolean" %}bool{% elif type_.base == "number" %}float{% else %}Any{% endif %}{% elif type_.kind == "union" %}{% if not type_.variants %}Any{% else %}{% for variant in type_.variants %}{{ type(variant.ty) }}{% if not loop.last %} | {% endif %}{% endfor %}{% endif %}{% else %}{{ type(type_.target) }}{% endif %}
-{%- endmacro %}
-{# The type a handler receives for a parameter. #}
-{% macro value(parameter) %}
-{{ type(parameter.ty) }}{% if not parameter.required and not parameter.ty.nullable %} | None{% endif %}
 {%- endmacro %}
 {% macro result(operation) %}
 {% if operation.response is none %}None{% else %}{{ type(operation.response) }}{% endif %}
@@ -68,7 +47,7 @@ from typing import (
 {% if "limits" in uses %}
     Annotated,
 {% endif %}
-{% if "any" in uses %}
+{% if "any" in uses or part == "routes" and operations %}
     Any,
 {% endif %}
 {% if "literal" in uses %}
@@ -90,7 +69,7 @@ from uuid import UUID
 import msgspec
 {% endif %}
 {% if part in ["sketch", "routes"] %}
-from spikard import App{% if "other_body" in uses %}, Body{% endif %}{% if "cookie" in uses %}, Cookie{% endif %}{% if "header" in uses %}, Header{% endif %}{% if "query" in uses %}, Query{% endif %}
+from spikard import App{% if "other_body" in uses %}, Body{% endif %}{% if "cookie" in uses %}, Cookie{% endif %}{% if "header" in uses %}, Header{% endif %}{% if "query" in uses %}, Query{% endif %}{% if part == "routes" and operations %}, Response{% endif %}
 
 {% endif %}
 {% if part in ["routes", "handlers"] %}
@@ -176,7 +155,7 @@ async def {{ operation.name }}({% if operation.body is not none or operation.par
     {{ operation.docs | docstring(4) }}
 {% endif %}
     # The documented status is {{ operation.status }}.
-    raise NotImplementedError
+    raise NotImplementedError({{ operation.id | string_literal }})
 {% endfor %}
 
 
@@ -229,21 +208,35 @@ def create_app(api_handlers: Handlers) -> App:
 {% if "query" in operation.parameters | map(attribute="location") or operation.body is not none and not operation.body.is_struct %}
         # The runtime passes the values, not the markers of the annotations.
 {% endif %}
-        return await api_handlers.{{ operation.name }}({% if operation.body is not none or operation.parameters %}
-
+        return _answer(
+{% if operation.body is not none or operation.parameters %}
+            await api_handlers.{{ operation.name }}(
 {% if operation.body is not none %}
-            body,{% if not operation.body.is_struct %}  # type: ignore[arg-type]{% endif %}
+                body,{% if not operation.body.is_struct %}  # type: ignore[arg-type]{% endif %}
 
 {% endif %}
 {% for parameter in operation.parameters %}
-            {{ parameter.name }}={{ parameter.name }},{% if parameter.location == "query" %}  # type: ignore[arg-type]{% endif %}
+                {{ parameter.name }}={{ parameter.name }},{% if parameter.location == "query" %}  # type: ignore[arg-type]{% endif %}
 
 {% endfor %}
-        ){% else %}){% endif %}
-
+            ),
+{% else %}
+            await api_handlers.{{ operation.name }}(),
+{% endif %}
+            {{ operation.status }},
+        )
 {% endfor %}
 
     return app
+{% if operations %}
+
+
+def _answer(result: object, status: int) -> Any:
+    """`result` with the documented status, unless the handler chose one with a `Response`."""
+    if isinstance(result, Response):
+        return result
+    return Response(content=result, status_code=status)  # type: ignore[arg-type]
+{% endif %}
 {% elif part == "handlers" %}
 
 
@@ -252,7 +245,7 @@ class ApiHandlers(Handlers):
 {% for operation in operations %}
 
 {{ method(operation) }}
-        raise NotImplementedError
+        raise NotImplementedError({{ operation.id | string_literal }})
 {% endfor %}
 
 

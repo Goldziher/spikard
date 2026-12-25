@@ -14,13 +14,24 @@ pub(super) const DATACLASS: Profile = Profile {
 
 pub(super) const MSGSPEC: Profile = Profile {
     language: Language::Python,
-    template: include_str!("templates/python.jinja"),
+    template: concat!(
+        include_str!("templates/python_macros.jinja"),
+        include_str!("templates/python.jinja")
+    ),
     extension: "py",
     files: &[
         File::new("__init__", Part::Module),
         File::new("models", Part::Models),
         File::new("routes", Part::Routes),
         File::new("handlers", Part::Handlers),
+        File::new("client", Part::Client).with_template(concat!(
+            include_str!("templates/python_macros.jinja"),
+            include_str!("templates/python_client.jinja")
+        )),
+        File::new("test_operations", Part::Tests).with_template(concat!(
+            include_str!("templates/python_macros.jinja"),
+            include_str!("templates/python_tests.jinja")
+        )),
     ],
     style: "msgspec",
     support: Support {

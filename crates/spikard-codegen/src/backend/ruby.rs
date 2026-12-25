@@ -7,12 +7,23 @@ use crate::ir::{HttpMethod, MediaKind, Parameter, ParameterLocation};
 
 pub(super) const PROFILE: Profile = Profile {
     language: Language::Ruby,
-    template: include_str!("templates/ruby.jinja"),
+    template: concat!(
+        include_str!("templates/ruby_macros.jinja"),
+        include_str!("templates/ruby.jinja")
+    ),
     extension: "rb",
     files: &[
         File::new("models", Part::Models),
         File::new("routes", Part::Routes),
         File::new("handlers", Part::Handlers),
+        File::new("client", Part::Client).with_template(concat!(
+            include_str!("templates/ruby_macros.jinja"),
+            include_str!("templates/ruby_client.jinja")
+        )),
+        File::new("operations_spec", Part::Tests).with_template(concat!(
+            include_str!("templates/ruby_macros.jinja"),
+            include_str!("templates/ruby_tests.jinja")
+        )),
     ],
     style: "dry-struct",
     support: Support {
@@ -26,7 +37,31 @@ pub(super) const PROFILE: Profile = Profile {
         HttpMethod::Options,
         HttpMethod::Trace,
     ],
-    reserved_types: &["App", "Dry", "Handlers", "Routes", "Spikard", "Types"],
+    // Besides the names of the generated code, the constants of the libraries it loads: a model with one of
+    // these would reopen it.
+    reserved_types: &[
+        "ApiClient",
+        "App",
+        "ArgumentError",
+        "Dry",
+        "Errno",
+        "Handlers",
+        "IPAddr",
+        "JSON",
+        "Net",
+        "OpenSSL",
+        "RSpec",
+        "RbConfig",
+        "Resolv",
+        "Routes",
+        "SecureRandom",
+        "Socket",
+        "Spikard",
+        "Timeout",
+        "Types",
+        "URI",
+        "Zlib",
+    ],
     reserved_functions: &[],
     reserved_fields: &[],
     fields: FieldNames::Convention,
