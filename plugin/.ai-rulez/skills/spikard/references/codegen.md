@@ -3,10 +3,10 @@
 The command `spikard` creates projects and writes code from API schemas. The language packages do not contain it:
 
 ```bash
-npm install -g @spikard/cli
+brew install goldziher/tap/spikard
 ```
 
-`brew install goldziher/tap/spikard` and `cargo binstall spikard-cli` install the same command.
+`cargo binstall spikard-cli` installs the same command, and so does `npm install -g @spikard/cli` from the first release that publishes this npm package. If `spikard explain --help` fails, the installed version is older than this skill: follow the `--help` of that version.
 
 ## State of the generated code
 

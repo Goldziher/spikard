@@ -1,15 +1,27 @@
 # Spikard agent plugin
 
-This plugin gives a coding agent the `spikard` skill and a local connection to the Spikard MCP server, which scaffolds projects and generates code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL.
+This plugin gives a coding agent the `spikard` skill, which shows how to build an HTTP service with Spikard, and a local connection to the Spikard MCP server, which scaffolds projects and generates code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL.
+
+## Installation
+
+In Claude Code:
+
+```text
+/plugin marketplace add Goldziher/spikard
+/plugin install spikard@spikard
+```
+
+The guide linked below covers OpenCode, Hermes and other clients.
 
 ## Requirement
 
-The plugin does not contain the server. It starts the `spikard` command on `PATH`. If there is none, it runs the npm package `@spikard/cli` through `npx`, which needs Node.js. To install the command, use one of these; none needs Rust:
+The plugin does not contain the server. It starts the `spikard` command on `PATH`. If there is none, it runs the npm package `@spikard/cli` through `npx`, which needs Node.js. That package is not published yet, so install the command:
 
 ```bash
-npm install -g @spikard/cli
 brew install goldziher/tap/spikard
 ```
+
+`cargo binstall spikard-cli` and the archives of the [releases](https://github.com/Goldziher/spikard/releases) have the same command.
 
 The Pi package contains the skill only, without the MCP connection.
 
