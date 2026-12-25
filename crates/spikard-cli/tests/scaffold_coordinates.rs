@@ -141,41 +141,132 @@ fn features_report_every_binding_of_the_table() {
     );
 }
 
-/// Whether `page` names `package` and not only a longer name that contains it.
-fn names_package(page: &str, package: &str) -> bool {
-    let continues = |character: char| character.is_alphanumeric() || matches!(character, '-' | '_' | '/');
-    let as_text = page
-        .match_indices(package)
-        .any(|(start, _)| !page[..start].ends_with(continues) && !page[start + package.len()..].starts_with(continues));
-    let as_xml = package.split_once(':').is_some_and(|(group, artifact)| {
-        page.contains(&format!("<groupId>{group}</groupId>"))
-            && page.contains(&format!("<artifactId>{artifact}</artifactId>"))
-    });
-    as_text || as_xml
+/// Title of a tab of the installation page, the coordinate it installs, and what the tab has to say for it.
+fn installation_tabs() -> [(&'static str, PackageCoordinate, Vec<String>); 15] {
+    let command = |title, coordinate: PackageCoordinate| (title, coordinate, vec![coordinate.install_instruction()]);
+    let manifest = |title, coordinate: PackageCoordinate, entry: fn(&str) -> String| {
+        (title, coordinate, vec![entry(coordinate.package)])
+    };
+    let (java_group, java_artifact) = coordinates::JAVA.package.split_once(':').expect("group and artifact");
+    [
+        command("Python", coordinates::PYTHON),
+        command("TypeScript / Node", coordinates::TYPESCRIPT),
+        command("Ruby", coordinates::RUBY),
+        command("PHP", coordinates::PHP),
+        manifest("Elixir", coordinates::ELIXIR, |package| format!("{{:{package},")),
+        command("Go", coordinates::GO),
+        (
+            "Java",
+            coordinates::JAVA,
+            vec![
+                format!("<groupId>{java_group}</groupId>"),
+                format!("<artifactId>{java_artifact}</artifactId>"),
+            ],
+        ),
+        command("C#", coordinates::CSHARP),
+        manifest("Kotlin", coordinates::KOTLIN, |package| {
+            format!("implementation(\"{package}")
+        }),
+        manifest("Dart", coordinates::DART, |package| format!("{package}:")),
+        // The entry names the repository. The product has the name of the package.
+        manifest("Swift", coordinates::SWIFT, |_| {
+            ".package(url: \"https://github.com/Goldziher/spikard.git\"".to_string()
+        }),
+        manifest("Zig", coordinates::ZIG, |package| format!("zig fetch --save={package}")),
+        manifest("C", coordinates::FFI, ToString::to_string),
+        command("WebAssembly", coordinates::WASM),
+        command("Rust", coordinates::RUST),
+    ]
 }
 
-#[test]
-fn the_installation_page_names_every_package_of_the_table() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/getting-started/installation.md");
-    let page = std::fs::read_to_string(path).expect("read the installation page");
-    let missing: Vec<&str> = coordinates::BINDINGS
+/// The page with the placeholders filled in that stand for the package names of `alef.toml`, if it has any.
+fn with_packages(page: &str) -> String {
+    coordinates::BINDINGS
         .iter()
         .chain([&coordinates::RUST])
-        .map(|coordinate| coordinate.package)
-        .filter(|package| !names_package(&page, package))
-        .collect();
-    assert!(
-        missing.is_empty(),
-        "docs/getting-started/installation.md does not name {missing:?}"
-    );
+        .fold(page.to_string(), |page, coordinate| {
+            let key = if coordinate.id == "typescript" {
+                "node"
+            } else {
+                coordinate.id
+            };
+            page.replace(&format!("{{{{ package.{key} }}}}"), coordinate.package)
+        })
+}
+
+/// Content of the tab `title`, up to the first line that is not indented.
+fn tab<'a>(page: &'a str, title: &str) -> Option<&'a str> {
+    let (_, rest) = page.split_once(&format!("=== \"{title}\"\n"))?;
+    let end = rest
+        .match_indices('\n')
+        .map(|(index, _)| index + 1)
+        .find(|&start| !rest[start..].starts_with([' ', '\n']));
+    Some(&rest[..end.unwrap_or(rest.len())])
+}
+
+/// Whether `text` contains `name` and not only a longer name that contains it.
+fn contains_name(text: &str, name: &str) -> bool {
+    let continues = |character: char| character.is_alphanumeric() || matches!(character, '-' | '_' | '/');
+    text.match_indices(name)
+        .any(|(start, _)| !text[..start].ends_with(continues) && !text[start + name.len()..].starts_with(continues))
+}
+
+/// Titles of the tabs that are missing or install something else.
+fn wrong_tabs(page: &str) -> Vec<&'static str> {
+    installation_tabs()
+        .into_iter()
+        .filter(|(title, _, expected)| {
+            tab(page, title).is_none_or(|tab| !expected.iter().all(|name| contains_name(tab, name)))
+        })
+        .map(|(title, ..)| title)
+        .collect()
+}
+
+fn installation_page() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/getting-started/installation.md");
+    with_packages(&std::fs::read_to_string(path).expect("read the installation page"))
 }
 
 #[test]
-fn a_package_is_named_only_by_its_whole_coordinate() {
-    assert!(names_package("go get example.com/a/b\n", "example.com/a/b"));
-    assert!(!names_package("go get example.com/a\n", "example.com/a/b"));
-    assert!(!names_package("go get example.com/a/b\n", "example.com/a"));
-    assert!(!names_package("implementation(\"dev.a:b-kotlin:1\")", "dev.a:b"));
-    let xml = "<groupId>dev.a</groupId>\n<artifactId>b</artifactId>";
-    assert!(names_package(xml, "dev.a:b") && !names_package(xml, "dev.a:b-kotlin"));
+fn every_tab_of_the_installation_page_installs_its_package() {
+    let covered: BTreeSet<&str> = installation_tabs().map(|(_, coordinate, _)| coordinate.id).into();
+    let published: BTreeSet<&str> = coordinates::BINDINGS
+        .iter()
+        .chain([&coordinates::RUST])
+        .map(|coordinate| coordinate.id)
+        .collect();
+    assert_eq!(covered, published);
+
+    let page = installation_page();
+    assert_eq!(wrong_tabs(&page), Vec::<&str>::new());
+}
+
+/// The packages share names, so every tab has to be checked on its own.
+#[test]
+fn a_wrong_tab_of_the_installation_page_is_found() {
+    let page = installation_page();
+    for (title, _, expected) in installation_tabs() {
+        let header = format!("=== \"{title}\"\n");
+        assert_eq!(wrong_tabs(&page.replace(&header, "=== \"Other\"\n")), [title]);
+
+        let content = tab(&page, title).expect("the tab");
+        for name in expected {
+            let wrong = content.replace(&name, &format!("{name}-other"));
+            let page = page.replace(&format!("{header}{content}"), &format!("{header}{wrong}"));
+            assert_eq!(wrong_tabs(&page), [title], "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_name_is_not_found_in_a_longer_one() {
+    assert!(contains_name("go get example.com/a/b\n", "example.com/a/b"));
+    assert!(!contains_name("go get example.com/a\n", "example.com/a/b"));
+    assert!(!contains_name("go get example.com/a/b\n", "example.com/a"));
+    assert!(!contains_name("implementation(\"dev.a:b-kotlin:1\")", "dev.a:b"));
+}
+
+#[test]
+fn package_placeholders_are_filled_in() {
+    assert_eq!(with_packages("pnpm add {{ package.node }}"), "pnpm add @spikard/node");
 }

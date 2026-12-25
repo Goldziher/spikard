@@ -119,7 +119,7 @@ and the fixtures its test suite passes.
 
 === "C"
 
-    Download the prebuilt C library and header from [GitHub Releases](https://github.com/Goldziher/spikard/releases):
+    Download the prebuilt C library and header of `spikard-ffi` from [GitHub Releases](https://github.com/Goldziher/spikard/releases). The archive is `spikard-c-ffi-<version>-<platform>.tar.gz`.
 
     ```c
     #include "spikard.h"
