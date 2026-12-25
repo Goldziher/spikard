@@ -59,12 +59,10 @@ impl From<GrpcFailure> for Error {
             status if status.is_client_error() || status == StatusCode::NOT_IMPLEMENTED => {
                 Self::from(Self::HandlerStatus(status).to_problem().with_detail(message))
             }
-            status => {
-                // ~keep The answer logs `request failed` too, but `HandlerStatus` has no source, so only this
-                // ~keep event has the cause.
-                tracing::warn!(status = status.as_u16(), error = %message, "gRPC call failed");
-                Self::HandlerStatus(status)
-            }
+            status => Self::CallFailed {
+                status,
+                source: message.into(),
+            },
         }
     }
 }

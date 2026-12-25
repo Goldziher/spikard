@@ -142,6 +142,15 @@ pub enum Error {
     /// The handler returned a response with this 4xx or 5xx status.
     #[error("the handler returned {0}")]
     HandlerStatus(StatusCode),
+    /// A call failed with this 5xx status, for example a gRPC service that is not available.
+    #[error("the call failed with {status}")]
+    CallFailed {
+        /// The status of the response
+        status: StatusCode,
+        /// Why it failed; not sent to the client
+        #[source]
+        source: BoxError,
+    },
     /// The handler failed. Build it with [`Error::internal`].
     #[error("the handler failed")]
     Internal {
@@ -189,8 +198,8 @@ impl Error {
 
     /// The registered code of the problem.
     ///
-    /// For a [`Problem`](Self::Problem) or [`HandlerStatus`](Self::HandlerStatus) that the registry does not
-    /// have, this is the code that is closest to the status.
+    /// For a [`Problem`](Self::Problem), [`HandlerStatus`](Self::HandlerStatus) or
+    /// [`CallFailed`](Self::CallFailed) that the registry does not have, this is the code that is closest to the status.
     pub fn code(&self) -> ProblemCode {
         match self {
             Self::BadRequest { .. } | Self::MalformedBody { .. } => ProblemCode::BadRequest,
@@ -211,7 +220,7 @@ impl Error {
             Self::Problem(problem) => {
                 ProblemCode::from_code(&problem.code).unwrap_or_else(|| closest_code(problem.status_code()))
             }
-            Self::HandlerStatus(status) => closest_code(*status),
+            Self::HandlerStatus(status) | Self::CallFailed { status, .. } => closest_code(*status),
         }
     }
 
@@ -219,7 +228,7 @@ impl Error {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::Problem(problem) => problem.status_code(),
-            Self::HandlerStatus(status) => *status,
+            Self::HandlerStatus(status) | Self::CallFailed { status, .. } => *status,
             _ => self.code().status(),
         }
     }
@@ -230,7 +239,7 @@ impl Error {
     pub fn to_problem(&self) -> ProblemDetails {
         let detail = match self {
             Self::Problem(problem) => return problem.as_ref().clone(),
-            Self::HandlerStatus(status) => return problem_for_status(*status),
+            Self::HandlerStatus(status) | Self::CallFailed { status, .. } => return problem_for_status(*status),
             Self::Validation { errors } => {
                 return ProblemDetails::from_code(self.code()).with_errors(errors.clone());
             }
@@ -334,23 +343,6 @@ impl From<ValidationError> for Error {
     fn from(error: ValidationError) -> Self {
         Self::Validation {
             errors: error.errors.into_iter().map(ProblemFieldError::from).collect(),
-        }
-    }
-}
-
-// ~keep Temporary: it lets the code that still builds a status and a message compile while it moves to the
-// variants. Remove it when `rg '\(StatusCode, String\)'` finds no such code. As the variants do, it sends
-// the message to the client only for a 4xx.
-#[doc(hidden)]
-impl From<(StatusCode, String)> for Error {
-    fn from((status, message): (StatusCode, String)) -> Self {
-        if status.is_client_error() {
-            Self::from(problem_for_status(status).with_detail(message))
-        } else if status.is_server_error() && status != StatusCode::INTERNAL_SERVER_ERROR {
-            tracing::error!(status = status.as_u16(), error = %message, "request failed");
-            Self::from(problem_for_status(status))
-        } else {
-            Self::internal(message)
         }
     }
 }
@@ -702,6 +694,14 @@ mod tests {
                 "conflict",
             ),
             (Error::HandlerStatus(StatusCode::NOT_FOUND), 404, "not_found"),
+            (
+                Error::CallFailed {
+                    status: StatusCode::SERVICE_UNAVAILABLE,
+                    source: MARKER.into(),
+                },
+                503,
+                "service_unavailable",
+            ),
             (Error::internal(MARKER), 500, "internal_server_error"),
         ]
     }
@@ -742,7 +742,7 @@ mod tests {
                 examined += 1;
             }
         }
-        assert_eq!(examined, 6);
+        assert_eq!(examined, 7);
     }
 
     #[test]
@@ -850,19 +850,6 @@ mod tests {
             assert_eq!(problem.code, code.as_str());
             assert_eq!(error.code(), code);
         }
-    }
-
-    #[test]
-    fn a_status_and_a_message_keep_the_status_and_hide_the_message_of_a_server_error() {
-        let bad_request = Error::from((StatusCode::BAD_REQUEST, "no name".to_string()));
-        let unavailable = Error::from((StatusCode::SERVICE_UNAVAILABLE, MARKER.to_string()));
-        let internal = Error::from((StatusCode::INTERNAL_SERVER_ERROR, MARKER.to_string()));
-
-        assert_eq!(bad_request.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(bad_request.to_problem().detail.as_deref(), Some("no name"));
-        assert_eq!(unavailable.code(), ProblemCode::ServiceUnavailable);
-        assert_eq!(unavailable.to_problem().detail, None);
-        assert!(matches!(internal, Error::Internal { .. }));
     }
 
     #[test]
