@@ -43,6 +43,7 @@ jobs:
     outputs:
       lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.deny == 'true' }}
       test: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
+      determinism: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.determinism }}
       ffi: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ffi }}
       examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
       api: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
@@ -59,6 +60,7 @@ jobs:
             rust:
               - "crates/**"
               - "examples/rust/**"
+              - "testing_data/**"
               - "tools/**"
               - "Cargo.toml"
               - "Cargo.lock"
@@ -72,6 +74,14 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/rust_coverage.py"
               - ".codecov.yml"
+              - ".github/workflows/ci-rust.yaml"
+            determinism:
+              - "crates/**"
+              - "testing_data/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-rust.yaml"
             ffi:
               - "alef.toml"
@@ -258,6 +268,11 @@ jobs:
         working-directory: packages/ruby
         run: bundle install
 
+      # ~keep The Ruby models that union_round_trip.rs generates and runs import it.
+      - name: Install dry-struct
+        if: ${{ !cancelled() }}
+        run: gem install dry-struct -v "~> 1.8"
+
       - name: Run Rust tests
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: mise run rust:test:ci
@@ -281,6 +296,26 @@ jobs:
           disable_search: "true"
           fail_ci_if_error: ${{ !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' }}
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # ~keep The test job compares the generated code with the same snapshot on Linux and macOS.
+  determinism:
+    name: Generated code is the same on Windows
+    needs: changes
+    if: needs.changes.outputs.determinism == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          cache-key-prefix: rust-determinism
+          use-sccache: "true"
+
+      - name: Compare the generated code with the snapshot
+        run: cargo test --locked -p spikard-cli --test determinism
 
   # ~keep The Rust tests above call the C ABI from Rust. This job compiles the header as C and loads the library from the
   # ~keep languages that link it.
@@ -453,7 +488,7 @@ jobs:
   ci-ok:
     name: ci-ok (rust)
     if: always()
-    needs: [changes, lint, test, ffi, examples, api, semver]
+    needs: [changes, lint, test, determinism, ffi, examples, api, semver]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
