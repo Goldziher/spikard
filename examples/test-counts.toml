@@ -30,3 +30,34 @@ error-handling = 3
 hello-world = 2
 testing = 2
 validation = 3
+
+[php]
+auth = 5
+error-handling = 3
+hello-world = 2
+testing = 2
+validation = 3
+
+[elixir]
+auth = 5
+error-handling = 3
+hello-world = 2
+testing = 2
+validation = 3
+
+[go]
+error-handling = 4
+hello-world = 2
+testing = 2
+validation = 3
+
+[java]
+error-handling = 4
+hello-world = 2
+testing = 2
+
+[csharp]
+error-handling = 4
+hello-world = 2
+testing = 2
+validation = 3
