@@ -851,6 +851,8 @@ run = [
   "python3 scripts/tests/test_docs_build.py",
   "python3 scripts/tests/test_docs_llms.py",
   "python3 scripts/tests/test_docs_support_matrix.py",
+  "python3 scripts/tests/test_sync_skill_examples.py",
+  "python3 scripts/sync_skill_examples.py --check",
   { task = "evals:check" },
   "python3 scripts/ci/python/docs_snippet_check.py",
   "python3 scripts/tests/test_readme_examples.py",
@@ -1159,6 +1161,7 @@ run = [
 description = "Generate all plugin runtimes and public skill exports"
 run = [
   "python3 scripts/sync_plugin_version.py",
+  "python3 scripts/sync_skill_examples.py",
   "npx -y ai-rulez@latest generate --plugin --no-local",
   "python3 scripts/sync_public_skills.py",
   "npx -y ai-rulez@latest lock --content-only",
@@ -1169,6 +1172,7 @@ run = [
 description = "Verify plugin versions, provenance and public skills"
 run = [
   "python3 scripts/sync_plugin_version.py --check",
+  "python3 scripts/sync_skill_examples.py --check",
   "npx -y ai-rulez@latest verify --plugin",
   "python3 scripts/sync_public_skills.py --check",
 ]

@@ -77,6 +77,7 @@ jobs:
               - "docs/cli/schemas/**"
               - "docs/mcp.md"
               - "docs/getting-started/installation.md"
+              - "plugin/.ai-rulez/skills/**"
               - "docs/snippets/dart/hello_route.md"
               - "docs/snippets/rust/dependency_injection.md"
               - "docs/snippets/zig/hello_route.md"
