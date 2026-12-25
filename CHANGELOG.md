@@ -30,6 +30,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The HTTP transport of the MCP server requires a bearer token, refuses requests of foreign websites, and listens on loopback addresses unless `--allow-non-loopback` is given. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-over-http))
 - The MCP tools reject unknown arguments, return errors as structured results, and have new result shapes. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-tool-schemas))
 - `spikard.h` no longer defines `SPIKARD_FEATURE_DEFAULT` and `SPIKARD_FEATURE_DI`. Remove guards on them. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#feature-macros))
+- `spikard.h` names its generated types `SpikardHandle` and `SpikardErrorCode` instead of `SPIKARDAlefHandle` and `SPIKARDAlefFfiErrorCode`. An invalid argument sets the last-error code 6 instead of 1, and invalid JSON sets 7 instead of 2. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#c-type-names-and-error-codes))
+- The Dart package needs `json_annotation` 4.12 or later. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#dart-json-annotation))
 
 ### Added
 
@@ -47,6 +49,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The docs site has a generated support matrix in place of the hand-written feature parity page. For each binding it shows the tier, oldest runtime, platforms, install channel, exported features and test results. The old address redirects.
 - The docs site serves an `llms.txt` generated from its navigation, and an `llms-full.txt` with the guides and one tested program each for Python, TypeScript and Ruby.
 - Package READMEs and the quick start show the tested example of their language. A README links the support matrix when there is none. The new page Examples shows the other tested programs.
+- `spikard init` writes current tool versions for Python, TypeScript, Ruby and PHP.
+- Upgraded the Rust dependencies, including `cookie` 0.18.4.
 
 ### Fixed
 
@@ -72,6 +76,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
   - A generated harness exits with the list of failures if a route it is expected to register is refused.
 - Every e2e suite now fails when it collects or skips a different number of tests than `fixtures/skips.toml` expects, or when its toolchain is missing. That file holds every skip with its reason, and the number of fixtures per category: change it together with the fixtures.
 - The changelog has the headings Breaking, Added, Changed, Fixed and Internal, and each breaking change links its migration section. A check enforces both.
+- Upgraded alef to 1.1.0 (from 1.0.3).
 
 ## [0.18.0] - 2026-12-24
 
