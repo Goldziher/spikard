@@ -183,7 +183,6 @@ impl ServingState {
 
     /// The state at this moment. A request that came through no server of this crate, as in a test client, finds a server
     /// that is ready.
-    #[allow(dead_code, reason = "the readiness endpoint does not answer yet")]
     pub(crate) fn of(extensions: &Extensions) -> ServerState {
         extensions
             .get::<Self>()

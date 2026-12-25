@@ -1,12 +1,27 @@
 //! The endpoints that tell an orchestrator whether the server lives and whether it takes requests.
 
-use crate::error::{ConfigError, Error};
-use axum::routing::MethodRouter;
-use futures::future::BoxFuture;
+use crate::error::{ConfigError, Error, FailureInfo};
+use crate::response::into_axum;
+use crate::server::layers::RequestIdCell;
+use crate::server::layers::shield::shield_task;
+use crate::server::shutdown::{ServerState, ServingState};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::{Extensions, HeaderValue};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{MethodRouter, get};
+use futures::future::{BoxFuture, join_all};
 use serde::{Deserialize, Serialize};
+use spikard_core::{ProblemCode, ProblemDetails, ProblemFieldError};
 use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::timeout;
+
+const DEFAULT_CHECK_TIMEOUT_MS: u64 = 2_000;
+
+/// An old answer is wrong as soon as the state of the server changes.
+const NO_STORE: &str = "no-store";
 
 /// Settings of the liveness and the readiness endpoint
 ///
@@ -29,7 +44,7 @@ impl Default for HealthConfig {
         Self {
             liveness_path: "/livez".to_string(),
             readiness_path: "/readyz".to_string(),
-            check_timeout_ms: Some(2_000),
+            check_timeout_ms: Some(DEFAULT_CHECK_TIMEOUT_MS),
         }
     }
 }
@@ -65,6 +80,12 @@ impl HealthConfig {
         }
         Ok(())
     }
+
+    /// `None` when a check may take as long as it wants.
+    fn check_timeout(&self) -> Option<Duration> {
+        let millis = self.check_timeout_ms.unwrap_or(DEFAULT_CHECK_TIMEOUT_MS);
+        (millis != 0).then(|| Duration::from_millis(millis))
+    }
 }
 
 /// Decides whether the server can do its work, for example whether it reaches its database.
@@ -89,7 +110,6 @@ where
 
 /// [`ReadinessCheck`] as a trait object.
 pub(crate) trait DynReadinessCheck: Send + Sync {
-    #[allow(dead_code, reason = "the readiness endpoint does not run the checks yet")]
     fn dyn_check(&self) -> BoxFuture<'_, Result<(), Error>>;
 }
 
@@ -103,7 +123,6 @@ impl<C: ReadinessCheck> DynReadinessCheck for C {
 #[derive(Clone)]
 pub(crate) struct NamedCheck {
     name: Arc<str>,
-    #[allow(dead_code, reason = "the readiness endpoint does not run the checks yet")]
     check: Arc<dyn DynReadinessCheck>,
 }
 
@@ -113,6 +132,45 @@ impl NamedCheck {
         Self {
             name: name.into(),
             check: Arc::new(check),
+        }
+    }
+
+    /// Whether the check passed within `limit`. The log gets the reason of a failure, and the client never does.
+    async fn passes(&self, limit: Option<Duration>) -> bool {
+        // ~keep The call is inside the block, because a closure can panic before it returns its future.
+        let check = shield_task(async { self.check.dyn_check().await });
+        let outcome = match limit {
+            Some(limit) => timeout(limit, check).await,
+            None => Ok(check.await),
+        };
+        match outcome {
+            Ok(Some(Ok(()))) => true,
+            Ok(Some(Err(error))) => {
+                tracing::warn!(
+                    check = &*self.name,
+                    error = %error,
+                    source = std::error::Error::source(&error).map(tracing::field::display),
+                    "a readiness check failed"
+                );
+                false
+            }
+            Ok(None) => {
+                tracing::warn!(check = &*self.name, "a readiness check panicked");
+                false
+            }
+            Err(_) => {
+                tracing::warn!(check = &*self.name, ?limit, "a readiness check took too long");
+                false
+            }
+        }
+    }
+
+    fn failure(&self) -> ProblemFieldError {
+        ProblemFieldError {
+            error_type: "readiness_check_failed".to_string(),
+            loc: vec!["readiness".to_string(), self.name.to_string()],
+            msg: "The readiness check failed".to_string(),
+            ..ProblemFieldError::default()
         }
     }
 }
@@ -127,11 +185,77 @@ impl fmt::Debug for NamedCheck {
 }
 
 /// The path and the service of the liveness and of the readiness endpoint.
-///
-/// The readiness endpoint reads the state of the server with
-/// [`ServingState::of`](crate::server::shutdown::ServingState::of).
-pub(crate) fn endpoints(_config: &HealthConfig, _checks: Vec<NamedCheck>) -> [(String, MethodRouter); 2] {
-    todo!("answer the liveness and the readiness probes")
+pub(crate) fn endpoints(config: &HealthConfig, checks: Vec<NamedCheck>) -> [(String, MethodRouter); 2] {
+    let checks: Arc<[NamedCheck]> = checks.into();
+    let limit = config.check_timeout();
+    let liveness = get(|| async { healthy() });
+    let readiness =
+        get(move |extensions: Extensions| async move { answer_readiness(&extensions, &checks, limit).await });
+    [
+        (config.liveness_path.clone(), liveness),
+        (config.readiness_path.clone(), readiness),
+    ]
+}
+
+/// Answer 200 when the server is ready and every check passes. The checks run at the same time.
+async fn answer_readiness(extensions: &Extensions, checks: &[NamedCheck], limit: Option<Duration>) -> Response {
+    if let Some(reason) = not_serving(ServingState::of(extensions)) {
+        return not_ready(extensions, reason, Vec::new());
+    }
+
+    let passed = join_all(checks.iter().map(|check| check.passes(limit))).await;
+
+    // ~keep The server can be told to stop while the checks run.
+    if let Some(reason) = not_serving(ServingState::of(extensions)) {
+        return not_ready(extensions, reason, Vec::new());
+    }
+    let failures: Vec<_> = checks
+        .iter()
+        .zip(passed)
+        .filter(|(_, passed)| !passed)
+        .map(|(check, _)| check.failure())
+        .collect();
+    if failures.is_empty() {
+        healthy()
+    } else {
+        not_ready(extensions, "A readiness check failed", failures)
+    }
+}
+
+/// Why the server must not get requests in this state.
+const fn not_serving(state: ServerState) -> Option<&'static str> {
+    match state {
+        ServerState::Starting => Some("The server is starting"),
+        ServerState::Ready => None,
+        ServerState::Stopping => Some("The server is stopping"),
+    }
+}
+
+fn healthy() -> Response {
+    let headers = [
+        (CONTENT_TYPE, HeaderValue::from_static("application/json")),
+        (CACHE_CONTROL, HeaderValue::from_static(NO_STORE)),
+    ];
+    (headers, r#"{"status":"ok"}"#).into_response()
+}
+
+/// The 503 of the readiness endpoint. It is not logged as a failure of the server, because a server that stops gives it
+/// to every probe.
+fn not_ready(extensions: &Extensions, reason: &str, failures: Vec<ProblemFieldError>) -> Response {
+    let mut problem = ProblemDetails::from_code(ProblemCode::ServiceUnavailable)
+        .with_detail(reason)
+        .with_errors(failures);
+    if let Some(id) = extensions.get::<RequestIdCell>().and_then(|cell| cell.0.get()) {
+        problem = problem.with_request_id(id);
+    }
+    // ~keep Every other kind of error loses the names of the checks when `ServerConfig::expose_error_details` is on.
+    let error = Error::from(problem);
+    let mut response = into_axum(error.to_response());
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static(NO_STORE));
+    response.extensions_mut().insert(FailureInfo(Arc::new(error)));
+    response
 }
 
 #[cfg(test)]
@@ -185,5 +309,27 @@ mod tests {
             serde_json::from_value(serde_json::json!({"readiness_path": "/ready"})).expect("valid settings");
 
         assert_eq!(config, with_paths("/livez", "/ready"));
+    }
+    #[test]
+    fn a_check_has_a_time_limit_unless_it_is_0() {
+        let limit = |check_timeout_ms| {
+            let config = HealthConfig {
+                check_timeout_ms,
+                ..HealthConfig::default()
+            };
+            config.check_timeout()
+        };
+
+        assert_eq!(limit(None), Some(Duration::from_secs(2)));
+        assert_eq!(limit(Some(50)), Some(Duration::from_millis(50)));
+        assert_eq!(limit(Some(0)), None);
+    }
+
+    /// No request can arrive before the server is ready, so only this test sees the first state.
+    #[test]
+    fn only_a_ready_server_takes_requests() {
+        assert!(not_serving(ServerState::Starting).is_some());
+        assert!(not_serving(ServerState::Ready).is_none());
+        assert!(not_serving(ServerState::Stopping).is_some());
     }
 }
