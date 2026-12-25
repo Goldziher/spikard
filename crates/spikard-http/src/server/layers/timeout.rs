@@ -1,7 +1,8 @@
-//! Step 4: the time until the response headers.
+//! Step 4: the time until the response headers, and then the time that the response may stay silent.
 
 use super::{LayerState, Step};
 use crate::error::Error;
+use crate::server::idle;
 use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
@@ -9,15 +10,20 @@ use axum::response::Response;
 /// Answer 408 when the later steps do not return the response headers within `policy.timeout`.
 ///
 /// Records [`Step::Timeout`]. The time covers the arrival of the request body, and does not
-/// cover the response body, so a stream is not cut off.
+/// cover the response body, so a stream is not cut off. `policy.stream_idle_timeout` limits the silence of the stream.
 pub(crate) async fn enforce(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::Timeout);
-    let Some(after) = state.policy_of(request.extensions()).timeout else {
-        return next.run(request).await;
+    let policy = state.policy_of(request.extensions());
+    let response = match policy.timeout {
+        Some(after) => tokio::time::timeout(after, next.run(request))
+            .await
+            .unwrap_or_else(|_| Error::Timeout { after }.into_axum()),
+        None => next.run(request).await,
     };
-    tokio::time::timeout(after, next.run(request))
-        .await
-        .unwrap_or_else(|_| Error::Timeout { after }.into_axum())
+    match policy.stream_idle_timeout {
+        Some(limit) => idle::enforce(response, limit),
+        None => response,
+    }
 }
 
 /// What the unit tests of steps 4 to 6 share.
@@ -150,7 +156,7 @@ mod tests {
     async fn a_response_stream_may_take_longer_than_the_limit() {
         let endpoint = any(|| async {
             Body::from_stream(futures::stream::iter([b"a", b"b", b"c"]).then(|chunk| async move {
-                sleep(Duration::from_secs(60)).await;
+                sleep(Duration::from_secs(50)).await;
                 Ok::<_, Infallible>(Bytes::from_static(chunk))
             }))
         });
@@ -162,6 +168,58 @@ mod tests {
             .await
             .expect("the stream is not cut off");
         assert_eq!(body, "abc");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_response_stream_that_falls_silent_is_cut_off() {
+        for (limit_ms, seconds) in [(None, 60), (Some(5_000), 5)] {
+            let config = ServerConfig {
+                stream_idle_timeout_ms: limit_ms,
+                ..ServerConfig::default()
+            };
+            let endpoint = any(|| async {
+                let first = futures::stream::iter([Ok::<_, Infallible>(Bytes::from_static(b"a"))]);
+                Body::from_stream(first.chain(futures::stream::pending()))
+            });
+            let mut chunks = send(state_of(&config), endpoint, Request::default())
+                .await
+                .into_body()
+                .into_data_stream();
+
+            let first = chunks
+                .next()
+                .await
+                .expect("a chunk")
+                .expect("the chunk of the endpoint");
+            assert_eq!(first, "a");
+            let start = Instant::now();
+            let error = chunks.next().await.expect("an end").expect_err("not a complete body");
+
+            assert_eq!(start.elapsed().as_secs(), seconds);
+            assert_eq!(
+                error.to_string(),
+                format!("the response stream was silent for {seconds}s")
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_response_stream_without_an_idle_limit_may_stay_silent() {
+        let config = ServerConfig {
+            stream_idle_timeout_ms: Some(0),
+            ..ServerConfig::default()
+        };
+        let endpoint = any(|| async {
+            Body::from_stream(futures::stream::once(async {
+                sleep(Duration::from_secs(3600)).await;
+                Ok::<_, Infallible>(Bytes::from_static(b"late"))
+            }))
+        });
+
+        let response = send(state_of(&config), endpoint, Request::default()).await;
+
+        let body = to_bytes(response.into_body(), usize::MAX).await.expect("no limit");
+        assert_eq!(body, "late");
     }
 
     #[tokio::test(start_paused = true)]

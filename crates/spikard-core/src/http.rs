@@ -196,9 +196,13 @@ pub struct RouteMetadata {
     /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multipart: Option<MultipartConfig>,
-    /// Optional per-route request timeout in seconds, overriding the server-global default
+    /// Optional per-route request timeout in seconds, overriding the server-global default. 0 turns the limit off
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_timeout_secs: Option<u64>,
+    /// Optional per-route milliseconds that a response stream may stay silent, overriding the server-global default. 0
+    /// turns the limit off
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream_idle_timeout_ms: Option<u64>,
     /// Optional per-route rate limiting configuration, overriding the server-global default
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate_limit: Option<RateLimitConfig>,
@@ -260,6 +264,7 @@ impl Default for RouteMetadata {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -865,6 +870,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,

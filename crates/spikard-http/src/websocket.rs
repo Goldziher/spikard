@@ -4,6 +4,7 @@
 
 use crate::error::{ConfigError, Error};
 use crate::server::connection_limit::{ConnectionLimit, ConnectionPermit};
+use crate::server::idle::{Activity, IdleLimit};
 use crate::server::layers::shield::shield_task;
 use crate::server::origin::OriginPolicy;
 use axum::{
@@ -90,7 +91,7 @@ pub trait WebSocketHandler: Send + Sync {
 const DEFAULT_MAX_FRAME_SIZE: u32 = 64 * 1024;
 const DEFAULT_MAX_MESSAGE_SIZE: u32 = 1024 * 1024;
 
-/// How long a connection stays open after the server closed it because of a message or a panic.
+/// How long a connection stays open after the server closed it.
 ///
 /// The rest of the message may still be on its way. If the socket is closed before it is read, the operating
 /// system resets the connection and the client can lose the close frame. ~keep
@@ -386,6 +387,9 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
 ///
 /// A panic of the handler is logged and closes this connection only, with code 1011.
 ///
+/// On a [`Server`](crate::Server), the connection is closed with code 1001 when neither side sends a text or a binary
+/// message for `ServerConfig::stream_idle_timeout_ms`. Pings and pongs do not count.
+///
 /// # Example
 ///
 /// ```ignore
@@ -416,9 +420,14 @@ pub async fn websocket_handler<H: WebSocketHandler + 'static>(
         Ok(permit) => permit,
         Err(error) => return error.into_axum(),
     };
-    ws.max_frame_size(admission.max_frame_size)
+    let idle = IdleLimit::default();
+    let limit = idle.clone();
+    let mut response = ws
+        .max_frame_size(admission.max_frame_size)
         .max_message_size(admission.max_message_size)
-        .on_upgrade(move |socket| handle_socket(socket, state, permit))
+        .on_upgrade(move |socket| handle_socket(socket, state, limit, permit));
+    response.extensions_mut().insert(idle);
+    response
 }
 
 /// The response to a request that is not a valid handshake.
@@ -451,7 +460,7 @@ fn check_message(validator: &SchemaValidator, message: &Value) -> Result<(), Err
 }
 
 /// Answer a message that cannot be handled with the problem document of `error`, as one text frame.
-async fn send_problem(socket: &mut WebSocket, error: &Error) {
+async fn send_problem(socket: &mut WebSocket, activity: &Activity, error: &Error) {
     let text = match error.to_problem().to_json() {
         Ok(text) => text,
         Err(err) => {
@@ -459,7 +468,7 @@ async fn send_problem(socket: &mut WebSocket, error: &Error) {
             return;
         }
     };
-    if let Err(err) = send_text(socket, text).await {
+    if let Err(err) = send_text(socket, activity, text).await {
         debug!(error = loggable_socket_error(&err), "Failed to send a problem document");
     }
 }
@@ -505,9 +514,10 @@ fn loggable_socket_error(err: &axum::Error) -> String {
 }
 
 /// Send a text frame and record its size.
-async fn send_text(socket: &mut WebSocket, text: String) -> Result<(), axum::Error> {
+async fn send_text(socket: &mut WebSocket, activity: &Activity, text: String) -> Result<(), axum::Error> {
     let size = text.len();
     socket.send(Message::Text(text.into())).await?;
+    activity.record();
     trace_frame_sent("text", size);
     Ok(())
 }
@@ -525,12 +535,12 @@ async fn close_too_big(socket: &mut WebSocket) {
     }
 }
 
-/// Tell the client with code 1011 that the handler panicked, and wait for its answer.
-async fn close_after_panic(socket: &mut WebSocket) {
+/// Tell the client why the server ends the connection, and wait for its answer.
+async fn close(socket: &mut WebSocket, code: u16, reason: &'static str) {
     let closing = async {
         let close = Message::Close(Some(CloseFrame {
-            code: close_code::ERROR,
-            reason: "internal error".into(),
+            code,
+            reason: reason.into(),
         }));
         socket.send(close).await?;
         while let Some(message) = socket.recv().await {
@@ -540,7 +550,7 @@ async fn close_after_panic(socket: &mut WebSocket) {
     };
     match tokio::time::timeout(CLOSE_LINGER, closing).await {
         Ok(Ok(())) => {}
-        Ok(Err(e)) => debug!(error = loggable_socket_error(&e), "Failed to close after a panic"),
+        Ok(Err(e)) => debug!(error = loggable_socket_error(&e), "Failed to close the connection"),
         Err(_) => debug!("The client did not answer the close frame in time"),
     }
 }
@@ -548,10 +558,11 @@ async fn close_after_panic(socket: &mut WebSocket) {
 /// Handle an individual WebSocket connection. The permit counts the connection until this returns.
 ///
 /// A panic of the handler closes the connection. The handler still learns that the client is gone, except when the
-/// panic came before `on_connect` returned.
+/// panic came before `on_connect` returned. A connection without a message for longer than `idle` is closed.
 async fn handle_socket<H: WebSocketHandler>(
     mut socket: WebSocket,
     state: WebSocketState<H>,
+    idle: IdleLimit,
     _permit: ConnectionPermit,
 ) {
     debug!("WebSocket client connected");
@@ -568,16 +579,18 @@ async fn handle_socket<H: WebSocketHandler>(
             return;
         }
         None => {
-            close_after_panic(&mut socket).await;
+            close(&mut socket, close_code::ERROR, "internal error").await;
             return;
         }
     };
 
-    if shield_task(exchange_messages(&mut socket, handler.as_ref(), &state))
-        .await
-        .is_none()
-    {
-        close_after_panic(&mut socket).await;
+    let activity = Activity::default();
+    let exchange = exchange_messages(&mut socket, handler.as_ref(), &state, &activity);
+    let ended = shield_task(idle.watch(&activity, exchange)).await;
+    match ended {
+        Some(Some(())) => {}
+        Some(None) => close(&mut socket, close_code::AWAY, "idle timeout").await,
+        None => close(&mut socket, close_code::ERROR, "internal error").await,
     }
 
     shield_task(handler.on_disconnect()).await;
@@ -585,10 +598,18 @@ async fn handle_socket<H: WebSocketHandler>(
 }
 
 /// Pass the messages of a client to the handler, until one side closes the connection.
-async fn exchange_messages<H: WebSocketHandler>(socket: &mut WebSocket, handler: &H, state: &WebSocketState<H>) {
+///
+/// Records each text and binary message in `activity`.
+async fn exchange_messages<H: WebSocketHandler>(
+    socket: &mut WebSocket,
+    handler: &H,
+    state: &WebSocketState<H>,
+    activity: &Activity,
+) {
     while let Some(msg) = socket.recv().await {
         match msg {
             Ok(Message::Text(text)) => {
+                activity.record();
                 trace_frame_received("text", text.len());
 
                 match serde_json::from_str::<Value>(&text) {
@@ -597,7 +618,7 @@ async fn exchange_messages<H: WebSocketHandler>(socket: &mut WebSocket, handler:
                             && let Err(invalid) = check_message(validator, &json_msg)
                         {
                             error!("Message validation failed");
-                            send_problem(socket, &invalid).await;
+                            send_problem(socket, activity, &invalid).await;
                             continue;
                         }
 
@@ -611,7 +632,7 @@ async fn exchange_messages<H: WebSocketHandler>(socket: &mut WebSocket, handler:
 
                             let response_text = serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string());
 
-                            if let Err(e) = send_text(socket, response_text).await {
+                            if let Err(e) = send_text(socket, activity, response_text).await {
                                 error!(error = loggable_socket_error(&e), "Failed to send response");
                                 break;
                             }
@@ -626,17 +647,19 @@ async fn exchange_messages<H: WebSocketHandler>(socket: &mut WebSocket, handler:
                         let malformed = Error::MalformedBody {
                             detail: "Invalid JSON in WebSocket message".to_string(),
                         };
-                        send_problem(socket, &malformed).await;
+                        send_problem(socket, activity, &malformed).await;
                     }
                 }
             }
             Ok(Message::Binary(data)) => {
                 let size = data.len();
+                activity.record();
                 trace_frame_received("binary", size);
                 if let Err(e) = socket.send(Message::Binary(data)).await {
                     error!(error = loggable_socket_error(&e), "Failed to send binary response");
                     break;
                 }
+                activity.record();
                 trace_frame_sent("binary", size);
             }
             Ok(Message::Ping(data)) => {

@@ -3,6 +3,7 @@
 //! Provides SSE streaming with event generation and lifecycle management.
 
 use crate::server::connection_limit::ConnectionLimit;
+use crate::server::idle::{Activity, IdleLimit};
 use crate::server::layers::shield::shield_task;
 use axum::{
     extract::State,
@@ -222,6 +223,9 @@ impl<P: SseEventProducer + 'static> SseState<P> {
 ///
 /// A panic of the producer after the response has started is logged and ends this stream only.
 ///
+/// On a [`Server`](crate::Server), the stream ends too when the producer has no event for
+/// `ServerConfig::stream_idle_timeout_ms`. The keep-alive comments do not count.
+///
 /// # Example
 ///
 /// ```ignore
@@ -247,11 +251,15 @@ pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseS
 
     let producer = Arc::clone(&state.producer);
     let event_schema = state.event_schema.clone();
+    let idle = IdleLimit::default();
     // The stream owns the permit, so a client that goes away gives its place back. ~keep
     let stream = stream::unfold(
-        (producer, event_schema, permit),
-        |(producer, event_schema, permit)| async move {
-            let Some(Some(sse_event)) = shield_task(producer.next_event()).await else {
+        (producer, event_schema, idle.clone(), permit),
+        |(producer, event_schema, idle, permit)| async move {
+            let next = idle
+                .watch(&Activity::default(), shield_task(producer.next_event()))
+                .await;
+            let Some(sse_event) = next.flatten().flatten() else {
                 debug!("SSE stream ended");
                 shield_task(producer.on_disconnect()).await;
                 return None;
@@ -264,19 +272,21 @@ pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseS
                 error!("SSE event validation failed");
                 return Some((
                     Ok::<_, Infallible>(Event::default().data("validation_error")),
-                    (producer, event_schema, permit),
+                    (producer, event_schema, idle, permit),
                 ));
             }
 
             let event = sse_event_into_axum(&sse_event);
-            Some((Ok::<_, Infallible>(event), (producer, event_schema, permit)))
+            Some((Ok::<_, Infallible>(event), (producer, event_schema, idle, permit)))
         },
     );
 
     let sse_response =
         Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)).text("keep-alive"));
 
-    sse_response.into_response()
+    let mut response = sse_response.into_response();
+    response.extensions_mut().insert(idle);
+    response
 }
 
 #[cfg(test)]
