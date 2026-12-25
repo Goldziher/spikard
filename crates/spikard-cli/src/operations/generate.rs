@@ -814,11 +814,16 @@ mod tests {
     #[test]
     fn every_dto_style_belongs_to_exactly_one_language() {
         for style in DtoStyle::value_variants() {
-            let languages = Language::ALL
-                .into_iter()
-                .filter(|language| dto_config(*language, Some(*style)).is_ok())
-                .count();
-            assert_eq!(languages, 1, "{style}");
+            let accepting = |language: &Language| dto_config(*language, Some(*style)).is_ok();
+            let languages: Vec<Language> = Language::ALL.into_iter().filter(accepting).collect();
+            assert_eq!(languages.len(), 1, "{style}");
+            for language in Language::ALL {
+                assert_eq!(
+                    language.dto_styles().contains(style),
+                    languages.contains(&language),
+                    "{language}: {style}"
+                );
+            }
         }
         let error = dto_config(Language::Python, Some(DtoStyle::Zod)).expect_err("zod is not a Python style");
         assert_eq!(error.to_string(), "DTO 'zod' is not supported for Python");

@@ -58,6 +58,19 @@ impl Language {
         self.coordinate().id
     }
 
+    /// DTO styles that belong to the language.
+    #[must_use]
+    pub const fn dto_styles(self) -> &'static [DtoStyle] {
+        match self {
+            Self::Python => &[DtoStyle::Dataclass, DtoStyle::Msgspec],
+            Self::TypeScript => &[DtoStyle::Zod],
+            Self::Rust => &[DtoStyle::Serde],
+            Self::Ruby => &[DtoStyle::DrySchema],
+            Self::Php => &[DtoStyle::ReadonlyClass],
+            Self::Elixir => &[],
+        }
+    }
+
     /// Extension of the source files that are generated for the language.
     #[must_use]
     pub const fn file_extension(self) -> &'static str {

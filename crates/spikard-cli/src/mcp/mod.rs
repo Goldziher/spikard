@@ -1,6 +1,6 @@
 //! Model Context Protocol server for Spikard's codegen-first workflows.
 
-mod errors;
+mod contract;
 mod roots;
 mod server;
 

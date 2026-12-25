@@ -1,6 +1,6 @@
 //! MCP adapter of the operations: every tool parses a request, runs one operation and returns its result.
 
-use super::errors::to_mcp_error;
+use super::contract::{Parameters, ToolError, output_schema};
 use super::roots;
 use crate::operations::{
     self, AsyncApiValidationSummary, DoctorReport, DoctorRequest, FeatureSummary, FeaturesRequest,
@@ -11,10 +11,7 @@ use crate::operations::{
 };
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
-    handler::server::{
-        router::tool::ToolRouter,
-        wrapper::{Json, Parameters},
-    },
+    handler::server::{router::tool::ToolRouter, wrapper::Json},
     model::*,
     service::NotificationContext,
     tool, tool_handler, tool_router,
@@ -59,8 +56,6 @@ impl McpServerError {
 /// after the handshake. Until then, tool calls that need it wait.
 #[derive(Clone)]
 pub struct SpikardMcp {
-    // reason: tool_router is read by #[tool_router] macro-generated ServerHandler impl;
-    #[allow(dead_code)]
     tool_router: ToolRouter<SpikardMcp>,
     workspace: watch::Receiver<Option<Arc<Workspace>>>,
     initialized: Arc<Notify>,
@@ -81,9 +76,9 @@ impl SpikardMcp {
         }
     }
 
-    /// Run an operation off the async runtime and wrap the result in [`Json`], so that rmcp emits both
-    /// `structured_content` and an advertised `outputSchema` (SEP-2106) for the tool.
-    async fn run<T, F>(&self, operation: F) -> Result<Json<T>, ErrorData>
+    /// Run an operation off the async runtime and wrap the result in [`Json`], so that rmcp emits it as
+    /// structured content.
+    async fn run<T, F>(&self, operation: F) -> Result<Json<T>, ToolError>
     where
         T: Send + 'static,
         F: FnOnce(&Workspace) -> Result<T, OperationError> + Send + 'static,
@@ -95,13 +90,20 @@ impl SpikardMcp {
             .await
             .ok()
             .and_then(|workspace| workspace.clone())
-            .ok_or_else(|| ErrorData::internal_error("the server stopped before it had a project root", None))?;
+            .ok_or_else(|| server_fault("the server stopped before it had a project root"))?;
         tokio::task::spawn_blocking(move || operation(&workspace))
             .await
-            .map_err(|error| ErrorData::internal_error(format!("the operation did not finish: {error}"), None))?
+            .map_err(|error| {
+                tracing::error!(%error, "an operation did not finish");
+                server_fault("the operation did not finish")
+            })?
             .map(Json)
-            .map_err(|error| to_mcp_error(&error))
+            .map_err(|error| ToolError::from(&error))
     }
+}
+
+fn server_fault(message: &'static str) -> ToolError {
+    ToolError::Protocol(ErrorData::internal_error(message, None))
 }
 
 #[tool_router]
@@ -109,6 +111,7 @@ impl SpikardMcp {
     /// Initialize a new Spikard project scaffold.
     #[tool(
         description = "Initialize a new Spikard project in the requested language and return the created files and next steps.",
+        output_schema = output_schema::<InitResult>(),
         annotations(
             title = "Init Project",
             read_only_hint = false,
@@ -120,7 +123,7 @@ impl SpikardMcp {
     async fn init_project(
         &self,
         Parameters(request): Parameters<InitProjectRequest>,
-    ) -> Result<Json<InitResult>, ErrorData> {
+    ) -> Result<Json<InitResult>, ToolError> {
         self.run(move |workspace| operations::init_project(workspace, &request))
             .await
     }
@@ -128,6 +131,7 @@ impl SpikardMcp {
     /// Generate OpenAPI server handlers.
     #[tool(
         description = "Generate Spikard server handlers from an OpenAPI schema.",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate OpenAPI",
             read_only_hint = false,
@@ -139,7 +143,7 @@ impl SpikardMcp {
     async fn generate_openapi(
         &self,
         Parameters(request): Parameters<GenerateOpenapiRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_openapi(workspace, &request))
             .await
     }
@@ -147,6 +151,7 @@ impl SpikardMcp {
     /// Generate AsyncAPI handler scaffolding.
     #[tool(
         description = "Generate AsyncAPI handler scaffolding for a target language.",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate AsyncAPI Handlers",
             read_only_hint = false,
@@ -158,7 +163,7 @@ impl SpikardMcp {
     async fn generate_asyncapi_handlers(
         &self,
         Parameters(request): Parameters<GenerateAsyncapiHandlersRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_asyncapi_handlers(workspace, &request))
             .await
     }
@@ -166,6 +171,7 @@ impl SpikardMcp {
     /// Generate JSON-RPC handlers from an OpenRPC schema.
     #[tool(
         description = "Generate JSON-RPC handlers from an OpenRPC schema.",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate JSON-RPC",
             read_only_hint = false,
@@ -177,7 +183,7 @@ impl SpikardMcp {
     async fn generate_jsonrpc(
         &self,
         Parameters(request): Parameters<GenerateJsonrpcRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_jsonrpc(workspace, &request))
             .await
     }
@@ -185,6 +191,7 @@ impl SpikardMcp {
     /// Generate GraphQL code.
     #[tool(
         description = "Generate GraphQL types, resolvers, or schema definitions for a target language.",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate GraphQL",
             read_only_hint = false,
@@ -196,7 +203,7 @@ impl SpikardMcp {
     async fn generate_graphql(
         &self,
         Parameters(request): Parameters<GenerateGraphqlRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_graphql(workspace, &request))
             .await
     }
@@ -204,6 +211,7 @@ impl SpikardMcp {
     /// Generate Protobuf code.
     #[tool(
         description = "Generate Protobuf messages and gRPC services for a target language.",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate Protobuf",
             read_only_hint = false,
@@ -215,7 +223,7 @@ impl SpikardMcp {
     async fn generate_protobuf(
         &self,
         Parameters(request): Parameters<GenerateProtobufRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_protobuf(workspace, &request))
             .await
     }
@@ -223,6 +231,7 @@ impl SpikardMcp {
     /// Generate PHP DTO helper classes.
     #[tool(
         description = "Generate the PHP DTO classes used for Spikard integrations.",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate PHP DTO",
             read_only_hint = false,
@@ -234,7 +243,7 @@ impl SpikardMcp {
     async fn generate_php_dto(
         &self,
         Parameters(request): Parameters<GeneratePhpDtoRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_php_dto(workspace, &request))
             .await
     }
@@ -242,6 +251,7 @@ impl SpikardMcp {
     /// Generate routes, an OpenAPI spec, and a language sidecar from annotated SQL.
     #[tool(
         description = "Generate routes, an OpenAPI 3.1 spec, and a language sidecar from annotated SQL queries (via scythe).",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate SQL Handlers",
             read_only_hint = false,
@@ -253,7 +263,7 @@ impl SpikardMcp {
     async fn generate_sql(
         &self,
         Parameters(request): Parameters<GenerateSqlRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_sql(workspace, &request))
             .await
     }
@@ -261,6 +271,7 @@ impl SpikardMcp {
     /// Generate AsyncAPI fixtures.
     #[tool(
         description = "Generate AsyncAPI test fixtures used by Spikard's codegen-first testing flows.",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate AsyncAPI Fixtures",
             read_only_hint = false,
@@ -272,7 +283,7 @@ impl SpikardMcp {
     async fn generate_asyncapi_fixtures(
         &self,
         Parameters(request): Parameters<GenerateAsyncapiFixturesRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_asyncapi_fixtures(workspace, &request))
             .await
     }
@@ -280,6 +291,7 @@ impl SpikardMcp {
     /// Generate an AsyncAPI test application.
     #[tool(
         description = "Generate a language-specific AsyncAPI test application.",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate AsyncAPI Test App",
             read_only_hint = false,
@@ -291,7 +303,7 @@ impl SpikardMcp {
     async fn generate_asyncapi_test_app(
         &self,
         Parameters(request): Parameters<GenerateAsyncapiTestAppRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_asyncapi_test_app(workspace, &request))
             .await
     }
@@ -299,6 +311,7 @@ impl SpikardMcp {
     /// Generate the full AsyncAPI fixture and app bundle.
     #[tool(
         description = "Generate AsyncAPI fixtures and test apps for all supported languages.",
+        output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate AsyncAPI Bundle",
             read_only_hint = false,
@@ -310,7 +323,7 @@ impl SpikardMcp {
     async fn generate_asyncapi_bundle(
         &self,
         Parameters(request): Parameters<GenerateAsyncapiBundleRequest>,
-    ) -> Result<Json<GenerationResult>, ErrorData> {
+    ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_asyncapi_bundle(workspace, &request))
             .await
     }
@@ -318,6 +331,7 @@ impl SpikardMcp {
     /// Validate an AsyncAPI schema and return the summary.
     #[tool(
         description = "Validate an AsyncAPI schema and return its protocol and channel summary.",
+        output_schema = output_schema::<AsyncApiValidationSummary>(),
         annotations(
             title = "Validate AsyncAPI",
             read_only_hint = true,
@@ -328,7 +342,7 @@ impl SpikardMcp {
     async fn validate_asyncapi(
         &self,
         Parameters(request): Parameters<ValidateAsyncapiRequest>,
-    ) -> Result<Json<AsyncApiValidationSummary>, ErrorData> {
+    ) -> Result<Json<AsyncApiValidationSummary>, ToolError> {
         self.run(move |workspace| operations::validate_asyncapi(workspace, &request))
             .await
     }
@@ -336,6 +350,7 @@ impl SpikardMcp {
     /// Find the language tools of a project and run its checks.
     #[tool(
         description = "Find the language tools of a project, run its type checks, linters and builds, and report which tools are missing and which checks failed.",
+        output_schema = output_schema::<DoctorReport>(),
         annotations(
             title = "Doctor",
             read_only_hint = false,
@@ -344,13 +359,14 @@ impl SpikardMcp {
             open_world_hint = true
         )
     )]
-    async fn doctor(&self, Parameters(request): Parameters<DoctorRequest>) -> Result<Json<DoctorReport>, ErrorData> {
+    async fn doctor(&self, Parameters(request): Parameters<DoctorRequest>) -> Result<Json<DoctorReport>, ToolError> {
         self.run(move |workspace| operations::doctor(workspace, &request)).await
     }
 
     /// Return the current feature summary.
     #[tool(
         description = "Return the languages, packages, support tiers and generators of this Spikard version.",
+        output_schema = output_schema::<FeatureSummary>(),
         annotations(
             title = "Get Features",
             read_only_hint = true,
@@ -361,12 +377,12 @@ impl SpikardMcp {
     async fn get_features(
         &self,
         Parameters(request): Parameters<FeaturesRequest>,
-    ) -> Result<Json<FeatureSummary>, ErrorData> {
+    ) -> Result<Json<FeatureSummary>, ToolError> {
         Ok(Json(operations::features(&request)))
     }
 }
 
-#[tool_handler]
+#[tool_handler(router = self.tool_router)]
 impl ServerHandler for SpikardMcp {
     async fn on_initialized(&self, _context: NotificationContext<RoleServer>) {
         tracing::info!("client initialized");
@@ -504,7 +520,10 @@ mod tests {
             .await
             .err()
             .expect("zod is not a Python style");
-        assert_eq!(error.code, ErrorCode::INVALID_PARAMS);
+        assert!(
+            matches!(&error, ToolError::Protocol(error) if error.code == ErrorCode::INVALID_PARAMS),
+            "{error:?}"
+        );
     }
 
     #[tokio::test]
@@ -515,8 +534,10 @@ mod tests {
             .await
             .err()
             .expect("the path leaves the root");
-        assert_eq!(error.code, ErrorCode::INVALID_PARAMS);
-        assert_eq!(error.data.expect("structured error")["code"], "path_outside_root");
+        assert!(
+            matches!(&error, ToolError::Operation(document) if document["error"]["code"] == "path_outside_root"),
+            "{error:?}"
+        );
     }
 
     fn has_option(tool: &Tool, option: &str) -> bool {
