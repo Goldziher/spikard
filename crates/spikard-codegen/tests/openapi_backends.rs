@@ -294,6 +294,19 @@ fn a_dataclass_reports_the_names_it_cannot_keep() {
     assert_eq!(messages(&msgspec), Vec::<&str>::new());
 }
 
+/// Python evaluates the annotations of the models, and `None | None` is a `TypeError`.
+#[test]
+fn an_optional_null_has_one_none() {
+    let source = document(
+        &json!({}),
+        &json!({ "Item": { "type": "object", "properties": { "nothing": { "type": "null" } } } }),
+    );
+    for models in [PythonModels::Dataclass, PythonModels::Msgspec] {
+        let code = generate(Backend::Python(models), &source).code;
+        assert!(code.contains("    nothing: None = None\n"), "{code}");
+    }
+}
+
 #[test]
 fn limits_are_enforced_or_reported() {
     let source = document(

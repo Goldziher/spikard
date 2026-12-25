@@ -94,6 +94,9 @@ class ApiClient
 
 {% endfor %}
     )
+{% if call.responses | length == 1 and call.has_default %}
+    {{ result(call.responses[0]) }}
+{% else %}
     case answer.status
 {% for response in call.responses %}
 {% if response.kind == "default" %}
@@ -106,6 +109,7 @@ class ApiClient
     else raise Error.new("the status #{answer.status} is not documented", answer)
 {% endif %}
     end
+{% endif %}
   end
 {% endfor %}
 

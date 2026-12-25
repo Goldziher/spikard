@@ -257,6 +257,19 @@ fn an_answer_is_matched_by_status_then_class_then_default() {
     );
 }
 
+/// Ruby has no `case` whose only branch is `else`.
+#[test]
+fn a_single_default_answer_is_not_matched() {
+    let paths = json!({ "/notes": { "get": { "operationId": "getNote", "responses": {
+        "default": { "description": "Any" }
+    } } } });
+    let ruby = project(Backend::Ruby, &paths, &json!({}));
+    assert_contains(
+        file(&ruby, "client"),
+        "    )\n    GetNoteDefault.new(status: answer.status)\n  end\n",
+    );
+}
+
 #[test]
 fn an_undocumented_status_is_an_error() {
     let paths = json!({ "/notes": { "get": operation("listNotes") } });

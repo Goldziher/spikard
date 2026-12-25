@@ -10,7 +10,7 @@
 
         self,
 {% if operation.body is not none %}
-        body: {{ type(operation.body.ty) }}{% if not operation.body.required and not operation.body.ty.nullable %} | None{% endif %},
+        body: {{ value(operation.body) }},
 {% endif %}
 {% for parameter in operation.parameters %}
 {% if loop.first %}
@@ -103,7 +103,7 @@ class {{ type_.name }}(msgspec.Struct, kw_only=True, omit_defaults=True{% if typ
 {% if field.docs is not none %}
     {{ field.docs | comment(4) }}
 {% endif %}
-    {{ field.name }}: {{ type(field.ty) }}{% if not field.required and not field.ty.nullable %} | None{% endif %}{% if style == "msgspec" and field.renamed %} = msgspec.field({% if not field.required %}default=None, {% endif %}name={{ field.wire | string_literal }}){% elif not field.required %} = None{% endif %}
+    {{ field.name }}: {{ value(field) }}{% if style == "msgspec" and field.renamed %} = msgspec.field({% if not field.required %}default=None, {% endif %}name={{ field.wire | string_literal }}){% elif not field.required %} = None{% endif %}
 
 {% endfor %}
 {% endfor %}
@@ -134,7 +134,7 @@ async def {{ operation.name }}({% if operation.body is not none or operation.par
 {% elif operation.body.required %}
     body: Body[{{ type(body) }}],
 {% else %}
-    body: Body[{{ type(body) }}{% if not body.nullable %} | None{% endif %}] = Body(default=None),
+    body: Body[{{ value(operation.body) }}] = Body(default=None),
 {% endif %}
 {% endif %}
 {% for parameter in operation.parameters %}
@@ -144,10 +144,10 @@ async def {{ operation.name }}({% if operation.body is not none or operation.par
 {% if parameter.location == "path" %}
     {{ parameter.name }}: {{ type(parameter.ty) }},
 {% elif parameter.location == "query" %}
-    {{ parameter.name }}: Query[{{ type(parameter.ty) }}{% if not parameter.required and not parameter.ty.nullable %} | None{% endif %}]{% if not parameter.required %} = Query(default=None){% endif %},
+    {{ parameter.name }}: Query[{{ value(parameter) }}]{% if not parameter.required %} = Query(default=None){% endif %},
 {% else %}
     # The marker is replaced by the value of the {{ parameter.location | identifier("variable") }}.
-    {{ parameter.name }}: {{ type(parameter.ty) }}{% if not parameter.required and not parameter.ty.nullable %} | None{% endif %} = {% if parameter.location == "header" %}Header{% else %}Cookie{% endif %}({% if not parameter.required %}default=None{% endif %}),  # type: ignore[assignment]
+    {{ parameter.name }}: {{ value(parameter) }} = {% if parameter.location == "header" %}Header{% else %}Cookie{% endif %}({% if not parameter.required %}default=None{% endif %}),  # type: ignore[assignment]
 {% endif %}
 {% endfor %}
 {% endif %}) -> {{ result(operation) }}:
@@ -189,7 +189,7 @@ def create_app(api_handlers: Handlers) -> App:
 {% elif operation.body.required %}
         body: Body[{{ type(body) }}],
 {% else %}
-        body: Body[{{ type(body) }}{% if not body.nullable %} | None{% endif %}] = Body(default=None),
+        body: Body[{{ value(operation.body) }}] = Body(default=None),
 {% endif %}
 {% endif %}
 {% for parameter in operation.parameters %}

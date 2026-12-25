@@ -15,7 +15,7 @@
 {% macro type(ty) %}
 {% if ty.limits %}Annotated[{{ bare(ty) }}, msgspec.Meta({{ limits(ty) }})]{% else %}{{ bare(ty) }}{% endif %}{% if ty.nullable %} | None{% endif %}
 {%- endmacro %}
-{# The type of a parameter, which is `None` when it is missing. #}
-{% macro value(parameter) %}
-{{ type(parameter.ty) }}{% if not parameter.required and not parameter.ty.nullable %} | None{% endif %}
+{# The type of a field, a parameter or a body, which is `None` when it is missing. Python refuses `None | None`. #}
+{% macro value(member) %}
+{{ type(member.ty) }}{% if not member.required and not member.ty.nullable and member.ty.kind != "null" %} | None{% endif %}
 {%- endmacro %}
