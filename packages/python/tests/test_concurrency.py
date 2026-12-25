@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -149,6 +150,44 @@ def test_an_exception_is_converted_to_text_on_the_thread_of_its_handler(fetch: F
 def test_sys_exit_in_a_handler_fails_its_request_only(fetch: Fetch) -> None:
     assert fetch("/exit")[0] == 500
     assert fetch("/where")[0] == 200
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM ends a Windows process at once, with another exit code")
+def test_the_server_stops_when_a_task_ends_the_loop() -> None:
+    with running_server() as (server, port):
+        get(port, "/end-loop")
+        assert server.wait(timeout=20) == 7
+
+
+def test_run_raises_the_exception_that_ended_the_loop(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    app = App()
+    tasks: list[asyncio.Task[None]] = []
+    signals: list[int] = []
+    signalled = threading.Event()
+
+    async def leave() -> None:
+        sys.exit(7)
+
+    @app.on_startup
+    def start_task() -> None:
+        tasks.append(app.loop.create_task(leave()))
+
+    def record_signal(number: int) -> None:
+        signals.append(number)
+        signalled.set()
+
+    monkeypatch.setattr(signal, "raise_signal", record_signal)
+    monkeypatch.setattr(_spikard, "app_run", lambda *_arguments: signalled.wait(20))
+    with pytest.raises(SystemExit) as raised:
+        app.run()
+
+    assert raised.value.code == 7
+    assert signals == [signal.SIGTERM]
+    assert [record.message for record in caplog.records if record.name == "spikard._internal.runtime"] == [
+        "the event loop of the application ended, stopping the server"
+    ]
 
 
 def test_startup_callbacks_run_in_order_on_the_loop_before_the_server(monkeypatch: pytest.MonkeyPatch) -> None:

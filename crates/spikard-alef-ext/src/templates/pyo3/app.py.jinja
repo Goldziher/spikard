@@ -548,6 +548,9 @@ class App:
         Callbacks run one after the other on :attr:`loop`, so an asyncio object created in one belongs to
         the loop of the handlers. A callback can be a ``def`` or an ``async def`` function. Usable as a
         decorator.
+
+        A task that a callback leaves on the loop can end the loop with ``SystemExit`` or
+        ``KeyboardInterrupt``. The process then gets SIGTERM, and :meth:`run` raises that exception.
         """
         self._startup.append(callback)
         return callback
@@ -712,7 +715,8 @@ class App:
         """Run the HTTP server using the configured routes and server configuration.
 
         Starts :attr:`loop`, runs the startup callbacks on it, then serves until the process gets SIGINT or
-        SIGTERM. An exception from a startup callback is raised here, and the server does not start.
+        SIGTERM. An exception from a startup callback is raised here, and the server does not start. If the
+        loop ends while the server runs, the server stops and the exception that ended the loop is raised here.
 
         Raises:
             ValueError: If a configuration value has the wrong type or is out of range. The message names the field.
@@ -730,6 +734,7 @@ class App:
         finally:
             runtime.stop()
             self._runtime = None
+        runtime.raise_failure()
 
     def into_router(self) -> Any:
         """Build the underlying Axum router (for embedding/testing).
