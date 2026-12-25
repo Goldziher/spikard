@@ -2896,8 +2896,12 @@ fn php_refuses_a_type_that_the_schema_does_not_declare() {
     assert!(result.is_err_and(|error| error.to_string().contains("Missing")));
 }
 
-/// Every construct whose Rust code once gave another schema. Each line is a line of the SDL that
-/// async-graphql writes.
+/// A schema that the Rust code has to give again, line by line in the spelling of async-graphql.
+///
+/// It leaves out what the Rust code cannot give: a default of an input object or a custom scalar,
+/// applied directives except `@deprecated` on a field or an enum value, and an interface that
+/// implements an interface. A deprecation reason here has no quote, because async-graphql 7.2 writes
+/// one into the SDL without an escape.
 const RUST_ROUND_TRIP_SCHEMA: &str = r#"
 scalar DateTime
 enum Role {
@@ -2909,7 +2913,7 @@ interface Node {
     parent: Node
 }
 interface Author {
-    articles(after_id: ID): [String!]!
+    articles(after_id: ID, first: Int! = 5): [String!]!
 }
 type Employee implements Node {
     id: ID!
@@ -2921,19 +2925,22 @@ type Employee implements Node {
     manager: Employee
     role: Role!
     hired: DateTime
-    posts(first: Int!, after_id: ID): [HTTPError!]!
+    posts(first: Int! = 10, after_id: ID): [HTTPError!]!
 }
 type Guest implements Author {
-    articles(after_id: ID): [String!]!
+    articles(after_id: ID, first: Int! = 5): [String!]!
 }
 type HTTPError {
-    code: Int! @deprecated(reason: "Say \"why\"")
+    code: Int! @deprecated(reason: "Use reason")
     query: Query
 }
 input user_filter {
-    user_name: String
+    user_name: String = "a \"quoted\" name"
     not: user_filter
-    ids: [ID!]
+    ids: [ID!] = ["1", "2"]
+    roles: [Role!]! = [GUEST]
+    score: Float = 1.5
+    active: Boolean! = true
 }
 union Result = Employee | HTTPError
 type Query {
@@ -2945,7 +2952,7 @@ type Mutation {
     rename(user_name: String!): Employee!
 }
 type Subscription {
-    changes(roles: [Role!]): [Employee!]
+    changes(roles: [Role!] = [ADMIN], limit: Int = 20): [Employee!]
 }
 "#;
 
@@ -2967,14 +2974,33 @@ fn test_rust_schema_has_the_sdl_of_its_source() -> Result<()> {
         r##"
 #[cfg(test)]
 mod round_trip {{
+    use std::collections::{{BTreeMap, BTreeSet}};
+
     const SOURCE: &str = r#"{RUST_ROUND_TRIP_SCHEMA}"#;
 
+    /// The lines of each definition, by its first line.
+    fn definitions(sdl: &str) -> BTreeMap<&str, BTreeSet<&str>> {{
+        let mut definitions: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        let mut header = "";
+        for line in sdl.lines().filter(|line| !line.is_empty() && *line != "}}") {{
+            if line.starts_with(char::is_whitespace) {{
+                definitions.entry(header).or_default().insert(line.trim());
+            }} else {{
+                header = line;
+                definitions.entry(header).or_default();
+            }}
+        }}
+        definitions
+    }}
+
     #[test]
-    fn every_line_of_the_source_is_in_the_schema() {{
+    fn every_definition_of_the_source_is_in_the_schema() {{
         let sdl = super::build_schema().sdl();
-        let lines: Vec<&str> = sdl.lines().map(str::trim).collect();
-        for line in SOURCE.lines().map(str::trim) {{
-            assert!(lines.contains(&line), "{{line:?}} is missing:\n{{sdl}}");
+        let actual = definitions(&sdl);
+        let expected = definitions(SOURCE);
+        assert_eq!(expected.len(), 12, "{{expected:?}}");
+        for (header, lines) in expected {{
+            assert_eq!(actual.get(header), Some(&lines), "{{header}}\n{{sdl}}");
         }}
     }}
 }}

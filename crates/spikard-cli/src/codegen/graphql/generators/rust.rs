@@ -5,6 +5,7 @@
 
 use super::GraphQLGenerator;
 use super::base::type_identifier;
+use super::rust_default::InputValue;
 use super::rust_layout::Layout;
 use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField, GraphQLSchema, GraphQLType, TypeKind};
 use anyhow::Result;
@@ -201,8 +202,11 @@ impl RustGenerator {
     }
 
     /// The attribute, the name and the arguments of a resolver method.
-    fn gen_resolver_signature(&self, field: &GraphQLField) -> String {
+    fn gen_resolver_signature(&self, schema: &GraphQLSchema, field: &GraphQLField) -> String {
         let mut code = self.gen_doc(field.description.as_deref(), 4);
+        for argument in &field.arguments {
+            code.push_str(&InputValue::from(argument).gen_lost_default(schema, 4));
+        }
         code.push_str(&format!(
             "    #[graphql(name = {}{})]\n    pub async fn {}(&self",
             rust::string_literal(&field.name),
@@ -211,9 +215,10 @@ impl RustGenerator {
         ));
         for argument in &field.arguments {
             code.push_str(&format!(
-                ", #[graphql(name = {}{})] {}: {}",
+                ", #[graphql(name = {}{}{})] {}: {}",
                 rust::string_literal(&argument.name),
                 gen_description(argument.description.as_deref()),
+                InputValue::from(argument).gen_default(schema),
                 rust::identifier(&argument.name, IdentifierKind::Variable),
                 self.map_argument_type(argument)
             ));
@@ -231,7 +236,7 @@ impl RustGenerator {
         };
         format!(
             "{} -> async_graphql::Result<{}> {{\n        Err({})\n    }}\n",
-            self.gen_resolver_signature(field),
+            self.gen_resolver_signature(layout.schema, field),
             self.map_field_type(layout, owner, field),
             not_implemented(operation, &place)
         )
@@ -248,10 +253,13 @@ impl RustGenerator {
             if layout.is_boxed(&type_def.name, &field.name) {
                 base = format!("Box<{base}>");
             }
+            let input = InputValue::from(field);
             code.push_str(&self.gen_doc(field.description.as_deref(), 4));
+            code.push_str(&input.gen_lost_default(layout.schema, 4));
             code.push_str(&format!(
-                "    #[graphql(name = {})]\n    pub {}: {},\n",
+                "    #[graphql(name = {}{})]\n    pub {}: {},\n",
                 rust::string_literal(&field.name),
+                input.gen_default(layout.schema),
                 rust::identifier(&field.name, IdentifierKind::Variable),
                 wrap_type(base, field.is_nullable, field.is_list, field.list_item_nullable)
             ));
@@ -354,6 +362,9 @@ impl RustGenerator {
 
         for field in &type_def.fields {
             let identifier = rust::identifier(&field.name, IdentifierKind::Function).to_string();
+            for argument in &field.arguments {
+                code.push_str(&InputValue::from(argument).gen_lost_default(layout.schema, 0));
+            }
             code.push_str(&format!(
                 "#[graphql(field(name = {}, method = \"{}\", ty = \"{}\"{}{}",
                 rust::string_literal(&field.name),
@@ -364,10 +375,11 @@ impl RustGenerator {
             ));
             for argument in &field.arguments {
                 code.push_str(&format!(
-                    ", arg(name = {}, ty = \"{}\"{})",
+                    ", arg(name = {}, ty = \"{}\"{}{})",
                     rust::string_literal(&argument.name),
                     self.map_argument_type(argument),
-                    gen_description(argument.description.as_deref())
+                    gen_description(argument.description.as_deref()),
+                    InputValue::from(argument).gen_default(layout.schema)
                 ));
             }
             code.push_str("))]\n");
@@ -435,7 +447,7 @@ impl RustGenerator {
             ));
             for field in &schema.subscriptions {
                 let item_type = self.map_field_type(layout, "Subscription", field);
-                code.push_str(&self.gen_resolver_signature(field));
+                code.push_str(&self.gen_resolver_signature(schema, field));
                 code.push_str(&format!(
                     " -> async_graphql::Result<impl futures_util::stream::Stream<Item = {item_type}>> {{\n"
                 ));
@@ -530,7 +542,7 @@ fn gen_description(description: Option<&str>) -> String {
 }
 
 /// Whether the generated code declares a type for `definition`.
-fn has_rust_type(definition: &GraphQLType) -> bool {
+const fn has_rust_type(definition: &GraphQLType) -> bool {
     match definition.kind {
         TypeKind::Object | TypeKind::InputObject | TypeKind::Enum | TypeKind::Scalar | TypeKind::Union => true,
         TypeKind::Interface => !definition.possible_types.is_empty(),
@@ -865,6 +877,62 @@ mod tests {
                 r#"#[graphql(name = "old", deprecation = "Use \"new\"")]"#,
                 r#"#[graphql(name = "GUEST", deprecation = "Gone")]"#,
             ],
+        );
+    }
+
+    #[test]
+    fn default_values_are_in_the_schema() {
+        let code = complete(
+            "interface Pager { page(size: Int! = 5): Int } type Feed implements Pager { page(size: Int! = 5): Int } \
+             type Query { users(first: Int! = 10, role: Role = GUEST): Feed } enum Role { GUEST } \
+             type Subscription { ticks(every: Float! = 1): Int } input Filter { name: String = \"a\" }",
+        );
+        assert_contains(
+            &code,
+            &[
+                r#"arg(name = "size", ty = "i32", default_with = "5")"#,
+                r#"pub async fn page(&self, #[graphql(name = "size", default_with = "5")] size: i32)"#,
+                r#"#[graphql(name = "first", default_with = "10")] first: i32"#,
+                r#"#[graphql(name = "role", default_with = "Some(Role::Guest)")] role: Option<Role>"#,
+                r#"#[graphql(name = "every", default_with = "1.0")] every: f64"#,
+                r#"#[graphql(name = "name", default_with = "Some(String::from(\"a\"))")]"#,
+            ],
+        );
+        assert!(!code.contains("has no default for"), "{code}");
+    }
+
+    #[test]
+    fn a_default_that_the_schema_cannot_have_is_reported_in_a_comment() {
+        let code = complete(
+            "type Query { find(filter: Filter = { limit: 1 }): Int } input Filter { limit: Int since: Time = \"now\" } \
+             scalar Time",
+        );
+        assert_contains(
+            &code,
+            &[
+                "    // The generated schema has no default for `filter`. The source schema has: {limit: 1}\n    \
+                 #[graphql(name = \"find\")]",
+                "    // The generated schema has no default for `since`. The source schema has: \"now\"\n    \
+                 #[graphql(name = \"since\")]",
+            ],
+        );
+    }
+
+    #[test]
+    fn an_interface_keeps_the_argument_names_of_its_fields() {
+        let interface = |argument: &str| {
+            complete(&format!(
+                "interface Author {{ posts({argument}: ID): Int }} type Guest implements Author {{ posts({argument}: ID): Int }} \
+                 type Query {{ author: Author }}"
+            ))
+        };
+        assert_contains(
+            &interface("after_id"),
+            &["#[graphql(name = \"Author\", rename_args = \"snake_case\")]\npub enum Author {"],
+        );
+        assert_contains(
+            &interface("afterId"),
+            &["#[graphql(name = \"Author\")]\npub enum Author {"],
         );
     }
 
