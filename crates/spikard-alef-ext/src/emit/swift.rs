@@ -166,6 +166,7 @@ mod tests {
     const PUBLISHED_MANIFEST: &str = include_str!("../../../../Package.swift");
     const DEVELOPMENT_MANIFEST: &str = include_str!("../../../../packages/swift/Package.swift");
     const README_TEMPLATE: &str = include_str!("../../../../templates/readme/language_package.md");
+    const README_FACTS: &str = include_str!("../../../../templates/readme/partials/facts.md.jinja");
     const INSTALLATION_TEMPLATE: &str = include_str!("../../../../templates/readme/partials/installation.md.jinja");
 
     #[test]
@@ -216,31 +217,21 @@ mod tests {
         assert_eq!(PUBLISHED_MANIFEST.matches(".binaryTarget(").count(), 1);
     }
 
-    /// The release workflow replaces both tokens. `alef sync-versions` writes a literal version over
-    /// its own token, but the checksum of a release exists only after its build.
-    #[test]
-    fn the_published_manifest_holds_a_token_for_the_version_and_the_checksum() {
-        assert_eq!(
-            PUBLISHED_MANIFEST
-                .matches("releases/download/v__SPIKARD_RELEASE_VERSION__/")
-                .count(),
-            1
-        );
-        assert_eq!(
-            PUBLISHED_MANIFEST
-                .matches("checksum: \"__ALEF_SWIFT_CHECKSUM__\"")
-                .count(),
-            1
-        );
-    }
-
     #[test]
     fn the_readme_names_the_platforms_of_the_manifests() {
         for manifest in [PUBLISHED_MANIFEST, DEVELOPMENT_MANIFEST] {
             assert!(manifest.contains("    .macOS(.v13),\n    .iOS(.v16),\n"));
         }
+        for minimum in ["  \"macos\": \"13\",\n", "  \"ios\": \"16\",\n"] {
+            assert_eq!(README_FACTS.matches(minimum).count(), 1);
+        }
+        assert_eq!(
+            INSTALLATION_TEMPLATE
+                .matches("macOS {{ facts.minimum.macos }}+, iOS {{ facts.minimum.ios }}+")
+                .count(),
+            1
+        );
         for template in [README_TEMPLATE, INSTALLATION_TEMPLATE] {
-            assert_eq!(template.matches("macOS 13+, iOS 16+").count(), 1);
             assert!(template.contains("Apple Silicon"));
         }
     }

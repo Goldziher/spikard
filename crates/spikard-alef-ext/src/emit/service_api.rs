@@ -44,9 +44,18 @@ pub fn take_over(api: &ApiSurface, language: Language, files: &mut Vec<Generated
     if api.services.is_empty() {
         return Ok(());
     }
+    install(render_file(api, language, ALEF_SERVICE_FILE)?, files)
+}
+
+/// Render the file named `file_name` that alef writes for the services of `language`.
+///
+/// # Errors
+///
+/// Returns an error if `alef.toml` cannot be read or resolved, or if alef renders no such file.
+pub fn render_file(api: &ApiSurface, language: Language, file_name: &str) -> Result<GeneratedFile> {
     let raw = std::fs::read_to_string(ALEF_CONFIG).with_context(|| format!("failed to read {ALEF_CONFIG}"))?;
     let config = crate_config(&raw, &api.crate_name)?;
-    install(render_named(api, language, &config, ALEF_SERVICE_FILE)?, files)
+    render_named(api, language, &config, file_name)
 }
 
 /// Resolve the configuration of one crate from the text of `alef.toml`.

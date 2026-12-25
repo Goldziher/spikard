@@ -19,6 +19,8 @@ pub const App = struct {
         RouteRejected,
         /// The server could not start, or it stopped with an error.
         ServerFailed,
+        /// The loaded library has another C ABI than this binding.
+        AbiVersionMismatch,
         OutOfMemory,
         UnknownFfiError,
         Cancelled,
@@ -94,6 +96,7 @@ pub const App = struct {
 
     /// Create an app without routes. Release it with `deinit`.
     pub fn init() Error!App {
+        try api.checkAbiVersion();
         const handle = c.spikard_app_new();
         if (handle == 0) return lastError(error.UnknownFfiError);
         return .{ ._handle = handle };
@@ -122,7 +125,7 @@ pub const App = struct {
     /// Register the route that `builder` describes. The caller still owns `builder`.
     pub fn route(self: *App, builder: *api.RouteBuilder, comptime handler: Handler) Error!void {
         if (self._handle == 0 or builder._handle == 0) return error.HandleClosed;
-        const status = c.spikard_app_register_route(self._handle, Bridge(handler).call, freeReply, null, builder._handle);
+        const status = c.spikard_app_register_route(self._handle, Bridge(handler).call, freeReply, null, null, builder._handle);
         if (status != 0) return lastError(error.RouteRejected);
     }
 
@@ -193,7 +196,8 @@ pub const App = struct {
 fn lastError(rejected: App.Error) App.Error {
     api._capture_error_message();
     return switch (c.spikard_last_error_code()) {
-        1, 2 => rejected,
+        // 100 to 399 are the errors of the core. ~keep
+        1, 2, 100...399 => rejected,
         4 => error.HandleClosed,
         5 => error.Cancelled,
         else => error.UnknownFfiError,

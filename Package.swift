@@ -1,9 +1,8 @@
 // swift-tools-version: 6.2
 // The published manifest: `.package(url: "https://github.com/Goldziher/spikard", from: "...")`.
 //
-// It links the library of a GitHub release. On `main` the version and the checksum are tokens,
-// because a release has a checksum only after its build. The publish workflow replaces both and
-// moves the tag to the result, so depend on a tag and not on `main`.
+// It links the library of a GitHub release. On `main` the checksum is a token. The release branch pins it
+// before the tag exists (scripts/ci/release/swift_bundle.py), so depend on a tag and not on `main`.
 //
 // `packages/swift/Package.swift` is the manifest for development in this repository.
 // Spikard for Swift is experimental (Tier 3, ADR 0026): any release may break it.
@@ -34,7 +33,7 @@ let package = Package(
     // sibling RustBridge target below and link against this binary.
     .binaryTarget(
       name: "RustBridgeBinary",
-      url: "https://github.com/Goldziher/spikard/releases/download/v__SPIKARD_RELEASE_VERSION__/Spikard-rs.artifactbundle.zip",
+      url: "https://github.com/Goldziher/spikard/releases/download/v0.18.0/Spikard-rs.artifactbundle.zip",
       checksum: "__ALEF_SWIFT_CHECKSUM__"
     ),
     // RustBridge: Swift wrapper module owning the swift-bridge generated
