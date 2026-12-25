@@ -93,19 +93,22 @@ impl Pace {
         }
     }
 
-    /// Wait until message `number` is due and return when that was, or `None` at the end of the run.
+    /// Wait until message `number` is due and return when its latency starts, or `None` at the end of the run.
     ///
-    /// At a fixed rate the latency counts from this time, so that a slow answer also counts against the
-    /// messages it holds up.
+    /// That is now, or the time it was due if the last answer came later, so that a slow answer also counts
+    /// against the messages it holds up. A timer wakes up to a millisecond late, which is longer than an echo
+    /// takes, so no other message counts from when it was due, and without a rate there is no timer.
     pub(super) async fn wait_for(&self, number: u32) -> Option<Instant> {
-        let due = self
-            .interval
-            .map_or_else(Instant::now, |interval| self.first + interval * number);
+        let now = Instant::now();
+        let due = self.interval.map_or(now, |interval| self.first + interval * number);
         if due >= self.end {
             return None;
         }
+        if due <= now {
+            return Some(due);
+        }
         tokio::time::sleep_until(due).await;
-        Some(due)
+        Some(Instant::now())
     }
 }
 
@@ -118,20 +121,38 @@ mod tests {
         let start = Instant::now();
         // Two connections that send 20 messages per second: each one every 100 ms, the second 50 ms later.
         let pace = Pace::new(start, Duration::from_millis(300), Some(20.0), 1, 2);
-        assert_eq!(pace.wait_for(0).await, Some(start + Duration::from_millis(50)));
+        assert_eq!(pace.wait_for(0).await, Some(Instant::now()));
+        assert!(Instant::now() >= start + Duration::from_millis(50));
         tokio::time::sleep(Duration::from_millis(150)).await;
         assert_eq!(pace.wait_for(1).await, Some(start + Duration::from_millis(150)));
         assert!(Instant::now() > start + Duration::from_millis(150));
-        assert_eq!(pace.wait_for(2).await, Some(start + Duration::from_millis(250)));
+        assert_eq!(pace.wait_for(2).await, Some(Instant::now()));
+        assert!(Instant::now() >= start + Duration::from_millis(250));
         assert_eq!(pace.wait_for(3).await, None);
     }
 
     #[tokio::test(start_paused = true)]
     async fn should_send_at_once_without_a_rate() {
+        // A timer waits for the next whole millisecond, which must not be now.
+        tokio::time::advance(Duration::from_micros(300)).await;
         let start = Instant::now();
         let pace = Pace::new(start, Duration::from_millis(100), None, 0, 1);
-        assert_eq!(pace.wait_for(0).await, Some(start));
+        for number in 0..3 {
+            assert_eq!(pace.wait_for(number).await, Some(start));
+            assert_eq!(Instant::now(), start);
+        }
         tokio::time::sleep(Duration::from_millis(100)).await;
-        assert_eq!(pace.wait_for(1).await, None);
+        assert_eq!(pace.wait_for(3).await, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn should_not_charge_a_late_timer_to_the_app() {
+        tokio::time::advance(Duration::from_micros(300)).await;
+        let start = Instant::now();
+        let pace = Pace::new(start, Duration::from_millis(100), Some(100.0), 0, 1);
+        let counted_from = pace.wait_for(1).await.expect("the run is not over");
+        assert_eq!(counted_from, Instant::now());
+        // Or the timer was exact, and this shows nothing.
+        assert!(counted_from > start + Duration::from_millis(10));
     }
 }
