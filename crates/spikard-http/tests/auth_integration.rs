@@ -8,7 +8,7 @@
 //! - API key authentication (valid, invalid, missing)
 //! - API key query parameter fallback
 //!
-//! Each test loads fixtures from testing_data/auth/ and verifies the middleware
+//! Each test loads fixtures from fixtures/auth.json and verifies the middleware
 //! properly authenticates valid credentials and rejects invalid ones with
 //! appropriate error messages.
 
@@ -30,11 +30,11 @@ use crate::common::test_builders::{HandlerBuilder, RequestBuilder, assert_status
 
 /// Test 1: Valid JWT token allows access
 ///
-/// Fixture: 01_jwt_valid_token.json
+/// Fixture: jwt_authentication_valid_token
 /// Expected: 200 OK with handler response
 #[tokio::test]
 async fn test_jwt_valid_token_allows_access() {
-    let fixture = load_fixture("testing_data/auth/01_jwt_valid_token.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_authentication_valid_token").expect("Failed to load fixture");
 
     let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
     let auth_header = fixture["request"]["headers"]["Authorization"]
@@ -63,11 +63,12 @@ async fn test_jwt_valid_token_allows_access() {
 
 /// Test 2: Missing Authorization header returns 401
 ///
-/// Fixture: 02_jwt_missing_header.json
+/// Fixture: jwt_authentication_missing_authorization_header
 /// Expected: 401 with "Missing or invalid Authorization header" error
 #[tokio::test]
 async fn test_jwt_missing_header_returns_401() {
-    let fixture = load_fixture("testing_data/auth/02_jwt_missing_header.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_authentication_missing_authorization_header")
+        .expect("Failed to load fixture");
 
     let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
     let expected_error = fixture["expected_response"]["body"]["title"].as_str().unwrap();
@@ -82,11 +83,11 @@ async fn test_jwt_missing_header_returns_401() {
 
 /// Test 3: Expired token returns 401
 ///
-/// Fixture: 03_jwt_expired_token.json
+/// Fixture: jwt_authentication_expired_token
 /// Expected: 401 with "Token has expired" detail
 #[tokio::test]
 async fn test_jwt_expired_token_returns_401() {
-    let fixture = load_fixture("testing_data/auth/03_jwt_expired_token.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_authentication_expired_token").expect("Failed to load fixture");
 
     let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
     let auth_header = fixture["request"]["headers"]["Authorization"]
@@ -105,11 +106,12 @@ async fn test_jwt_expired_token_returns_401() {
 
 /// Test 4: Invalid signature returns 401
 ///
-/// Fixture: 04_jwt_invalid_signature.json
+/// Fixture: jwt_authentication_invalid_signature
 /// Expected: 401 with "Token signature is invalid" detail
 #[tokio::test]
 async fn test_jwt_invalid_signature_returns_401() {
-    let fixture = load_fixture("testing_data/auth/04_jwt_invalid_signature.json").expect("Failed to load fixture");
+    let fixture =
+        load_fixture("fixtures/auth.json#jwt_authentication_invalid_signature").expect("Failed to load fixture");
 
     let auth_header = fixture["request"]["headers"]["Authorization"]
         .as_str()
@@ -127,11 +129,12 @@ async fn test_jwt_invalid_signature_returns_401() {
 
 /// Test 5: Invalid audience returns 401
 ///
-/// Fixture: 05_jwt_invalid_audience.json
+/// Fixture: jwt_authentication_invalid_audience
 /// Expected: 401 with "Token audience is invalid" detail
 #[tokio::test]
 async fn test_jwt_invalid_audience_returns_401() {
-    let fixture = load_fixture("testing_data/auth/05_jwt_invalid_audience.json").expect("Failed to load fixture");
+    let fixture =
+        load_fixture("fixtures/auth.json#jwt_authentication_invalid_audience").expect("Failed to load fixture");
 
     let auth_header = fixture["request"]["headers"]["Authorization"]
         .as_str()
@@ -151,11 +154,11 @@ async fn test_jwt_invalid_audience_returns_401() {
 
 /// Test 6: Invalid issuer returns 401
 ///
-/// Fixture: 09_jwt_invalid_issuer.json
+/// Fixture: jwt_invalid_issuer
 /// Expected: 401 with issuer mismatch error
 #[tokio::test]
 async fn test_jwt_invalid_issuer_returns_401() {
-    let fixture = load_fixture("testing_data/auth/09_jwt_invalid_issuer.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_invalid_issuer").expect("Failed to load fixture");
 
     let auth_header = fixture["request"]["headers"]["Authorization"]
         .as_str()
@@ -173,11 +176,11 @@ async fn test_jwt_invalid_issuer_returns_401() {
 
 /// Test 7: Not-before (nbf) claim in future returns 401
 ///
-/// Fixture: 10_jwt_not_before_future.json
+/// Fixture: jwt_not_before_claim_in_future
 /// Expected: 401 with "JWT not valid yet" error
 #[tokio::test]
 async fn test_jwt_not_before_future_returns_401() {
-    let fixture = load_fixture("testing_data/auth/10_jwt_not_before_future.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_not_before_claim_in_future").expect("Failed to load fixture");
 
     let auth_header = fixture["request"]["headers"]["Authorization"]
         .as_str()
@@ -300,11 +303,11 @@ async fn test_api_key_auth_middleware_query_fallback() {
 
 /// Test 8: Malformed token (wrong parts) returns 401
 ///
-/// Fixture: 13_jwt_malformed_token.json
+/// Fixture: jwt_malformed_token_format
 /// Expected: 401 with "Malformed JWT token" detail
 #[tokio::test]
 async fn test_jwt_malformed_token_returns_401() {
-    let fixture = load_fixture("testing_data/auth/13_jwt_malformed_token.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_malformed_token_format").expect("Failed to load fixture");
 
     let auth_header = fixture["request"]["headers"]["Authorization"]
         .as_str()
@@ -324,12 +327,11 @@ async fn test_jwt_malformed_token_returns_401() {
 
 /// Test 9: Bearer token without "Bearer " prefix returns 401
 ///
-/// Fixture: 17_bearer_token_without_prefix.json
+/// Fixture: bearer_token_without_prefix
 /// Expected: 401 with "Invalid Authorization header format" error
 #[tokio::test]
 async fn test_bearer_token_without_prefix_returns_401() {
-    let fixture =
-        load_fixture("testing_data/auth/17_bearer_token_without_prefix.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#bearer_token_without_prefix").expect("Failed to load fixture");
 
     let auth_header = fixture["request"]["headers"]["Authorization"]
         .as_str()
@@ -347,11 +349,11 @@ async fn test_bearer_token_without_prefix_returns_401() {
 
 /// Test 10: Valid API key allows access
 ///
-/// Fixture: 06_api_key_valid.json
+/// Fixture: api_key_authentication_valid_key
 /// Expected: 200 OK with handler response
 #[tokio::test]
 async fn test_api_key_valid_allows_access() {
-    let fixture = load_fixture("testing_data/auth/06_api_key_valid.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#api_key_authentication_valid_key").expect("Failed to load fixture");
 
     let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
     let api_key = fixture["request"]["headers"]["X-API-Key"]
@@ -379,11 +381,12 @@ async fn test_api_key_valid_allows_access() {
 
 /// Test 11: Invalid API key returns 401
 ///
-/// Fixture: 07_api_key_invalid.json
+/// Fixture: api_key_authentication_invalid_key
 /// Expected: 401 with "The provided API key is not valid" detail
 #[tokio::test]
 async fn test_api_key_invalid_returns_401() {
-    let fixture = load_fixture("testing_data/auth/07_api_key_invalid.json").expect("Failed to load fixture");
+    let fixture =
+        load_fixture("fixtures/auth.json#api_key_authentication_invalid_key").expect("Failed to load fixture");
 
     let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
     let api_key = fixture["request"]["headers"]["X-API-Key"]
@@ -402,11 +405,12 @@ async fn test_api_key_invalid_returns_401() {
 
 /// Test 12: Missing API key header returns 401
 ///
-/// Fixture: 08_api_key_missing.json
+/// Fixture: api_key_authentication_missing_header
 /// Expected: 401 with "Missing API key" error
 #[tokio::test]
 async fn test_api_key_missing_returns_401() {
-    let fixture = load_fixture("testing_data/auth/08_api_key_missing.json").expect("Failed to load fixture");
+    let fixture =
+        load_fixture("fixtures/auth.json#api_key_authentication_missing_header").expect("Failed to load fixture");
 
     let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
     let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
@@ -421,11 +425,11 @@ async fn test_api_key_missing_returns_401() {
 
 /// Test 13: API key in query parameter allows access
 ///
-/// Fixture: 14_api_key_query_parameter.json
+/// Fixture: api_key_in_query_parameter
 /// Expected: 200 OK with handler response (query parameter fallback)
 #[tokio::test]
 async fn test_api_key_query_parameter_allows_access() {
-    let fixture = load_fixture("testing_data/auth/14_api_key_query_parameter.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#api_key_in_query_parameter").expect("Failed to load fixture");
 
     let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
     let expected_status = fixture["expected_response"]["status_code"].as_u64().unwrap();
@@ -480,7 +484,7 @@ impl Handler for MockHandler {
 /// Verify all auth fixtures are properly structured
 #[test]
 fn test_jwt_valid_token_fixture_structure() {
-    let fixture = load_fixture("testing_data/auth/01_jwt_valid_token.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_authentication_valid_token").expect("Failed to load fixture");
 
     assert!(fixture["request"]["headers"]["Authorization"].is_string());
     assert_eq!(fixture["expected_response"]["status_code"], 200);
@@ -489,7 +493,8 @@ fn test_jwt_valid_token_fixture_structure() {
 
 #[test]
 fn test_jwt_missing_header_fixture_structure() {
-    let fixture = load_fixture("testing_data/auth/02_jwt_missing_header.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_authentication_missing_authorization_header")
+        .expect("Failed to load fixture");
 
     assert!(!fixture["request"]["headers"].is_object());
     assert_eq!(fixture["expected_response"]["status_code"], 401);
@@ -498,7 +503,7 @@ fn test_jwt_missing_header_fixture_structure() {
 
 #[test]
 fn test_jwt_expired_token_fixture_structure() {
-    let fixture = load_fixture("testing_data/auth/03_jwt_expired_token.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_authentication_expired_token").expect("Failed to load fixture");
 
     assert!(fixture["request"]["headers"]["Authorization"].is_string());
     assert_eq!(fixture["expected_response"]["status_code"], 401);
@@ -507,7 +512,7 @@ fn test_jwt_expired_token_fixture_structure() {
 
 #[test]
 fn test_api_key_valid_fixture_structure() {
-    let fixture = load_fixture("testing_data/auth/06_api_key_valid.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#api_key_authentication_valid_key").expect("Failed to load fixture");
 
     assert!(fixture["request"]["headers"]["X-API-Key"].is_string());
     assert_eq!(fixture["expected_response"]["status_code"], 200);
@@ -516,7 +521,8 @@ fn test_api_key_valid_fixture_structure() {
 
 #[test]
 fn test_api_key_missing_fixture_structure() {
-    let fixture = load_fixture("testing_data/auth/08_api_key_missing.json").expect("Failed to load fixture");
+    let fixture =
+        load_fixture("fixtures/auth.json#api_key_authentication_missing_header").expect("Failed to load fixture");
 
     assert!(!fixture["request"]["headers"].is_object() || !fixture["request"]["headers"].get("X-API-Key").is_some());
     assert_eq!(fixture["expected_response"]["status_code"], 401);
@@ -525,7 +531,7 @@ fn test_api_key_missing_fixture_structure() {
 
 #[test]
 fn test_api_key_query_parameter_fixture_structure() {
-    let fixture = load_fixture("testing_data/auth/14_api_key_query_parameter.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#api_key_in_query_parameter").expect("Failed to load fixture");
 
     let path = fixture["request"]["path"].as_str().unwrap();
     assert!(path.contains("api_key="));
@@ -535,7 +541,8 @@ fn test_api_key_query_parameter_fixture_structure() {
 /// Verify auth errors follow RFC 9457 Problem Details format
 #[test]
 fn test_jwt_error_response_format() {
-    let fixture = load_fixture("testing_data/auth/02_jwt_missing_header.json").expect("Failed to load fixture");
+    let fixture = load_fixture("fixtures/auth.json#jwt_authentication_missing_authorization_header")
+        .expect("Failed to load fixture");
 
     let body = &fixture["expected_response"]["body"];
 
@@ -552,7 +559,8 @@ fn test_jwt_error_response_format() {
 
 #[test]
 fn test_api_key_error_response_format() {
-    let fixture = load_fixture("testing_data/auth/08_api_key_missing.json").expect("Failed to load fixture");
+    let fixture =
+        load_fixture("fixtures/auth.json#api_key_authentication_missing_header").expect("Failed to load fixture");
 
     let body = &fixture["expected_response"]["body"];
 
@@ -569,14 +577,14 @@ fn test_api_key_error_response_format() {
 #[test]
 fn test_jwt_fixtures_consistent_error_types() {
     let fixtures = vec![
-        "testing_data/auth/02_jwt_missing_header.json",
-        "testing_data/auth/03_jwt_expired_token.json",
-        "testing_data/auth/04_jwt_invalid_signature.json",
-        "testing_data/auth/05_jwt_invalid_audience.json",
-        "testing_data/auth/09_jwt_invalid_issuer.json",
-        "testing_data/auth/10_jwt_not_before_future.json",
-        "testing_data/auth/13_jwt_malformed_token.json",
-        "testing_data/auth/17_bearer_token_without_prefix.json",
+        "fixtures/auth.json#jwt_authentication_missing_authorization_header",
+        "fixtures/auth.json#jwt_authentication_expired_token",
+        "fixtures/auth.json#jwt_authentication_invalid_signature",
+        "fixtures/auth.json#jwt_authentication_invalid_audience",
+        "fixtures/auth.json#jwt_invalid_issuer",
+        "fixtures/auth.json#jwt_not_before_claim_in_future",
+        "fixtures/auth.json#jwt_malformed_token_format",
+        "fixtures/auth.json#bearer_token_without_prefix",
     ];
 
     for fixture_path in fixtures {
@@ -597,8 +605,8 @@ fn test_jwt_fixtures_consistent_error_types() {
 #[test]
 fn test_api_key_fixtures_consistent_error_types() {
     let fixtures = vec![
-        "testing_data/auth/07_api_key_invalid.json",
-        "testing_data/auth/08_api_key_missing.json",
+        "fixtures/auth.json#api_key_authentication_invalid_key",
+        "fixtures/auth.json#api_key_authentication_missing_header",
     ];
 
     for fixture_path in fixtures {
@@ -619,14 +627,17 @@ fn test_api_key_fixtures_consistent_error_types() {
 #[test]
 fn test_jwt_error_details_are_specific() {
     let fixtures = vec![
-        ("testing_data/auth/02_jwt_missing_header.json", "Authorization"),
-        ("testing_data/auth/03_jwt_expired_token.json", "expired"),
-        ("testing_data/auth/04_jwt_invalid_signature.json", "signature"),
-        ("testing_data/auth/05_jwt_invalid_audience.json", "audience"),
-        ("testing_data/auth/09_jwt_invalid_issuer.json", "issuer"),
-        ("testing_data/auth/10_jwt_not_before_future.json", "valid"),
-        ("testing_data/auth/13_jwt_malformed_token.json", "Malformed"),
-        ("testing_data/auth/17_bearer_token_without_prefix.json", "Bearer"),
+        (
+            "fixtures/auth.json#jwt_authentication_missing_authorization_header",
+            "Authorization",
+        ),
+        ("fixtures/auth.json#jwt_authentication_expired_token", "expired"),
+        ("fixtures/auth.json#jwt_authentication_invalid_signature", "signature"),
+        ("fixtures/auth.json#jwt_authentication_invalid_audience", "audience"),
+        ("fixtures/auth.json#jwt_invalid_issuer", "issuer"),
+        ("fixtures/auth.json#jwt_not_before_claim_in_future", "valid"),
+        ("fixtures/auth.json#jwt_malformed_token_format", "Malformed"),
+        ("fixtures/auth.json#bearer_token_without_prefix", "Bearer"),
     ];
 
     for (fixture_path, expected_keyword) in fixtures {
