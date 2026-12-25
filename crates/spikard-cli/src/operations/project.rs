@@ -1,15 +1,17 @@
 //! Project operations: scaffolding, validation, toolchain checks and the support matrix.
 
-use super::OperationError;
+use super::error::OperationError;
 use super::options::Language;
+use super::plan::{self, FileReport, WriteOptions};
 use crate::codegen::{detect_primary_protocol, parse_asyncapi_schema};
 use crate::coordinates::{self, PACKAGE_VERSION, PackageCoordinate, SupportTier};
 use crate::doctor::{self as toolchains, DoctorReport, DoctorRequest};
-use crate::init::{InitEngine, InitRequest, InitResponse};
+use crate::init::{InitEngine, InitError, InitRequest};
+use crate::workspace::{ProjectPath, Workspace};
 use anyhow::Context;
 use clap::Args;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::Path;
 
 const DOCUMENTATION_URL: &str = "https://goldziher.github.io/spikard";
 
@@ -33,7 +35,17 @@ pub struct InitProjectRequest {
     /// Directory in which the project directory is created
     #[arg(long = "dir", short = 'd', default_value_os_t = default_directory())]
     #[serde(default = "default_directory")]
-    pub directory: PathBuf,
+    pub directory: ProjectPath,
+
+    /// Report what would be written and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub dry_run: bool,
+
+    /// Replace files that exist in the project directory
+    #[arg(long)]
+    #[serde(default)]
+    pub force: bool,
 }
 
 /// Validate an `AsyncAPI` schema.
@@ -46,7 +58,7 @@ pub struct InitProjectRequest {
 )]
 pub struct ValidateAsyncapiRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    pub schema: PathBuf,
+    pub schema: ProjectPath,
 }
 
 /// Show the languages, packages and generators that Spikard supports.
@@ -59,8 +71,24 @@ pub struct ValidateAsyncapiRequest {
 )]
 pub struct FeaturesRequest {}
 
-fn default_directory() -> PathBuf {
-    PathBuf::from(".")
+fn default_directory() -> ProjectPath {
+    ProjectPath::from(".")
+}
+
+/// Result of creating a project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
+pub struct InitResult {
+    /// Whether this is only the plan and nothing was written
+    pub dry_run: bool,
+    /// Every file of the project, sorted by path
+    pub files: Vec<FileReport>,
+    /// What to do next, such as installing dependencies
+    pub next_steps: Vec<String>,
 }
 
 /// Summary of a valid `AsyncAPI` schema.
@@ -188,17 +216,27 @@ pub enum GeneratedOutput {
 ///
 /// # Errors
 ///
-/// Returns an error if the name is not valid for the language, the project directory exists or a file
-/// cannot be written.
-pub fn init_project(request: InitProjectRequest) -> Result<InitResponse, OperationError> {
-    let response = InitEngine::execute(InitRequest {
-        project_dir: request.directory.join(&request.name),
-        project_name: request.name,
+/// Returns an error if the name is not valid for the language, the project directory holds one of the
+/// files already or a file cannot be written.
+pub fn init_project(workspace: &Workspace, request: &InitProjectRequest) -> Result<InitResult, OperationError> {
+    let plan = InitEngine::plan(&InitRequest {
+        project_dir: workspace.resolve(&request.directory)?.join(&request.name),
+        project_name: request.name.clone(),
         language: request.language.into(),
         schema_path: None,
     })
-    .context("Failed to create project")?;
-    Ok(response)
+    .map_err(|error| match error.downcast_ref::<InitError>() {
+        Some(InitError::InvalidProjectName { .. }) => OperationError::InvalidProjectName {
+            reason: error.to_string(),
+        },
+        _ => OperationError::Failed(error),
+    })?;
+    let options = WriteOptions::new(request.dry_run, request.force);
+    Ok(InitResult {
+        dry_run: options.dry_run,
+        files: plan::run(workspace, plan.files, options)?,
+        next_steps: plan.next_steps,
+    })
 }
 
 /// Validate an `AsyncAPI` schema.
@@ -206,8 +244,16 @@ pub fn init_project(request: InitProjectRequest) -> Result<InitResponse, Operati
 /// # Errors
 ///
 /// Returns an error if the schema is not valid or no protocol can be determined.
-pub fn validate_asyncapi(request: &ValidateAsyncapiRequest) -> Result<AsyncApiValidationSummary, OperationError> {
-    let spec = parse_asyncapi_schema(&request.schema).context("Failed to parse AsyncAPI schema")?;
+pub fn validate_asyncapi(
+    workspace: &Workspace,
+    request: &ValidateAsyncapiRequest,
+) -> Result<AsyncApiValidationSummary, OperationError> {
+    let path = plan::input(workspace, &request.schema)?;
+    summarize_asyncapi(&path).map_err(|error| OperationError::InvalidInput { path, error })
+}
+
+fn summarize_asyncapi(path: &Path) -> anyhow::Result<AsyncApiValidationSummary> {
+    let spec = parse_asyncapi_schema(path).context("Failed to parse AsyncAPI schema")?;
     let protocol = detect_primary_protocol(&spec)?;
 
     Ok(AsyncApiValidationSummary {
@@ -224,8 +270,9 @@ pub fn validate_asyncapi(request: &ValidateAsyncapiRequest) -> Result<AsyncApiVa
 /// # Errors
 ///
 /// Returns an error if the project cannot be inspected. A failed check is part of the report.
-pub fn doctor(request: &DoctorRequest) -> Result<DoctorReport, OperationError> {
-    Ok(toolchains::run(request)?)
+pub fn doctor(workspace: &Workspace, request: &DoctorRequest) -> Result<DoctorReport, OperationError> {
+    let directory = workspace.resolve(&request.directory)?;
+    Ok(toolchains::run(&directory, &request.languages)?)
 }
 
 /// Describe the languages, packages and generators that this version supports.
@@ -321,19 +368,33 @@ mod tests {
 
     #[test]
     fn init_creates_the_project_in_the_directory() {
-        let workdir = tempfile::tempdir().expect("temp dir");
+        let directory = tempfile::tempdir().expect("temp dir");
+        let workspace = Workspace::at(directory.path()).expect("root");
         let request: InitProjectRequest =
-            serde_json::from_value(serde_json::json!({ "name": "demo", "directory": workdir.path() }))
-                .expect("minimal request");
+            serde_json::from_value(serde_json::json!({ "name": "demo", "directory": "projects" })).expect("request");
 
-        let response = init_project(request).expect("create project");
+        let result = init_project(&workspace, &request).expect("create project");
 
-        assert!(!response.next_steps.is_empty());
-        assert!(
-            response
-                .files_created
-                .contains(&workdir.path().join("demo/pyproject.toml"))
-        );
-        assert!(response.files_created.iter().all(|path| path.is_file()));
+        assert!(!result.next_steps.is_empty());
+        let manifest = workspace.root().join("projects/demo/pyproject.toml");
+        assert!(result.files.iter().any(|file| file.path == manifest));
+        assert!(result.files.iter().all(|file| file.path.is_file()));
+
+        let error = init_project(&workspace, &request).expect_err("the files exist");
+        assert!(matches!(error, OperationError::WriteConflict { .. }), "{error}");
+    }
+
+    #[test]
+    fn an_invalid_project_name_is_a_usage_error() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let workspace = Workspace::at(directory.path()).expect("root");
+        for name in ["../demo", "my-api", ""] {
+            let request = serde_json::from_value(serde_json::json!({ "name": name })).expect("request");
+            let error = init_project(&workspace, &request).expect_err(name);
+            assert!(
+                matches!(error, OperationError::InvalidProjectName { .. }),
+                "{name}: {error}"
+            );
+        }
     }
 }

@@ -30,6 +30,8 @@ fn cli_can_generate_openapi_php() {
             "php",
             "--output",
             out_path.to_str().unwrap(),
+            "--root",
+            dir.path().to_str().unwrap(),
         ])
         .output()
         .expect("run failed");

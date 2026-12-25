@@ -83,7 +83,7 @@ def comparable(version: str) -> str:
 def scaffolded_dependency(binary: Path, language: str, scaffold: Scaffold, workdir: Path) -> tuple[str, str]:
     """Scaffold a project and return the package and version its manifest asks for."""
     subprocess.run(
-        [binary, "init", "demo", "--lang", language, "--dir", workdir / language],
+        [binary, "init", "demo", "--lang", language, "--root", workdir, "--dir", language],
         check=True,
         stdout=subprocess.DEVNULL,
     )

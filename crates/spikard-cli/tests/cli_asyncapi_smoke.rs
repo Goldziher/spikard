@@ -1,3 +1,7 @@
+#[path = "support/schemas.rs"]
+mod schemas;
+
+use schemas::copy_schema;
 use std::path::Path;
 use std::process::Command;
 
@@ -23,8 +27,7 @@ fn cli_can_generate_asyncapi_fixtures_from_examples() {
     let dir = tempfile::tempdir().expect("tempdir");
     let output_dir = dir.path().join("testing_data");
 
-    let schema = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/chat-service.asyncapi.yaml");
-    assert!(schema.exists(), "missing example schema at {}", schema.display());
+    let schema = copy_schema(dir.path(), "chat-service.asyncapi.yaml");
 
     let output = Command::new(exe)
         .args([
@@ -34,6 +37,8 @@ fn cli_can_generate_asyncapi_fixtures_from_examples() {
             schema.to_str().unwrap(),
             "--output",
             output_dir.to_str().unwrap(),
+            "--root",
+            dir.path().to_str().unwrap(),
         ])
         .output()
         .expect("run failed");

@@ -19,13 +19,27 @@ pub struct StdioServer {
     stdin: Option<ChildStdin>,
     lines: Receiver<String>,
     next_id: u64,
+    /// Answer to `roots/list`
+    roots: Vec<String>,
 }
 
+#[allow(dead_code, reason = "each test binary uses a part of this module")]
 impl StdioServer {
-    /// Start the server in `workdir`, without any tool on `PATH`, and complete the handshake.
+    /// Start the server for the project in `workdir`, without any tool on `PATH`, and complete the handshake.
     pub fn start(workdir: &Path) -> Self {
+        let root = workdir.to_str().expect("UTF-8 path");
+        Self::spawn(workdir, &["--root", root], &json!({}), Vec::new())
+    }
+
+    /// Start the server in `workdir` without a project root, for a client that names `roots`.
+    pub fn start_with_client_roots(workdir: &Path, roots: Vec<String>) -> Self {
+        Self::spawn(workdir, &[], &json!({ "roots": {} }), roots)
+    }
+
+    fn spawn(workdir: &Path, args: &[&str], capabilities: &Value, roots: Vec<String>) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_spikard"))
             .arg("mcp")
+            .args(args)
             .current_dir(workdir)
             .env("PATH", "")
             .stdin(Stdio::piped())
@@ -49,12 +63,13 @@ impl StdioServer {
             stdin,
             lines,
             next_id: 1,
+            roots,
         };
         server.request(
             "initialize",
             &json!({
                 "protocolVersion": "2025-06-18",
-                "capabilities": {},
+                "capabilities": capabilities,
                 "clientInfo": { "name": "stdio-test", "version": "0.0.0" }
             }),
         );
@@ -64,18 +79,23 @@ impl StdioServer {
 
     /// Return the names of all tools.
     pub fn list_tools(&mut self) -> BTreeSet<String> {
-        let listed = self.request("tools/list", &json!({}));
-        assert!(
-            listed.get("nextCursor").is_none_or(Value::is_null),
-            "tools/list is paged"
-        );
-        let tools = listed["tools"].as_array().expect("tools array");
+        let tools = self.describe_tools();
         let names: BTreeSet<String> = tools
             .iter()
             .map(|tool| tool["name"].as_str().expect("tool name").to_string())
             .collect();
         assert_eq!(names.len(), tools.len(), "a tool is listed twice");
         names
+    }
+
+    /// Return the descriptions of all tools, with their input schemas.
+    pub fn describe_tools(&mut self) -> Vec<Value> {
+        let listed = self.request("tools/list", &json!({}));
+        assert!(
+            listed.get("nextCursor").is_none_or(Value::is_null),
+            "tools/list is paged"
+        );
+        listed["tools"].as_array().expect("tools array").clone()
     }
 
     /// Call a tool and return its result document.
@@ -87,14 +107,32 @@ impl StdioServer {
         document
     }
 
+    /// Call a tool that has to fail and return the error report.
+    pub fn call_tool_error(&mut self, name: &str, arguments: &Value) -> Value {
+        let message = self.exchange("tools/call", &json!({ "name": name, "arguments": arguments }));
+        let report = message["error"]["data"].clone();
+        assert!(
+            report.is_object(),
+            "{name} {arguments} returned no error report: {message}"
+        );
+        report
+    }
+
     fn send(&mut self, message: &Value) {
         let stdin = self.stdin.as_mut().expect("stdin is open");
         writeln!(stdin, "{message}").expect("write message");
         stdin.flush().expect("flush message");
     }
 
-    /// Send a request and return its result. Every line read on the way must be JSON-RPC.
+    /// Send a request and return its result.
     fn request(&mut self, method: &str, params: &Value) -> Value {
+        let message = self.exchange(method, params);
+        assert!(message.get("error").is_none(), "{method} {params} failed: {message}");
+        message["result"].clone()
+    }
+
+    /// Send a request and return the response. Every line read on the way must be JSON-RPC.
+    fn exchange(&mut self, method: &str, params: &Value) -> Value {
         let id = self.next_id;
         self.next_id += 1;
         self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
@@ -104,9 +142,12 @@ impl StdioServer {
                 .recv_timeout(RESPONSE_TIMEOUT)
                 .unwrap_or_else(|error| panic!("no response to {method} {params}: {error}"));
             let message = parse_json_rpc(&line);
-            if message.get("id") == Some(&json!(id)) {
-                assert!(message.get("error").is_none(), "{method} {params} failed: {message}");
-                return message["result"].clone();
+            // The server numbers its own requests, so an ID alone does not tell a response.
+            if message["method"] == "roots/list" {
+                let roots: Vec<Value> = self.roots.iter().map(|uri| json!({ "uri": uri })).collect();
+                self.send(&json!({ "jsonrpc": "2.0", "id": message["id"], "result": { "roots": roots } }));
+            } else if message.get("method").is_none() && message.get("id") == Some(&json!(id)) {
+                return message;
             }
         }
     }

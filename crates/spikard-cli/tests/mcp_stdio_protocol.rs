@@ -2,8 +2,11 @@
 
 #[path = "support/mcp_stdio.rs"]
 mod mcp_stdio;
+#[path = "support/schemas.rs"]
+mod schemas;
 
 use mcp_stdio::StdioServer;
+use schemas::copy_schema;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -11,8 +14,7 @@ use tempfile::tempdir;
 
 /// Arguments for one call of every tool.
 fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
-    let schemas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas");
-    let schema = |name: &str| schemas.join(name).display().to_string();
+    let schema = |name: &str| copy_schema(workdir, name).display().to_string();
     let output = |name: &str| workdir.join(name).display().to_string();
 
     std::fs::write(
