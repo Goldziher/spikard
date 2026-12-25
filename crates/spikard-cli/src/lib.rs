@@ -8,12 +8,31 @@
 //! | `mcp-http` | no | the streamable HTTP transport for the MCP server; enables `mcp` |
 //! | `all` | no | `mcp` and `mcp-http` |
 
-#![allow(clippy::all, clippy::pedantic, clippy::nursery)]
-#![allow(warnings)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::expect_used,
+        clippy::panic,
+        clippy::print_stderr,
+        clippy::print_stdout,
+        clippy::unreachable,
+        clippy::unwrap_used
+    )
+)]
 
 pub mod app;
 pub mod cli;
 pub mod codegen;
+pub mod doctor;
 pub mod init;
 #[cfg(feature = "mcp")]
 pub mod mcp;
+mod output;
+
+// The quality gates need the language toolchains of this repository. They are test support shared
+// with the integration tests, which name this crate `spikard_cli`.
+#[cfg(test)]
+extern crate self as spikard_cli;
+#[cfg(test)]
+#[path = "../tests/support/quality.rs"]
+mod quality;

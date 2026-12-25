@@ -13,7 +13,6 @@ mod php;
 mod php_dto;
 mod protobuf;
 mod python;
-pub mod quality;
 mod ruby;
 mod rust;
 mod schema_index;
@@ -127,6 +126,10 @@ pub enum ElixirDtoStyle {
 }
 
 /// Generate server code from an `OpenAPI` schema file
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be parsed or the generator does not support it.
 pub fn generate_from_openapi(schema_path: &Path, target_lang: TargetLanguage, dto: &DtoConfig) -> Result<String> {
     let spec = parse_openapi_schema(schema_path)?;
 

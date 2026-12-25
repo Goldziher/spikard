@@ -11,13 +11,12 @@
 
 use super::GraphQLGenerator;
 use crate::codegen::common::case_conversion::to_snake_case;
+use crate::codegen::common::ensure_trailing_newline;
 use crate::codegen::graphql::sdl::SdlBuilder;
 use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField, GraphQLInputField, GraphQLSchema, TypeKind};
 use anyhow::Result;
 use heck::ToPascalCase;
 use std::collections::HashSet;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct ElixirGenerator;
@@ -30,25 +29,25 @@ impl GraphQLGenerator for ElixirGenerator {
         code.push_str(&render_resolvers(schema));
         code.push('\n');
         code.push_str(&render_schema_module(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_types(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = header();
         code.push_str(&render_types(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_resolvers(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = header();
         code.push_str(&render_resolvers(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_schema_definition(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = header();
         code.push_str(&render_schema_module(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 }
 
@@ -64,6 +63,7 @@ fn root_module_name() -> &'static str {
     "GeneratedGraphQL"
 }
 
+#[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
 fn render_types(schema: &GraphQLSchema) -> String {
     let root = root_module_name();
     let mut code = String::new();
@@ -285,6 +285,7 @@ fn render_root_resolver_module(
     code
 }
 
+#[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
 fn render_schema_module(schema: &GraphQLSchema) -> String {
     let root = root_module_name();
     let sdl = escape_pipe_delimiter(&SdlBuilder::new(schema).build());
@@ -837,42 +838,4 @@ fn placeholder_scalar_or_object(
 
 fn escape_pipe_delimiter(value: &str) -> String {
     value.replace('|', "\\|")
-}
-
-fn format_elixir(code: &str) -> String {
-    let mut command = match Command::new("elixir")
-        .arg("-e")
-        .arg(
-            r#"input = IO.read(:stdio, :all)
-IO.write(IO.iodata_to_binary(Code.format_string!(input, line_length: 120)))"#,
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
-        Ok(command) => command,
-        Err(_) => return ensure_trailing_newline(code.to_string()),
-    };
-
-    let Some(stdin) = command.stdin.as_mut() else {
-        return ensure_trailing_newline(code.to_string());
-    };
-    if stdin.write_all(code.as_bytes()).is_err() {
-        return ensure_trailing_newline(code.to_string());
-    }
-
-    match command.wait_with_output() {
-        Ok(output) if output.status.success() => {
-            ensure_trailing_newline(String::from_utf8(output.stdout).unwrap_or_else(|_| code.to_string()))
-        }
-        _ => ensure_trailing_newline(code.to_string()),
-    }
-}
-
-fn ensure_trailing_newline(mut code: String) -> String {
-    if !code.ends_with('\n') {
-        code.push('\n');
-    }
-    code
 }

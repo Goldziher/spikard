@@ -17,3 +17,11 @@ pub use identifier_sanitization::{
     TargetLanguage, sanitize_identifier, sanitize_identifier_camel_case, sanitize_identifier_pascal_case,
     sanitize_identifier_snake_case,
 };
+
+/// End `code` with a newline if it does not already.
+pub(crate) fn ensure_trailing_newline(mut code: String) -> String {
+    if !code.ends_with('\n') {
+        code.push('\n');
+    }
+    code
+}

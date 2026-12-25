@@ -52,21 +52,29 @@ pub struct LanguageBinding {
 }
 
 /// Execute a project initialization request.
+///
+/// # Errors
+///
+/// Returns an error if the request is not valid or a file cannot be written.
 pub fn init_project(request: InitRequest) -> Result<InitResponse> {
     InitEngine::execute(request)
 }
 
-/// Execute validated code generation.
+/// Execute a code generation request.
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be parsed, the target is not supported for the schema
+/// kind, or the output cannot be written.
 pub fn execute_codegen(request: CodegenRequest) -> Result<CodegenOutcome> {
-    CodegenEngine::execute_validated(request)
-}
-
-/// Execute code generation without validator passes.
-pub fn execute_codegen_unvalidated(request: CodegenRequest) -> Result<CodegenOutcome> {
     CodegenEngine::execute(request)
 }
 
 /// Generate the PHP DTO helper classes.
+///
+/// # Errors
+///
+/// Returns an error if the output cannot be rendered or written.
 pub fn generate_php_dto(output: &Path) -> Result<Vec<GeneratedAsset>> {
     let generator = PhpDtoGenerator::new();
     let generated = generator.generate_all().context("Failed to generate PHP DTOs")?;
@@ -87,6 +95,10 @@ pub fn generate_php_dto(output: &Path) -> Result<Vec<GeneratedAsset>> {
 }
 
 /// Validate an AsyncAPI schema and return the structured summary.
+///
+/// # Errors
+///
+/// Returns an error if the schema is not valid or no protocol can be determined.
 pub fn validate_asyncapi_schema(schema: &Path) -> Result<AsyncApiValidationSummary> {
     let spec = parse_asyncapi_schema(schema).context("Failed to parse AsyncAPI schema")?;
     let protocol = detect_primary_protocol(&spec)?;

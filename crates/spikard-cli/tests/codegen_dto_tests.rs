@@ -7,6 +7,9 @@
     clippy::redundant_clone,
     reason = "Test file with many GraphQL schemas and test parameters"
 )]
+#[path = "support/quality.rs"]
+mod quality;
+
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -14,9 +17,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::Result;
+use quality::QualityValidator;
 use spikard_cli::codegen::{
     CodegenEngine, CodegenOutcome, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PythonDtoStyle,
-    RubyDtoStyle, SchemaKind, TargetLanguage, generate_from_openapi, quality::QualityValidator,
+    RubyDtoStyle, SchemaKind, TargetLanguage, generate_from_openapi,
 };
 use tempfile::tempdir;
 

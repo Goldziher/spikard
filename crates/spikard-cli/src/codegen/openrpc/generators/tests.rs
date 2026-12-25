@@ -11,7 +11,7 @@ use super::{
 use crate::codegen::openrpc::spec_parser::{
     OpenRpcError, OpenRpcInfo, OpenRpcMethod, OpenRpcParam, OpenRpcResult, OpenRpcSpec, parse_openrpc_schema,
 };
-use crate::codegen::{TargetLanguage, quality::QualityValidator};
+use crate::{codegen::TargetLanguage, quality::QualityValidator};
 use serde_json::json;
 use std::path::Path;
 

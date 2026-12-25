@@ -1,10 +1,9 @@
 //! Elixir `AsyncAPI` code generation.
 
+use crate::codegen::common::ensure_trailing_newline;
 use anyhow::{Result, bail};
 use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
@@ -98,7 +97,7 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
         code.push_str("  end\n");
         code.push_str("end\n");
 
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_handler_app(&self, channels: &[ChannelInfo], protocol: &str) -> Result<String> {
@@ -163,7 +162,7 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
         }
         code.push_str("end\n");
 
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 }
 
@@ -400,6 +399,7 @@ fn generate_sse_handler(channel: &ChannelInfo) -> String {
     code
 }
 
+#[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
 fn generate_named_schema(module_name: &str, schema: &Value) -> String {
     let mut code = String::new();
 
@@ -862,44 +862,6 @@ fn schema_has_named_object_shape(schema: &Value) -> bool {
             .get("properties")
             .and_then(Value::as_object)
             .is_some_and(|properties| !properties.is_empty())
-}
-
-fn format_elixir(code: &str) -> String {
-    let mut command = match Command::new("elixir")
-        .arg("-e")
-        .arg(
-            r#"input = IO.read(:stdio, :all)
-IO.write(IO.iodata_to_binary(Code.format_string!(input, line_length: 120)))"#,
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
-        Ok(command) => command,
-        Err(_) => return ensure_trailing_newline(code.to_string()),
-    };
-
-    let Some(stdin) = command.stdin.as_mut() else {
-        return ensure_trailing_newline(code.to_string());
-    };
-    if stdin.write_all(code.as_bytes()).is_err() {
-        return ensure_trailing_newline(code.to_string());
-    }
-
-    match command.wait_with_output() {
-        Ok(output) if output.status.success() => {
-            ensure_trailing_newline(String::from_utf8(output.stdout).unwrap_or_else(|_| code.to_string()))
-        }
-        _ => ensure_trailing_newline(code.to_string()),
-    }
-}
-
-fn ensure_trailing_newline(mut code: String) -> String {
-    if !code.ends_with('\n') {
-        code.push('\n');
-    }
-    code
 }
 
 fn escape_string(value: &str) -> String {
