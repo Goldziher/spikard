@@ -1,6 +1,7 @@
 //! Steps 10 to 13 of the request pipeline, and the entry points for a JSON-RPC call.
 
 use super::body_step;
+use super::layers::on_response::ResponseHooksRan;
 use super::layers::{ClientAddress, Step, StepProbe, auth, rate_limit};
 use super::policy::RoutePolicy;
 use super::request_extraction::extract_headers;
@@ -77,10 +78,16 @@ impl RouteRuntime {
 ///
 /// Takes the `RequestData` that step 7 put in the extensions, reads the body with
 /// [`body_step::read`], calls [`execute`] and renders the result. An error keeps its
-/// `FailureInfo`, for the boundary in step 7.
+/// `FailureInfo`, for the boundary in step 7. [`ResponseHooksRan`] marks a response of the `on_response` hooks.
 pub(crate) async fn serve(runtime: Arc<RouteRuntime>, request: Request) -> Response {
     match answer(&runtime, request).await {
-        Ok(response) => into_axum(response),
+        Ok(response) => {
+            let mut response = into_axum(response);
+            if !runtime.policy.hooks.on_response_hooks().is_empty() {
+                response.extensions_mut().insert(ResponseHooksRan);
+            }
+            response
+        }
         Err(error) => error.into_axum(),
     }
 }

@@ -1,7 +1,8 @@
-//! Step 7: the `on_request` hooks, and the boundary that runs the `on_error` hooks.
+//! Step 7: the `on_request` hooks, and the boundary that runs the `on_error` hooks and, for a response that step 13 did
+//! not make, the `on_response` hooks.
 
 use super::shield::catch_panic_for_hooks;
-use super::{LayerState, RequestIdCell, Step};
+use super::{LayerState, RequestIdCell, Step, on_response};
 use crate::error::{Error, FailureInfo};
 use crate::lifecycle::{
     ErrorHook, HookOutcome, LifecycleHooks, run_error_hooks, run_request_hooks, run_response_hooks,
@@ -13,7 +14,7 @@ use crate::{ByteStream, HttpResponse, RequestData, ResponseBody, StreamError};
 use axum::body::{Body, HttpBody, to_bytes};
 use axum::extract::rejection::RawPathParamsRejection;
 use axum::extract::{ConnectInfo, FromRequestParts, MatchedPath, RawPathParams, Request, State};
-use axum::http::header::{CONTENT_LENGTH, COOKIE};
+use axum::http::header::{CONTENT_ENCODING, CONTENT_LENGTH, COOKIE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
@@ -28,14 +29,14 @@ use std::sync::Arc;
 /// Records [`Step::OnRequest`]. It then:
 ///
 /// 1. builds `RequestData` from the head of the request, without the body, and runs [`run_request_hooks`];
-/// 2. writes the headers and the extensions of the returned data back to the request, and puts the data in its
+/// 2. writes the headers, the extensions and a body that a hook set back to the request, and puts the data in its
 ///    extensions. The later steps keep the method and the URI of the client;
 /// 3. calls `next`;
-/// 4. runs [`run_error_hooks`] for a response that carries [`FailureInfo`], or whose status is 5xx, and for a panic. A
+/// 4. runs the `on_response` hooks with [`on_response::run`], unless step 13 did;
+/// 5. runs [`run_error_hooks`] for a response that carries [`FailureInfo`], or whose status is 5xx, and for a panic. A
 ///    404 or 405 without a route, and a 4xx that the handler returned, are not failures.
 ///
-/// A hook that answers skips to the `on_response` hooks, which run here because step 13 does not. `on_error` runs for
-/// its response only when the status is 5xx.
+/// A hook that answers skips to the `on_response` hooks. `on_error` runs for its response only when the status is 5xx.
 ///
 /// A path parameter that is not valid UTF-8 gets 400 before any hook runs. The `on_error` hooks receive the request as
 /// the `on_request` hooks left it, without the body and the claims.
@@ -49,7 +50,10 @@ pub(crate) async fn run(State(state): State<LayerState>, request: Request, next:
     };
     let data = request_data(&parts, path_params);
 
-    if hooks.on_request_hooks().is_empty() && hooks.on_error_hooks().is_empty() {
+    let has_hooks = !hooks.on_request_hooks().is_empty()
+        || !hooks.on_response_hooks().is_empty()
+        || !hooks.on_error_hooks().is_empty();
+    if !has_hooks {
         if let Some(error) = invalid_path {
             return error.into_axum();
         }
@@ -66,10 +70,11 @@ pub(crate) async fn run(State(state): State<LayerState>, request: Request, next:
         };
         match outcome {
             Ok(HookOutcome::Continue(data)) => {
-                let data = write_back(&mut parts, data);
+                let (data, body) = write_back(&mut parts, data, body);
                 seen = data.clone();
                 parts.extensions.insert(data);
-                next.run(Request::from_parts(parts, body)).await
+                let response = next.run(Request::from_parts(parts, body)).await;
+                on_response::run(hooks.on_response_hooks(), response, &seen).await
             }
             Ok(HookOutcome::Respond(response)) => into_axum(response),
             Err(error) => error.into_axum(),
@@ -137,8 +142,16 @@ fn request_data(parts: &Parts, path_params: HashMap<String, String>) -> RequestD
 
 /// Give the later steps what the `on_request` hooks changed.
 ///
-/// A hook can add or replace an extension but not remove one, because the later steps read their settings from there.
-fn write_back(parts: &mut Parts, mut data: RequestData) -> RequestData {
+/// A hook can add or replace an extension but not remove one, because the later steps read their settings from there. A
+/// body that a hook set takes the place of `body`, the one of the client.
+fn write_back(parts: &mut Parts, mut data: RequestData, body: Body) -> (RequestData, Body) {
+    let body = if data.is_body_read() {
+        // ~keep The coding is the one of the body that the client sent.
+        data.headers_mut().remove(CONTENT_ENCODING);
+        Body::from(data.body().clone())
+    } else {
+        body
+    };
     if !data
         .headers()
         .get_all(COOKIE)
@@ -151,7 +164,7 @@ fn write_back(parts: &mut Parts, mut data: RequestData) -> RequestData {
     parts.headers.clone_from(data.headers());
     parts.extensions.extend(data.extensions().clone());
     data.extensions_mut().clone_from(&parts.extensions);
-    data
+    (data, body)
 }
 
 /// Run the `on_error` hooks, if the response reports a failure.
@@ -182,12 +195,17 @@ fn failure_of(response: &Response) -> Option<Arc<Error>> {
     let Some(FailureInfo(error)) = response.extensions().get::<FailureInfo>() else {
         return status.is_server_error().then(|| Arc::new(Error::HandlerStatus(status)));
     };
-    let is_answer = match error.as_ref() {
-        Error::RouteNotFound | Error::MethodNotAllowed { .. } => true,
-        Error::HandlerStatus(status) => status.is_client_error(),
-        _ => false,
-    };
-    (!is_answer).then(|| Arc::clone(error))
+    is_failure(error).then(|| Arc::clone(error))
+}
+
+/// Whether an error is a failure for the hooks. A 404 or 405 without a route, and a 4xx that the handler returned, are
+/// answers.
+pub(crate) fn is_failure(error: &Error) -> bool {
+    match error {
+        Error::RouteNotFound | Error::MethodNotAllowed { .. } => false,
+        Error::HandlerStatus(status) => !status.is_client_error(),
+        _ => true,
+    }
 }
 
 /// Convert a response for the hooks. A body of known length is read, so that a failing hook does not lose it.
@@ -396,6 +414,29 @@ mod tests {
         let response = send(app(config, echo), request("/orders/7")).await;
 
         assert_eq!(body_of(response).await, r#"{"sku":"a-1"}"#);
+    }
+
+    #[tokio::test]
+    async fn a_body_of_an_on_request_hook_replaces_the_one_of_the_client() {
+        let hook = request_hook("clean", |mut request| async move {
+            request.set_json(json!({"sku": "clean"}));
+            Ok(HookOutcome::Continue(request))
+        });
+        let config = with_hooks(LifecycleHooks::builder().on_request(hook).build());
+        let echo = get(|headers: HeaderMap, body: String| async move {
+            assert_eq!(headers[CONTENT_LENGTH], body.len().to_string());
+            assert_eq!(headers[CONTENT_TYPE], "application/json");
+            assert!(!headers.contains_key(CONTENT_ENCODING));
+            body
+        });
+        let mut request = request("/orders/7");
+        request
+            .headers_mut()
+            .insert(CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+
+        let response = send(app(config, echo), request).await;
+
+        assert_eq!(body_of(response).await, r#"{"sku":"clean"}"#);
     }
 
     #[tokio::test]

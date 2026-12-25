@@ -7,6 +7,7 @@
 //! | --- | --- | --- |
 //! | [`SelectedPolicy`] | [`select_policy`] | every step, through [`LayerState::policy_of`] |
 //! | [`ClientAddress`] | [`select_policy`] | step 6, and [`admit`](super::pipeline::admit) for a JSON-RPC call |
+//! | [`CarrierToken`](rate_limit::CarrierToken) | step 6, on the JSON-RPC endpoint | [`admit`](super::pipeline::admit) |
 //! | `BackgroundHandle` | [`select_policy`] | handlers |
 //! | [`RequestIdCell`] | step 1, empty | step 2 fills it, so that the problem of a panic can carry the ID |
 //! | `RequestSpanCell` | step 1, empty | step 2 fills it, so that a panic is logged in the span of the request |
@@ -15,6 +16,7 @@
 //!
 //! On the response, an [`Error`](crate::Error) that a step answers with leaves
 //! [`FailureInfo`](crate::error::FailureInfo) behind. Step 7 is the boundary that runs the `on_error` hooks for it.
+//! [`ResponseHooksRan`](on_response::ResponseHooksRan) tells step 7 that step 13 ran the `on_response` hooks.
 //!
 //! A layer that finds no policy uses the default one, which requires the credentials of the server.
 
@@ -23,6 +25,7 @@ pub(crate) mod body_limit;
 pub(crate) mod compression;
 pub(crate) mod cors;
 pub(crate) mod hooks;
+pub(crate) mod on_response;
 pub(crate) mod rate_limit;
 pub(crate) mod request_id;
 pub(crate) mod shield;

@@ -238,12 +238,21 @@ async fn an_app_hook_runs_on_connections_and_attached_routers() {
     let journal = Journal::default();
     let mut app = App::new();
     app.on_request(journal.request_hook("audit"));
+    app.on_response(response_hook("region", |mut response| async move {
+        response
+            .headers_mut()
+            .append("x-region", HeaderValue::from_static("eu-north"));
+        Ok(response)
+    }));
     app.sse("events", OneEvent).websocket("socket", Echo);
     app.attach_axum_router(axum::Router::new().route("/attached", axum::routing::get(|| async { "attached" })));
     let router = app.into_router().expect("router");
 
     for path in ["/events", "/attached"] {
-        assert_eq!(status_of(&router, path).await, StatusCode::OK, "{path}");
+        let request = Request::get(path).body(Body::empty()).expect("request");
+        let response = answer(&router, request).await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(response.headers().get_all("x-region").iter().count(), 1, "{path}");
         assert_eq!(journal.take(), ["audit"], "{path}");
     }
     // A request that is no handshake reaches the WebSocket route and is refused there. ~keep
