@@ -180,7 +180,7 @@ mod tests {
         }
 
         async fn path(&self, ctx: &Context<'_>) -> async_graphql::Result<String> {
-            Ok(ctx.data::<GraphQLRequestContext>()?.request().path.clone())
+            Ok(ctx.data::<GraphQLRequestContext>()?.request().path().to_string())
         }
     }
 
