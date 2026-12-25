@@ -122,10 +122,12 @@ impl Extension for HttpExtension {
     /// `App`), appends the type re-export to `index.d.ts`, and adds the zod runtime
     /// dependencies to `package.json`. Every Node rewrite is idempotent.
     ///
+    /// For Java, build the package without preview features; see [`emit::java::drop_preview_features`].
+    ///
     /// # Errors
     ///
-    /// Returns an error if the scaffolded Elixir `mix.exs` or the manifest of the C ABI crate has a form
-    /// the rewrite does not recognize.
+    /// Returns an error if the scaffolded Elixir `mix.exs`, the Java `pom.xml` or the manifest of the C ABI
+    /// crate has a form the rewrite does not recognize.
     fn transform_scaffold_files(
         &self,
         _api: &ApiSurface,
@@ -147,6 +149,7 @@ impl Extension for HttpExtension {
             // the revive linter on that file in the scaffolded golangci config.
             Language::Go => emit::go::wire_golangci_service_exclusion(files),
             Language::Ffi => emit::ffi::use_workspace_lints(files)?,
+            Language::Java => emit::java::drop_preview_features(files)?,
             Language::Elixir => {
                 emit::rustler::wire_nif_source_lint_scope(files);
                 emit::rustler::compile_lib_only(files)?;

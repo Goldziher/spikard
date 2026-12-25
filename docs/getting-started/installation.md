@@ -81,6 +81,8 @@ and the fixtures its test suite passes.
     implementation("{{ package.kotlin }}:{{ version }}")
     ```
 
+    The artifact adds `suspend` handlers and a route DSL to `{{ package.java }}`, which it depends on.
+
 === "Dart"
 
     Add to `pubspec.yaml`:

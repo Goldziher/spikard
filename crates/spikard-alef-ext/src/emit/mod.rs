@@ -6,6 +6,7 @@ pub mod dart;
 pub mod ffi;
 pub mod go;
 pub mod go_native;
+pub mod java;
 pub mod jni;
 pub mod kotlin;
 pub mod magnus;

@@ -41,11 +41,11 @@
 {% elif language == "go" %}
 - **CGO-backed Go module** — links the `spikard-ffi` native library, prebuilt or built from source
 {% elif language == "java" %}
-- **JVM binding** — Panama FFM over the C FFI
+- **JVM binding** â foreign function and memory API over the C FFI, no JNI
 {% elif language == "csharp" %}
 - **.NET async API** — P/Invoke bindings with async/await
 {% elif language == "kotlin" %}
-- **Kotlin coroutines** — JVM binding with data classes and suspend functions
+- **Kotlin coroutines** — `suspend` route handlers, a route DSL and request helpers on top of the Java artifact `dev.spikard:spikard`
 {% elif language == "dart" %}
 - **Flutter-compatible FFI** — Future and Stream APIs
 {% elif language == "wasm" %}
