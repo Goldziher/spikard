@@ -177,7 +177,15 @@ SUITES: dict[str, Suite] = {
         "packages/csharp",
         lambda reports: [
             *("dotnet", "test", str(one_file(ROOT / "packages/csharp", "*Tests.csproj"))),
-            *("-p:NuGetAudit=false", "--configuration", "Release", "--logger", "trx", "--results-directory", str(reports)),
+            *(
+                "-p:NuGetAudit=false",
+                "--configuration",
+                "Release",
+                "--logger",
+                "trx",
+                "--results-directory",
+                str(reports),
+            ),
         ],
         read_trx,
     ),

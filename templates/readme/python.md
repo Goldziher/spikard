@@ -61,7 +61,7 @@ Handlers are native async functions integrated with asyncio — full concurrency
 <details>
 <summary><strong>Validation</strong></summary>
 
-{{ 'validation_basic.md' | include_snippet('python') }}
+{{ 'validation/app.md' | include_snippet('python') }}
 
 </details>
 

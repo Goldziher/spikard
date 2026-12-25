@@ -8,19 +8,19 @@ Define schemas to validate incoming data with strongly-typed structures. Let the
 
 === "Python"
 
-    --8<-- "snippets/python/validation_basic.md"
+    --8<-- "snippets/python/validation/app.md"
 
 === "TypeScript"
 
-    --8<-- "snippets/typescript/validation_basic.md"
+    --8<-- "snippets/typescript/validation/app.md"
 
 === "Ruby"
 
-    --8<-- "snippets/ruby/validation_basic.md"
+    --8<-- "snippets/ruby/validation/app.md"
 
 === "PHP"
 
-    --8<-- "snippets/php/validation_basic.md"
+    --8<-- "snippets/php/validation/app.md"
 
 === "Rust"
 
