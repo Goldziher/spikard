@@ -84,6 +84,41 @@
     "tags": ["timeouts", "middleware", "slow"]
   },
   {
+    "id": "request_timeout_of_zero_is_off",
+    "description": "A route that sets its request timeout to 0 has no time limit, so a handler that takes a moment still answers.",
+    "category": "request_timeout",
+    "behaviour": {
+      "kind": "sleep",
+      "ms": 100,
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/timeouts/off",
+        "method": "GET",
+        "middleware": {
+          "request_timeout": {
+            "seconds": 0
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/timeouts/off"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "status": "ok"
+        }
+      }
+    },
+    "tags": ["timeouts", "middleware"]
+  },
+  {
     "id": "negative_control_request_timeout",
     "description": "Negative control for request_timeout: the handler answers 200, so only the framework can produce the 408; replaying the expected response would leak the x-replayed-expectation header",
     "category": "request_timeout",
