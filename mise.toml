@@ -82,7 +82,12 @@ run = [{ task = "rust:test:ci" }, "alef test --coverage"]
 
 [tasks.check]
 description = "Run all checks (format + lint + docs consistency, no modifications)"
-run = [{ task = "format:check" }, { task = "lint" }, { task = "docs:check" }]
+run = [
+  { task = "format:check" },
+  { task = "lint" },
+  { task = "docs:check" },
+  { task = "ci:workflows:check" },
+]
 
 [tasks.update]
 description = "Update all dependencies within major versions (minor patches only)"
@@ -378,9 +383,9 @@ run = [
 description = "Check Rust formatting without modifications"
 run = "cargo fmt --all -- --check"
 
-[tasks."rust:licenses"]
-description = "Check Rust dependency licenses with cargo-deny"
-run = "cargo deny check licenses"
+[tasks."rust:deny"]
+description = "Check Rust dependency advisories, bans, licenses and sources with cargo-deny"
+run = "cargo deny --locked --all-features check advisories bans licenses sources"
 
 [tasks."rust:doc"]
 description = "Generate Rust documentation and open in browser"
@@ -425,6 +430,19 @@ env = { RUST_TEST_THREADS = "1", PYTHONPATH = "packages/python" }
 run = "cargo test --manifest-path e2e/rust/Cargo.toml --release || true"
 
 # ---- Per-binding checks ------------------------------------------------------------------------
+
+[tasks."python:audit"]
+description = "Check the locked Python dependencies for known vulnerabilities with pip-audit"
+run = """
+requirements="$(mktemp)"
+trap 'rm -f "$requirements"' EXIT
+uv export --quiet --frozen --all-packages --all-groups --no-emit-workspace --output-file "$requirements"
+uvx pip-audit==2.10.1 --disable-pip --require-hashes --requirement "$requirements"
+"""
+
+[tasks."node:audit"]
+description = "Check the locked Node.js dependencies for known vulnerabilities rated high or critical"
+run = "pnpm audit --audit-level=high"
 
 [tasks."elixir:typecheck"]
 description = "Typecheck Elixir binding with dialyzer"
@@ -672,6 +690,15 @@ run = [
   'mise run codegen:typescript:lint "{{usage.output}}"',
   'mise run codegen:typescript:typecheck "{{usage.output}}"',
   'echo "Generated TypeScript code validated successfully: {{usage.output}}"',
+]
+
+# ---- Workflows ---------------------------------------------------------------------------------
+
+[tasks."ci:workflows:check"]
+description = "Check that workflows pin actions by SHA, set job timeouts and aggregate every job in ci-ok"
+run = [
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
 ]
 
 # ---- Published-package test apps ---------------------------------------------------------------
