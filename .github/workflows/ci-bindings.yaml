@@ -124,8 +124,12 @@ jobs:
   # ~keep A leg with `package-tests` runs them through package_tests.py, which prints how many ran and fails when none
   # ~keep did. A Tier 3 leg has a `build` command instead; the Dart and Zig commands also run the seed test alef
   # ~keep scaffolds. `check` is a lint or compile check that no other workflow does.
+  # ~keep The names below are the `contract_suites` of binding-gaps.json: their generated suite talks to the mock server
+  # ~keep and not to the binding, so its pass does not show that the binding serves HTTP (ADR 0034).
   bindings:
-    name: ${{ matrix.language }}
+    name: >-
+      ${{ matrix.language }}${{ contains(fromJSON('["php","csharp","kotlin","dart","zig","wasm"]'), matrix.language)
+      && ' (contract suite)' || '' }}
     needs: changes
     if: needs.changes.outputs.bindings == 'true'
     runs-on: ${{ matrix.os }}
@@ -358,7 +362,7 @@ jobs:
         run: python3 scripts/ci/python/package_tests.py ${{ matrix.language }}
 
       # ~keep A failed package build or package test does not hide the result of this step.
-      - name: Run generated E2E suites
+      - name: Run the generated suite
         if: ${{ success() || steps.build-package.outcome == 'failure' || steps.package-tests.outcome == 'failure' }}
         env:
           E2E_REPORTS: ${{ github.workspace }}/target/e2e-reports

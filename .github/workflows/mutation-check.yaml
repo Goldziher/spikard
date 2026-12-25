@@ -27,6 +27,9 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
   RUST_BACKTRACE: short
+  # ~keep As in ci-bindings.yaml: fat LTO is for the published artifacts.
+  CARGO_PROFILE_RELEASE_LTO: "off"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
   BUILD_PROFILE: ci
   MATURIN_PEP517_ARGS: "--locked"
 
@@ -129,11 +132,6 @@ jobs:
           package-dir: packages/swift
           crate-name: spikard-swift
 
-      # ~keep The generated Swift harness links target/debug/libspikard_ffi.a, which build-swift-package does not produce.
-      - name: Build the static library for the Swift harness
-        if: matrix.language == 'swift'
-        run: cargo build --locked -p spikard-ffi
-
       - name: Build and bundle Go native library
         if: matrix.language == 'go'
         run: |
@@ -148,9 +146,7 @@ jobs:
           mkdir -p packages/java/src/main/resources/natives/linux-x86_64
           cp target/release/libspikard_ffi.so packages/java/src/main/resources/natives/linux-x86_64/libspikard_ffi.so
 
-      - name: Generate E2E suites
-        run: mise run e2e:generate
-
+      # ~keep The suites run as committed: `alef verify` in ci-validate.yaml fails when they are stale.
       - name: Run every category without its feature
         shell: bash
         env:

@@ -409,6 +409,17 @@ class RepositoryTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/mutation-check.yaml").read_text(encoding="utf-8")
         assert sorted(re.findall(r"- language: (\w+)", workflow)) == sorted(SUITES)
 
+    def test_the_bindings_workflow_names_the_contract_suites(self) -> None:
+        """A job name must not suggest that a suite against the mock server tests the binding."""
+        gaps = json.loads((ROOT / "crates/spikard-e2e-http/binding-gaps.json").read_text(encoding="utf-8"))
+        workflow = (ROOT / ".github/workflows/ci-bindings.yaml").read_text(encoding="utf-8")
+        jobs = workflow[workflow.index("\n  bindings:\n") : workflow.index("\n  support-matrix:\n")]
+        named = re.search(r"fromJSON\('(\[[^']*\])'\), matrix\.language\)\s+&& ' \(contract suite\)'", jobs)
+        assert named
+        languages = set(re.findall(r"- language: (\w+)", jobs))
+        # The Rust suite calls the crate in the test process. ~keep
+        assert set(json.loads(named[1])) == languages & set(gaps["contract_suites"]) - {"rust"}
+
     def test_the_generated_tests_are_found(self) -> None:
         """The commands select the files and the classes that alef generates."""
         categories = ("body_limits", "graphql_schema", "path_params")

@@ -59,6 +59,7 @@ jobs:
               - "crates/**"
               - "examples/rust/**"
               - "tools/**"
+              - "fixtures/**"
               - "Cargo.toml"
               - "Cargo.lock"
               - "rust-toolchain.toml"
