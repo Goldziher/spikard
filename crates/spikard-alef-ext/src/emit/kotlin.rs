@@ -86,6 +86,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
+    const PLATFORMS: &str = include_str!("../../../../platforms.toml");
     const GRADLE: &str = include_str!("../../../../packages/kotlin/build.gradle.kts");
     const WORKSPACE: &str = include_str!("../../../../Cargo.toml");
 
@@ -156,18 +157,25 @@ mod tests {
             crates[0]["e2e"]["registry"]["packages"]["kotlin"]["name"].as_str(),
             Some("spikard-kotlin")
         );
+        let platforms: toml::Value = toml::from_str(PLATFORMS).unwrap();
+        assert_eq!(
+            platforms["registries"]["maven-kotlin"]["packages"][0].as_str(),
+            Some(COORDINATE)
+        );
         for (name, text) in [
             (
                 "docs/getting-started/installation.md",
                 include_str!("../../../../docs/getting-started/installation.md"),
             ),
-            ("docs/llms.txt", include_str!("../../../../docs/llms.txt")),
             (
                 "templates/readme/root.md",
                 include_str!("../../../../templates/readme/root.md"),
             ),
         ] {
-            assert!(text.contains(COORDINATE), "{name} must name {COORDINATE}");
+            assert!(
+                text.contains("{{ package.kotlin }}"),
+                "{name} must take the coordinate from platforms.toml"
+            );
         }
     }
 
