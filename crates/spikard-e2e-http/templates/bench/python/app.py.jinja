@@ -11,7 +11,8 @@ from {{ app.import }} import (
     {{ app.class }},
     Body,
     CompressionConfig,
-    JwtAuthConfig,
+    JwtConfig,
+    JwtKeySource,
     Path,
     Query,
     Response,
@@ -36,9 +37,7 @@ app = {{ app.class }}(ServerConfig(host="{{ host }}", port=port))
         "request_id": True,
 {% endif %}
 {% if route.jwt_auth %}
-        "jwt_auth": JwtAuthConfig(
-            enabled=True, algorithm={{ route.jwt_auth.algorithm }}, leeway=0, secret={{ route.jwt_auth.secret }}
-        ),
+        "jwt_auth": JwtConfig(key=JwtKeySource.secret({{ route.jwt_auth.secret }})),
 {% endif %}
 {% if route.compression %}
         "compression": CompressionConfig(

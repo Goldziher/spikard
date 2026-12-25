@@ -149,7 +149,16 @@ pub struct JwtAuth {
     /// Benchmark-only secret, which the harness signs its tokens with.
     pub secret: String,
     /// Signature algorithm.
-    pub algorithm: String,
+    pub algorithm: JwtAlgorithm,
+}
+
+/// The one algorithm the harness signs its tokens with. It is the default of every binding, so the apps do not
+/// name it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum JwtAlgorithm {
+    /// HMAC with SHA-256.
+    #[serde(rename = "HS256")]
+    Hs256,
 }
 
 /// Compression middleware of a route.
