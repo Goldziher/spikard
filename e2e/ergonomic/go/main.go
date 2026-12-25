@@ -52,7 +52,7 @@ func run() (code int) {
 		return 1
 	}
 
-	err = app.Post("/users", CreateUser{}, func(dto any) (any, error) {
+	err = app.Post("/users", CreateUser{}, func(_ context.Context, _ *spikard.Request, dto any) (any, error) {
 		// The ergonomic layer hands us the validated, hydrated DTO.
 		user := dto.(CreateUser)
 		fmt.Printf("Handler received: %+v\n", user)
