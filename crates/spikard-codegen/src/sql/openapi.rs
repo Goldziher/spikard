@@ -1,10 +1,8 @@
 //! Emit an OpenAPI 3.1 document from a slice of [`SqlRoute`].
 //!
-//! The spec is built as a raw `serde_json::Value` rather than reusing
-//! `crate::openapi::OpenApiSpec` because the existing struct is a subset that
-//! lacks several 3.1 idioms we need (array-typed `type`, `oneOf` for
-//! nullability, `enum`). Emitting as `Value` keeps this module decoupled and
-//! the output round-trips through any OpenAPI 3.1 consumer.
+//! The spec is built as a raw `serde_json::Value`, so it can use every 3.1
+//! idiom (array-typed `type`, `oneOf` for nullability, `enum`) and the output
+//! round-trips through any OpenAPI 3.1 consumer.
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};

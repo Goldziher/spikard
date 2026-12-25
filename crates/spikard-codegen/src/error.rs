@@ -15,12 +15,6 @@ pub enum CodegenError {
     #[error("JSON error: {0}")]
     JsonError(#[from] serde_json::Error),
 
-    #[error("Serialization error: {0}")]
-    SerializationError(String),
-
-    #[error("Invalid fixture: {0}")]
-    InvalidFixture(String),
-
     #[error("Invalid schema: {0}")]
     InvalidSchema(String),
 

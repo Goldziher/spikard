@@ -1,10 +1,8 @@
-//! Code generation utilities for Spikard
+//! Code generation for Spikard.
 //!
-//! This crate provides utilities for generating test infrastructure and type definitions
-//! from fixture files and `OpenAPI` schemas.
+//! - [`sql`] turns annotated SQL queries into an `OpenAPI` document.
 
 pub mod error;
-pub mod openapi;
 pub mod sql;
 
 pub use error::{CodegenError, Result};
