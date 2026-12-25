@@ -15,10 +15,14 @@ use spikard_graphql::{
 };
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::testing::{ResponseSnapshot, TestClient};
-use spikard_http::{Handler, Method, Route, ServerConfig};
+use spikard_http::{Handler, JwtConfig, Method, Route, ServerConfig};
 
 const DEPTH_CODE: &str = "GRAPHQL_DEPTH_LIMIT_EXCEEDED";
 const COMPLEXITY_CODE: &str = "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED";
+
+const JWT_SECRET: &str = "test-secret-key-do-not-use-in-production";
+/// The HS256 token of the fixtures: signed with `JWT_SECRET` for the subject `user123`.
+const JWT_TOKEN: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIiwiZXhwIjoyNjI2NzgzOTQ2LCJpYXQiOjE3NjI3ODM5NDYsImF1ZCI6WyJodHRwczovL2FwaS5leGFtcGxlLmNvbSJdLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20ifQ.TpRpCJeXROQ12-ehRCVZm6EgN7Dn6QpfoekxJvnzgQg";
 
 #[derive(SimpleObject)]
 struct Book {
@@ -68,6 +72,19 @@ impl Query {
     async fn cookie(&self, ctx: &Context<'_>, name: String) -> async_graphql::Result<Option<String>> {
         let context = ctx.data::<GraphQLRequestContext>()?;
         Ok(context.request().cookies.get(&name).cloned())
+    }
+
+    async fn subject(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<String>> {
+        let context = ctx.data::<GraphQLRequestContext>()?;
+        Ok(context.claims().map(|claims| claims.sub.clone()))
+    }
+
+    async fn dependency(&self, ctx: &Context<'_>, name: String) -> async_graphql::Result<Option<String>> {
+        let context = ctx.data::<GraphQLRequestContext>()?;
+        let dependencies = context.request().dependencies.as_ref();
+        Ok(dependencies
+            .and_then(|dependencies| dependencies.get::<String>(&name))
+            .map(|value| String::clone(&value)))
     }
 
     async fn echo(&self, text: String) -> String {
@@ -477,6 +494,53 @@ async fn resolver_reads_the_request_headers_and_cookies() {
         .await
         .expect("server responds");
     assert_eq!(graphql_body(&over_get), expected);
+}
+
+#[tokio::test]
+async fn resolver_reads_the_verified_claims() {
+    let query = json!({ "query": "{ subject }" }).to_string();
+    let server = Server::with_server_config(ServerConfig {
+        jwt_auth: Some(JwtConfig {
+            secret: JWT_SECRET.to_string(),
+            algorithm: "HS256".to_string(),
+            audience: Some(vec!["https://api.example.com".to_string()]),
+            issuer: Some("https://auth.example.com".to_string()),
+            leeway: 0,
+        }),
+        ..Default::default()
+    });
+    let authorization = format!("Bearer {JWT_TOKEN}");
+    let headers = [
+        ("content-type", "application/json"),
+        ("authorization", authorization.as_str()),
+    ];
+
+    let response = post_with_headers(&server.client, query.clone(), &headers).await;
+    assert_eq!(graphql_body(&response), json!({"data": {"subject": "user123"}}));
+
+    // ~keep A server without JWT authentication does not verify the token, so it has no claims.
+    let response = post_with_headers(&Server::with_defaults().client, query, &headers).await;
+    assert_eq!(graphql_body(&response), json!({"data": {"subject": null}}));
+}
+
+#[tokio::test]
+async fn resolver_reads_the_dependencies_of_the_route() {
+    let route = Route {
+        handler_dependencies: vec!["region".to_string()],
+        ..graphql_route(Method::Post)
+    };
+    let server_config = ServerConfig::builder()
+        .provide_value("region", "eu-west".to_string())
+        .provide_value("undeclared", "hidden".to_string())
+        .build()
+        .expect("config builds");
+    let server = Server::mount(GraphQLExecutor::new, vec![route], server_config);
+
+    let body = server
+        .execute(r#"{ region: dependency(name: "region") undeclared: dependency(name: "undeclared") }"#)
+        .await;
+
+    assert_eq!(body, json!({"data": {"region": "eu-west", "undeclared": null}}));
 }
 
 #[tokio::test]
