@@ -170,7 +170,7 @@ pub(super) fn is_secured(stream: &Stream) -> bool {
 }
 
 /// All of `lists`, without those that an anonymous client satisfies.
-fn requirement<'a, const N: usize>(lists: [&'a Vec<SecurityRequirement>; N]) -> Requirement<'a> {
+fn requirement<const N: usize>(lists: [&Vec<SecurityRequirement>; N]) -> Requirement<'_> {
     lists
         .into_iter()
         .filter(|alternatives| {

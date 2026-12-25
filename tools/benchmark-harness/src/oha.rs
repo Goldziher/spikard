@@ -233,7 +233,7 @@ mod tests {
         arguments.get(position + 1).map(String::as_str)
     }
 
-    fn report(statuses: serde_json::Value, errors: serde_json::Value) -> Report {
+    fn report(statuses: &serde_json::Value, errors: &serde_json::Value) -> Report {
         serde_json::from_value(json!({
             "summary": { "successRate": 1.0, "total": 2.0, "requestsPerSec": 500.0 },
             "latencyPercentiles": {
@@ -306,7 +306,7 @@ mod tests {
 
     #[test]
     fn should_read_a_report() {
-        let measurement = report(json!({ "200": 1_000 }), json!({}))
+        let measurement = report(&json!({ "200": 1_000 }), &json!({}))
             .measurement(200)
             .expect("a complete report");
         assert_eq!(measurement.duration, Duration::from_secs(2));
@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn should_count_other_statuses_and_errors() {
-        let measurement = report(json!({ "200": 3, "422": 990 }), json!({ "timeout": 7 }))
+        let measurement = report(&json!({ "200": 3, "422": 990 }), &json!({ "timeout": 7 }))
             .measurement(422)
             .expect("a complete report");
         assert_eq!(measurement.request_count, 1_000);
@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn should_not_read_a_report_without_a_percentile() {
-        let mut report = report(json!({ "200": 1 }), json!({}));
+        let mut report = report(&json!({ "200": 1 }), &json!({}));
         report.latency_percentiles.remove("p99.9");
         assert!(matches!(report.measurement(200), Err(Error::Tool { .. })));
     }

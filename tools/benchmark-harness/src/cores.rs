@@ -94,8 +94,8 @@ fn list(cores: &[usize]) -> String {
 fn parse(list: &str) -> Option<Vec<usize>> {
     let mut cores = Vec::new();
     for part in list.trim().split(',') {
-        let (first, last) = part.split_once('-').unwrap_or((part, part));
-        cores.extend(first.parse::<usize>().ok()?..=last.parse().ok()?);
+        let (start, end) = part.split_once('-').unwrap_or((part, part));
+        cores.extend(start.parse::<usize>().ok()?..=end.parse().ok()?);
     }
     Some(cores)
 }

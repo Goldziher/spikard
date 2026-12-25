@@ -100,7 +100,7 @@ impl ElixirGenerator {
         route
     }
 
-    fn render_elixir_value(&self, value: &Value, indent_level: usize) -> String {
+    fn render_elixir_value(value: &Value, indent_level: usize) -> String {
         let indent = "  ".repeat(indent_level);
         let child_indent = "  ".repeat(indent_level + 1);
 
@@ -115,7 +115,7 @@ impl ElixirGenerator {
                 } else {
                     let rendered = items
                         .iter()
-                        .map(|item| format!("{child_indent}{}", self.render_elixir_value(item, indent_level + 1)))
+                        .map(|item| format!("{child_indent}{}", Self::render_elixir_value(item, indent_level + 1)))
                         .collect::<Vec<_>>()
                         .join(",\n");
                     format!("[\n{rendered}\n{indent}]")
@@ -131,7 +131,7 @@ impl ElixirGenerator {
                             format!(
                                 "{child_indent}{} => {}",
                                 elixir::string_literal(key),
-                                self.render_elixir_value(item, indent_level + 1)
+                                Self::render_elixir_value(item, indent_level + 1)
                             )
                         })
                         .collect::<Vec<_>>()
@@ -144,7 +144,7 @@ impl ElixirGenerator {
 
     fn render_schema_literal(&self, schema: &Schema) -> Result<String> {
         let value = serde_json::to_value(schema)?;
-        Ok(self.render_elixir_value(&value, 1))
+        Ok(Self::render_elixir_value(&value, 1))
     }
 
     fn resolve_boxed_schema<'a>(&'a self, schema_ref: &'a ReferenceOr<Box<Schema>>) -> Option<&'a Schema> {
@@ -639,7 +639,9 @@ impl ElixirGenerator {
             ));
             let route = elixir::string_literal(&self.route_path(path));
             let handler_ref = format!("&Handlers.{operation_id}/1");
-            if !options.is_empty() {
+            if options.is_empty() {
+                router.push_str(&format!("  {method} {route}, {handler_ref}"));
+            } else {
                 router.push_str(&format!(
                     "  {}({}, {}, {})",
                     method,
@@ -647,8 +649,6 @@ impl ElixirGenerator {
                     handler_ref,
                     options.join(", ")
                 ));
-            } else {
-                router.push_str(&format!("  {method} {route}, {handler_ref}"));
             }
             router.push_str("\n\n");
 
@@ -696,7 +696,7 @@ impl ElixirGenerator {
         }
 
         if let Some((status, schema)) = self.response_schema(operation) {
-            let payload = self.render_elixir_value(&self.schema_placeholder(schema), 3);
+            let payload = Self::render_elixir_value(&self.schema_placeholder(schema), 3);
             code.push_str(&format!(
                 "    Response.json(\n      {payload},\n      status: {status}\n    )\n"
             ));
