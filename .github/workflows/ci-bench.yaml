@@ -62,6 +62,7 @@ jobs:
             allocations:
               - "crates/spikard-core/**"
               - "crates/spikard-http/**"
+              - "testing_data/bench/workloads.json"
               - "**/Cargo.toml"
               - "Cargo.lock"
               - "rust-toolchain.toml"
@@ -151,7 +152,25 @@ jobs:
           use-sccache: "true"
 
       - name: Compare allocations with the budget
+        id: budget
         run: mise run bench:allocations
+
+      # ~keep The job still fails, because nothing was compared. These two steps give the first budget to whoever reads the
+      # ~keep failure: unpack the artifact into crates/spikard-http/tests/ and commit it. A budget that exists is not
+      # ~keep measured again here: the log of the step above names every difference.
+      - name: Measure the missing budget
+        id: measure
+        if: ${{ failure() && steps.budget.outcome == 'failure' && hashFiles('crates/spikard-http/tests/allocation_budget.json') == '' }}
+        run: mise run bench:allocations:update
+
+      - name: Upload the measured budget
+        if: ${{ failure() && steps.measure.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allocation-budget
+          path: crates/spikard-http/tests/allocation_budget.json
+          if-no-files-found: error
+          retention-days: 14
 
   instructions:
     name: Instruction counts
