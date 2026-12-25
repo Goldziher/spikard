@@ -230,7 +230,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          uv run --no-project --with packaging==25.0 python - <<'PY'
+          uv run --no-project --with packaging==26.4 python - <<'PY'
           import os
           import tomllib
           from pathlib import Path
