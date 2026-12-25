@@ -1485,6 +1485,44 @@
     }
   },
   {
+    "id": "empty_json_body",
+    "description": "An empty body is refused on a route with a request schema, even when the schema accepts null",
+    "category": "validation_errors",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "POST",
+        "body_schema": {
+          "type": ["object", "null"]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/items/",
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "expected_response": {
+        "status_code": 400,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/bad-request",
+          "code": "bad_request",
+          "title": "Bad Request",
+          "status": 400,
+          "detail": "Invalid JSON in request body"
+        }
+      }
+    }
+  },
+  {
     "id": "negative_control_validation_errors",
     "description": "Negative control for validation_errors: replaying the expected response would leak the x-replayed-expectation header",
     "category": "validation_errors",

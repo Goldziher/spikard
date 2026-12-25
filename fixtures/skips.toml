@@ -69,7 +69,7 @@ status_codes = 16
 streaming = 4
 upload = 9
 url_encoded = 23
-validation_errors = 23
+validation_errors = 24
 websocket = 14
 
 # --- Fixtures without an `http` block ---

@@ -234,6 +234,12 @@ fn invalid_requests() -> Vec<Case> {
             ProblemCode::BadRequest,
         ),
         Case::new(
+            "empty body on a route with a request schema",
+            accepting(validated(), ServerConfig::default()),
+            || post("application/json", Body::empty()),
+            ProblemCode::BadRequest,
+        ),
+        Case::new(
             "body that fails its schema",
             accepting(validated(), ServerConfig::default()),
             || post("application/json", r#"{"name": 1}"#),
@@ -264,10 +270,6 @@ fn rejected_bodies() -> Vec<Case> {
         file_params: Some(json!({"file": {}})),
         ..post_route()
     };
-    let with_schema = Route {
-        request_validator: Some(body_validator()),
-        ..json_route()
-    };
     let json_app = || accepting(json_route(), ServerConfig::default());
 
     vec![
@@ -281,12 +283,6 @@ fn rejected_bodies() -> Vec<Case> {
             "body that breaks off in the request extraction",
             accepting(post_route(), ServerConfig::default()),
             || post("application/octet-stream", broken_body()),
-            ProblemCode::BadRequest,
-        ),
-        Case::new(
-            "empty body on a route with a request schema",
-            accepting(with_schema, ServerConfig::default()),
-            || post("application/json", Body::empty()),
             ProblemCode::BadRequest,
         ),
         Case::new(
@@ -747,7 +743,11 @@ async fn the_body_fixtures_fix_the_400_and_422_mapping() {
     let fixtures = load_fixture("fixtures/validation_errors.json").expect("fixtures");
     let fixtures = fixtures.as_array().expect("a list of fixtures");
 
-    for (id, status) in [("malformed_json_body", 400), ("missing_required_body_field", 422)] {
+    for (id, status) in [
+        ("malformed_json_body", 400),
+        ("empty_json_body", 400),
+        ("missing_required_body_field", 422),
+    ] {
         let fixture = fixtures
             .iter()
             .find(|fixture| fixture["id"] == id)
@@ -761,7 +761,11 @@ async fn the_body_fixtures_fix_the_400_and_422_mapping() {
             ..json_route()
         };
         let body = &http["request"]["body"];
-        let body = body.as_str().map_or_else(|| body.to_string(), str::to_string);
+        let body = match body {
+            Value::Null => String::new(),
+            Value::String(text) => text.clone(),
+            document => document.to_string(),
+        };
         let request = Request::post(http["request"]["path"].as_str().expect("a path"))
             .header("content-type", "application/json")
             .body(Body::from(body))
