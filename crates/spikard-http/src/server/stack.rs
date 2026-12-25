@@ -9,7 +9,7 @@ use super::layers::{
 };
 use super::pipeline;
 use super::policy::RoutePolicy;
-use super::route_table::{Endpoint, RouteEntry, RouteTable, method_label};
+use super::route_table::{Endpoint, RouteEntry, RouteTable};
 use super::security_headers::SecurityHeaders;
 use super::{method_not_allowed, unknown_route};
 use axum::Router as AxumRouter;
@@ -104,13 +104,6 @@ fn register(table: RouteTable, state: &LayerState) -> AxumRouter {
 
     let mut by_template: BTreeMap<Arc<str>, MethodRouter> = BTreeMap::new();
     for entry in entries {
-        tracing::debug!(
-            method = method_label(entry.method.as_ref()),
-            route = %entry.template,
-            family = ?entry.policy.family,
-            public = entry.policy.public,
-            "Registered route"
-        );
         let template = Arc::clone(&entry.template);
         let service = endpoint(entry, &state.probe);
         // The table refuses a method that a path has already, which is what `merge` would panic on. ~keep

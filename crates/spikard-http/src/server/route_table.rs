@@ -27,6 +27,7 @@ macro_rules! route_families {
 
         impl RouteFamily {
             /// Every family, for the coverage test.
+            #[cfg(test)]
             pub(crate) const ALL: &[Self] = &[$(Self::$family),+];
         }
     };
@@ -71,6 +72,7 @@ pub(crate) enum Endpoint {
 
 /// One method of one path.
 pub(crate) struct RouteEntry {
+    #[cfg(test)]
     pub(crate) id: RouteId,
     pub(crate) family: RouteFamily,
     /// `None` when the endpoint accepts every method or answers 405 itself
@@ -164,6 +166,7 @@ impl RouteTable {
     }
 
     /// The runtime of a handler route. `None` for a route without a handler.
+    #[cfg(test)]
     pub(crate) fn runtime(&self, id: RouteId) -> Option<&Arc<RouteRuntime>> {
         match &self.entries.get(id.0)?.endpoint {
             Endpoint::Handler(runtime) => Some(runtime),
@@ -172,6 +175,7 @@ impl RouteTable {
     }
 
     /// The policy of a route.
+    #[cfg(test)]
     pub(crate) fn policy_for(&self, id: RouteId) -> Option<&Arc<RoutePolicy>> {
         self.entries.get(id.0).map(|entry| &entry.policy)
     }
@@ -216,6 +220,7 @@ impl RouteTable {
         }
         self.shapes.entry(shape.text).or_insert_with(|| Arc::clone(&template));
         self.entries.push(RouteEntry {
+            #[cfg(test)]
             id,
             family: route.family,
             method: route.method,

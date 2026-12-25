@@ -25,7 +25,7 @@ pub(crate) async fn identify(State(state): State<LayerState>, request: Request, 
         return run_in_span(request, next, None).await;
     }
 
-    let identified = request_id_layer().layer(service_fn(move |request: Request| {
+    let run = service_fn(move |request: Request| {
         let next = next.clone();
         async move {
             let id = request
@@ -35,7 +35,8 @@ pub(crate) async fn identify(State(state): State<LayerState>, request: Request, 
                 .map(Arc::<str>::from);
             Ok::<_, Infallible>(run_in_span(request, next, id).await)
         }
-    }));
+    });
+    let identified = Layer::layer(&request_id_layer(), run);
     match identified.oneshot(request).await {
         Ok(response) => response,
         Err(never) => match never {},

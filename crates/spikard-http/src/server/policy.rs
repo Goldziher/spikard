@@ -3,7 +3,7 @@
 //! The pipeline has one stack of layers for the whole server. A layer reads its setting from the [`RoutePolicy`] of
 //! the matched route, so a setting of a route replaces the one of the server and never adds to it.
 
-use super::route_table::{RouteFamily, RouteTable, method_label};
+use super::route_table::{RouteFamily, RouteTable};
 use crate::auth::ApiKeyVerifier;
 use crate::auth::jwt::JwtVerifier;
 use crate::error::{BuildError, ConfigError};
@@ -329,18 +329,6 @@ impl PolicyTable {
     /// The policy of a request that no route in the table matches.
     pub(crate) const fn default_policy(&self) -> &Arc<RoutePolicy> {
         &self.default
-    }
-
-    /// The label of every route and its policy, for the coverage test.
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (String, &Arc<RoutePolicy>)> {
-        self.by_route.iter().flat_map(|(template, policies)| {
-            policies.iter().map(move |entry| {
-                (
-                    format!("{} {template}", method_label(entry.method.as_ref())),
-                    &entry.policy,
-                )
-            })
-        })
     }
 }
 

@@ -12,7 +12,9 @@ use crate::server::grpc_routing::GrpcServices;
 use crate::server::layers::{LayerState, StepProbe};
 use crate::server::pipeline::RouteRuntime;
 use crate::server::policy::{PolicyResolver, PolicyTable};
-use crate::server::route_table::{Endpoint, NewRoute, RouteFamily, RouteTable, check_template, template_of};
+use crate::server::route_table::{
+    Endpoint, NewRoute, RouteFamily, RouteTable, check_template, method_label, template_of,
+};
 use crate::server::security_headers::SecurityHeaders;
 use crate::server::stack::Stack;
 use crate::server::{Step, static_files};
@@ -356,6 +358,15 @@ impl<'a> RouteCollector<'a> {
 
     /// The complete table and the policies of its routes.
     fn finish(mut self) -> Result<(RouteTable, PolicyTable), BuildError> {
+        for entry in self.table.iter() {
+            tracing::debug!(
+                method = method_label(entry.method.as_ref()),
+                route = %entry.template,
+                family = ?entry.policy.family,
+                public = entry.policy.public,
+                "Registered route"
+            );
+        }
         self.table.add_trailing_slash_routes();
         self.policies.check_public_routes()?;
         let policies = PolicyTable::new(&self.table, self.policies.default_policy());
@@ -381,7 +392,7 @@ fn jsonrpc_registry(methods: Vec<(JsonRpcMethodInfo, Arc<RouteRuntime>)>) -> Arc
         }
 
         let route = &runtime.route;
-        match registry.register(&info.method_name, Arc::clone(&runtime.handler), metadata) {
+        match registry.register(&info.method_name, Arc::clone(&runtime), metadata) {
             Ok(()) => tracing::debug!(
                 rpc.method = %info.method_name,
                 method = route.method.as_str(),
