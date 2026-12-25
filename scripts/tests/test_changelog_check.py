@@ -76,10 +76,23 @@ class ChangelogTests(unittest.TestCase):
             "The gem needs Ruby 3.4.",
             "Drop support for PHP 8.2.",
             "Dropped Elixir 1.16 support.",
-            "Raise the minimum Go version to 1.27: Go 1.27.",
+            "Raise the minimum Go version to 1.27.",
             "The MSRV is Rust 1.99.",
             "The package no longer supports macOS 15.",
             "The Android library requires\n  Android API 26.",
+            "Minimum Python version raised to 3.12.",
+            "Minimum supported version of Python raised to 3.12",
+            "Minimum Node.js version: 24.",
+            "Raised the minimum macOS deployment target to 27.",
+            "Bumped the minimum versions of Python (3.12) and Ruby (3.4).",
+            "Minimum Python: `3.12`.",
+            "Bump `requires-python` to 3.12.",
+            "`rust-version` is 1.100.",
+            "The `engines` field of the Node package says 24.",
+            "Raised the PHP floor to 8.4.",
+            "Raised the Dart version to 3.14.",
+            "Python 3.12+ only.",
+            "Dropped Python 3.11.",
         )
         for heading in ("Added", "Changed", "Fixed", "Internal"):
             for entry in entries:
@@ -87,8 +100,16 @@ class ChangelogTests(unittest.TestCase):
                     self.assert_reported(f"### {heading}\n\n- {entry}\n", "minimum version is not below Breaking")
 
     def test_a_version_that_is_no_minimum_passes(self) -> None:
-        """A new supported version and an upgraded tool change nothing for the reader."""
-        for entry in ("Wheels for Python 3.15.", "Upgraded the Rust dependency `jiff` to 1.", "CI runs on Go 1.27."):
+        """A new supported version, an upgraded tool and a number that is no version change no minimum."""
+        entries = (
+            "Wheels for Python 3.15.",
+            "Upgraded the Rust dependency `jiff` to 1.",
+            "CI runs on Go 1.27.",
+            "Python answers a missing required field with 422.",
+            "PHP needs no build step. The archive holds 2 files.",
+            "Go sends the required header of RFC 9457.",
+        )
+        for entry in entries:
             with self.subTest(entry=entry):
                 code, output = self.check(f"## [Unreleased]\n\n### Changed\n\n- {entry}\n")
                 assert code == 0, output

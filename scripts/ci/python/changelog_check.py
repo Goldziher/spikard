@@ -43,14 +43,20 @@ ITEM_RE = re.compile(r"[-*+] ")
 MARKER_RE = re.compile(r"\*\*breaking\b", re.IGNORECASE)
 GUIDE_RE = re.compile(re.escape(f"]({GUIDE_URL}") + r"([\w.-]+)/#([\w-]+)\)")
 
-PLATFORM_RE = re.compile(
+PLATFORM = (
     r"(?<![\w.])(?:Python|Node(?:\.js)?|TypeScript|Ruby|PHP|Elixir|Erlang|Erlang/OTP|OTP|Go|Java|JDK|JVM|Kotlin|Gradle"
-    r"|Android(?: API)?|\.NET|C#|Dart|Flutter|Swift|Xcode|macOS|iOS|Zig|Rust|MSRV|glibc)"
-    r"(?:\s+(?:SDK|API|level|version|to|from|below|before|is|now))*\s*(?:[<>]=?|≥)?\s*v?\d"
+    r"|Android|\.NET|C#|Dart|Flutter|Swift|Xcode|macOS|iOS|Zig|Rust|MSRV|glibc)(?!\w)"
 )
+# A manifest field that holds a minimum version says both the platform and that it is a minimum. ~keep
+MANIFEST_FIELD = r"(?<![\w-])(?:requires-python|rust-version|engines|required_ruby_version|minSdk)(?![\w-])"
+# Up to 40 characters of the same sentence, then a version. A number of three digits or more is a status or a year. ~keep
+TO_VERSION = r"(?:(?![.;!?]\s).){0,40}?(?<![\w./#])v?\d{1,2}(?!\d)"
+PLATFORM_RE = re.compile(f"(?:{PLATFORM}|{MANIFEST_FIELD}){TO_VERSION}", re.DOTALL)
 RAISE_RE = re.compile(
-    r"\b(?:minimum|MSRV|at least|or (?:later|newer|higher|above)|required?|requires|requiring|needs?|unsupported"
-    r"|(?:drop|remov|end|stop)\w*\b.{0,40}\bsupport|no longer\b.{0,40}\b(?:support|run|work|build)\w*)\b|>=|≥",
+    r"\b(?:minimum|floor|MSRV|deployment target|at least|or (?:later|newer|higher|above)|required?|requires|requiring"
+    r"|needs?|unsupported|(?:rais|bump)\w*\b.{0,40}\bversions?|(?:drop|remov|end|stop)\w*\b.{0,40}\bsupport"
+    r"|no longer\b.{0,40}\b(?:support|run|work|build)\w*)\b|>=|≥|\d\+(?!\w)"
+    rf"|{MANIFEST_FIELD}|\bdrop\w*\s+{PLATFORM}",
     re.IGNORECASE | re.DOTALL,
 )
 
