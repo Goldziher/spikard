@@ -6,6 +6,7 @@ use crate::CorsConfig;
 use crate::error::Error;
 use axum::body::Body;
 use axum::extract::{Request, State};
+use axum::http::header::VARY;
 use axum::http::{HeaderMap, HeaderValue, Response, StatusCode};
 use axum::middleware::Next;
 use spikard_core::ProblemCode;
@@ -190,9 +191,24 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
         headers_mut.insert("access-control-allow-credentials", HeaderValue::from_static("true"));
     }
 
+    vary_by_origin(headers_mut);
+
     match response.body(Body::empty()) {
         Ok(resp) => Ok(resp),
         Err(error) => Err(Box::new(Error::internal(error).into_axum())),
+    }
+}
+
+/// Tell caches that the response depends on the `Origin` header. Keeps what the handler or a layer put in `Vary`.
+fn vary_by_origin(headers: &mut HeaderMap) {
+    let listed = headers
+        .get_all(VARY)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|name| name.trim() == "*" || name.trim().eq_ignore_ascii_case("origin"));
+    if !listed {
+        headers.append(VARY, HeaderValue::from_static("Origin"));
     }
 }
 
@@ -226,7 +242,7 @@ pub fn add_cors_headers(response: &mut Response<Body>, origin: &str, cors_config
         headers.insert("access-control-allow-origin", origin_value);
     }
 
-    headers.insert("vary", HeaderValue::from_static("Origin"));
+    vary_by_origin(headers);
 
     if !cors_config.allowed_methods.is_empty() {
         let methods = cors_config.allowed_methods.join(",");
@@ -302,20 +318,29 @@ pub(crate) async fn cors_simple_request_middleware(
     request: Request<Body>,
     next: Next,
 ) -> Response<Body> {
+    run_with_cors(&state.config, request, next).await
+}
+
+/// Refuse a request from an origin that is not allowed, and add the CORS headers to the response of any other.
+pub(crate) async fn run_with_cors(config: &CorsConfig, request: Request, next: Next) -> Response<Body> {
     let origin = request
         .headers()
         .get("origin")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
 
-    if let Err(rejection) = validate_cors_request(request.headers(), &state.config) {
-        return *rejection;
+    if let Err(rejection) = validate_cors_request(request.headers(), config) {
+        let mut rejection = *rejection;
+        vary_by_origin(rejection.headers_mut());
+        return rejection;
     }
 
     let mut response = next.run(request).await;
 
-    if let Some(origin) = origin.filter(|o| !o.is_empty()) {
-        add_cors_headers(&mut response, &origin, &state.config);
+    match origin.filter(|o| !o.is_empty()) {
+        Some(origin) => add_cors_headers(&mut response, &origin, config),
+        // ~keep A cache must not give this answer, which has no CORS headers, to a page of another origin.
+        None => vary_by_origin(response.headers_mut()),
     }
 
     response
@@ -497,6 +522,28 @@ mod tests {
         );
         assert_eq!(headers.get("access-control-expose-headers").unwrap(), "x-custom-header");
         assert_eq!(headers.get("access-control-allow-credentials").unwrap(), "true");
+    }
+
+    #[test]
+    fn cors_headers_keep_the_vary_header_of_the_response() {
+        let cases: [(&[&str], &[&str]); 5] = [
+            (&[], &["Origin"]),
+            (&["accept-encoding"], &["accept-encoding", "Origin"]),
+            (&["accept, origin"], &["accept, origin"]),
+            (&["accept", "Origin"], &["accept", "Origin"]),
+            (&["*"], &["*"]),
+        ];
+        for (before, after) in cases {
+            let mut response = Response::new(Body::empty());
+            for &value in before {
+                response.headers_mut().append(VARY, HeaderValue::from_static(value));
+            }
+
+            add_cors_headers(&mut response, "https://example.com", &make_cors_config());
+
+            let vary: Vec<_> = response.headers().get_all(VARY).iter().collect();
+            assert_eq!(vary, after, "{before:?}");
+        }
     }
 
     #[test]
