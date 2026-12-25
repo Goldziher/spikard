@@ -545,6 +545,60 @@ fn security_that_cannot_be_read_is_an_error() {
 }
 
 #[test]
+fn the_security_of_an_operation_that_is_left_out_applies_to_its_channel() {
+    let mut document = document("https", &json!({ "channels": { "feed": channel("/feed") } }));
+    document["components"] = json!({ "securitySchemes": {
+        "key": { "type": "httpApiKey", "in": "header", "name": "X-Key" },
+        "login": { "type": "http", "scheme": "basic" },
+        "token": { "type": "http", "scheme": "bearer" }
+    } });
+    let uses = |scheme: &str| json!([{ "$ref": format!("#/components/securitySchemes/{scheme}") }]);
+    let feed = json!({ "$ref": "#/channels/feed" });
+    document["operations"] = json!({
+        "publish": { "action": "send", "channel": feed },
+        "subscribe": { "action": "receive", "channel": feed, "security": uses("token") }
+    });
+    let requirement = |schemes: &[&str]| SecurityRequirement {
+        schemes: schemes
+            .iter()
+            .map(|scheme| SchemeUse {
+                scheme: (*scheme).to_owned(),
+                scopes: Vec::new(),
+            })
+            .collect(),
+    };
+    let parsed = parse(&document);
+    assert_eq!(stream(&parsed, "feed").security, [requirement(&["token"])]);
+    assert_eq!(stream(&parsed, "feed").operations.len(), 1);
+    assert_eq!(found(&parsed), [(DiagnosticKind::Unsupported, "/operations/subscribe")]);
+
+    // A client needs what the server asks for and what the operation asks for.
+    document["servers"]["main"]["security"] = uses("key");
+    assert_eq!(
+        stream(&parse(&document), "feed").security,
+        [requirement(&["key", "token"])]
+    );
+
+    document["operations"]["tail"] = json!({ "action": "receive", "channel": feed, "security": uses("token") });
+    assert_eq!(
+        stream(&parse(&document), "feed").security,
+        [requirement(&["key", "token"])]
+    );
+    document["operations"]["tail"]["security"] = uses("login");
+    assert_eq!(invalid_pointer(&document), "/operations/tail");
+
+    document["operations"]["tail"]["security"] = json!([{ "type": "secret-handshake" }]);
+    assert_eq!(invalid_pointer(&document), "/operations/tail/security/0");
+}
+
+#[test]
+fn an_operation_in_another_document_is_an_error() {
+    let mut document = document("ws", &json!({ "channels": { "chat": channel("/chat") } }));
+    document["operations"] = json!({ "onText": { "$ref": "other.yaml#/onText" } });
+    assert_eq!(invalid_pointer(&document), "/operations/onText");
+}
+
+#[test]
 fn references_to_another_document_are_reported_or_refused() {
     let mut document = document(
         "ws",

@@ -32,12 +32,13 @@
 //!
 //! Each of these produces a [`Diagnostic`](super::Diagnostic) at its JSON Pointer:
 //!
-//! - references to other documents. A server, security scheme or trait in another document is an
-//!   error, because its protocol or its security would be lost;
+//! - references to other documents. A server, operation, security scheme or trait in another document
+//!   is an error, because its protocol or its security would be lost;
 //! - payloads in a schema language other than JSON Schema;
 //! - bindings, except the `ws` binding of a channel and the `http` binding of an operation over
 //!   server-sent events, whose `query` and `headers` become parameters;
-//! - operations that receive over server-sent events, and replies to an event;
+//! - operations that receive over server-sent events, whose `security` is applied to the channel, and
+//!   replies to an event;
 //! - the address of a reply and the `location` of a parameter, which are found at run time.
 //!
 //! These are left out without a report, because no generated code depends on them: `x-` extensions, the

@@ -1,11 +1,13 @@
 //! What the application does on its channels.
 
+use std::collections::HashMap;
+
 use super::channels::Channel;
 use super::{Frontend, Resolved, first};
 use crate::error::{CodegenError, Result};
 use crate::frontend::document::At;
 use crate::frontend::naming::pascal;
-use crate::ir::{Stream, StreamAction, StreamOperation, StreamReply, StreamTransport};
+use crate::ir::{SecurityRequirement, Stream, StreamAction, StreamOperation, StreamReply, StreamTransport};
 
 const ONLY_RECEIVES: &str = "over which only server-sent events are supported, but the application sends nothing on it";
 
@@ -13,10 +15,10 @@ impl<'a> Frontend<'a> {
     /// Add the operations to their channels.
     pub(super) fn operations(&mut self, mut channels: Vec<Channel>) -> Result<Vec<Stream>> {
         let mut receiving = Vec::new();
+        let mut inherited = HashMap::new();
         for (id, entry) in self.root.entries_of("operations")? {
-            let Some(Resolved { at, .. }) = self.resolve(&entry)? else {
-                continue;
-            };
+            // An operation can hold the security of its channel, so it is never left out.
+            let at = self.resolve_required(&entry, "an operation")?.at;
             let Some(index) = self.channel_of(&at.required("channel")?, &channels)? else {
                 continue;
             };
@@ -28,17 +30,27 @@ impl<'a> Frontend<'a> {
             if let Some(channel) = channels.get_mut(index) {
                 self.operation_bindings(&layers, &mut channel.stream)?;
             }
+            let security = self.requirements(first(&layers, "security"))?;
             let events = channels
                 .get(index)
                 .is_some_and(|channel| channel.stream.transport == StreamTransport::ServerSentEvents);
             if events && action == StreamAction::Receive {
                 receiving.push(index);
+                let kept = if security.is_empty() {
+                    ""
+                } else {
+                    ", but its `security` was applied to the channel"
+                };
                 self.unsupported(
                     &at,
                     format!(
-                        "the application cannot receive over server-sent events; the operation `{id}` was left out"
+                        "the application cannot receive over server-sent events; the operation `{id}` was left out{kept}"
                     ),
                 );
+                if let Some(channel) = channels.get_mut(index) {
+                    let inherited = inherited.entry(index).or_default();
+                    inherit_security(&at, security, inherited, &mut channel.stream)?;
+                }
                 continue;
             }
             let operation = StreamOperation {
@@ -46,7 +58,7 @@ impl<'a> Frontend<'a> {
                 action,
                 messages: self.messages_of(&at, index, &channels)?,
                 reply: self.reply(&at, index, &channels)?,
-                security: self.requirements(first(&layers, "security"))?,
+                security,
                 docs: self.docs(&layers)?,
             };
             if let Some(channel) = channels.get_mut(index) {
@@ -190,6 +202,54 @@ impl<'a> Frontend<'a> {
             messages: self.messages_of(&at, target, channels)?,
         }))
     }
+}
+
+/// Require for the whole `stream` what the operation `at` requires, which is left out itself. `inherited`
+/// is what `stream` got from other operations this way.
+fn inherit_security(
+    at: &At<'_>,
+    security: Vec<SecurityRequirement>,
+    inherited: &mut Vec<SecurityRequirement>,
+    stream: &mut Stream,
+) -> Result<()> {
+    if security.is_empty() || *inherited == security {
+        return Ok(());
+    }
+    if !inherited.is_empty() {
+        return Err(at.invalid(format!(
+            "the operations that receive on the channel `{}` have different `security`, but one request opens it for all of them",
+            stream.id
+        )));
+    }
+    stream.security = all_of(&stream.security, &security);
+    *inherited = security;
+    Ok(())
+}
+
+/// The alternatives that satisfy both lists. An empty list requires nothing.
+fn all_of(left: &[SecurityRequirement], right: &[SecurityRequirement]) -> Vec<SecurityRequirement> {
+    if left.is_empty() {
+        return right.to_vec();
+    }
+    left.iter()
+        .flat_map(|first| right.iter().map(move |second| both(first, second)))
+        .collect()
+}
+
+fn both(first: &SecurityRequirement, second: &SecurityRequirement) -> SecurityRequirement {
+    let mut merged = first.clone();
+    for added in &second.schemes {
+        if let Some(known) = merged.schemes.iter_mut().find(|known| known.scheme == added.scheme) {
+            for scope in &added.scopes {
+                if !known.scopes.contains(scope) {
+                    known.scopes.push(scope.clone());
+                }
+            }
+        } else {
+            merged.schemes.push(added.clone());
+        }
+    }
+    merged
 }
 
 fn action(at: &At<'_>) -> Result<StreamAction> {
