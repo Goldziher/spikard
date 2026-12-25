@@ -182,7 +182,7 @@ fn environment() -> Result<Environment<'static>, BenchError> {
     Ok(environment)
 }
 
-/// Whether the handler answers with something the typed handlers of the TypeScript binding do not provide: the
+/// Whether the handler answers with something the typed handlers of the bindings do not provide: the
 /// validated parameters or the body as it was sent.
 fn reads_whole_request(route: &Route) -> bool {
     route.references().into_iter().any(|reference| {
@@ -285,6 +285,7 @@ fn ruby_route(route: &Route) -> minijinja::Value {
         // The setters of the Ruby binding take configuration as JSON text. ~keep
         jwt_auth => route.jwt_auth.as_ref().map(|jwt_auth| {
             code::pretty(&json!({
+                "algorithm": jwt_auth.algorithm.name(),
                 "key": { "type": "secret", "secret": jwt_auth.secret }
             }))
         }),
@@ -306,6 +307,7 @@ fn jwt_auth(route: &Route, syntax: &dyn Syntax) -> Option<minijinja::Value> {
     let jwt_auth = route.jwt_auth.as_ref()?;
     Some(context! {
         secret => syntax.literal(&Value::from(jwt_auth.secret.as_str())),
+        variant => jwt_auth.algorithm.variant(),
     })
 }
 

@@ -152,13 +152,33 @@ pub struct JwtAuth {
     pub algorithm: JwtAlgorithm,
 }
 
-/// The one algorithm the harness signs its tokens with. It is the default of every binding, so the apps do not
-/// name it.
+/// The signature algorithms the workload file may name.
+///
+/// The Python and TypeScript apps do not name `HS256`, because it is the default. Another algorithm needs a
+/// change to their templates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum JwtAlgorithm {
     /// HMAC with SHA-256.
     #[serde(rename = "HS256")]
     Hs256,
+}
+
+impl JwtAlgorithm {
+    /// The name in a JWT header, which is also the one in a configuration written as JSON.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Hs256 => "HS256",
+        }
+    }
+
+    /// The name of the enum variant in Rust.
+    #[must_use]
+    pub const fn variant(self) -> &'static str {
+        match self {
+            Self::Hs256 => "Hs256",
+        }
+    }
 }
 
 /// Compression middleware of a route.

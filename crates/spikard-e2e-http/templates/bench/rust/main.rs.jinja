@@ -7,15 +7,15 @@ use axum::http::HeaderValue;
 use axum::http::header::CONTENT_TYPE;
 use serde_json::{Value, json};
 use spikard::{
-    App, CompressionConfig, HandlerError, HandlerResult, HttpResponse, JwtConfig, Method, RequestContext, RouteBuilder,
-    ServerConfig,
+    App, CompressionConfig, HandlerError, HandlerResult, HttpResponse, JwtAlgorithm, JwtConfig, Method,
+    RequestContext, RouteBuilder, ServerConfig,
 };
 
 fn text(body: impl Into<String>) -> HandlerResult {
     Ok(HttpResponse::text(body))
 }
 
-/// Answer with JSON from a borrowed value, because `HttpResponse::json` would need a copy of a request body.
+/// Serializes a value that the request may still own, so `HttpResponse::json`, which takes one, would need a copy.
 fn json(value: &Value) -> HandlerResult {
     let body = serde_json::to_vec(value).map_err(HandlerError::internal)?;
     Ok(HttpResponse::bytes(body).with_header(CONTENT_TYPE, HeaderValue::from_static("application/json")))
@@ -46,7 +46,10 @@ fn app() -> Result<App, Box<dyn Error>> {
             .request_id(true)
 {% endif %}
 {% if route.jwt_auth %}
-            .jwt_auth(JwtConfig::from_secret({{ route.jwt_auth.secret }}))
+            .jwt_auth(
+                JwtConfig::from_secret({{ route.jwt_auth.secret }})
+                    .with_algorithm(JwtAlgorithm::{{ route.jwt_auth.variant }})
+            )
 {% endif %}
 {% if route.compression %}
             .compression(CompressionConfig {

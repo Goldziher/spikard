@@ -105,7 +105,7 @@ impl Syntax for Rust {
                 }
                 Piece::Reference(reference) => {
                     format_string.push_str("{}");
-                    arguments.push_str(&format!(", plain({})", rust_borrow(&self.reference(reference))));
+                    arguments.push_str(&format!(", plain({})", self.borrowed(reference)));
                 }
             }
         }
@@ -117,20 +117,25 @@ impl Syntax for Rust {
     }
 }
 
+impl Rust {
+    /// The part of the request as a `&Value`. A whole one is a reference already; indexing it gives a place.
+    fn borrowed(&self, reference: &Reference) -> String {
+        let borrow = match reference {
+            Reference::Parameters => "",
+            Reference::Body(path) if path.is_empty() => "",
+            _ => "&",
+        };
+        format!("{borrow}{}", self.reference(reference))
+    }
+}
+
 /// The argument of the `json` function in the Rust app, which takes a `&Value`.
 pub(super) fn rust_json_argument(syntax: &Rust, template: &Template) -> String {
     match template {
         Template::Reference(Reference::RawBodySize) => format!("&json!({})", expression(syntax, template)),
-        Template::Reference(reference) => rust_borrow(&syntax.reference(reference)),
+        Template::Reference(reference) => syntax.borrowed(reference),
         other => format!("&json!({})", expression(syntax, other)),
     }
-}
-
-/// The expression of a request part as a `&Value`. A whole body or parameter object is one already; indexing gives a
-/// place.
-fn rust_borrow(value: &str) -> String {
-    let borrow = if value.ends_with(']') { "&" } else { "" };
-    format!("{borrow}{value}")
 }
 
 /// A JSON document as Rust source that evaluates to a `Value`.
