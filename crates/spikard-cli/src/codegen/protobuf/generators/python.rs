@@ -4,10 +4,10 @@
 //! Generated code uses type hints compatible with Python 3.11+ and the google.protobuf library.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier};
+use super::base::map_proto_type_to_language;
 use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtoType, ProtobufSchema, ServiceDef};
 use anyhow::Result;
-use heck::ToSnakeCase;
+use spikard_codegen::escape::{IdentifierKind, python};
 
 /// Python Protobuf code generator
 #[derive(Default, Debug, Clone, Copy)]
@@ -37,7 +37,7 @@ impl ProtobufGenerator for PythonProtobufGenerator {
         code.push('\n');
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("PROTOBUF_PACKAGE = \"{package}\"\n\n"));
+            code.push_str(&format!("PROTOBUF_PACKAGE = {}\n\n", python::string_literal(package)));
         }
 
         for message in schema.messages.values() {
@@ -71,7 +71,7 @@ impl ProtobufGenerator for PythonProtobufGenerator {
         code.push_str("from google.protobuf import message as _message\n\n");
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("PROTOBUF_PACKAGE = \"{package}\"\n\n"));
+            code.push_str(&format!("PROTOBUF_PACKAGE = {}\n\n", python::string_literal(package)));
         }
 
         for message in schema.messages.values() {
@@ -103,7 +103,7 @@ impl ProtobufGenerator for PythonProtobufGenerator {
         }
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("PROTOBUF_PACKAGE = \"{package}\"\n\n"));
+            code.push_str(&format!("PROTOBUF_PACKAGE = {}\n\n", python::string_literal(package)));
         }
 
         if schema.services.is_empty() {
@@ -153,10 +153,13 @@ impl PythonProtobufGenerator {
     fn generate_message_class(&self, message: &MessageDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {}(_message.Message):\n", message.name));
+        code.push_str(&format!(
+            "class {}(_message.Message):\n",
+            type_identifier(&message.name)
+        ));
 
         if let Some(desc) = &message.description {
-            code.push_str(&format!("    \"\"\"{}.\"\"\"\n", escape_string(desc, "python")));
+            code.push_str(&format!("    {}\n", python::docstring(&format!("{desc}."), 4)));
         } else {
             code.push_str("    \"\"\"Generated protocol buffer message.\"\"\"\n");
         }
@@ -166,10 +169,10 @@ impl PythonProtobufGenerator {
         } else {
             for field in &message.fields {
                 if let Some(desc) = &field.description {
-                    code.push_str(&format!("    # {desc}\n"));
+                    code.push_str(&format!("    {}\n", python::comment(desc, 4)));
                 }
 
-                let field_name = sanitize_identifier(&field.name, "python");
+                let field_name = python::identifier(&field.name, IdentifierKind::Variable);
                 let is_optional = field.label == FieldLabel::Optional;
                 let is_repeated = field.label == FieldLabel::Repeated;
 
@@ -182,7 +185,7 @@ impl PythonProtobufGenerator {
             code.push_str("    def __init__(self");
 
             for field in &message.fields {
-                let field_name = sanitize_identifier(&field.name, "python");
+                let field_name = python::identifier(&field.name, IdentifierKind::Variable);
                 let is_optional = field.label == FieldLabel::Optional;
                 let is_repeated = field.label == FieldLabel::Repeated;
                 let field_type = map_proto_type_to_language(&field.field_type, "python", is_optional, is_repeated);
@@ -222,10 +225,10 @@ impl PythonProtobufGenerator {
     fn generate_enum_class(&self, enum_def: &crate::codegen::protobuf::spec_parser::EnumDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {}(int):\n", enum_def.name));
+        code.push_str(&format!("class {}(int):\n", type_identifier(&enum_def.name)));
 
         if let Some(desc) = &enum_def.description {
-            code.push_str(&format!("    \"\"\"{}.\"\"\"\n", escape_string(desc, "python")));
+            code.push_str(&format!("    {}\n", python::docstring(&format!("{desc}."), 4)));
         } else {
             code.push_str("    \"\"\"Protobuf enum type.\"\"\"\n");
         }
@@ -235,9 +238,13 @@ impl PythonProtobufGenerator {
         } else {
             for value in &enum_def.values {
                 if let Some(desc) = &value.description {
-                    code.push_str(&format!("    # {desc}\n"));
+                    code.push_str(&format!("    {}\n", python::comment(desc, 4)));
                 }
-                code.push_str(&format!("    {} = {}\n", value.name, value.number));
+                code.push_str(&format!(
+                    "    {} = {}\n",
+                    python::identifier(&value.name, IdentifierKind::Constant),
+                    value.number
+                ));
             }
         }
 
@@ -249,20 +256,16 @@ impl PythonProtobufGenerator {
     fn generate_service_class(&self, service: &ServiceDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {}Servicer:\n", service.name));
+        code.push_str(&format!(
+            "class {}:\n",
+            type_identifier(&format!("{} servicer", service.name))
+        ));
 
+        let mut summary = format!("Server handler interface for {}.", service.name);
         if let Some(desc) = &service.description {
-            code.push_str(&format!(
-                "    \"\"\"Server handler interface for {}. {}.\"\"\"\n",
-                service.name,
-                escape_string(desc, "python")
-            ));
-        } else {
-            code.push_str(&format!(
-                "    \"\"\"Server handler interface for {}.\"\"\"\n",
-                service.name
-            ));
+            summary.push_str(&format!(" {desc}."));
         }
+        code.push_str(&format!("    {}\n", python::docstring(&summary, 4)));
 
         if service.methods.is_empty() {
             code.push_str("    pass\n");
@@ -271,17 +274,17 @@ impl PythonProtobufGenerator {
                 code.push('\n');
 
                 if let Some(desc) = &method.description {
-                    code.push_str(&format!("    # {desc}\n"));
+                    code.push_str(&format!("    {}\n", python::comment(desc, 4)));
                 }
 
-                let method_name = sanitize_identifier(&method.name.to_snake_case(), "python");
-                let request_type = &method.input_type;
-                let response_type = &method.output_type;
+                let method_name = python::identifier(&method.name, IdentifierKind::Function);
+                let request_type = type_identifier(&method.input_type);
+                let response_type = type_identifier(&method.output_type);
 
                 let (async_keyword, return_type) = if method.output_streaming {
                     ("async ".to_string(), format!("AsyncIterator[{response_type}]"))
                 } else {
-                    ("async ".to_string(), response_type.clone())
+                    ("async ".to_string(), response_type)
                 };
 
                 code.push_str(&format!(
@@ -295,6 +298,12 @@ impl PythonProtobufGenerator {
 
         code
     }
+}
+
+/// The name of a declared type. A qualified reference names its last segment.
+fn type_identifier(name: &str) -> String {
+    let local = name.rsplit('.').next().unwrap_or(name);
+    python::identifier(local, IdentifierKind::Type).to_string()
 }
 
 #[cfg(test)]

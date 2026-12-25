@@ -4,9 +4,10 @@
 //! Generated code uses async/await patterns with protobufjs library for runtime type support.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier};
+use super::base::map_proto_type_to_language;
 use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
+use spikard_codegen::escape::{IdentifierKind, typescript};
 
 /// TypeScript Protobuf code generator
 #[derive(Default, Debug, Clone, Copy)]
@@ -26,7 +27,10 @@ impl ProtobufGenerator for TypeScriptProtobufGenerator {
         code.push_str("import * as $protobuf from \"protobufjs\";\n\n");
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("// Package: {package}\n\n"));
+            code.push_str(&format!(
+                "{}\n\n",
+                typescript::comment(&format!("Package: {package}"), 0)
+            ));
         }
 
         for message in schema.messages.values() {
@@ -54,7 +58,10 @@ impl ProtobufGenerator for TypeScriptProtobufGenerator {
         code.push_str("import * as $protobuf from \"protobufjs\";\n\n");
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("// Package: {package}\n\n"));
+            code.push_str(&format!(
+                "{}\n\n",
+                typescript::comment(&format!("Package: {package}"), 0)
+            ));
         }
 
         if schema.services.is_empty() {
@@ -80,7 +87,10 @@ impl ProtobufGenerator for TypeScriptProtobufGenerator {
         code.push_str("import * as $protobuf from \"protobufjs\";\n\n");
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("// Package: {package}\n\n"));
+            code.push_str(&format!(
+                "{}\n\n",
+                typescript::comment(&format!("Package: {package}"), 0)
+            ));
         }
 
         for message in schema.messages.values() {
@@ -113,22 +123,20 @@ impl TypeScriptProtobufGenerator {
         let mut code = String::new();
 
         if let Some(desc) = &message.description {
-            code.push_str("/**\n");
-            code.push_str(&format!(" * {}\n", escape_string(desc, "typescript")));
-            code.push_str(" */\n");
+            code.push_str(&format!("{}\n", typescript::docstring(desc, 0)));
         }
 
-        code.push_str(&format!("export interface {} {{\n", message.name));
+        code.push_str(&format!("export interface {} {{\n", type_identifier(&message.name)));
 
         if message.fields.is_empty() {
             code.push_str("}\n");
         } else {
             for field in &message.fields {
                 if let Some(desc) = &field.description {
-                    code.push_str(&format!("  /** {desc} */\n"));
+                    code.push_str(&format!("  {}\n", typescript::docstring(desc, 2)));
                 }
 
-                let field_name = sanitize_identifier(&field.name, "typescript");
+                let field_name = typescript::identifier(&field.name, IdentifierKind::Variable);
                 let is_optional = field.label == FieldLabel::Optional;
                 let is_repeated = field.label == FieldLabel::Repeated;
 
@@ -153,23 +161,25 @@ impl TypeScriptProtobufGenerator {
         let mut code = String::new();
 
         if let Some(desc) = &enum_def.description {
-            code.push_str("/**\n");
-            code.push_str(&format!(" * {}\n", escape_string(desc, "typescript")));
-            code.push_str(" */\n");
+            code.push_str(&format!("{}\n", typescript::docstring(desc, 0)));
         }
 
-        code.push_str(&format!("export enum {} {{\n", enum_def.name));
+        code.push_str(&format!("export enum {} {{\n", type_identifier(&enum_def.name)));
 
         if enum_def.values.is_empty() {
             code.push_str("}\n");
         } else {
             for (idx, value) in enum_def.values.iter().enumerate() {
                 if let Some(desc) = &value.description {
-                    code.push_str(&format!("  /** {desc} */\n"));
+                    code.push_str(&format!("  {}\n", typescript::docstring(desc, 2)));
                 }
 
                 let comma = if idx < enum_def.values.len() - 1 { "," } else { "" };
-                code.push_str(&format!("  {} = {}{}\n", value.name, value.number, comma));
+                code.push_str(&format!(
+                    "  {} = {}{comma}\n",
+                    typescript::identifier(&value.name, IdentifierKind::Constant),
+                    value.number
+                ));
             }
             code.push_str("}\n");
         }
@@ -182,18 +192,16 @@ impl TypeScriptProtobufGenerator {
     fn generate_service_class(&self, service: &ServiceDef) -> String {
         let mut code = String::new();
 
+        let mut summary = format!("Server handler interface for {}.", service.name);
         if let Some(desc) = &service.description {
-            code.push_str("/**\n");
-            code.push_str(&format!(" * Server handler interface for {}.\n", service.name));
-            code.push_str(&format!(" * {}\n", escape_string(desc, "typescript")));
-            code.push_str(" */\n");
-        } else {
-            code.push_str("/**\n");
-            code.push_str(&format!(" * Server handler interface for {}.\n", service.name));
-            code.push_str(" */\n");
+            summary.push_str(&format!("\n{desc}"));
         }
+        code.push_str(&format!("{}\n", typescript::docstring(&summary, 0)));
 
-        code.push_str(&format!("export class {}Service {{\n", service.name));
+        code.push_str(&format!(
+            "export class {} {{\n",
+            type_identifier(&format!("{} service", service.name))
+        ));
 
         if service.methods.is_empty() {
             code.push_str("}\n");
@@ -202,16 +210,16 @@ impl TypeScriptProtobufGenerator {
                 code.push('\n');
 
                 if let Some(desc) = &method.description {
-                    code.push_str(&format!("  /** {desc} */\n"));
+                    code.push_str(&format!("  {}\n", typescript::docstring(desc, 2)));
                 }
 
-                let method_name = sanitize_identifier(&method.name, "typescript");
+                let method_name = typescript::identifier(&method.name, IdentifierKind::Function);
                 let request_type = if method.input_streaming {
-                    format!("AsyncIterable<{}>", method.input_type)
+                    format!("AsyncIterable<{}>", type_identifier(&method.input_type))
                 } else {
-                    method.input_type.clone()
+                    type_identifier(&method.input_type)
                 };
-                let response_type = &method.output_type;
+                let response_type = type_identifier(&method.output_type);
 
                 let return_type = if method.output_streaming {
                     format!("AsyncIterable<{response_type}>")
@@ -232,6 +240,12 @@ impl TypeScriptProtobufGenerator {
 
         code
     }
+}
+
+/// The name of a declared type. A qualified reference names its last segment.
+fn type_identifier(name: &str) -> String {
+    let local = name.rsplit('.').next().unwrap_or(name);
+    typescript::identifier(local, IdentifierKind::Type).to_string()
 }
 
 #[cfg(test)]

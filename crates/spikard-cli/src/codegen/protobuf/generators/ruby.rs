@@ -4,9 +4,10 @@
 //! Generated code uses google-protobuf gem with RBS type signatures in comments.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier, to_pascal_case};
+use super::base::map_proto_type_to_language;
 use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
+use spikard_codegen::escape::{IdentifierKind, ruby};
 
 /// Ruby Protobuf code generator
 #[derive(Default, Debug, Clone, Copy)]
@@ -110,9 +111,9 @@ impl RubyProtobufGenerator {
 
     fn write_package_modules(&self, code: &mut String, schema: &ProtobufSchema) {
         if let Some(package) = &schema.package {
-            code.push_str(&format!("# Package: {package}\n\n"));
+            code.push_str(&format!("{}\n\n", ruby::comment(&format!("Package: {package}"), 0)));
             for (i, part) in package.split('.').enumerate() {
-                code.push_str(&format!("{}module {}\n", "  ".repeat(i), to_pascal_case(part)));
+                code.push_str(&format!("{}module {}\n", "  ".repeat(i), type_identifier(part)));
             }
         }
     }
@@ -137,15 +138,12 @@ impl RubyProtobufGenerator {
         let indent = "  ".repeat(module_depth);
         let mut code = String::new();
 
-        code.push_str(&format!(
-            "{}# {}\n",
-            indent,
-            message.description.as_deref().map_or_else(
-                || format!("Protocol Buffer message {}.", message.name),
-                ToString::to_string
-            )
-        ));
-        code.push_str(&format!("{}class {}\n", indent, message.name));
+        let summary = message
+            .description
+            .clone()
+            .unwrap_or_else(|| format!("Protocol Buffer message {}.", message.name));
+        code.push_str(&format!("{indent}{}\n", ruby::comment(&summary, indent.len())));
+        code.push_str(&format!("{indent}class {}\n", type_identifier(&message.name)));
         code.push_str(&format!("{indent}  include Google::Protobuf::MessageExts\n"));
         code.push_str(&format!(
             "{indent}  extend Google::Protobuf::MessageExts::ClassMethods\n"
@@ -156,10 +154,13 @@ impl RubyProtobufGenerator {
         } else {
             for field in &message.fields {
                 if let Some(desc) = &field.description {
-                    code.push_str(&format!("{indent}\n{indent}  # {}\n", escape_string(desc, "ruby")));
+                    code.push_str(&format!(
+                        "{indent}\n{indent}  {}\n",
+                        ruby::comment(desc, indent.len() + 2)
+                    ));
                 }
 
-                let field_name = sanitize_identifier(&field.name, "ruby");
+                let field_name = ruby::identifier(&field.name, IdentifierKind::Variable);
                 let is_optional = field.label == FieldLabel::Optional;
                 let is_repeated = field.label == FieldLabel::Repeated;
 
@@ -185,24 +186,25 @@ impl RubyProtobufGenerator {
         let indent = "  ".repeat(module_depth);
         let mut code = String::new();
 
-        code.push_str(&format!(
-            "{}# {}\n",
-            indent,
-            enum_def.description.as_deref().map_or_else(
-                || format!("Protocol Buffer enum {}.", enum_def.name),
-                ToString::to_string
-            )
-        ));
-        code.push_str(&format!("{}module {}\n", indent, enum_def.name));
+        let summary = enum_def
+            .description
+            .clone()
+            .unwrap_or_else(|| format!("Protocol Buffer enum {}.", enum_def.name));
+        code.push_str(&format!("{indent}{}\n", ruby::comment(&summary, indent.len())));
+        code.push_str(&format!("{indent}module {}\n", type_identifier(&enum_def.name)));
 
         if enum_def.values.is_empty() {
             code.push_str(&format!("{indent}end\n"));
         } else {
             for value in &enum_def.values {
                 if let Some(desc) = &value.description {
-                    code.push_str(&format!("{indent}  # {}\n", escape_string(desc, "ruby")));
+                    code.push_str(&format!("{indent}  {}\n", ruby::comment(desc, indent.len() + 2)));
                 }
-                code.push_str(&format!("{}  {} = {}\n", indent, value.name, value.number));
+                code.push_str(&format!(
+                    "{indent}  {} = {}\n",
+                    ruby::identifier(&value.name, IdentifierKind::Constant),
+                    value.number
+                ));
             }
             code.push_str(&format!("{indent}end\n"));
         }
@@ -216,19 +218,12 @@ impl RubyProtobufGenerator {
         let indent = "  ".repeat(module_depth);
         let mut code = String::new();
 
-        code.push_str(&format!(
-            "{}# {}\n",
-            indent,
-            service.description.as_deref().map_or_else(
-                || format!("Server handler interface for {}.", service.name),
-                |desc| format!(
-                    "Server handler interface for {}. {}",
-                    service.name,
-                    escape_string(desc, "ruby")
-                )
-            )
-        ));
-        code.push_str(&format!("{}class {}\n", indent, service.name));
+        let mut summary = format!("Server handler interface for {}.", service.name);
+        if let Some(desc) = &service.description {
+            summary.push_str(&format!(" {desc}"));
+        }
+        code.push_str(&format!("{indent}{}\n", ruby::comment(&summary, indent.len())));
+        code.push_str(&format!("{indent}class {}\n", type_identifier(&service.name)));
 
         if service.methods.is_empty() {
             code.push_str(&format!("{indent}end\n"));
@@ -239,12 +234,12 @@ impl RubyProtobufGenerator {
                 }
 
                 if let Some(desc) = &method.description {
-                    code.push_str(&format!("{indent}  # {}\n", escape_string(desc, "ruby")));
+                    code.push_str(&format!("{indent}  {}\n", ruby::comment(desc, indent.len() + 2)));
                 }
 
-                let method_name = sanitize_identifier(&method.name, "ruby");
-                let request_type = &method.input_type;
-                let response_type = &method.output_type;
+                let method_name = ruby::identifier(&method.name, IdentifierKind::Function);
+                let request_type = type_identifier(&method.input_type);
+                let response_type = type_identifier(&method.output_type);
 
                 if method.output_streaming {
                     code.push_str(&format!(
@@ -266,6 +261,12 @@ impl RubyProtobufGenerator {
 
         code
     }
+}
+
+/// The name of a declared type. A qualified reference names its last segment.
+fn type_identifier(name: &str) -> String {
+    let local = name.rsplit('.').next().unwrap_or(name);
+    ruby::identifier(local, IdentifierKind::Type).to_string()
 }
 
 #[cfg(test)]
@@ -422,14 +423,6 @@ mod tests {
         assert!(code.contains("@param request [GetUserRequest]"));
         assert!(code.contains("@return [User]"));
         assert!(code.contains("raise NotImplementedError"));
-    }
-
-    #[test]
-    fn test_to_pascal_case_integration() {
-        use crate::codegen::protobuf::generators::base::to_pascal_case;
-        assert_eq!(to_pascal_case("example"), "Example");
-        assert_eq!(to_pascal_case("user_service"), "UserService");
-        assert_eq!(to_pascal_case("api_v1"), "ApiV1");
     }
 
     #[test]
