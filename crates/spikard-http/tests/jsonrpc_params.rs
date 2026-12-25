@@ -296,6 +296,10 @@ async fn params_are_validated_against_the_request_schema() {
         assert_eq!(response["id"], id);
         assert_eq!(response["error"]["code"], -32602, "{response}");
         assert!(response.get("result").is_none(), "{response}");
+        let details = &response["error"]["data"]["details"];
+        assert_eq!(details["status"], 422, "{response}");
+        let errors = details["errors"].as_array().expect("validation errors");
+        assert!(!errors.is_empty(), "{response}");
     }
 }
 
@@ -334,6 +338,14 @@ async fn params_are_json_whatever_content_type_the_request_repeats() {
     )
     .await;
     assert_eq!(absent_params["result"], json!({"body": null, "raw_body": "null"}));
+}
+
+#[tokio::test]
+async fn a_plain_text_handler_error_stays_a_string() {
+    let response = call_rpc(&json!({"jsonrpc": "2.0", "method": "subtract", "params": [], "id": 1})).await;
+
+    assert_eq!(response["error"]["code"], -32603);
+    assert_eq!(response["error"]["data"], json!({"details": "no operands in []"}));
 }
 
 #[tokio::test]

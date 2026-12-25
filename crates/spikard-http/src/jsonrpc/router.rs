@@ -181,7 +181,7 @@ impl JsonRpcRouter {
             }
             Err((status, error_msg)) => {
                 let id = request.id.unwrap_or(Value::Null);
-                failed_call(status, Value::String(error_msg), id)
+                failed_call(status, error_details(error_msg), id)
             }
         }
     }
@@ -337,6 +337,14 @@ fn request_data_for_call(http_data: &RequestData, params: Option<Value>) -> Requ
         raw_body: Some(Bytes::from(params.to_string())),
         body: Arc::new(params),
         ..http_data.clone()
+    }
+}
+
+/// Returns the JSON object a handler error carries, or the text itself when it is not one.
+fn error_details(error_msg: String) -> Value {
+    match serde_json::from_str(&error_msg) {
+        Ok(details @ Value::Object(_)) => details,
+        _ => Value::String(error_msg),
     }
 }
 
