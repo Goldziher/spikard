@@ -272,6 +272,7 @@ sources = [
   "crates/spikard-http/src/auth/mod.rs",
   "crates/spikard-http/src/background.rs",
   "crates/spikard-http/src/openapi/mod.rs",
+  "crates/spikard-http/src/server/security_headers.rs",
   "crates/spikard-http/src/sse.rs",
   "crates/spikard-http/src/websocket.rs",
   "crates/spikard-http/src/testing.rs",
@@ -371,10 +372,14 @@ exclude_types = [
   "TestClient",
   "BackgroundJobMetadata",
   "BackgroundTaskConfig",
+  "FrameOptions",
   "GrpcConfig",
   "GraphQLSubscriptionSnapshot",
+  "HstsConfig",
+  "ReferrerPolicy",
   "ResponseSnapshot",
   "RouteBuilder",
+  "SecurityHeadersConfig",
   "SnapshotError",
   "SseEventProducer",
   "StaticFilesConfig",
@@ -397,7 +402,7 @@ serde_bytes = "0.11"
 tower = "0.5"
 
 [crates.wasm.exclude_fields]
-ServerConfig = ["grpc", "background_tasks", "enable_http_trace"]
+ServerConfig = ["grpc", "background_tasks", "enable_http_trace", "security_headers"]
 
 [crates.ffi]
 prefix = "spikard"

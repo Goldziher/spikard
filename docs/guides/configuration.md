@@ -89,6 +89,9 @@ Spikard parses a body as multipart only when its `Content-Type` is `multipart/fo
 - Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
 - With request IDs on, a client can send its own `x-request-id` of 1 to 128 letters, digits, `.`, `_` or `-`. Any other
   value is replaced by a generated UUID
+- Every response has `X-Content-Type-Options: nosniff`. In Rust, `ServerConfig::security_headers` also sets
+  `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive; all four are off
+  by default
 - Compression is configurable in ServerConfig or per route; CORS is configurable per route only
 
 ## Rate Limits

@@ -11,6 +11,7 @@ pub(crate) mod handler;
 pub(crate) mod lifecycle_execution;
 pub(crate) mod request_extraction;
 mod request_id;
+pub(crate) mod security_headers;
 mod static_files;
 
 use crate::error::Error;
@@ -26,6 +27,7 @@ use axum::extract::{DefaultBodyLimit, FromRequestParts, Path};
 use axum::http::header::ALLOW;
 use axum::routing::{MethodRouter, get, post};
 use client_address::TrustedProxies;
+use security_headers::SecurityHeaders;
 use spikard_core::type_hints;
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -588,7 +590,7 @@ pub fn build_router_with_handlers(
     di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
 ) -> Result<AxumRouter, String> {
     let defaults = ServerConfig::default();
-    build_router_with_handlers_inner(
+    let app = build_router_with_handlers_inner(
         routes,
         hooks,
         di_container,
@@ -596,7 +598,8 @@ pub fn build_router_with_handlers(
         defaults.max_body_size,
         true,
         Arc::default(),
-    )
+    )?;
+    Ok(SecurityHeaders::default().wrap(app))
 }
 
 fn build_router_with_handlers_inner(
@@ -1314,7 +1317,8 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         app = app.layer(request_id::request_id_layer());
     }
 
-    Ok(app)
+    let security_headers = SecurityHeaders::try_from(&config.security_headers).map_err(|e| e.to_string())?;
+    Ok(security_headers.wrap(app))
 }
 
 /// HTTP Server
@@ -1375,6 +1379,10 @@ impl Server {
         config: ServerConfig,
         route_count: Option<usize>,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        // The router builder adds these headers too, but not to routes that the application merges
+        // into the router afterwards. ~keep
+        let app = SecurityHeaders::try_from(&config.security_headers)?.wrap(app);
+
         // ~keep Honor SPIKARD_SERVER_PORT when set so e2e harnesses (and any deployment
         // ~keep that injects a port) can bind a runtime-chosen port without an explicit
         // ~keep config call. Falls back to the configured port (default 8000).

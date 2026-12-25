@@ -53,6 +53,7 @@ pub use spikard_http::{
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
     SameSite, SetCookie, StreamError, TrySendError,
 };
+pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
 use spikard_http::{

@@ -75,6 +75,8 @@ pub use openapi::{ContactInfo, LicenseInfo, OpenApiConfig, SecuritySchemeInfo, S
 pub use response::Response;
 #[cfg(not(target_arch = "wasm32"))]
 pub use server::Server;
+#[cfg(not(target_arch = "wasm32"))]
+pub use server::security_headers::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 pub use spikard_core::errors::StructuredError;
 pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig};
 pub use spikard_core::parameters::ParameterSource;
@@ -206,6 +208,9 @@ pub struct ServerConfig {
     /// Enable per-request HTTP tracing (tower-http `TraceLayer`)
     #[cfg(not(target_arch = "wasm32"))]
     pub enable_http_trace: bool,
+    /// Optional security response headers. `X-Content-Type-Options: nosniff` is always sent.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub security_headers: SecurityHeadersConfig,
     /// Dependency injection container
     #[serde(skip)]
     #[cfg_attr(alef, alef(skip))]
@@ -240,6 +245,8 @@ impl Default for ServerConfig {
             background_tasks: BackgroundTaskConfig::default(),
             #[cfg(not(target_arch = "wasm32"))]
             enable_http_trace: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            security_headers: SecurityHeadersConfig::default(),
             di_container: None,
         }
     }
@@ -334,6 +341,16 @@ impl ServerConfigBuilder {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn enable_http_trace(mut self, enable: bool) -> Self {
         self.config.enable_http_trace = enable;
+        self
+    }
+
+    /// Set the optional security response headers
+    ///
+    /// The router builder rejects a value that cannot be sent, such as a `frame_ancestors` source
+    /// with a space.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn security_headers(mut self, security_headers: SecurityHeadersConfig) -> Self {
+        self.config.security_headers = security_headers;
         self
     }
 
