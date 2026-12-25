@@ -190,7 +190,8 @@ impl Extension for HttpExtension {
     /// For Java, let the configuration builder take the port as an `int`; see
     /// [`emit::java::accept_int_port`].
     ///
-    /// For JNI, reject an export that takes a native handle; see [`emit::jni::check_no_handles`].
+    /// For JNI, reject an export that takes a native handle or lets a panic through; see
+    /// [`emit::jni::check_exports`].
     ///
     /// # Errors
     ///
@@ -216,7 +217,7 @@ impl Extension for HttpExtension {
             Language::Ruby => emit::magnus::transform(api, files)?,
             Language::Php => emit::php::transform(files)?,
             Language::Elixir => emit::rustler::transform(api, files)?,
-            Language::Jni => emit::jni::check_no_handles(files)?,
+            Language::Jni => emit::jni::check_exports(files)?,
             _ => {}
         }
         Ok(())
