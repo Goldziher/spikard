@@ -2,7 +2,9 @@
 
 use anyhow::Result;
 use serde_json::Value;
+use spikard_codegen::escape::typescript::string_literal;
 
+use crate::codegen::common::comment_text;
 use crate::codegen::openrpc::spec_parser::{
     OpenRpcSpec, extract_methods, get_method_params_class_name, get_result_class_name,
 };
@@ -21,9 +23,9 @@ impl OpenRpcGenerator for TypeScriptOpenRpcGenerator {
         code.push_str(" * JSON-RPC 2.0 handlers generated from OpenRPC specification.\n");
         code.push_str(" *\n");
         code.push_str(" * Generated from: ");
-        code.push_str(&spec.info.title);
+        code.push_str(&comment_text(&spec.info.title));
         code.push_str(" v");
-        code.push_str(&spec.info.version);
+        code.push_str(&comment_text(&spec.info.version));
         code.push('\n');
         code.push_str(" */\n\n");
 
@@ -77,7 +79,7 @@ impl OpenRpcGenerator for TypeScriptOpenRpcGenerator {
 
         for method in extract_methods(spec) {
             let handler_name = format!("handle{}", pascal_case(&method.name));
-            code.push_str(&format!("    if (method === \"{}\") {{\n", method.name));
+            code.push_str(&format!("    if (method === {}) {{\n", string_literal(&method.name)));
             code.push_str(&format!("      const result = await {handler_name}(params);\n"));
             code.push_str("      return { jsonrpc: \"2.0\", result, id };\n");
             code.push_str("    }\n");
@@ -177,10 +179,10 @@ fn generate_typescript_handler(
     ));
     code.push_str("  /**\n");
     if let Some(summary) = &method.summary {
-        code.push_str(&format!("   * {summary}\n"));
+        code.push_str(&format!("   * {}\n", comment_text(summary)));
     }
     if let Some(desc) = &method.description {
-        code.push_str(&format!("   *\n   * {desc}\n"));
+        code.push_str(&format!("   *\n   * {}\n", comment_text(desc)));
     }
     code.push_str("   *\n");
     code.push_str("   * @param params - Method parameters\n");
@@ -270,16 +272,30 @@ fn method_params_to_zod(params: &[crate::codegen::openrpc::spec_parser::OpenRpcP
         if !param.required {
             param_zod.push_str(".optional()");
         }
-        lines.push_str(&format!("  {}: {param_zod},\n", param.name));
+        lines.push_str(&format!("  {}: {param_zod},\n", property_key(&param.name)));
     }
 
     lines.push_str("})");
     lines
 }
 
+/// `name` as the key of an object literal, quoted unless it is an identifier.
+fn property_key(name: &str) -> String {
+    let is_identifier = !name.starts_with(|first: char| first.is_ascii_digit())
+        && !name.is_empty()
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_');
+    if is_identifier {
+        name.to_owned()
+    } else {
+        string_literal(name).to_string()
+    }
+}
+
 fn object_schema_to_zod(schema: &Value) -> String {
     let Some(properties) = schema.get("properties").and_then(Value::as_object) else {
-        return "z.record(z.unknown())".to_string();
+        return "z.record(z.string(), z.unknown())".to_string();
     };
 
     let required_fields = schema
@@ -294,7 +310,7 @@ fn object_schema_to_zod(schema: &Value) -> String {
         if !required_fields.iter().any(|required| required == field_name) {
             field_zod.push_str(".optional()");
         }
-        lines.push_str(&format!("  {field_name}: {field_zod},\n"));
+        lines.push_str(&format!("  {}: {field_zod},\n", property_key(field_name)));
     }
 
     lines.push_str("})");
@@ -312,4 +328,17 @@ fn pascal_case(input: &str) -> String {
             }
         })
         .collect::<String>()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::property_key;
+
+    #[test]
+    fn a_property_key_is_quoted_unless_it_is_an_identifier() {
+        assert_eq!(property_key("user_id"), "user_id");
+        assert_eq!(property_key("user-id"), "\"user-id\"");
+        assert_eq!(property_key("2fa"), "\"2fa\"");
+        assert_eq!(property_key(""), "\"\"");
+    }
 }

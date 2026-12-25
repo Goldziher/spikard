@@ -1,6 +1,7 @@
 //! Ruby code generation from `OpenAPI` schemas
 
 use super::RubyDtoStyle;
+use super::common::{EscapeContext, comment_text, escape_quotes};
 use super::schema_index::reference_name;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
@@ -74,7 +75,8 @@ module Types
 end
 
 ",
-                self.spec.openapi, self.spec.info.title
+                self.spec.openapi,
+                comment_text(&self.spec.info.title)
             ),
         }
     }
@@ -594,10 +596,12 @@ end
     fn generate_route_handler(&self, path: &str, method: &str, operation: &Operation) -> Result<String> {
         let mut output = String::new();
 
-        let sinatra_path = path.replace('{', ":").replace('}', "");
+        let sinatra_path = escape_quotes(path, EscapeContext::Ruby)
+            .replace('{', ":")
+            .replace('}', "");
 
         if let Some(summary) = &operation.summary {
-            output.push_str(&format!("  # {summary}\n"));
+            output.push_str(&format!("  # {}\n", comment_text(summary)));
         } else {
             output.push_str(&format!("  # {} {}\n", method.to_uppercase(), path));
         }
@@ -894,7 +898,7 @@ API.run!(host: '0.0.0.0', port: 4567) if __FILE__ == $PROGRAM_NAME
 
         if !string_type.enumeration.is_empty() {
             let values = string_type.enumeration.iter().flatten().cloned().collect::<Vec<_>>();
-            return Some(format!("enum: {}", values.join(", ")));
+            return Some(comment_text(&format!("enum: {}", values.join(", "))));
         }
 
         match &string_type.format {

@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
+use crate::codegen::common::{EscapeContext, comment_text, escape_quotes};
 
 /// Ruby `AsyncAPI` code generator
 pub struct RubyAsyncApiGenerator;
@@ -61,7 +62,7 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
         code.push_str("def main\n");
         code.push_str("  uri = ENV['URI'] || 'ws://localhost:8000");
         if let Some(first_channel) = channels.first() {
-            code.push_str(&first_channel.path);
+            code.push_str(&escape_quotes(&first_channel.path, EscapeContext::Ruby));
         }
         code.push_str("'\n");
         code.push_str("  puts \"Connecting to #{uri}...\"\n");
@@ -107,7 +108,7 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
 
             match protocol {
                 "websocket" => {
-                    code.push_str(&format!("# WebSocket handler for {}\n", channel.path));
+                    code.push_str(&format!("# WebSocket handler for {}\n", comment_text(&channel.path)));
                     code.push_str(&format!("class {handler_name}Handler < Spikard::WebSocketHandler\n"));
                     if channel.message_definitions.len() > 1 {
                         code.push_str("  PAYLOAD_CLASSES = [\n");
@@ -125,7 +126,7 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
                     }
                     code.push_str("  def handle_message(message)\n");
                     code.push_str("    payload = parse_message(message)\n");
-                    code.push_str(&format!("    # Handle messages for {}\n", channel.path));
+                    code.push_str(&format!("    # Handle messages for {}\n", comment_text(&channel.path)));
                     code.push_str("    payload.respond_to?(:to_h) ? payload.to_h : payload\n");
                     code.push_str("  end\n\n");
                     code.push_str("  private\n\n");
@@ -149,21 +150,27 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
                             code.push_str("    end\n");
                             code.push_str(&format!(
                                 "    raise ArgumentError, 'Unsupported message payload for {}'\n",
-                                channel.path
+                                escape_quotes(&channel.path, EscapeContext::Ruby)
                             ));
                         }
                     }
                     code.push_str("  end\n");
                     code.push_str("end\n\n");
-                    code.push_str(&format!("app.websocket('{}') do\n", channel.path));
+                    code.push_str(&format!(
+                        "app.websocket('{}') do\n",
+                        escape_quotes(&channel.path, EscapeContext::Ruby)
+                    ));
                     code.push_str(&format!("  {handler_name}Handler.new\n"));
                     code.push_str("end\n\n");
                 }
                 "sse" => {
-                    code.push_str(&format!("# Server-Sent Events producer for {}\n", channel.path));
+                    code.push_str(&format!(
+                        "# Server-Sent Events producer for {}\n",
+                        comment_text(&channel.path)
+                    ));
                     code.push_str(&format!("class {handler_name}Producer < Spikard::SseEventProducer\n"));
                     code.push_str("  def next_event\n");
-                    code.push_str(&format!("    # Stream events for {}\n", channel.path));
+                    code.push_str(&format!("    # Stream events for {}\n", comment_text(&channel.path)));
                     if let Some(message) = channel
                         .message_definitions
                         .iter()
@@ -179,7 +186,10 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
                     }
                     code.push_str("  end\n");
                     code.push_str("end\n\n");
-                    code.push_str(&format!("app.sse('{}') do\n", channel.path));
+                    code.push_str(&format!(
+                        "app.sse('{}') do\n",
+                        escape_quotes(&channel.path, EscapeContext::Ruby)
+                    ));
                     code.push_str(&format!("  {handler_name}Producer.new\n"));
                     code.push_str("end\n\n");
                 }
@@ -381,7 +391,7 @@ fn schema_to_ruby_value_expr(parent_name: &str, field_name: &str, schema: &Value
         let literals = enum_values
             .iter()
             .filter_map(Value::as_str)
-            .map(|value| format!("'{}'", value.replace('\'', "\\'")))
+            .map(|value| format!("'{}'", escape_quotes(value, EscapeContext::Ruby)))
             .collect::<Vec<_>>();
         if literals.is_empty() {
             format!("Assertions.expect_string(payload, :{field_name})")
@@ -389,7 +399,10 @@ fn schema_to_ruby_value_expr(parent_name: &str, field_name: &str, schema: &Value
             ruby_string_enum_expr(field_name, &literals)
         }
     } else if let Some(const_value) = schema.get("const").and_then(Value::as_str) {
-        ruby_string_enum_expr(field_name, &[format!("'{}'", const_value.replace('\'', "\\'"))])
+        ruby_string_enum_expr(
+            field_name,
+            &[format!("'{}'", escape_quotes(const_value, EscapeContext::Ruby))],
+        )
     } else {
         match schema.get("type").and_then(Value::as_str) {
             Some("string") => match schema.get("format").and_then(Value::as_str) {
@@ -449,7 +462,7 @@ fn schema_to_ruby_example_expr(class_name: &str, field_name: &str, schema: &Valu
         Some("string") => match schema.get("format").and_then(Value::as_str) {
             Some("date") => "Date.iso8601('2025-01-01')".to_string(),
             Some("date-time") => "Time.iso8601('2025-01-01T00:00:00Z')".to_string(),
-            _ => format!("'{}'", field_name.replace('\'', "\\'")),
+            _ => format!("'{}'", escape_quotes(field_name, EscapeContext::Ruby)),
         },
         Some("integer") => "1".to_string(),
         Some("number") => "1.0".to_string(),
@@ -496,7 +509,7 @@ fn schema_to_ruby_serialize_expr(field_name: &str, schema: &Value) -> String {
 
 fn literal_ruby_value(value: &Value) -> String {
     match value {
-        Value::String(value) => format!("'{}'", value.replace('\'', "\\'")),
+        Value::String(value) => format!("'{}'", escape_quotes(value, EscapeContext::Ruby)),
         Value::Bool(value) => value.to_string(),
         Value::Number(value) => value.to_string(),
         Value::Null => "nil".to_string(),

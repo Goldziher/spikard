@@ -3,7 +3,9 @@
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
+use spikard_codegen::escape::rust::string_literal;
 
+use crate::codegen::common::comment_text;
 use crate::codegen::openrpc::spec_parser::{
     OpenRpcMethod, OpenRpcSpec, get_method_params_class_name, get_result_class_name, resolve_schema, schema_ref_name,
 };
@@ -106,7 +108,7 @@ impl OpenRpcGenerator for RustOpenRpcGenerator {
             let params_class = get_method_params_class_name(&method.name);
             let result_class = get_result_class_name(&method.name);
             let handler_name = handler_name_for_method(&method.name);
-            code.push_str(&format!("        \"{}\" => {{\n", method.name));
+            code.push_str(&format!("        {} => {{\n", string_literal(&method.name)));
             code.push_str("            let raw_params = params.unwrap_or_else(|| serde_json::json!({}));\n");
             code.push_str(&format!(
                 "            let parsed_params: {params_class} = match serde_json::from_value(raw_params) {{\n"
@@ -188,7 +190,7 @@ fn generate_named_schema(code: &mut String, spec: &OpenRpcSpec, type_name: &str,
             let field_type =
                 json_schema_to_rust_type_in_context(spec, field_schema, required, Some(type_name), Some(field_name));
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
+                code.push_str(&format!("    #[serde(rename = {})]\n", string_literal(field_name)));
             }
             if !required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -213,7 +215,7 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
     for param in &method.params {
         emit_inline_field_types(code, spec, &params_class, &param.name, &param.schema)?;
     }
-    code.push_str(&format!("/// Parameters for `{}`.\n", method.name));
+    code.push_str(&format!("/// Parameters for `{}`.\n", comment_text(&method.name)));
     code.push_str("#[derive(Debug, Clone, Deserialize, JsonSchema)]\n");
     code.push_str(&format!("pub struct {params_class} {{\n"));
     if method.params.is_empty() {
@@ -229,7 +231,7 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
                 Some(&param.name),
             );
             if field_name != param.name {
-                code.push_str(&format!("    #[serde(rename = \"{}\")]\n", param.name));
+                code.push_str(&format!("    #[serde(rename = {})]\n", string_literal(&param.name)));
             }
             if !param.required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -244,7 +246,7 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
 
     let resolved_result = resolve_schema(spec, &method.result.schema);
     emit_nested_object_types(code, spec, &result_class, resolved_result)?;
-    code.push_str(&format!("/// Result payload for `{}`.\n", method.name));
+    code.push_str(&format!("/// Result payload for `{}`.\n", comment_text(&method.name)));
     if let Some(ref_name) = schema_ref_name(&method.result.schema) {
         code.push_str(&format!("pub type {result_class} = {};\n\n", ref_name.to_pascal_case()));
     } else if let Some(properties) = resolved_result.get("properties").and_then(Value::as_object) {
@@ -262,7 +264,7 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
                 Some(field_name),
             );
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
+                code.push_str(&format!("    #[serde(rename = {})]\n", string_literal(field_name)));
             }
             if !required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
