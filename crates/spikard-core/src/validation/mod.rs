@@ -2,6 +2,7 @@
 
 mod compile;
 pub mod error_mapper;
+mod failures;
 
 use jsonschema::Validator;
 use jsonschema::error::ValidationErrorKind;
@@ -10,6 +11,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use self::error_mapper::{ErrorCondition, ErrorMapper};
+use crate::problem::ProblemFieldError;
 
 /// The parts of a schema that lead to a `{"type": "string", "format": "binary"}` field.
 ///
@@ -311,6 +313,22 @@ impl SchemaValidator {
             .map(|error| error.to_string())
             .collect()
     }
+
+    /// Describe each violation without the rejected value, or return an empty list if the data matches the schema
+    ///
+    /// The entries read like those of [`Self::validate`], but none has an `input` or quotes a rejected value,
+    /// and each unexpected property gets an entry of its own. An entry can name the properties it is about.
+    #[must_use]
+    pub fn failures(&self, data: &Value) -> Vec<ProblemFieldError> {
+        let data = self.preprocess_binary_fields(data);
+        if self.compiled.is_valid(&data) {
+            return Vec::new();
+        }
+        self.compiled
+            .iter_errors(&data)
+            .flat_map(|error| failures::describe(&error))
+            .collect()
+    }
 }
 
 /// The path to what `error` is about, starting with `body`: a missing or unexpected property, or the rejected value.
@@ -324,6 +342,13 @@ fn location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
         _ => None,
     };
 
+    let mut loc = instance_location(error);
+    loc.extend(property);
+    loc
+}
+
+/// The path to the value that `error` rejects, starting with `body`.
+fn instance_location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
     std::iter::once("body".to_string())
         .chain(
             error
@@ -333,7 +358,6 @@ fn location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
                 .skip(1)
                 .map(|segment| segment.replace("~1", "/").replace("~0", "~")),
         )
-        .chain(property)
         .collect()
 }
 

@@ -808,3 +808,54 @@ fn test_loc_names_each_property_as_the_data_does() {
     });
     assert_eq!(failures, expected);
 }
+
+#[test]
+fn test_failures_keep_the_rejected_values_out() {
+    let validator = SchemaValidator::new(json!({
+        "type": "object",
+        "properties": {
+            "id/x": {"type": "integer"},
+            "kind": {"const": "chat"},
+            "minimum": {"type": "string", "maxLength": 3},
+            "names": {"propertyNames": {"maxLength": 3}}
+        },
+        "required": ["id/x"],
+        "additionalProperties": false
+    }))
+    .unwrap();
+    let data = json!({"kind": "SENTINEL", "minimum": "SENTINEL", "names": {"SENTINEL": 1}, "f/g": 1, "h": "SENTINEL"});
+
+    let mut failures = serde_json::to_value(validator.failures(&data)).unwrap();
+    failures
+        .as_array_mut()
+        .unwrap()
+        .sort_by_key(|failure| failure["loc"].to_string());
+
+    assert_eq!(
+        failures,
+        json!([
+            {
+                "type": "validation_error",
+                "loc": ["body", "f/g"],
+                "msg": "Additional properties are not allowed",
+                "ctx": {"additional_properties": false, "unexpected_field": "f/g"}
+            },
+            {
+                "type": "validation_error",
+                "loc": ["body", "h"],
+                "msg": "Additional properties are not allowed",
+                "ctx": {"additional_properties": false, "unexpected_field": "h"}
+            },
+            {"type": "missing", "loc": ["body", "id/x"], "msg": "Field required"},
+            {"type": "validation_error", "loc": ["body", "kind"], "msg": "\"chat\" was expected"},
+            {
+                "type": "string_too_long",
+                "loc": ["body", "minimum"],
+                "msg": "String should have at most 3 characters",
+                "ctx": {"max_length": 3}
+            },
+            {"type": "validation_error", "loc": ["body", "names"], "msg": "value is longer than 3 characters"}
+        ])
+    );
+    assert!(validator.failures(&json!({"id/x": 1})).is_empty());
+}
