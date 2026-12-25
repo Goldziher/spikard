@@ -30,17 +30,16 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXPECTED: dict[str, int] = {
     "extract": 8,
     "parse": 7,
+    "route_matching": 4,
     "router": 15,
     "serialize": 8,
     "validate": 8,
 }
 
-# `di` is a default feature of the published `spikard` crate, so it is measured with it.
 CARGO_BENCH = [
     *("cargo", "bench", "--locked"),
     *("-p", "spikard-core", "--bench", "core_hot_paths"),
     *("-p", "spikard-http", "--bench", "http_hot_paths"),
-    *("--features", "spikard-http/di"),
 ]
 
 # "<id>  time:   [<low> <estimate> <high>]". An id longer than 23 characters is on the line before. The

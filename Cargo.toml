@@ -18,6 +18,9 @@ members = [
     "examples/rust",
     "packages/swift/rust",
     "tools/benchmark-harness",
+    "tools/benchmark-harness/bindings/conversion",
+    "tools/benchmark-harness/bindings/node",
+    "tools/benchmark-harness/bindings/python",
 ]
 exclude = [
     "crates/spikard-php",

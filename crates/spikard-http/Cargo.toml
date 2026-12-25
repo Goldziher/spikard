@@ -108,6 +108,8 @@ uuid = "1.30"
 chrono = "0.4"
 criterion = { workspace = true, features = ["async_tokio"] }
 doc-comment = "0.3"
+# The crate axum looks routes up with. The instruction-count gate measures the lookup on its own. ~keep
+matchit = "0.8"
 tempfile = "3.27"
 tracing-subscriber.workspace = true
 
