@@ -11,10 +11,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use spikard_core::ProblemCode;
-use spikard_core::problem_code::PROBLEM_BASE_URI;
 use spikard_graphql::GraphQLError;
+use spikard_http::ProblemCode;
 
+/// `PROBLEM_BASE_URI` of `spikard-core`, which is not a dependency of `spikard-graphql`.
+const BASE_URI: &str = "https://goldziher.github.io/spikard/errors/";
 const UPDATE_DOCS: &str = "SPIKARD_UPDATE_DOCS";
 const BEGIN: &str = "<!-- BEGIN GENERATED GRAPHQL ERRORS -->\n";
 const END: &str = "<!-- END GENERATED GRAPHQL ERRORS -->";
@@ -129,8 +130,8 @@ fn type_uri(error: &GraphQLError) -> String {
 
 fn slug(error: &GraphQLError) -> String {
     type_uri(error)
-        .strip_prefix(PROBLEM_BASE_URI)
-        .unwrap_or_else(|| panic!("the type of {error:?} is outside {PROBLEM_BASE_URI}"))
+        .strip_prefix(BASE_URI)
+        .unwrap_or_else(|| panic!("the type of {error:?} is outside {BASE_URI}"))
         .to_string()
 }
 
@@ -280,11 +281,7 @@ fn visit_extensions<'a>(value: &'a Value, visit: &mut impl FnMut(&'a Value)) {
     match value {
         Value::Object(members) => {
             for (name, member) in members {
-                if name == "extensions"
-                    && member["type"]
-                        .as_str()
-                        .is_some_and(|uri| uri.starts_with(PROBLEM_BASE_URI))
-                {
+                if name == "extensions" && member["type"].as_str().is_some_and(|uri| uri.starts_with(BASE_URI)) {
                     visit(member);
                 }
                 visit_extensions(member, visit);

@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use spikard_core::ProblemCode;
+use spikard_http::ProblemCode;
 use thiserror::Error;
 
 /// Result type alias for GraphQL operations
