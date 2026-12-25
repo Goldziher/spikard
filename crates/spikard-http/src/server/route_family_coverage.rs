@@ -245,6 +245,7 @@ fn assert_call_failed(response: &Response, status: StatusCode) {
     let code = match status {
         StatusCode::REQUEST_TIMEOUT => "4",
         StatusCode::PAYLOAD_TOO_LARGE | StatusCode::TOO_MANY_REQUESTS => "8",
+        StatusCode::INTERNAL_SERVER_ERROR => "13",
         StatusCode::UNAUTHORIZED => "16",
         other => panic!("no gRPC code for {other}"),
     };
@@ -556,6 +557,27 @@ async fn a_grpc_call_does_not_get_the_policy_of_a_route_with_its_path() {
     assert_problem(RouteFamily::Grpc, call, StatusCode::UNAUTHORIZED, "unauthorized").await;
     let call = send(&router, with_key(request(RouteFamily::Grpc))).await;
     assert_eq!(call.status(), StatusCode::OK);
+}
+
+/// Only step 1 catches a panic of an `on_error` hook, so its answer has to become a gRPC status too.
+#[cfg(feature = "unstable-grpc")]
+#[tokio::test]
+async fn a_panic_that_only_step_1_catches_is_a_grpc_status() {
+    let files = files();
+    let broken = crate::lifecycle::error_hook("broken", |_code, response| async move {
+        assert!(!response.status().is_client_error(), "secret-marker");
+        Ok(response)
+    });
+    let config = ServerConfig {
+        lifecycle_hooks: Some(Arc::new(LifecycleHooks::builder().on_error(broken).build())),
+        ..protected()
+    };
+
+    let response = send(&application(config, files.path()), request(RouteFamily::Grpc)).await;
+
+    assert_call_failed(&response, StatusCode::INTERNAL_SERVER_ERROR);
+    let message = response.headers()["grpc-message"].to_str().expect("ASCII");
+    assert!(!message.contains("secret-marker"), "{message}");
 }
 
 /// The code of a source file, without its comments and its module of tests.
