@@ -14,6 +14,7 @@ mod generate;
 mod options;
 mod plan;
 mod project;
+mod project_file;
 #[cfg(feature = "mcp")]
 pub mod schemas;
 
@@ -21,9 +22,10 @@ pub use error::{ErrorCode, ErrorDocument, ErrorLocation, ErrorReport, ExitStatus
 pub use generate::{
     GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest,
     GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
-    GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, generate_asyncapi_bundle,
-    generate_asyncapi_fixtures, generate_asyncapi_handlers, generate_asyncapi_test_app, generate_graphql,
-    generate_jsonrpc, generate_openapi, generate_php_dto, generate_protobuf, generate_sql,
+    GenerateOptions, GeneratePhpDtoRequest, GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest,
+    generate_asyncapi_bundle, generate_asyncapi_fixtures, generate_asyncapi_handlers, generate_asyncapi_test_app,
+    generate_graphql, generate_jsonrpc, generate_openapi, generate_php_dto, generate_project, generate_protobuf,
+    generate_sql,
 };
 pub use options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SqlDialect, Transport};
 pub use plan::{FileAction, FileReport, GenerationResult};
@@ -53,8 +55,9 @@ impl Operation {
 }
 
 /// Every operation. A CLI command exists if and only if the MCP tool does.
-pub const OPERATIONS: [Operation; 14] = [
+pub const OPERATIONS: [Operation; 15] = [
     Operation::new("init", "init_project", "init"),
+    Operation::new("generate", "generate_project", "generation"),
     Operation::new("generate openapi", "generate_openapi", "generation"),
     Operation::new("generate asyncapi", "generate_asyncapi_handlers", "generation"),
     Operation::new("generate jsonrpc", "generate_jsonrpc", "generation"),

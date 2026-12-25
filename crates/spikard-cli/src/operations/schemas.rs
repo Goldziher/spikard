@@ -2,6 +2,7 @@
 //!
 //! They are published in `docs/cli/schemas`. A test compares the published files with these types.
 
+use super::project_file::ProjectConfig;
 use super::{AsyncApiValidationSummary, DoctorReport, ErrorDocument, FeatureSummary, GenerationResult, InitResult};
 use rmcp::schemars::{JsonSchema, Schema, generate::SchemaSettings};
 
@@ -17,6 +18,14 @@ pub fn published() -> [(&'static str, Schema); 6] {
         ("generation", schema_of::<GenerationResult>()),
         ("init", schema_of::<InitResult>()),
     ]
+}
+
+/// Schema of `spikard.toml`, published next to the others as `spikard-toml`.
+#[must_use]
+pub fn project_file() -> Schema {
+    SchemaSettings::draft2020_12()
+        .into_generator()
+        .into_root_schema_for::<ProjectConfig>()
 }
 
 fn schema_of<T: JsonSchema>() -> Schema {

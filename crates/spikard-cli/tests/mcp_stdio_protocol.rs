@@ -35,53 +35,61 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
     .expect("write SQL queries");
     std::fs::write(workdir.join("package.json"), "{}").expect("write manifest");
 
+    std::fs::write(
+        workdir.join("spikard.toml"),
+        "[[generate.openapi]]\nschema = \"todo-api.openapi.yaml\"\nlang = \"python\"\nout = \"configured\"\n",
+    )
+    .expect("write project file");
+
+    let openapi = schema("todo-api.openapi.yaml");
     let asyncapi = schema("chat-service.asyncapi.yaml");
     BTreeMap::from([
         (
             "init_project",
             json!({ "name": "demo", "language": "python", "directory": output("projects") }),
         ),
+        ("generate_project", json!({})),
         (
             "generate_openapi",
-            json!({ "schema": schema("todo-api.openapi.yaml"), "output": output("openapi.py") }),
+            json!({ "schema": openapi, "language": "python", "out": output("code") }),
         ),
         (
             "generate_asyncapi_handlers",
-            json!({ "schema": asyncapi, "language": "python", "output": output("asyncapi.py") }),
+            json!({ "schema": asyncapi, "language": "python", "out": output("code") }),
         ),
         (
             "generate_jsonrpc",
-            json!({ "schema": schema("user-api.openrpc.json"), "output": output("jsonrpc.py") }),
+            json!({ "schema": schema("user-api.openrpc.json"), "language": "python", "out": output("code") }),
         ),
         (
             "generate_graphql",
-            json!({ "schema": output("schema.graphql"), "output": output("graphql.py") }),
+            json!({ "schema": output("schema.graphql"), "language": "python", "out": output("code") }),
         ),
         (
             "generate_protobuf",
-            json!({ "schema": schema("user-service.proto"), "output": output("protobuf.py") }),
+            json!({ "schema": schema("user-service.proto"), "language": "python", "out": output("code") }),
         ),
-        ("generate_php_dto", json!({ "output": output("php") })),
+        ("generate_php_dto", json!({ "out": output("php") })),
         (
             "generate_sql",
             json!({
                 "queries": output("queries.sql"),
                 "schema": [output("schema.sql")],
-                "lang": ["python"],
-                "output": output("sql")
+                "language": "python",
+                "out": output("sql")
             }),
         ),
         (
             "generate_asyncapi_fixtures",
-            json!({ "schema": asyncapi, "output": output("fixtures") }),
+            json!({ "schema": asyncapi, "out": output("fixtures") }),
         ),
         (
             "generate_asyncapi_test_app",
-            json!({ "schema": asyncapi, "language": "python", "output": output("app.py") }),
+            json!({ "schema": asyncapi, "language": "python", "out": output("code") }),
         ),
         (
             "generate_asyncapi_bundle",
-            json!({ "schema": asyncapi, "output": output("bundle") }),
+            json!({ "schema": asyncapi, "out": output("bundle") }),
         ),
         ("validate_asyncapi", json!({ "schema": asyncapi })),
         ("doctor", json!({ "directory": workdir })),
