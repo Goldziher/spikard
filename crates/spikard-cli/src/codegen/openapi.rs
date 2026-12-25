@@ -101,7 +101,7 @@ impl Generator {
             TargetLanguage::Elixir => {
                 let (spec, mut diagnostics) = preview(parsed)?;
                 let generator = ElixirGenerator::new(spec, dto.elixir);
-                diagnostics.extend(generator.unsupported_parameters()?);
+                diagnostics.extend(generator.unsupported()?);
                 return Ok(Self::Elixir(Box::new(generator), diagnostics));
             }
         };

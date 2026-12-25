@@ -93,6 +93,108 @@ fn the_placeholder_of_a_recursive_schema_ends() {
 }
 
 #[test]
+fn the_schema_of_a_body_has_the_components_it_refers_to() {
+    let generated = openapi(RECURSIVE);
+    let attribute = |name: &str| {
+        let start = format!("  @{name} %{{\n");
+        let (_, rest) = generated.code.split_once(&start).expect("the attribute");
+        rest.split_once("\n  }\n").expect("the end of the attribute").0
+    };
+    let category = attribute("get_category_response_schema");
+    assert_contains(category, &["\"components\" => %{", "\"Category\" => %{"]);
+    assert!(!category.contains("\"Author\" => %{"), "{category}");
+    assert_contains(
+        attribute("get_author_response_schema"),
+        &["\"Author\" => %{", "\"Publication\" => %{", "\"Book\" => %{"],
+    );
+    assert!(
+        !generated
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("body is not validated")),
+        "{:#?}",
+        generated.diagnostics
+    );
+}
+
+#[test]
+fn bodies_with_a_reference_that_does_not_resolve_are_reported() {
+    let generated = openapi(
+        r##"
+openapi: 3.0.3
+info: { title: Outside, version: 1.0.0 }
+paths:
+  /notes:
+    post:
+      operationId: addNote
+      requestBody:
+        content:
+          application/json:
+            schema: { type: array, items: { $ref: "shared.yaml#/Note" } }
+      responses:
+        "201":
+          description: A note
+          content:
+            application/json:
+              schema: { $ref: "shared.yaml#/Note" }
+"##,
+    );
+    let operation = "/paths/~1notes/post";
+    assert_reported(
+        &generated,
+        &format!("{operation}/requestBody"),
+        "the request body is not validated: the reference `shared.yaml#/Note` does not lead to a component schema",
+    );
+    assert_reported(
+        &generated,
+        &format!("{operation}/responses/201"),
+        "the response body is not validated: its schema is not a component",
+    );
+    assert!(!generated.code.contains("_schema: @"), "{}", generated.code);
+    assert_contains(
+        &generated.code,
+        &["_body = Spikard.Request.get_body(request)", "Response.status(201)"],
+    );
+}
+
+#[test]
+fn the_placeholder_of_schemas_that_all_refer_to_each_other_is_small() {
+    const SCHEMAS: usize = 8;
+    let schemas = (0..SCHEMAS)
+        .map(|index| {
+            let properties = (0..SCHEMAS)
+                .filter(|other| *other != index)
+                .map(|other| format!("        p{other}: {{ $ref: \"#/components/schemas/Node{other}\" }}\n"))
+                .collect::<Vec<_>>()
+                .concat();
+            format!("    Node{index}:\n      type: object\n      properties:\n{properties}")
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let generated = openapi(&format!(
+        r##"
+openapi: 3.0.3
+info: {{ title: Graph, version: 1.0.0 }}
+paths:
+  /nodes:
+    get:
+      operationId: getNode
+      responses:
+        "200":
+          description: A node
+          content:
+            application/json:
+              schema: {{ $ref: "#/components/schemas/Node0" }}
+components:
+  schemas:
+{schemas}"##
+    ));
+    let (_, handler) = generated.code.split_once("def get_node(").expect("the handler");
+    // The response and the 50 references that a placeholder follows have seven properties each.
+    assert_eq!(handler.matches(" => ").count(), 51 * (SCHEMAS - 1));
+}
+
+#[test]
 fn a_component_does_not_redefine_a_built_in_type() {
     let names = [
         "List",
@@ -207,6 +309,13 @@ paths:
       parameters:
         - { name: name, in: path, required: true, schema: { type: string } }
       responses: { "204": { description: Nothing } }
+  /x/{a}-{b}:
+    get:
+      operationId: getPair
+      parameters:
+        - { name: a, in: path, required: true, schema: { type: string } }
+        - { name: b, in: path, required: true, schema: { type: string } }
+      responses: { "204": { description: Nothing } }
 "##,
     );
     let post = "/paths/~1posts~1{id}";
@@ -233,17 +342,29 @@ paths:
         ),
         (
             "/paths/~1files~1{name}.txt/get/parameters/0".to_string(),
-            "the path parameter `name` is not validated: its placeholder is not a whole segment of the path",
+            "the path parameter `name` is not validated: the route does not capture it, because its placeholder is \
+             not a whole segment of the path, so the handler has no value for it",
+        ),
+        (
+            "/paths/~1x~1{a}-{b}/get/parameters/0".to_string(),
+            "the path parameter `a` is not validated: the route does not capture it, because its placeholder is \
+             not a whole segment of the path, so the handler has no value for it",
+        ),
+        (
+            "/paths/~1x~1{a}-{b}/get/parameters/1".to_string(),
+            "the path parameter `b` is not validated: the route does not capture it, because its placeholder is \
+             not a whole segment of the path, so the handler has no value for it",
         ),
     ] {
         assert_reported(&generated, &pointer, message);
     }
     assert_eq!(
         generated.diagnostics.len(),
-        6,
+        8,
         "a parameter of the path item is reported once: {:#?}",
         generated.diagnostics
     );
+    assert_contains(&generated.code, &["get \"/x/{a}-{b}\", &Handlers.get_pair/1"]);
     // Both parameters named `id` are read, each into a variable of its own.
     assert_contains(
         &generated.code,

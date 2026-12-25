@@ -8,7 +8,7 @@ use openapiv3::{
     OpenAPI, Operation, Parameter, ParameterData, ParameterSchemaOrContent, PathStyle, QueryStyle, ReferenceOr, Schema,
     SchemaKind, StatusCode, StringFormat, Type, VariantOrUnknownOrEmpty,
 };
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Number, Value, json};
 use spikard_codegen::backend::{Owner, ProjectFile};
 use spikard_codegen::escape::{IdentifierKind, Language, Scope, elixir};
 use spikard_codegen::frontend::{Diagnostic, DiagnosticKind};
@@ -19,9 +19,15 @@ use crate::codegen::SchemaRegistry;
 /// Line length of the scaffolded `.formatter.exs`; longer bindings are broken after the `=`.
 const MAX_LINE_LENGTH: usize = 120;
 
-/// How many references a placeholder follows into each other. Without a limit, schemas that all refer
-/// to each other give a placeholder whose size grows exponentially.
-const MAX_PLACEHOLDER_REFERENCES: usize = 5;
+/// How many references a placeholder follows into each other.
+const MAX_PLACEHOLDER_DEPTH: usize = 5;
+
+/// How many references a placeholder follows in all. With the depth alone, the size of a placeholder
+/// grows as a power of the number of schemas that refer to each other.
+const MAX_PLACEHOLDER_REFERENCES: usize = 50;
+
+/// The start of a reference to a component schema.
+const SCHEMAS: &str = "#/components/schemas/";
 
 /// The types without parameters that Elixir and Erlang define. A module cannot define them again.
 const BUILT_IN_TYPES: &[&str] = &[
@@ -105,6 +111,15 @@ struct RouteParameter<'a> {
     pointer: String,
 }
 
+/// The references that a placeholder follows.
+#[derive(Default)]
+struct PlaceholderReferences<'a> {
+    /// The components that contain the current place.
+    open: Vec<&'a str>,
+    /// How many were followed so far.
+    followed: usize,
+}
+
 /// The parameters of an operation, and those that the generated code does not carry.
 struct RouteParameters<'a> {
     list: Vec<RouteParameter<'a>>,
@@ -134,15 +149,17 @@ impl ElixirGenerator {
         }
     }
 
-    /// What the parameters of the document have that the generated code does not carry.
+    /// What the parameters and bodies of the document have that the generated code does not carry.
     ///
     /// # Errors
     ///
     /// Returns an error if a schema cannot be read.
-    pub fn unsupported_parameters(&self) -> Result<Vec<Diagnostic>> {
+    pub fn unsupported(&self) -> Result<Vec<Diagnostic>> {
         let mut unsupported: Vec<Diagnostic> = Vec::new();
         self.iter_paths(|path, method, operation| {
-            for diagnostic in self.route_parameters(path, method, operation)?.unsupported {
+            let parameters = self.route_parameters(path, method, operation)?.unsupported;
+            let bodies = self.unvalidated_bodies(path, method, operation)?;
+            for diagnostic in parameters.into_iter().chain(bodies) {
                 // The operations of a path share the parameters of its path item.
                 if !unsupported.contains(&diagnostic) {
                     unsupported.push(diagnostic);
@@ -251,15 +268,73 @@ impl ElixirGenerator {
         }
     }
 
-    fn render_schema_literal(&self, schema: &Schema) -> Result<String> {
-        let value = serde_json::to_value(schema)?;
-        Ok(self.render_elixir_value(&value, 1))
+    /// The JSON Schema of a body with the components that it refers to, so that the runtime can
+    /// resolve every reference inside it, or why there is none.
+    fn body_schema(&self, schema_ref: &ReferenceOr<Schema>) -> Result<Result<Value, String>> {
+        let Some(schema) = self.resolve_schema(schema_ref) else {
+            return Ok(Err("its schema is not a component".to_string()));
+        };
+        let mut document = serde_json::to_value(schema)?;
+        let mut references = BTreeSet::new();
+        let mut pending = Vec::new();
+        prepare_schema(&mut document, &mut pending);
+        let mut embedded = Map::new();
+        while let Some(reference) = pending.pop() {
+            let component = reference
+                .strip_prefix(SCHEMAS)
+                .and_then(|rest| rest.split('/').next())
+                .filter(|name| !embedded.contains_key(*name))
+                .and_then(|name| Some((name, self.spec.components.as_ref()?.schemas.get(name)?)));
+            if let Some((name, component)) = component {
+                let mut component = serde_json::to_value(component)?;
+                prepare_schema(&mut component, &mut pending);
+                embedded.insert(name.to_string(), component);
+            }
+            references.insert(reference);
+        }
+        if !embedded.is_empty() {
+            document["components"] = json!({ "schemas": embedded });
+        }
+        let unresolved = references.iter().find(|reference| {
+            reference
+                .strip_prefix('#')
+                .is_none_or(|pointer| document.pointer(pointer).is_none())
+        });
+        Ok(match unresolved {
+            Some(reference) => Err(format!(
+                "the reference `{reference}` does not lead to a component schema"
+            )),
+            None => Ok(document),
+        })
+    }
+
+    /// The bodies of an operation whose schema the router does not have.
+    fn unvalidated_bodies(&self, path: &str, method: &str, operation: &Operation) -> Result<Vec<Diagnostic>> {
+        let owner = format!("{}/{method}", path_pointer(path));
+        let request = self
+            .request_body_schema(operation)
+            .map(|schema| ("request", format!("{owner}/requestBody"), schema));
+        let response = self
+            .response_schema(operation)
+            .map(|(status, schema)| ("response", format!("{owner}/responses/{status}"), schema));
+
+        let mut unsupported = Vec::new();
+        for (name, pointer, schema) in request.into_iter().chain(response) {
+            if let Err(reason) = self.body_schema(schema)? {
+                unsupported.push(Diagnostic {
+                    kind: DiagnosticKind::Unsupported,
+                    pointer,
+                    message: format!("the {name} body is not validated: {reason}"),
+                });
+            }
+        }
+        Ok(unsupported)
     }
 
     /// The component schema that `reference` leads to, with its name.
     fn component_schema<'a>(&'a self, reference: &'a str) -> Option<(&'a str, &'a Schema)> {
         let components = self.spec.components.as_ref()?;
-        follow(reference, "#/components/schemas/", |name| components.schemas.get(name))
+        follow(reference, SCHEMAS, |name| components.schemas.get(name))
     }
 
     fn resolve_schema<'a>(&'a self, schema_ref: &'a ReferenceOr<Schema>) -> Option<&'a Schema> {
@@ -332,28 +407,32 @@ impl ElixirGenerator {
         }
     }
 
-    /// The placeholder of a schema inside another one. `None` for a component that is among the
-    /// `open` ones, which contain this place, or that is too deep.
+    /// The placeholder of a schema inside another one. `None` for a component that contains this
+    /// place, or that is beyond the limits of a placeholder.
     fn nested_placeholder<'a>(
         &'a self,
         schema_ref: &'a ReferenceOr<Box<Schema>>,
-        open: &mut Vec<&'a str>,
+        references: &mut PlaceholderReferences<'a>,
     ) -> Option<Value> {
         let reference = match schema_ref {
-            ReferenceOr::Item(schema) => return Some(self.schema_placeholder(schema, open)),
+            ReferenceOr::Item(schema) => return Some(self.schema_placeholder(schema, references)),
             ReferenceOr::Reference { reference } => reference,
         };
         let (name, schema) = self.component_schema(reference)?;
-        if open.len() >= MAX_PLACEHOLDER_REFERENCES || open.contains(&name) {
+        if references.open.contains(&name)
+            || references.open.len() >= MAX_PLACEHOLDER_DEPTH
+            || references.followed >= MAX_PLACEHOLDER_REFERENCES
+        {
             return None;
         }
-        open.push(name);
-        let value = self.schema_placeholder(schema, open);
-        open.pop();
+        references.followed += 1;
+        references.open.push(name);
+        let value = self.schema_placeholder(schema, references);
+        references.open.pop();
         Some(value)
     }
 
-    fn schema_placeholder<'a>(&'a self, schema: &'a Schema, open: &mut Vec<&'a str>) -> Value {
+    fn schema_placeholder<'a>(&'a self, schema: &'a Schema, references: &mut PlaceholderReferences<'a>) -> Value {
         if let Some(example) = schema.schema_data.example.clone() {
             return example;
         }
@@ -373,13 +452,13 @@ impl ElixirGenerator {
                 array
                     .items
                     .iter()
-                    .filter_map(|item| self.nested_placeholder(item, open))
+                    .filter_map(|item| self.nested_placeholder(item, references))
                     .collect(),
             ),
             SchemaKind::Type(Type::Object(object)) => {
                 let mut map = Map::new();
                 for (name, schema_ref) in &object.properties {
-                    let value = self.nested_placeholder(schema_ref, open).unwrap_or(Value::Null);
+                    let value = self.nested_placeholder(schema_ref, references).unwrap_or(Value::Null);
                     map.insert(name.clone(), value);
                 }
                 Value::Object(map)
@@ -397,7 +476,7 @@ impl ElixirGenerator {
         operation: &'a Operation,
     ) -> Result<RouteParameters<'a>> {
         let route_names = route_names(path);
-        let owner = format!("/paths/{}", path.replace('~', "~0").replace('/', "~1"));
+        let owner = path_pointer(path);
         let inherited = self
             .spec
             .paths
@@ -445,7 +524,11 @@ impl ElixirGenerator {
                 _ => None,
             };
             let schema = if route_name == Some(None) {
-                Err("its placeholder is not a whole segment of the path".to_string())
+                Err(
+                    "the route does not capture it, because its placeholder is not a whole segment of the path, \
+                     so the handler has no value for it"
+                        .to_string(),
+                )
             } else {
                 self.parameter_value_schema(parameter, source)?
             };
@@ -560,7 +643,7 @@ impl ElixirGenerator {
         ])))
     }
 
-    fn request_body_schema<'a>(&'a self, operation: &'a Operation) -> Option<&'a Schema> {
+    fn request_body_schema<'a>(&'a self, operation: &'a Operation) -> Option<&'a ReferenceOr<Schema>> {
         let body = operation.request_body.as_ref()?;
         let request_body = match body {
             ReferenceOr::Item(item) => item,
@@ -570,26 +653,17 @@ impl ElixirGenerator {
                 follow(reference, "#/components/requestBodies/", |name| bodies.get(name))?.1
             }
         };
-        let media_type = request_body.content.get("application/json")?;
-        media_type
-            .schema
-            .as_ref()
-            .and_then(|schema_ref| self.resolve_schema(schema_ref))
+        request_body.content.get("application/json")?.schema.as_ref()
     }
 
-    fn response_schema<'a>(&'a self, operation: &'a Operation) -> Option<(u16, &'a Schema)> {
-        let response = operation
+    /// The schema of the first successful response, with the status that it is declared for.
+    fn response_schema<'a>(&'a self, operation: &'a Operation) -> Option<(&'a StatusCode, &'a ReferenceOr<Schema>)> {
+        let (status, response) = operation
             .responses
             .responses
             .iter()
-            .find_map(|(status, response_ref)| match status {
-                StatusCode::Code(code) if (200..300).contains(code) => Some((*code, response_ref)),
-                StatusCode::Range(2) => Some((200, response_ref)),
-                _ => None,
-            })?;
-
-        let status = response.0;
-        let response = match response.1 {
+            .find(|(status, _)| success_status(status).is_some())?;
+        let response = match response {
             ReferenceOr::Item(item) => item,
             ReferenceOr::Reference { reference } => {
                 let responses = &self.spec.components.as_ref()?.responses;
@@ -597,12 +671,8 @@ impl ElixirGenerator {
             }
         };
 
-        let media_type = response.content.get("application/json")?;
-        media_type
-            .schema
-            .as_ref()
-            .and_then(|schema_ref| self.resolve_schema(schema_ref))
-            .map(|schema| (status, schema))
+        let schema = response.content.get("application/json")?.schema.as_ref()?;
+        Some((status, schema))
     }
 
     fn route_options(
@@ -624,15 +694,19 @@ impl ElixirGenerator {
             options.push(format!("parameter_schema: @{attr_name}"));
         }
 
-        if let Some(schema) = self.request_body_schema(operation) {
+        if let Some(schema) = self.request_body_schema(operation)
+            && let Ok(schema) = self.body_schema(schema)?
+        {
             let attr_name = format!("{operation_id}_request_schema");
-            prelude.push(format!("  @{} {}\n", attr_name, self.render_schema_literal(schema)?));
+            prelude.push(format!("  @{} {}\n", attr_name, self.render_elixir_value(&schema, 1)));
             options.push(format!("request_schema: @{attr_name}"));
         }
 
-        if let Some((_, schema)) = self.response_schema(operation) {
+        if let Some((_, schema)) = self.response_schema(operation)
+            && let Ok(schema) = self.body_schema(schema)?
+        {
             let attr_name = format!("{operation_id}_response_schema");
-            prelude.push(format!("  @{} {}\n", attr_name, self.render_schema_literal(schema)?));
+            prelude.push(format!("  @{} {}\n", attr_name, self.render_elixir_value(&schema, 1)));
             options.push(format!("response_schema: @{attr_name}"));
         }
 
@@ -951,22 +1025,22 @@ impl ElixirGenerator {
             code.push('\n');
         }
 
-        if let Some((status, schema)) = self.response_schema(operation) {
-            let payload = self.render_elixir_value(&self.schema_placeholder(schema, &mut Vec::new()), 3);
+        let status = operation
+            .responses
+            .responses
+            .keys()
+            .find_map(success_status)
+            .unwrap_or(200);
+        let schema = self
+            .response_schema(operation)
+            .and_then(|(_, schema)| self.resolve_schema(schema));
+        if let Some(schema) = schema {
+            let placeholder = self.schema_placeholder(schema, &mut PlaceholderReferences::default());
+            let payload = self.render_elixir_value(&placeholder, 3);
             code.push_str(&format!(
                 "    Response.json(\n      {payload},\n      status: {status}\n    )\n"
             ));
         } else {
-            let status = operation
-                .responses
-                .responses
-                .keys()
-                .find_map(|status| match status {
-                    StatusCode::Code(code) if (200..300).contains(code) => Some(*code),
-                    StatusCode::Range(2) => Some(200),
-                    _ => None,
-                })
-                .unwrap_or(200);
             code.push_str(&format!("    Response.status({status})\n"));
         }
 
@@ -1051,9 +1125,24 @@ fn follow<'a, T>(
     }
 }
 
-/// The name in a segment of a path that is one placeholder.
+/// The status to answer with for a declared one, if that is a success.
+fn success_status(status: &StatusCode) -> Option<u16> {
+    match status {
+        StatusCode::Code(code) if (200..300).contains(code) => Some(*code),
+        StatusCode::Range(2) => Some(200),
+        _ => None,
+    }
+}
+
+/// The JSON Pointer of a path item.
+fn path_pointer(path: &str) -> String {
+    format!("/paths/{}", path.replace('~', "~0").replace('/', "~1"))
+}
+
+/// The name in a segment of a path that is one placeholder. A segment such as `{a}-{b}` is not.
 fn placeholder(segment: &str) -> Option<&str> {
-    segment.strip_prefix('{')?.strip_suffix('}')
+    let name = segment.strip_prefix('{')?.strip_suffix('}')?;
+    (!name.contains(['{', '}'])).then_some(name)
 }
 
 /// The name in the route of each placeholder of `path`. The runtime has the value under this name, so
@@ -1121,6 +1210,33 @@ fn is_single_value(schema: &Schema) -> bool {
     }
 }
 
+/// Write `schema` and the schemas inside it as the runtime reads them, and add their references to
+/// `references`. An example or a default value can look like a reference, so only the keywords that
+/// hold schemas are followed.
+fn prepare_schema(schema: &mut Value, references: &mut Vec<String>) {
+    *schema = numeric_bounds(schema.take());
+    let Some(keywords) = schema.as_object_mut() else {
+        return;
+    };
+    for (keyword, value) in keywords {
+        match (keyword.as_str(), value) {
+            ("$ref", Value::String(reference)) => references.push(reference.clone()),
+            ("properties", Value::Object(properties)) => {
+                for property in properties.values_mut() {
+                    prepare_schema(property, references);
+                }
+            }
+            ("allOf" | "anyOf" | "oneOf", Value::Array(members)) => {
+                for member in members {
+                    prepare_schema(member, references);
+                }
+            }
+            ("items" | "additionalProperties" | "not", inner) => prepare_schema(inner, references),
+            _ => {}
+        }
+    }
+}
+
 /// `schema` with numbers for the exclusive bounds, which are flags in `OpenAPI` 3.0.
 fn numeric_bounds(mut schema: Value) -> Value {
     if let Some(keywords) = schema.as_object_mut() {
@@ -1140,7 +1256,7 @@ mod tests {
     use super::*;
     use openapiv3::{Info, Paths};
     use serde_json::json;
-    use spikard_http::ParameterValidator;
+    use spikard_http::{ParameterValidator, SchemaValidator};
     use std::collections::HashMap;
 
     #[test]
@@ -1173,6 +1289,7 @@ mod tests {
             generator.route_path("/a/{post-id}/b/{post_id}/c/{file}.txt"),
             "/a/:post_id/b/:post_id2/c/{file}.txt"
         );
+        assert_eq!(generator.route_path("/x/{a}-{b}/{c}"), "/x/{a}-{b}/:c");
     }
 
     /// The parameter schema of `GET /posts/{post-id}` with `parameters`.
@@ -1236,6 +1353,79 @@ mod tests {
         );
         assert!(read("0", "b").is_err(), "the bound of `page` is exclusive");
         assert!(read("1", "c").is_err(), "`c` is not a `Tag`");
+    }
+
+    /// The schema for a body with `schema`, in a document with `schemas` as its components.
+    fn body_schema(schema: Value, schemas: &Value) -> Result<Value, String> {
+        let spec = serde_json::from_value(json!({
+            "openapi": "3.0.3",
+            "info": { "title": "Bodies", "version": "1.0.0" },
+            "paths": {},
+            "components": { "schemas": schemas }
+        }))
+        .expect("a valid document");
+        let schema = serde_json::from_value(schema).expect("a valid schema");
+        ElixirGenerator::new(spec, ElixirDtoStyle::Typespecs)
+            .body_schema(&schema)
+            .expect("the schema is read")
+    }
+
+    #[test]
+    fn the_runtime_resolves_the_references_of_a_body_schema() {
+        let schema = body_schema(
+            json!({ "$ref": "#/components/schemas/Category" }),
+            &json!({
+                "Category": {
+                    "type": "object",
+                    "required": ["name"],
+                    "properties": {
+                        "name": { "type": "string" },
+                        "rank": { "$ref": "#/components/schemas/Alias" },
+                        "children": { "type": "array", "items": { "$ref": "#/components/schemas/Category" } }
+                    }
+                },
+                "Alias": { "$ref": "#/components/schemas/Rank" },
+                "Rank": { "type": "integer", "minimum": 0, "exclusiveMinimum": true },
+                "Unused": { "type": "string" }
+            }),
+        )
+        .expect("every reference is resolved");
+        let embedded = schema["components"]["schemas"].as_object().expect("the components");
+        let mut names: Vec<&str> = embedded.keys().map(String::as_str).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["Alias", "Category", "Rank"]);
+
+        let validator = SchemaValidator::new(schema).expect("the runtime accepts the schema");
+        let nested = |leaf: Value| json!({ "name": "a", "children": [{ "name": "b", "children": [leaf] }] });
+        validator
+            .validate(&nested(json!({ "name": "c", "rank": 1 })))
+            .expect("the value is valid");
+        assert!(
+            validator.validate(&nested(json!({ "rank": 1 }))).is_err(),
+            "a nested category needs a name"
+        );
+        assert!(
+            validator.validate(&nested(json!({ "name": "c", "rank": 0 }))).is_err(),
+            "the bound of `Rank` is exclusive"
+        );
+    }
+
+    #[test]
+    fn a_body_schema_follows_only_the_references_of_schemas() {
+        let example = json!({ "$ref": "elsewhere.json" });
+        let schema = json!({ "type": "object", "example": example, "properties": { "example": { "type": "string" } } });
+        assert_eq!(body_schema(schema.clone(), &json!({})), Ok(schema));
+
+        let part = json!({ "type": "array", "items": { "$ref": "#/components/schemas/Note/properties/text" } });
+        let schemas = json!({ "Note": { "type": "object", "properties": { "text": { "type": "string" } } } });
+        let schema = body_schema(part, &schemas).expect("a part of a component is embedded with it");
+        assert_eq!(schema["components"]["schemas"], schemas);
+
+        let outside = json!({ "type": "array", "items": example });
+        assert_eq!(
+            body_schema(outside, &json!({})),
+            Err("the reference `elsewhere.json` does not lead to a component schema".to_string())
+        );
     }
 
     #[test]
