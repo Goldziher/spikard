@@ -24,5 +24,5 @@ crate does not re-export them.
 
 | Topic | Why | Tracking issue |
 | --- | --- | --- |
-| OpenAPI-generated project | `spikard generate openapi` writes one Rust file whose handlers all answer 501, and it has no place for your own handlers | [#327](https://github.com/Goldziher/spikard/issues/327), [#340](https://github.com/Goldziher/spikard/issues/340) |
+| OpenAPI-generated project | `spikard generate openapi` keeps your handlers in a file of their own, but no example uses its output yet | [#340](https://github.com/Goldziher/spikard/issues/340) |
 | Agent tool server | The crate cannot serve routes as MCP tools yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |
