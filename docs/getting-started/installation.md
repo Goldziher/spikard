@@ -117,7 +117,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     Add to your `build.zig.zon`. `zig fetch` downloads the release and writes its URL and hash:
 
     ```bash
-    zig fetch --save=spikard https://github.com/Goldziher/spikard/archive/v0.18.0.tar.gz
+    zig fetch --save=spikard https://github.com/Goldziher/spikard/releases/download/v0.18.0/spikard-zig-v0.18.0.tar.gz
     ```
 
     Requires Zig 0.17 or later.
