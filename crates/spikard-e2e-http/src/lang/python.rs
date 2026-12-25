@@ -98,7 +98,8 @@ fn build_middleware_value(middleware: Option<&HttpMiddleware>) -> serde_json::Va
 
 /// Render the server-pattern `app_harness.py` that spawns the SUT HTTP server.
 ///
-/// Ported verbatim from alef's `python/config.rs::render_app_harness` (3-arg form).
+/// Based on alef's `python/config.rs::render_app_harness`; the port and host are passed through
+/// `ServerConfig`.
 ///
 /// # Panics
 ///
