@@ -2,6 +2,8 @@
 
 import json
 import sys
+import tomllib
+import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
@@ -70,6 +72,65 @@ def check_ruby(examples, *cases):
     return check_report("ruby", examples, json.dumps({"examples": tests}))
 
 
+TEST_CLASS = {"auth": "AuthTest", "hello-world": "HelloWorldTest"}
+
+
+def check_php(examples, *cases):
+    tests = "".join(f'<testcase classname="Examples.{TEST_CLASS[topic]}">{child}</testcase>' for topic, child in cases)
+    return check_report("php", examples, f"<testsuites><testsuite>{tests}</testsuite></testsuites>")
+
+
+def check_elixir(examples, *topics):
+    lines = [f"/a/examples/elixir/test/{topic.replace('-', '_')}_test.exs\n" for topic in topics]
+    return check_report("elixir", examples, "".join(lines))
+
+
+def check_go(examples, *cases):
+    package = "github.com/Goldziher/spikard/examples/go"
+    events = [{"Action": action, "Package": f"{package}/{topic}", "Test": test} for topic, test, action in cases]
+    # Go also reports the end of each package, and compiler output is not JSON.
+    events.append({"Action": "pass", "Package": f"{package}/auth"})
+    lines = "\n".join(["# a compiler warning", *map(json.dumps, events)])
+    return check("go", examples, f"print({lines!r})")
+
+
+def check_java(examples, *cases):
+    suites = [
+        f'<testsuite><testcase classname="a.{TEST_CLASS[topic]}">{child}</testcase></testsuite>'
+        for topic, child in cases
+    ]
+    return check(
+        "java",
+        examples,
+        "import sys, pathlib; root = pathlib.Path(sys.argv[1]); root.mkdir()\n"
+        f"for number, suite in enumerate({suites!r}): (root / f'TEST-{{number}}.xml').write_text(suite)",
+    )
+
+
+def check_csharp(examples, *cases):
+    results = "".join(
+        f'<UnitTestResult testName="Examples.Tests.{TEST_CLASS[topic]}s.A(b: 1.5)" outcome="{outcome}"/>'
+        for topic, outcome in cases
+    )
+    namespace = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"
+    report = f'<TestRun xmlns="{namespace}"><Results>{results}</Results></TestRun>'
+    return check(
+        "csharp",
+        examples,
+        "import sys, pathlib; root = pathlib.Path(sys.argv[1]); root.mkdir()\n"
+        f"(root / 'report.trx').write_text({report!r})",
+    )
+
+
+PASSED = {
+    check_php: [("auth", ""), ("auth", ""), ("hello-world", "")],
+    check_elixir: ["auth", "auth", "hello-world"],
+    check_go: [("auth", "TestA", "pass"), ("auth", "TestB", "pass"), ("hello-world", "TestA", "pass")],
+    check_java: [("auth", ""), ("auth", ""), ("hello-world", "")],
+    check_csharp: [("auth", "Passed"), ("auth", "Passed"), ("hello-world", "Passed")],
+}
+
+
 def test_expected_rust_counts_pass(examples, capsys):
     assert check_rust(examples) == 0
     assert "rust examples: 3 tests passed in 2 examples, expected 3" in capsys.readouterr().out
@@ -101,7 +162,13 @@ def test_expected_ruby_counts_pass(examples, capsys):
     assert "ruby examples: 3 tests passed in 2 examples, expected 3" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("check_language", [check_typescript, check_ruby])
+@pytest.mark.parametrize("check_language", PASSED)
+def test_expected_counts_pass(examples, capsys, check_language):
+    assert check_language(examples, *PASSED[check_language]) == 0
+    assert "examples: 3 tests passed in 2 examples, expected 3" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("check_language", [check_typescript, check_ruby, *PASSED])
 def test_a_report_without_tests_fails(examples, capsys, check_language):
     assert check_language(examples) == 1
     assert "auth: 0 tests passed, expected 2" in capsys.readouterr().err
@@ -119,10 +186,36 @@ def test_ruby_tests_that_did_not_pass_do_not_count(examples, capsys, status):
     assert "auth: 1 tests passed, expected 2" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("language", ["python", "typescript", "ruby"])
+@pytest.mark.parametrize(
+    ("check_language", "case"),
+    [
+        *((check_php, ("auth", child)) for child in ("<skipped/>", "<failure/>", "<error/>")),
+        *((check_java, ("auth", child)) for child in ("<skipped/>", "<failure/>", "<error/>")),
+        *((check_csharp, ("auth", outcome)) for outcome in ("NotExecuted", "Failed")),
+        *((check_go, ("auth", "TestB", action)) for action in ("skip", "fail")),
+        (check_go, ("auth", "TestA/subtest", "pass")),
+    ],
+)
+def test_other_results_do_not_count(examples, capsys, check_language, case):
+    passed = PASSED[check_language]
+    assert check_language(examples, case, *passed[1:]) == 1
+    assert "auth: 1 tests passed, expected 2" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("language", ["python", "typescript", "ruby", "php", "elixir", "csharp"])
 def test_a_missing_report_fails(examples, language):
     with pytest.raises(run_tests.ExamplesError, match="no report"):
         check(language, examples, "")
+
+
+def test_a_missing_directory_of_java_reports_fails(examples):
+    with pytest.raises(run_tests.ExamplesError, match="no report"):
+        check("java", examples, "")
+
+
+def test_the_command_runs_in_the_directory_of_the_language(examples, capsys):
+    check("elixir", examples, "import os, sys; print(os.getcwd()); open(sys.argv[1], 'w').close()")
+    assert str(examples / "elixir") in capsys.readouterr().out
 
 
 def test_an_untested_example_fails(examples, capsys):
@@ -187,6 +280,13 @@ def test_an_example_without_a_readme_fails(examples, capsys):
         ("typescript", "typescript/auth/app.ts", 'import { App } from "../../../crates/spikard-node/index.mjs";'),
         ("ruby", "ruby/auth/app.rb", 'require "spikard/introspection"'),
         ("ruby", "ruby/auth/app.rb", "Spikard.app_run([])"),
+        ("php", "php/auth/app.php", "app_run([], null);"),
+        ("php", "php/auth/app.php", "require __DIR__ . '/../../../packages/php/src/App.php';"),
+        ("elixir", "elixir/auth/app.exs", "Spikard.Native.app_run([])"),
+        ("elixir", "elixir/auth/app.exs", "alias Spikard.{App, Native}"),
+        ("go", "go/auth/main.go", 'import "github.com/Goldziher/spikard/packages/go/cmd/setup"'),
+        ("java", "java/auth/Main.java", "import dev.spikard.NativeLib;"),
+        ("csharp", "csharp/auth/Program.cs", '[DllImport("spikard_ffi")]'),
     ],
 )
 def test_an_import_that_is_not_public_fails(examples, language, path, source):
@@ -213,3 +313,11 @@ def test_colours_and_other_lines_are_ignored():
 def test_the_repository_layout_matches_its_table(language):
     expected = run_tests.expected_counts(run_tests.EXAMPLES, language)
     assert run_tests.layout_problems(run_tests.EXAMPLES, language, expected) == []
+
+
+def test_the_java_examples_use_the_version_of_the_workspace():
+    # `alef sync-versions` writes both. Another version would test a published package instead of this checkout.
+    cargo = tomllib.loads((run_tests.EXAMPLES.parent / "Cargo.toml").read_text(encoding="utf-8"))
+    pom = ET.parse(run_tests.EXAMPLES / "java/pom.xml")  # noqa: S314
+    maven = {"m": "http://maven.apache.org/POM/4.0.0"}
+    assert pom.findtext("m:properties/m:spikard.version", namespaces=maven) == cargo["workspace"]["package"]["version"]
