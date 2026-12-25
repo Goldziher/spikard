@@ -4,7 +4,7 @@
 
 mod literals;
 
-pub(crate) use literals::{graphql_string, python_bool, typescript_object_key};
+pub(crate) use literals::{graphql_string, typescript_object_key};
 
 /// End `code` with a newline if it does not already.
 pub(crate) fn ensure_trailing_newline(mut code: String) -> String {

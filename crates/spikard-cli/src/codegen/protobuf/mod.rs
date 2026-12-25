@@ -8,9 +8,7 @@ pub mod generators;
 pub mod schema;
 
 pub use compiler::{ProtobufError, parse_proto_schema, parse_proto_schema_in_workspace, parse_proto_schema_string};
-pub use schema::{
-    EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufSchema, ServiceDef,
-};
+pub use schema::{EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufSchema};
 
 pub use generators::{ProtobufGenerator, ProtobufTarget};
 
