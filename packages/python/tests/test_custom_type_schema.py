@@ -14,19 +14,23 @@ class _DescribesItself(type):
 
 
 class Letter(metaclass=_DescribesItself):
-    pass
+    """A type that has a schema."""
 
 
 class Opaque:
-    pass
+    """A type without a schema."""
 
 
 class Word(msgspec.Struct):
+    """Uses the type in a field and in a list."""
+
     first: Letter
     rest: list[Letter]
 
 
 class Box(msgspec.Struct):
+    """Uses the type without a schema."""
+
     content: Opaque
 
 
