@@ -86,6 +86,7 @@ jobs:
               - "fixtures/**"
               - "packages/elixir/.credo.exs"
               - "packages/elixir/.formatter.exs"
+              - "plugin/.ai-rulez/skills/**"
               - "testing_data/**"
               - "zensical.toml"
               - "scripts/ci/python/ci_ok.py"
