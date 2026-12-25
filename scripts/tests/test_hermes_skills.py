@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "plugin/.ai-rulez/skills/spikard"
 PROBE = """
 import json
 from hermes_cli.plugins import PluginManager
@@ -20,12 +21,11 @@ assert names == ["spikard"], f"registered skill count/name mismatch: {names}"
 skill = manager.find_plugin_skill("spikard:spikard")
 assert skill is not None and skill.is_file(), "registered skill is unreadable"
 references = sorted((skill.parent / "references").glob("*.md"))
-assert len(references) == 6, f"expected six skill references, received {len(references)}"
 assert all(path.stat().st_size > 100 for path in references), "empty skill reference"
 result = registry.dispatch("spikard_call", {"tool": "unknown"})
 assert isinstance(result, str), "unsupported Hermes result contract"
 assert "Choose a supported tool" in json.loads(result)["error"], result
-print("Hermes native discovery: one skill, six readable references")
+print("references: " + " ".join(path.name for path in references))
 """
 
 
@@ -56,7 +56,9 @@ class HermesSkillTests(unittest.TestCase):
         """A native registration succeeds with all bundled resources readable."""
         result = self.probe(remove_skill=False)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "one skill, six readable references" in result.stdout
+        references = sorted(path.name for path in (SOURCE / "references").glob("*.md"))
+        assert references, "the source of the skill has no references"
+        assert f"references: {' '.join(references)}" in result.stdout.splitlines(), result.stdout
 
     def test_should_reject_an_installation_missing_its_registered_skill(self) -> None:
         """The contract fails for missing installed bytes rather than passing empty."""

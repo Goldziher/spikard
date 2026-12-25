@@ -1,10 +1,10 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:67172f7b3bbd5fce4eba5a28e600f072916cd61f04900fe7a69febcac678317b
-Source-Hash: blake3:0127dc00e3a78548916eb660101c37a3c7577b17227783fa947ec8a055142858
+Content-Hash: blake3:5bf9190a49e76fa610bfed9a19255759b92031bccbeeee83f2fa0ed12090a2c2
+Source-Hash: blake3:39638d307a152310e1390245bff78cd3da23b2dcc381f8fbd37f0560cd5862be
 Schema-Version: v1
 -->
 
 # Concepts
 
-- [Spikard](SKILL.md) - Scaffold Spikard projects and generate code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL schemas using the Spikard CLI or its MCP server. Use when building or updating Spikard-based apps, fixtures, test apps, or agent workflows that should prefer code generation over handwritten boilerplate.
+- [Spikard](SKILL.md) - Build an HTTP service with Spikard in Python, TypeScript, Ruby or Rust, with routes, validated request bodies, authentication, problem details and tests, and generate code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL schemas with the Spikard CLI or its MCP server. Use when writing, testing or debugging an application that imports Spikard, or when starting one from an API schema.

@@ -5,7 +5,7 @@ build-backend = 'hatchling.build'
 [project]
 name = 'spikard-hermes-plugin'
 version = '0.18.0'
-description = "Generate HTTP applications, schema handlers and fixtures using Spikard's local CLI and MCP server."
+description = 'Build HTTP services with Spikard, and generate code from API schemas with its CLI and MCP server.'
 license = 'MIT'
 requires-python = '>=3.11'
 dependencies = ['mcp==1.30.0', 'PyYAML==6.0.3']
@@ -13,7 +13,7 @@ keywords = ['http', 'code-generation', 'openapi', 'asyncapi', 'graphql', 'grpc',
 
 [project.readme]
 content-type = 'text/markdown'
-text = "# spikard Hermes plugin\n\nGenerate HTTP applications, schema handlers and fixtures using Spikard's local CLI and MCP server.\n\nInstall this package in the same Python environment as Hermes Agent:\n\n```sh\npython -m pip install spikard-hermes-plugin\n```\n\nEnable the plugin through Hermes Agent's plugin configuration. Available registrations depend on the plugin's authored Hermes adapter.\n"
+text = "# spikard Hermes plugin\n\nBuild HTTP services with Spikard, and generate code from API schemas with its CLI and MCP server.\n\nInstall this package in the same Python environment as Hermes Agent:\n\n```sh\npython -m pip install spikard-hermes-plugin\n```\n\nEnable the plugin through Hermes Agent's plugin configuration. Available registrations depend on the plugin's authored Hermes adapter.\n"
 
 [project.entry-points]
 [project.entry-points.'hermes_agent.plugins']
