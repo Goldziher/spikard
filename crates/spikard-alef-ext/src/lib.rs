@@ -194,7 +194,7 @@ impl Extension for HttpExtension {
     /// [`emit::abi`]. For Go and C#, pass the destructor of a handler context to it; see
     /// [`emit::service_callers`].
     ///
-    /// The JNI route makes no change.
+    /// For JNI, reject an export that takes a native handle; see [`emit::jni::check_no_handles`].
     ///
     /// # Errors
     ///
@@ -222,7 +222,7 @@ impl Extension for HttpExtension {
             Language::Ruby => emit::magnus::transform(api, files)?,
             Language::Php => emit::php::transform(files)?,
             Language::Elixir => emit::rustler::transform(api, files)?,
-            Language::Jni => emit::jni::transform(files)?,
+            Language::Jni => emit::jni::check_no_handles(files)?,
             _ => {}
         }
         Ok(())
