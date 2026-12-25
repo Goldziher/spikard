@@ -43,6 +43,7 @@ jobs:
     outputs:
       bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       support-matrix: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
+      java-windows: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.java-windows }}
       examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
       audit: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.audit }}
     steps:
@@ -76,11 +77,27 @@ jobs:
               - "pnpm-workspace.yaml"
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/package_tests.py"
+              - "scripts/check_jvm_artifacts.py"
               - "scripts/ci/python/docs_facts.py"
               - "scripts/ci/python/docs_support*"
               - "platforms.toml"
               - "docs/reference/api-*.md"
               - "templates/readme/partials/tier.md.jinja"
+              - ".github/workflows/ci-bindings.yaml"
+            java-windows:
+              - "crates/spikard/**"
+              - "crates/spikard-core/**"
+              - "crates/spikard-ffi/**"
+              - "crates/spikard-graphql/**"
+              - "crates/spikard-http/**"
+              - "packages/java/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
+              - "scripts/ci/python/package_tests.py"
               - ".github/workflows/ci-bindings.yaml"
             examples:
               - "crates/spikard/**"
@@ -174,7 +191,14 @@ jobs:
             package-tests: true
           - language: kotlin
             os: ubuntu-latest
+            mise-tools: java
+            gradle: "9.5.1"
             package-tests: true
+          # ~keep The package holds codecs and no server; its tests load the JNI library on the host JVM.
+          - language: kotlin-android
+            os: ubuntu-latest
+            gradle: "9.6.0"
+            build: cd packages/kotlin-android && gradle test --no-daemon
           - language: dart
             os: ubuntu-latest
             build: cd packages/dart && dart pub get && dart test
@@ -273,7 +297,7 @@ jobs:
         run: mix deps.get
 
       - name: Setup Maven
-        if: matrix.language == 'java'
+        if: matrix.language == 'java' || matrix.language == 'kotlin'
         uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       # ~keep dotnet is a mise lock gap; setup-dotnet stays.
@@ -284,11 +308,16 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Setup Gradle
-        if: matrix.language == 'kotlin'
+        if: matrix.gradle
         uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           java-version: "25"
-          gradle-version: "9.5.1"
+          gradle-version: ${{ matrix.gradle }}
+
+      # ~keep The Android SDK stays on its setup action (org toolchain policy).
+      - name: Setup Android SDK
+        if: matrix.language == 'kotlin-android'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       # ~keep Dart stays on its setup action (org toolchain policy).
       - name: Setup Dart
@@ -364,6 +393,17 @@ jobs:
           E2E_REPORTS: ${{ github.workspace }}/target/e2e-reports
         run: mise run ${{ matrix.language }}:e2e
 
+      # ~keep A class in both jars, or one of another JDK release, breaks applications that use both artifacts.
+      - name: Compare the Kotlin jar with the Java jar
+        if: ${{ !cancelled() && matrix.language == 'kotlin' }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          mvn -B -q -DskipTests -f packages/java/pom.xml package
+          gradle jar --no-daemon -p packages/kotlin
+          python3 scripts/check_jvm_artifacts.py \
+            --java "packages/java/target/spikard-$version.jar" \
+            --kotlin "packages/kotlin/build/libs/spikard-kotlin-$version.jar"
+
       # ~keep They compare the manifests of the conversion benches with those of the generated binding crates.
       - name: Check the benchmark scripts
         if: ${{ !cancelled() && matrix.language == 'python' }}
@@ -383,6 +423,46 @@ jobs:
           path: target/e2e-reports
           if-no-files-found: warn
           retention-days: 7
+
+  # ~keep The Java package loads the C library of the platform, so Windows needs a run of its own. The E2E suite talks to
+  # ~keep the mock server and runs in the Linux leg only.
+  java-windows:
+    name: java (windows)
+    needs: changes
+    if: needs.changes.outputs.java-windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          cache-key-prefix: bindings-java-windows
+          use-sccache: "true"
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: java
+
+      - name: Setup Maven
+        uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Build shared FFI
+        run: cargo build --locked --release -p spikard-ffi
+
+      - name: Bundle the native library in the Java package
+        run: |
+          mkdir -p packages/java/src/main/resources/natives/windows-x86_64
+          cp target/release/spikard_ffi.dll packages/java/src/main/resources/natives/windows-x86_64/spikard_ffi.dll
+
+      - name: Run package tests
+        run: python3 scripts/ci/python/package_tests.py java
 
   # ~keep Fails when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs
   # ~keep (ADR 0026, ADR 0034). docs.yaml shows the uploaded results on the support matrix page.
@@ -509,7 +589,7 @@ jobs:
   ci-ok:
     name: ci-ok (bindings)
     if: always()
-    needs: [changes, bindings, support-matrix, examples, audit]
+    needs: [changes, bindings, java-windows, support-matrix, examples, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

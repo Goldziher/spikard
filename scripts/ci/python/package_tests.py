@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -195,6 +196,8 @@ def environment() -> dict[str, str]:
 def execute(command: list[str], directory: Path) -> tuple[int, str]:
     """Run a command, show its output as it comes, and return its status and its output without colours."""
     lines = []
+    # Windows starts `mvn.cmd` only by its full name. ~keep
+    command = [shutil.which(command[0]) or command[0], *command[1:]]
     with subprocess.Popen(
         command,
         cwd=directory,
