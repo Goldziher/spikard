@@ -262,6 +262,27 @@ jobs:
         if: runner.os == 'Linux'
         run: mise run rust:coverage
 
+      # ~keep The job still fails. These two steps give the snapshots of this commit to whoever reads the failure, which
+      # ~keep may have another cause: delete the directories below, unpack the artifact into the root of the repository,
+      # ~keep review the diff and commit it.
+      - name: Write the snapshots of the generated code
+        if: ${{ failure() && steps.coverage.outcome == 'failure' }}
+        run: mise run codegen:snapshots
+
+      - name: Upload the snapshots of the generated code
+        if: ${{ failure() && steps.coverage.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codegen-snapshots
+          path: |
+            crates/spikard-codegen/tests/fixtures/
+            crates/spikard-cli/tests/fixtures/
+            crates/spikard-cli/tests/snapshots/
+            docs/cli/schemas/
+            docs/mcp.md
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Run the doctests and the tests of the other crates
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: mise run rust:test:uncovered

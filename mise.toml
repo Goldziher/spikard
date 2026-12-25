@@ -826,12 +826,14 @@ run = "uv run --no-project --with pytest==9.0.3 pytest examples/tests"
 # ---- Code generation -------------------------------------------------------------------
 
 [tasks."codegen:snapshots"]
-description = "Update the snapshots of the generated code"
-env = { SPIKARD_UPDATE_SNAPSHOTS = "1" }
-run = [
-  "cargo test --locked -p spikard-codegen --test matrix_snapshots --test openapi_backends --test openapi_ir_snapshots --test asyncapi_ir_snapshots --test openrpc_frontend --test openrpc_backends",
-  "cargo test --locked -p spikard-cli --test determinism --test protobuf_snapshots",
-]
+description = "Update the snapshots of the generated code, the JSON schemas of the CLI and the generated parts of docs/mcp.md"
+env = { SPIKARD_UPDATE_SNAPSHOTS = "1", SPIKARD_UPDATE_SCHEMAS = "1" }
+# ~keep One command with --no-fail-fast: a test that fails must not stop the others from writing their files.
+run = """\
+cargo test --locked --no-fail-fast -p spikard-codegen -p spikard-cli \
+  --test matrix_snapshots --test openapi_backends --test openapi_ir_snapshots --test asyncapi_ir_snapshots \
+  --test openrpc_frontend --test openrpc_backends --test determinism --test protobuf_snapshots \
+  --test mcp_tool_schemas --test cli_json_output"""
 
 # ---- Workflows ---------------------------------------------------------------------------------
 

@@ -160,11 +160,13 @@ Public signatures may name types only from the standard library, `http`, `bytes`
 
 ### Snapshots of generated code
 
-The output of the OpenAPI and AsyncAPI generators for Rust, Python, TypeScript and Ruby is compared with the files in `crates/spikard-codegen/tests/fixtures/`. `crates/spikard-cli/tests/fixtures/generated_files.txt` holds a hash of every file that the CLI writes, for all languages. If you change a template or a generator, update them and commit them with your change:
+The output of the OpenAPI and AsyncAPI generators for Rust, Python, TypeScript and Ruby is compared with the files in `crates/spikard-codegen/tests/fixtures/`. `crates/spikard-cli/tests/fixtures/generated_files.txt` holds a hash of every file that the CLI writes, for all languages. The Protobuf output, the JSON schemas in `docs/cli/schemas/`, the MCP tools and the generated parts of `docs/mcp.md` are compared in the same way. If you change a template, a generator or an operation, update them and commit them with your change:
 
 ```bash
 mise run codegen:snapshots
 ```
+
+The tests need Python, Ruby, Node.js, PHP and Elixir. If you do not have them, take the artifact `codegen-snapshots` of the failed job "Rust test (ubuntu-latest)": delete the directories that it holds, then unpack it into the root of the repository.
 
 Read the diff: it is the change that users see in their generated code.
 
