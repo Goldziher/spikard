@@ -802,7 +802,8 @@ e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run python -- uv 
 
 [crates.test.node]
 precondition = "command -v pnpm >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && pnpm install && pnpm --filter @spikard/node exec napi build --platform --release"
+# ~keep Without --dts napi replaces alef's index.d.ts, and types.test.mjs would check the wrong declarations.
+before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && pnpm install && pnpm --filter @spikard/node exec napi build --platform --dts index.native.d.ts --release"
 command = "pnpm --filter @spikard/node run test"
 e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run node -- pnpm --filter @spikard/node-e2e-typescript exec vitest run --config vitest.config.ts --reporter dot --reporter junit --outputFile.junit=@REPORTS@/node.xml"
 
