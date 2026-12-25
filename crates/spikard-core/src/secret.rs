@@ -1,5 +1,6 @@
 //! Text that must not appear in logs, debug output or serialized configuration.
 
+use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use std::fmt;
 use zeroize::Zeroize;
@@ -86,8 +87,14 @@ impl From<&str> for SecretString {
 
 impl<'de> Deserialize<'de> for SecretString {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        String::deserialize(deserializer).map(Self::from_plain)
+        deserialize_plain(deserializer).map(Self::from_plain)
     }
+}
+
+/// Read the text of a secret. The error for another type does not quote the value.
+// ~keep serde puts the received value in a type error: `invalid type: integer 1234, expected a string`.
+pub(crate) fn deserialize_plain<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    String::deserialize(deserializer).map_err(|_| D::Error::custom("invalid secret, expected a string"))
 }
 
 #[cfg(test)]
@@ -114,6 +121,14 @@ mod tests {
     fn deserializes_from_a_json_string() {
         let secret: SecretString = serde_json::from_str(r#""s3cr3t""#).unwrap();
         assert_eq!(secret.expose_secret(), "s3cr3t");
-        assert!(serde_json::from_str::<SecretString>("1").is_err());
+    }
+
+    #[test]
+    fn an_error_for_another_type_does_not_quote_the_value() {
+        for value in ["12345678", "[12345678]"] {
+            let error = serde_json::from_str::<SecretString>(value).unwrap_err().to_string();
+            assert!(error.starts_with("invalid secret, expected a string"), "{error}");
+            assert!(!error.contains("12345678"), "{error}");
+        }
     }
 }

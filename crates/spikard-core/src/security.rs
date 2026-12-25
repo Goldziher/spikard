@@ -1,8 +1,21 @@
 //! Authentication settings, used unchanged for a whole server and for one route.
 
-use crate::secret::{REDACTED, SecretString};
-use serde::{Deserialize, Serialize};
+use crate::secret::{REDACTED, SecretString, deserialize_plain};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 use std::fmt;
+
+/// Leaves a field out of every serialized value.
+// ~keep Not `skip_serializing`: alef 1.0.3 then exposes a `deny_unknown_fields` type, and each type that holds one, to Swift as an opaque handle instead of a struct.
+const fn omit_secret<T>(_: &T) -> bool {
+    true
+}
+
+/// Stands in for the `Serialize` that [`SecretString`] does not have. [`omit_secret`] keeps serde from calling it.
+fn serialize_no_keys<S: Serializer>(_: &[SecretString], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_none()
+}
 
 /// JWT bearer authentication. A server or a route that has this value requires a valid token.
 ///
@@ -22,11 +35,11 @@ pub struct JwtConfig {
     /// Signature algorithm a token must use
     pub algorithm: JwtAlgorithm,
     /// Key that verifies the signature. Without one the server does not start
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing_if = "omit_secret")]
     pub key: Option<JwtKeySource>,
     /// Accepted audiences. A token must name one of them; empty means the audience is not checked
     pub audience: Vec<String>,
-    /// Issuer a token must name
+    /// Issuer a token must name. Without one the issuer is not checked
     pub issuer: Option<String>,
     /// Clock difference in seconds to tolerate for the expiry and not-before times
     pub leeway_secs: u64,
@@ -183,7 +196,7 @@ impl JwtAlgorithm {
 /// Unlike [`JwtConfig`], this type does serialize the secret: the language bindings move the key
 /// into the core as JSON. `Debug` redacts it.
 // ~keep `secret` is a `String` because alef 1.0.3 serializes a data enum through the core type, which a type without `Serialize` breaks.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum JwtKeySource {
     /// Shared secret of an HMAC algorithm
@@ -208,6 +221,34 @@ pub enum JwtKeySource {
         #[serde(default)]
         min_refresh_interval_ms: Option<u64>,
     },
+}
+
+impl<'de> Deserialize<'de> for JwtKeySource {
+    // ~keep Hand-written so that the error for another type does not quote the value. The derived impl quotes a plain string, and `"key": "the-secret"` is an easy mistake to make.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(remote = "JwtKeySource", tag = "type", rename_all = "snake_case")]
+        enum Fields {
+            Secret {
+                #[serde(deserialize_with = "deserialize_plain")]
+                secret: String,
+            },
+            PublicKeyPem {
+                pem: String,
+            },
+            Jwks {
+                url: String,
+                cache_ttl_ms: Option<u64>,
+                min_refresh_interval_ms: Option<u64>,
+            },
+        }
+
+        let value = Value::deserialize(deserializer)?;
+        if !value.is_object() {
+            return Err(D::Error::custom("invalid JWT key, expected an object with a `type`"));
+        }
+        Fields::deserialize(value).map_err(D::Error::custom)
+    }
 }
 
 impl fmt::Debug for JwtKeySource {
@@ -235,15 +276,40 @@ impl fmt::Debug for JwtKeySource {
 /// API key authentication. A server or a route that has this value requires one of the keys.
 ///
 /// Serialization omits `keys`, so a serialized value is not a complete configuration.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+// ~keep The `serde` attributes describe the hand-written `Deserialize` to alef, which reads them from the source.
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ApiKeyConfig {
     /// Accepted keys. With an empty list the server does not start
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing_if = "omit_secret", serialize_with = "serialize_no_keys")]
     #[cfg_attr(alef, alef(sensitive))]
     pub keys: Vec<SecretString>,
     /// Header that carries the key, `X-API-Key` when unset
     pub header_name: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for ApiKeyConfig {
+    // ~keep Hand-written because alef 1.0.3 does not accept `deserialize_with` on a field of a `deny_unknown_fields` type.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Default, Deserialize)]
+        #[serde(rename = "ApiKeyConfig", default, deny_unknown_fields)]
+        struct Fields {
+            #[serde(deserialize_with = "deserialize_keys")]
+            keys: Vec<SecretString>,
+            header_name: Option<String>,
+        }
+
+        let Fields { keys, header_name } = Fields::deserialize(deserializer)?;
+        Ok(Self { keys, header_name })
+    }
+}
+
+/// Read the accepted keys. The error for another type does not quote the value.
+fn deserialize_keys<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<SecretString>, D::Error> {
+    match Value::deserialize(deserializer)? {
+        keys @ Value::Array(_) => Vec::deserialize(keys).map_err(D::Error::custom),
+        _ => Err(D::Error::custom("invalid API keys, expected a list of strings")),
+    }
 }
 
 impl ApiKeyConfig {
@@ -329,6 +395,19 @@ mod tests {
             JwtKeySource::Jwks { url, cache_ttl_ms: None, min_refresh_interval_ms: None }
                 if url == "https://issuer.example/keys"
         ));
+    }
+
+    #[test]
+    fn a_key_source_must_be_complete() {
+        for (value, missing) in [
+            (json!({ "secret": MARKER }), "type"),
+            (json!({ "type": "secret" }), "secret"),
+            (json!({ "type": "jwks" }), "url"),
+        ] {
+            let error = serde_json::from_value::<JwtKeySource>(value).unwrap_err().to_string();
+            assert_eq!(error, format!("missing field `{missing}`"));
+        }
+        assert!(serde_json::from_value::<JwtKeySource>(json!({ "type": "certificate" })).is_err());
     }
 
     #[test]

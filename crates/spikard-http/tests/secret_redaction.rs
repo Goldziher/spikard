@@ -5,6 +5,8 @@ use spikard_http::{ApiKeyConfig, JwtConfig, RouteMetadata, SecretString, ServerC
 
 const JWT_SECRET: &str = "jwt-secret-do-not-print";
 const API_KEYS: [&str; 2] = ["first-key-do-not-print", "second-key-do-not-print"];
+/// A secret that lost its quotes in the configuration file.
+const NUMERIC_SECRET: u64 = 9_081_726_354;
 
 fn server_config() -> ServerConfig {
     ServerConfig {
@@ -74,22 +76,50 @@ fn a_server_config_is_built_from_plain_json_strings() {
     assert_eq!(keys, API_KEYS);
 }
 
-/// Parse errors reach the logs, so they must not quote a value that was meant to be a secret.
+/// Parse errors reach the logs, so they must not quote a value that stands in the place of a secret.
 #[test]
 fn a_rejected_setting_does_not_quote_the_secret() {
-    for value in [
-        json!({ "jwt_auth": { "secret": JWT_SECRET } }),
-        json!({ "jwt_auth": { "key": { "type": "secret", "secret": JWT_SECRET }, "enabled": true } }),
-        json!({ "api_key_auth": { "keys": API_KEYS, "header": "X-API-Key" } }),
+    for (value, reason) in [
+        (
+            json!({ "jwt_auth": { "secret": JWT_SECRET } }),
+            "unknown field `secret`",
+        ),
+        (
+            json!({ "jwt_auth": { "key": { "type": "secret", "secret": JWT_SECRET }, "enabled": true } }),
+            "unknown field `enabled`",
+        ),
+        (
+            json!({ "api_key_auth": { "keys": API_KEYS, "header": "X-API-Key" } }),
+            "unknown field `header`",
+        ),
+        (
+            json!({ "jwt_auth": { "key": JWT_SECRET } }),
+            "expected an object with a `type`",
+        ),
+        (
+            json!({ "jwt_auth": { "key": { "type": "secret", "secret": NUMERIC_SECRET } } }),
+            "invalid secret, expected a string",
+        ),
+        (
+            json!({ "api_key_auth": { "keys": API_KEYS[0] } }),
+            "expected a list of strings",
+        ),
+        (
+            json!({ "api_key_auth": { "keys": [NUMERIC_SECRET] } }),
+            "invalid secret, expected a string",
+        ),
     ] {
         let mut config: Value = serde_json::to_value(ServerConfig::default()).expect("default config serializes");
         for (name, setting) in value.as_object().expect("an object") {
             config[name] = setting.clone();
         }
-        let error = serde_json::from_value::<ServerConfig>(config)
-            .expect_err("an unknown setting is rejected")
-            .to_string();
-        assert!(error.contains("unknown field"), "{error}");
-        assert!(!error.contains("do-not-print"), "{error}");
+        let from_text = serde_json::from_str::<ServerConfig>(&config.to_string());
+        let from_value = serde_json::from_value::<ServerConfig>(config);
+        for result in [from_text, from_value] {
+            let error = result.expect_err("the setting is rejected").to_string();
+            assert!(error.contains(reason), "{error}");
+            assert!(!error.contains("do-not-print"), "{error}");
+            assert!(!error.contains(&NUMERIC_SECRET.to_string()), "{error}");
+        }
     }
 }
