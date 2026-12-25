@@ -20,7 +20,9 @@ MINIMUM_COUNTS = {
     "sourced statements": 20,
     "crates outside the stable set": 5,
     "generated binding READMEs": 15,
+    "statements about gRPC or GraphQL": 60,
 }
+NOTICE = '!!! warning "Rust-only preview"\n    No language binding has GraphQL handlers.\n'
 ISSUE = "[#1](https://github.com/Goldziher/spikard/issues/1)"
 
 
@@ -52,6 +54,7 @@ class DocsClaimsTests(unittest.TestCase):
         self.write("docs/index.md", "Experimental.\n")
         self.write("docs/guides/deployment.md", "Not recommended for production.\n")
         self.write("README.md", "# Title\n")
+        self.write("docs/guides/graphql.md", f"# GraphQL\n\n{NOTICE}\nThe handler runs a GraphQL query.\n")
         self.write("crates/spikard-codegen/Cargo.toml", '[package]\nname = "spikard-codegen"\n')
         self.write("crates/spikard-codegen/README.md", "> [!IMPORTANT]\n> **Internal crate.** No promise.\n")
         self.write("alef.toml", '[[crates]]\n[crates.readme.languages.python]\ntemplate = "python.md"\n')
@@ -211,6 +214,72 @@ class DocsClaimsTests(unittest.TestCase):
         """A page that calls the project ready for production is reported."""
         self.append("docs/index.md", "Spikard is production-ready.\n")
         self.assert_reported("docs/index.md: claims readiness for production: production-ready")
+
+    def test_unlabelled_preview_fails(self) -> None:
+        """A page or README template that offers gRPC or GraphQL without the label is reported."""
+        for page in ("docs/index.md", "templates/readme/python.md"):
+            text = (self.root / page).read_text(encoding="utf-8")
+            for claim in (
+                "- **GraphQL** — query execution, introspection",
+                "| **Protocols** | GraphQL endpoints |",
+                "The server also serves\ngRPC.",
+                "Generate the types and serve gRPC methods.",
+            ):
+                with self.subTest(page=page, claim=claim):
+                    self.write(page, f"{text}\n{claim}\n")
+                    self.assert_reported(
+                        f"{page}: does not say that gRPC and GraphQL are previews in the Rust crates only"
+                    )
+            self.write(page, text)
+
+    def test_binding_with_preview_handlers_fails(self) -> None:
+        """A page about the protocol cannot give its handlers to a binding, not even below the notice."""
+        page = (self.root / "docs/guides/graphql.md").read_text(encoding="utf-8")
+        for claim in ("Register a GraphQL handler in Python.", "gRPC streaming works across all bindings."):
+            with self.subTest(claim=claim):
+                self.write("docs/guides/graphql.md", f"{page}\n{claim}\n")
+                self.assert_reported("docs/guides/graphql.md: gives a language binding gRPC or GraphQL handlers")
+
+    def test_preview_page_without_notice_fails(self) -> None:
+        """A guide about a preview protocol opens with the notice."""
+        self.write("docs/guides/grpc-start.md", "# gRPC\n\nInstall the tools.\n")
+        self.assert_reported('docs/guides/grpc-start.md: no "Rust-only preview" notice')
+
+    def test_grpc_notice_without_the_feature_fails(self) -> None:
+        """The notice of a gRPC page names the Cargo feature, and a mention further down does not count."""
+        self.write("docs/guides/grpc-start.md", f"# gRPC\n\n{NOTICE}\nTurn on `unstable-grpc`.\n")
+        self.assert_reported("docs/guides/grpc-start.md: the preview notice does not name the feature `unstable-grpc`")
+        named = NOTICE.replace("GraphQL handlers.", "gRPC handlers.\n    Turn on `unstable-grpc`.")
+        self.write("docs/guides/grpc-start.md", f"# gRPC\n\n{named}\nInstall the tools.\n")
+        code, output = self.check(self.root)
+        assert code == 0, output
+
+    def test_denied_preview_fails(self) -> None:
+        """A page that says the Rust crates cannot serve the protocols is out of date, also below the notice."""
+        for page in ("docs/index.md", "docs/guides/graphql.md"):
+            text = (self.root / page).read_text(encoding="utf-8")
+            for claim in (
+                "No package can serve a gRPC method yet.",
+                "Spikard cannot serve gRPC methods yet.",
+                "gRPC is planned as a second preview in the Rust crates only.",
+            ):
+                with self.subTest(page=page, claim=claim):
+                    self.write(page, f"{text}\n{claim}\n")
+                    self.assert_reported(f"{page}: says that the Rust crates do not serve gRPC or GraphQL")
+            self.write(page, text)
+
+    def test_labelled_preview_and_code_generation_pass(self) -> None:
+        """A label, a denial, a plan, and what the generators do are not claims."""
+        self.append(
+            "docs/index.md",
+            "\nServe GraphQL in the Rust crates only. No binding serves gRPC.\n\n"
+            "- Types and resolver stubs from GraphQL SDL, for Python\n"
+            "- Generate gRPC handlers for Ruby\n\n"
+            "| Item | Status |\n| --- | --- |\n| gRPC handlers in Python | Planned |\n\n"
+            "```text\nGraphQL server in Python\n```\n",
+        )
+        code, output = self.check(self.root)
+        assert code == 0, output
 
     def test_comparison_without_statements_fails(self) -> None:
         """A comparison page without a table exits with its own status."""

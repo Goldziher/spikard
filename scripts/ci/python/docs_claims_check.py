@@ -9,6 +9,10 @@
   has no performance number.
 - crates/*/README.md: every crate outside the stable set has a README that calls it preview or internal. A README
   that alef generates is checked at its source: its template includes the tier notice, and the notice names its language.
+- docs/ and templates/readme/: every statement that gRPC or GraphQL calls are served says that this is a preview in the
+  Rust crates only, or that a binding cannot do it. No statement gives the handlers to a language binding, or says that no
+  package serves the calls. A page about one of the two protocols opens with a "Rust-only preview" notice, which names the
+  Cargo feature on a gRPC page. docs_build.py compares README.md with its template.
 - README.md, docs/index.md, docs/comparison.md and docs/guides/deployment.md never call the project ready for
   production.
 
@@ -67,6 +71,38 @@ PERFORMANCE_RE = re.compile(
     r"|[kKMG]i?B\b|%|x\s+(?:faster|slower|less|more))|\b\d[\d.,]*\s+times\s+(?:faster|slower)"
 )
 READY_RE = re.compile(r"\b(?:production[- ]ready|ready for production|battle[- ]tested)\b", re.IGNORECASE)
+
+PREVIEW_ROOTS = ("docs", README_TEMPLATES)
+# Decision records and release notes describe other versions, alef generates the reference, and snippets hold code. ~keep
+NOT_PREVIEW_PAGES = ("docs/adr", "docs/changelog.md", "docs/migration/", "docs/reference/", "docs/snippets/")
+PREVIEW_PAGE_RE = re.compile(r"(?:grpc|graphql)[^/]*\.md$")
+PREVIEW_NOTICE_RE = re.compile(r'^!!! warning "Rust-only preview"$((?:\n(?: {4}.*)?)*)', re.MULTILINE)
+GRPC_FEATURE = "`unstable-grpc`"
+PROTOCOL_RE = re.compile(r"\b(?:gRPC|GraphQL)\b")
+# What the code generator reads and writes. These words say nothing about serving a call. ~keep
+CODEGEN_RE = re.compile(r"\bGraphQL SDL\b|\b(?:handler|resolver|service)s?\s+stubs\b")
+GENERATE_RE = re.compile(r"\bgenerat(?:es?|ors?)\b", re.IGNORECASE)
+SERVE_RE = re.compile(r"\bserv(?:es?|ed|ing|ers?)\b", re.IGNORECASE)
+SERVING_RE = re.compile(
+    r"\b(?:handlers?|serv(?:es?|ed|ing|ers?)|quer(?:y|ies)|mutations?|subscriptions?|execution|executors?|endpoints?|streaming)\b",
+    re.IGNORECASE,
+)
+LIMIT_RE = re.compile(
+    r"\b(?:Rust-only|Rust crates only|only in Rust|no (?:language )?binding|cannot|planned)\b|\| Planned \|",
+    re.IGNORECASE,
+)
+# The Rust crates serve both protocols, so a page that denies it is out of date. ~keep
+DENIAL_RE = re.compile(
+    r"\bno package\b[^.]*\bserves?\b[^.]*\b(?:methods?|calls?|gRPC)\b"
+    r"|\bSpikard (?:cannot|does not) serve\b|\b(?:gRPC|GraphQL)\b[^.]*\bis planned\b",
+    re.IGNORECASE,
+)
+BINDING_RE = re.compile(
+    r"(?<!\w)(?:Python|TypeScript|Node(?:\.js)?|Ruby|PHP|Elixir|Go|Java|C#|Kotlin|Dart|Swift|Zig|WebAssembly|WASM"
+    r"|(?:language|all|every|each|the) bindings?)(?!\w)"
+)
+UNIT_RE = re.compile(r"\n\s*\n|\n(?=\s*(?:[-*+]|\d+\.)\s|\s*\|)")
+SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[\"'(*\[]*[A-Z]|`)")
 
 
 def anchors(page: Path) -> set[str]:
@@ -217,6 +253,48 @@ def check_maturity(root: Path) -> tuple[int, list[str]]:
     return len(MATURITY_PAGES), problems
 
 
+def statements(text: str) -> list[str]:
+    """Split the prose of a page into sentences, without headings. A list item and a table row end one too."""
+    prose = LINK_RE.sub(lambda link: link.group()[1:].partition("](")[0], FENCE_RE.sub("", text))
+    prose = HEADING_RE.sub("", prose)
+    return [" ".join(sentence.split()) for unit in UNIT_RE.split(prose) for sentence in SENTENCE_RE.split(unit)]
+
+
+def preview_problem(sentence: str, notice: bool) -> str | None:
+    """Say what is wrong with one sentence that names gRPC or GraphQL."""
+    if DENIAL_RE.search(sentence):
+        return "says that the Rust crates do not serve gRPC or GraphQL"
+    rest = CODEGEN_RE.sub("", sentence)
+    if GENERATE_RE.search(rest) and not SERVE_RE.search(rest):
+        return None
+    if not PROTOCOL_RE.search(rest) or not SERVING_RE.search(rest) or LIMIT_RE.search(rest):
+        return None
+    if BINDING_RE.search(rest):
+        return "gives a language binding gRPC or GraphQL handlers"
+    return None if notice else "does not say that gRPC and GraphQL are previews in the Rust crates only"
+
+
+def check_previews(root: Path) -> tuple[int, int, list[str]]:
+    """Check what the pages and README templates say about gRPC and GraphQL."""
+    pages, mentions, problems = 0, 0, []
+    for path in (path for directory in PREVIEW_ROOTS for path in sorted((root / directory).rglob("*.md"))):
+        page = path.relative_to(root).as_posix()
+        if page.startswith(NOT_PREVIEW_PAGES):
+            continue
+        text = path.read_text(encoding="utf-8")
+        named = [sentence for sentence in statements(text) if PROTOCOL_RE.search(sentence)]
+        pages += bool(named)
+        mentions += len(named)
+        notice = PREVIEW_NOTICE_RE.search(text)
+        if PREVIEW_PAGE_RE.search(page) and not notice:
+            problems.append(f'{page}: no "Rust-only preview" notice')
+        elif notice and "grpc" in path.name and GRPC_FEATURE not in notice[1]:
+            problems.append(f"{page}: the preview notice does not name the feature {GRPC_FEATURE}")
+        found = ((preview_problem(sentence, notice is not None), sentence) for sentence in named)
+        problems += [f"{page}: {problem}: {sentence}" for problem, sentence in found if problem]
+    return pages, mentions, problems
+
+
 def check_roadmap(root: Path, text: str) -> tuple[int, list[str]]:
     """Check the status and issue link of every table row, and the crates that shipped rows name."""
     rows = table_rows(text)
@@ -266,7 +344,10 @@ def main() -> int:
     maturity_pages, found = check_maturity(root)
     print(f"checked  {maturity_pages} pages for a claim of readiness for production")
     problems += found
-    empty = empty or not crates or not languages
+    pages, mentions, found = check_previews(root)
+    print(f"checked  {mentions} statements about gRPC or GraphQL on {pages} pages for the preview label")
+    problems += found
+    empty = empty or not crates or not languages or not mentions
     for problem in problems:
         print(problem)
     print(f"{len(problems)} problems")
