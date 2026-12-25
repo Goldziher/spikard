@@ -1,14 +1,28 @@
 use super::*;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use crate::RequestData;
+use crate::connection::Handshake;
+use crate::response::sse_event_into_axum;
+use axum::http::{Extensions, Method, Uri};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+/// The producer that the factory of `route` creates for a new connection.
+async fn connect(route: &ErasedSseRoute) -> Box<dyn DynSseProducer> {
+    let mut extensions = Extensions::new();
+    extensions.insert(RequestData::builder(Method::GET, Uri::from_static("/events")).build());
+    let handshake = Handshake::take(&mut extensions, &Arc::from("/events")).expect("handshake");
+    let context = SseContext::new(&handshake);
+    route.factory.dyn_connect(context).await.expect("a producer")
+}
 
 struct TestProducer {
-    count: AtomicUsize,
+    count: usize,
 }
 
 impl SseEventProducer for TestProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let count = self.count.fetch_add(1, Ordering::Relaxed);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let count = self.count;
+        self.count += 1;
         if count < 3 {
             Some(SseEvent::new(serde_json::json!({
                 "message": format!("Event {}", count)
@@ -19,50 +33,29 @@ impl SseEventProducer for TestProducer {
     }
 }
 
-/// Producer that tracks connect/disconnect lifecycle
+/// Producer that tracks its disconnect callback
 struct LifecycleProducer {
-    connect_count: Arc<AtomicUsize>,
     disconnect_count: Arc<AtomicUsize>,
-    event_count: AtomicUsize,
-}
-
-impl LifecycleProducer {
-    fn new(connect: Arc<AtomicUsize>, disconnect: Arc<AtomicUsize>) -> Self {
-        Self {
-            connect_count: connect,
-            disconnect_count: disconnect,
-            event_count: AtomicUsize::new(0),
-        }
-    }
 }
 
 impl SseEventProducer for LifecycleProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let idx: usize = self.event_count.fetch_add(1, Ordering::Relaxed);
-        if idx < 2 {
-            Some(SseEvent::new(serde_json::json!({"event": idx})))
-        } else {
-            None
-        }
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        None
     }
 
-    async fn on_connect(&self) {
-        self.connect_count.fetch_add(1, Ordering::Relaxed);
-    }
-
-    async fn on_disconnect(&self) {
+    async fn on_disconnect(&mut self) {
         self.disconnect_count.fetch_add(1, Ordering::Relaxed);
     }
 }
 
 /// Producer for multiline event testing
 struct MultilineProducer {
-    sent: AtomicBool,
+    sent: bool,
 }
 
 impl SseEventProducer for MultilineProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let was_sent: bool = self.sent.swap(true, Ordering::Relaxed);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let was_sent: bool = std::mem::replace(&mut self.sent, true);
         if !was_sent {
             Some(SseEvent::new(serde_json::json!({
                 "text": "line1\nline2\nline3"
@@ -75,12 +68,12 @@ impl SseEventProducer for MultilineProducer {
 
 /// Producer for special characters testing
 struct SpecialCharsProducer {
-    sent: AtomicBool,
+    sent: bool,
 }
 
 impl SseEventProducer for SpecialCharsProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let was_sent: bool = self.sent.swap(true, Ordering::Relaxed);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let was_sent: bool = std::mem::replace(&mut self.sent, true);
         if !was_sent {
             Some(SseEvent::new(serde_json::json!({
                 "data": "special: \"quotes\", \\ backslash, \t tab, \r\n crlf"
@@ -93,12 +86,12 @@ impl SseEventProducer for SpecialCharsProducer {
 
 /// Producer for large payload testing
 struct LargePayloadProducer {
-    sent: AtomicBool,
+    sent: bool,
 }
 
 impl SseEventProducer for LargePayloadProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let was_sent: bool = self.sent.swap(true, Ordering::Relaxed);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let was_sent: bool = std::mem::replace(&mut self.sent, true);
         if !was_sent {
             let large_string: String = "x".repeat(100_000);
             Some(SseEvent::new(serde_json::json!({
@@ -113,21 +106,22 @@ impl SseEventProducer for LargePayloadProducer {
 /// Producer that sends many events rapidly
 struct RapidEventProducer {
     event_count: usize,
-    current: AtomicUsize,
+    current: usize,
 }
 
 impl RapidEventProducer {
     fn new(count: usize) -> Self {
         Self {
             event_count: count,
-            current: AtomicUsize::new(0),
+            current: 0,
         }
     }
 }
 
 impl SseEventProducer for RapidEventProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let idx: usize = self.current.fetch_add(1, Ordering::Relaxed);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let idx: usize = self.current;
+        self.current += 1;
         if idx < self.event_count {
             Some(SseEvent::new(serde_json::json!({
                 "id": idx,
@@ -141,12 +135,12 @@ impl SseEventProducer for RapidEventProducer {
 
 /// Producer with all event fields populated
 struct FullFieldProducer {
-    sent: AtomicBool,
+    sent: bool,
 }
 
 impl SseEventProducer for FullFieldProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let was_sent: bool = self.sent.swap(true, Ordering::Relaxed);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let was_sent: bool = std::mem::replace(&mut self.sent, true);
         if !was_sent {
             Some(
                 SseEvent::with_type(
@@ -171,7 +165,7 @@ impl SseEventProducer for FullFieldProducer {
 struct NoEventProducer;
 
 impl SseEventProducer for NoEventProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         None
     }
 }
@@ -258,79 +252,92 @@ fn test_sse_event_into_axum_with_all_fields() {
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
 }
 
-#[test]
-fn test_sse_state_creation() {
-    let producer: TestProducer = TestProducer {
-        count: AtomicUsize::new(0),
-    };
-    let state: SseState<TestProducer> = SseState::new(producer);
-    let cloned: SseState<TestProducer> = state.clone();
-    assert!(Arc::ptr_eq(&state.producer, &cloned.producer));
+#[tokio::test]
+async fn test_sse_route_creates_a_producer_for_each_connection() {
+    let route = SseRoute::new("/events", |_: SseContext| async { Ok(TestProducer { count: 0 }) }).erase();
+    let (mut first, mut second) = (connect(&route).await, connect(&route).await);
+
+    for index in 0..3 {
+        let expected = Some(SseEvent::new(serde_json::json!({"message": format!("Event {index}")})));
+        assert_eq!(first.dyn_next_event().await, expected);
+        assert_eq!(second.dyn_next_event().await, expected);
+    }
+    assert_eq!(first.dyn_next_event().await, None);
 }
 
 #[test]
-fn test_sse_state_with_schema_valid() {
-    let producer: TestProducer = TestProducer {
-        count: AtomicUsize::new(0),
-    };
+fn test_sse_route_with_schema_valid() {
     let schema: serde_json::Value = serde_json::json!({
         "type": "object",
         "properties": {
             "message": {"type": "string"}
         }
     });
+    let schemas = ChannelSchemas::new(None, Some(&schema)).expect("schema should be valid");
 
-    let result: Result<SseState<TestProducer>, String> = SseState::with_schema(producer, Some(schema));
-    assert!(result.is_ok());
+    let route = SseRoute::new("/events", |_: SseContext| async { Ok(NoEventProducer) }).schemas(schemas);
+
+    let schemas = route.erase().options.schemas.expect("the route keeps its schemas");
+    assert!(schemas.has_outbound());
+    assert!(
+        schemas
+            .check_outbound(None, &serde_json::json!({"message": "a"}))
+            .is_ok()
+    );
+    assert!(
+        schemas
+            .check_outbound(None, &serde_json::json!({"message": 1}))
+            .is_err()
+    );
 }
 
 #[test]
-fn test_sse_state_with_invalid_schema() {
-    let producer: TestProducer = TestProducer {
-        count: AtomicUsize::new(0),
-    };
+fn test_sse_route_with_invalid_schema() {
     let invalid_schema: serde_json::Value = serde_json::json!({
         "type": "not-a-valid-type"
     });
 
-    let result: Result<SseState<TestProducer>, String> = SseState::with_schema(producer, Some(invalid_schema));
-    assert!(result.is_err());
+    assert!(ChannelSchemas::new(None, Some(&invalid_schema)).is_err());
 }
 
 #[test]
-fn test_sse_state_with_schema_none() {
-    let producer: TestProducer = TestProducer {
-        count: AtomicUsize::new(0),
-    };
-    let result: Result<SseState<TestProducer>, String> = SseState::with_schema(producer, None);
-    assert!(result.is_ok());
+fn test_sse_route_without_schema() {
+    let route = SseRoute::new("/events", |_: SseContext| async { Ok(NoEventProducer) });
+
+    assert!(route.erase().options.schemas.is_none());
 }
 
 #[tokio::test]
-async fn test_sse_lifecycle_on_connect_called() {
+async fn test_sse_lifecycle_factory_called_per_connection() {
     let connect_count: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
-    let disconnect_count: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
+    let connects = Arc::clone(&connect_count);
+    let route = SseRoute::new("/events", move |_: SseContext| {
+        connects.fetch_add(1, Ordering::Relaxed);
+        async { Ok(NoEventProducer) }
+    })
+    .erase();
 
-    let producer: LifecycleProducer = LifecycleProducer::new(Arc::clone(&connect_count), Arc::clone(&disconnect_count));
+    let _first = connect(&route).await;
+    let _second = connect(&route).await;
 
-    producer.on_connect().await;
-    assert_eq!(connect_count.load(Ordering::Relaxed), 1);
+    assert_eq!(connect_count.load(Ordering::Relaxed), 2);
 }
 
 #[tokio::test]
 async fn test_sse_lifecycle_on_disconnect_called() {
-    let connect_count: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
     let disconnect_count: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
-
-    let producer: LifecycleProducer = LifecycleProducer::new(Arc::clone(&connect_count), Arc::clone(&disconnect_count));
+    let mut producer: LifecycleProducer = LifecycleProducer {
+        disconnect_count: Arc::clone(&disconnect_count),
+    };
 
     producer.on_disconnect().await;
+
     assert_eq!(disconnect_count.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]
 async fn test_sse_event_ordering_preserved() {
-    let producer: RapidEventProducer = RapidEventProducer::new(10);
+    let mut producer: RapidEventProducer = RapidEventProducer::new(10);
 
     let mut last_idx: i32 = -1;
     for _ in 0..10 {
@@ -345,7 +352,7 @@ async fn test_sse_event_ordering_preserved() {
 
 #[tokio::test]
 async fn test_sse_rapid_event_sending() {
-    let producer: RapidEventProducer = RapidEventProducer::new(100);
+    let mut producer: RapidEventProducer = RapidEventProducer::new(100);
 
     let mut count: usize = 0;
     loop {
@@ -375,7 +382,7 @@ fn test_sse_event_with_nested_data() {
     }));
 
     let deep_value: Option<&str> = event
-        .data
+        .data()
         .get("nested")
         .and_then(|v| v.get("deep"))
         .and_then(|v| v.get("value"))
@@ -386,7 +393,7 @@ fn test_sse_event_with_nested_data() {
 
 #[tokio::test]
 async fn test_sse_producer_stream_ends_cleanly() {
-    let producer: NoEventProducer = NoEventProducer;
+    let mut producer: NoEventProducer = NoEventProducer;
 
     let event1: Option<SseEvent> = producer.next_event().await;
     assert!(event1.is_none());
@@ -420,52 +427,22 @@ fn test_sse_event_debug_impl() {
 
 #[tokio::test]
 async fn test_sse_multiple_producers_independent() {
-    let producer1: TestProducer = TestProducer {
-        count: AtomicUsize::new(0),
-    };
-    let producer2: TestProducer = TestProducer {
-        count: AtomicUsize::new(0),
-    };
+    let mut producer1: TestProducer = TestProducer { count: 0 };
+    let mut producer2: TestProducer = TestProducer { count: 0 };
 
     let _event1: Option<SseEvent> = producer1.next_event().await;
     let _event2: Option<SseEvent> = producer2.next_event().await;
 
-    let count1: usize = producer1.count.load(Ordering::Relaxed);
-    let count2: usize = producer2.count.load(Ordering::Relaxed);
+    let count1: usize = producer1.count;
+    let count2: usize = producer2.count;
 
     assert_eq!(count1, 1);
     assert_eq!(count2, 1);
 }
 
-#[test]
-fn test_sse_state_cloning_preserves_schema() {
-    let producer: TestProducer = TestProducer {
-        count: AtomicUsize::new(0),
-    };
-    let schema: serde_json::Value = serde_json::json!({
-        "type": "object",
-        "properties": {
-            "message": {"type": "string"}
-        }
-    });
-
-    let state: SseState<TestProducer> = SseState::with_schema(producer, Some(schema)).expect("schema should be valid");
-    let cloned: SseState<TestProducer> = state.clone();
-
-    assert!(Arc::ptr_eq(&state.producer, &cloned.producer));
-    match (&state.event_schema, &cloned.event_schema) {
-        (Some(s1), Some(s2)) => {
-            assert!(Arc::ptr_eq(s1, s2));
-        }
-        _ => panic!("Schema should be preserved in clone"),
-    }
-}
-
 #[tokio::test]
 async fn test_sse_large_payload_integrity() {
-    let producer: LargePayloadProducer = LargePayloadProducer {
-        sent: AtomicBool::new(false),
-    };
+    let mut producer: LargePayloadProducer = LargePayloadProducer { sent: false };
 
     let event: Option<SseEvent> = producer.next_event().await;
     assert!(event.is_some());
@@ -478,9 +455,7 @@ async fn test_sse_large_payload_integrity() {
 
 #[tokio::test]
 async fn test_sse_multiline_data_preservation() {
-    let producer: MultilineProducer = MultilineProducer {
-        sent: AtomicBool::new(false),
-    };
+    let mut producer: MultilineProducer = MultilineProducer { sent: false };
 
     let event: Option<SseEvent> = producer.next_event().await;
     assert!(event.is_some());
@@ -493,9 +468,7 @@ async fn test_sse_multiline_data_preservation() {
 
 #[tokio::test]
 async fn test_sse_special_chars_in_payload() {
-    let producer: SpecialCharsProducer = SpecialCharsProducer {
-        sent: AtomicBool::new(false),
-    };
+    let mut producer: SpecialCharsProducer = SpecialCharsProducer { sent: false };
 
     let event: Option<SseEvent> = producer.next_event().await;
     assert!(event.is_some());
@@ -509,9 +482,7 @@ async fn test_sse_special_chars_in_payload() {
 
 #[tokio::test]
 async fn test_sse_full_event_fields_together() {
-    let producer: FullFieldProducer = FullFieldProducer {
-        sent: AtomicBool::new(false),
-    };
+    let mut producer: FullFieldProducer = FullFieldProducer { sent: false };
 
     let event: Option<SseEvent> = producer.next_event().await;
     assert!(event.is_some());
@@ -796,7 +767,7 @@ fn test_sse_event_boolean_values() {
 
 #[tokio::test]
 async fn test_sse_last_event_id_header_simulation() {
-    let producer = RapidEventProducer::new(5);
+    let mut producer = RapidEventProducer::new(5);
 
     let mut events = Vec::new();
     for _ in 0..5 {
@@ -810,9 +781,7 @@ async fn test_sse_last_event_id_header_simulation() {
 
 #[tokio::test]
 async fn test_sse_retry_timeout_specification() {
-    let producer = FullFieldProducer {
-        sent: AtomicBool::new(false),
-    };
+    let mut producer = FullFieldProducer { sent: false };
 
     let event = producer.next_event().await;
     assert!(event.is_some());
@@ -872,7 +841,7 @@ fn test_sse_event_id_empty_string() {
 
 #[tokio::test]
 async fn test_sse_event_sequence_maintains_order() {
-    let producer = RapidEventProducer::new(10);
+    let mut producer = RapidEventProducer::new(10);
 
     let mut event_ids = Vec::new();
     for _ in 0..10 {
@@ -890,7 +859,7 @@ async fn test_sse_event_sequence_maintains_order() {
 
 #[tokio::test]
 async fn test_sse_rapid_events_no_loss() {
-    let producer = RapidEventProducer::new(50);
+    let mut producer = RapidEventProducer::new(50);
 
     let mut count = 0;
     loop {
@@ -905,7 +874,7 @@ async fn test_sse_rapid_events_no_loss() {
 
 #[tokio::test]
 async fn test_sse_event_batching_simulation() {
-    let producer = RapidEventProducer::new(20);
+    let mut producer = RapidEventProducer::new(20);
 
     let mut batch_size = 0;
     let mut batch_count = 0;
@@ -929,39 +898,6 @@ async fn test_sse_event_batching_simulation() {
     }
 
     assert!(batch_count >= 4, "Should have processed at least 4 batches");
-}
-
-#[test]
-fn test_sse_state_arc_sharing() {
-    let producer = TestProducer {
-        count: AtomicUsize::new(0),
-    };
-    let state1 = SseState::new(producer);
-    let state2 = state1.clone();
-    let state3 = state2.clone();
-
-    assert!(Arc::ptr_eq(&state1.producer, &state2.producer));
-    assert!(Arc::ptr_eq(&state2.producer, &state3.producer));
-}
-
-#[test]
-fn test_sse_state_schema_arc_sharing() {
-    let producer = TestProducer {
-        count: AtomicUsize::new(0),
-    };
-    let schema = serde_json::json!({
-        "type": "object"
-    });
-
-    let state1 = SseState::with_schema(producer, Some(schema)).expect("schema should be valid");
-    let state2 = state1.clone();
-
-    match (&state1.event_schema, &state2.event_schema) {
-        (Some(s1), Some(s2)) => {
-            assert!(Arc::ptr_eq(s1, s2));
-        }
-        _ => panic!("Both states should have schema"),
-    }
 }
 
 #[test]
