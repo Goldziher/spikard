@@ -10,12 +10,11 @@ use PHPUnit\Framework\TestCase;
 /**
  * Sends requests to an App on a real server, which runs in its own process because App::run() does
  * not return.
- *
- * The server loads the extension that ALEF_PHP_EXTENSION_PATH names, or else the release build of
- * crates/spikard-php.
  */
 final class AppTest extends TestCase
 {
+    use LocatesExtension;
+
     private const float START_TIMEOUT_SECONDS = 15.0;
 
     /** @var resource|null */
@@ -84,6 +83,32 @@ final class AppTest extends TestCase
 
         self::assertSame(200, $status);
         self::assertEquals($order, json_decode($body, true));
+    }
+
+    public function test_a_delete_route_receives_its_declared_body(): void
+    {
+        $order = ['sku' => 'a-1', 'quantity' => 2, 'price' => 2.5, 'gift' => true, 'tags' => ['x', 'y']];
+
+        [$status, , $body] = $this->request('DELETE', '/orders', $order);
+
+        self::assertSame(200, $status);
+        self::assertEquals($order, json_decode($body, true));
+    }
+
+    public function test_the_core_validates_the_body_of_a_delete_request(): void
+    {
+        [$status, , $body] = $this->request('DELETE', '/orders', ['sku' => 'a-1']);
+
+        self::assertSame(422, $status);
+        self::assertSame([['body', 'quantity']], self::errorLocations($body));
+    }
+
+    public function test_route_registers_any_method_with_its_middleware(): void
+    {
+        [$status, $headers, $body] = $this->request('PATCH', '/orders', ['sku' => 'a-1', 'quantity' => 2]);
+
+        self::assertSame([200, 'a-1'], [$status, $body]);
+        self::assertMatchesRegularExpression('/^x-request-id: \S+$/mi', $headers);
     }
 
     /** @param array<string, mixed> $order */
@@ -199,19 +224,6 @@ final class AppTest extends TestCase
         $status = preg_match('#^HTTP/1\.1 (\d{3})#', $head, $matches) === 1 ? (int) $matches[1] : 0;
 
         return [$status, str_replace("\r\n", "\n", $head), $content];
-    }
-
-    private static function extension(): string
-    {
-        $configured = getenv('ALEF_PHP_EXTENSION_PATH');
-        $suffix = PHP_OS_FAMILY === 'Darwin' ? 'dylib' : 'so';
-        $path =
-            $configured !== false && $configured !== ''
-                ? $configured
-                : dirname(__DIR__, 3) . "/crates/spikard-php/target/release/libspikard_php.{$suffix}";
-        self::assertFileExists($path, 'build the extension, or set ALEF_PHP_EXTENSION_PATH');
-
-        return $path;
     }
 
     private static function freePort(): int

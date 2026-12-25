@@ -41,10 +41,15 @@ $parameters = [
 $item = new RouteBuilder('Get', '/items/{id}');
 $item = $item->paramsSchemaJson(json_encode($parameters, JSON_THROW_ON_ERROR));
 
-$app = new App();
-$app->config(ServerConfig::from_json(json_encode(['port' => (int) $argv[1]], JSON_THROW_ON_ERROR)));
-$app->post('/orders', Order::class, static fn(Order $order): array => ['class' => $order::class, 'order' => $order]);
-$app->put('/orders', Order::class, static fn(Order $order): Order => $order);
+$app = new App(ServerConfig::from_json(json_encode(['port' => (int) $argv[1]], JSON_THROW_ON_ERROR)));
+$app->post(
+    '/orders',
+    static fn(Order $order): array => ['class' => $order::class, 'order' => $order],
+    body: Order::class,
+);
+$app->put('/orders', static fn(Order $order): Order => $order, body: Order::class);
+$app->delete('/orders', static fn(Order $order): Order => $order, body: Order::class);
+$app->route('patch', '/orders', static fn(Order $order): string => $order->sku, Order::class, ['requestId' => true]);
 $app->registerRoute($item, static fn(array $request): array => [
     'status_code' => 200,
     'content' => $request['validated_params'],
