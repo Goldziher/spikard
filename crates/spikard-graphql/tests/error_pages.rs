@@ -81,17 +81,17 @@ fn reference(error: &GraphQLError) -> Option<Reference> {
         GraphQLError::ComplexityLimitExceeded => (
             "GraphQL Complexity Limit Exceeded",
             "The GraphQL operation selects more than the complexity limit of the schema allows. No resolver ran.",
-            "Select fewer fields, or split the operation. The server sets the limit with `SchemaConfig::set_complexity_limit`. For a schema built from SDL, `extensions` has only the `code`.",
+            "Select fewer fields, or split the operation. The server sets the limit with `SchemaConfig::set_complexity_limit`. For a schema built from SDL, the setting is `DynamicSchemaConfig::max_complexity`, and `extensions` has only the `code`.",
         ),
         GraphQLError::DepthLimitExceeded => (
             "GraphQL Depth Limit Exceeded",
             "The selections of the GraphQL operation are nested deeper than the depth limit of the schema allows. No resolver ran.",
-            "Nest fewer selections. The server sets the limit with `SchemaConfig::set_depth_limit`. For a schema built from SDL, `extensions` has only the `code`.",
+            "Nest fewer selections. The server sets the limit with `SchemaConfig::set_depth_limit`. For a schema built from SDL, the setting is `DynamicSchemaConfig::max_depth`, and `extensions` has only the `code`.",
         ),
         GraphQLError::IntrospectionDisabled => (
             "GraphQL Introspection Disabled",
             "The GraphQL operation selects `__schema` or `__type`, and the schema has introspection turned off.",
-            "Get the schema from its owner, or turn introspection on in the server with `SchemaConfig::set_introspection_enabled`. It is off by default.",
+            "Get the schema from its owner, or turn introspection on in the server with `SchemaConfig::set_introspection_enabled`. It is off by default. For a schema built from SDL, the setting is `DynamicSchemaConfig::introspection_enabled`, and the error is an unknown field without `extensions`.",
         ),
         GraphQLError::SchemaBuildError(_)
         | GraphQLError::RequestHandlingError(_)
@@ -276,7 +276,20 @@ fn no_page_is_left_for_a_type_that_no_error_has() {
     assert_eq!(pages, expected);
 }
 
-/// Call `visit` with the `extensions` of every GraphQL error inside `value`.
+fn json_files(dir: &Path, found: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display())) {
+        let path = entry.expect("readable directory entry").path();
+        if path.is_dir() {
+            json_files(&path, found);
+        } else if path.extension().is_some_and(|extension| extension == "json") {
+            found.push(path);
+        }
+    }
+}
+
+/// Call `visit` with every `extensions` object inside `value` that has a type of the error reference.
+///
+/// `crates/spikard-core/tests/problem_codes.rs` checks every other object with such a type.
 fn visit_extensions<'a>(value: &'a Value, visit: &mut impl FnMut(&'a Value)) {
     match value {
         Value::Object(members) => {
@@ -306,14 +319,22 @@ fn the_types_in_the_fixtures_are_types_of_graphql_errors() {
         })
         .collect();
 
+    let mut files = Vec::new();
+    for tree in ["fixtures", "testing_data"] {
+        json_files(&repository_path(tree), &mut files);
+    }
+
     let mut examined = 0;
-    for name in ["graphql_schema.json", "graphql_operations.json"] {
-        let text = fs::read_to_string(repository_path("fixtures").join(name)).expect("the fixture file is readable");
-        let fixtures: Value = serde_json::from_str(&text).expect("the fixture file is JSON");
-        visit_extensions(&fixtures, &mut |extensions| {
+    for file in &files {
+        let text = fs::read_to_string(file).expect("a fixture file is readable");
+        // ~keep testing_data can hold documents that are invalid on purpose.
+        let Ok(document) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        visit_extensions(&document, &mut |extensions| {
             examined += 1;
             let code = extensions["code"].as_str().unwrap_or_default();
-            assert_eq!(known.get(code), Some(extensions), "{name}");
+            assert_eq!(known.get(code), Some(extensions), "{}", file.display());
         });
     }
 

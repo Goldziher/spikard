@@ -35,6 +35,6 @@ The error is an entry of `errors` in a GraphQL response, so the HTTP status is `
 
 ## What to do
 
-Select fewer fields, or split the operation. The server sets the limit with `SchemaConfig::set_complexity_limit`. For a schema built from SDL, `extensions` has only the `code`.
+Select fewer fields, or split the operation. The server sets the limit with `SchemaConfig::set_complexity_limit`. For a schema built from SDL, the setting is `DynamicSchemaConfig::max_complexity`, and `extensions` has only the `code`.
 
 [All problem codes](../errors.md)
