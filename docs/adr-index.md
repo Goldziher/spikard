@@ -39,18 +39,18 @@ Records 0025 to 0039 are the v1.0.0 design; start with [0025](adr/0025-define-th
 | [0022](adr/0022-hybrid-service-testing.md) | Hybrid Cross-Language Testing for Service Subsystems | proposed | 2026-05-24 |
 | [0023](adr/0023-cloudevents-handlers.md) | CloudEvents Handlers | proposed | 2026-05-24 |
 | [0024](adr/0024-wasm-e2e-is-contract-testing.md) | The WASM e2e suite is contract testing, not binding e2e | accepted | 2026-08-13 |
-| [0025](adr/0025-define-the-v1-0-0-release-scope-and-exit-criteria.md) | Define the v1.0.0 release scope and exit criteria | proposed | 2026-12-24 |
-| [0026](adr/0026-tier-the-language-bindings-for-v1-0-0.md) | Tier the language bindings for v1.0.0 | proposed | 2026-12-24 |
-| [0027](adr/0027-freeze-the-public-api-surface-under-a-stability-policy.md) | Freeze the public API surface under a stability policy | proposed | 2026-12-24 |
-| [0028](adr/0028-define-the-request-pipeline-order.md) | Define the request pipeline order | proposed | 2026-12-24 |
-| [0029](adr/0029-adopt-one-handler-contract-and-one-rfc-9457-error-model.md) | Adopt one handler contract and one RFC 9457 error model | proposed | 2026-12-24 |
-| [0030](adr/0030-ship-secure-defaults-and-reject-unsafe-configuration.md) | Ship secure defaults and reject unsafe configuration | proposed | 2026-12-24 |
-| [0031](adr/0031-expose-every-spikard-app-to-agents-through-mcp-and-tool-schemas.md) | Expose every Spikard app to agents through MCP and tool schemas | proposed | 2026-12-24 |
-| [0032](adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md) | Rebuild code generation on a shared IR with a regeneration contract | proposed | 2026-12-24 |
-| [0033](adr/0033-version-the-cli-and-mcp-server-as-a-machine-interface.md) | Version the CLI and MCP server as a machine interface | proposed | 2026-12-24 |
-| [0034](adr/0034-count-only-suites-that-exercise-the-binding-as-e2e.md) | Count only suites that exercise the binding as e2e | proposed | 2026-12-24 |
-| [0035](adr/0035-restore-benchmarks-as-an-in-repo-gate-and-an-external-comparison-suite.md) | Restore benchmarks as an in-repo gate and an external comparison suite | proposed | 2026-12-24 |
-| [0036](adr/0036-verify-releases-before-publishing-and-define-the-platform-matrix.md) | Verify releases before publishing and define the platform matrix | proposed | 2026-12-24 |
-| [0037](adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md) | Scope the streaming and RPC protocols for v1.0.0 | proposed | 2026-12-24 |
-| [0038](adr/0038-scope-observability-for-v1-0-0.md) | Scope observability for v1.0.0 | proposed | 2026-12-24 |
-| [0039](adr/0039-source-documentation-from-compiled-examples.md) | Source documentation from compiled examples | proposed | 2026-12-24 |
+| [0025](adr/0025-define-the-v1-0-0-release-scope-and-exit-criteria.md) | Define the v1.0.0 release scope and exit criteria | accepted | 2026-12-24 |
+| [0026](adr/0026-tier-the-language-bindings-for-v1-0-0.md) | Tier the language bindings for v1.0.0 | accepted | 2026-12-24 |
+| [0027](adr/0027-freeze-the-public-api-surface-under-a-stability-policy.md) | Freeze the public API surface under a stability policy | accepted | 2026-12-24 |
+| [0028](adr/0028-define-the-request-pipeline-order.md) | Define the request pipeline order | accepted | 2026-12-24 |
+| [0029](adr/0029-adopt-one-handler-contract-and-one-rfc-9457-error-model.md) | Adopt one handler contract and one RFC 9457 error model | accepted | 2026-12-24 |
+| [0030](adr/0030-ship-secure-defaults-and-reject-unsafe-configuration.md) | Ship secure defaults and reject unsafe configuration | accepted | 2026-12-24 |
+| [0031](adr/0031-expose-every-spikard-app-to-agents-through-mcp-and-tool-schemas.md) | Expose every Spikard app to agents through MCP and tool schemas | accepted | 2026-12-24 |
+| [0032](adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md) | Rebuild code generation on a shared IR with a regeneration contract | accepted | 2026-12-24 |
+| [0033](adr/0033-version-the-cli-and-mcp-server-as-a-machine-interface.md) | Version the CLI and MCP server as a machine interface | accepted | 2026-12-24 |
+| [0034](adr/0034-count-only-suites-that-exercise-the-binding-as-e2e.md) | Count only suites that exercise the binding as e2e | accepted | 2026-12-24 |
+| [0035](adr/0035-restore-benchmarks-as-an-in-repo-gate-and-an-external-comparison-suite.md) | Restore benchmarks as an in-repo gate and an external comparison suite | accepted | 2026-12-24 |
+| [0036](adr/0036-verify-releases-before-publishing-and-define-the-platform-matrix.md) | Verify releases before publishing and define the platform matrix | accepted | 2026-12-24 |
+| [0037](adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md) | Scope the streaming and RPC protocols for v1.0.0 | accepted | 2026-12-24 |
+| [0038](adr/0038-scope-observability-for-v1-0-0.md) | Scope observability for v1.0.0 | accepted | 2026-12-24 |
+| [0039](adr/0039-source-documentation-from-compiled-examples.md) | Source documentation from compiled examples | accepted | 2026-12-24 |

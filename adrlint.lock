@@ -70,3 +70,78 @@ blake3 = "27354ec2873d810be3acb7f36e36a0e3373a7c550cb8c0b1bafaada9cc30b944"
 number = 24
 status = "accepted"
 blake3 = "f11ff29a69fb0253d8f993947f2eba7efbcb8f849d3444bca932e73ef13225cd"
+
+[adrs."docs/adr/0025-define-the-v1-0-0-release-scope-and-exit-criteria.md"]
+number = 25
+status = "accepted"
+blake3 = "0e4c3a5e38b0ff65513cbdd3a90db7cf24ec3119758ebbe1259e821109751d0a"
+
+[adrs."docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md"]
+number = 26
+status = "accepted"
+blake3 = "cfc25b27824c8e0d1b4a4b56d2e40d18b2aa2031d80e545763c9307744ab558e"
+
+[adrs."docs/adr/0027-freeze-the-public-api-surface-under-a-stability-policy.md"]
+number = 27
+status = "accepted"
+blake3 = "b5c636d5b9bfd16635e73e1acbc6a0f54e276c68fa6ce7ec8d45e25b4ed5a553"
+
+[adrs."docs/adr/0028-define-the-request-pipeline-order.md"]
+number = 28
+status = "accepted"
+blake3 = "54e2b4022675aea6189be2f0df38e4b755c7aa0d231187a634597890ed3fd2d7"
+
+[adrs."docs/adr/0029-adopt-one-handler-contract-and-one-rfc-9457-error-model.md"]
+number = 29
+status = "accepted"
+blake3 = "256e788c5db85598045dc46dd7cec5eb0caea7e24909aaf362867089efab4d2c"
+
+[adrs."docs/adr/0030-ship-secure-defaults-and-reject-unsafe-configuration.md"]
+number = 30
+status = "accepted"
+blake3 = "b76339fbfc2c32e4d75cbaf5e85b0cdbda41e6fe9df2ba6956796481576423bd"
+
+[adrs."docs/adr/0031-expose-every-spikard-app-to-agents-through-mcp-and-tool-schemas.md"]
+number = 31
+status = "accepted"
+blake3 = "18acea5cac7a60b218518f750aa65eb4b544a23f6bf1d221ce279161e679886b"
+
+[adrs."docs/adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md"]
+number = 32
+status = "accepted"
+blake3 = "3827f61e1092a50c3022ffb8bd18400fa4de98e1ad9398b40fedbe8ed05d0196"
+
+[adrs."docs/adr/0033-version-the-cli-and-mcp-server-as-a-machine-interface.md"]
+number = 33
+status = "accepted"
+blake3 = "692d1f445ccab7341289f2238ac1e2bebae7e2abb2735518621e59201fd4f1c7"
+
+[adrs."docs/adr/0034-count-only-suites-that-exercise-the-binding-as-e2e.md"]
+number = 34
+status = "accepted"
+blake3 = "89264f80a85fbc07f1d96b96e1736a73c9c00d18850e2dc5bd88b8c00d485290"
+
+[adrs."docs/adr/0035-restore-benchmarks-as-an-in-repo-gate-and-an-external-comparison-suite.md"]
+number = 35
+status = "accepted"
+blake3 = "6bdc9d91d573cabcde63ed6e7d2d636d54a72abaa522d2a1bc7ce757144b5944"
+
+[adrs."docs/adr/0036-verify-releases-before-publishing-and-define-the-platform-matrix.md"]
+number = 36
+status = "accepted"
+blake3 = "7f14a1e3c615f353af19d6235227712954ca77fed348c87ceea6592c6d046305"
+
+[adrs."docs/adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md"]
+number = 37
+status = "accepted"
+blake3 = "8576d6dcea541722cf8bbab37e83af43b2ee8e954d8c1f09bbc7dba1780a4956"
+
+[adrs."docs/adr/0038-scope-observability-for-v1-0-0.md"]
+number = 38
+status = "accepted"
+blake3 = "c3a8e2374d5f8f0d9b9049753c7aed727dc05bf3de26b9720c37ccb95105dbbe"
+
+[adrs."docs/adr/0039-source-documentation-from-compiled-examples.md"]
+number = 39
+status = "accepted"
+blake3 = "b21ed3f9169458579fedb808c50d53afb134a11971c6cb11951f9df736ce0162"
