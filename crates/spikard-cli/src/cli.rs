@@ -904,12 +904,18 @@ mod tests {
         let expected = format!("[possible values: {}]", accepted.join(", "));
 
         for mut command in generate_commands() {
-            for help in [command.render_help(), command.render_long_help()] {
+            // The long help has a line for each language, because some of them have a note.
+            for (help, is_long) in [(command.render_help(), false), (command.render_long_help(), true)] {
                 let help = help.to_string();
                 let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
                 let (_, lang) = words.split_once("--lang").expect("the help shows --lang");
                 let (lang, _) = lang.split_once("--out").expect("--out follows --lang");
-                assert!(lang.contains(&expected), "{}: {lang}", command.get_name());
+                let is_complete = if is_long {
+                    accepted.iter().all(|name| lang.contains(&format!("- {name}")))
+                } else {
+                    lang.contains(&expected)
+                };
+                assert!(is_complete, "{}: {lang}", command.get_name());
             }
         }
     }

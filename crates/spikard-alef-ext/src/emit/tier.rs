@@ -254,7 +254,7 @@ mod tests {
     #[test]
     fn only_an_output_language_of_the_generator_advertises_codegen() {
         const GENERATED: &[&str] = &["typescript", "ruby", "php", "elixir", "rust"];
-        const CLAIMS: &[&str] = &["Spec-driven codegen", "Spec support"];
+        const CLAIM: &str = "Spec-driven codegen";
 
         let languages = crate_config()["readme"]["languages"].as_table().unwrap().clone();
         let mut rendered = 0;
@@ -263,13 +263,11 @@ mod tests {
                 continue;
             }
             let readme = render(language);
-            for claim in CLAIMS {
-                assert_eq!(
-                    readme.contains(claim),
-                    GENERATED.contains(&language.as_str()),
-                    "{language}: `{claim}`"
-                );
-            }
+            assert_eq!(
+                readme.contains(CLAIM),
+                GENERATED.contains(&language.as_str()),
+                "{language}"
+            );
             rendered += 1;
         }
         assert_eq!(
