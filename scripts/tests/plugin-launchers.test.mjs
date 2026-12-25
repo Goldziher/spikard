@@ -94,6 +94,8 @@ test("without a CLI, the error names installations that need no cargo", () => {
       assert.equal(result.stdout, "", file);
       assert.match(result.stderr, /npm install -g @spikard\/cli/u, file);
       assert.match(result.stderr, /brew install goldziher\/tap\/spikard/u, file);
+      const packages = ["brew install", "cargo binstall", "npm install"].map((name) => result.stderr.indexOf(name));
+      assert.ok(packages[0] < packages[1] && packages[1] < packages[2], file);
       if (stubs.npx) assert.match(result.stderr, /npm error 404/u, file);
     });
   }
