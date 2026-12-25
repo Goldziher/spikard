@@ -252,7 +252,7 @@ class ReleasePlanTests(unittest.TestCase):
         """A renamed or new ci-ok job must be added here."""
         workflows = [yaml.safe_load(file.read_text(encoding="utf-8")) for file in WORKFLOWS.glob("*.yaml")]
         found = {workflow["jobs"]["ci-ok"]["name"] for workflow in workflows if "ci-ok" in workflow["jobs"]}
-        assert found == set(release_plan.REQUIRED_CHECKS)
+        assert found == {*release_plan.REQUIRED_CHECKS, *release_plan.TRIAL_CHECKS}
 
     def test_green_checks_pass(self) -> None:
         """All of them succeeded."""

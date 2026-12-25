@@ -60,6 +60,9 @@ jobs:
               - "fixtures/**"
               - "crates/**"
               - "packages/**"
+              - "tools/benchmark-harness/bindings/**"
+              - "tools/benchmark-harness/instructions/**"
+              - "tools/benchmark-harness/tests/scripts/**"
               - "e2e/**"
               - "Cargo.toml"
               - "Cargo.lock"
@@ -360,6 +363,16 @@ jobs:
         env:
           E2E_REPORTS: ${{ github.workspace }}/target/e2e-reports
         run: mise run ${{ matrix.language }}:e2e
+
+      # ~keep They compare the manifests of the conversion benches with those of the generated binding crates.
+      - name: Check the benchmark scripts
+        if: ${{ !cancelled() && matrix.language == 'python' }}
+        run: mise run bench:scripts:test
+
+      # ~keep One call per case, without timing: it proves that the benches still build and run.
+      - name: Call each conversion bench once
+        if: matrix.language == 'python' || matrix.language == 'node'
+        run: mise run bench:binding:${{ matrix.language }} -- --smoke
 
       # ~keep A leg that failed before its suite ran has no report; the support-matrix job shows it as "no result".
       - name: Keep the E2E reports

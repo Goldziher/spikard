@@ -39,7 +39,7 @@ alef = "cargo run -p spikard-alef --release --"
 alef_excludes = """\
   --exclude spikard-py --exclude spikard-node --exclude spikard-rb --exclude spikard-php \
   --exclude spikard-elixir --exclude spikard_nif --exclude spikard-ffi --exclude spikard-swift \
-  --exclude spikard-wasm"""
+  --exclude spikard-wasm --exclude binding-conversion-node --exclude binding-conversion-python"""
 
 # ---- Entry points ------------------------------------------------------------------------------
 
@@ -331,6 +331,10 @@ run = "cargo build --locked --package spikard-ffi"
 description = "Build FFI library in CI mode with debug info (arguments after -- go to cargo)"
 env = { RUSTFLAGS = "-C debuginfo=2" }
 run = "cargo build --locked --release --package spikard-ffi"
+
+[tasks."rust:ffi:sanitize"]
+description = "Run the C ABI or JNI library under Miri or ASan and LSan on Linux: -- miri, -- c-abi or -- jni"
+run = "python3 scripts/ci/python/sanitize_ffi.py"
 
 [tasks."rust:test"]
 description = "Run all Rust tests"
@@ -921,7 +925,7 @@ run = [
 # ---- Workflows ---------------------------------------------------------------------------------
 
 [tasks."ci:workflows:check"]
-description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml"
+description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml and [go_native]"
 run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
@@ -937,6 +941,10 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
+  "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
+  "uv run --no-project python scripts/tests/test_go_release_checks.py",
+  "python3 scripts/ci/go/check_module_path.py",
+  "python3 scripts/ci/go/check_native_assets.py",
 ]
 
 # ---- Published-package test apps ---------------------------------------------------------------
