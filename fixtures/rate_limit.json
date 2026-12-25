@@ -130,7 +130,7 @@
   },
   {
     "id": "rate_limit_burst_setting_allows_spike",
-    "description": "Tests burst setting allows request spike beyond per_second rate",
+    "description": "Tests burst setting allows a request spike beyond the configured rate",
     "category": "rate_limit",
     "docs": {
       "topic": "rate_limit",
