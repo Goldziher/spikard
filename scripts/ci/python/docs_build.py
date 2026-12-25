@@ -13,11 +13,14 @@ Usage:
   region;
 - a version of Spikard typed into a page or a README template, and a variable that docs_facts.py does not define;
 - a value that two files state differently, and a README.md or facts partial that is out of date;
-- a table row typed into the support matrix page, whose tables docs_support_matrix.py generates.
+- a table row typed into the support matrix page, whose tables docs_support_matrix.py generates;
+- a page of the navigation that llms.txt cannot describe, a Tier 1 language without a complete program for
+  llms-full.txt, a typed version in the navigation, and a hand-written copy of either file;
+- a language whose complete program is not the quickstart of its package README.
 
 `render` writes the snippets, the facts partial and README.md, and removes finished entries from the list. `build` runs
-the check, then builds the site into site/ from a copy of docs/ in which every variable has its value. `serve` does the
-same and rebuilds the copy on each change.
+the check, then builds the site into site/ from a copy of docs/ in which every variable has its value, and adds the
+llms.txt and llms-full.txt that docs_llms.py writes. `serve` does the same and rebuilds the copy on each change.
 
 Exit status: 0 when nothing is reported, 1 when something is, 2 when there was no region, page or block to check.
 """
@@ -35,6 +38,7 @@ from collections import Counter
 from pathlib import Path
 
 import docs_facts
+import docs_llms
 import docs_regions
 import docs_support_matrix
 from docs_snippet_check import check_includes
@@ -43,9 +47,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 UNSOURCED = "scripts/ci/python/docs_unsourced_blocks.txt"
 STAGE = "target/docs-site"
 SITE = "site"
-CONFIG = "zensical.toml"
+CONFIG = docs_llms.CONFIG
 CHANGELOG = "CHANGELOG.md"
-LLMS = "docs/llms.txt"
 SUPPORT_PAGE = "docs/reference/support-matrix.md"
 POLL_SECONDS = 1.0
 EXIT_NOTHING_CHECKED = 2
@@ -116,12 +119,17 @@ def unsourced_blocks(
             if name in snippets:
                 # `check_regions` compares the whole file with its region. ~keep
                 kinds["from a region"] += 1
-            elif block.language in ALLOWED or block.title in MANIFESTS:
+            elif needs_no_region(block):
                 kinds["shell, configuration or output"] += 1
             else:
                 kinds["written by hand"] += 1
                 unsourced.setdefault(name, []).append(block)
     return kinds, unsourced
+
+
+def needs_no_region(block: docs_regions.CodeBlock) -> bool:
+    """Whether a page may hold the block without an example: shell, configuration, output or a manifest line."""
+    return block.language in ALLOWED or block.title in MANIFESTS
 
 
 def check_blocks(root: Path, regions: list[docs_regions.Region]) -> tuple[int, list[str]]:
@@ -172,8 +180,7 @@ def check_facts(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
     compared, problems = docs_facts.problems(root, facts)
     typed = version_pattern(root, facts)
     used: Counter[str] = Counter()
-    pages = [*sources(root), root / LLMS]
-    for page in pages:
+    for page in sources(root):
         name = page.relative_to(root).as_posix()
         text = page.read_text(encoding="utf-8")
         if not name.startswith(RELEASE_PAGES):
@@ -201,6 +208,46 @@ def check_facts(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
     return used.total(), problems
 
 
+def check_llms(root: Path, facts: dict[str, str], regions: list[docs_regions.Region]) -> list[str]:
+    """Report what llms.txt and llms-full.txt would leave out, and a version in them that no variable gave."""
+    texts, problems = docs_llms.generate(root, facts | docs_llms.PLACEHOLDER, regions, needs_no_region)
+    problems += [
+        f"docs/{name}: is written by the build; delete this file" for name in texts if (root / "docs" / name).exists()
+    ]
+    # `check_facts` reads the pages. The titles and the site description come from the configuration. ~keep
+    typed = version_pattern(root, facts)
+    problems += [
+        f"{docs_llms.INDEX}: typed version in the line {line!r}"
+        for line in texts[docs_llms.INDEX].splitlines()
+        if typed.search(line)
+    ]
+    pages = len(docs_llms.navigation(root))
+    print(f"llms     {pages} pages in the navigation, {len(texts[docs_llms.FULL])} characters of full text")
+    return problems
+
+
+def check_quickstarts(root: Path, regions: list[docs_regions.Region]) -> list[str]:
+    """Report each package README that does not show the complete program of its language."""
+    programs = {region.snippet: region for region in regions}
+    compared, problems = 0, []
+    for crate in tomllib.loads(docs_facts.read(root, docs_facts.ALEF)).get("crates", []):
+        for language, entry in crate.get("readme", {}).get("languages", {}).items():
+            region = programs.get(f"{docs_regions.SNIPPETS}/{language}/{docs_regions.QUICKSTART}")
+            if region is None:
+                continue
+            compared += 1
+            readme = root / entry.get("output_path", f"packages/{language}/README.md")
+            if entry.get("snippets", {}).get("quickstart") != docs_regions.QUICKSTART:
+                problems.append(
+                    f'{docs_facts.ALEF}: the {language} README needs snippets.quickstart = "{docs_regions.QUICKSTART}"'
+                )
+            elif not readme.is_file() or region.markdown.rstrip("\n") not in readme.read_text(encoding="utf-8"):
+                name = readme.relative_to(root).as_posix()
+                problems.append(f"{name}: does not contain {region.snippet}; run `mise run readme:generate`")
+    print(f"readmes  {compared} compared with the complete program of their language")
+    return problems
+
+
 def check(root: Path) -> int:
     """Run every check and return the exit status."""
     regions, files, problems = docs_regions.read_regions(root)
@@ -211,8 +258,11 @@ def check(root: Path) -> int:
     problems += check_includes(root, [page for page in pages if page.is_relative_to(root / "docs")])
     blocks, found = check_blocks(root, regions)
     problems += found
-    uses, found = check_facts(root, load_facts(root))
+    facts = load_facts(root)
+    uses, found = check_facts(root, facts)
     problems += found
+    problems += check_llms(root, facts, regions)
+    problems += check_quickstarts(root, regions)
     for problem in dict.fromkeys(problems):
         print(problem)
     print(f"{len(dict.fromkeys(problems))} problems")
@@ -266,7 +316,7 @@ def stage(root: Path) -> Path:
     """Copy the site sources, with every variable replaced, and return the directory of the copy."""
     facts = load_facts(root)
     target = root / STAGE
-    rendered = {page for page in (*sources(root), root / LLMS) if page.is_relative_to(root / "docs")}
+    rendered = {page for page in sources(root) if page.is_relative_to(root / "docs")}
     files = [root / CONFIG, *(path for path in (root / "docs").rglob("*") if path.is_file())]
     for page in rendered:
         # Snippet includes resolve against the repository root too, for example the changelog. ~keep
@@ -281,6 +331,11 @@ def stage(root: Path) -> Path:
             content = docs_facts.render(content.decode("utf-8"), facts)[0].encode()
         write(target / path.relative_to(root), content)
     expected = {target / path.relative_to(root) for path in files}
+    # `check` reports the problems of these files. A preview shows what there is. ~keep
+    texts, _ = docs_llms.generate(root, facts, docs_regions.read_regions(root)[0], needs_no_region)
+    for name, text in texts.items():
+        write(target / "docs" / name, text.encode())
+        expected.add(target / "docs" / name)
     for path in (target / "docs").rglob("*"):
         if path.is_file() and path not in expected:
             path.unlink()
@@ -302,6 +357,17 @@ def write_redirects(site: Path) -> None:
         write(site / old / "index.html", page.encode())
 
 
+def publish_llms(root: Path, target: Path) -> list[str]:
+    """Put both files at the root of the site, and report each page of the navigation that the site does not have."""
+    for name in (docs_llms.INDEX, docs_llms.FULL):
+        write(target / SITE / name, (target / "docs" / name).read_bytes())
+    return [
+        f"{CONFIG}: the site has no {docs_llms.built_file(page.path)} for the page {page.title!r}"
+        for page in docs_llms.navigation(root)
+        if not (target / SITE / docs_llms.built_file(page.path)).is_file()
+    ]
+
+
 def build(root: Path, options: list[str]) -> int:
     """Check, then build the site."""
     if status := check(root):
@@ -316,6 +382,9 @@ def build(root: Path, options: list[str]) -> int:
         print(f"error: zensical wrote no page to {STAGE}/{SITE}", file=sys.stderr)
         return EXIT_NOTHING_CHECKED
     write_redirects(target / SITE)
+    if missing := publish_llms(root, target):
+        print("\n".join(missing), file=sys.stderr)
+        return 1
     shutil.rmtree(root / SITE, ignore_errors=True)
     shutil.move(target / SITE, root / SITE)
     print(f"built    {pages} pages in {SITE}/")

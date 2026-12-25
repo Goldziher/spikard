@@ -21,6 +21,8 @@ from pathlib import Path
 
 EXAMPLES = "examples"
 SNIPPETS = "docs/snippets"
+# The complete first program of a language, below docs/snippets/<language>/. ~keep
+QUICKSTART = "hello-world/app.md"
 # The fence language of each file type that can hold a region. ~keep
 FENCES = {
     ".c": "c",
@@ -95,12 +97,13 @@ class Region:
 
 @dataclass(frozen=True)
 class CodeBlock:
-    """One fenced block of a page, with the line of its opening fence."""
+    """One fenced block of a page, with the lines of its opening and closing fence."""
 
     language: str
     title: str
     code: str
     line: int
+    end: int = 0
 
     @property
     def digest(self) -> str:
@@ -201,6 +204,7 @@ def code_blocks(text: str) -> list[CodeBlock]:
                 title[1] if title else "",
                 normalize("\n".join(body)),
                 start + 1,
+                min(index, len(lines)),
             )
         )
     return blocks

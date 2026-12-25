@@ -44,6 +44,12 @@ The docs build fails on code and values that somebody typed into a page.
   tables from the reference pages, the fixtures, the e2e results of CI and `platforms.toml`. A new fixture category needs
   an entry in `scripts/ci/python/docs_support_matrix.toml`.
 - **`README.md`** comes from `templates/readme/root.md`.
+- **`llms.txt` and `llms-full.txt`** are build output; no file under `docs/` holds them. `scripts/ci/python/docs_llms.py`
+  writes one line for each page of the navigation in `zensical.toml`, with the first paragraph of the page. The full text
+  has the guides and the `app` region of `examples/<language>/hello-world/` for each Tier 1 language, and leaves
+  out a code block that no example backs.
+- **Package READMEs** come from `templates/readme/`. Once a language has that `app` region, its block in `alef.toml` must
+  set `snippets.quickstart` to `hello-world/app.md`; then run `mise run readme:generate`.
 
 A comment line opens a region and another closes it, in the comment syntax of the file:
 

@@ -126,7 +126,7 @@ suite = "node"
 page = "api-c.md"
 app = ["crates/spikard-ffi/include/spikard.h"]
 """,
-    "docs/reference/api-python.md": REFERENCE,
+    "docs/reference/api-python.md": f'---\ntitle: "Python API Reference"\n---\n\n{REFERENCE}',
     "docs/reference/api-typescript.md": REFERENCE,
     "docs/reference/api-c.md": "#### SPIKARDRouteBuilder\n\n###### spikard_route_builder_cors()\n",
     "packages/python/spikard/app.py": "class App:\n    def get(self): ...\n\n    def post(self): ...\n",
@@ -152,12 +152,37 @@ app = ["crates/spikard-ffi/include/spikard.h"]
     "{{ support.exports.2 }}\n\n{{ support.tests.1 }}\n\n{{ support.tests.2 }}\n\n{{ support.gaps }}\n\n"
     "{{ support.skips }}\n",
 }
+# The complete programs, one for each Tier 1 language, and the navigation that llms.txt is written from. ~keep
+PROGRAMS = {
+    "examples/python/hello-world/app.py": '"""A route."""\n\n# region: app\napp = App()\napp.run()\n# endregion\n',
+    "examples/typescript/hello-world/app.ts": "// region: app\nconst app = new App();\nawait app.run();\n// endregion\n",
+}
+ZENSICAL = """
+[project]
+site_name = "Test"
+site_description = "A toolkit"
+site_url = "https://example.com/test"
+nav = [
+  { "Home" = "index.md" },
+  { "Getting Started" = [{ "Installation" = "getting-started/installation.md" }] },
+  { "Guides" = [{ "Auth" = "guides/auth.md" }] },
+  { "Reference" = [{ "Support" = "reference/support-matrix.md" }, { "Python" = "reference/api-python.md" }] },
+]
+"""
+SITE_PAGES = {
+    "docs/index.md": "# Home\n\nStart here.\n",
+    "docs/guides/auth.md": "# Auth\n\nCheck a key. See [install](../getting-started/installation.md#python).\n\n"
+    '=== "Python"\n\n    --8<-- "snippets/python/hello-world/app.md"\n\n=== "TypeScript"\n\n'
+    '    --8<-- "snippets/typescript/hello-world/app.md"\n',
+}
 STUB = """#!{python}
 import pathlib, sys
-for page in ("getting-started/installation", "reference/support-matrix"):
-    site = pathlib.Path("site") / page
-    site.mkdir(parents=True)
-    (site / "index.html").write_text(pathlib.Path("docs", page + ".md").read_text())
+docs = pathlib.Path("docs")
+for page in docs.rglob("*.md"):
+    site = pathlib.Path("site") / page.relative_to(docs).with_suffix("")
+    site = site.parent if site.name == "index" else site
+    site.mkdir(parents=True, exist_ok=True)
+    (site / "index.html").write_text(page.read_text())
 print("stub", *sys.argv[1:])
 """
 
@@ -178,13 +203,13 @@ class DocsTree(unittest.TestCase):
         self.write("Cargo.toml", cargo("0.18.0"))
         self.write("CHANGELOG.md", "# Changelog\n\n## [0.18.0]\n\n## [0.17.2]\n")
         self.write("platforms.toml", PLATFORMS)
-        self.write("zensical.toml", '[project]\nsite_name = "Test"\n')
-        for name, text in (MANIFESTS | SUPPORT).items():
+        self.write("zensical.toml", ZENSICAL)
+        for name, text in (MANIFESTS | SUPPORT | PROGRAMS | SITE_PAGES).items():
             self.write(name, text)
         self.write(
             "alef.toml",
             '[[crates]]\n[crates.readme.languages.python]\ntemplate = "python.md"\npackage_name = "spikard"\n'
-            'snippets = { hello_route = "hello/hello_route.md" }\n',
+            'snippets = { hello_route = "hello/hello_route.md", quickstart = "hello-world/app.md" }\n',
         )
         self.write("templates/readme/partials/badges.html.jinja", "<badge>\n")
         self.write(
@@ -207,8 +232,8 @@ class DocsTree(unittest.TestCase):
             INSTALL,
             'Requires Python {{ minimum.python }}.\n\n```toml\nspikard = "{{ version }}"\n```\n\n{{ tier.1 }}\n',
         )
-        self.write("docs/llms.txt", "{{ package.kotlin }}:{{ version }}\n")
         assert self.run_docs("render")[0] == 0
+        self.write("packages/python/README.md", f"# Python\n\n{self.read('docs/snippets/python/hello-world/app.md')}")
 
     def write(self, name: str, text: str) -> None:
         """Write one file of the tree."""
@@ -257,9 +282,9 @@ class DocsBuildTests(DocsTree):
         """The check passes, and says how much it looked at."""
         status, output = self.run_docs("check")
         assert status == 0, output
-        assert "regions  1 extracted from 1 example files" in output
-        assert "pages    7 checked" in output
-        assert "1 from a region, 2 shell, configuration or output" in output
+        assert "regions  3 extracted from 3 example files" in output
+        assert "pages    11 checked" in output
+        assert "3 from a region, 2 shell, configuration or output" in output
 
     def test_region_is_extracted_without_its_indentation(self) -> None:
         """The snippet and the README hold the code of the region, without the markers."""
@@ -362,7 +387,8 @@ class DocsBuildTests(DocsTree):
 
     def test_no_region_and_no_variable_is_an_error(self) -> None:
         """A check that found nothing to check does not pass."""
-        self.write(APP, "print()\n")
+        for name in (APP, *PROGRAMS):
+            self.write(name, "print()\n")
         status, output = self.run_docs("check")
         assert status == NOTHING_CHECKED, output
         assert "found no region to check" in output
@@ -460,7 +486,6 @@ class DocsBuildTests(DocsTree):
                 assert f'spikard = "{version}"' in built
                 assert "Python 3.11" in built
                 assert "Python, TypeScript/Node\n" in built
-                assert self.read("target/docs-site/docs/llms.txt") == f"dev.spikard:spikard-kotlin:{version}\n"
                 assert self.read("target/docs-site/CHANGELOG.md") == self.read("CHANGELOG.md")
         assert self.read(INSTALL) == page
         moved = self.read("site/reference/feature-parity/index.html")
