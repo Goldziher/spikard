@@ -109,13 +109,27 @@ impl StdioServer {
 
     /// Call a tool that has to fail and return the error report.
     pub fn call_tool_error(&mut self, name: &str, arguments: &Value) -> Value {
-        let message = self.exchange("tools/call", &json!({ "name": name, "arguments": arguments }));
-        let report = message["error"]["data"].clone();
+        let message = self.try_tool(name, arguments);
+        let document = if message.get("error").is_some() {
+            &message["error"]["data"]
+        } else {
+            assert_eq!(
+                message["result"]["isError"],
+                json!(true),
+                "{name} {arguments}: {message}"
+            );
+            &message["result"]["structuredContent"]
+        };
         assert!(
-            report.is_object(),
+            document["error"].is_object(),
             "{name} {arguments} returned no error report: {message}"
         );
-        report
+        document["error"].clone()
+    }
+
+    /// Call a tool and return the whole JSON-RPC response.
+    pub fn try_tool(&mut self, name: &str, arguments: &Value) -> Value {
+        self.exchange("tools/call", &json!({ "name": name, "arguments": arguments }))
     }
 
     fn send(&mut self, message: &Value) {

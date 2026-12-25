@@ -23,6 +23,10 @@ pub enum OperationError {
     #[error("at least one `{option}` is required")]
     MissingValue { option: &'static str },
 
+    /// The arguments of an MCP tool call do not match the input schema of the tool
+    #[error("the arguments do not match the input schema of the tool")]
+    InvalidArguments(#[source] serde_json::Error),
+
     /// The project name is not valid for the language
     #[error("{reason}")]
     InvalidProjectName { reason: String },
@@ -102,6 +106,50 @@ pub enum ErrorCode {
     InvalidInput,
     WriteConflict,
     InternalError,
+}
+
+impl ErrorCode {
+    /// Every code, in the order of the documentation.
+    pub const ALL: [Self; 8] = [
+        Self::UsageError,
+        Self::PathOutsideRoot,
+        Self::PathUnresolvable,
+        Self::NoProjectRoot,
+        Self::InputNotFound,
+        Self::InvalidInput,
+        Self::WriteConflict,
+        Self::InternalError,
+    ];
+
+    /// Spelling of the code in reports.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::UsageError => "usage_error",
+            Self::PathOutsideRoot => "path_outside_root",
+            Self::PathUnresolvable => "path_unresolvable",
+            Self::NoProjectRoot => "no_project_root",
+            Self::InputNotFound => "input_not_found",
+            Self::InvalidInput => "invalid_input",
+            Self::WriteConflict => "write_conflict",
+            Self::InternalError => "internal_error",
+        }
+    }
+
+    /// What the code means, for the documentation.
+    #[must_use]
+    pub const fn meaning(self) -> &'static str {
+        match self {
+            Self::UsageError => "An argument is missing, unknown or not valid.",
+            Self::PathOutsideRoot => "A path of the request, or an import of the schema, leaves the project root.",
+            Self::PathUnresolvable => "A path cannot be followed, for example because of a dangling symbolic link.",
+            Self::NoProjectRoot => "There is no project root, or it is not a readable directory.",
+            Self::InputNotFound => "A file or directory to read does not exist.",
+            Self::InvalidInput => "A schema cannot be parsed, or code cannot be generated from it.",
+            Self::WriteConflict => "Files that Spikard did not generate would be overwritten. Nothing was written.",
+            Self::InternalError => "The operation failed for a reason other than the request, such as a failed write.",
+        }
+    }
 }
 
 /// Exit code of the `spikard` process. The numbers are part of the interface and do not change.
@@ -190,7 +238,20 @@ pub struct ErrorReport {
     pub hint: Option<String>,
 }
 
-/// The document that `--format json` prints for a failure.
+impl ErrorReport {
+    /// The message and every cause in one line.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        let mut summary = self.message.clone();
+        for cause in &self.causes {
+            summary.push_str(": ");
+            summary.push_str(cause);
+        }
+        summary
+    }
+}
+
+/// The document that `--format json` prints for a failure, and that an MCP tool returns for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(
     feature = "mcp",
@@ -210,6 +271,7 @@ impl OperationError {
             Self::UnsupportedDto { .. }
             | Self::RbsWithoutRuby { .. }
             | Self::MissingValue { .. }
+            | Self::InvalidArguments(_)
             | Self::InvalidProjectName { .. }
             | Self::OutputIsDirectory { .. }
             | Self::Doctor(_) => ErrorCode::UsageError,
@@ -234,6 +296,12 @@ impl OperationError {
             location: self.location(),
             hint: self.hint(),
         }
+    }
+
+    /// Describe the failure as the document that both front ends return.
+    #[must_use]
+    pub fn document(&self) -> ErrorDocument {
+        ErrorDocument { error: self.report() }
     }
 
     fn causes(&self) -> Vec<String> {
@@ -275,6 +343,18 @@ impl OperationError {
                     root.display()
                 ));
             }
+            Self::UnsupportedDto { language, .. } => return Some(dto_hint(*language)),
+            Self::InvalidArguments(_) => {
+                "`tools/list` returns the parameters of every tool with their types and allowed values."
+            }
+            Self::RbsWithoutRuby { .. } => "Use the target `all`, `types`, `resolvers` or `schema`.",
+            Self::OutputIsDirectory { .. } => "Name a file in the directory, or another path.",
+            Self::InvalidInput { error, .. } if find::<WorkspaceError>(error).is_some() => {
+                "Move the imported file into the project root, or start spikard with another --root."
+            }
+            Self::InvalidInput { .. } => {
+                "Correct the schema at the location of the error. The causes say what is wrong."
+            }
             Self::WriteConflict { .. } => {
                 "Write to another path, move the files, or pass --force (`force` in MCP) to overwrite them. \
                  --dry-run (`dry_run`) lists the action for every file."
@@ -288,6 +368,15 @@ impl OperationError {
             _ => return None,
         };
         Some(hint.to_string())
+    }
+}
+
+fn dto_hint(language: Language) -> String {
+    let styles: Vec<String> = language.dto_styles().iter().map(ToString::to_string).collect();
+    if styles.is_empty() {
+        format!("Leave `dto` out: {language} has no DTO styles to choose from.")
+    } else {
+        format!("Leave `dto` out, or use one of: {}.", styles.join(", "))
     }
 }
 
@@ -315,12 +404,21 @@ fn find<T: StdError + 'static>(error: &anyhow::Error) -> Option<&T> {
 fn position(error: &anyhow::Error) -> Option<(u64, u64)> {
     let position = if let Some(error) = find::<serde_json::Error>(error) {
         (u64::try_from(error.line()).ok()?, u64::try_from(error.column()).ok()?)
-    } else {
-        let location = find::<serde_saphyr::Error>(error)?.location()?;
+    } else if let Some(error) = find::<serde_saphyr::Error>(error) {
+        let location = error.location()?;
         (location.line(), location.column())
+    } else {
+        error.chain().find_map(|cause| position_in(&cause.to_string()))?
     };
-    // Both parsers use zero for an unknown position.
+    // The parsers use zero for an unknown position.
     (position.0 > 0).then_some(position)
+}
+
+/// Position in the message of the GraphQL parser, whose error type has no other access to it.
+fn position_in(message: &str) -> Option<(u64, u64)> {
+    let (_, position) = message.split_once("Parse error at ")?;
+    let (line, column) = position.lines().next()?.split_once(':')?;
+    Some((line.trim().parse().ok()?, column.trim().parse().ok()?))
 }
 
 #[cfg(test)]
@@ -363,20 +461,57 @@ mod tests {
     }
 
     #[test]
-    fn exit_codes_are_the_documented_ones() {
-        for (code, exit) in [
-            (ErrorCode::InternalError, 1),
-            (ErrorCode::UsageError, 2),
-            (ErrorCode::PathOutsideRoot, 2),
-            (ErrorCode::PathUnresolvable, 2),
-            (ErrorCode::NoProjectRoot, 2),
-            (ErrorCode::InputNotFound, 3),
-            (ErrorCode::InvalidInput, 3),
-            (ErrorCode::WriteConflict, 5),
-        ] {
-            assert_eq!(ExitStatus::from(code).code(), exit, "{code:?}");
+    fn a_graphql_error_has_its_position() {
+        let error = crate::codegen::parse_graphql_sdl_string("type Query {\n  hello: String!\n  ]\n}\n")
+            .expect_err("not a GraphQL schema");
+        assert_eq!(position(&error).map(|(line, _)| line), Some(3), "{error:#}");
+    }
+
+    #[test]
+    fn an_unsupported_dto_names_the_supported_ones() {
+        let hint = |language| {
+            let dto = DtoStyle::Zod;
+            OperationError::UnsupportedDto { dto, language }.report().hint
+        };
+        assert_eq!(
+            hint(Language::Python).as_deref(),
+            Some("Leave `dto` out, or use one of: dataclass, msgspec.")
+        );
+        assert!(hint(Language::Elixir).is_some_and(|hint| hint.contains("no DTO styles")));
+    }
+
+    /// The codes are part of the interface. This list changes only with a new major version.
+    #[test]
+    fn error_codes_and_exit_codes_are_the_documented_ones() {
+        let codes: Vec<(&str, u8)> = ErrorCode::ALL
+            .into_iter()
+            .map(|code| (code.as_str(), ExitStatus::from(code).code()))
+            .collect();
+        assert_eq!(
+            codes,
+            [
+                ("usage_error", 2),
+                ("path_outside_root", 2),
+                ("path_unresolvable", 2),
+                ("no_project_root", 2),
+                ("input_not_found", 3),
+                ("invalid_input", 3),
+                ("write_conflict", 5),
+                ("internal_error", 1),
+            ]
+        );
+        for code in ErrorCode::ALL {
+            assert_eq!(serde_json::to_value(code).expect("serialize"), code.as_str());
         }
         assert_eq!(ExitStatus::StaleOutput.code(), 4);
         assert_eq!(ExitStatus::ChecksFailed.code(), 6);
+    }
+
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn the_list_of_error_codes_is_complete() {
+        let schema = serde_json::to_value(rmcp::schemars::schema_for!(ErrorCode)).expect("a schema is JSON");
+        let codes: Vec<&str> = ErrorCode::ALL.into_iter().map(ErrorCode::as_str).collect();
+        assert_eq!(schema["enum"], serde_json::json!(codes));
     }
 }
