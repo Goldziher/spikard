@@ -30,6 +30,9 @@ pub enum Preview {
     Elixir,
 }
 
+const PHP_FILES: &[File] = &[File::new("Routes", Part::Routes), File::new("Handlers", Part::Handlers)];
+const ELIXIR_FILES: &[File] = &[File::new("routes", Part::Routes), File::new("handlers", Part::Handlers)];
+
 /// The models, a dispatcher and the handlers of the JSON-RPC methods of `parsed`.
 ///
 /// The dispatcher states an interface with one member for every method. The handlers belong to the
@@ -113,13 +116,13 @@ impl Preview {
                 Language::Php,
                 "php",
                 include_str!("templates/json_rpc/php.jinja"),
-                &[File::new("Routes", Part::Routes), File::new("Handlers", Part::Handlers)],
+                PHP_FILES,
             ),
             Self::Elixir => (
                 Language::Elixir,
                 "ex",
                 include_str!("templates/json_rpc/elixir.jinja"),
-                &[File::new("routes", Part::Routes), File::new("handlers", Part::Handlers)],
+                ELIXIR_FILES,
             ),
         }
     }
