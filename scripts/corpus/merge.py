@@ -144,6 +144,7 @@ CLI_OUTPUT = (
     ("crates/spikard-cli/src/codegen/engine.rs", f'output.join("{OLD}")'),
     ("crates/spikard-cli/src/operations/generate.rs", f'ProjectPath::from("{OLD}")'),
     ("crates/spikard-cli/tests/cli_asyncapi_smoke.rs", f'dir.path().join("{OLD}")'),
+    ("crates/spikard-cli/tests/cli_asyncapi_smoke.rs", f'dir.path().join("bundle/{OLD}")'),
     ("crates/spikard-cli/tests/snapshots/mcp_tools.json", f'"default": "{OLD}"'),
     ("docs/cli/usage.md", f"--output ./{OLD}"),
     ("docs/mcp.md", f'`"{OLD}"` | Directory to write the fixtures to'),
@@ -644,7 +645,8 @@ def leftovers(name: str, text: str) -> list[str]:
         for prefix, output in CLI_OUTPUT:
             if name.startswith(prefix):
                 rest = rest.replace(output, "")
-        if re.search(rf"\b{OLD}\b", rest):
+        # A function with that name is no path. ~keep
+        if re.search(rf"\b{OLD}\b(?!\()", rest):
             found.append(f"{name}:{number}: {line.strip()[:160]}")
     return found
 

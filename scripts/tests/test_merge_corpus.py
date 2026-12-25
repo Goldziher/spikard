@@ -395,7 +395,7 @@ class MergeCorpusTests(MergeCorpusCase):
             "a.rs",
             'read_dir("../../testing_data/json_bodies");\n'
             'root.join("testing_data").join("schemas");\n'
-            'let fixtures = "specs/schemas";\n',
+            'let fixtures = testing_data().join("schemas");\n',
         )
         self.write("a.py", 'SCHEMAS = REPO_ROOT / "testing_data"\n')
         self.write("crates/spikard-cli/a.rs", '"testing_data/websockets/ping.json"\n')
