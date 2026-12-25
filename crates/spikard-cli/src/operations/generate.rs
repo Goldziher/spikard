@@ -195,6 +195,8 @@ pub struct GenerateJsonrpcRequest {
 }
 
 /// Generate types, resolvers or the schema from a GraphQL schema.
+///
+/// The generator is a preview outside the stability policy: its output can change in any release.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(

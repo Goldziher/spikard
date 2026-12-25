@@ -142,7 +142,7 @@ enum GenerateCommand {
     Asyncapi(GenerateAsyncapiHandlersRequest),
     /// Generate JSON-RPC 2.0 handlers from `OpenRPC` schemas
     Jsonrpc(GenerateJsonrpcRequest),
-    /// Generate GraphQL types, resolvers, or schema
+    /// Generate GraphQL types, resolvers, or schema (preview, outside the stability policy)
     Graphql(GenerateGraphqlRequest),
     /// Generate protobuf messages and gRPC services
     Protobuf(GenerateProtobufRequest),

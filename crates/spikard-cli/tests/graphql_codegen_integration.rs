@@ -276,7 +276,7 @@ fn test_rust_generate_query_resolvers() -> Result<()> {
     assert!(result.contains("pub async fn users"), "users resolver missing");
     assert!(result.contains("Result<"), "Result return type missing");
     assert!(
-        result.contains("Err(async_graphql::Error::new(\"Implement query resolver for hello\"))"),
+        result.contains("Err(async_graphql::Error::new(\"not implemented: query `hello`\"))"),
         "query resolvers should use explicit error stubs instead of todo!()"
     );
     assert!(
@@ -313,13 +313,53 @@ fn test_rust_generate_mutation_resolvers() -> Result<()> {
         "updateUser resolver missing"
     );
     assert!(
-        result.contains("Err(async_graphql::Error::new(\"Implement mutation resolver for createUser\"))"),
+        result.contains("Err(async_graphql::Error::new(\"not implemented: mutation `createUser`\"))"),
         "mutation resolvers should use explicit error stubs instead of todo!()"
     );
     assert!(
         !result.contains("todo!("),
         "Rust GraphQL stubs should not panic with todo!()"
     );
+
+    Ok(())
+}
+
+#[test]
+fn test_rust_unimplemented_resolvers_answer_with_a_graphql_error() -> Result<()> {
+    let schema = r#"
+        type Query { hello: String! }
+        type Mutation { greet(name: String!): String! }
+        type Subscription { events: String! }
+    "#;
+    let queries = r##"
+#[cfg(test)]
+mod stubs {
+    use super::*;
+    use futures_util::StreamExt;
+
+    #[tokio::test]
+    async fn every_stub_is_an_error() {
+        let schema = build_schema();
+        for (query, message) in [
+            ("{ hello }", "not implemented: query `hello`"),
+            (r#"mutation { greet(name: "Ada") }"#, "not implemented: mutation `greet`"),
+        ] {
+            let response = schema.execute(query).await;
+            assert_eq!(response.errors.len(), 1, "{response:?}");
+            assert_eq!(response.errors[0].message, message);
+        }
+        let responses: Vec<_> = schema.execute_stream("subscription { events }").collect().await;
+        assert_eq!(responses.len(), 1, "{responses:?}");
+        assert_eq!(responses[0].errors[0].message, "not implemented: subscription `events`");
+    }
+}
+"##;
+
+    let code = generate_rust_graphql(schema, "all")? + queries;
+    let _guard = RUST_CARGO_VALIDATION_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    QualityValidator::new(TargetLanguage::Rust).run_rust_tests(&code)?;
 
     Ok(())
 }

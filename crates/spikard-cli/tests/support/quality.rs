@@ -610,6 +610,20 @@ impl QualityValidator {
         .map(|_| ())
     }
 
+    /// Runs the tests of a crate in Rust that has `code` as its library.
+    pub fn run_rust_tests(&self, code: &str) -> Result<(), QualityError> {
+        let project = self.write_temp_rust_project(code)?;
+        let manifest = project.manifest_path.to_string_lossy();
+        let _guard = cargo_lock_guard();
+        self.run_tool_in_dir(
+            "cargo",
+            &["test", "--lib", "--manifest-path", &manifest],
+            project.workdir.path(),
+            code,
+        )
+        .map(|_| ())
+    }
+
     /// Writes code to a temporary file with the specified extension
     ///
     /// # Arguments

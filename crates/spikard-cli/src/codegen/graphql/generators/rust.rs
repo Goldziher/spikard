@@ -1,14 +1,19 @@
 //! Rust GraphQL code generation using async-graphql macros.
 //!
-//! This generator produces production-ready Rust code with async-graphql for type-safe
-//! GraphQL schema implementations. Generated code follows Rust 2024 edition standards,
-//! includes comprehensive error handling, and respects async/await patterns.
+//! The generator is a preview. Its resolvers answer with a GraphQL error until the user implements
+//! them.
 
 use super::GraphQLGenerator;
 use super::base::type_identifier;
 use crate::codegen::graphql::spec_parser::{GraphQLSchema, GraphQLType, TypeKind};
 use anyhow::Result;
 use spikard_codegen::escape::{IdentifierKind, Language, rust};
+
+/// The error of a resolver that the user has not written.
+fn not_implemented(operation: &str, field: &str) -> String {
+    let message = rust::string_literal(&format!("not implemented: {operation} `{field}`"));
+    format!("async_graphql::Error::new({message})")
+}
 
 /// Rust GraphQL code generator
 ///
@@ -364,10 +369,9 @@ impl RustGenerator {
                 let return_type = self.map_type(&field.type_name, field.is_nullable, field.is_list);
                 code.push_str(&format!(") -> async_graphql::Result<{return_type}> {{\n"));
                 code.push_str(&format!(
-                    "        Err(async_graphql::Error::new(\"Implement query resolver for {}\"))\n",
-                    field.name
+                    "        Err({})\n    }}\n",
+                    not_implemented("query", &field.name)
                 ));
-                code.push_str("    }\n");
             }
         }
 
@@ -398,10 +402,9 @@ impl RustGenerator {
                 let return_type = self.map_type(&field.type_name, field.is_nullable, field.is_list);
                 code.push_str(&format!(") -> async_graphql::Result<{return_type}> {{\n"));
                 code.push_str(&format!(
-                    "        Err(async_graphql::Error::new(\"Implement mutation resolver for {}\"))\n",
-                    field.name
+                    "        Err({})\n    }}\n",
+                    not_implemented("mutation", &field.name)
                 ));
-                code.push_str("    }\n");
             }
 
             code.push_str("}\n\n");
@@ -435,10 +438,13 @@ impl RustGenerator {
 
                 let item_type = self.map_type_with_list_item_nullability(&field.type_name, false, false, false);
                 code.push_str(&format!(
-                    ") -> impl futures_util::stream::Stream<Item = {item_type}> {{\n"
+                    ") -> async_graphql::Result<impl futures_util::stream::Stream<Item = {item_type}>> {{\n"
                 ));
-                code.push_str(&format!("        futures_util::stream::empty::<{item_type}>()\n"));
-                code.push_str("    }\n");
+                // `impl Stream` needs a concrete type, which the error alone does not give.
+                code.push_str(&format!(
+                    "        Err::<futures_util::stream::Empty<{item_type}>, _>({})\n    }}\n",
+                    not_implemented("subscription", &field.name)
+                ));
             }
             code.push_str("}\n\n");
         }

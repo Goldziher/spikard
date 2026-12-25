@@ -121,7 +121,7 @@ The server exposes fourteen tools.
 | `generate_openapi` | no | Generate Spikard server handlers from an OpenAPI schema. |
 | `generate_asyncapi_handlers` | no | Generate AsyncAPI handler scaffolding for a target language. |
 | `generate_jsonrpc` | no | Generate JSON-RPC handlers from an OpenRPC schema. |
-| `generate_graphql` | no | Generate GraphQL types, resolvers, or schema definitions for a target language. |
+| `generate_graphql` | no | Generate GraphQL types, resolvers, or schema definitions for a target language. The generator is a preview, outside the stability policy. |
 | `generate_protobuf` | no | Generate Protobuf messages and gRPC services for a target language. |
 | `validate_asyncapi` | yes | Validate an AsyncAPI schema and return its protocol and channel summary. |
 

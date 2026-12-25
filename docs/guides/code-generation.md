@@ -48,7 +48,7 @@ Output Files
 
 - **OpenAPI 3.0 and 3.1**: REST APIs with request/response validation
 - **AsyncAPI 3.0**: WebSocket and Server-Sent Events
-- **GraphQL**: Schema-first GraphQL APIs with resolvers
+- **GraphQL** (preview): Schema-first GraphQL APIs with resolvers
 - **OpenRPC**: JSON-RPC 2.0 APIs
 - **Protobuf**: gRPC services with binary serialization
 
@@ -331,7 +331,9 @@ The generated TypeScript skeleton does not run, because `@spikard/node` exports 
 
 ## GraphQL Code Generation
 
-Generate type-safe resolvers and type definitions from GraphQL schemas.
+Generate resolver stubs and type definitions from GraphQL schemas.
+
+This generator is a preview outside the stability policy: its output and options can change in any release.
 
 ### Basic Usage
 
@@ -392,6 +394,8 @@ scalar DateTime
 ### Generated Output
 
 For Python, `types` writes a `msgspec` struct for each object and input type, and an enum for each GraphQL enum. `resolvers` writes one `resolve_<field>` function for each query and mutation field, and each raises `NotImplementedError` until you implement it.
+
+For Rust, each query, mutation and subscription resolver returns an `async_graphql::Error` with the message `not implemented` until you implement it. The client gets a GraphQL error response.
 
 ### Integration
 
@@ -749,7 +753,7 @@ Additional Options:
   --strict                   Fail if the schema has a construct that the code does not carry
 ```
 
-#### GraphQL
+#### GraphQL (preview)
 
 ```text
 spikard generate graphql <schema> [OPTIONS]
