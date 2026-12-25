@@ -754,11 +754,10 @@ impl<'a> Builder<'a, '_> {
     }
 
     fn report_limits(&mut self, limits: &Map<String, Value>, pointer: &str) {
-        let keywords = limits
-            .keys()
-            .map(|keyword| format!("`{keyword}`"))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let mut keywords: Vec<_> = limits.keys().map(|keyword| format!("`{keyword}`")).collect();
+        // The map is sorted only while no crate of the build makes `serde_json` preserve the order.
+        keywords.sort_unstable();
+        let keywords = keywords.join(", ");
         self.unsupported(pointer, format!("not enforced: {keywords}"));
     }
 
