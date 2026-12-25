@@ -13,7 +13,8 @@ use super::document::{At, Node, unescape_token};
 use super::naming::{NamePool, pascal};
 use crate::error::Result;
 use crate::ir::{
-    AdditionalProperties, EnumBase, Facets, Field, Schema, Shape, Type, TypeDef, TypeOrigin, UnionMatching,
+    AdditionalProperties, ConstraintConflict, EnumBase, Facets, Field, Schema, Shape, Type, TypeDef, TypeOrigin,
+    UnionMatching,
 };
 
 /// The flavour of JSON Schema a document uses.
@@ -180,11 +181,13 @@ impl<'a> SchemaLowering<'a> {
         }
         if at.has("$ref") {
             self.check_reference_siblings(at);
-            facets.absorb(self.facets(at)?);
+            let own = self.facets(at)?;
+            self.absorb(facets, own, &at.pointer);
             return self.reference(at, name, facets).map(Body::Inline);
         }
         self.check_keywords(at);
-        facets.absorb(self.facets(at)?);
+        let own = self.facets(at)?;
+        self.absorb(facets, own, &at.pointer);
         self.shape(at, name, facets)
     }
 
@@ -207,8 +210,19 @@ impl<'a> SchemaLowering<'a> {
             return Ok(Type::Named { name });
         }
         let schema = self.lower(&target, hint)?;
-        facets.absorb(schema.facets);
+        self.absorb(facets, schema.facets, &target.pointer);
         Ok(schema.ty)
+    }
+
+    /// Add `inner`, the facets of the schema at `pointer`, to `facets`. Both apply.
+    fn absorb(&mut self, facets: &mut Facets, inner: Facets, pointer: &str) {
+        for ConstraintConflict { keyword, kept, lost } in facets.absorb(inner) {
+            self.diagnostics.push(
+                DiagnosticKind::Conflict,
+                pointer,
+                format!("the `{keyword}` values `{kept}` and `{lost}` both apply; only `{kept}` was used"),
+            );
+        }
     }
 
     /// The component a pointer names, if it names a whole component.
@@ -219,7 +233,7 @@ impl<'a> SchemaLowering<'a> {
 
     fn shape(&mut self, at: &At<'a>, name: &str, facets: &mut Facets) -> Result<Body> {
         if let Some(value) = at.get("const") {
-            self.report_left_out(at, &["allOf", "anyOf", "oneOf"], "next to `const`");
+            self.report_left_out(at, &["allOf", "anyOf", "oneOf", "discriminator"], "next to `const`");
             return Ok(Body::Inline(if value.node == &Node::Null {
                 Type::Null
             } else {
@@ -231,7 +245,7 @@ impl<'a> SchemaLowering<'a> {
         if let Some(values) = at.get("enum")
             && let Some(body) = self.enumeration(&values, facets)?
         {
-            self.report_left_out(at, &["allOf", "anyOf", "oneOf"], "next to `enum`");
+            self.report_left_out(at, &["allOf", "anyOf", "oneOf", "discriminator"], "next to `enum`");
             return Ok(body);
         }
         if at.has("allOf")
@@ -251,6 +265,7 @@ impl<'a> SchemaLowering<'a> {
             );
         }
         let types = self.declared_types(at, facets)?;
+        self.check_format(at, &types);
         match types.as_slice() {
             [] if at
                 .first_of(&["properties", "required", "additionalProperties"])
@@ -260,14 +275,7 @@ impl<'a> SchemaLowering<'a> {
             }
             [] if at.has("items") => self.typed(at, "array", name),
             [] if at.has("type") => Ok(Body::Inline(Type::Null)),
-            [] => {
-                self.report_left_out(
-                    at,
-                    &["format", "contentEncoding", "contentMediaType"],
-                    "without a `type`",
-                );
-                Ok(Body::Inline(Type::Any))
-            }
+            [] => Ok(Body::Inline(Type::Any)),
             [only] => self.typed(at, only, name),
             several => self.type_array(at, several, name),
         }
@@ -435,6 +443,20 @@ impl<'a> SchemaLowering<'a> {
             base: enum_base(&values),
             values,
         })))
+    }
+
+    /// Report the keywords that refine a string or number when none of `types` is one.
+    fn check_format(&mut self, at: &At<'a>, types: &[&str]) {
+        const CONTEXT: &str = "that applies to none of the declared types";
+        if !types
+            .iter()
+            .any(|name| matches!(*name, "string" | "integer" | "number"))
+        {
+            self.report_left_out(at, &["format"], CONTEXT);
+        }
+        if !types.contains(&"string") {
+            self.report_left_out(at, &["contentEncoding", "contentMediaType"], CONTEXT);
+        }
     }
 
     /// Report each of `keys` that `at` has. `context` completes "`key` ... was left out".

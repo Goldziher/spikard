@@ -382,13 +382,14 @@ impl<'a> Frontend<'a> {
                 "header key",
             );
             let hint = type_hint(&resolved, || format!("{hint}{}", pascal(name)));
-            let schema = match self.single_content(at, &hint)? {
-                Some((_, schema)) => schema,
-                None => self.schemas.lower(&at.required("schema")?, &hint)?,
+            let (content_type, schema) = match self.single_content(at, &hint)? {
+                Some((content_type, schema)) => (Some(content_type), schema),
+                None => (None, self.schemas.lower(&at.required("schema")?, &hint)?),
             };
             headers.push(Header {
                 name: name.to_owned(),
                 required: at.flag("required")?,
+                content_type,
                 schema,
                 docs: self.described_docs(&resolved)?,
             });

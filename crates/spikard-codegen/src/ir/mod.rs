@@ -37,6 +37,8 @@ mod security;
 mod stream;
 mod types;
 
+pub(crate) use types::ConstraintConflict;
+
 pub use api::{Api, ApiInfo, Contact, License, Server, ServerVariable, SpecFormat, SpecSource, Tag};
 pub use operation::{
     Body, Header, HttpMethod, MediaKind, MediaType, Operation, OperationBinding, Parameter, ParameterEncoding,

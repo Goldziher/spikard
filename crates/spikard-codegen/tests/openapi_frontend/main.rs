@@ -1,5 +1,7 @@
 //! Rules of the `OpenAPI` front end that the snapshots do not isolate.
 
+mod composition;
+
 use std::fs;
 use std::path::Path;
 
@@ -347,40 +349,21 @@ fn free_form_and_typed_maps_are_not_structs() {
 }
 
 #[test]
-fn all_of_merges_fields_and_reports_contradictions() {
-    let parsed = parse_schemas(
-        "3.1.0",
-        &json!({
-            "Base": {"type": "object", "properties": {
-                "id": {"type": "string"}, "kind": {"type": "string"}, "size": {"type": "integer"}
-            }},
-            "Child": {"allOf": [
-                {"$ref": "#/components/schemas/Base"},
-                {"required": ["id"]},
-                {"type": "object", "properties": {"kind": {"const": "child"}, "size": {"type": "string"}}}
-            ]},
-            "Wrapped": {"allOf": [{"$ref": "#/components/schemas/Base"}], "description": "Same type"}
-        }),
-    );
-    let names: Vec<_> = fields(&parsed, "Child")
+fn a_header_keeps_the_media_type_of_its_content() {
+    let mut spec = document("3.1.0", &json!({}));
+    let text = json!({"type": "string"});
+    spec["paths"] = json!({"/a": {"get": {"responses": {"200": {"description": "ok", "headers": {
+        "X-Json": {"content": {"application/json": {"schema": text}}},
+        "X-Plain": {"schema": text}
+    }}}}}});
+    let parsed = parse(&spec);
+    let headers: Vec<_> = parsed.api.operations[0].responses[0]
+        .headers
         .iter()
-        .map(|field| field.name.as_str())
+        .map(|header| (header.name.as_str(), header.content_type.as_deref()))
         .collect();
-    assert_eq!(names, ["id", "kind", "size"]);
-    assert!(field(&parsed, "Child", "id").required);
-    assert_eq!(
-        field(&parsed, "Child", "kind").schema.ty,
-        Type::Literal { value: json!("child") }
-    );
-    assert_eq!(
-        parsed.api.types["Wrapped"].shape,
-        Shape::Alias { target: named("Base") }
-    );
-    // Only `size` contradicts: a constant narrows the string `kind`.
-    assert_eq!(
-        found(&parsed),
-        [(DiagnosticKind::Conflict, "/components/schemas/Child/allOf/2")]
-    );
+    assert_eq!(headers, [("X-Json", Some("application/json")), ("X-Plain", None)]);
+    assert_eq!(parsed_cleanly(&parsed), Ok(()));
 }
 
 #[test]
@@ -644,6 +627,7 @@ fn constructs_of_openapi_3_1_are_reported_in_a_3_0_document() {
 
 #[test]
 fn schema_keywords_that_lose_to_another_are_reported() {
+    let tag = json!({"propertyName": "kind"});
     let parsed = parse_schemas(
         "3.1.0",
         &json!({
@@ -656,7 +640,22 @@ fn schema_keywords_that_lose_to_another_are_reported() {
                 "allOf": [{"$ref": "#/components/schemas/Base"}],
                 "discriminator": {"propertyName": "kind"}
             },
-            "Mixed": {"type": ["string", "integer"], "anyOf": [{"minLength": 1}, {"minimum": 1}]}
+            "Mixed": {"type": ["string", "integer"], "anyOf": [{"minLength": 1}, {"minimum": 1}]},
+            "Tagged": {"const": 1, "discriminator": tag},
+            "Values": {"enum": ["a"], "discriminator": tag},
+            "Single": {"oneOf": [{"$ref": "#/components/schemas/Base"}, {"type": "null"}], "discriminator": tag},
+            "Beside": {
+                "type": "object",
+                "properties": {"kind": {"type": "string"}},
+                "oneOf": [{"required": ["a"]}, {"required": ["b"]}],
+                "anyOf": [{"required": ["c"]}, {"required": ["d"]}],
+                "discriminator": tag
+            },
+            "Flag": {"type": "boolean", "format": "int32"},
+            "List": {"type": "array", "format": "csv", "items": {"type": "string"}},
+            "Object": {"type": "object", "format": "date"},
+            "Annotated": {"type": "string", "allOf": [{"format": "uuid"}]},
+            "Shared": {"type": "string", "format": "uri", "oneOf": [{"format": "ipv4"}, {"format": "ipv6"}]}
         }),
     );
     let unsupported = |pointer| (DiagnosticKind::Unsupported, pointer);
@@ -665,12 +664,23 @@ fn schema_keywords_that_lose_to_another_are_reported() {
     assert_eq!(
         diagnostics,
         [
+            unsupported("/components/schemas/Annotated/allOf/0/format"),
+            unsupported("/components/schemas/Beside/anyOf"),
+            unsupported("/components/schemas/Beside/discriminator"),
+            unsupported("/components/schemas/Beside/oneOf"),
             unsupported("/components/schemas/Child/discriminator"),
             unsupported("/components/schemas/Constant/oneOf"),
+            unsupported("/components/schemas/Flag/format"),
             unsupported("/components/schemas/Image/contentMediaType"),
+            unsupported("/components/schemas/List/format"),
             unsupported("/components/schemas/Listed/anyOf"),
             unsupported("/components/schemas/Mixed/type"),
+            unsupported("/components/schemas/Object/format"),
+            unsupported("/components/schemas/Shared/format"),
+            unsupported("/components/schemas/Single/discriminator"),
+            unsupported("/components/schemas/Tagged/discriminator"),
             unsupported("/components/schemas/Untyped/format"),
+            unsupported("/components/schemas/Values/discriminator"),
         ]
     );
 }
