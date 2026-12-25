@@ -33,6 +33,7 @@ pub use spikard_graphql::{
     FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig, SchemaConfig, schema_full,
     schema_query_mutation, schema_query_only,
 };
+use spikard_http::SchemaRegistry;
 #[cfg(not(target_arch = "wasm32"))]
 use spikard_http::server::Server;
 pub use spikard_http::{
@@ -47,11 +48,15 @@ pub use spikard_http::{
         ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, RequestHook, ResponseHook, error_hook,
         request_hook, response_hook,
     },
-    sse::SseEventProducer,
-    websocket::WebSocketHandler,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use spikard_http::{AppService, RouterBuilder, ServerError};
+pub use spikard_http::{
+    AsyncApiError, Cancellation, ChannelSchemas, CloseFrame, CloseReason, ConnectionId, InvalidCloseFrame,
+    MessageFormat, SseConfig, SseContext, SseEventProducer, SseProducerFactory, SseRoute, WebSocketConfig,
+    WebSocketContext, WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute, WebSocketSendError,
+    WebSocketSender,
+};
 pub use spikard_http::{
     BodyError, ByteSender, ByteStream, Claims, ConnectionClosed, EventSender, EventStream, HandlerCapabilities,
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
@@ -60,7 +65,6 @@ pub use spikard_http::{
 pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
-use spikard_http::{SchemaRegistry, sse::SseState, websocket::WebSocketState};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spikard_http::{ServerHandle, ServerState};
 
@@ -125,7 +129,7 @@ pub use testing::{
     GraphQLSubscriptionSnapshot, ResponseSnapshot, SnapshotError, TestClient, WebSocketConnection, WebSocketMessage,
 };
 
-/// Adds one SSE or WebSocket route to the builder. The state of the route has a type of its own, so it stays in here.
+/// Adds one SSE or WebSocket route to the builder. The factory of the route has a type of its own, so it stays in here.
 type ConnectionRoute = Box<dyn FnOnce(&mut RouterBuilder) + Send + Sync>;
 
 /// Spikard application builder.
@@ -216,75 +220,118 @@ impl App {
         Ok(self)
     }
 
-    /// Register a WebSocket handler for the specified path.
-    pub fn websocket<H>(&mut self, path: impl Into<String>, handler: H) -> &mut Self
-    where
-        H: WebSocketHandler + Send + Sync + 'static,
-    {
-        let _ = self.websocket_with_schemas(path, handler, None, None);
-        self
-    }
-
-    /// Register a WebSocket handler with optional message/response schemas.
+    /// Register a WebSocket route with the settings of [`ServerConfig::websocket`].
+    ///
+    /// The factory creates one handler for each connection, so two clients never share the state of a handler.
+    /// [`websocket_route`](Self::websocket_route) registers a route with settings or schemas of its own.
     ///
     /// # Errors
     ///
-    /// Returns an error if the WebSocket state construction fails.
-    pub fn websocket_with_schemas<H>(
-        &mut self,
-        path: impl Into<String>,
-        handler: H,
-        message_schema: Option<serde_json::Value>,
-        response_schema: Option<serde_json::Value>,
-    ) -> std::result::Result<&mut Self, AppError>
+    /// Returns an error if the route cannot be registered. The path and the settings are checked when the application
+    /// is built, for example by [`into_router`](Self::into_router).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard::{App, HandlerError, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketSender};
+    ///
+    /// struct Counter {
+    ///     received: u32,
+    /// }
+    ///
+    /// impl WebSocketHandler for Counter {
+    ///     async fn on_message(
+    ///         &mut self,
+    ///         socket: &WebSocketSender,
+    ///         _message: WebSocketPayload,
+    ///     ) -> Result<(), HandlerError> {
+    ///         self.received += 1;
+    ///         socket.send_json(&self.received).await.map_err(HandlerError::internal)
+    ///     }
+    /// }
+    ///
+    /// # fn main() -> Result<(), spikard::AppError> {
+    /// let mut app = App::new();
+    /// app.websocket("/count", |_: WebSocketContext| async { Ok(Counter { received: 0 }) })?;
+    /// # app.into_router()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn websocket<F>(&mut self, path: impl Into<String>, factory: F) -> std::result::Result<&mut Self, AppError>
     where
-        H: WebSocketHandler + Send + Sync + 'static,
+        F: WebSocketHandlerFactory,
     {
-        let state = if message_schema.is_some() || response_schema.is_some() {
-            WebSocketState::with_schemas(handler, message_schema, response_schema).map_err(AppError::Route)?
-        } else {
-            WebSocketState::new(handler)
-        };
+        self.websocket_route(WebSocketRoute::new(path, factory))
+    }
 
-        let path = path.into();
+    /// Register a WebSocket route that has settings, a CORS policy, a message format or schemas of its own.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the route cannot be registered. The path and the settings are checked when the application
+    /// is built, for example by [`into_router`](Self::into_router).
+    pub fn websocket_route<F>(&mut self, route: WebSocketRoute<F>) -> std::result::Result<&mut Self, AppError>
+    where
+        F: WebSocketHandlerFactory,
+    {
         self.connections.push(Box::new(move |builder: &mut RouterBuilder| {
-            builder.websocket(path, state);
+            builder.websocket(route);
         }));
         Ok(self)
     }
 
-    /// Register an SSE producer for the specified path.
-    pub fn sse<P>(&mut self, path: impl Into<String>, producer: P) -> &mut Self
-    where
-        P: SseEventProducer + Send + Sync + 'static,
-    {
-        let _ = self.sse_with_schema(path, producer, None);
-        self
-    }
-
-    /// Register an SSE producer with optional JSON schema.
+    /// Register a route that sends server-sent events, with the settings of [`ServerConfig::sse`].
+    ///
+    /// The factory creates one producer for each connection, so every client gets all events. It can read the ID of the
+    /// last event that a returning client got from [`SseContext::last_event_id`]. [`sse_route`](Self::sse_route)
+    /// registers a route with settings or schemas of its own.
     ///
     /// # Errors
     ///
-    /// Returns an error if the SSE state construction fails.
-    pub fn sse_with_schema<P>(
-        &mut self,
-        path: impl Into<String>,
-        producer: P,
-        event_schema: Option<serde_json::Value>,
-    ) -> std::result::Result<&mut Self, AppError>
+    /// Returns an error if the route cannot be registered. The path and the settings are checked when the application
+    /// is built, for example by [`into_router`](Self::into_router).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard::{App, SseContext, SseEvent, SseEventProducer};
+    /// use serde_json::json;
+    ///
+    /// struct Countdown(u32);
+    ///
+    /// impl SseEventProducer for Countdown {
+    ///     async fn next_event(&mut self) -> Option<SseEvent> {
+    ///         self.0 = self.0.checked_sub(1)?;
+    ///         Some(SseEvent::new(json!({"left": self.0})))
+    ///     }
+    /// }
+    ///
+    /// # fn main() -> Result<(), spikard::AppError> {
+    /// let mut app = App::new();
+    /// app.sse("/countdown", |_: SseContext| async { Ok(Countdown(3)) })?;
+    /// # app.into_router()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn sse<F>(&mut self, path: impl Into<String>, factory: F) -> std::result::Result<&mut Self, AppError>
     where
-        P: SseEventProducer + Send + Sync + 'static,
+        F: SseProducerFactory,
     {
-        let state = if let Some(schema) = event_schema {
-            SseState::with_schema(producer, Some(schema)).map_err(AppError::Route)?
-        } else {
-            SseState::new(producer)
-        };
+        self.sse_route(SseRoute::new(path, factory))
+    }
 
-        let path = path.into();
+    /// Register a route that sends server-sent events and has settings or schemas of its own.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the route cannot be registered. The path and the settings are checked when the application
+    /// is built, for example by [`into_router`](Self::into_router).
+    pub fn sse_route<F>(&mut self, route: SseRoute<F>) -> std::result::Result<&mut Self, AppError>
+    where
+        F: SseProducerFactory,
+    {
         self.connections.push(Box::new(move |builder: &mut RouterBuilder| {
-            builder.sse(path, state);
+            builder.sse(route);
         }));
         Ok(self)
     }
@@ -1191,15 +1238,20 @@ mod tests {
     struct EchoWebSocket;
 
     impl WebSocketHandler for EchoWebSocket {
-        async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
-            Some(message)
+        async fn on_message(
+            &mut self,
+            socket: &WebSocketSender,
+            message: WebSocketPayload,
+        ) -> Result<(), HandlerError> {
+            socket.send(message).await.map_err(HandlerError::internal)
         }
     }
 
     #[tokio::test]
     async fn websocket_routes_are_registered() {
         let mut app = App::new();
-        app.websocket("/ws", EchoWebSocket);
+        app.websocket("/ws", |_: WebSocketContext| async { Ok(EchoWebSocket) })
+            .unwrap();
         let router = app.into_router().unwrap();
         let request = Request::builder()
             .uri("http://localhost/ws")
@@ -1218,7 +1270,7 @@ mod tests {
     struct DummyProducer;
 
     impl SseEventProducer for DummyProducer {
-        async fn next_event(&self) -> Option<SseEvent> {
+        async fn next_event(&mut self) -> Option<SseEvent> {
             Some(SseEvent::new(json!({
                 "message": "hello"
             })))
@@ -1234,7 +1286,7 @@ mod tests {
     #[tokio::test]
     async fn sse_routes_are_registered() {
         let mut app = App::new();
-        app.sse("/events", DummyProducer);
+        app.sse("/events", |_: SseContext| async { Ok(DummyProducer) }).unwrap();
         let router = app.into_router().unwrap();
         let request = Request::builder()
             .uri("http://localhost/events")
