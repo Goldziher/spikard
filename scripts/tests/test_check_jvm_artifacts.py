@@ -23,14 +23,11 @@ class CheckJvmArtifactsTest(unittest.TestCase):
     """Every rule fails on a broken input and passes on a correct one."""
 
     def setUp(self) -> None:
-        """Create a project with matching versions."""
+        """Create a project that states the baseline."""
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.write("Cargo.toml", '[workspace.package]\nversion = "1.2.3"\n')
         self.write("packages/java/pom.xml", "<maven.compiler.release>25</maven.compiler.release>")
-        self.write("packages/kotlin/build.gradle.kts", 'kotlin("jvm") version "9.9.9"\nversion = "1.2.3"\n')
-        self.write("packages/kotlin-android/build.gradle.kts", 'coordinates(\n    version = "1.2.3",\n)\n')
 
     def write(self, name: str, content: str) -> None:
         """Write one file of the project."""
@@ -54,43 +51,18 @@ class CheckJvmArtifactsTest(unittest.TestCase):
             code = gate.main(["--root", str(self.root), *arguments])
         return code, output.getvalue()
 
-    def test_matching_versions_pass(self) -> None:
-        """Matching versions pass."""
-        assert self.run_gate("version") == (0, "2 Gradle builds examined, 0 problems\n")
-
-    def test_a_lagging_version_fails(self) -> None:
-        """A lagging version fails."""
-        for name in gate.GRADLE_BUILDS:
-            with self.subTest(name):
-                path = self.root / name
-                original = path.read_text(encoding="utf-8")
-                path.write_text(original.replace("1.2.3", "1.2.2"), encoding="utf-8")
-                code, output = self.run_gate("version")
-                path.write_text(original, encoding="utf-8")
-                assert code == 1
-                assert f"{name}: version 1.2.2, the workspace is at 1.2.3" in output
-
-    def test_a_build_without_a_version_fails(self) -> None:
-        """A build without a version fails."""
-        self.write("packages/kotlin/build.gradle.kts", "plugins {}\n")
-        assert self.run_gate("version") == (1, "error: packages/kotlin/build.gradle.kts states no version\n")
-
-    def test_the_repository_states_one_version(self) -> None:
-        """The repository states one version."""
-        assert gate.version_problems(ROOT) == []
-
     def test_disjoint_jars_of_the_baseline_pass(self) -> None:
         """Disjoint jars of the baseline pass."""
         java = self.jar("java.jar", {"dev/spikard/App.class": JDK_25})
         kotlin = self.jar("kotlin.jar", {"dev/spikard/AppKt.class": JDK_25})
-        result = self.run_gate("jars", "--java", java, "--kotlin", kotlin)
+        result = self.run_gate("--java", java, "--kotlin", kotlin)
         assert result == (0, "2 classes examined, 0 problems\n")
 
     def test_a_class_in_both_jars_fails(self) -> None:
         """A class in both jars fails."""
         java = self.jar("java.jar", {"dev/spikard/App.class": JDK_25})
         kotlin = self.jar("kotlin.jar", {"dev/spikard/App.class": JDK_25})
-        code, output = self.run_gate("jars", "--java", java, "--kotlin", kotlin)
+        code, output = self.run_gate("--java", java, "--kotlin", kotlin)
         assert code == 1
         assert "dev/spikard/App.class is also in" in output
 
@@ -99,13 +71,13 @@ class CheckJvmArtifactsTest(unittest.TestCase):
         for major, minor in ((69, 65535), (65, 0)):
             with self.subTest(major=major, minor=minor):
                 java = self.jar("java.jar", {"dev/spikard/App.class": (major, minor)})
-                code, output = self.run_gate("jars", "--java", java)
+                code, output = self.run_gate("--java", java)
                 assert code == 1
                 assert f"has class file version {major}.{minor}, expected 69.0" in output
 
     def test_a_jar_without_classes_fails(self) -> None:
         """A jar without classes fails."""
-        code, output = self.run_gate("jars", "--java", self.jar("java.jar", {}))
+        code, output = self.run_gate("--java", self.jar("java.jar", {}))
         assert code == 1
         assert "holds no class" in output
 

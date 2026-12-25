@@ -1,9 +1,10 @@
-"""Compare the version pins that `alef sync-versions` does not reach with the version in Cargo.toml.
+"""Compare the version pins that `alef validate versions` does not read with the version in Cargo.toml.
 
 usage: version_pins.py [--write] [--root repository-root]
 
-Covers the rendered README in PROSE, and the build files in BUILD_FILES. Alef skips the Gradle file because it looks for
-it in the Kotlin source directory, and it does not write the hand-written POM of the Java examples. `--write` sets every recognised pin; `mise run version:sync` uses it.
+Covers the rendered README in PROSE, and the build files in BUILD_FILES. `alef validate versions` reads no Gradle file,
+and alef does not write the hand-written POM of the Java examples. `--write` sets every recognised pin;
+`mise run version:sync` uses it.
 
 Prose fails when a recognised pin has another version, when it names any older release of CHANGELOG.md, or when a file
 has no pin at all. A pin with two numbers, such as `~> 1.2`, is compared with the first two numbers of the version.
