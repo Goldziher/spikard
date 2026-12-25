@@ -13,6 +13,7 @@ run it and the expected output.
 | [dependency-injection](dependency-injection/) | A shared value and a per-request factory |
 | [sse](sse/) | A stream of server-sent events |
 | [websocket](websocket/) | A WebSocket endpoint with JSON messages |
+| [openapi](openapi/) | A project that `spikard generate openapi` wrote, with its own handler |
 | [error-handling](error-handling/) | RFC 9457 problem details |
 | [testing](testing/) | Tests in process and over a socket |
 
@@ -24,5 +25,4 @@ crate does not re-export them.
 
 | Topic | Why | Tracking issue |
 | --- | --- | --- |
-| OpenAPI-generated project | `spikard generate openapi` writes one Rust file whose handlers all answer 501, and it has no place for your own handlers | [#327](https://github.com/Goldziher/spikard/issues/327), [#340](https://github.com/Goldziher/spikard/issues/340) |
 | Agent tool server | The crate cannot serve routes as MCP tools yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |
