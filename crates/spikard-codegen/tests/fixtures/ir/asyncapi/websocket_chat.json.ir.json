@@ -1,0 +1,797 @@
+{
+  "api": {
+    "source": {
+      "format": "asyncapi",
+      "version": "3.0.0"
+    },
+    "info": {
+      "title": "WebSocket Chat API",
+      "version": "1.0.0",
+      "docs": {
+        "description": "Real-time chat application using WebSocket with user and message events"
+      },
+      "contact": {
+        "name": "API Support",
+        "email": "support@example.com"
+      }
+    },
+    "servers": [
+      {
+        "name": "production",
+        "url": "wss://ws.example.com",
+        "protocol": "wss",
+        "description": "Production WebSocket server"
+      },
+      {
+        "name": "development",
+        "url": "ws://localhost:8080",
+        "protocol": "ws",
+        "description": "Development WebSocket server"
+      }
+    ],
+    "types": {
+      "UserStatus": {
+        "name": "UserStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/User/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "online",
+            "away",
+            "offline"
+          ]
+        }
+      },
+      "User": {
+        "name": "User",
+        "origin": "component",
+        "pointer": "/components/schemas/User",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid",
+                "docs": {
+                  "description": "Unique user identifier"
+                }
+              }
+            },
+            {
+              "name": "username",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 100
+                },
+                "docs": {
+                  "description": "User display name"
+                }
+              }
+            },
+            {
+              "name": "avatar",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true,
+                "docs": {
+                  "description": "User avatar URL"
+                }
+              }
+            },
+            {
+              "name": "status",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "UserStatus",
+                "docs": {
+                  "description": "Current user status"
+                }
+              }
+            },
+            {
+              "name": "lastSeen",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "MessageType": {
+        "name": "MessageType",
+        "origin": "inline",
+        "pointer": "/components/schemas/Message/properties/type",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "text",
+            "image",
+            "file",
+            "link"
+          ]
+        }
+      },
+      "MessageMetadata": {
+        "name": "MessageMetadata",
+        "origin": "inline",
+        "pointer": "/components/schemas/Message/properties/metadata",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "imageUrl",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              }
+            },
+            {
+              "name": "fileName",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "fileSize",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "nullable": true
+              }
+            },
+            {
+              "name": "linkTitle",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "linkDescription",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Message": {
+        "name": "Message",
+        "origin": "component",
+        "pointer": "/components/schemas/Message",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "content",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "max_length": 4000
+                },
+                "docs": {
+                  "description": "Message text content"
+                }
+              }
+            },
+            {
+              "name": "sender",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "User"
+              }
+            },
+            {
+              "name": "roomId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "type",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "MessageType",
+                "default": "text"
+              }
+            },
+            {
+              "name": "metadata",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "MessageMetadata"
+              }
+            },
+            {
+              "name": "mentions",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "docs": {
+                  "description": "User IDs mentioned in message"
+                }
+              }
+            },
+            {
+              "name": "reactions",
+              "required": false,
+              "schema": {
+                "type": "map",
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "docs": {
+                  "description": "Emoji reactions and users who added them"
+                }
+              }
+            },
+            {
+              "name": "isEdited",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            {
+              "name": "editedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            },
+            {
+              "name": "deletedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "NotificationType": {
+        "name": "NotificationType",
+        "origin": "inline",
+        "pointer": "/components/schemas/Notification/properties/type",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "message",
+            "mention",
+            "friend_request",
+            "system"
+          ]
+        }
+      },
+      "Notification": {
+        "name": "Notification",
+        "origin": "component",
+        "pointer": "/components/schemas/Notification",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "type",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "NotificationType"
+              }
+            },
+            {
+              "name": "title",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "body",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "data",
+              "required": false,
+              "schema": {
+                "type": "map",
+                "values": {
+                  "type": "any"
+                }
+              }
+            },
+            {
+              "name": "isRead",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "PresenceUpdateStatus": {
+        "name": "PresenceUpdateStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/PresenceUpdate/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "online",
+            "away",
+            "offline"
+          ]
+        }
+      },
+      "PresenceUpdate": {
+        "name": "PresenceUpdate",
+        "origin": "component",
+        "pointer": "/components/schemas/PresenceUpdate",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "userId",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "status",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "PresenceUpdateStatus"
+              }
+            },
+            {
+              "name": "lastActivity",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UserJoined": {
+        "name": "UserJoined",
+        "origin": "inline",
+        "pointer": "/components/messages/UserJoined/payload",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "user",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "User"
+              }
+            },
+            {
+              "name": "roomId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UserLeft": {
+        "name": "UserLeft",
+        "origin": "inline",
+        "pointer": "/components/messages/UserLeft/payload",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "userId",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "roomId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "TypingStarted": {
+        "name": "TypingStarted",
+        "origin": "inline",
+        "pointer": "/components/messages/TypingStarted/payload",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "userId",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "roomId",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "TypingStopped": {
+        "name": "TypingStopped",
+        "origin": "inline",
+        "pointer": "/components/messages/TypingStopped/payload",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "userId",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "roomId",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "streams": [
+      {
+        "id": "chat",
+        "address": "/chat/{roomId}",
+        "transport": "web_socket",
+        "pointer": "/channels/chat",
+        "docs": {
+          "description": "Chat room for real-time messaging"
+        },
+        "parameters": [
+          {
+            "name": "roomId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            },
+            "docs": {
+              "description": "Unique chat room identifier"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "name": "messageReceived",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "Message"
+            }
+          },
+          {
+            "name": "userJoined",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "UserJoined"
+            }
+          },
+          {
+            "name": "userLeft",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "UserLeft"
+            }
+          },
+          {
+            "name": "messageSent",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "Message"
+            }
+          },
+          {
+            "name": "typingStarted",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "TypingStarted"
+            }
+          },
+          {
+            "name": "typingStopped",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "TypingStopped"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notifications",
+        "address": "/notifications/{userId}",
+        "transport": "web_socket",
+        "pointer": "/channels/notifications",
+        "docs": {
+          "description": "User notifications channel"
+        },
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            },
+            "docs": {
+              "description": "User identifier"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "name": "notificationReceived",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "Notification"
+            }
+          }
+        ]
+      },
+      {
+        "id": "presence",
+        "address": "/presence",
+        "transport": "web_socket",
+        "pointer": "/channels/presence",
+        "docs": {
+          "description": "User presence updates"
+        },
+        "messages": [
+          {
+            "name": "presenceUpdate",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "PresenceUpdate"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/User/properties/avatar/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/User/properties/lastSeen/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Message/properties/metadata/properties/imageUrl/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Message/properties/metadata/properties/fileName/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Message/properties/metadata/properties/fileSize/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Message/properties/metadata/properties/linkTitle/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Message/properties/metadata/properties/linkDescription/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Message/properties/editedAt/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Message/properties/deletedAt/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/channels/chat/parameters/roomId/schema",
+      "message": "the `schema` of a parameter is only defined in AsyncAPI 2; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/channels/notifications/parameters/userId/schema",
+      "message": "the `schema` of a parameter is only defined in AsyncAPI 2; it was applied anyway"
+    }
+  ]
+}

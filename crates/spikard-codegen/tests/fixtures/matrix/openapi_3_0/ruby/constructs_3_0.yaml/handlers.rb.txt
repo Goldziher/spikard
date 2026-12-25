@@ -1,0 +1,24 @@
+# frozen_string_literal: true
+
+# Payments API 1.0.0
+
+require_relative "routes"
+
+# Implement the operations here.
+module Handlers
+  module_function
+
+  # The documented status is 201.
+  def create_payment(_body)
+    raise NotImplementedError, "createPayment"
+  end
+
+  # The documented status is 200.
+  def get_payment(payment_id:)
+    raise NotImplementedError, "getPayment"
+  end
+end
+
+APP = Routes.create_app(Handlers)
+
+APP.run if $PROGRAM_NAME == __FILE__

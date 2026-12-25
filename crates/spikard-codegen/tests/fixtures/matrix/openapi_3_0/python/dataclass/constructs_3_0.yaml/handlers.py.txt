@@ -1,0 +1,34 @@
+# Payments API 1.0.0
+
+from __future__ import annotations
+
+from uuid import UUID
+
+
+from . import models
+from .routes import Handlers, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the operations here."""
+
+    async def create_payment(
+        self,
+        body: models.Payment,
+    ) -> None:
+        # The documented status is 201.
+        raise NotImplementedError("createPayment")
+
+    async def get_payment(
+        self,
+        *,
+        payment_id: UUID,
+    ) -> models.Payment:
+        # The documented status is 200.
+        raise NotImplementedError("getPayment")
+
+
+app = create_app(ApiHandlers())
+
+if __name__ == "__main__":
+    app.run()

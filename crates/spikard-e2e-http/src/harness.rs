@@ -136,16 +136,35 @@ pub fn plan(language: &str, groups: &[FixtureGroup], catalogue: &Catalogue, gaps
 
 const NOT_FOUND: u16 = 404;
 
-/// Whether the empty 404 that a server answers on a path it has no route for meets this expectation.
+/// The problem that a server answers on a path it has no route for.
+fn unknown_path_problem() -> Value {
+    json!({
+        "type": "https://goldziher.github.io/spikard/errors/not-found",
+        "title": "Resource Not Found",
+        "status": NOT_FOUND,
+        "detail": "No route matches the request",
+        "code": "not_found",
+    })
+}
+
+/// Whether the 404 that a server answers on a path it has no route for meets this expectation.
 #[must_use]
 pub fn unknown_path_satisfies(expected: &HttpExpectedResponse) -> bool {
-    let empty = |body: &Option<Value>| {
-        body.as_ref()
-            .is_none_or(|body| body.is_null() || body.as_str().is_some_and(str::is_empty))
+    let problem = unknown_path_problem();
+    let empty = |body: &Value| body.is_null() || body.as_str().is_some_and(str::is_empty);
+    let is_part = |part: &Value| {
+        part.as_object()
+            .is_some_and(|part| part.iter().all(|(name, value)| problem.get(name) == Some(value)))
     };
     expected.status_code == NOT_FOUND
-        && empty(&expected.body)
-        && empty(&expected.body_partial)
+        && expected
+            .body
+            .as_ref()
+            .is_none_or(|body| empty(body) || *body == problem)
+        && expected
+            .body_partial
+            .as_ref()
+            .is_none_or(|part| empty(part) || is_part(part))
         && expected.validation_errors.as_ref().is_none_or(Vec::is_empty)
         && expected.headers.values().all(|value| value == "<<absent>>")
 }

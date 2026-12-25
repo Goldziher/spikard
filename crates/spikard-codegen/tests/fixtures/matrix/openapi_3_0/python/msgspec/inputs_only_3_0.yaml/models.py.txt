@@ -1,0 +1,10 @@
+# Inputs only 1.0.0
+
+from __future__ import annotations
+
+
+import msgspec
+
+
+class Event(msgspec.Struct, kw_only=True, omit_defaults=True):
+    name: str

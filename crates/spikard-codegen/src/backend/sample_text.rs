@@ -1,6 +1,6 @@
 //! Text that has a format, a length and a pattern.
 
-use regex_syntax::hir::{Class, Hir, HirKind, Look};
+use regex_syntax::hir::{Class, ClassUnicodeRange, Hir, HirKind, Look};
 
 use crate::ir::Constraints;
 
@@ -156,7 +156,7 @@ fn character(class: &Class) -> Option<char> {
         .chars()
         .find(|character| contains(*character))
         .or_else(|| ('!'..='~').find(|character| contains(*character)))
-        .or_else(|| class.iter().next().map(|range| range.start()))
+        .or_else(|| class.iter().next().map(ClassUnicodeRange::start))
 }
 
 #[cfg(test)]

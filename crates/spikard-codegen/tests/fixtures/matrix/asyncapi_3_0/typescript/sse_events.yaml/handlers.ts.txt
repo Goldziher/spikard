@@ -1,0 +1,35 @@
+// Server-Sent Events Notification API 1.0.0
+
+import { createApp, type Handlers } from "./routes.js";
+
+/** Implement the channels here. */
+export const handlers: Handlers = {
+  /** Real-time notifications for a specific user */
+  // The application sends the message notificationEvent, a models.NotificationEvent.
+  userNotifications(_stream) {
+    throw new Error("Not implemented");
+  },
+  /** System-wide events like deployments, maintenance, alerts */
+  // The application sends the message systemEvent, a models.SystemEvent.
+  systemEvents(_stream) {
+    throw new Error("Not implemented");
+  },
+  /** Real-time analytics and usage events */
+  // The application sends the message analyticsEvent, a models.AnalyticsEvent.
+  analyticsEvents(_stream) {
+    throw new Error("Not implemented");
+  },
+  /** Real-time order status updates */
+  // The application sends the message orderStatusEvent, a models.OrderStatusEvent.
+  orderUpdates(_stream) {
+    throw new Error("Not implemented");
+  },
+  /** Service status and health feed */
+  // The application sends the message statusUpdate, a models.StatusUpdate.
+  statusPage(_stream) {
+    throw new Error("Not implemented");
+  },
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);

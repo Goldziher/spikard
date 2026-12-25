@@ -16,7 +16,7 @@
 //! | Int | int | number | Integer | int | i32 |
 //! | Float | float | number | Float | float | f64 |
 //! | Boolean | bool | boolean | Boolean | bool | bool |
-//! | ID | str | string | String | string | String |
+//! | ID | str | string | String | string | `async_graphql::ID` |
 //!
 //! ## Nullability Syntax
 //!
@@ -189,7 +189,7 @@ impl<'a> TypeMapper<'a> {
                 "Int" => "i32".to_string(),
                 "Float" => "f64".to_string(),
                 "Boolean" => "bool".to_string(),
-                "ID" => "String".to_string(),
+                "ID" => "async_graphql::ID".to_string(),
                 custom => type_identifier(Language::Rust, custom),
             },
         }
@@ -459,7 +459,7 @@ mod tests {
         assert_eq!(mapper.map_scalar("Int"), "i32");
         assert_eq!(mapper.map_scalar("Float"), "f64");
         assert_eq!(mapper.map_scalar("Boolean"), "bool");
-        assert_eq!(mapper.map_scalar("ID"), "String");
+        assert_eq!(mapper.map_scalar("ID"), "async_graphql::ID");
     }
 
     #[test]
@@ -492,10 +492,12 @@ mod tests {
     #[test]
     fn test_php_nullability() {
         let mapper = TypeMapper::new(TargetLanguage::Php, None);
-        assert_eq!(mapper.map_type("string", false, false), "string");
-        assert_eq!(mapper.map_type("string", true, false), "?string");
-        assert_eq!(mapper.map_type("int", false, false), "int");
-        assert_eq!(mapper.map_type("int", true, false), "?int");
+        assert_eq!(mapper.map_type("String", false, false), "string");
+        assert_eq!(mapper.map_type("String", true, false), "?string");
+        assert_eq!(mapper.map_type("Int", false, false), "int");
+        assert_eq!(mapper.map_type("Int", true, false), "?int");
+        // A type of the schema that has the name of a built-in PHP type is a class of its own.
+        assert_eq!(mapper.map_type("string", false, false), "String_");
     }
 
     #[test]

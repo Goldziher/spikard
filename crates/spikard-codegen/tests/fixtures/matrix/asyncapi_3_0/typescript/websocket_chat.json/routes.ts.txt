@@ -1,0 +1,38 @@
+// WebSocket Chat API 1.0.0
+
+import { App, type WebSocketConnection } from "@spikard/node";
+
+/** What the application needs: one method for every channel. */
+export interface Handlers {
+  /** Chat room for real-time messaging */
+  // A client sends the message messageReceived, a models.Message.
+  // A client sends the message userJoined, a models.UserJoined.
+  // A client sends the message userLeft, a models.UserLeft.
+  // A client sends the message messageSent, a models.Message.
+  // A client sends the message typingStarted, a models.TypingStarted.
+  // A client sends the message typingStopped, a models.TypingStopped.
+  // The application sends the message messageReceived, a models.Message.
+  // The application sends the message userJoined, a models.UserJoined.
+  // The application sends the message userLeft, a models.UserLeft.
+  // The application sends the message messageSent, a models.Message.
+  // The application sends the message typingStarted, a models.TypingStarted.
+  // The application sends the message typingStopped, a models.TypingStopped.
+  chat(socket: WebSocketConnection): Promise<void>;
+  /** User notifications channel */
+  // A client sends the message notificationReceived, a models.Notification.
+  // The application sends the message notificationReceived, a models.Notification.
+  notifications(socket: WebSocketConnection): Promise<void>;
+  /** User presence updates */
+  // A client sends the message presenceUpdate, a models.PresenceUpdate.
+  // The application sends the message presenceUpdate, a models.PresenceUpdate.
+  presence(socket: WebSocketConnection): Promise<void>;
+}
+
+/** The application with a route for every channel. */
+export function createApp(handlers: Handlers): App {
+  const app = new App();
+  app.websocket("/chat/{roomId}", (socket) => handlers.chat(socket));
+  app.websocket("/notifications/{userId}", (socket) => handlers.notifications(socket));
+  app.websocket("/presence", (socket) => handlers.presence(socket));
+  return app;
+}

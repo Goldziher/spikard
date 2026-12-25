@@ -111,7 +111,9 @@
 //!
 //! - **Document errors** (200 OK) - Syntax, validation, limit and resolver errors, in the GraphQL
 //!   `errors` array
-//! - **Malformed requests** (400 Bad Request) - Invalid JSON or no `query`, as an RFC 9457 problem
+//! - **Malformed requests** (400 Bad Request) - Invalid JSON, as an RFC 9457 problem
+//! - **Requests of the wrong shape** (422 Unprocessable Content) - No `query`, or `variables` that are not an
+//!   object, as an RFC 9457 problem
 //! - **Other operations over GET** (405 Method Not Allowed) - Only a query runs over GET; the response has
 //!   `Allow: POST`
 //! - **Oversized requests** (413 Payload Too Large) - Bodies over the limit of the server

@@ -49,6 +49,9 @@ impl Response {
     }
 
     /// Set a cookie in the response
+    ///
+    /// A semicolon, a control character or a character that is not ASCII is percent-encoded in every part, and so are
+    /// `=`, `,`, `"` and a space in the name. A cookie that is already in the response is replaced.
     #[allow(clippy::too_many_arguments)]
     pub fn set_cookie(
         &mut self,
@@ -61,16 +64,20 @@ impl Response {
         path: Option<String>,
         same_site: Option<String>,
     ) {
-        let mut cookie_value = format!("{}={}", key, value);
+        let mut cookie_value = format!(
+            "{}={}",
+            encode_cookie_part(&key, b"=, \""),
+            encode_cookie_part(&value, b"")
+        );
 
         if let Some(age) = max_age {
             cookie_value.push_str(&format!("; Max-Age={}", age));
         }
         if let Some(d) = domain {
-            cookie_value.push_str(&format!("; Domain={}", d));
+            cookie_value.push_str(&format!("; Domain={}", encode_cookie_part(&d, b"")));
         }
         if let Some(p) = path {
-            cookie_value.push_str(&format!("; Path={}", p));
+            cookie_value.push_str(&format!("; Path={}", encode_cookie_part(&p, b"")));
         }
         if secure {
             cookie_value.push_str("; Secure");
@@ -79,11 +86,26 @@ impl Response {
             cookie_value.push_str("; HttpOnly");
         }
         if let Some(ss) = same_site {
-            cookie_value.push_str(&format!("; SameSite={}", ss));
+            cookie_value.push_str(&format!("; SameSite={}", encode_cookie_part(&ss, b"")));
         }
 
         self.headers.insert("set-cookie".to_string(), cookie_value);
     }
+}
+
+/// Percent-encode the characters that a part of a `set-cookie` header cannot contain, and the bytes in `also`.
+///
+/// `%` stays as it is, because the caller can have encoded the part. ~keep
+fn encode_cookie_part(part: &str, also: &[u8]) -> String {
+    let mut encoded = String::with_capacity(part.len());
+    for byte in part.bytes() {
+        if byte == b';' || !(b' '..=b'~').contains(&byte) || also.contains(&byte) {
+            encoded.push_str(&format!("%{byte:02X}"));
+        } else {
+            encoded.push(char::from(byte));
+        }
+    }
+    encoded
 }
 
 impl Default for Response {
@@ -609,6 +631,26 @@ mod tests {
         );
         let cookie = response.headers.get("set-cookie").unwrap();
         assert_eq!(cookie, "name=value%3D123");
+    }
+
+    #[test]
+    fn response_encodes_the_characters_a_cookie_part_cannot_contain() {
+        let mut response = Response::new(None);
+        response.set_cookie(
+            "na=me; Path=/".to_string(),
+            "a b=c; Domain=example.org\r\n\u{e9}".to_string(),
+            true,
+            false,
+            None,
+            Some("example.com; HttpOnly".to_string()),
+            Some("/app; Max-Age=1".to_string()),
+            Some("Lax; Partitioned".to_string()),
+        );
+        assert_eq!(
+            response.headers.get("set-cookie").unwrap(),
+            "na%3Dme%3B%20Path%3D/=a b=c%3B Domain=example.org%0D%0A%C3%A9; Domain=example.com%3B HttpOnly; \
+             Path=/app%3B Max-Age=1; Secure; SameSite=Lax%3B Partitioned"
+        );
     }
 
     #[test]

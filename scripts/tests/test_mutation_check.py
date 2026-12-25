@@ -223,6 +223,7 @@ class ReportTests(FakeRepository):
         summary = self.root / "summary.md"
         status, _, errors = self.main(
             *("report", "--plan", str(self.root / "plan.json"), "--results", str(self.root / "results")),
+            *("--commit", "0123abc", "--date", "2026-12-25"),
             *("--output", str(self.root / "all.json"), "--summary", str(summary)),
         )
         return status, summary.read_text(), errors
@@ -239,7 +240,9 @@ class ReportTests(FakeRepository):
         assert "6 of 6 pairs listed, 2 run: 2 turned red, 0 still green, 4 not applicable, 0 error" in summary
         assert "| Category | ruby | zig |" in summary
         assert "| cors | turned red | not applicable |" in summary
-        combined = json.loads((self.root / "all.json").read_text())
+        report = json.loads((self.root / "all.json").read_text())
+        assert (report["commit"], report["date"]) == ("0123abc", "2026-12-25")
+        combined = report["rows"]
         assert {(row["language"], row["category"]) for row in combined} == Tree.load(self.root).pairs()
 
     def test_a_green_category_fails(self) -> None:
@@ -258,7 +261,7 @@ class ReportTests(FakeRepository):
             "| ruby/cors | turned red | cors | "
             "detail; not checked, because the harness cannot register it: server_config |"
         ) in summary
-        combined = json.loads((self.root / "all.json").read_text())
+        combined = json.loads((self.root / "all.json").read_text())["rows"]
         listed = {row["category"]: row["not_driven"] for row in combined if row["language"] == "ruby"}
         assert listed == {"cors": ["server_config"], "di": [], "path_params": []}
 
@@ -416,9 +419,12 @@ class RepositoryTests(unittest.TestCase):
         jobs = workflow[workflow.index("\n  bindings:\n") : workflow.index("\n  support-matrix:\n")]
         named = re.search(r"fromJSON\('(\[[^']*\])'\), matrix\.language\)\s+&& ' \(contract suite\)'", jobs)
         assert named
-        languages = set(re.findall(r"- language: (\w+)", jobs))
-        # The Rust suite calls the crate in the test process. ~keep
-        assert set(json.loads(named[1])) == languages & set(gaps["contract_suites"]) - {"rust"}
+        legs = {name.replace("-", "_") for name in re.findall(r"- language: ([\w-]+)", jobs)}
+        # The Rust suite calls the crate in the test process, and Homebrew has no suite. ~keep
+        contracts = set(gaps["contract_suites"]) - {"brew", "rust"}
+        assert {name.replace("-", "_") for name in json.loads(named[1])} == legs & contracts
+        silent = "The contract suite of Kotlin-Android has no leg and does not run" in workflow
+        assert contracts - legs == ({"kotlin_android"} if silent else set())
 
     def test_the_generated_tests_are_found(self) -> None:
         """The commands select the files and the classes that alef generates."""

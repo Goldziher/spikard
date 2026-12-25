@@ -115,7 +115,7 @@ fn graphql_names_that_are_reserved_words_are_valid_identifiers() {
             TargetLanguage::Rust,
             &["pub self_: Option<String>", "pub r#type: Option<String>"],
         ),
-        (TargetLanguage::Ruby, &["def class_(end_:)"]),
+        (TargetLanguage::Ruby, &["def class_(end_: nil)"]),
         (TargetLanguage::Php, &["public function class_("]),
         (TargetLanguage::Elixir, &["def class(args"]),
     ];
@@ -139,14 +139,21 @@ fn protobuf_names_that_are_reserved_words_are_valid_identifiers() {
         (TargetLanguage::Python, &["class Option(_message.Message):"]),
         (
             TargetLanguage::TypeScript,
-            &["export interface Record_ {", "option: Option"],
+            &["export interface Record_ {", "option?: Option | null;"],
         ),
         (
             TargetLanguage::Rust,
-            &["pub struct Option_ {", "pub r#type: String", "Option_"],
+            &[
+                "pub struct Option_ {",
+                "pub r#type: String",
+                "pub option: Option<Option_>,",
+            ],
         ),
         (TargetLanguage::Ruby, &["class Option", "end_"]),
-        (TargetLanguage::Php, &["class List_ extends Message"]),
+        (
+            TargetLanguage::Php,
+            &[r"class List_ extends \Google\Protobuf\Internal\Message"],
+        ),
         (TargetLanguage::Elixir, &["end_:"]),
     ];
     for (language, expected) in cases {
@@ -170,15 +177,23 @@ fn openrpc_names_are_escaped_in_literals_and_comments() {
         std::fs::write(&schema_path, OPENRPC).expect("write schema");
         let project = generate_project_from_openrpc(&schema_path, language).expect("generation should succeed");
         let mut literals = 0;
+        let mut title_lines = 0;
         for file in &project.files {
             literals += usize::from(file.code.contains(r#"say\"hi""#));
             if matches!(language, TargetLanguage::TypeScript | TargetLanguage::Php) {
-                assert!(
-                    !file.code.contains("Echo */"),
-                    "{language:?} ends the header early:\n{}",
-                    file.code
-                );
+                // `*/` ends a block comment, but it is only text in a line comment.
+                for line in file.code.lines().filter(|line| line.contains("Echo */")) {
+                    title_lines += 1;
+                    assert!(
+                        line.starts_with("// "),
+                        "{language:?} ends the header early:\n{}",
+                        file.code
+                    );
+                }
             }
+        }
+        if matches!(language, TargetLanguage::TypeScript | TargetLanguage::Php) {
+            assert!(title_lines > 0, "{language:?} has no title line: {:#?}", project.files);
         }
         // The dispatcher and the handlers name the method.
         assert_eq!(literals, 2, "{language:?}: {:#?}", project.files);

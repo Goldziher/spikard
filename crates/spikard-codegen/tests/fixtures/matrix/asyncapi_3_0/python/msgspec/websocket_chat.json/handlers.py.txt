@@ -1,0 +1,51 @@
+# WebSocket Chat API 1.0.0
+
+from __future__ import annotations
+
+from spikard import WebSocket
+
+from .routes import Handlers, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the channels here."""
+
+    async def chat(self, socket: WebSocket) -> None:
+        """Chat room for real-time messaging"""
+        # A client sends one of these messages as JSON:
+        # messageReceived (models.Message)
+        # userJoined (models.UserJoined)
+        # userLeft (models.UserLeft)
+        # messageSent (models.Message)
+        # typingStarted (models.TypingStarted)
+        # typingStopped (models.TypingStopped)
+        # The application sends one of these messages as JSON:
+        # messageReceived (models.Message)
+        # userJoined (models.UserJoined)
+        # userLeft (models.UserLeft)
+        # messageSent (models.Message)
+        # typingStarted (models.TypingStarted)
+        # typingStopped (models.TypingStopped)
+        raise NotImplementedError
+
+    async def notifications(self, socket: WebSocket) -> None:
+        """User notifications channel"""
+        # A client sends one of these messages as JSON:
+        # notificationReceived (models.Notification)
+        # The application sends one of these messages as JSON:
+        # notificationReceived (models.Notification)
+        raise NotImplementedError
+
+    async def presence(self, socket: WebSocket) -> None:
+        """User presence updates"""
+        # A client sends one of these messages as JSON:
+        # presenceUpdate (models.PresenceUpdate)
+        # The application sends one of these messages as JSON:
+        # presenceUpdate (models.PresenceUpdate)
+        raise NotImplementedError
+
+
+app = create_app(ApiHandlers())
+
+if __name__ == "__main__":
+    app.run()

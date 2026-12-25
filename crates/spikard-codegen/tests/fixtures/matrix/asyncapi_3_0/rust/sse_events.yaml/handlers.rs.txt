@@ -1,0 +1,44 @@
+// Server-Sent Events Notification API 1.0.0
+
+use spikard::{App, AppError};
+
+use super::routes::{Handlers, UserNotificationsMessage, SystemEventsMessage, AnalyticsEventsMessage, OrderUpdatesMessage, StatusPageMessage, build_app};
+
+/// Implement the channels here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    /// Return the events of `/user/{userId}/notifications`. Until then the stream ends at once.
+    async fn user_notifications(&self) -> Option<UserNotificationsMessage> {
+        None
+    }
+
+    /// Return the events of `/system/events`. Until then the stream ends at once.
+    async fn system_events(&self) -> Option<SystemEventsMessage> {
+        None
+    }
+
+    /// Return the events of `/analytics/{accountId}/events`. Until then the stream ends at once.
+    async fn analytics_events(&self) -> Option<AnalyticsEventsMessage> {
+        None
+    }
+
+    /// Return the events of `/orders/{orderId}/status`. Until then the stream ends at once.
+    async fn order_updates(&self) -> Option<OrderUpdatesMessage> {
+        None
+    }
+
+    /// Return the events of `/status/feed`. Until then the stream ends at once.
+    async fn status_page(&self) -> Option<StatusPageMessage> {
+        None
+    }
+}
+
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app() -> Result<App, AppError> {
+    build_app(ApiHandlers)
+}

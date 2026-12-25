@@ -11,7 +11,8 @@ use axum::http::{Request, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, RateLimitConfig, RateLimitKey, RequestData, Route, ServerConfig,
+    CONTENT_TYPE_PROBLEM_JSON, Handler, HandlerResult, HttpResponse, RateLimitConfig, RateLimitKey, RequestData, Route,
+    ServerConfig,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -118,10 +119,7 @@ async fn a_refusal_is_a_problem_document() {
     let refused = send(&router, CLIENT, None).await;
     assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(refused.headers()[header::RETRY_AFTER], "1");
-    assert_eq!(
-        refused.headers()[header::CONTENT_TYPE],
-        "application/problem+json; charset=utf-8"
-    );
+    assert_eq!(refused.headers()[header::CONTENT_TYPE], CONTENT_TYPE_PROBLEM_JSON);
     let body = refused.into_body().collect().await.expect("body").to_bytes();
     let problem: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
     assert_eq!(problem["code"], "rate_limited");

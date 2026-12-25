@@ -23,6 +23,7 @@
         "no_project_root",
         "input_not_found",
         "invalid_input",
+        "stale_output",
         "write_conflict",
         "internal_error"
       ]

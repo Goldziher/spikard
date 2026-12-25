@@ -1,0 +1,257 @@
+// User Management API 2.0.0
+
+use std::future::Future;
+use std::sync::Arc;
+
+use axum::http::StatusCode;
+use spikard::{App, AppError, HandlerError, HandlerResult, Method, RequestContext, RouteBuilder};
+
+use super::models;
+
+/// What the application needs: one method for every operation.
+pub trait Handlers: Send + Sync + 'static {
+    /// List all users
+    ///
+    /// Retrieve a paginated list of all users with optional filtering
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `page`, from the query
+    /// - `pageSize`, from the query
+    /// - `role`, from the query
+    /// - `status`, from the query
+    /// - `sortBy`, from the query
+    ///
+    /// The documented status is 200.
+    fn list_users(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Create a new user
+    ///
+    /// Register a new user account with validation
+    ///
+    /// The documented status is 201.
+    fn create_user(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Get user by ID
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `userId`, from the path
+    ///
+    /// The documented status is 200.
+    fn get_user_by_id(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Update user details
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `userId`, from the path
+    ///
+    /// The documented status is 200.
+    fn update_user(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Delete user
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `userId`, from the path
+    ///
+    /// The documented status is 204.
+    fn delete_user(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Get user profile
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `userId`, from the path
+    ///
+    /// The documented status is 200.
+    fn get_user_profile(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Update user profile
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `userId`, from the path
+    ///
+    /// The documented status is 200.
+    fn update_user_profile(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// User login
+    ///
+    /// The documented status is 200.
+    fn login(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// User logout
+    ///
+    /// The documented status is 204.
+    fn logout(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+}
+
+/// What the runtime needs to check credentials.
+pub struct Security {
+    /// How to verify the tokens of `BearerAuth`.
+    pub bearer_auth: spikard::JwtConfig,
+}
+
+/// The error of an operation that has no implementation yet. It answers 501.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotImplemented {
+    /// The operation in the API document.
+    pub operation: &'static str,
+}
+
+impl NotImplemented {
+    #[must_use]
+    pub const fn new(operation: &'static str) -> Self {
+        Self { operation }
+    }
+}
+
+impl From<NotImplemented> for HandlerError {
+    fn from(error: NotImplemented) -> Self {
+        let problem = Self::HandlerStatus(StatusCode::NOT_IMPLEMENTED).to_problem();
+        problem
+            .with_detail(format!("{} is not implemented", error.operation))
+            .into()
+    }
+}
+
+fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {
+    serde_json::from_str(text).map_err(|error| AppError::Route(error.to_string()))
+}
+
+/// The application with a route for every operation.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, AppError> {
+    let handlers = Arc::new(handlers);
+    let mut app = App::new();
+    app.route(
+        RouteBuilder::new(Method::Get, "/users")
+            .handler_name("listUsers")
+            .params_schema_json(parameter_schema("{\"properties\":{\"page\":{\"minimum\":1,\"source\":\"query\",\"type\":\"integer\"},\"pageSize\":{\"maximum\":100,\"minimum\":1,\"source\":\"query\",\"type\":\"integer\"},\"role\":{\"enum\":[\"admin\",\"moderator\",\"user\"],\"source\":\"query\",\"type\":\"string\"},\"sortBy\":{\"enum\":[\"createdAt\",\"name\",\"email\"],\"source\":\"query\",\"type\":\"string\"},\"status\":{\"enum\":[\"active\",\"inactive\",\"suspended\"],\"source\":\"query\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"}")?)
+            .response_body::<models::ListUsersResponse200>()
+            .jwt_auth(security.bearer_auth.clone()),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::list_users(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Post, "/users")
+            .handler_name("createUser")
+            .request_body::<models::CreateUserInput>()
+            .response_body::<models::User>()
+            .jwt_auth(security.bearer_auth.clone()),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::create_user(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/users/{userId}")
+            .handler_name("getUserById")
+            .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
+            .response_body::<models::User>()
+            .jwt_auth(security.bearer_auth.clone()),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::get_user_by_id(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Put, "/users/{userId}")
+            .handler_name("updateUser")
+            .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
+            .request_body::<models::UpdateUserInput>()
+            .response_body::<models::User>()
+            .jwt_auth(security.bearer_auth.clone()),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::update_user(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Delete, "/users/{userId}")
+            .handler_name("deleteUser")
+            .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
+            .jwt_auth(security.bearer_auth.clone()),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::delete_user(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/users/{userId}/profile")
+            .handler_name("getUserProfile")
+            .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
+            .response_body::<models::UserProfile>()
+            .jwt_auth(security.bearer_auth.clone()),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::get_user_profile(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Patch, "/users/{userId}/profile")
+            .handler_name("updateUserProfile")
+            .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
+            .request_body::<models::UpdateProfileInput>()
+            .response_body::<models::UserProfile>()
+            .jwt_auth(security.bearer_auth.clone()),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::update_user_profile(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Post, "/auth/login")
+            .handler_name("login")
+            .request_body::<models::LoginRequest>()
+            .response_body::<models::AuthToken>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::login(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Post, "/auth/logout")
+            .handler_name("logout")
+            .jwt_auth(security.bearer_auth.clone()),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::logout(&*handlers, context).await }
+            }
+        },
+    )?;
+    Ok(app)
+}

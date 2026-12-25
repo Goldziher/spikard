@@ -45,6 +45,7 @@ jobs:
       test: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
       determinism: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.determinism }}
       examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
+      scaffold: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
       api: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
       semver: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
     steps:
@@ -64,6 +65,7 @@ jobs:
               - "Cargo.lock"
               - "rust-toolchain.toml"
               - ".cargo/config.toml"
+              - ".config/nextest.toml"
               - "mise.toml"
               - "mise.lock"
               - "package.json"
@@ -78,14 +80,19 @@ jobs:
               - "docs/errors/**"
               - "docs/mcp.md"
               - "docs/snippets/rust/dependency_injection.md"
+              - "examples/python/openapi/**"
+              - "examples/ruby/openapi/**"
               - "examples/sql/**"
+              - "examples/typescript/openapi/**"
               - "fixtures/**"
               - "packages/elixir/.credo.exs"
               - "packages/elixir/.formatter.exs"
+              - "plugin/.ai-rulez/skills/**"
               - "testing_data/**"
               - "zensical.toml"
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/rust_coverage.py"
+              - "scripts/ci/python/rust_tests.py"
               - ".codecov.yml"
               - "docs/benchmarks*.md"
               - ".github/workflows/ci-rust.yaml"
@@ -223,6 +230,10 @@ jobs:
           cache-key-prefix: rust-test-${{ matrix.os }}
           use-sccache: "true"
 
+      # ~keep nextest runs the tests of all binaries at once, where cargo runs one binary after the other.
+      - name: Install cargo-nextest
+        run: mise run rust:nextest:install
+
       - name: Run clippy and format check
         if: runner.os == 'macOS'
         run: mise run rust:lint:check
@@ -253,11 +264,12 @@ jobs:
       - name: Install Ruby binding dependencies
         if: ${{ !cancelled() }}
         working-directory: packages/ruby
-        # ~keep The quality gates of spikard-cli load generated Ruby models, which need dry-struct. alef writes the
-        # ~keep Gemfile, so the gem is installed beside the bundle.
+        # ~keep The quality gates of spikard-cli load generated Ruby code, which needs dry-struct and graphql. alef
+        # ~keep writes the Gemfile, so the gems are installed beside the bundle.
         run: |
           bundle install
           gem install dry-struct --version '~> 1.6' --no-document
+          gem install graphql --version '~> 2.6' --no-document
 
       - name: Run Rust tests
         if: ${{ !cancelled() && runner.os == 'macOS' }}
@@ -441,12 +453,39 @@ jobs:
       - name: Build and test the examples
         run: mise run examples:rust
 
+  # ~keep It blocks nothing: the projects name the version of this checkout, which no registry has before its release, and a
+  # ~keep registry can be down. The job is red then, and `needs` still reports success to ci-ok.
+  scaffold:
+    name: Scaffolded dependencies (not required)
+    needs: changes
+    if: needs.changes.outputs.scaffold == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: rust-scaffold
+          use-sccache: "true"
+
+      - name: Ask each registry for the dependency of a new project
+        run: mise run scaffold:registry:check
+
   # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
   # ~keep fails when one is missing.
   ci-ok:
     name: ci-ok (rust)
     if: always()
-    needs: [changes, lint, test, determinism, examples, api, semver]
+    needs: [changes, lint, test, determinism, examples, api, semver, scaffold]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

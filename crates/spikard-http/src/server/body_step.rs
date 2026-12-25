@@ -22,7 +22,8 @@ use http_body::Body as _;
 ///
 /// A route with a request schema accepts JSON and forms, and reads a body without a content type as JSON. A form keeps
 /// its bytes as they arrived; its fields are in [`RequestData::json`]. The content type of a request without a body
-/// matters only for `POST`, `PUT` and `PATCH`.
+/// matters only for `POST`, `PUT` and `PATCH`. For the other methods, the validation refuses the empty body of a route
+/// with a request schema, because a `pre_validation` hook can still set one.
 ///
 /// An `on_request` hook can set a body. It takes the place of the one that the client sent, which is not read.
 ///
@@ -97,11 +98,15 @@ pub(crate) async fn read(runtime: &RouteRuntime, mut request: RequestData, body:
 /// An empty body is `null` for a handler, but it is not the JSON that a schema (`required`) describes.
 fn parse_json(request: &RequestData, required: bool) -> Result<(), Error> {
     if request.json().is_err() || (required && request.body().is_empty()) {
-        return Err(Error::MalformedBody {
-            detail: "Invalid JSON in request body".to_string(),
-        });
+        return Err(invalid_json());
     }
     Ok(())
+}
+
+pub(super) fn invalid_json() -> Error {
+    Error::MalformedBody {
+        detail: "Invalid JSON in request body".to_string(),
+    }
 }
 
 #[cfg(test)]

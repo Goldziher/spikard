@@ -1,0 +1,42 @@
+# frozen_string_literal: true
+
+# WebSocket Chat API 1.0.0
+
+require "spikard"
+require_relative "handlers"
+
+# The type of the problem that the runtime answers with if a message does not fit the schema of its channel.
+REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error"
+
+# One example for every channel. It connects to the application and exchanges one message. Where the
+# application sends one, the example fails until the handler of the channel is implemented.
+# Where it only receives, it has to accept the message without an answer.
+RSpec.describe Routes do
+  around do |example|
+    Spikard::TestClient.from_app(APP) do |client|
+      @client = client
+      example.run
+    end
+  end
+
+  it "exchanges a message on /chat/{roomId}" do
+    socket = @client.websocket("/chat/00000000-0000-4000-8000-000000000001")
+    socket.send_text("{\"content\":\"string\",\"id\":\"00000000-0000-4000-8000-000000000001\",\"sender\":{\"id\":\"00000000-0000-4000-8000-000000000001\",\"status\":\"online\",\"username\":\"string\"},\"timestamp\":\"2026-01-01T00:00:00Z\"}")
+    expect(socket.receive_text).not_to include(REFUSAL)
+    socket.close
+  end
+
+  it "exchanges a message on /notifications/{userId}" do
+    socket = @client.websocket("/notifications/00000000-0000-4000-8000-000000000001")
+    socket.send_text("{\"id\":\"00000000-0000-4000-8000-000000000001\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"message\"}")
+    expect(socket.receive_text).not_to include(REFUSAL)
+    socket.close
+  end
+
+  it "exchanges a message on /presence" do
+    socket = @client.websocket("/presence")
+    socket.send_text("{\"status\":\"online\",\"userId\":\"00000000-0000-4000-8000-000000000001\"}")
+    expect(socket.receive_text).not_to include(REFUSAL)
+    socket.close
+  end
+end

@@ -118,7 +118,7 @@ pub fn check_sources(docs: &Path) -> Result<usize, Error> {
     let include = format!("--8<-- \"{OUTPUT}\"");
     for path in entries(docs)? {
         let name = file_name(&path);
-        if !(name.starts_with(SOURCE_PREFIX) && name.ends_with(".md")) {
+        if !(name.starts_with(SOURCE_PREFIX) && path.extension().is_some_and(|extension| extension == "md")) {
             continue;
         }
         sources += 1;
@@ -636,8 +636,7 @@ fn entries(directory: &Path) -> Result<Vec<PathBuf>, Error> {
 
 fn file_name(path: &Path) -> String {
     path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
+        .map_or_default(|name| name.to_string_lossy().into_owned())
 }
 
 fn read(path: &Path) -> Result<String, Error> {

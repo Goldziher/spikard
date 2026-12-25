@@ -145,6 +145,7 @@ nav = [
     { "ADR 0039 - Source documentation from compiled examples" = "adr/0039-source-documentation-from-compiled-examples.md" },
     { "ADR 0040 - Gate pull requests on callgrind instruction counts" = "adr/0040-gate-pull-requests-on-callgrind-instruction-counts.md" },
     { "ADR 0041 - Keep SQL to HTTP as schema extraction" = "adr/0041-keep-sql-to-http-as-schema-extraction.md" },
+    { "ADR 0042 - Require Java 25 without preview features" = "adr/0042-require-java-25-without-preview-features.md" },
   ] },
 
   { "Troubleshooting" = "troubleshooting.md" },

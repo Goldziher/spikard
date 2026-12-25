@@ -19,6 +19,27 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 
 No tier is in force before 1.0.0. See [Versioning and stability](concepts/versioning.md#binding-tiers).
 
+## From a specification to a handler
+
+An OpenAPI document describes the service:
+
+--8<-- "snippets/python/openapi/spec.md"
+
+One command turns it into models, routes, a client, tests and a file for your handlers:
+
+```bash
+spikard generate openapi openapi.yaml --lang python --dto msgspec --output api
+```
+
+`api/handlers.py` is yours. The generator writes it once and never overwrites it:
+
+--8<-- "snippets/python/openapi/handlers.md"
+
+Write the body of `create_order`, then start the service with `python -m api.handlers`. A request that does not match the
+document gets a `422` response before your handler runs. The finished project, with its tests, is in
+[examples/python/openapi](https://github.com/Goldziher/spikard/tree/main/examples/python/openapi); the other examples hold the same service in
+[TypeScript](https://github.com/Goldziher/spikard/tree/main/examples/typescript/openapi), [Ruby](https://github.com/Goldziher/spikard/tree/main/examples/ruby/openapi) and [Rust](https://github.com/Goldziher/spikard/tree/main/examples/rust/openapi). In Ruby, a value outside a limit such as `minimum` gets a `500` response for now.
+
 ## Hello Route (pick a binding)
 
 === "Python"

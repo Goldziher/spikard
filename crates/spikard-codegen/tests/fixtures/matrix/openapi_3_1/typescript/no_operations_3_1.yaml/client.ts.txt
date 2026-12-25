@@ -1,0 +1,36 @@
+// No operations 1.0.0
+
+export interface ClientOptions {
+  /** Headers for every request, such as a credential. */
+  headers?: Record<string, string>;
+  /** Query parameters for every request. */
+  query?: Record<string, string>;
+  /** Sends the requests. The global `fetch` by default. */
+  fetch?: typeof globalThis.fetch;
+}
+
+/** The request could not be sent, or the answer is not a documented one. */
+export class ClientError extends Error {
+  /** The status of the answer, if there is one. */
+  readonly status: number | undefined;
+  /** The body of the answer, if there is one. */
+  readonly body: Uint8Array | undefined;
+
+  constructor(message: string, answer?: Answer, cause?: unknown) {
+    super(message, { cause });
+    this.name = "ClientError";
+    this.status = answer?.status;
+    this.body = answer?.body;
+  }
+}
+
+/** Calls the operations of the API. */
+export class Client {
+  // The document has no operation that a client can call.
+  constructor(_baseUrl: string, _options: ClientOptions = {}) {}
+}
+
+interface Answer {
+  status: number;
+  body: Uint8Array;
+}

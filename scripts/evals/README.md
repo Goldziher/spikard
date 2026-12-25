@@ -64,8 +64,9 @@ The result file has the program and the end of the test output of every failed a
 ## Add a topic
 
 A new example in Python, TypeScript or Ruby needs a prompt in `tasks.toml`, and a topic needs an example in all three
-languages. The evaluation stops when the topics differ. State what the tests check, and leave the Spikard API to the
-documentation. Then run the tests, which need no key and send no request:
+languages. The evaluation stops when the topics differ. An example that cannot be a task goes into `[excluded]` in the
+same file, with the reason. State what the tests check, and leave the Spikard API to the documentation. Then run the
+tests, which need no key and send no request:
 
 ```bash
 python3 scripts/evals/tests/test_agent_eval.py

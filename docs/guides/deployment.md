@@ -161,21 +161,23 @@ By default, Spikard ignores `X-Forwarded-For`. It never reads `X-Forwarded-Proto
 
 ## Security checklist
 
-The table shows the defaults of this version next to the defaults planned for 1.0.0. The
+The table shows the defaults of this version. The
 [configuration reference](../reference/configuration.md#serverconfig) describes every field.
 
-| Control | Default today | Planned for 1.0.0 | Field |
-| --- | --- | --- | --- |
-| Bind address | `127.0.0.1` | The same | [`host`](../reference/configuration.md#serverconfig) |
-| TLS | None; use a proxy | The same | None |
-| Request body limit | 1 MiB, also after decompression | The same | [`max_body_size`](../reference/configuration.md#serverconfig) |
-| Request timeout | 10 s for the request headers, 30 s to the response headers | The same | [`header_read_timeout_ms`, `response_headers_timeout_ms`](../reference/configuration.md#serverconfig) |
-| Stream idle timeout | 60 s without an event, a chunk or a message | The same | [`stream_idle_timeout_ms`](../reference/configuration.md#serverconfig) |
-| Rate limit | Off | Off | [`rate_limit`](../reference/configuration.md#ratelimitconfig) |
-| CORS | Off | Off | [`cors` on a route](../reference/configuration.md#corsconfig) |
-| API documentation pages | Off | Off | [`openapi`](../reference/configuration.md#openapiconfig) |
-| `X-Content-Type-Options: nosniff` | On every response | The same | None |
-| Other security headers | Off | Off | [`security_headers`](../reference/configuration.md#serverconfig) |
+| Control | Default | Field |
+| --- | --- | --- |
+| Bind address | `127.0.0.1` | [`host`](../reference/configuration.md#serverconfig) |
+| TLS | None; use a proxy | None |
+| Trusted proxies | None, so `X-Forwarded-For` is ignored | [`trusted_proxies`](../reference/configuration.md#serverconfig) |
+| Request body limit | 1 MiB, also after decompression | [`max_body_size`](../reference/configuration.md#serverconfig) |
+| Request timeout | 10 s for the request headers, 30 s to the response headers | [`header_read_timeout_ms`, `response_headers_timeout_ms`](../reference/configuration.md#serverconfig) |
+| Stream idle timeout | 60 s without an event, a chunk or a message | [`stream_idle_timeout_ms`](../reference/configuration.md#serverconfig) |
+| Rate limit | Off. When you set it: 100 requests per 1000 ms for each client address | [`rate_limit`](../reference/configuration.md#ratelimitconfig) |
+| API key location | The `X-API-Key` header, never the query string | [`header_name`, `query_parameter`](../reference/configuration.md#apikeyconfig) |
+| CORS | Off | [`cors` on a route](../reference/configuration.md#corsconfig) |
+| API documentation pages | Off | [`openapi`](../reference/configuration.md#openapiconfig) |
+| `X-Content-Type-Options: nosniff` | On every response | None |
+| Other security headers | Off | [`security_headers`](../reference/configuration.md#serverconfig) |
 
 Before you expose a service:
 

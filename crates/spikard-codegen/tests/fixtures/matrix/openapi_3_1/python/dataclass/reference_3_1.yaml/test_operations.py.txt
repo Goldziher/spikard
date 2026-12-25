@@ -13,25 +13,27 @@ from uuid import UUID
 import msgspec
 import pytest
 
-from . import models
 from .client import Client
-from .handlers import app
 
 STARTUP_SECONDS = 30
 
 
 @pytest.fixture(scope="module")
-def client() -> Client:
-    """A client of the application, which runs in a thread and ends with the process."""
+def url() -> str:
+    """The URL of the application, which runs in a thread and ends with the process."""
     with socket.create_server(("127.0.0.1", 0)) as server:
         port: int = server.getsockname()[1]
     with pytest.MonkeyPatch.context() as environment:
         # The variable replaces the port of the configuration when the application starts.
         environment.setenv("SPIKARD_SERVER_PORT", str(port))
+        environment.setenv("BEARER_AUTH_JWT_SECRET", "a-test-secret-of-at-least-32-bytes")
+        # The handlers read the environment when they are loaded.
+        from .handlers import app
+
         application = Thread(target=app.run, daemon=True)
         application.start()
         wait_until_it_listens(application, port)
-    return Client(f"http://127.0.0.1:{port}")
+    return f"http://127.0.0.1:{port}"
 
 
 def wait_until_it_listens(application: Thread, port: int) -> None:
@@ -46,19 +48,19 @@ def wait_until_it_listens(application: Thread, port: int) -> None:
     pytest.fail("the application does not accept connections")
 
 
-def test_list_shipments(client: Client) -> None:
+def test_list_shipments(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
     answer = client.list_shipments()
     assert 200 <= answer.status < 400
 
 
-def test_create_shipment(client: Client) -> None:
-    answer = client.create_shipment(
-        body=msgspec.json.decode("{\"address\":{\"city\":\"Oslo\",\"country\":\"NO\"},\"weight\":1.5}", type=models.NewShipment),
-    )
-    assert 200 <= answer.status < 400
-
-
-def test_head_shipments_shipment_id_label(client: Client) -> None:
+def test_head_shipments_shipment_id_label(url: str) -> None:
+    client = Client(url)
     answer = client.head_shipments_shipment_id_label(
         shipment_id=msgspec.json.decode("\"00000000-0000-4000-8000-000000000001\"", type=UUID),
     )

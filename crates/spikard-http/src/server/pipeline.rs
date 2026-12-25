@@ -1,6 +1,6 @@
 //! Steps 10 to 13 of the request pipeline, and the entry points for a JSON-RPC call.
 
-use super::body_step;
+use super::body_step::{self, invalid_json};
 use super::layers::on_response::ResponseHooksRan;
 use super::layers::{Step, StepProbe, auth, rate_limit};
 use super::policy::RoutePolicy;
@@ -184,7 +184,12 @@ async fn run_phase(
 /// Check the body and the parameters against the schemas of the route.
 fn validate(runtime: &RouteRuntime, request: &mut RequestData) -> Result<(), Error> {
     if let Some(validator) = &runtime.route.request_validator {
-        validator.validate(request.json()?)?;
+        let body = request.json()?;
+        // ~keep An empty body is `null` for a handler, but it is not the JSON that a schema describes.
+        if body.is_null() && request.body().is_empty() {
+            return Err(invalid_json());
+        }
+        validator.validate(body)?;
     }
 
     if let Some(validator) = &runtime.route.parameter_validator
@@ -412,7 +417,7 @@ mod tests {
     use crate::{Claims, ParameterValidator, ProblemCode, RateLimitConfig, SchemaValidator, StaticResponse};
     use axum::body::Body;
     use axum::http::header::CONTENT_TYPE;
-    use axum::http::{HeaderValue, StatusCode};
+    use axum::http::{HeaderValue, Method, StatusCode};
     use bytes::Bytes;
     use http_body_util::BodyExt;
     use serde_json::{Value, json};
@@ -515,6 +520,29 @@ mod tests {
         assert!(response.extensions().get::<FailureInfo>().is_some());
         assert_eq!(json_of(response).await["code"], "validation_error");
         assert_eq!(entries(&log), ["pre_validation"]);
+    }
+
+    #[tokio::test]
+    async fn an_empty_body_is_refused_even_if_the_schema_accepts_null() {
+        for method in [Method::GET, Method::DELETE, Method::POST] {
+            let nullable = SchemaValidator::new(json!({"type": ["object", "null"]})).expect("a valid schema");
+            let route = Route {
+                request_validator: Some(Arc::new(nullable)),
+                ..Route::default()
+            };
+            let runtime = with_hooks(route, Arc::new(Unreachable), LifecycleHooks::default());
+            let request = Request::builder()
+                .method(method.clone())
+                .uri("/")
+                .body(Body::empty())
+                .expect("a valid request");
+
+            let response = send(runtime, request).await;
+
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{method}");
+            let problem = json_of(response).await;
+            assert_eq!(problem["detail"], "Invalid JSON in request body", "{method}");
+        }
     }
 
     #[tokio::test]

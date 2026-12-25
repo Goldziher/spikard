@@ -1,0 +1,120 @@
+# Security 1.0.0
+
+# One test for every operation. The request holds the examples of the document, or values that fit its
+# schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+from __future__ import annotations
+
+import socket
+import time
+from threading import Thread
+
+import msgspec
+import pytest
+
+from . import models
+from .client import Client
+
+STARTUP_SECONDS = 30
+
+
+@pytest.fixture(scope="module")
+def url() -> str:
+    """The URL of the application, which runs in a thread and ends with the process."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port: int = server.getsockname()[1]
+    with pytest.MonkeyPatch.context() as environment:
+        # The variable replaces the port of the configuration when the application starts.
+        environment.setenv("SPIKARD_SERVER_PORT", str(port))
+        environment.setenv("BEARER_AUTH_JWT_SECRET", "a-test-secret-of-at-least-32-bytes")
+        environment.setenv("API_KEY_KEYS", "a-test-key")
+        # The handlers read the environment when they are loaded.
+        from .handlers import app
+
+        application = Thread(target=app.run, daemon=True)
+        application.start()
+        wait_until_it_listens(application, port)
+    return f"http://127.0.0.1:{port}"
+
+
+def wait_until_it_listens(application: Thread, port: int) -> None:
+    deadline = time.monotonic() + STARTUP_SECONDS
+    while application.is_alive() and time.monotonic() < deadline:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        except OSError:
+            time.sleep(0.05)
+        else:
+            return
+    pytest.fail("the application does not accept connections")
+
+
+def test_health(url: str) -> None:
+    client = Client(url)
+    answer = client.health()
+    assert 200 <= answer.status < 400
+
+
+def test_me(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
+    answer = client.me()
+    assert 200 <= answer.status < 400
+
+
+def test_admin(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbImFkbWluIl19.sDHHIKMT7fBp2WBxnedJq0CIO8DOWgO4Hy_hKQ6kFvc",
+        },
+    )
+    answer = client.admin()
+    assert 200 <= answer.status < 400
+
+
+def test_reports(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "X-Reports-Key": "a-test-key",
+        },
+    )
+    answer = client.reports()
+    assert 200 <= answer.status < 400
+
+
+def test_replace_report(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+            "X-Reports-Key": "a-test-key",
+        },
+    )
+    answer = client.replace_report(
+        report_id="string",
+        body=msgspec.json.decode("{\"ok\":true}", type=models.Reply),
+    )
+    assert 200 <= answer.status < 400
+
+
+def test_feed(url: str) -> None:
+    client = Client(url)
+    answer = client.feed()
+    assert 200 <= answer.status < 400
+
+
+def test_either(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "X-Reports-Key": "a-test-key",
+        },
+    )
+    answer = client.either()
+    assert 200 <= answer.status < 400

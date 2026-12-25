@@ -1,0 +1,58 @@
+# Inputs only 1.0.0
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from dataclasses import dataclass
+from typing import (
+    Protocol,
+    TypeVar,
+)
+
+from spikard import App
+
+from . import models
+
+
+@dataclass(kw_only=True)
+class _Response:
+    status_code: int
+    content: object
+    headers: dict[str, str]
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every operation."""
+
+    @abstractmethod
+    async def add_event(
+        self,
+        body: models.Event,
+    ) -> None:
+        # The documented status is 204.
+        raise NotImplementedError
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application with a route for every operation."""
+    app = App()
+
+    @app.post("/events")
+    async def add_event(
+        body: models.Event,
+    ) -> None:
+        return _answer(204, await api_handlers.add_event(
+            body,
+        ))
+
+    return app

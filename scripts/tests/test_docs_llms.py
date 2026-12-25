@@ -108,7 +108,12 @@ class LlmsTests(DocsTree):
         (self.root / "docs/snippets/typescript/hello-world/app.md").unlink()
         self.write("examples/typescript/hello-world/app.ts", "const app = new App();\n")
         self.replace("alef.toml", 'snippets = { quickstart = "hello-world/app.md" }\n', "")
-        self.assert_reported("Tier 1 language typescript has no example region for hello-world/app.md")
+        self.replace("docs/guides/examples.md", '--8<-- "snippets/typescript/hello-world/app.md"\n', "")
+        status, output = self.run_docs("check")
+        assert status == 1, output
+        assert "Tier 1 language typescript has no example region for hello-world/app.md" in output, output
+        # The agent skill shows the same program, so its marker and its topic are reported too. ~keep
+        assert "\n3 problems\n" in output, output
 
     def test_typed_version_in_the_configuration_fails(self) -> None:
         """A title or the description of the site cannot name a release."""

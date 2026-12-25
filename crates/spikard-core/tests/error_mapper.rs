@@ -830,11 +830,11 @@ fn test_only_the_first_failures_are_listed() {
     let closed = json!({"additionalProperties": false});
     assert_eq!(listed(closed, &Value::Object(unexpected)), [1, 100]);
 
-    // The location of each item repeats the name of the property. ~keep
+    // The location of each item repeats the name of the property, which is cut. ~keep
     let mut long_name = serde_json::Map::new();
     long_name.insert("n".repeat(40_000), Value::from(vec![1; 50]));
     let lists = json!({"additionalProperties": strings});
-    assert_eq!(listed(lists, &Value::Object(long_name)), [2, 2]);
+    assert_eq!(listed(lists, &Value::Object(long_name)), [50, 50]);
 }
 
 #[test]

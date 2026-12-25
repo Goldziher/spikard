@@ -27,11 +27,13 @@
 //!
 //! # Built-in Type Handling
 //!
-//! The builder automatically excludes built-in scalar types:
-//! - String, Int, Float, Boolean, ID
-//! - `DateTime`, Date, Time, JSON, Upload
+//! The builder leaves out the scalars that every GraphQL implementation defines: String, Int, Float,
+//! Boolean and ID. It declares every other scalar of the schema, also common ones such as `DateTime`.
 //!
-//! These are assumed to be defined elsewhere in the language runtime or GraphQL library.
+//! # Root Types
+//!
+//! The root types are `Query`, `Mutation` and `Subscription`. The output has a schema definition only
+//! when another type has the name of a root type that the schema does not use.
 //!
 //! # Features
 //!
@@ -45,6 +47,10 @@ use crate::codegen::common::graphql_string;
 use crate::codegen::graphql::spec_parser::{
     GraphQLEnumValue, GraphQLField, GraphQLInputField, GraphQLSchema, TypeKind,
 };
+use std::collections::BTreeSet;
+
+/// The scalars that a schema does not declare.
+const BUILT_IN_SCALARS: [&str; 5] = ["String", "Int", "Float", "Boolean", "ID"];
 
 /// Builds GraphQL Schema Definition Language (SDL) from a parsed schema.
 ///
@@ -86,6 +92,8 @@ impl<'a> SdlBuilder<'a> {
     pub fn build(&self) -> String {
         let mut sdl = String::new();
 
+        sdl.push_str(&self.format_schema_definition());
+
         sdl.push_str(&self.format_directives());
 
         sdl.push_str(&self.format_queries());
@@ -97,6 +105,54 @@ impl<'a> SdlBuilder<'a> {
         sdl.push_str(&self.format_types());
 
         sdl.trim_end().to_string()
+    }
+
+    /// Format the schema definition, if the names of the root types do not say enough.
+    fn format_schema_definition(&self) -> String {
+        let hidden = ["Mutation", "Subscription"]
+            .iter()
+            .any(|name| self.schema.types.contains_key(*name));
+        if !hidden {
+            return String::new();
+        }
+
+        let mut result = String::from("schema {\n");
+        for (operation, type_name, fields) in [
+            ("query", "Query", &self.schema.queries),
+            ("mutation", "Mutation", &self.schema.mutations),
+            ("subscription", "Subscription", &self.schema.subscriptions),
+        ] {
+            if !fields.is_empty() {
+                result.push_str(&format!("  {operation}: {type_name}\n"));
+            }
+        }
+        result.push_str("}\n\n");
+        result
+    }
+
+    /// The `implements` clause of an object or interface type, with a space before it.
+    fn format_implements(&self, name: &str) -> String {
+        let declared = self
+            .schema
+            .types
+            .get(name)
+            .into_iter()
+            .flat_map(|definition| &definition.interfaces);
+        let interfaces: BTreeSet<&str> = self
+            .schema
+            .types
+            .values()
+            .filter(|definition| definition.kind == TypeKind::Interface)
+            .filter(|interface| interface.possible_types.iter().any(|possible| possible == name))
+            .map(|interface| &interface.name)
+            .chain(declared)
+            .map(String::as_str)
+            .collect();
+        if interfaces.is_empty() {
+            return String::new();
+        }
+        let interfaces: Vec<&str> = interfaces.into_iter().collect();
+        format!(" implements {}", interfaces.join(" & "))
     }
 
     /// Format all directives from the schema.
@@ -148,7 +204,7 @@ impl<'a> SdlBuilder<'a> {
         let mut result = String::new();
 
         if !self.schema.queries.is_empty() {
-            result.push_str("type Query {\n");
+            result.push_str(&format!("type Query{} {{\n", self.format_implements("Query")));
             for field in &self.schema.queries {
                 result.push_str(&self.format_field(field));
             }
@@ -163,7 +219,7 @@ impl<'a> SdlBuilder<'a> {
         let mut result = String::new();
 
         if !self.schema.mutations.is_empty() {
-            result.push_str("type Mutation {\n");
+            result.push_str(&format!("type Mutation{} {{\n", self.format_implements("Mutation")));
             for field in &self.schema.mutations {
                 result.push_str(&self.format_field(field));
             }
@@ -178,7 +234,10 @@ impl<'a> SdlBuilder<'a> {
         let mut result = String::new();
 
         if !self.schema.subscriptions.is_empty() {
-            result.push_str("type Subscription {\n");
+            result.push_str(&format!(
+                "type Subscription{} {{\n",
+                self.format_implements("Subscription")
+            ));
             for field in &self.schema.subscriptions {
                 result.push_str(&self.format_field(field));
             }
@@ -193,10 +252,7 @@ impl<'a> SdlBuilder<'a> {
         let mut result = String::new();
 
         for (type_name, type_def) in &self.schema.types {
-            if matches!(
-                type_name.as_str(),
-                "String" | "Int" | "Float" | "Boolean" | "ID" | "DateTime" | "Date" | "Time" | "JSON" | "Upload"
-            ) {
+            if BUILT_IN_SCALARS.contains(&type_name.as_str()) {
                 continue;
             }
 
@@ -208,6 +264,7 @@ impl<'a> SdlBuilder<'a> {
                 TypeKind::Object => {
                     result.push_str("type ");
                     result.push_str(&type_def.name);
+                    result.push_str(&self.format_implements(&type_def.name));
                     result.push_str(" {\n");
                     for field in &type_def.fields {
                         result.push_str(&self.format_field(field));
@@ -235,6 +292,7 @@ impl<'a> SdlBuilder<'a> {
                 TypeKind::Interface => {
                     result.push_str("interface ");
                     result.push_str(&type_def.name);
+                    result.push_str(&self.format_implements(&type_def.name));
                     result.push_str(" {\n");
                     for field in &type_def.fields {
                         result.push_str(&self.format_field(field));
@@ -254,10 +312,7 @@ impl<'a> SdlBuilder<'a> {
         let mut result = String::new();
 
         for (type_name, type_def) in &self.schema.types {
-            if matches!(
-                type_name.as_str(),
-                "String" | "Int" | "Float" | "Boolean" | "ID" | "DateTime" | "Date" | "Time" | "JSON" | "Upload"
-            ) {
+            if BUILT_IN_SCALARS.contains(&type_name.as_str()) {
                 continue;
             }
 
@@ -306,10 +361,7 @@ impl<'a> SdlBuilder<'a> {
         let mut result = String::new();
 
         for (type_name, type_def) in &self.schema.types {
-            if matches!(
-                type_name.as_str(),
-                "String" | "Int" | "Float" | "Boolean" | "ID" | "DateTime" | "Date" | "Time" | "JSON" | "Upload"
-            ) {
+            if BUILT_IN_SCALARS.contains(&type_name.as_str()) {
                 continue;
             }
 
@@ -362,10 +414,7 @@ impl<'a> SdlBuilder<'a> {
         let mut result = String::new();
 
         for (type_name, type_def) in &self.schema.types {
-            if matches!(
-                type_name.as_str(),
-                "String" | "Int" | "Float" | "Boolean" | "ID" | "DateTime" | "Date" | "Time" | "JSON" | "Upload"
-            ) {
+            if BUILT_IN_SCALARS.contains(&type_name.as_str()) {
                 continue;
             }
 
@@ -508,6 +557,7 @@ fn format_description(description: &str, indent: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::codegen::graphql::spec_parser::parse_graphql_sdl_string;
     use std::collections::BTreeMap;
 
     #[test]
@@ -617,5 +667,78 @@ mod tests {
         assert_eq!(builder.format_gql_type("String!", false, false, false), "String!");
         assert_eq!(builder.format_gql_type("[String!]!", false, true, false), "[String!]!");
         assert_eq!(builder.format_gql_type("String!", true, false, false), "String");
+    }
+
+    /// Parses `sdl`, builds it again and parses the result.
+    fn rebuild(sdl: &str) -> (String, GraphQLSchema) {
+        let schema = parse_graphql_sdl_string(sdl).expect("the source is valid");
+        let rebuilt = SdlBuilder::new(&schema).build();
+        let parsed = parse_graphql_sdl_string(&rebuilt).unwrap_or_else(|error| panic!("{error}\n{rebuilt}"));
+        (rebuilt, parsed)
+    }
+
+    /// Asserts that the schema survives a round trip, and returns the SDL that was built.
+    fn assert_same(sdl: &str) -> String {
+        let (rebuilt, parsed) = rebuild(sdl);
+        let source = parse_graphql_sdl_string(sdl).expect("the source is valid");
+        assert_eq!(
+            serde_json::to_value(&parsed).expect("the model serialises"),
+            serde_json::to_value(&source).expect("the model serialises"),
+            "{rebuilt}"
+        );
+        rebuilt
+    }
+
+    #[test]
+    fn every_declared_scalar_is_declared_again() {
+        let rebuilt = assert_same(
+            "scalar DateTime scalar Date scalar Time scalar JSON scalar Upload scalar Money \
+             type Query { now: DateTime! price: Money }",
+        );
+        for scalar in ["DateTime", "Date", "Time", "JSON", "Upload", "Money"] {
+            let declaration = format!("scalar {scalar}");
+            assert!(rebuilt.lines().any(|line| line == declaration), "{rebuilt}");
+        }
+        assert!(!rebuilt.contains("scalar ID"));
+    }
+
+    #[test]
+    fn objects_and_interfaces_keep_their_interfaces() {
+        let rebuilt = assert_same(
+            "interface Named { name: String } \
+             interface Node { id: ID! } \
+             interface Resource implements Node { id: ID! } \
+             type Query implements Node { id: ID! node: Node } \
+             type User implements Named & Node & Resource { id: ID! name: String }",
+        );
+        assert!(
+            rebuilt.contains("type User implements Named & Node & Resource {"),
+            "{rebuilt}"
+        );
+        assert!(rebuilt.contains("interface Resource implements Node {"), "{rebuilt}");
+        assert!(rebuilt.contains("type Query implements Node {"), "{rebuilt}");
+    }
+
+    #[test]
+    fn a_directive_definition_is_valid_again() {
+        let rebuilt = assert_same(
+            "directive @auth(role: String = \"admin\") on FIELD_DEFINITION | ENUM_VALUE type Query { id: ID }",
+        );
+        assert!(rebuilt.contains("on FIELD_DEFINITION | ENUM_VALUE"), "{rebuilt}");
+    }
+
+    #[test]
+    fn extensions_and_custom_root_types_are_in_the_output() {
+        let (rebuilt, parsed) = rebuild(
+            "schema { query: Root } type Root { id: ID } extend type Root { user: User } type User { root: Root }",
+        );
+        assert_eq!(parsed.queries.len(), 2, "{rebuilt}");
+        assert!(rebuilt.contains("root: Query"), "{rebuilt}");
+    }
+
+    #[test]
+    fn a_plain_type_with_the_name_of_a_root_type_stays_a_plain_type() {
+        let rebuilt = assert_same("schema { query: Query } type Query { last: Mutation } type Mutation { id: ID }");
+        assert!(rebuilt.starts_with("schema {\n  query: Query\n}"), "{rebuilt}");
     }
 }

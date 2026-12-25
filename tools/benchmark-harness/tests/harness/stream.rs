@@ -20,6 +20,7 @@ use serde_json::json;
 use tempfile::TempDir;
 use tokio::net::TcpListener;
 
+use crate::example;
 use crate::streamer::{self, Fault};
 
 const BYTES_PER_KIB: u64 = 1_024;
@@ -260,19 +261,10 @@ async fn should_count_connections_that_are_refused() {
     }
 }
 
-/// Cargo builds the examples of a package before it runs its tests.
-fn stream_app() -> PathBuf {
-    let test = std::env::current_exe().expect("the path of the test");
-    let profile = test.ancestors().nth(2).expect("the directory of the build profile");
-    let app = profile.join("examples/stream_app");
-    assert!(app.exists(), "{} is not built", app.display());
-    app
-}
-
 /// The Rust app, and one for Python that serves only the HTTP workloads.
 fn apps(directory: &Path, arguments: &[&str]) -> AppSet {
     let app = |language: &str, protocols: &[&str]| {
-        let program = stream_app();
+        let program = example::path("stream_app");
         let command: Vec<&str> = std::iter::once(program.to_str().expect("a path in UTF-8"))
             .chain(arguments.iter().copied())
             .collect();

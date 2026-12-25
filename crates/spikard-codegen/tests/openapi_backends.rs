@@ -609,6 +609,8 @@ fn the_runtime_checks_a_token_and_a_key() {
     }
 }
 
+/// Only the user's file reads the variables. The generated tests of the languages that load that file set
+/// them first; those of Rust pass the credentials to the application instead.
 #[test]
 fn a_secret_comes_from_the_environment() {
     let source = secured(
@@ -619,10 +621,25 @@ fn a_secret_comes_from_the_environment() {
         }),
     );
     for backend in Backend::ALL {
+        let tests = match backend {
+            Backend::Rust => None,
+            Backend::Python(_) => Some("test_operations"),
+            Backend::TypeScript => Some("operations"),
+            Backend::Ruby => Some("operations_spec"),
+        };
+        let mut setters = 0;
         for file in project(backend, &source).files {
-            let reads = ["TOKEN_JWT_SECRET", "KEY_KEYS"].map(|variable| file.code.contains(variable));
-            assert_eq!(reads, [file.owner == Owner::User; 2], "{backend:?} {}", file.name);
+            let sets = tests == Some(file.name);
+            let names = ["TOKEN_JWT_SECRET", "KEY_KEYS"].map(|variable| file.code.contains(variable));
+            assert_eq!(
+                names,
+                [sets || file.owner == Owner::User; 2],
+                "{backend:?} {}",
+                file.name
+            );
+            setters += usize::from(sets);
         }
+        assert_eq!(setters, usize::from(tests.is_some()), "{backend:?}");
     }
 }
 

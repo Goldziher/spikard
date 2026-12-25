@@ -291,6 +291,38 @@ class FileAdvisoryIssuesTests(unittest.TestCase):
         assert file_issues(None, []) == []
 
 
+# poly.toml excludes the generated plugin packages, and ai-rulez-validation.yml checks them. ~keep
+NOT_LINTED = ("plugin/", "skills/", ".agents/", ".claude-plugin/")
+
+
+def tracked_files() -> list[str]:
+    """Every file git tracks, relative to the root."""
+    git = shutil.which("git")
+    assert git is not None
+    return subprocess.run(
+        [git, "ls-files"], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True
+    ).stdout.splitlines()
+
+
+def run_commands(commands: str, tasks: dict[str, dict]) -> str:
+    """The commands, followed by those of every task they start, directly or through another task."""
+    started: set[str] = set()
+    while True:
+        # ~keep A list entry `{ task = "name" }` is a dictionary, and str() shows it as {'task': 'name'}.
+        new = {
+            name
+            for name in tasks.keys() - started
+            if re.search(rf"(?:mise run |'task': '){re.escape(name)}(?![\w:-])", commands)
+        }
+        if not new:
+            return commands
+        started |= new
+        for name in sorted(new):
+            depends = tasks[name].get("depends", [])
+            entries = [{"task": other} for other in ([depends] if isinstance(depends, str) else depends)]
+            commands += f"\n{entries}{tasks[name].get('run', '')}"
+
+
 class RepositoryWorkflowTests(unittest.TestCase):
     """Check what one workflow of this repository relies on in another."""
 
@@ -311,8 +343,21 @@ class RepositoryWorkflowTests(unittest.TestCase):
         validate = self.read("ci-validate.yaml")["jobs"]["validate"]["steps"]
         assert "mise run alef:verify" in [step.get("run") for step in validate]
         inputs = {"alef.toml", "spikard-http.toml", "crates/**", "fixtures/**", "e2e/**", "packages/**"}
-        assert inputs <= self.filters("ci-validate.yaml", "validate")
+        validated = self.filters("ci-validate.yaml", "validate")
+        assert "*" in validated, "every file at the root"
+        assert {path for path in inputs if "/" in path} <= validated
         assert inputs <= self.filters("ci-bindings.yaml", "bindings")
+
+    def test_every_linted_file_starts_the_lint(self) -> None:
+        """`poly lint .` reads the whole repository, so a file outside the filter fails for the next pull request."""
+        filters = self.filters("ci-validate.yaml", "validate")
+        assert "*" in filters
+        folders = tuple(entry.removesuffix("**") for entry in filters if entry.endswith("/**"))
+        assert len(folders) + 1 == len(filters), "only whole directories, and the files at the root"
+        files = tracked_files()
+        assert files
+        missed = [path for path in files if "/" in path and not path.startswith((*folders, *NOT_LINTED))]
+        assert missed == []
 
     def test_a_file_that_the_rust_tests_read_starts_the_rust_job(self) -> None:
         """A path literal that leaves crates/ names an input of the tests, which `crates/**` does not cover."""
@@ -370,9 +415,118 @@ class RepositoryWorkflowTests(unittest.TestCase):
         """A language with a generated suite is tested, and only once."""
         tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
         languages = sorted(name.removesuffix(":e2e") for name in tasks if name.endswith(":e2e"))
-        legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
+        jobs = self.read("ci-bindings.yaml")["jobs"]
+        legs = [leg for name in ("bindings", "ffi-bindings") for leg in jobs[name]["strategy"]["matrix"]["include"]]
         assert languages
         assert sorted(leg["language"] for leg in legs) == languages
+
+    def test_one_job_builds_the_c_library_for_every_linux_leg(self) -> None:
+        """Neither a step nor `alef test` may build it again, and a leg without a build must download it."""
+        jobs = self.read("ci-bindings.yaml")["jobs"]
+        builds = "cargo build --locked --release -p spikard-ffi"
+        assert builds in [step.get("run") for step in jobs["ffi"]["steps"]]
+        (upload,) = [step["with"] for step in jobs["ffi"]["steps"] if "upload-artifact@" in step.get("uses", "")]
+        shared = jobs["ffi-bindings"]
+        assert "ffi" in shared["needs"]
+        assert set(shared["env"]) == {"SPIKARD_FFI_PREBUILT"}
+        (download,) = [step for step in shared["steps"] if "download-artifact@" in step.get("uses", "")]
+        assert download["if"] == "env.SPIKARD_FFI_PREBUILT"
+        assert download["with"]["name"] == upload["name"]
+        assert {str(Path(path).parent) for path in upload["path"].split()} == {download["with"]["path"]}
+        (own,) = [step["if"] for step in shared["steps"] if step.get("run") == builds]
+        assert own == "matrix.language == 'swift'"
+        tests = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
+        uses_it = {name for name, test in tests.items() if "-p spikard-ffi" in str(test.get("before"))}
+        legs = {leg["language"] for leg in shared["strategy"]["matrix"]["include"]}
+        assert legs == uses_it - {"swift", "kotlin_android"}
+        guard = '{ test -n "${SPIKARD_FFI_PREBUILT:-}" || cargo build --release -p spikard-ffi; } && '
+        assert [name for name in sorted(legs) if not tests[name]["before"].startswith(guard)] == []
+
+    def test_a_prebuilt_library_skips_only_its_own_build(self) -> None:
+        """The other commands of the hook still run, and a failed build still stops it."""
+        tests = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
+        shell = shutil.which("sh")
+        assert shell is not None
+        with tempfile.TemporaryDirectory() as directory:
+            cargo = Path(directory) / "cargo"
+            cargo.write_text('#!/bin/sh\necho "$*"\ncase "$*" in *"$FAIL"*) exit 1 ;; esac\n', encoding="utf-8")
+            cargo.chmod(0o755)
+            ffi, mock_server = "build --release -p spikard-ffi", "build --manifest-path e2e/rust/Cargo.toml"
+            for prebuilt, fail, expected in (("", "none", [ffi, mock_server]), ("1", "none", [mock_server])):
+                variables = {"PATH": directory, "SPIKARD_FFI_PREBUILT": prebuilt, "FAIL": fail}
+                command = [shell, "-c", tests["csharp"]["before"]]
+                result = subprocess.run(command, env=variables, check=False, capture_output=True, text=True)
+                calls = result.stdout.splitlines()
+                assert (result.returncode, len(calls)) == (0, len(expected))
+                assert all(call.startswith(start) for call, start in zip(calls, expected, strict=True))
+            variables = {"PATH": directory, "SPIKARD_FFI_PREBUILT": "", "FAIL": "spikard-ffi"}
+            result = subprocess.run(command, env=variables, check=False, capture_output=True, text=True)
+            assert (result.returncode, result.stdout.split("\n")) == (1, [ffi, ""])
+
+    def test_a_job_runs_every_test_script(self) -> None:
+        """A test file that no job names passes for ever."""
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        workflows = "".join(path.read_text(encoding="utf-8") for path in check_workflows.workflow_files(ROOT))
+        commands = run_commands(re.sub(r"^\s*#.*$", "", workflows, flags=re.MULTILINE), tasks)
+        name = re.compile(r"(?:test_.+\.py|.+\.test\.mjs|.+\.bats)$")
+        folders = ("scripts/", "crates/", "tools/", "mise-tasks/", "examples/tests/")
+        scripts = [Path(path) for path in tracked_files() if path.startswith(folders) and name.match(Path(path).name)]
+        assert Path("scripts/tests/test_ci_scripts.py") in scripts
+        # ~keep package_tests.py runs all of crates/spikard-node with vitest and fails when a leg runs no test.
+        legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
+        if any(leg["language"] == "node" and leg.get("package-tests") for leg in legs):
+            scripts = [path for path in scripts if Path("crates/spikard-node/tests") not in path.parents]
+        # ~keep pytest takes a directory, unittest and node a file.
+        run = [path for path in scripts if f"{path}" in commands or f"pytest {path.parent}" in commands]
+        assert [str(path) for path in scripts if path not in run] == []
+
+    def test_the_commands_of_a_job_include_those_of_nested_tasks(self) -> None:
+        """A task starts another one by an entry, by its shell or as a dependency. A longer name is another task."""
+        tasks = {
+            "a": {"run": ["one", {"task": "b"}]},
+            "b": {"run": "two && mise run c:d", "depends": ["e"]},
+            "c:d": {"run": "three"},
+            "c": {"run": "not started"},
+            "e": {"depends": "a", "run": "four"},
+        }
+        commands = run_commands("mise run a", tasks)
+        assert [word for word in ("one", "two", "three", "four", "not started") if word in commands] == [
+            "one",
+            "two",
+            "three",
+            "four",
+        ]
+
+    def test_no_task_hides_a_failure(self) -> None:
+        """`|| true` makes a check pass whatever it found. Only a removal may find nothing to do."""
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        hidden = {name for name, task in tasks.items() if re.search(r"\|\|\s*(?:true|:)", str(task.get("run", "")))}
+        assert hidden == {"clean", "pre-commit:uninstall"}
+        files = sorted(path for path in (ROOT / "mise-tasks").rglob("*.sh"))
+        assert files
+        # ~keep In an assignment, `|| true` turns "grep found nothing" into an empty value, which the script then reads.
+        hiding = re.compile(r"^(?!.*\$\().*\|\|\s*(?:true|:)", re.MULTILINE)
+        assert [path.name for path in files if hiding.search(path.read_text(encoding="utf-8"))] == []
+
+    def test_the_scaffold_check_runs_and_blocks_nothing(self) -> None:
+        """No registry has the version of the checkout before its release, so only this job may ignore a failure."""
+        jobs = self.read("ci-rust.yaml")["jobs"]
+        assert [name for name, job in jobs.items() if job.get("continue-on-error")] == ["scaffold"]
+        assert [step["run"] for step in jobs["scaffold"]["steps"] if "run" in step] == [
+            "mise run scaffold:registry:check"
+        ]
+        task = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["scaffold:registry:check"]
+        script = task["run"][-1].split()[1]
+        assert (ROOT / script).is_file()
+
+    def test_a_pull_request_runs_the_prose_check_of_the_docs_site(self) -> None:
+        """docs.yaml runs after the merge, when a finding already stops the site from being deployed."""
+        workflow = self.read("ci-validate.yaml")
+        assert "pull_request" in workflow[True]
+        job = workflow["jobs"]["prose"]
+        assert "if" not in job
+        assert "scripts/ci/docs/textlint.sh" in [step.get("run") for step in job["steps"]]
+        assert "prose" in workflow["jobs"]["ci-ok"]["needs"]
 
     def test_codeql_analyzes_every_published_language_and_the_workflows(self) -> None:
         """No language is analyzed twice: the second upload would replace the first."""

@@ -1,0 +1,73 @@
+// User Management RPC API 2.0.0
+
+import { createApp, type Handlers, JsonRpcError } from "./routes.js";
+
+/** Implement the methods here. */
+export const handlers: Handlers = {
+  /** Retrieve a paginated list of all users */
+  async usersList(_params) {
+    throw JsonRpcError.notImplemented("users.list");
+  },
+  /**
+   * Retrieve a specific user by their unique identifier
+   *
+   * Errors:
+   *
+   * - `-32001`: User not found. The specified user does not exist
+   */
+  async usersGetById(_params) {
+    throw JsonRpcError.notImplemented("users.getById");
+  },
+  /**
+   * Create a new user account
+   *
+   * Errors:
+   *
+   * - `-32002`: Email already exists. A user with this email address already exists
+   * - `-32003`: Validation error. The provided user data is invalid
+   */
+  async usersCreate(_params) {
+    throw JsonRpcError.notImplemented("users.create");
+  },
+  /**
+   * Update an existing user's details
+   *
+   * Errors:
+   *
+   * - `-32001`: User not found. The user to update does not exist
+   */
+  async usersUpdate(_params) {
+    throw JsonRpcError.notImplemented("users.update");
+  },
+  /**
+   * Delete a user account
+   *
+   * Errors:
+   *
+   * - `-32001`: User not found. The user to delete does not exist
+   */
+  async usersDelete(_params) {
+    throw JsonRpcError.notImplemented("users.delete");
+  },
+  /** Update user's profile information */
+  async usersUpdateProfile(_params) {
+    throw JsonRpcError.notImplemented("users.updateProfile");
+  },
+  /**
+   * Change user's password
+   *
+   * Errors:
+   *
+   * - `-32004`: Invalid current password. The current password provided is incorrect
+   */
+  async usersChangePassword(_params) {
+    throw JsonRpcError.notImplemented("users.changePassword");
+  },
+  /** Send email verification to user */
+  async usersSendVerificationEmail(_params) {
+    throw JsonRpcError.notImplemented("users.sendVerificationEmail");
+  },
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);

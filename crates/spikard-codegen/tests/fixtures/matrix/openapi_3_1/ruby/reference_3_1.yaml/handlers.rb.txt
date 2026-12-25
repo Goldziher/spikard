@@ -52,11 +52,8 @@ end
 
 # What the runtime needs to check credentials, from the environment.
 SECURITY = Routes::Security.new(
-  bearer_auth: Spikard::JwtAuthConfig.new(
-    enabled: true,
-    algorithm: "HS256",
-    leeway: 0,
-    secret: required.call("BEARER_AUTH_JWT_SECRET")
+  bearer_auth: Spikard::JwtConfig.new(
+    key: Spikard::JwtKeySourceSecret.new(secret: required.call("BEARER_AUTH_JWT_SECRET"))
   )
 )
 

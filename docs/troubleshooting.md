@@ -89,23 +89,13 @@ const response = await fetch("/users", {
 
 **Error Message:**
 
-```json
-{
-  "errors": [
-    {
-      "message": "GraphQL parse error: Syntax error near line 3",
-      "extensions": {
-        "code": "GRAPHQL_PARSE_ERROR",
-        "status": 400,
-        "type": "https://goldziher.github.io/spikard/errors/graphql-parse-error"
-      }
-    }
-  ]
-}
-```
+The response has the HTTP status 200. The entry of its `errors` array has two members and no `extensions`:
+
+- `message`: the text of the parser, which shows the line with the error.
+- `locations`: a list with the `line` and `column` of the error.
 
 **Root Cause:**
-The GraphQL query, sent to a Rust service that uses `spikard-graphql`, contains syntax errors such as mismatched braces, missing colons, or invalid field names.
+The GraphQL query, sent to a Rust service that uses `spikard-graphql`, contains syntax errors such as mismatched braces or missing colons. A field that the schema does not have gives a similar response, with the message `Unknown field`.
 
 **Solution:**
 
@@ -628,7 +618,7 @@ class User
 
 **Prevention Tips:**
 
-- Use PHP 8.1+ for property types
+- Use a PHP version that the [support matrix](reference/support-matrix.md) lists
 - Specify formats in OpenAPI schema
 - Run PHPStan with `--level=max` locally
 - Keep generated code in separate namespace

@@ -40,7 +40,7 @@ In `Enforce` mode, a mismatch runs the `on_error` hooks and not the `on_response
 
 - An error is an RFC 9457 problem document with a stable `code`; see [HTTP Errors](../errors.md)
 - Each validation failure names its field in `loc`, for example `["body", "username"]`
-- `errors` lists the first 100 failures, or fewer when their locations and messages are longer than 64 KiB
+- `errors` lists the first 100 failures, or fewer when their JSON is larger than 64 KiB
 - `422` for a request that does not match its schema, `400` for a body that is not valid JSON, and `500` for an unhandled
   failure
 

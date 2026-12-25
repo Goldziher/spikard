@@ -97,6 +97,21 @@ jobs:
           done
           echo "::warning::no recent run on main has E2E results; the support matrix page says so"
 
+      # ~keep Only scheduled runs: a manual run can be a proof run that must fail. The report is uploaded on failure too.
+      - name: Download the newest mutation check of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="$(gh run list --workflow mutation-check.yaml --branch main --event schedule --status completed \
+            --limit 10 --json databaseId --jq '.[].databaseId')"
+          for run in $runs; do
+            if gh run download "$run" --name mutation-check --dir target; then
+              echo "using the mutation check of run $run"
+              exit 0
+            fi
+          done
+          echo "::warning::no recent run on main has a mutation check; the support matrix page says so"
+
       - name: Build documentation
         run: mise run docs:build
 

@@ -198,14 +198,25 @@ class CheckTests(RepositoryTestCase):
         """The rules that are not enforced print their findings."""
         string_error = f"pub fn krate::App::run() -> {RESULT}<(), {STRING}>"
         untracked = "pub use krate::SchemaConfig = spikard_graphql::schema::SchemaConfig"
-        everything = f"{GOOD_LINE}\n{untracked}"
+        everything = f"{GOOD_LINE}\n{string_error}\n{untracked}"
         self.repository.commit_api("spikard", f"{GOOD_LINE}\n{string_error}", everything)
         self.repository.write("crates/spikard/src/lib.rs", "#[doc(hidden)]\npub struct App;\n")
         result = self.repository.run("check", "--no-build")
         assert (result.returncode, result.stderr) == (0, "")
-        for rule in ("string-error", "doc-hidden", "feature-superset", "untracked-crate"):
+        for rule in ("string-error", "doc-hidden", "untracked-crate"):
             assert f"  {rule} (report only): 1 found" in result.stdout
         assert "    crates/spikard/src/lib.rs:1\n" in result.stdout
+
+    def test_rejects_an_item_that_all_features_remove(self) -> None:
+        """A Cargo feature may add items, but not remove or change one."""
+        before, after = (f"pub fn krate::App::run({arguments})" for arguments in ("u8", "u8, u8"))
+        self.repository.commit_api("spikard", f"{GOOD_LINE}\n{before}", f"{GOOD_LINE}\n{after}")
+        result = self.repository.run("check", "--no-build")
+        assert result.returncode == 1
+        assert "  feature-superset (enforced): 1 found" in result.stdout
+        assert "feature-superset" in result.stderr
+        self.repository.commit_api("spikard", GOOD_LINE, f"{GOOD_LINE}\n{after}")
+        assert self.repository.run("check", "--no-build").returncode == 0
 
     def test_rejects_a_snapshot_that_differs_from_the_build(self) -> None:
         """A change to the public API needs a new snapshot."""

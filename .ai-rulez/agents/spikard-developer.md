@@ -38,6 +38,6 @@ The Ruby, Elixir, Dart and Swift native crates live in their packages: `packages
 - `mise run build` builds the core, `mise run alef:build` the bindings, `mise run build:all` both.
 - `mise run test` runs the Rust tests, `mise run test:bindings` the package tests, `mise run test:all` both.
 - `mise run python:e2e`, `mise run node:e2e`, `mise run ruby:e2e` and the other `<lang>:e2e` tasks run one generated suite; `mise run e2e:build` comes first.
-- `mise run alef:generate` runs `alef all --clean`, which also formats, then builds the Dart bridge crate. Run `mise run alef:format` only when a formatter was missing. `mise run alef:verify` checks freshness.
+- `mise run alef:generate` runs `alef all --clean`, which also formats, then `mise run alef:replace`, which applies the `text_replacements` of `alef.toml` and formats the Elixir suites again (it needs `mix`), then builds the Dart bridge crate. Run `mise run alef:format` only when a formatter was missing. `mise run alef:verify` checks freshness.
 - `mise run format` and `mise run lint` run poly. `poly lint <paths>` and `poly fmt <paths>` check single files; add `--fix` to write.
 - `mise tasks ls` lists every task. Do not guess a name.

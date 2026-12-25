@@ -1,0 +1,426 @@
+// User Management RPC API 2.0.0
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UserRole {
+    #[serde(rename = "admin")]
+    Admin,
+    #[serde(rename = "moderator")]
+    Moderator,
+    #[serde(rename = "user")]
+    User,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UserStatus {
+    #[serde(rename = "active")]
+    Active,
+    #[serde(rename = "inactive")]
+    Inactive,
+    #[serde(rename = "suspended")]
+    Suspended,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UserProfileSocialLinks {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twitter: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linkedin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UserProfilePreferencesPrivacyLevel {
+    #[serde(rename = "public")]
+    Public,
+    #[serde(rename = "friends")]
+    Friends,
+    #[serde(rename = "private")]
+    Private,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UserProfilePreferencesTheme {
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
+    #[serde(rename = "auto")]
+    Auto,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UserProfilePreferences {
+    /// Default: `true`.
+    #[serde(rename = "emailNotifications", default, skip_serializing_if = "Option::is_none")]
+    pub email_notifications: Option<bool>,
+    /// Default: `"private"`.
+    #[serde(rename = "privacyLevel", default, skip_serializing_if = "Option::is_none")]
+    pub privacy_level: Option<UserProfilePreferencesPrivacyLevel>,
+    /// Default: `"auto"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<UserProfilePreferencesTheme>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UserProfile {
+    /// User biography
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("maxLength" = 500))]
+    pub bio: Option<String>,
+    /// Avatar image URL
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+    /// User location
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("maxLength" = 255))]
+    pub location: Option<String>,
+    /// Personal website URL
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub website: Option<String>,
+    /// Date of birth
+    #[serde(rename = "birthDate", default, skip_serializing_if = "Option::is_none")]
+    pub birth_date: Option<chrono::NaiveDate>,
+    /// Social media profiles
+    #[serde(rename = "socialLinks", default, skip_serializing_if = "Option::is_none")]
+    pub social_links: Option<UserProfileSocialLinks>,
+    /// User preferences
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferences: Option<UserProfilePreferences>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct User {
+    /// Unique user identifier
+    pub id: uuid::Uuid,
+    /// User email address
+    pub email: String,
+    /// User full name
+    #[schemars(extend("maxLength" = 255, "minLength" = 1))]
+    pub name: String,
+    /// User role
+    pub role: UserRole,
+    /// Account status
+    ///
+    /// Default: `"active"`.
+    pub status: UserStatus,
+    /// Phone number
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("pattern" = "^\\+?[0-9\\-\\s()]{10,}$"))]
+    pub phone: Option<String>,
+    /// Email verification status
+    ///
+    /// Default: `false`.
+    #[serde(rename = "emailVerified", default, skip_serializing_if = "Option::is_none")]
+    pub email_verified: Option<bool>,
+    /// Timestamp of last login
+    #[serde(rename = "lastLoginAt", default, skip_serializing_if = "Option::is_none")]
+    pub last_login_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Account creation timestamp
+    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Last update timestamp
+    #[serde(rename = "updatedAt", default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Additional user metadata
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<std::collections::BTreeMap<String, serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<UserProfile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Pagination {
+    #[schemars(extend("minimum" = 1))]
+    pub page: i64,
+    #[serde(rename = "pageSize")]
+    #[schemars(extend("minimum" = 1))]
+    pub page_size: i64,
+    #[schemars(extend("minimum" = 0))]
+    pub total: i64,
+    #[serde(rename = "totalPages")]
+    #[schemars(extend("minimum" = 0))]
+    pub total_pages: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum CreateUserInputRole {
+    #[serde(rename = "admin")]
+    Admin,
+    #[serde(rename = "moderator")]
+    Moderator,
+    #[serde(rename = "user")]
+    User,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CreateUserInput {
+    pub email: String,
+    #[schemars(extend("maxLength" = 255, "minLength" = 1))]
+    pub name: String,
+    /// Password (minimum 8 characters)
+    #[schemars(extend("minLength" = 8))]
+    pub password: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("pattern" = "^\\+?[0-9\\-\\s()]{10,}$"))]
+    pub phone: Option<String>,
+    /// Default: `"user"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<CreateUserInputRole>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UpdateUserInputRole {
+    #[serde(rename = "admin")]
+    Admin,
+    #[serde(rename = "moderator")]
+    Moderator,
+    #[serde(rename = "user")]
+    User,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UpdateUserInputStatus {
+    #[serde(rename = "active")]
+    Active,
+    #[serde(rename = "inactive")]
+    Inactive,
+    #[serde(rename = "suspended")]
+    Suspended,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UpdateUserInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("maxLength" = 255, "minLength" = 1))]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("pattern" = "^\\+?[0-9\\-\\s()]{10,}$"))]
+    pub phone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<UpdateUserInputRole>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<UpdateUserInputStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UpdateProfileInputSocialLinks {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twitter: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linkedin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UpdateProfileInputPreferencesPrivacyLevel {
+    #[serde(rename = "public")]
+    Public,
+    #[serde(rename = "friends")]
+    Friends,
+    #[serde(rename = "private")]
+    Private,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UpdateProfileInputPreferencesTheme {
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
+    #[serde(rename = "auto")]
+    Auto,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UpdateProfileInputPreferences {
+    #[serde(rename = "emailNotifications", default, skip_serializing_if = "Option::is_none")]
+    pub email_notifications: Option<bool>,
+    #[serde(rename = "privacyLevel", default, skip_serializing_if = "Option::is_none")]
+    pub privacy_level: Option<UpdateProfileInputPreferencesPrivacyLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<UpdateProfileInputPreferencesTheme>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UpdateProfileInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("maxLength" = 500))]
+    pub bio: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("maxLength" = 255))]
+    pub location: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub website: Option<String>,
+    #[serde(rename = "birthDate", default, skip_serializing_if = "Option::is_none")]
+    pub birth_date: Option<chrono::NaiveDate>,
+    #[serde(rename = "socialLinks", default, skip_serializing_if = "Option::is_none")]
+    pub social_links: Option<UpdateProfileInputSocialLinks>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferences: Option<UpdateProfileInputPreferences>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UsersListRole {
+    #[serde(rename = "admin")]
+    Admin,
+    #[serde(rename = "moderator")]
+    Moderator,
+    #[serde(rename = "user")]
+    User,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UsersListStatus {
+    #[serde(rename = "active")]
+    Active,
+    #[serde(rename = "inactive")]
+    Inactive,
+    #[serde(rename = "suspended")]
+    Suspended,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersListResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Vec<User>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pagination: Option<Pagination>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UsersDeleteReason {
+    #[serde(rename = "user_requested")]
+    UserRequested,
+    #[serde(rename = "admin_action")]
+    AdminAction,
+    #[serde(rename = "inactive")]
+    Inactive,
+    #[serde(rename = "violation")]
+    Violation,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersDeleteResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub success: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersChangePasswordResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub success: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersSendVerificationEmailResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+}
+
+/// The params of `users.list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersListParams {
+    /// Page number (starting from 1)
+    ///
+    /// Default: `1`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("minimum" = 1))]
+    pub page: Option<i64>,
+    /// Number of items per page
+    ///
+    /// Default: `20`.
+    #[serde(rename = "pageSize", default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("maximum" = 100, "minimum" = 1))]
+    pub page_size: Option<i64>,
+    /// Filter by user role
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<UsersListRole>,
+    /// Filter by user status
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<UsersListStatus>,
+}
+
+/// The params of `users.getById`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersGetByIdParams {
+    /// Unique user identifier (UUID)
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+}
+
+/// The params of `users.create`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersCreateParams {
+    /// User data to create
+    pub user: CreateUserInput,
+}
+
+/// The params of `users.update`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersUpdateParams {
+    /// User ID to update
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+    /// Fields to update
+    pub updates: UpdateUserInput,
+}
+
+/// The params of `users.delete`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersDeleteParams {
+    /// User ID to delete
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+    /// Reason for deletion
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<UsersDeleteReason>,
+}
+
+/// The params of `users.updateProfile`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersUpdateProfileParams {
+    /// User ID
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+    /// Profile data to update
+    pub profile: UpdateProfileInput,
+}
+
+/// The params of `users.changePassword`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersChangePasswordParams {
+    /// User ID
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+    /// Current password
+    #[serde(rename = "currentPassword")]
+    pub current_password: String,
+    /// New password
+    #[serde(rename = "newPassword")]
+    #[schemars(extend("minLength" = 8))]
+    pub new_password: String,
+}
+
+/// The params of `users.sendVerificationEmail`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsersSendVerificationEmailParams {
+    /// User ID
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+}

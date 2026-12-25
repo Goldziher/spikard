@@ -1,0 +1,651 @@
+{
+  "name": "More than one hundred validation errors",
+  "description": "Tests that a response describes the first 100 validation errors",
+  "source": {
+    "framework": "spikard"
+  },
+  "handler": {
+    "route": "/tags",
+    "method": "POST",
+    "body_schema": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["tags"]
+    }
+  },
+  "request": {
+    "method": "POST",
+    "path": "/tags",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "tags": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+        30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
+        58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85,
+        86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100
+      ]
+    }
+  },
+  "expected_response": {
+    "status_code": 422,
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/validation-error",
+      "code": "validation_error",
+      "title": "Request Validation Failed",
+      "status": 422,
+      "detail": "100 validation errors in request",
+      "errors": [
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "0"],
+          "msg": "Input should be a valid unknown",
+          "input": 0
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "1"],
+          "msg": "Input should be a valid unknown",
+          "input": 1
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "2"],
+          "msg": "Input should be a valid unknown",
+          "input": 2
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "3"],
+          "msg": "Input should be a valid unknown",
+          "input": 3
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "4"],
+          "msg": "Input should be a valid unknown",
+          "input": 4
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "5"],
+          "msg": "Input should be a valid unknown",
+          "input": 5
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "6"],
+          "msg": "Input should be a valid unknown",
+          "input": 6
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "7"],
+          "msg": "Input should be a valid unknown",
+          "input": 7
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "8"],
+          "msg": "Input should be a valid unknown",
+          "input": 8
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "9"],
+          "msg": "Input should be a valid unknown",
+          "input": 9
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "10"],
+          "msg": "Input should be a valid unknown",
+          "input": 10
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "11"],
+          "msg": "Input should be a valid unknown",
+          "input": 11
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "12"],
+          "msg": "Input should be a valid unknown",
+          "input": 12
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "13"],
+          "msg": "Input should be a valid unknown",
+          "input": 13
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "14"],
+          "msg": "Input should be a valid unknown",
+          "input": 14
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "15"],
+          "msg": "Input should be a valid unknown",
+          "input": 15
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "16"],
+          "msg": "Input should be a valid unknown",
+          "input": 16
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "17"],
+          "msg": "Input should be a valid unknown",
+          "input": 17
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "18"],
+          "msg": "Input should be a valid unknown",
+          "input": 18
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "19"],
+          "msg": "Input should be a valid unknown",
+          "input": 19
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "20"],
+          "msg": "Input should be a valid unknown",
+          "input": 20
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "21"],
+          "msg": "Input should be a valid unknown",
+          "input": 21
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "22"],
+          "msg": "Input should be a valid unknown",
+          "input": 22
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "23"],
+          "msg": "Input should be a valid unknown",
+          "input": 23
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "24"],
+          "msg": "Input should be a valid unknown",
+          "input": 24
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "25"],
+          "msg": "Input should be a valid unknown",
+          "input": 25
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "26"],
+          "msg": "Input should be a valid unknown",
+          "input": 26
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "27"],
+          "msg": "Input should be a valid unknown",
+          "input": 27
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "28"],
+          "msg": "Input should be a valid unknown",
+          "input": 28
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "29"],
+          "msg": "Input should be a valid unknown",
+          "input": 29
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "30"],
+          "msg": "Input should be a valid unknown",
+          "input": 30
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "31"],
+          "msg": "Input should be a valid unknown",
+          "input": 31
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "32"],
+          "msg": "Input should be a valid unknown",
+          "input": 32
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "33"],
+          "msg": "Input should be a valid unknown",
+          "input": 33
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "34"],
+          "msg": "Input should be a valid unknown",
+          "input": 34
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "35"],
+          "msg": "Input should be a valid unknown",
+          "input": 35
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "36"],
+          "msg": "Input should be a valid unknown",
+          "input": 36
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "37"],
+          "msg": "Input should be a valid unknown",
+          "input": 37
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "38"],
+          "msg": "Input should be a valid unknown",
+          "input": 38
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "39"],
+          "msg": "Input should be a valid unknown",
+          "input": 39
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "40"],
+          "msg": "Input should be a valid unknown",
+          "input": 40
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "41"],
+          "msg": "Input should be a valid unknown",
+          "input": 41
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "42"],
+          "msg": "Input should be a valid unknown",
+          "input": 42
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "43"],
+          "msg": "Input should be a valid unknown",
+          "input": 43
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "44"],
+          "msg": "Input should be a valid unknown",
+          "input": 44
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "45"],
+          "msg": "Input should be a valid unknown",
+          "input": 45
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "46"],
+          "msg": "Input should be a valid unknown",
+          "input": 46
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "47"],
+          "msg": "Input should be a valid unknown",
+          "input": 47
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "48"],
+          "msg": "Input should be a valid unknown",
+          "input": 48
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "49"],
+          "msg": "Input should be a valid unknown",
+          "input": 49
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "50"],
+          "msg": "Input should be a valid unknown",
+          "input": 50
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "51"],
+          "msg": "Input should be a valid unknown",
+          "input": 51
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "52"],
+          "msg": "Input should be a valid unknown",
+          "input": 52
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "53"],
+          "msg": "Input should be a valid unknown",
+          "input": 53
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "54"],
+          "msg": "Input should be a valid unknown",
+          "input": 54
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "55"],
+          "msg": "Input should be a valid unknown",
+          "input": 55
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "56"],
+          "msg": "Input should be a valid unknown",
+          "input": 56
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "57"],
+          "msg": "Input should be a valid unknown",
+          "input": 57
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "58"],
+          "msg": "Input should be a valid unknown",
+          "input": 58
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "59"],
+          "msg": "Input should be a valid unknown",
+          "input": 59
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "60"],
+          "msg": "Input should be a valid unknown",
+          "input": 60
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "61"],
+          "msg": "Input should be a valid unknown",
+          "input": 61
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "62"],
+          "msg": "Input should be a valid unknown",
+          "input": 62
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "63"],
+          "msg": "Input should be a valid unknown",
+          "input": 63
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "64"],
+          "msg": "Input should be a valid unknown",
+          "input": 64
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "65"],
+          "msg": "Input should be a valid unknown",
+          "input": 65
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "66"],
+          "msg": "Input should be a valid unknown",
+          "input": 66
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "67"],
+          "msg": "Input should be a valid unknown",
+          "input": 67
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "68"],
+          "msg": "Input should be a valid unknown",
+          "input": 68
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "69"],
+          "msg": "Input should be a valid unknown",
+          "input": 69
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "70"],
+          "msg": "Input should be a valid unknown",
+          "input": 70
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "71"],
+          "msg": "Input should be a valid unknown",
+          "input": 71
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "72"],
+          "msg": "Input should be a valid unknown",
+          "input": 72
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "73"],
+          "msg": "Input should be a valid unknown",
+          "input": 73
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "74"],
+          "msg": "Input should be a valid unknown",
+          "input": 74
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "75"],
+          "msg": "Input should be a valid unknown",
+          "input": 75
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "76"],
+          "msg": "Input should be a valid unknown",
+          "input": 76
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "77"],
+          "msg": "Input should be a valid unknown",
+          "input": 77
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "78"],
+          "msg": "Input should be a valid unknown",
+          "input": 78
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "79"],
+          "msg": "Input should be a valid unknown",
+          "input": 79
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "80"],
+          "msg": "Input should be a valid unknown",
+          "input": 80
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "81"],
+          "msg": "Input should be a valid unknown",
+          "input": 81
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "82"],
+          "msg": "Input should be a valid unknown",
+          "input": 82
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "83"],
+          "msg": "Input should be a valid unknown",
+          "input": 83
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "84"],
+          "msg": "Input should be a valid unknown",
+          "input": 84
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "85"],
+          "msg": "Input should be a valid unknown",
+          "input": 85
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "86"],
+          "msg": "Input should be a valid unknown",
+          "input": 86
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "87"],
+          "msg": "Input should be a valid unknown",
+          "input": 87
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "88"],
+          "msg": "Input should be a valid unknown",
+          "input": 88
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "89"],
+          "msg": "Input should be a valid unknown",
+          "input": 89
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "90"],
+          "msg": "Input should be a valid unknown",
+          "input": 90
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "91"],
+          "msg": "Input should be a valid unknown",
+          "input": 91
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "92"],
+          "msg": "Input should be a valid unknown",
+          "input": 92
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "93"],
+          "msg": "Input should be a valid unknown",
+          "input": 93
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "94"],
+          "msg": "Input should be a valid unknown",
+          "input": 94
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "95"],
+          "msg": "Input should be a valid unknown",
+          "input": 95
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "96"],
+          "msg": "Input should be a valid unknown",
+          "input": 96
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "97"],
+          "msg": "Input should be a valid unknown",
+          "input": 97
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "98"],
+          "msg": "Input should be a valid unknown",
+          "input": 98
+        },
+        {
+          "type": "type_error",
+          "loc": ["body", "tags", "99"],
+          "msg": "Input should be a valid unknown",
+          "input": 99
+        }
+      ]
+    }
+  },
+  "tags": ["validation_errors", "limits"]
+}

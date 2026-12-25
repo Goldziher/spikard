@@ -549,7 +549,7 @@ impl<'a> Builder<'a, '_> {
                     name: names.claim(variant.type_name().unwrap_or(ty.kind), IdentifierKind::Variant),
                     ty,
                     open: tags.as_ref().is_some_and(|tags| !tags.declared),
-                    tags: tags.map(|tags| tags.values).unwrap_or_default(),
+                    tags: tags.map_or_default(|tags| tags.values),
                     recursive: self.is_recursive(&variant.ty),
                 }
             })
@@ -592,7 +592,8 @@ impl<'a> Builder<'a, '_> {
                 match self.api.types.get(name).map(|definition| &definition.shape) {
                     Some(Shape::Struct { .. }) => kinds.push("object"),
                     Some(Shape::Enum { values, .. }) => {
-                        kinds.extend(values.iter().map(of_value).collect::<BTreeSet<_>>());
+                        let distinct: BTreeSet<_> = values.iter().map(of_value).collect();
+                        kinds.extend(distinct);
                     }
                     Some(Shape::Union { variants, .. }) => {
                         for variant in variants {
@@ -685,14 +686,14 @@ impl<'a> Builder<'a, '_> {
             return;
         };
         let is_struct = matches!(definition.shape, Shape::Struct { .. });
-        let in_struct = site
+        let has_struct_owner = site
             .owner
             .is_some_and(|owner| matches!(owner.shape, Shape::Struct { .. }));
         if let Some(owner) = site.owner {
             expression.ahead = self.order.is_ahead(&owner.name, name);
             expression.infinite = site.held && self.order.is_infinite(&owner.name, name);
         }
-        if expression.ahead && !is_struct && !in_struct && !self.profile.lazy_references {
+        if expression.ahead && !is_struct && !has_struct_owner && !self.profile.lazy_references {
             self.unsupported(
                 site.pointer,
                 format!("a reference back to `{name}` accepts any value, because it is not declared yet"),
@@ -753,11 +754,10 @@ impl<'a> Builder<'a, '_> {
     }
 
     fn report_limits(&mut self, limits: &Map<String, Value>, pointer: &str) {
-        let keywords = limits
-            .keys()
-            .map(|keyword| format!("`{keyword}`"))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let mut keywords: Vec<_> = limits.keys().map(|keyword| format!("`{keyword}`")).collect();
+        // The map is sorted only while no crate of the build makes `serde_json` preserve the order.
+        keywords.sort_unstable();
+        let keywords = keywords.join(", ");
         self.unsupported(pointer, format!("not enforced: {keywords}"));
     }
 

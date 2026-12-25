@@ -1,0 +1,14 @@
+// Inputs only 1.0.0
+
+import { createApp, type Handlers, NotImplementedError } from "./routes.js";
+
+/** Implement the operations here. */
+export const handlers: Handlers = {
+  // The documented status is 204.
+  async addEvent(_request) {
+    throw new NotImplementedError("addEvent");
+  },
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);

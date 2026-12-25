@@ -1,0 +1,340 @@
+{
+  "package": "fixtures.wellknown",
+  "messages": {
+    "Any": {
+      "name": "Any",
+      "fields": [
+        {
+          "name": "type_url",
+          "number": 1,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "value",
+          "number": 2,
+          "field_type": "Bytes",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Duration": {
+      "name": "Duration",
+      "fields": [
+        {
+          "name": "seconds",
+          "number": 1,
+          "field_type": "Int64",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "nanos",
+          "number": 2,
+          "field_type": "Int32",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Empty": {
+      "name": "Empty",
+      "fields": [],
+      "description": null
+    },
+    "FieldMask": {
+      "name": "FieldMask",
+      "fields": [
+        {
+          "name": "paths",
+          "number": 1,
+          "field_type": "String",
+          "label": "Repeated",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Job": {
+      "name": "Job",
+      "fields": [
+        {
+          "name": "id",
+          "number": 1,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "created_at",
+          "number": 2,
+          "field_type": {
+            "Message": "Timestamp"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "timeout",
+          "number": 3,
+          "field_type": {
+            "Message": "Duration"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "settings",
+          "number": 4,
+          "field_type": {
+            "Message": "Struct"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "payload",
+          "number": 5,
+          "field_type": {
+            "Message": "Any"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "label",
+          "number": 6,
+          "field_type": {
+            "Message": "StringValue"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "ListValue": {
+      "name": "ListValue",
+      "fields": [
+        {
+          "name": "values",
+          "number": 1,
+          "field_type": {
+            "Message": "Value"
+          },
+          "label": "Repeated",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "StringValue": {
+      "name": "StringValue",
+      "fields": [
+        {
+          "name": "value",
+          "number": 1,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Struct": {
+      "name": "Struct",
+      "fields": [
+        {
+          "name": "fields",
+          "number": 1,
+          "field_type": {
+            "Map": [
+              "String",
+              {
+                "Message": "Value"
+              }
+            ]
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Timestamp": {
+      "name": "Timestamp",
+      "fields": [
+        {
+          "name": "seconds",
+          "number": 1,
+          "field_type": "Int64",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "nanos",
+          "number": 2,
+          "field_type": "Int32",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "UpdateJobRequest": {
+      "name": "UpdateJobRequest",
+      "fields": [
+        {
+          "name": "job",
+          "number": 1,
+          "field_type": {
+            "Message": "Job"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "update_mask",
+          "number": 2,
+          "field_type": {
+            "Message": "FieldMask"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Value": {
+      "name": "Value",
+      "fields": [
+        {
+          "name": "null_value",
+          "number": 1,
+          "field_type": {
+            "Enum": "NullValue"
+          },
+          "label": "Optional",
+          "oneof": "kind",
+          "description": null
+        },
+        {
+          "name": "number_value",
+          "number": 2,
+          "field_type": "Double",
+          "label": "Optional",
+          "oneof": "kind",
+          "description": null
+        },
+        {
+          "name": "string_value",
+          "number": 3,
+          "field_type": "String",
+          "label": "Optional",
+          "oneof": "kind",
+          "description": null
+        },
+        {
+          "name": "bool_value",
+          "number": 4,
+          "field_type": "Bool",
+          "label": "Optional",
+          "oneof": "kind",
+          "description": null
+        },
+        {
+          "name": "struct_value",
+          "number": 5,
+          "field_type": {
+            "Message": "Struct"
+          },
+          "label": "Optional",
+          "oneof": "kind",
+          "description": null
+        },
+        {
+          "name": "list_value",
+          "number": 6,
+          "field_type": {
+            "Message": "ListValue"
+          },
+          "label": "Optional",
+          "oneof": "kind",
+          "description": null
+        }
+      ],
+      "description": null
+    }
+  },
+  "services": {
+    "Jobs": {
+      "name": "Jobs",
+      "full_name": "fixtures.wellknown.Jobs",
+      "methods": [
+        {
+          "name": "UpdateJob",
+          "input_type": "UpdateJobRequest",
+          "output_type": "Job",
+          "input_streaming": false,
+          "output_streaming": false,
+          "description": null
+        },
+        {
+          "name": "DeleteJobs",
+          "input_type": "Empty",
+          "output_type": "Empty",
+          "input_streaming": false,
+          "output_streaming": false,
+          "description": null
+        }
+      ],
+      "description": null
+    }
+  },
+  "enums": {
+    "NullValue": {
+      "name": "NullValue",
+      "values": [
+        {
+          "name": "NULL_VALUE",
+          "number": 0,
+          "description": null
+        }
+      ],
+      "description": null
+    }
+  },
+  "imports": [
+    "google/protobuf/any.proto",
+    "google/protobuf/duration.proto",
+    "google/protobuf/empty.proto",
+    "google/protobuf/field_mask.proto",
+    "google/protobuf/struct.proto",
+    "google/protobuf/timestamp.proto",
+    "google/protobuf/wrappers.proto"
+  ],
+  "syntax": "proto3",
+  "description": null
+}

@@ -4,8 +4,9 @@ The docs page `docs/benchmarks.md` is built from the result files in this direct
 files, or `rust.json`, `python.json`, `typescript.json` and `ruby.json` from one run. The old set is replaced by the
 new one; git keeps the history.
 
-The files are written by `mise run bench:overhead` in `tools/benchmark-harness`. Do not edit them: the build of the
-page computes the medians and ratios again, and fails if they do not follow from the samples.
+The files are written by the workflow `.github/workflows/bench-overhead.yaml`, which runs `mise run bench:overhead` on a
+benchmark host and uploads them as the artifact `benchmark-results`. Do not edit them: the build of the page computes
+the medians and ratios again, and fails if they do not follow from the samples.
 
 ## Before you publish
 
@@ -17,7 +18,7 @@ page computes the medians and ratios again, and fails if they do not follow from
 - [ ] No file is a comparison with another framework. Those stay unpublished until the comparison suite has run
   twice with agreeing results (ADR 0035).
 
-Copy the four files here, then check them and look at the tables:
+Copy the four files of the artifact here, then check them and look at the tables:
 
 ```sh
 cargo run --package benchmark-harness -- page

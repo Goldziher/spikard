@@ -1,0 +1,178 @@
+# frozen_string_literal: true
+
+# Simple Calculator RPC API 1.0.0
+
+require "date"
+require "spikard"
+require "time"
+require_relative "models"
+
+# Answers JSON-RPC calls with the handlers of the application.
+module Routes
+  # One method for every JSON-RPC method. The handlers have to define all of them.
+  #
+  # Raise a JsonRpcError to answer with an error. The caller sees every other StandardError as an
+  # internal error, without its message.
+  METHODS = [:calculator_add, :calculator_subtract, :calculator_multiply, :calculator_divide, :calculator_power, :calculator_sqrt, :calculator_abs, :calculator_round, :calculator_batch].freeze
+
+  INVALID_REQUEST = -32_600
+  METHOD_NOT_FOUND = -32_601
+  INVALID_PARAMS = -32_602
+  INTERNAL_ERROR = -32_603
+
+  # The error a method answers with. The caller receives all of it.
+  class JsonRpcError < StandardError
+    attr_reader :code, :data
+
+    def initialize(code, message, data = nil)
+      super(message)
+      @code = code
+      @data = data
+    end
+
+    # The error of a method without an implementation.
+    def self.not_implemented(method)
+      new(METHOD_NOT_FOUND, "Method not implemented: #{method}")
+    end
+  end
+
+  module_function
+
+  # The application, which answers JSON-RPC calls at POST /rpc. Fails when a handler is missing.
+  def create_app(api_handlers)
+    missing = METHODS.reject { |method| api_handlers.respond_to?(method) }
+    raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
+
+    app = Spikard::App.new
+    app.post("/rpc", body: Types::Any) do |body|
+      content = Routes.dispatch(api_handlers, body)
+      { status_code: content.nil? ? 204 : 200, content: content, headers: {} }
+    end
+    app
+  end
+
+  # Answers a call or a batch of calls. nil means that there is nothing to answer.
+  def dispatch(api_handlers, message)
+    return answer(api_handlers, message) unless message.is_a?(Array) && !message.empty?
+
+    answers = message.filter_map { |call| answer(api_handlers, call) }
+    answers.empty? ? nil : answers
+  end
+
+  def answer(api_handlers, message)
+    message = {} unless message.is_a?(Hash)
+    id = message["id"]
+    known = id.nil? || id.is_a?(String) || id.is_a?(Numeric)
+    unless known && message["jsonrpc"] == "2.0" && message["method"].is_a?(String)
+      return failure(known ? id : nil, JsonRpcError.new(INVALID_REQUEST, "Invalid Request"))
+    end
+
+    reply = outcome(api_handlers, id, message["method"], message.fetch("params", {}))
+    # A call without an id is a notification.
+    message.key?("id") ? reply : nil
+  end
+
+  def outcome(api_handlers, id, method, params)
+    { "jsonrpc" => "2.0", "id" => id, "result" => plain(call(api_handlers, method, params)) }
+  rescue JsonRpcError => e
+    failure(id, e)
+  rescue StandardError => e
+    warn "The JSON-RPC method #{method.inspect} failed: #{e.full_message(highlight: false)}"
+    failure(id, JsonRpcError.new(INTERNAL_ERROR, "Internal error"))
+  end
+
+  def failure(id, reason)
+    error = { "code" => reason.code, "message" => reason.message }
+    error["data"] = plain(reason.data) unless reason.data.nil?
+    { "jsonrpc" => "2.0", "id" => id, "error" => error }
+  end
+
+  def call(api_handlers, method, params)
+    case method
+    when "calculator.add"
+      names = ["a", "b"]
+      params = named(params, names, by_name: true, by_position: true)
+      api_handlers.calculator_add(read(::CalculatorAddParams, params))
+    when "calculator.subtract"
+      names = ["a", "b"]
+      params = named(params, names, by_name: true, by_position: true)
+      api_handlers.calculator_subtract(read(::CalculatorSubtractParams, params))
+    when "calculator.multiply"
+      names = ["a", "b"]
+      params = named(params, names, by_name: true, by_position: true)
+      api_handlers.calculator_multiply(read(::CalculatorMultiplyParams, params))
+    when "calculator.divide"
+      names = ["a", "b"]
+      params = named(params, names, by_name: true, by_position: true)
+      api_handlers.calculator_divide(read(::CalculatorDivideParams, params))
+    when "calculator.power"
+      names = ["base", "exponent"]
+      params = named(params, names, by_name: true, by_position: true)
+      api_handlers.calculator_power(read(::CalculatorPowerParams, params))
+    when "calculator.sqrt"
+      names = ["x"]
+      params = named(params, names, by_name: true, by_position: true)
+      api_handlers.calculator_sqrt(read(::CalculatorSqrtParams, params))
+    when "calculator.abs"
+      names = ["x"]
+      params = named(params, names, by_name: true, by_position: true)
+      api_handlers.calculator_abs(read(::CalculatorAbsParams, params))
+    when "calculator.round"
+      names = ["value", "decimals"]
+      params = named(params, names, by_name: true, by_position: true)
+      api_handlers.calculator_round(read(::CalculatorRoundParams, params))
+    when "calculator.batch"
+      names = ["operations"]
+      params = named(params, names, by_name: true, by_position: true)
+      api_handlers.calculator_batch(read(::CalculatorBatchParams, params))
+    else
+      raise JsonRpcError.new(METHOD_NOT_FOUND, "Method not found")
+    end
+  end
+
+  def named(params, names, by_name:, by_position:)
+    return params if params.is_a?(Hash) && (by_name || params.empty?)
+    if params.is_a?(Array) && (by_position || params.empty?) && params.length <= names.length
+      return names.first(params.length).zip(params).to_h
+    end
+
+    raise invalid_params("The method does not accept params of this structure")
+  end
+
+  # The error for params that do not fit the method. Its data is a problem document of RFC 9457.
+  def invalid_params(detail)
+    problem = {
+      "type" => "https://goldziher.github.io/spikard/errors/validation-error",
+      "title" => "Request Validation Failed",
+      "status" => 422,
+      "detail" => detail
+    }
+    JsonRpcError.new(INVALID_PARAMS, "Invalid params", problem)
+  end
+
+  def read(type, params)
+    type.new(symbolize(params))
+  rescue Dry::Struct::Error => e
+    raise invalid_params(e.message)
+  end
+
+  def symbolize(value)
+    case value
+    when Hash then value.to_h { |key, item| [key.to_sym, symbolize(item)] }
+    when Array then value.map { |item| symbolize(item) }
+    else value
+    end
+  end
+
+  # A result as JSON values.
+  def plain(value)
+    case value
+    when Hash then value.to_h { |key, item| [key.to_s, plain(item)] }
+    when Array then value.map { |item| plain(item) }
+    when Date, Time then value.iso8601
+    when Symbol then value.to_s
+    when Dry::Struct then plain(value.to_h)
+    else value
+    end
+  end
+end

@@ -9,7 +9,6 @@ import os
 import re
 import sys
 import tempfile
-import tomllib
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
@@ -18,9 +17,10 @@ from unittest import mock
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts/ci/python"))
+sys.path[:0] = [str(ROOT / "scripts/ci/python"), str(ROOT / "scripts/ci/release")]
 
 import package_tests  # noqa: E402
+import platforms  # noqa: E402
 from package_tests import SUITES, Counts  # noqa: E402
 
 WORKFLOW = ".github/workflows/ci-bindings.yaml"
@@ -194,18 +194,20 @@ class PackageTestsTests(unittest.TestCase):
 
 
 class BindingLegTests(unittest.TestCase):
-    """Check the legs of ci-bindings.yaml against the tiers of platforms.toml."""
+    """Check the legs of ci-bindings.yaml against the tiers of alef.toml."""
 
     def setUp(self) -> None:
         """Read the job."""
         workflow = yaml.safe_load((ROOT / WORKFLOW).read_text(encoding="utf-8"))
         self.job = workflow["jobs"]["bindings"]
-        self.legs = {leg["language"]: leg for leg in self.job["strategy"]["matrix"]["include"]}
+        jobs = (self.job, workflow["jobs"]["ffi-bindings"])
+        assert jobs[0]["steps"] == jobs[1]["steps"]
+        self.legs = {leg["language"]: leg for job in jobs for leg in job["strategy"]["matrix"]["include"]}
 
     def test_every_tier_1_and_tier_2_leg_runs_its_package_tests(self) -> None:
         """Kotlin ships as an extension of the Java artifact, so platforms.toml has no entry for it."""
-        bindings = tomllib.loads((ROOT / "platforms.toml").read_text(encoding="utf-8"))["bindings"]
-        tested = {name for name, settings in bindings.items() if settings["tier"] < 3} - NOT_A_PACKAGE | {"kotlin"}
+        bindings = platforms.load(ROOT).bindings
+        tested = {name for name, binding in bindings.items() if binding.tier < 3} - NOT_A_PACKAGE | {"kotlin"}
         assert tested == set(SUITES)
         assert {language for language, leg in self.legs.items() if leg.get("package-tests")} == tested
         # ~keep The Rust leg runs only the E2E suite: ci-rust.yaml tests the crates.
@@ -214,8 +216,12 @@ class BindingLegTests(unittest.TestCase):
     def test_only_a_step_that_runs_tests_is_named_test(self) -> None:
         """A build or a lint under the name of a test is a false claim."""
         named = [step for step in self.job["steps"] if re.search(r"\btests?\b", step.get("name", ""), re.IGNORECASE)]
-        assert [step["run"] for step in named] == ["python3 scripts/ci/python/package_tests.py ${{ matrix.language }}"]
-        assert named[0]["if"] == "matrix.package-tests"
+        package, deno = named
+        assert package["run"] == "python3 scripts/ci/python/package_tests.py ${{ matrix.language }}"
+        assert package["if"] == "matrix.package-tests"
+        assert "pnpm run test:deno" in deno["run"]
+        assert re.search(r"\^ok \\\| [1-9]\d* passed \\\| 0 failed", deno["run"]), "the step has to count the tests"
+        assert "matrix.language == 'wasm'" in deno["if"]
 
     def test_the_node_suite_runs_the_tests_of_the_package(self) -> None:
         """alef writes the package.json of the binding, so the workspace root declares vitest."""

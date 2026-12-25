@@ -1,0 +1,126 @@
+// Server-Sent Events Notification API 1.0.0
+
+import { z } from "zod";
+
+export const UserSchema = z.object({
+  id: z.string().uuid(),
+  email: z.string().email(),
+  name: z.string(),
+});
+export type User = z.infer<typeof UserSchema>;
+
+export const EventSchema = z.object({
+  id: z.string().uuid(),
+  type: z.string(),
+  timestamp: z.string().datetime({ offset: true }),
+  source: z.string().nullable().optional(),
+  metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+});
+export type Event = z.infer<typeof EventSchema>;
+
+export const NotificationTypeSchema = z.enum(["info", "warning", "error", "success"]);
+export type NotificationType = z.infer<typeof NotificationTypeSchema>;
+
+export const NotificationCategorySchema = z.enum(["account", "security", "billing", "system", "message"]);
+export type NotificationCategory = z.infer<typeof NotificationCategorySchema>;
+
+export const NotificationPrioritySchema = z.enum(["low", "medium", "high", "critical"]);
+export type NotificationPriority = z.infer<typeof NotificationPrioritySchema>;
+
+export const NotificationSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string().min(1).max(255),
+  message: z.string().max(1000).nullable().optional(),
+  type: NotificationTypeSchema,
+  category: NotificationCategorySchema.optional(),
+  /** Default: `"medium"`. */
+  priority: NotificationPrioritySchema.optional(),
+  actionUrl: z.string().url().nullable().optional(),
+  /** Default: `false`. */
+  isRead: z.boolean().optional(),
+  timestamp: z.string().datetime({ offset: true }),
+});
+export type Notification = z.infer<typeof NotificationSchema>;
+
+export const SystemStatusStatusSchema = z.enum(["operational", "degraded", "partial_outage", "major_outage"]);
+export type SystemStatusStatus = z.infer<typeof SystemStatusStatusSchema>;
+
+export const SystemStatusSchema = z.object({
+  status: SystemStatusStatusSchema.optional(),
+  component: z.string().optional(),
+  message: z.string().nullable().optional(),
+  affectedServices: z.array(z.string()).optional(),
+  /** Duration in minutes */
+  estimatedDuration: z.number().int().nullable().optional(),
+});
+export type SystemStatus = z.infer<typeof SystemStatusSchema>;
+
+export const OrderStatusSchema = z.enum(["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]);
+export type OrderStatus = z.infer<typeof OrderStatusSchema>;
+
+export const OrderItemsItemSchema = z.object({
+  id: z.string().optional(),
+  quantity: z.number().int().optional(),
+  price: z.number().optional(),
+});
+export type OrderItemsItem = z.infer<typeof OrderItemsItemSchema>;
+
+export const OrderSchema = z.object({
+  id: z.string().uuid(),
+  status: OrderStatusSchema,
+  items: z.array(OrderItemsItemSchema).optional(),
+  estimatedDelivery: z.string().date().nullable().optional(),
+  trackingNumber: z.string().nullable().optional(),
+  carrier: z.string().nullable().optional(),
+  timestamp: z.string().datetime({ offset: true }),
+});
+export type Order = z.infer<typeof OrderSchema>;
+
+export const AnalyticsDataSchema = z.object({
+  userId: z.string().uuid().optional(),
+  event: z.string().optional(),
+  properties: z.record(z.string(), z.unknown()).nullable().optional(),
+  timestamp: z.string().datetime({ offset: true }).optional(),
+  sessionId: z.string().uuid().optional(),
+});
+export type AnalyticsData = z.infer<typeof AnalyticsDataSchema>;
+
+export const NotificationEventSchema = z.object({
+  type: z.literal("notification").optional(),
+  data: NotificationSchema.optional(),
+  user: UserSchema.optional(),
+});
+export type NotificationEvent = z.infer<typeof NotificationEventSchema>;
+
+export const SystemEventSeveritySchema = z.enum(["info", "warning", "critical"]);
+export type SystemEventSeverity = z.infer<typeof SystemEventSeveritySchema>;
+
+export const SystemEventSchema = z.object({
+  type: z.literal("system_event").optional(),
+  eventId: z.string().uuid().optional(),
+  severity: SystemEventSeveritySchema.optional(),
+  status: SystemStatusSchema.optional(),
+  timestamp: z.string().datetime({ offset: true }).optional(),
+});
+export type SystemEvent = z.infer<typeof SystemEventSchema>;
+
+export const AnalyticsEventSchema = z.object({
+  type: z.literal("analytics_event").optional(),
+  data: AnalyticsDataSchema.optional(),
+});
+export type AnalyticsEvent = z.infer<typeof AnalyticsEventSchema>;
+
+export const OrderStatusEventSchema = z.object({
+  type: z.literal("order_status").optional(),
+  order: OrderSchema.optional(),
+  previousStatus: z.string().optional(),
+  timestamp: z.string().datetime({ offset: true }).optional(),
+});
+export type OrderStatusEvent = z.infer<typeof OrderStatusEventSchema>;
+
+export const StatusUpdateSchema = z.object({
+  type: z.literal("status_update").optional(),
+  updates: z.array(SystemStatusSchema).optional(),
+  timestamp: z.string().datetime({ offset: true }).optional(),
+});
+export type StatusUpdate = z.infer<typeof StatusUpdateSchema>;

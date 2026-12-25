@@ -25,8 +25,12 @@ cargo-deny = "0.20.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
 "github:rustwasm/wasm-pack" = "0.15.2"
+# The wasm leg of ci-bindings.yaml runs the package tests in Deno. ~keep
+deno = "2.9.10"
 actionlint = "1.7.12"
 lychee = "0.24.2"
+# The load generator of tools/benchmark-harness. ~keep
+oha = "1.17.0"
 
 [env]
 DOCKER_BUILDKIT = "1"
@@ -54,6 +58,7 @@ description = "Install all dependencies and setup development environment"
 run = [
   "mise install",
   { task = "rust:install" },
+  { task = "rust:nextest:install" },
   "python3 scripts/setup_bindings.py",
   { task = "governance:hooks:install" },
 ]
@@ -126,6 +131,13 @@ run = "cargo run --package spikard-cli --"
 description = "Run the HTTP server"
 run = "cargo run --package spikard-http"
 
+[tasks."scaffold:registry:check"]
+description = "Check that the registries serve the spikard dependency of every scaffolded project (needs network)"
+run = [
+  "cargo build --locked --package spikard-cli",
+  "python3 crates/spikard-cli/scripts/check_scaffold_registry.py target/debug/spikard",
+]
+
 [tasks."fixtures:parity"]
 description = "Check fixtures/ and testing_data/ fixture trees for drift (not yet part of `mise run check`)"
 run = "python3 scripts/ci/python/fixture_parity_check.py"
@@ -185,6 +197,17 @@ run = "{{vars.alef}} fmt"
 description = "Sync version from Cargo.toml to all manifests"
 run = "{{vars.alef}} sync-versions"
 
+[tasks."alef:replace"]
+description = "Apply the text replacements of alef.toml to the generated tests and reference pages"
+# `alef all` and `alef e2e generate` do not apply them, sync-versions does. They make lines of the Elixir suites shorter,
+# so `mix format` runs again, and the second sync-versions renews the content hashes that `alef verify` reads. ~keep
+run = [
+  "{{vars.alef}} sync-versions",
+  "cd e2e/elixir && mix format",
+  "cd test_apps/elixir && mix format",
+  "{{vars.alef}} sync-versions",
+]
+
 [tasks."alef:docs"]
 description = "Generate API reference documentation"
 run = "{{vars.alef}} docs"
@@ -201,7 +224,7 @@ run = "cargo run --package spikard-alef -- scaffold"
 
 [tasks."e2e:generate"]
 description = "Generate E2E tests for all languages from fixtures"
-run = "{{vars.alef}} e2e generate"
+run = ["{{vars.alef}} e2e generate", { task = "alef:replace" }]
 
 [tasks."e2e:build"]
 description = "Build all language bindings used by e2e suites (release)"
@@ -222,7 +245,7 @@ run = "{{vars.alef}} e2e validate"
 [tasks."e2e:verify"]
 description = "Verify generated e2e tests are up to date"
 alias = "verify:tests"
-run = ["{{vars.alef}} e2e generate", "git diff --exit-code e2e/"]
+run = [{ task = "e2e:generate" }, "git diff --exit-code e2e/"]
 
 [tasks."rust:e2e"]
 description = "Run Rust e2e tests via alef"
@@ -352,7 +375,10 @@ run = """
 export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
 export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
-cargo test --locked --no-fail-fast --workspace --release {{vars.alef_excludes}}
+status=0
+python3 scripts/ci/python/rust_tests.py --workspace --release {{vars.alef_excludes}} || status=$?
+cargo test --locked --no-fail-fast --doc --workspace --release {{vars.alef_excludes}} || status=$?
+exit "$status"
 """
 
 [tasks."rust:test:ci"]
@@ -377,11 +403,9 @@ description = "Run the Rust tests that rust:coverage leaves out: the doctests, a
 # ~keep Together with rust:coverage this runs every test of rust:test. test_rust_coverage.py compares the crate lists.
 run = [
   """\
-  cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
+  python3 scripts/ci/python/rust_tests.py --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
     --exclude spikard-codegen --exclude spikard-core --exclude spikard-graphql --exclude spikard-http""",
-  """\
-  cargo test --locked --no-fail-fast --doc --package spikard --package spikard-cli --package spikard-codegen \
-    --package spikard-core --package spikard-graphql --package spikard-http --features spikard/unstable-grpc""",
+  "cargo test --locked --no-fail-fast --doc --workspace {{vars.alef_excludes}} --features spikard/unstable-grpc",
 ]
 
 [tasks."rust:check:msrv"]
@@ -390,7 +414,7 @@ description = "Check the published crates build on the declared rust-version (1.
 # before release rather than after.
 run = """\
   cargo +1.99 check --locked --all-features -p spikard -p spikard-cli -p spikard-codegen \
-  -p spikard-core -p spikard-graphql -p spikard-http"""
+  -p spikard-core -p spikard-ffi -p spikard-graphql -p spikard-http"""
 
 [tasks."rust:test:grpc"]
 description = "Run the tests of the preview feature unstable-grpc, which rust:test does not build"
@@ -422,6 +446,11 @@ run = "cargo fmt --all -- --check"
 description = "Check advisories, bans, licenses and sources of every shipped Rust crate with cargo-deny"
 run = "python3 scripts/ci/python/cargo_deny.py"
 
+[tasks."rust:nextest:install"]
+description = "Install the cargo-nextest release that runs the Rust tests"
+# cargo-nextest is installed with cargo, like cargo-public-api: mise.lock has no entry for it. ~keep
+run = "cargo install --locked cargo-nextest@0.9.154"
+
 [tasks."rust:api:install"]
 description = "Install the cargo-public-api release that scripts/check_public_api.py requires"
 # cargo-public-api is installed with cargo, like cargo-edit, and not through mise. ~keep
@@ -451,8 +480,8 @@ run = "cargo doc --no-deps"
 description = "Update Rust dependencies (compatible only)"
 run = [
   "cargo update",
-  "cargo update --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml || true",
-  "cargo update --manifest-path packages/swift/rust/Cargo.toml || true",
+  "cargo update --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml",
+  "cargo update --manifest-path packages/swift/rust/Cargo.toml",
 ]
 
 [tasks."rust:upgrade"]
@@ -462,24 +491,24 @@ description = "Upgrade Rust dependencies aggressively (cargo upgrade --incompati
 run = [
   "cargo upgrade --incompatible",
   "cargo update",
-  "cargo upgrade --incompatible --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml || true",
-  "cargo update --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml || true",
-  "cargo upgrade --incompatible --manifest-path packages/swift/rust/Cargo.toml || true",
-  "cargo update --manifest-path packages/swift/rust/Cargo.toml || true",
+  "cargo upgrade --incompatible --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml",
+  "cargo update --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml",
+  "cargo upgrade --incompatible --manifest-path packages/swift/rust/Cargo.toml",
+  "cargo update --manifest-path packages/swift/rust/Cargo.toml",
 ]
 
 [tasks."rust:e2e:format"]
 description = "Format generated Rust E2E sources"
-run = "cargo fmt --manifest-path e2e/rust/Cargo.toml || true"
+run = "cargo fmt --manifest-path e2e/rust/Cargo.toml"
 
 [tasks."rust:e2e:lint"]
 description = "Lint Rust E2E crate with clippy"
-run = "cargo clippy -p e2e-rust -- -D warnings || true"
+run = "cargo clippy --manifest-path e2e/rust/Cargo.toml --all-targets -- -D warnings"
 
 [tasks."rust:e2e:test"]
 description = "Run Rust E2E tests"
 env = { RUST_TEST_THREADS = "1", PYTHONPATH = "packages/python" }
-run = "cargo test --manifest-path e2e/rust/Cargo.toml --release || true"
+run = "cargo test --manifest-path e2e/rust/Cargo.toml --release"
 
 # ---- Benchmarks --------------------------------------------------------------------------------
 
@@ -941,6 +970,7 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
+  "uv run --no-project python scripts/tests/test_rust_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_published_suite.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
@@ -955,6 +985,9 @@ run = [
   "uv run --no-project python scripts/tests/test_mutation_check.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
   "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
+  "uv run --no-project python scripts/tests/test_merge_corpus.py",
+  "uv run --no-project --with jsonschema==4.26.0 python scripts/tests/test_validate_corpus.py",
+  "uv run --no-project --with pytest==9.2.0 pytest crates/spikard-e2e-http/scripts/tests",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_go_release_checks.py",
   "python3 scripts/ci/go/check_module_path.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/go/check_native_assets.py",

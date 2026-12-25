@@ -1,0 +1,266 @@
+// User Management RPC API 2.0.0
+
+import { z } from "zod";
+
+export const UserRoleSchema = z.enum(["admin", "moderator", "user"]);
+export type UserRole = z.infer<typeof UserRoleSchema>;
+
+export const UserStatusSchema = z.enum(["active", "inactive", "suspended"]);
+export type UserStatus = z.infer<typeof UserStatusSchema>;
+
+export const UserProfileSocialLinksSchema = z.object({
+  twitter: z.string().optional(),
+  linkedin: z.string().optional(),
+  github: z.string().optional(),
+});
+export type UserProfileSocialLinks = z.infer<typeof UserProfileSocialLinksSchema>;
+
+export const UserProfilePreferencesPrivacyLevelSchema = z.enum(["public", "friends", "private"]);
+export type UserProfilePreferencesPrivacyLevel = z.infer<typeof UserProfilePreferencesPrivacyLevelSchema>;
+
+export const UserProfilePreferencesThemeSchema = z.enum(["light", "dark", "auto"]);
+export type UserProfilePreferencesTheme = z.infer<typeof UserProfilePreferencesThemeSchema>;
+
+export const UserProfilePreferencesSchema = z.object({
+  /** Default: `true`. */
+  emailNotifications: z.boolean().optional(),
+  /** Default: `"private"`. */
+  privacyLevel: UserProfilePreferencesPrivacyLevelSchema.optional(),
+  /** Default: `"auto"`. */
+  theme: UserProfilePreferencesThemeSchema.optional(),
+});
+export type UserProfilePreferences = z.infer<typeof UserProfilePreferencesSchema>;
+
+export const UserProfileSchema = z.object({
+  /** User biography */
+  bio: z.string().max(500).optional(),
+  /** Avatar image URL */
+  avatar: z.string().url().optional(),
+  /** User location */
+  location: z.string().max(255).optional(),
+  /** Personal website URL */
+  website: z.string().url().optional(),
+  /** Date of birth */
+  birthDate: z.string().date().optional(),
+  /** Social media profiles */
+  socialLinks: UserProfileSocialLinksSchema.optional(),
+  /** User preferences */
+  preferences: UserProfilePreferencesSchema.optional(),
+});
+export type UserProfile = z.infer<typeof UserProfileSchema>;
+
+export const UserSchema = z.object({
+  /** Unique user identifier */
+  id: z.string().uuid(),
+  /** User email address */
+  email: z.string().email(),
+  /** User full name */
+  name: z.string().min(1).max(255),
+  /** User role */
+  role: UserRoleSchema,
+  /**
+   * Account status
+   *
+   * Default: `"active"`.
+   */
+  status: UserStatusSchema,
+  /** Phone number */
+  phone: z.string().regex(new RegExp("^\\+?[0-9\\-\\s()]{10,}$")).optional(),
+  /**
+   * Email verification status
+   *
+   * Default: `false`.
+   */
+  emailVerified: z.boolean().optional(),
+  /** Timestamp of last login */
+  lastLoginAt: z.string().datetime({ offset: true }).optional(),
+  /** Account creation timestamp */
+  createdAt: z.string().datetime({ offset: true }).optional(),
+  /** Last update timestamp */
+  updatedAt: z.string().datetime({ offset: true }).optional(),
+  /** Additional user metadata */
+  metadata: z.record(z.string(), z.unknown()).optional(),
+  profile: UserProfileSchema.optional(),
+});
+export type User = z.infer<typeof UserSchema>;
+
+export const PaginationSchema = z.object({
+  page: z.number().int().min(1),
+  pageSize: z.number().int().min(1),
+  total: z.number().int().min(0),
+  totalPages: z.number().int().min(0),
+});
+export type Pagination = z.infer<typeof PaginationSchema>;
+
+export const CreateUserInputRoleSchema = z.enum(["admin", "moderator", "user"]);
+export type CreateUserInputRole = z.infer<typeof CreateUserInputRoleSchema>;
+
+export const CreateUserInputSchema = z.object({
+  email: z.string().email(),
+  name: z.string().min(1).max(255),
+  /** Password (minimum 8 characters) */
+  password: z.string().min(8),
+  phone: z.string().regex(new RegExp("^\\+?[0-9\\-\\s()]{10,}$")).optional(),
+  /** Default: `"user"`. */
+  role: CreateUserInputRoleSchema.optional(),
+});
+export type CreateUserInput = z.infer<typeof CreateUserInputSchema>;
+
+export const UpdateUserInputRoleSchema = z.enum(["admin", "moderator", "user"]);
+export type UpdateUserInputRole = z.infer<typeof UpdateUserInputRoleSchema>;
+
+export const UpdateUserInputStatusSchema = z.enum(["active", "inactive", "suspended"]);
+export type UpdateUserInputStatus = z.infer<typeof UpdateUserInputStatusSchema>;
+
+export const UpdateUserInputSchema = z.object({
+  email: z.string().email().optional(),
+  name: z.string().min(1).max(255).optional(),
+  phone: z.string().regex(new RegExp("^\\+?[0-9\\-\\s()]{10,}$")).optional(),
+  role: UpdateUserInputRoleSchema.optional(),
+  status: UpdateUserInputStatusSchema.optional(),
+});
+export type UpdateUserInput = z.infer<typeof UpdateUserInputSchema>;
+
+export const UpdateProfileInputSocialLinksSchema = z.object({
+  twitter: z.string().optional(),
+  linkedin: z.string().optional(),
+  github: z.string().optional(),
+});
+export type UpdateProfileInputSocialLinks = z.infer<typeof UpdateProfileInputSocialLinksSchema>;
+
+export const UpdateProfileInputPreferencesPrivacyLevelSchema = z.enum(["public", "friends", "private"]);
+export type UpdateProfileInputPreferencesPrivacyLevel = z.infer<typeof UpdateProfileInputPreferencesPrivacyLevelSchema>;
+
+export const UpdateProfileInputPreferencesThemeSchema = z.enum(["light", "dark", "auto"]);
+export type UpdateProfileInputPreferencesTheme = z.infer<typeof UpdateProfileInputPreferencesThemeSchema>;
+
+export const UpdateProfileInputPreferencesSchema = z.object({
+  emailNotifications: z.boolean().optional(),
+  privacyLevel: UpdateProfileInputPreferencesPrivacyLevelSchema.optional(),
+  theme: UpdateProfileInputPreferencesThemeSchema.optional(),
+});
+export type UpdateProfileInputPreferences = z.infer<typeof UpdateProfileInputPreferencesSchema>;
+
+export const UpdateProfileInputSchema = z.object({
+  bio: z.string().max(500).optional(),
+  avatar: z.string().url().optional(),
+  location: z.string().max(255).optional(),
+  website: z.string().url().optional(),
+  birthDate: z.string().date().optional(),
+  socialLinks: UpdateProfileInputSocialLinksSchema.optional(),
+  preferences: UpdateProfileInputPreferencesSchema.optional(),
+});
+export type UpdateProfileInput = z.infer<typeof UpdateProfileInputSchema>;
+
+export const UsersListRoleSchema = z.enum(["admin", "moderator", "user"]);
+export type UsersListRole = z.infer<typeof UsersListRoleSchema>;
+
+export const UsersListStatusSchema = z.enum(["active", "inactive", "suspended"]);
+export type UsersListStatus = z.infer<typeof UsersListStatusSchema>;
+
+export const UsersListResultSchema = z.object({
+  data: z.array(UserSchema).optional(),
+  pagination: PaginationSchema.optional(),
+});
+export type UsersListResult = z.infer<typeof UsersListResultSchema>;
+
+export const UsersDeleteReasonSchema = z.enum(["user_requested", "admin_action", "inactive", "violation"]);
+export type UsersDeleteReason = z.infer<typeof UsersDeleteReasonSchema>;
+
+export const UsersDeleteResultSchema = z.object({
+  success: z.boolean().optional(),
+  message: z.string().optional(),
+});
+export type UsersDeleteResult = z.infer<typeof UsersDeleteResultSchema>;
+
+export const UsersChangePasswordResultSchema = z.object({
+  success: z.boolean().optional(),
+  message: z.string().optional(),
+});
+export type UsersChangePasswordResult = z.infer<typeof UsersChangePasswordResultSchema>;
+
+export const UsersSendVerificationEmailResultSchema = z.object({
+  sent: z.boolean().optional(),
+  email: z.string().email().optional(),
+});
+export type UsersSendVerificationEmailResult = z.infer<typeof UsersSendVerificationEmailResultSchema>;
+
+/** The params of `users.list`. */
+export const UsersListParamsSchema = z.object({
+  /**
+   * Page number (starting from 1)
+   *
+   * Default: `1`.
+   */
+  page: z.number().int().min(1).optional(),
+  /**
+   * Number of items per page
+   *
+   * Default: `20`.
+   */
+  pageSize: z.number().int().min(1).max(100).optional(),
+  /** Filter by user role */
+  role: UsersListRoleSchema.optional(),
+  /** Filter by user status */
+  status: UsersListStatusSchema.optional(),
+});
+export type UsersListParams = z.infer<typeof UsersListParamsSchema>;
+
+/** The params of `users.getById`. */
+export const UsersGetByIdParamsSchema = z.object({
+  /** Unique user identifier (UUID) */
+  userId: z.string().uuid(),
+});
+export type UsersGetByIdParams = z.infer<typeof UsersGetByIdParamsSchema>;
+
+/** The params of `users.create`. */
+export const UsersCreateParamsSchema = z.object({
+  /** User data to create */
+  user: CreateUserInputSchema,
+});
+export type UsersCreateParams = z.infer<typeof UsersCreateParamsSchema>;
+
+/** The params of `users.update`. */
+export const UsersUpdateParamsSchema = z.object({
+  /** User ID to update */
+  userId: z.string().uuid(),
+  /** Fields to update */
+  updates: UpdateUserInputSchema,
+});
+export type UsersUpdateParams = z.infer<typeof UsersUpdateParamsSchema>;
+
+/** The params of `users.delete`. */
+export const UsersDeleteParamsSchema = z.object({
+  /** User ID to delete */
+  userId: z.string().uuid(),
+  /** Reason for deletion */
+  reason: UsersDeleteReasonSchema.optional(),
+});
+export type UsersDeleteParams = z.infer<typeof UsersDeleteParamsSchema>;
+
+/** The params of `users.updateProfile`. */
+export const UsersUpdateProfileParamsSchema = z.object({
+  /** User ID */
+  userId: z.string().uuid(),
+  /** Profile data to update */
+  profile: UpdateProfileInputSchema,
+});
+export type UsersUpdateProfileParams = z.infer<typeof UsersUpdateProfileParamsSchema>;
+
+/** The params of `users.changePassword`. */
+export const UsersChangePasswordParamsSchema = z.object({
+  /** User ID */
+  userId: z.string().uuid(),
+  /** Current password */
+  currentPassword: z.string(),
+  /** New password */
+  newPassword: z.string().min(8),
+});
+export type UsersChangePasswordParams = z.infer<typeof UsersChangePasswordParamsSchema>;
+
+/** The params of `users.sendVerificationEmail`. */
+export const UsersSendVerificationEmailParamsSchema = z.object({
+  /** User ID */
+  userId: z.string().uuid(),
+});
+export type UsersSendVerificationEmailParams = z.infer<typeof UsersSendVerificationEmailParamsSchema>;

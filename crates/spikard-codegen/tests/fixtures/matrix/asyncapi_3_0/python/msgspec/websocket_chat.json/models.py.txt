@@ -1,0 +1,101 @@
+# WebSocket Chat API 1.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    TypeAlias,
+)
+from uuid import UUID
+
+import msgspec
+
+
+class User(msgspec.Struct, kw_only=True, omit_defaults=True):
+    # Unique user identifier
+    id: UUID
+    # User display name
+    username: Annotated[str, msgspec.Meta(max_length=100, min_length=1)]
+    # User avatar URL
+    avatar: str | None = None
+    # Current user status
+    status: UserStatus
+    last_seen: dt.datetime | None = msgspec.field(default=None, name="lastSeen")
+
+
+class MessageMetadata(msgspec.Struct, kw_only=True, omit_defaults=True):
+    image_url: str | None = msgspec.field(default=None, name="imageUrl")
+    file_name: str | None = msgspec.field(default=None, name="fileName")
+    file_size: int | None = msgspec.field(default=None, name="fileSize")
+    link_title: str | None = msgspec.field(default=None, name="linkTitle")
+    link_description: str | None = msgspec.field(default=None, name="linkDescription")
+
+
+class Message(msgspec.Struct, kw_only=True, omit_defaults=True):
+    id: UUID
+    # Message text content
+    content: Annotated[str, msgspec.Meta(max_length=4000)]
+    sender: User
+    room_id: UUID | None = msgspec.field(default=None, name="roomId")
+    # Default: `"text"`.
+    type: MessageType | None = None
+    metadata: MessageMetadata | None = None
+    # User IDs mentioned in message
+    mentions: list[UUID] | None = None
+    # Emoji reactions and users who added them
+    reactions: dict[str, list[UUID]] | None = None
+    # Default: `false`.
+    is_edited: bool | None = msgspec.field(default=None, name="isEdited")
+    edited_at: dt.datetime | None = msgspec.field(default=None, name="editedAt")
+    deleted_at: dt.datetime | None = msgspec.field(default=None, name="deletedAt")
+    timestamp: dt.datetime
+
+
+class Notification(msgspec.Struct, kw_only=True, omit_defaults=True):
+    id: UUID
+    type: NotificationType
+    title: str | None = None
+    body: str | None = None
+    data: dict[str, Any] | None = None
+    # Default: `false`.
+    is_read: bool | None = msgspec.field(default=None, name="isRead")
+    timestamp: dt.datetime
+
+
+class PresenceUpdate(msgspec.Struct, kw_only=True, omit_defaults=True):
+    user_id: UUID = msgspec.field(name="userId")
+    status: PresenceUpdateStatus
+    last_activity: dt.datetime | None = msgspec.field(default=None, name="lastActivity")
+
+
+class UserJoined(msgspec.Struct, kw_only=True, omit_defaults=True):
+    user: User
+    room_id: UUID | None = msgspec.field(default=None, name="roomId")
+    timestamp: dt.datetime
+
+
+class UserLeft(msgspec.Struct, kw_only=True, omit_defaults=True):
+    user_id: UUID = msgspec.field(name="userId")
+    room_id: UUID | None = msgspec.field(default=None, name="roomId")
+    timestamp: dt.datetime
+
+
+class TypingStarted(msgspec.Struct, kw_only=True, omit_defaults=True):
+    user_id: UUID = msgspec.field(name="userId")
+    room_id: UUID = msgspec.field(name="roomId")
+    timestamp: dt.datetime
+
+
+class TypingStopped(msgspec.Struct, kw_only=True, omit_defaults=True):
+    user_id: UUID = msgspec.field(name="userId")
+    room_id: UUID = msgspec.field(name="roomId")
+    timestamp: dt.datetime
+
+
+UserStatus: TypeAlias = Literal["online", "away", "offline"]
+MessageType: TypeAlias = Literal["text", "image", "file", "link"]
+NotificationType: TypeAlias = Literal["message", "mention", "friend_request", "system"]
+PresenceUpdateStatus: TypeAlias = Literal["online", "away", "offline"]

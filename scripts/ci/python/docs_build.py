@@ -17,11 +17,13 @@ Usage:
 - a table row typed into the support matrix page, whose tables docs_support_matrix.py generates;
 - a page of the navigation that llms.txt cannot describe, a Tier 1 language without a complete program for
   llms-full.txt, a typed version in the navigation, and a hand-written copy of either file;
-- a language whose complete program is not the quickstart of its package README.
+- a language whose complete program is not the quickstart of its package README;
+- a program of the public agent skill that is not a region (docs_skill.py).
 
-`render` writes the snippets, the facts partial and README.md, and removes finished entries from the list. `build` runs
-the check, then builds the site into site/ from a copy of docs/ in which every variable has its value, and adds the
-llms.txt and llms-full.txt that docs_llms.py writes. `serve` does the same and rebuilds the copy on each change.
+`render` writes the snippets, the programs of the skill, the facts partial and README.md, and removes finished entries
+from the list. `build` runs the check, then builds the site into site/ from a copy of docs/ in which every variable has
+its value, and adds the llms.txt and llms-full.txt that docs_llms.py writes. It fails when the site has no page at the
+address of a problem type URI that the Rust crates contain. `serve` does the same and rebuilds the copy on each change.
 
 Exit status: 0 when nothing is reported, 1 when something is, 2 when there was no region, page or block to check.
 """
@@ -41,6 +43,7 @@ from pathlib import Path
 import docs_facts
 import docs_llms
 import docs_regions
+import docs_skill
 import docs_support_matrix
 from docs_snippet_check import check_includes
 
@@ -53,6 +56,9 @@ SITE = "site"
 CONFIG = docs_llms.CONFIG
 CHANGELOG = "CHANGELOG.md"
 SUPPORT_PAGE = "docs/reference/support-matrix.md"
+# The registry of problem codes, and every crate source that can write a type URI itself. ~keep
+PROBLEM_CODES = "crates/spikard-core/src/problem_code.rs"
+RUST_SOURCES = "crates/*/src/**/*.rs"
 POLL_SECONDS = 1.0
 EXIT_NOTHING_CHECKED = 2
 # Pages that moved, from the old address to the new one. ~keep
@@ -96,6 +102,8 @@ PRERELEASE = r"(?:-(?:alpha|beta|rc)(?:\.?\d+)*)?"
 VERSION_END = r"(?!\d|\.\d)"
 
 INCLUDE_RE = re.compile(r'^[ \t]*--8<--[ \t]+"([^"]+)"', re.MULTILINE)
+PROBLEM_BASE_RE = re.compile(r'PROBLEM_BASE_URI: &str = "([^"]+)"')
+PROBLEM_SLUG_RE = re.compile(r'^\s*slug: "([^"]+)"', re.MULTILINE)
 RELEASED_RE = re.compile(r"^## \[(\d[^\]]*)\]", re.MULTILINE)
 
 
@@ -298,6 +306,7 @@ def check(root: Path) -> int:
     problems += found
     problems += check_llms(root, facts, regions)
     problems += check_quickstarts(root, regions)
+    problems += docs_skill.check(root, regions)
     for problem in dict.fromkeys(problems):
         print(problem)
     print(f"{len(dict.fromkeys(problems))} problems")
@@ -324,11 +333,13 @@ def write(path: Path, content: bytes) -> bool:
 def render(root: Path) -> int:
     """Write everything that is generated from the examples and the facts."""
     regions, _, problems = docs_regions.read_regions(root)
+    skill = docs_skill.fill(root, regions)
+    problems += skill.problems
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1
     facts = docs_facts.load(root)
-    outputs = {region.snippet: region.markdown for region in regions}
+    outputs = {region.snippet: region.markdown for region in regions} | skill.pages
     outputs[docs_facts.FACTS_PARTIAL] = docs_facts.facts_partial(facts)
     changed = [name for name, text in outputs.items() if write(root / name, text.encode())]
     # The README contains snippets, so it comes after them. ~keep
@@ -407,6 +418,31 @@ def publish_llms(root: Path, target: Path) -> list[str]:
     ]
 
 
+def problem_types(root: Path) -> set[str]:
+    """The type URIs of the registry of problem codes, and those that a crate writes as text."""
+    registry = docs_facts.read(root, PROBLEM_CODES)
+    base, slugs = PROBLEM_BASE_RE.search(registry), PROBLEM_SLUG_RE.findall(registry)
+    if base is None or not slugs:
+        raise docs_facts.FactError(f"{PROBLEM_CODES}: found no type URI of a problem to check")
+    literal = re.compile(re.escape(base[1]) + r"[a-z0-9][a-z0-9-]*")
+    found = {base[1] + slug for slug in slugs}
+    for path in root.glob(RUST_SOURCES):
+        found.update(literal.findall(path.read_text(encoding="utf-8")))
+    return found
+
+
+def missing_problem_pages(root: Path, site: Path) -> list[str]:
+    """Report each problem type URI that is not the address of a page of the site."""
+    types = problem_types(root)
+    home = docs_llms.project(root)["site_url"].rstrip("/") + "/"
+    print(f"problems {len(types)} type URIs compared with the pages of the site")
+    return [
+        f"{uri}: the site has no page at the address of this problem type"
+        for uri in sorted(types)
+        if not uri.startswith(home) or not (site / uri.removeprefix(home) / "index.html").is_file()
+    ]
+
+
 def build(root: Path, options: list[str]) -> int:
     """Check, then build the site."""
     if status := check(root):
@@ -421,7 +457,7 @@ def build(root: Path, options: list[str]) -> int:
         print(f"error: zensical wrote no page to {STAGE}/{SITE}", file=sys.stderr)
         return EXIT_NOTHING_CHECKED
     write_redirects(target / SITE)
-    if missing := publish_llms(root, target):
+    if missing := publish_llms(root, target) + missing_problem_pages(root, target / SITE):
         print("\n".join(missing), file=sys.stderr)
         return 1
     shutil.rmtree(root / SITE, ignore_errors=True)
@@ -432,7 +468,8 @@ def build(root: Path, options: list[str]) -> int:
 
 def modified(root: Path) -> dict[Path, int]:
     """The modification time of every file that a page can depend on."""
-    names = (CONFIG, CHANGELOG, docs_facts.CARGO, docs_facts.PLATFORMS, docs_support_matrix.RESULTS)
+    results = (docs_support_matrix.RESULTS, docs_support_matrix.MUTATION)
+    names = (CONFIG, CHANGELOG, docs_facts.CARGO, docs_facts.PLATFORMS, *results)
     files = [root / name for name in names] + [path for path in (root / "docs").rglob("*") if path.is_file()]
     return {path: path.stat().st_mtime_ns for path in files if path.is_file()}
 

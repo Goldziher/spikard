@@ -1,0 +1,253 @@
+# Simple Calculator RPC API 1.0.0
+
+defmodule SimpleCalculatorRpcApiJsonRpc do
+  @moduledoc """
+  Answers JSON-RPC calls with a module that implements the callbacks.
+
+  A callback receives the params by name, as decoded from JSON.
+  """
+
+  require Logger
+
+  @invalid_request -32_600
+  @method_not_found -32_601
+  @invalid_params -32_602
+  @internal_error -32_603
+
+  @typedoc "What a method answers with. The caller receives all of an error."
+  @type outcome :: {:ok, term()} | {:error, integer(), String.t(), term()}
+
+  @doc """
+  Add two numbers together
+  """
+  @callback calculator_add(params :: map()) :: outcome()
+
+  @doc """
+  Subtract one number from another
+  """
+  @callback calculator_subtract(params :: map()) :: outcome()
+
+  @doc """
+  Multiply two numbers together
+  """
+  @callback calculator_multiply(params :: map()) :: outcome()
+
+  @doc """
+  Divide one number by another
+
+  Errors:
+
+  - `-32001`: Division by zero. The divisor cannot be zero
+  """
+  @callback calculator_divide(params :: map()) :: outcome()
+
+  @doc """
+  Raise a number to a power
+  """
+  @callback calculator_power(params :: map()) :: outcome()
+
+  @doc """
+  Calculate the square root of a number
+  """
+  @callback calculator_sqrt(params :: map()) :: outcome()
+
+  @doc """
+  Get the absolute value of a number
+  """
+  @callback calculator_abs(params :: map()) :: outcome()
+
+  @doc """
+  Round a number to a specified number of decimal places
+  """
+  @callback calculator_round(params :: map()) :: outcome()
+
+  @doc """
+  Perform multiple operations in a single batch request
+  """
+  @callback calculator_batch(params :: map()) :: outcome()
+
+  @doc "Answers a decoded call or batch of calls. `nil` means that there is nothing to answer."
+  @spec dispatch(module(), term()) :: map() | [map()] | nil
+  def dispatch(handlers, [_ | _] = calls) do
+    case calls |> Enum.map(&answer(handlers, &1)) |> Enum.reject(&is_nil/1) do
+      [] -> nil
+      answers -> answers
+    end
+  end
+
+  def dispatch(handlers, message), do: answer(handlers, message)
+
+  @doc "The outcome of a method without an implementation."
+  @spec not_implemented(String.t()) :: outcome()
+  def not_implemented(method) do
+    {:error, @method_not_found, "Method not implemented: #{method}", nil}
+  end
+
+  defp answer(handlers, %{"jsonrpc" => "2.0", "method" => method} = message) when is_binary(method) do
+    id = Map.get(message, "id")
+
+    cond do
+      not known?(id) ->
+        reply(nil, {:error, @invalid_request, "Invalid Request", nil})
+
+      Map.has_key?(message, "id") ->
+        reply(id, outcome(handlers, method, Map.get(message, "params", %{})))
+
+      true ->
+        # A call without an id is a notification.
+        outcome(handlers, method, Map.get(message, "params", %{}))
+        nil
+    end
+  end
+
+  defp answer(_handlers, message) do
+    id = if is_map(message), do: Map.get(message, "id")
+    reply(if(known?(id), do: id), {:error, @invalid_request, "Invalid Request", nil})
+  end
+
+  defp known?(id), do: is_nil(id) or is_binary(id) or is_number(id)
+
+  defp reply(id, {:ok, result}), do: %{"jsonrpc" => "2.0", "id" => id, "result" => result}
+
+  defp reply(id, {:error, code, message, data}) do
+    error = %{"code" => code, "message" => message}
+    error = if is_nil(data), do: error, else: Map.put(error, "data", data)
+    %{"jsonrpc" => "2.0", "id" => id, "error" => error}
+  end
+
+  defp outcome(handlers, method, params) do
+    case call(handlers, method, params) do
+      {:ok, _result} = outcome -> outcome
+      {:error, code, message, _data} = outcome when is_integer(code) and is_binary(message) -> outcome
+    end
+  rescue
+    error ->
+      Logger.error(Exception.format(:error, error, __STACKTRACE__))
+      {:error, @internal_error, "Internal error", nil}
+  end
+
+  defp call(handlers, "calculator.add", params) do
+    names = ["a", "b"]
+    required = ["a", "b"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.calculator_add(params)
+    end
+  end
+
+  defp call(handlers, "calculator.subtract", params) do
+    names = ["a", "b"]
+    required = ["a", "b"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.calculator_subtract(params)
+    end
+  end
+
+  defp call(handlers, "calculator.multiply", params) do
+    names = ["a", "b"]
+    required = ["a", "b"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.calculator_multiply(params)
+    end
+  end
+
+  defp call(handlers, "calculator.divide", params) do
+    names = ["a", "b"]
+    required = ["a", "b"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.calculator_divide(params)
+    end
+  end
+
+  defp call(handlers, "calculator.power", params) do
+    names = ["base", "exponent"]
+    required = ["base", "exponent"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.calculator_power(params)
+    end
+  end
+
+  defp call(handlers, "calculator.sqrt", params) do
+    names = ["x"]
+    required = ["x"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.calculator_sqrt(params)
+    end
+  end
+
+  defp call(handlers, "calculator.abs", params) do
+    names = ["x"]
+    required = ["x"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.calculator_abs(params)
+    end
+  end
+
+  defp call(handlers, "calculator.round", params) do
+    names = ["value", "decimals"]
+    required = ["value"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.calculator_round(params)
+    end
+  end
+
+  defp call(handlers, "calculator.batch", params) do
+    names = ["operations"]
+    required = ["operations"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.calculator_batch(params)
+    end
+  end
+
+  defp call(_handlers, _method, _params) do
+    {:error, @method_not_found, "Method not found", nil}
+  end
+
+  defp named(params, _names, by_name, _by_position)
+       when is_map(params) and (by_name or map_size(params) == 0),
+       do: {:ok, params}
+
+  defp named(params, names, _by_name, by_position)
+       when is_list(params) and (by_position or params == []) and length(params) <= length(names),
+       do: {:ok, names |> Enum.zip(params) |> Map.new()}
+
+  defp named(_params, _names, _by_name, _by_position) do
+    invalid_params("The method does not accept params of this structure")
+  end
+
+  defp complete(params, required) do
+    case Enum.find(required, &(not is_map_key(params, &1))) do
+      nil -> :ok
+      name -> invalid_params("Missing: #{name}")
+    end
+  end
+
+  # The data is a problem document of RFC 9457.
+  defp invalid_params(detail) do
+    problem = %{
+      "type" => "https://goldziher.github.io/spikard/errors/validation-error",
+      "title" => "Request Validation Failed",
+      "status" => 422,
+      "detail" => detail
+    }
+
+    {:error, @invalid_params, "Invalid params", problem}
+  end
+end

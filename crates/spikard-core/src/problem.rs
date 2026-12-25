@@ -93,10 +93,11 @@ pub struct ProblemFieldError {
     pub msg: String,
     /// The rejected value
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input: Option<Value>,
+    pub input: Option<serde_json::Value>,
     /// Limits of the rule that failed, for example `{"min_length": 8}`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ctx: Option<Value>,
+    // alef reads a bare `Value` as a type of its own. ~keep
+    pub ctx: Option<serde_json::Value>,
 }
 
 impl From<ValidationErrorDetail> for ProblemFieldError {

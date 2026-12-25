@@ -19,11 +19,14 @@ ratios. It takes about an hour and a half with the default settings.
 
 `smoke` checks every response of every app, puts load on each app with one workload, and fails for one wrong
 or missing response. It prints how many apps passed. It measures nothing, so it needs no cgroup.
+The `apps` job of `.github/workflows/ci-bench.yaml` generates and builds the apps, runs `smoke`, and checks that
+`smoke` rejects an app with a wrong response.
 
 ## Requirements
 
 - The generated apps, built, and the file that lists them (`e2e/bench/apps.json`, or `--apps FILE`).
-- [oha](https://github.com/hatoo/oha) in `PATH`, or `--oha FILE`. The harness was written for version 1.17.
+- [oha](https://github.com/hatoo/oha), which `mise.toml` pins, in `PATH`, or `--oha FILE`. The harness was written
+  for version 1.17.
 - cgroup v2 with Linux 5.19 or later, and systemd. The tasks start the harness with
   `systemd-run --user --scope --property=Delegate=yes`, because it needs a cgroup it may divide.
 - For profiles: `perf` for Rust and TypeScript, `py-spy` for Python, `rbspy` for Ruby, and the permission to
@@ -198,7 +201,26 @@ Version 2 of the schema added `not_supported`, the loads `event_streams` and `ca
 and summaries, which is `null` for the HTTP workloads. For SSE a request is a stream, and for `calls` with a
 `batch` it is a whole batch: `message_count` counts its calls.
 
+`bench:overhead` writes the files and then fails if a result has no summary. With `--allow-incomplete` it lists these
+results and succeeds, unless an app has no complete result at all.
+
 `overhead` holds the medians of a binding divided by those of the Rust app from the same run.
+
+### Results for publication
+
+`.github/workflows/bench-overhead.yaml` runs on the runner whose label you give it. It builds the apps, measures the
+noise floor there, compares the bindings, checks the files as the docs build does, and uploads them as the artifact
+`benchmark-results`. It has no schedule and publishes nothing. Use a host that runs nothing else at the time:
+
+```sh
+gh workflow run bench-overhead.yaml --field runner=<label of the benchmark host>
+```
+
+It passes `--allow-incomplete`, because the Ruby app cannot finish every wait workload, and warns about each result
+that is missing. The page shows `no result` for these.
+
+The three comparisons take about four and a half hours with the default duration. GitHub stops a job on its own
+runners after six.
 
 ## Results page
 
@@ -226,7 +248,8 @@ To measure it on a host:
 1. Run `mise run bench:overhead` twice without changing anything, and again for more pairs.
 2. Pass the files of each app from both runs to
    `cargo run --release --package benchmark-harness -- noise-floor <first>/rust.json <second>/rust.json ...`,
-   and save what it prints.
+   and save what it prints. It refuses results without a summary. With `--allow-incomplete` it leaves out and lists
+   those that have none in either file of a pair.
 3. Pass that file to the later runs with `--noise-floor FILE`.
 
 It is valid for the host it was measured on. A file with the noise floor of another host is refused, and a new

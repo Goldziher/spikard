@@ -1,0 +1,187 @@
+# Shelter API 1.0.0
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from typing import (
+    Any,
+    Literal,
+    NamedTuple,
+    TypeAlias,
+)
+from urllib.parse import quote, urlencode, urlsplit
+
+import msgspec
+
+from . import models
+
+
+class ClientError(Exception):
+    """The request could not be sent, or the answer is not a documented one."""
+
+    status: int | None
+    """The status of the answer, if there is one."""
+    body: bytes | None
+    """The body of the answer, if there is one."""
+
+    def __init__(self, message: str, answer: _Answer | None = None) -> None:
+        super().__init__(message)
+        self.status = None if answer is None else answer.status
+        self.body = None if answer is None else answer.body
+
+
+@dataclass(frozen=True, slots=True)
+class CreatePetStatus201:
+    """Created"""
+
+    status: Literal[201]
+    body: models.Pet
+
+
+# The documented answers of createPet.
+CreatePetResponse: TypeAlias = CreatePetStatus201
+
+
+@dataclass(frozen=True, slots=True)
+class CreateAdoptionStatus201:
+    """Created"""
+
+    status: Literal[201]
+    body: models.Adoption
+
+
+# The documented answers of createAdoption.
+CreateAdoptionResponse: TypeAlias = CreateAdoptionStatus201
+
+
+class Client:
+    """Calls the operations of the API."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        query: Mapping[str, str] | None = None,
+        timeout: float = 30,
+    ) -> None:
+        """A client for the API at `base_url`, such as `https://example.com/v1`.
+
+        Every request has the `headers` and the `query` parameters, such as a credential.
+        """
+        url = urlsplit(base_url)
+        if url.scheme not in ("http", "https") or url.hostname is None:
+            raise ValueError(f"not an HTTP URL: {base_url}")
+        self._is_secure = url.scheme == "https"
+        self._host = url.hostname
+        self._port = url.port or (443 if self._is_secure else 80)
+        self._path = url.path.rstrip("/")
+        self._headers = dict(headers or {})
+        self._query = dict(query or {})
+        self._timeout = timeout
+
+    def create_pet(
+        self,
+        *,
+        body: models.Pet,
+    ) -> CreatePetResponse:
+        answer = self._send(
+            "POST",
+            "/pets",
+            accept="application/json",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 201:
+            return CreatePetStatus201(status=201, body=_decode(answer, models.Pet))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def create_adoption(
+        self,
+        *,
+        body: models.Adoption,
+    ) -> CreateAdoptionResponse:
+        answer = self._send(
+            "POST",
+            "/adoptions",
+            accept="application/json",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 201:
+            return CreateAdoptionStatus201(status=201, body=_decode(answer, models.Adoption))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        accept: str | None = None,
+        query: Sequence[tuple[str, object]] = (),
+        headers: Sequence[tuple[str, object]] = (),
+        cookies: Sequence[tuple[str, object]] = (),
+        content_type: str | None = None,
+        body: bytes | None = None,
+    ) -> _Answer:
+        sent = {name.lower(): value for name, value in self._headers.items()}
+        if accept is not None:
+            sent["accept"] = accept
+        sent.update((name.lower(), value) for name, value in _texts(headers))
+        added = [_cookie(name, value) for name, value in _texts(cookies)]
+        if added:
+            sent["cookie"] = "; ".join([sent["cookie"], *added] if "cookie" in sent else added)
+        if body is not None and content_type is not None:
+            sent["content-type"] = content_type
+        search = urlencode([*self._query.items(), *_texts(query)], quote_via=quote)
+        target = f"{self._path}{path}{'?' if search else ''}{search}"
+        connect = HTTPSConnection if self._is_secure else HTTPConnection
+        connection = connect(self._host, self._port, timeout=self._timeout)
+        try:
+            connection.request(method, target, body=body, headers=sent)
+            response = connection.getresponse()
+            return _Answer(response.status, response.read())
+        except (OSError, HTTPException, ValueError) as error:
+            raise ClientError("the request failed") from error
+        finally:
+            connection.close()
+
+
+class _Answer(NamedTuple):
+    status: int
+    body: bytes
+
+
+def _texts(parameters: Sequence[tuple[str, object]]) -> list[tuple[str, str]]:
+    """The parameters as text: none for a value that is missing, and one for every item of a list."""
+    return [
+        (name, _text(item))
+        for name, value in parameters
+        for item in (value if isinstance(value, list) else [value])
+        if item is not None
+    ]
+
+
+def _text(value: object) -> str:
+    plain = msgspec.to_builtins(value)
+    return str(plain).lower() if isinstance(plain, bool) else str(plain)
+
+
+def _cookie(name: str, value: str) -> str:
+    if re.fullmatch(r"[!#-+\--:<-\[\]-~]*", value) is None:
+        raise ClientError(f"a cookie cannot hold the value of {name}")
+    return f"{name}={value}"
+
+
+def _encode(body: object) -> bytes:
+    return msgspec.json.encode(body)
+
+
+def _decode(answer: _Answer, expected: Any) -> Any:
+    try:
+        return msgspec.json.decode(answer.body, type=expected, dec_hook=models.decode_union)
+    except msgspec.MsgspecError as error:
+        raise ClientError(f"unexpected body with status {answer.status}", answer) from error

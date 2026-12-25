@@ -1,0 +1,13 @@
+// No operations 1.0.0
+
+import { App } from "@spikard/node";
+
+/** What the application needs: one method for every operation. */
+export interface Handlers {
+}
+
+/** The application with a route for every operation. */
+export function createApp(_handlers: Handlers): App {
+  const app = new App();
+  return app;
+}

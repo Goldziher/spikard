@@ -1,0 +1,44 @@
+# scripts/ci/python/rust_tests.py and rust_coverage.py run the Rust tests with cargo-nextest and read this report. ~keep
+[profile.default.junit]
+path = "junit.xml"
+# An ignored test counts as a known test, so the scripts can compare the report with the list that cargo prints. ~keep
+report-skipped = "ignored"
+
+# These unit and integration tests of spikard-cli run cargo on a generated project, in one shared target directory. Their
+# locks hold only within a process, and nextest starts one per test. test_rust_tests.py finds the tests in the sources and
+# fails when the list differs. ~keep
+[test-groups]
+generated-cargo = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = """
+package(=spikard-cli) & (
+  test(=a_rust_project_answers_calls)
+  | test(=a_rust_project_checks_credentials)
+  | test(=a_secured_rust_project_fits_together)
+  | test(=asyncapi_rust_projects_fit_together)
+  | test(=openapi_rust_project_fits_together)
+  | test(=rust_finds_a_missing_handler)
+  | test(=rust_openapi_auth_service_example_validates)
+  | test(=rust_projects_fit_together)
+  | test(=rust_unions_round_trip)
+  | test(=test_rust_generated_graphql_validates)
+  | test(=test_rust_generated_graphql_with_interface_validates)
+  | test(=test_rust_generated_graphql_with_subscription_validates)
+  | test(=test_rust_partial_outputs_compile_as_sibling_modules)
+  | test(=test_rust_quality_validator_accepts_valid_code)
+  | test(=test_rust_quality_validator_rejects_a_warning)
+  | test(=test_rust_quality_validator_reports_a_failed_assertion)
+  | test(=test_rust_schema_has_the_sdl_of_its_source)
+  | test(=test_rust_unimplemented_resolvers_answer_with_a_graphql_error)
+  | test(=the_complete_output_compiles)
+  | test(=the_partial_outputs_compile_as_sibling_modules)
+  | test(=the_tests_of_a_rust_project_pass_once_its_handlers_are_written)
+  | test(=codegen::engine::tests::generated_rust_asyncapi_passes_quality_validation)
+  | test(=codegen::engine::tests::generated_rust_openapi_passes_quality_validation)
+  | test(=codegen::engine::tests::generated_rust_openrpc_passes_quality_validation)
+  | test(=codegen::engine::tests::generated_rust_protobuf_passes_quality_validation)
+  | test(=codegen::protobuf::tests::test_parse_and_generate_rust_example_validates)
+)
+"""
+test-group = "generated-cargo"

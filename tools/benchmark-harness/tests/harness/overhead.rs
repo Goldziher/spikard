@@ -13,13 +13,15 @@ use benchmark_harness::Error;
 use benchmark_harness::apps::{AppSet, Language};
 use benchmark_harness::cgroup::{Group, Groups, Usage};
 use benchmark_harness::host::HostInfo;
-use benchmark_harness::overhead::{self, Options, Origin};
+use benchmark_harness::overhead::{self, IncompletePolicy, Options, Origin};
 use benchmark_harness::process::RunningApp;
 use benchmark_harness::results::{ResultFile, Run};
 use benchmark_harness::workload::WorkloadSuite;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::net::TcpStream;
+
+use crate::example;
 
 const MEASURED_RUNS: usize = 5;
 const PEAK_MEMORY_BYTES: u64 = 1_048_576;
@@ -88,15 +90,6 @@ impl Group for FakeGroup {
     }
 }
 
-/// Cargo builds the examples of a package before it runs its tests.
-fn reference_app() -> PathBuf {
-    let test = std::env::current_exe().expect("the path of the test");
-    let profile = test.ancestors().nth(2).expect("the directory of the build profile");
-    let app = profile.join("examples/reference_app");
-    assert!(app.exists(), "{} is not built", app.display());
-    app
-}
-
 fn app(language: Language, command: &[&str]) -> Value {
     let binding = language != Language::Rust;
     json!({
@@ -104,7 +97,7 @@ fn app(language: Language, command: &[&str]) -> Value {
         "directory": ".",
         "command": command,
         "workers": 1,
-        "package": reference_app(),
+        "package": example::path("reference_app"),
         "tool_versions": { "tool": ["echo", "1.2.3"] },
         "cold_import": binding.then_some(["echo", "80.5"])
     })
@@ -112,7 +105,7 @@ fn app(language: Language, command: &[&str]) -> Value {
 
 /// The four apps. The one of `wrong` answers one workload wrongly.
 pub fn apps(directory: &Path, wrong: Option<Language>) -> AppSet {
-    let program = reference_app();
+    let program = example::path("reference_app");
     let program = program.to_str().expect("a path in UTF-8");
     let apps = Language::ALL.map(|language| {
         if wrong == Some(language) {
@@ -215,6 +208,38 @@ async fn should_write_a_result_file_for_each_of_the_four_apps() {
 }
 
 #[tokio::test]
+async fn should_accept_incomplete_results_only_when_asked_and_if_every_app_has_a_complete_one() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let groups = FakeGroups::new();
+    let apps = apps(directory.path(), None);
+    let mut files = compare(&apps, &["plain-text", "path-int"], directory.path(), &groups)
+        .await
+        .expect("four correct apps");
+    let none: Vec<String> = Vec::new();
+    assert_eq!(
+        overhead::accept(&files, IncompletePolicy::Refuse).expect("all are complete"),
+        none
+    );
+
+    let expected = ["ruby: plain-text with 64 connections: {}"];
+    files.get_mut(&Language::Ruby).expect("the Ruby app").results[0].summary = None;
+    match overhead::accept(&files, IncompletePolicy::Refuse) {
+        Err(Error::Incomplete(results)) => assert_eq!(results, expected),
+        other => panic!("expected incomplete results, got {other:?}"),
+    }
+    assert_eq!(
+        overhead::accept(&files, IncompletePolicy::Accept).expect("one result of the app is complete"),
+        expected
+    );
+
+    files.get_mut(&Language::Ruby).expect("the Ruby app").results[1].summary = None;
+    match overhead::accept(&files, IncompletePolicy::Accept) {
+        Err(Error::Incomplete(results)) => assert_eq!(results.len(), 2, "{results:?}"),
+        other => panic!("expected an app without a result, got {other:?}"),
+    }
+}
+
+#[tokio::test]
 async fn should_not_start_load_on_any_app_when_one_answers_wrongly() {
     let directory = tempfile::tempdir().expect("a temporary directory");
     let groups = FakeGroups::new();
@@ -283,7 +308,7 @@ async fn should_report_the_log_of_an_app_that_does_not_start() {
 
 #[tokio::test]
 async fn should_stop_an_app_with_all_its_processes() {
-    let program = reference_app();
+    let program = example::path("reference_app");
     let command = ["sh", "-c", "\"$0\" & wait", program.to_str().expect("a path in UTF-8")];
     let directory = tempfile::tempdir().expect("a temporary directory");
     let groups = FakeGroups::new();

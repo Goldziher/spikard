@@ -1,0 +1,53 @@
+<?php
+
+// User Management RPC API 2.0.0
+
+declare(strict_types=1);
+
+namespace JsonRpc;
+
+require_once __DIR__ . '/Routes.php';
+
+/** Implement the methods here. */
+final class ApiHandlers implements Handlers
+{
+    public function usersList(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("users.list");
+    }
+
+    public function usersGetById(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("users.getById");
+    }
+
+    public function usersCreate(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("users.create");
+    }
+
+    public function usersUpdate(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("users.update");
+    }
+
+    public function usersDelete(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("users.delete");
+    }
+
+    public function usersUpdateProfile(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("users.updateProfile");
+    }
+
+    public function usersChangePassword(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("users.changePassword");
+    }
+
+    public function usersSendVerificationEmail(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("users.sendVerificationEmail");
+    }
+}

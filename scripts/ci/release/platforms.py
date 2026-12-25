@@ -1,5 +1,7 @@
 """Read platforms.toml and derive what a release must contain.
 
+The tier of a binding comes from alef.toml, so that a promotion is an edit in one place.
+
 Every release script reads the file through this module, so the build check, the registry check and the docs page
 cannot disagree about which artifacts exist.
 """
@@ -15,6 +17,11 @@ ROOT = Path(__file__).resolve().parents[3]
 DOCS_PAGE = "docs/reference/platform-support.md"
 TIER_1 = 1
 STAGES = ("registry", "release-assets", "release")
+TIERS = (TIER_1, 2, 3)
+TIER_TABLE = "alef.toml"
+# The keys of `bindings` that differ from the languages of alef.toml. ~keep
+LANGUAGE_KEYS = {"node": "typescript", "c-ffi": "ffi"}
+PREVIEW_MINORS = 100
 PRERELEASE_LETTERS = {"alpha": "a", "beta": "b", "rc": "rc"}
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(?:alpha|beta|rc)\.(0|[1-9]\d*))?")
 
@@ -54,6 +61,11 @@ class Registry(NamedTuple):
     binding: str | None
     assets: tuple[str, ...]
     test_job: str | None
+    preview: tuple[str, ...] = ()
+
+    def version_of(self, package: str, version: str) -> str:
+        """The version of a package in the release of a workspace version."""
+        return preview_version(version) if package in self.preview else version
 
 
 class Matrix(NamedTuple):
@@ -64,9 +76,32 @@ class Matrix(NamedTuple):
     registries: dict[str, Registry]
 
 
-def binding_targets(key: str, settings: dict, targets: dict[str, Target]) -> tuple[Target, ...]:
+def language_tiers(root: Path = ROOT) -> dict[str, int]:
+    """The `tier` of each language under `[crates.readme.languages]` in alef.toml that has one."""
+    crates = tomllib.loads((root / TIER_TABLE).read_text(encoding="utf-8")).get("crates", [])
+    return {
+        language: entry["tier"]
+        # `[[crates]]` is an array of tables in alef.toml. ~keep
+        for crate in (crates if isinstance(crates, list) else [crates])
+        for language, entry in crate.get("readme", {}).get("languages", {}).items()
+        if "tier" in entry
+    }
+
+
+def binding_tier(key: str, settings: dict, languages: dict[str, int]) -> int:
+    """The tier of a binding: the one of its language, or its own for a package that is no language binding."""
+    language = LANGUAGE_KEYS.get(key, key)
+    if "tier" in settings and language in languages:
+        raise PlatformError(f"{key} has a tier in platforms.toml; {TIER_TABLE} is the only place for it")
+    tier = settings.get("tier", languages.get(language))
+    if tier not in TIERS:
+        raise PlatformError(f"{TIER_TABLE} has no tier 1, 2 or 3 for {language}")
+    return tier
+
+
+def binding_targets(key: str, tier: int, settings: dict, targets: dict[str, Target]) -> tuple[Target, ...]:
     """The targets a binding is built for: its tier's default set, plus `extra`, minus `unsupported`."""
-    tier_1 = settings["tier"] == TIER_1
+    tier_1 = tier == TIER_1
     extra, unsupported = settings.get("extra", []), settings.get("unsupported", {})
     unknown = sorted({*extra, *unsupported} - targets.keys())
     if unknown:
@@ -90,12 +125,12 @@ def load(root: Path = ROOT) -> Matrix:
             raise PlatformError(f"{triple} has an unknown support level: {entry['support']}")
         required = entry["support"] == "required"
         targets[triple] = Target(triple, entry["label"], required, entry["primary"], entry["names"])
-    bindings = {
-        key: Binding(
-            key, entry["label"], entry["tier"], entry["build_job"], binding_targets(key, entry, targets), entry
-        )
-        for key, entry in data["bindings"].items()
-    }
+    languages = language_tiers(root)
+    bindings = {}
+    for key, entry in data["bindings"].items():
+        tier = binding_tier(key, entry, languages)
+        chosen = binding_targets(key, tier, entry, targets)
+        bindings[key] = Binding(key, entry["label"], tier, entry["build_job"], chosen, entry)
     registries = {}
     for key, entry in data["registries"].items():
         binding = entry.get("binding")
@@ -103,6 +138,8 @@ def load(root: Path = ROOT) -> Matrix:
             raise PlatformError(f"registry {key} names an unknown binding: {binding}")
         if entry["stage"] not in STAGES:
             raise PlatformError(f"registry {key} has an unknown stage: {entry['stage']}")
+        if unknown := sorted(set(entry.get("preview", [])) - set(entry["packages"])):
+            raise PlatformError(f"registry {key} has preview packages it does not publish: {', '.join(unknown)}")
         registries[key] = Registry(
             key,
             entry["kind"],
@@ -111,6 +148,7 @@ def load(root: Path = ROOT) -> Matrix:
             binding,
             tuple(entry.get("assets", [])),
             entry.get("test_job"),
+            tuple(entry.get("preview", [])),
         )
     if not (targets and bindings and registries):
         raise PlatformError("platforms.toml lists no targets, bindings or registries")
@@ -122,6 +160,22 @@ def split_prerelease(version: str) -> tuple[str, str, str]:
     release, _, prerelease = version.partition("-")
     label, _, number = prerelease.partition(".")
     return release, label, number
+
+
+def preview_version(version: str) -> str:
+    """The version of a preview crate, which stays below 1.0: 0.18.0 is 0.18.0, and 1.2.3 is 0.102.3.
+
+    The number grows with every release, and a new minor release is a breaking one for Cargo, which a preview may be.
+    """
+    match = VERSION.fullmatch(version)
+    if not match:
+        raise PlatformError(f"the version must look like 1.2.3 or 1.2.3-rc.4, not {version}")
+    major, minor = int(match[1]), int(match[2])
+    if not major:
+        return version
+    if minor >= PREVIEW_MINORS:
+        raise PlatformError(f"{version} has no preview version: the minor number must be below {PREVIEW_MINORS}")
+    return f"0.{major * PREVIEW_MINORS + minor}.{match[3]}{match[4] or ''}"
 
 
 def pypi_version(version: str) -> str:

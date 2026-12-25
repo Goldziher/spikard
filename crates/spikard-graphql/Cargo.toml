@@ -1,6 +1,7 @@
 [package]
 name = "spikard-graphql"
-version.workspace = true
+# A preview crate stays below 1.0 (ADR 0037). `mise run version:sync` derives this from the workspace version. ~keep
+version = "0.18.0"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
@@ -25,7 +26,8 @@ spikard-http = { workspace = true }
 thiserror.workspace = true
 
 [dev-dependencies]
-tokio.workspace = true
+# Not inherited: the workspace entry turns on "full", and a member cannot turn a feature off. ~keep
+tokio = { version = "1", features = ["macros", "rt"] }
 
 [lints]
 workspace = true

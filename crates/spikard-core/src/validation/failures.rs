@@ -2,62 +2,28 @@
 
 use super::error_mapper::{ErrorCondition, ErrorMapper};
 use super::instance_location;
+use super::report::{MAX_NAME_BYTES, TextStart, shortened};
 use crate::problem::ProblemFieldError;
 use jsonschema::JsonType;
 use jsonschema::error::{TypeKind, ValidationErrorKind};
 use serde_json::{Value, json};
 
-/// Most failures that one check describes.
-const MAX_FAILURES: usize = 100;
-
-/// Bytes of locations and messages after which a check describes no further failure. A location repeats the names of
-/// the properties around the value.
-const MAX_TEXT_BYTES: usize = 64 * 1024;
-
-/// The first failures, up to [`MAX_FAILURES`] and [`MAX_TEXT_BYTES`]. `text_bytes` measures one of them.
-pub(super) fn first_failures<T>(failures: impl Iterator<Item = T>, text_bytes: impl Fn(&T) -> usize) -> Vec<T> {
-    let mut room = MAX_TEXT_BYTES;
-    let mut described = Vec::new();
-    for failure in failures.take(MAX_FAILURES) {
-        let size = text_bytes(&failure);
-        described.push(failure);
-        if size >= room {
-            break;
-        }
-        room -= size;
-    }
-    described
-}
-
-/// The size of a failure for [`first_failures`].
-pub(super) fn text_bytes(loc: &[String], msg: &str) -> usize {
-    loc.iter().map(String::len).sum::<usize>() + msg.len()
-}
-
-/// Describe the first of `failures`.
-pub(super) fn describe_first<'a>(
-    failures: impl Iterator<Item = jsonschema::ValidationError<'a>>,
-) -> Vec<ProblemFieldError> {
-    first_failures(failures.flat_map(|failure| describe(&failure)), entry_bytes)
-}
-
-fn entry_bytes(entry: &ProblemFieldError) -> usize {
-    text_bytes(&entry.loc, &entry.msg)
-}
-
-/// Describe one failure of the validator: one entry, or one for each property that is not allowed.
-fn describe(failure: &jsonschema::ValidationError<'_>) -> Vec<ProblemFieldError> {
+/// Describe one failure of the validator: one entry, or one for each of the first `limit` properties that are not
+/// allowed.
+pub(super) fn describe(failure: &jsonschema::ValidationError<'_>, limit: usize) -> Vec<ProblemFieldError> {
     let mut loc = instance_location(failure);
     match failure.kind() {
-        ValidationErrorKind::AdditionalProperties { unexpected } => {
-            let entries = unexpected.iter().map(|field| {
+        ValidationErrorKind::AdditionalProperties { unexpected } => unexpected
+            .iter()
+            .take(limit)
+            .map(|field| {
+                let field = shortened(field, MAX_NAME_BYTES).into_owned();
                 let mut loc = loc.clone();
                 loc.push(field.clone());
-                let condition = ErrorCondition::AdditionalProperties { field: field.clone() };
+                let condition = ErrorCondition::AdditionalProperties { field };
                 field_error(loc, &condition, &Value::Null, "")
-            });
-            first_failures(entries, entry_bytes)
-        }
+            })
+            .collect(),
         ValidationErrorKind::Required { property } => {
             loc.extend(property.as_str().map(ToString::to_string));
             vec![field_error(loc, &ErrorCondition::Missing, &Value::Null, "")]
@@ -145,11 +111,22 @@ fn broken_rule(kind: &ValidationErrorKind) -> (ErrorCondition, Value) {
     }
 }
 
+/// The text of the validator. It has a placeholder for the rejected value if that would make it too long.
+pub(super) fn text(failure: &jsonschema::ValidationError<'_>) -> String {
+    let text = TextStart::of(failure);
+    if text.is_cut {
+        masked_text(failure)
+    } else {
+        text.into_text()
+    }
+}
+
 /// The text of the validator with a placeholder for the rejected value.
 fn masked_text(failure: &jsonschema::ValidationError<'_>) -> String {
     match failure.kind() {
         // The mask of the outer error does not reach the inner one, whose value is a property name. ~keep
-        ValidationErrorKind::PropertyNames { error } => error.masked().to_string(),
-        _ => failure.masked().to_string(),
+        ValidationErrorKind::PropertyNames { error } => TextStart::of(&error.masked()),
+        _ => TextStart::of(&failure.masked()),
     }
+    .into_text()
 }

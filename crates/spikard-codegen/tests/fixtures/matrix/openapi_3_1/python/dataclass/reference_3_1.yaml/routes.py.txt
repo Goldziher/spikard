@@ -5,13 +5,12 @@ from __future__ import annotations
 from abc import abstractmethod
 from dataclasses import dataclass
 from typing import (
-    Any,
     Protocol,
     TypeVar,
 )
 from uuid import UUID
 
-from spikard import App, Cookie, Header, Response
+from spikard import App, Cookie, Header, JwtConfig, Query, register_decoder
 
 from . import models
 
@@ -21,7 +20,7 @@ class Security:
     """What the runtime needs to check credentials."""
 
     # How to verify the tokens of `BearerAuth`.
-    bearer_auth: JwtAuthConfig
+    bearer_auth: JwtConfig
 
 
 @dataclass(kw_only=True)
@@ -115,11 +114,8 @@ def create_app(api_handlers: Handlers, security: Security) -> App:
         *,
         x_trace_id: str | None = Header(default=None),  # type: ignore[assignment]
     ) -> list[models.Shipment]:
-        return _answer(
-            await api_handlers.list_shipments(
-                x_trace_id=x_trace_id,
-            ),
-            200,
+        return await api_handlers.list_shipments(
+            x_trace_id=x_trace_id,
         )
 
     @app.post("/shipments", middleware={"jwt_auth": security.bearer_auth})
@@ -129,25 +125,21 @@ def create_app(api_handlers: Handlers, security: Security) -> App:
         x_trace_id: str | None = Header(default=None),  # type: ignore[assignment]
         api_key: Query[str | None] = Query(default=None),
     ) -> models.Shipment:
-        return _answer(
-            await api_handlers.create_shipment(
-                body,
-                x_trace_id=x_trace_id,
-            ),
-            201,
-        )
+        if (refusal := _refusal(await api_handlers.authorize_api_key_auth(api_key, []))) is not None:  # type: ignore[arg-type]
+            return refusal  # type: ignore[return-value]
+        return _answer(201, await api_handlers.create_shipment(
+            body,
+            x_trace_id=x_trace_id,
+        ))
 
     @app.head("/shipments/{shipment_id}/label")
     async def head_shipments_shipment_id_label(
         *,
         shipment_id: UUID,
     ) -> None:
-        return _answer(
-            await api_handlers.head_shipments_shipment_id_label(
-                shipment_id=shipment_id,
-            ),
-            204,
-        )
+        return _answer(204, await api_handlers.head_shipments_shipment_id_label(
+            shipment_id=shipment_id,
+        ))
 
     @app.put("/shipments/{shipment_id}/label")
     async def upload_label(
@@ -155,19 +147,9 @@ def create_app(api_handlers: Handlers, security: Security) -> App:
         shipment_id: UUID,
         session: str | None = Cookie(default=None),  # type: ignore[assignment]
     ) -> None:
-        return _answer(
-            await api_handlers.upload_label(
-                shipment_id=shipment_id,
-                session=session,
-            ),
-            204,
-        )
+        return _answer(204, await api_handlers.upload_label(
+            shipment_id=shipment_id,
+            session=session,
+        ))
 
     return app
-
-
-def _answer(result: object, status: int) -> Any:
-    """`result` with the documented status, unless the handler chose one with a `Response`."""
-    if isinstance(result, Response):
-        return result
-    return Response(content=result, status_code=status)  # type: ignore[arg-type]

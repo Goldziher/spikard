@@ -82,8 +82,7 @@ pub fn wire_composer_manifests(files: &mut Vec<GeneratedFile>) -> Result<()> {
     let manifest = files
         .iter()
         .find(|file| file.path == root)
-        .map(|file| file.content.as_str())
-        .unwrap_or_default();
+        .map_or_default(|file| file.content.as_str());
 
     let mut content = include_str!("../templates/php/composer.json.jinja").to_owned();
     for (placeholder, key) in [
@@ -486,7 +485,7 @@ mod service;
         );
         assert_eq!(app.matches("app_run(").count(), 1);
         assert_eq!(
-            app.matches("$this->config === null ? null : app_config_json($this->config),")
+            app.matches("$this->config === null ? null : \\app_config_json($this->config),")
                 .count(),
             1
         );

@@ -15,6 +15,8 @@ use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::testing::{ResponseSnapshot, TestClient};
 use spikard_http::{Handler, Route, RouteMetadata, SchemaRegistry, ServerConfig};
 
+use crate::middleware::MIDDLEWARE;
+
 /// Number of cases in the fixture file. Change it together with the file.
 const EXPECTED_CASES: usize = 17;
 
@@ -145,6 +147,19 @@ fn parse<T: DeserializeOwned>(id: &str, value: Option<&Value>) -> Option<T> {
     value.map(|value| serde_json::from_value(value.clone()).unwrap_or_else(|error| panic!("{id}: {error}")))
 }
 
+/// A `rate_limit` block without the settings that only drive the test client.
+fn server_rate_limit(block: &Value) -> Value {
+    let spec = MIDDLEWARE
+        .iter()
+        .find(|spec| spec.name == "rate_limit")
+        .expect("the vocabulary has rate limits");
+    let mut block = block.clone();
+    if let Some(settings) = block.as_object_mut() {
+        settings.retain(|name, _| !spec.client_settings.contains(&name.as_str()));
+    }
+    block
+}
+
 fn fixture_client(id: &str, handler: &Value) -> TestClient {
     let middleware = &handler["middleware"];
     let graphql = &middleware["graphql"];
@@ -156,7 +171,7 @@ fn fixture_client(id: &str, handler: &Value) -> TestClient {
         handler_name: id.to_owned(),
         request_schema: handler.get("body_schema").cloned(),
         parameter_schema: crate::harness::params_schema(&parameters),
-        rate_limit: parse(id, middleware.get("rate_limit")),
+        rate_limit: parse(id, middleware.get("rate_limit").map(server_rate_limit).as_ref()),
         jwt_auth: parse(id, middleware.get("jwt_auth")),
         authorization: parse(id, middleware.get("authorization")),
         ..Default::default()

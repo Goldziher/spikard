@@ -1,0 +1,52 @@
+# Template branches 1.0.0
+
+from __future__ import annotations
+
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    TypeAlias,
+)
+
+import msgspec
+
+
+class Tree(msgspec.Struct, kw_only=True, omit_defaults=True):
+    name: str
+    flag: bool | None = None
+    nothing: None = None
+    kind: Literal["tree"] | None = None
+    note: str | None = None
+    marks: dict[str, int] | None = None
+    branches: Forest | None = None
+
+
+class Reading(msgspec.Struct, kw_only=True, omit_defaults=True):
+    nothing: None
+    anything: Any
+    flag: bool
+    code: Literal["r1"]
+    ratio: Annotated[float, msgspec.Meta(lt=1, multiple_of=0.25)]
+    tags: Annotated[list[str], msgspec.Meta(max_length=3, min_length=1)] | None = None
+    proto: str | None = msgspec.field(default=None, name="__proto__")
+    is_final: Any | None = None
+    is_draft: Any | None = None
+    tree: Tree | None = None
+
+
+class Limits(msgspec.Struct, kw_only=True, omit_defaults=True):
+    parent: Limits | None = None
+
+
+class Empty(msgspec.Struct, kw_only=True, omit_defaults=True, forbid_unknown_fields=True):
+    pass
+
+
+Forest: TypeAlias = list[Tree]
+Chain: TypeAlias = list[Any]
+Scale: TypeAlias = float
+Always: TypeAlias = bool
+Switch: TypeAlias = bool
+Mixed: TypeAlias = Any
+Structured: TypeAlias = Any

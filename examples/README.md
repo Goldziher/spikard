@@ -28,6 +28,8 @@ These examples do not work with the current source. They wait for changes to the
   programs in `elixir/validation`, `elixir/auth` and `elixir/testing` use only the existing API.
 - `typescript/auth`. The `App` of the package has no authentication options yet, so do not use this program. The types of
   the package also reject `app.get(path, handler)`, so the type check, and with it `mise run examples:typescript`, fails.
+- `typescript/openapi`: the type check. The program works, but the package does not export the types `TypedRequest` and
+  `TypedResponse` that the generated `api/routes.ts` imports.
 
 ## Test the examples
 

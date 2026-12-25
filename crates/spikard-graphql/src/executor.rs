@@ -170,6 +170,7 @@ mod tests {
     struct TestQuery;
 
     #[Object]
+    #[allow(clippy::unused_async, reason = "async-graphql accepts only async resolvers")]
     impl TestQuery {
         async fn hello(&self) -> &'static str {
             "world"
@@ -180,7 +181,7 @@ mod tests {
         }
 
         async fn path(&self, ctx: &Context<'_>) -> async_graphql::Result<String> {
-            Ok(ctx.data::<GraphQLRequestContext>()?.request().path.clone())
+            Ok(ctx.data::<GraphQLRequestContext>()?.request().path().to_owned())
         }
     }
 

@@ -3257,7 +3257,6 @@ dependencies = [
  "http-body",
  "http-body-util",
  "jsonwebtoken",
- "lazy_static",
  "mime",
  "multer",
  "regex",

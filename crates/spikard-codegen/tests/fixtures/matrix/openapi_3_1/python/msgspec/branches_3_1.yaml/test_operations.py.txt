@@ -1,0 +1,103 @@
+# Template branches 1.0.0
+
+# One test for every operation. The request holds the examples of the document, or values that fit its
+# schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+from __future__ import annotations
+
+import datetime as dt
+import socket
+import time
+from threading import Thread
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+)
+
+import msgspec
+import pytest
+
+from .client import Client
+
+STARTUP_SECONDS = 30
+
+
+@pytest.fixture(scope="module")
+def url() -> str:
+    """The URL of the application, which runs in a thread and ends with the process."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port: int = server.getsockname()[1]
+    with pytest.MonkeyPatch.context() as environment:
+        # The variable replaces the port of the configuration when the application starts.
+        environment.setenv("SPIKARD_SERVER_PORT", str(port))
+        # The handlers read the environment when they are loaded.
+        from .handlers import app
+
+        application = Thread(target=app.run, daemon=True)
+        application.start()
+        wait_until_it_listens(application, port)
+    return f"http://127.0.0.1:{port}"
+
+
+def wait_until_it_listens(application: Thread, port: int) -> None:
+    deadline = time.monotonic() + STARTUP_SECONDS
+    while application.is_alive() and time.monotonic() < deadline:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        except OSError:
+            time.sleep(0.05)
+        else:
+            return
+    pytest.fail("the application does not accept connections")
+
+
+def test_store_reading(url: str) -> None:
+    client = Client(url)
+    answer = client.store_reading(
+        id=1,
+        day=msgspec.json.decode("\"2026-01-01\"", type=dt.date),
+        ratio=0,
+        verbose=True,
+        draft=False,
+    )
+    assert 200 <= answer.status < 400 or answer.status == 404 or answer.status == 409
+
+
+def test_store_raw_reading(url: str) -> None:
+    client = Client(url)
+    answer = client.store_raw_reading(
+        id=1,
+        body=msgspec.json.decode("[\"string\"]", type=Annotated[list[Annotated[str, msgspec.Meta(max_length=8)]], msgspec.Meta(max_length=3, min_length=1)]),
+    )
+    assert 200 <= answer.status < 400
+
+
+def test_list_marks(url: str) -> None:
+    client = Client(url)
+    answer = client.list_marks()
+    assert 200 <= answer.status < 400
+
+
+def test_add_marks(url: str) -> None:
+    client = Client(url)
+    answer = client.add_marks(
+        body=msgspec.json.decode("[\"mark\"]", type=list[Literal["mark"]]),
+    )
+    assert 200 <= answer.status < 400
+
+
+def test_replace_marks(url: str) -> None:
+    client = Client(url)
+    answer = client.replace_marks(
+        body=msgspec.json.decode("[\"string\"]", type=list[Any]),
+    )
+    assert 200 <= answer.status < 400
+
+
+def test_reset_marks(url: str) -> None:
+    client = Client(url)
+    answer = client.reset_marks(
+        body=None,
+    )
+    assert 200 <= answer.status < 500

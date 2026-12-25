@@ -10,6 +10,8 @@ mod error_handling;
 mod hello_world;
 #[path = "../lifecycle-hooks/test.rs"]
 mod lifecycle_hooks;
+#[path = "../openapi/test.rs"]
+mod openapi;
 #[path = "../sse/test.rs"]
 mod sse;
 mod support;

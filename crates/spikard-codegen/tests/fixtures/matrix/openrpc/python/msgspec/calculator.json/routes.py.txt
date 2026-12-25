@@ -1,0 +1,285 @@
+# Simple Calculator RPC API 1.0.0
+
+from __future__ import annotations
+
+import logging
+from abc import abstractmethod
+from typing import (
+    Annotated,
+    Any,
+    Protocol,
+    TypeVar,
+)
+
+import msgspec
+from spikard import App, Body, Response
+
+from . import models
+
+logger = logging.getLogger(__name__)
+T = TypeVar("T")
+
+INVALID_REQUEST = -32600
+METHOD_NOT_FOUND = -32601
+INVALID_PARAMS = -32602
+INTERNAL_ERROR = -32603
+
+
+class JsonRpcError(Exception):
+    """The error a method answers with. The caller receives all of it."""
+
+    def __init__(self, code: int, message: str, data: Any = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.data = data
+
+    @classmethod
+    def not_implemented(cls, method: str) -> JsonRpcError:
+        """The error of a method without an implementation."""
+        return cls(METHOD_NOT_FOUND, f"Method not implemented: {method}")
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every JSON-RPC method.
+
+    Raise `JsonRpcError` to answer with an error. The caller sees every other exception as an
+    internal error, without its message.
+    """
+
+    @abstractmethod
+    async def calculator_add(self, params: models.CalculatorAddParams) -> float:
+        """Add two numbers together"""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def calculator_subtract(self, params: models.CalculatorSubtractParams) -> float:
+        """Subtract one number from another"""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def calculator_multiply(self, params: models.CalculatorMultiplyParams) -> float:
+        """Multiply two numbers together"""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def calculator_divide(self, params: models.CalculatorDivideParams) -> float:
+        """Divide one number by another
+
+        Errors:
+
+        - `-32001`: Division by zero. The divisor cannot be zero
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    async def calculator_power(self, params: models.CalculatorPowerParams) -> float:
+        """Raise a number to a power"""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def calculator_sqrt(self, params: models.CalculatorSqrtParams) -> Annotated[float, msgspec.Meta(ge=0)]:
+        """Calculate the square root of a number"""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def calculator_abs(self, params: models.CalculatorAbsParams) -> Annotated[float, msgspec.Meta(ge=0)]:
+        """Get the absolute value of a number"""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def calculator_round(self, params: models.CalculatorRoundParams) -> float:
+        """Round a number to a specified number of decimal places"""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def calculator_batch(self, params: models.CalculatorBatchParams) -> list[float]:
+        """Perform multiple operations in a single batch request"""
+        raise NotImplementedError
+
+
+async def dispatch(api_handlers: Handlers, message: Any) -> Any:
+    """Answer a call or a batch of calls. `None` means that there is nothing to answer."""
+    if isinstance(message, list) and message:
+        answers = [await _answer(api_handlers, call) for call in message]
+        return [answer for answer in answers if answer is not None] or None
+    return await _answer(api_handlers, message)
+
+
+async def _answer(api_handlers: Handlers, message: Any) -> dict[str, Any] | None:
+    call: dict[str, Any] = message if isinstance(message, dict) else {}
+    identifier = call.get("id")
+    if isinstance(identifier, bool) or not isinstance(identifier, (str, int, float, type(None))):
+        return _failure(None, JsonRpcError(INVALID_REQUEST, "Invalid Request"))
+    method = call.get("method")
+    if call.get("jsonrpc") != "2.0" or not isinstance(method, str):
+        return _failure(identifier, JsonRpcError(INVALID_REQUEST, "Invalid Request"))
+    answer: dict[str, Any]
+    try:
+        result = msgspec.to_builtins(await _call(api_handlers, method, call.get("params", {})))
+        answer = {"jsonrpc": "2.0", "id": identifier, "result": result}
+    except JsonRpcError as error:
+        answer = _failure(identifier, error)
+    except Exception:
+        logger.exception("The JSON-RPC method %r failed", method)
+        answer = _failure(identifier, JsonRpcError(INTERNAL_ERROR, "Internal error"))
+    # A call without an id is a notification.
+    return answer if "id" in call else None
+
+
+def _failure(identifier: Any, failure: JsonRpcError) -> dict[str, Any]:
+    error: dict[str, Any] = {"code": failure.code, "message": failure.message}
+    if failure.data is not None:
+        error["data"] = msgspec.to_builtins(failure.data)
+    return {"jsonrpc": "2.0", "id": identifier, "error": error}
+
+
+async def _call(api_handlers: Handlers, method: str, params: Any) -> Any:
+    if method == "calculator.add":
+        return await api_handlers.calculator_add(
+            _convert(
+                _named(
+                    params,
+                    ("a", "b"),
+                    by_name=True,
+                    by_position=True,
+                ),
+                models.CalculatorAddParams,
+            )
+        )
+    if method == "calculator.subtract":
+        return await api_handlers.calculator_subtract(
+            _convert(
+                _named(
+                    params,
+                    ("a", "b"),
+                    by_name=True,
+                    by_position=True,
+                ),
+                models.CalculatorSubtractParams,
+            )
+        )
+    if method == "calculator.multiply":
+        return await api_handlers.calculator_multiply(
+            _convert(
+                _named(
+                    params,
+                    ("a", "b"),
+                    by_name=True,
+                    by_position=True,
+                ),
+                models.CalculatorMultiplyParams,
+            )
+        )
+    if method == "calculator.divide":
+        return await api_handlers.calculator_divide(
+            _convert(
+                _named(
+                    params,
+                    ("a", "b"),
+                    by_name=True,
+                    by_position=True,
+                ),
+                models.CalculatorDivideParams,
+            )
+        )
+    if method == "calculator.power":
+        return await api_handlers.calculator_power(
+            _convert(
+                _named(
+                    params,
+                    ("base", "exponent"),
+                    by_name=True,
+                    by_position=True,
+                ),
+                models.CalculatorPowerParams,
+            )
+        )
+    if method == "calculator.sqrt":
+        return await api_handlers.calculator_sqrt(
+            _convert(
+                _named(
+                    params,
+                    ("x",),
+                    by_name=True,
+                    by_position=True,
+                ),
+                models.CalculatorSqrtParams,
+            )
+        )
+    if method == "calculator.abs":
+        return await api_handlers.calculator_abs(
+            _convert(
+                _named(
+                    params,
+                    ("x",),
+                    by_name=True,
+                    by_position=True,
+                ),
+                models.CalculatorAbsParams,
+            )
+        )
+    if method == "calculator.round":
+        return await api_handlers.calculator_round(
+            _convert(
+                _named(
+                    params,
+                    ("value", "decimals"),
+                    by_name=True,
+                    by_position=True,
+                ),
+                models.CalculatorRoundParams,
+            )
+        )
+    if method == "calculator.batch":
+        return await api_handlers.calculator_batch(
+            _convert(
+                _named(
+                    params,
+                    ("operations",),
+                    by_name=True,
+                    by_position=True,
+                ),
+                models.CalculatorBatchParams,
+            )
+        )
+    raise JsonRpcError(METHOD_NOT_FOUND, "Method not found")
+
+
+def _named(params: Any, names: tuple[str, ...], *, by_name: bool, by_position: bool) -> dict[str, Any]:
+    if isinstance(params, dict) and (by_name or not params):
+        return params
+    if isinstance(params, list) and (by_position or not params) and len(params) <= len(names):
+        return dict(zip(names, params, strict=False))
+    raise _invalid_params("The method does not accept params of this structure")
+
+
+def _invalid_params(detail: str) -> JsonRpcError:
+    """The error for params that do not fit the method. Its data is a problem document of RFC 9457."""
+    problem = {
+        "type": "https://goldziher.github.io/spikard/errors/validation-error",
+        "title": "Request Validation Failed",
+        "status": 422,
+        "detail": detail,
+    }
+    return JsonRpcError(INVALID_PARAMS, "Invalid params", problem)
+
+
+def _convert(value: dict[str, Any], to: type[T]) -> T:
+    try:
+        converted: T = msgspec.convert(value, type=to)
+    except msgspec.ValidationError as error:
+        raise _invalid_params(str(error)) from error
+    return converted
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application, which answers JSON-RPC calls at `POST /rpc`."""
+    app = App()
+
+    @app.post("/rpc")
+    async def rpc(body: Body[Any]) -> Any:
+        answer = await dispatch(api_handlers, body)
+        return Response(status_code=204) if answer is None else answer
+
+    return app

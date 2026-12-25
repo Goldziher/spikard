@@ -1,0 +1,52 @@
+# Simple Calculator RPC API 1.0.0
+
+defmodule SimpleCalculatorRpcApiJsonRpc.Handlers do
+  @moduledoc "Implement the methods here."
+
+  @behaviour SimpleCalculatorRpcApiJsonRpc
+
+  @impl true
+  def calculator_add(_params) do
+    SimpleCalculatorRpcApiJsonRpc.not_implemented("calculator.add")
+  end
+
+  @impl true
+  def calculator_subtract(_params) do
+    SimpleCalculatorRpcApiJsonRpc.not_implemented("calculator.subtract")
+  end
+
+  @impl true
+  def calculator_multiply(_params) do
+    SimpleCalculatorRpcApiJsonRpc.not_implemented("calculator.multiply")
+  end
+
+  @impl true
+  def calculator_divide(_params) do
+    SimpleCalculatorRpcApiJsonRpc.not_implemented("calculator.divide")
+  end
+
+  @impl true
+  def calculator_power(_params) do
+    SimpleCalculatorRpcApiJsonRpc.not_implemented("calculator.power")
+  end
+
+  @impl true
+  def calculator_sqrt(_params) do
+    SimpleCalculatorRpcApiJsonRpc.not_implemented("calculator.sqrt")
+  end
+
+  @impl true
+  def calculator_abs(_params) do
+    SimpleCalculatorRpcApiJsonRpc.not_implemented("calculator.abs")
+  end
+
+  @impl true
+  def calculator_round(_params) do
+    SimpleCalculatorRpcApiJsonRpc.not_implemented("calculator.round")
+  end
+
+  @impl true
+  def calculator_batch(_params) do
+    SimpleCalculatorRpcApiJsonRpc.not_implemented("calculator.batch")
+  end
+end

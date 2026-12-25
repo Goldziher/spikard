@@ -20,6 +20,8 @@ revision="${REVISION:-$(git rev-parse "${tag}^{commit}")}"
   exit 1
 }
 
+# The bottle is published for macOS 15 and later, the default bottle-floor of homebrew-build-bottles. That action
+# refuses a binary that needs a newer macOS, which the one of a macOS 26 runner does without the deployment target. ~keep
 write_formula() {
   cat >"$formula" <<EOF
 # typed: false
@@ -38,6 +40,7 @@ class Spikard < Formula
   depends_on "rust" => :build
 
   def install
+    ENV["MACOSX_DEPLOYMENT_TARGET"] = "15.0" if OS.mac?
     system "cargo", "install", *std_cargo_args(path: "crates/spikard-cli")
   end
 

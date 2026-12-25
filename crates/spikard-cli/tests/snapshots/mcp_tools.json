@@ -134,6 +134,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -306,236 +307,6 @@
       "type": "object"
     }
   },
-  "generate_asyncapi_bundle": {
-    "inputSchema": {
-      "$defs": {
-        "ProjectPath": {
-          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
-          "type": "string"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
-      "properties": {
-        "dry_run": {
-          "default": false,
-          "description": "Report what would be written and write nothing",
-          "type": "boolean"
-        },
-        "force": {
-          "default": false,
-          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
-          "type": "boolean"
-        },
-        "output": {
-          "$ref": "#/$defs/ProjectPath",
-          "default": ".",
-          "description": "Directory to write the fixtures and applications to"
-        },
-        "schema": {
-          "$ref": "#/$defs/ProjectPath",
-          "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
-          "examples": [
-            "api/asyncapi.yaml"
-          ]
-        }
-      },
-      "required": [
-        "schema"
-      ],
-      "type": "object"
-    },
-    "outputSchema": {
-      "$defs": {
-        "ErrorCode": {
-          "description": "Kind of a failure. The names are part of the output format and do not change.",
-          "enum": [
-            "usage_error",
-            "path_outside_root",
-            "path_unresolvable",
-            "no_project_root",
-            "input_not_found",
-            "invalid_input",
-            "write_conflict",
-            "internal_error"
-          ],
-          "type": "string"
-        },
-        "ErrorDocument": {
-          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
-          "properties": {
-            "error": {
-              "$ref": "#/$defs/ErrorReport",
-              "description": "The failure"
-            }
-          },
-          "required": [
-            "error"
-          ],
-          "type": "object"
-        },
-        "ErrorLocation": {
-          "description": "Place in a file that an error refers to.",
-          "properties": {
-            "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
-              "format": "uint64",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
-              "format": "uint64",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "path": {
-              "description": "File or directory",
-              "type": "string"
-            }
-          },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
-          "type": "object"
-        },
-        "ErrorReport": {
-          "description": "A failure, in the form that an agent can act on.",
-          "properties": {
-            "causes": {
-              "description": "Why it failed, from the direct cause to the root cause",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "code": {
-              "$ref": "#/$defs/ErrorCode",
-              "description": "Kind of the failure"
-            },
-            "hint": {
-              "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "location": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/ErrorLocation"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Where the failure is, if it is in a file"
-            },
-            "message": {
-              "description": "What failed",
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
-          "type": "object"
-        },
-        "FileAction": {
-          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
-          "type": "string"
-        },
-        "FileReport": {
-          "description": "One file of a run or of its plan.",
-          "properties": {
-            "action": {
-              "$ref": "#/$defs/FileAction",
-              "description": "What happened to the file or, in a dry run, what would happen"
-            },
-            "description": {
-              "description": "What the file is",
-              "type": "string"
-            },
-            "path": {
-              "description": "Absolute path of the file",
-              "type": "string"
-            }
-          },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
-          "type": "object"
-        },
-        "GenerationResult": {
-          "description": "Result of a generation.",
-          "properties": {
-            "dry_run": {
-              "description": "Whether this is only the plan and nothing was written",
-              "type": "boolean"
-            },
-            "files": {
-              "description": "Every file of the run, sorted by path",
-              "items": {
-                "$ref": "#/$defs/FileReport"
-              },
-              "type": "array"
-            },
-            "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "warnings": {
-              "description": "What to check although the run succeeded, such as files that were left as they are",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
-          "type": "object"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "anyOf": [
-        {
-          "$ref": "#/$defs/GenerationResult"
-        },
-        {
-          "$ref": "#/$defs/ErrorDocument"
-        }
-      ],
-      "type": "object"
-    }
-  },
   "generate_asyncapi_fixtures": {
     "inputSchema": {
       "$defs": {
@@ -547,6 +318,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "check": {
+          "default": false,
+          "description": "Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,\nif a run would change a file.",
+          "type": "boolean"
+        },
+        "diff": {
+          "default": false,
+          "description": "Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing",
+          "type": "boolean"
+        },
         "dry_run": {
           "default": false,
           "description": "Report what would be written and write nothing",
@@ -586,6 +367,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -720,6 +502,13 @@
         "GenerationResult": {
           "description": "Result of a generation.",
           "properties": {
+            "diff": {
+              "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
               "type": "boolean"
@@ -735,6 +524,13 @@
               "description": "Generated code, if no output file was requested",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "up_to_date": {
+              "description": "`true` after a successful `check`: a run would change no file",
+              "type": [
+                "boolean",
                 "null"
               ]
             },
@@ -801,6 +597,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "check": {
+          "default": false,
+          "description": "Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,\nif a run would change a file.",
+          "type": "boolean"
+        },
+        "diff": {
+          "default": false,
+          "description": "Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing",
+          "type": "boolean"
+        },
         "dry_run": {
           "default": false,
           "description": "Report what would be written and write nothing",
@@ -828,9 +634,9 @@
         },
         "output": {
           "$ref": "#/$defs/ProjectPath",
-          "description": "File to write",
+          "description": "Directory to write the models, the routes, a file for your handlers and a test of every channel to.\nLater runs keep the handlers",
           "examples": [
-            "src/events.py"
+            "src/events"
           ]
         },
         "schema": {
@@ -859,6 +665,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -993,6 +800,13 @@
         "GenerationResult": {
           "description": "Result of a generation.",
           "properties": {
+            "diff": {
+              "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
               "type": "boolean"
@@ -1011,253 +825,10 @@
                 "null"
               ]
             },
-            "warnings": {
-              "description": "What to check although the run succeeded, such as files that were left as they are",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
-          "type": "object"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "anyOf": [
-        {
-          "$ref": "#/$defs/GenerationResult"
-        },
-        {
-          "$ref": "#/$defs/ErrorDocument"
-        }
-      ],
-      "type": "object"
-    }
-  },
-  "generate_asyncapi_test_app": {
-    "inputSchema": {
-      "$defs": {
-        "Language": {
-          "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
-          "type": "string"
-        },
-        "ProjectPath": {
-          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
-          "type": "string"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
-      "properties": {
-        "dry_run": {
-          "default": false,
-          "description": "Report what would be written and write nothing",
-          "type": "boolean"
-        },
-        "force": {
-          "default": false,
-          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
-          "type": "boolean"
-        },
-        "language": {
-          "$ref": "#/$defs/Language",
-          "description": "Language to generate code for"
-        },
-        "output": {
-          "$ref": "#/$defs/ProjectPath",
-          "description": "File to write",
-          "examples": [
-            "tests/app.py"
-          ]
-        },
-        "schema": {
-          "$ref": "#/$defs/ProjectPath",
-          "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
-          "examples": [
-            "api/asyncapi.yaml"
-          ]
-        }
-      },
-      "required": [
-        "schema",
-        "language",
-        "output"
-      ],
-      "type": "object"
-    },
-    "outputSchema": {
-      "$defs": {
-        "ErrorCode": {
-          "description": "Kind of a failure. The names are part of the output format and do not change.",
-          "enum": [
-            "usage_error",
-            "path_outside_root",
-            "path_unresolvable",
-            "no_project_root",
-            "input_not_found",
-            "invalid_input",
-            "write_conflict",
-            "internal_error"
-          ],
-          "type": "string"
-        },
-        "ErrorDocument": {
-          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
-          "properties": {
-            "error": {
-              "$ref": "#/$defs/ErrorReport",
-              "description": "The failure"
-            }
-          },
-          "required": [
-            "error"
-          ],
-          "type": "object"
-        },
-        "ErrorLocation": {
-          "description": "Place in a file that an error refers to.",
-          "properties": {
-            "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
-              "format": "uint64",
-              "minimum": 0,
+            "up_to_date": {
+              "description": "`true` after a successful `check`: a run would change no file",
               "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
-              "format": "uint64",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "path": {
-              "description": "File or directory",
-              "type": "string"
-            }
-          },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
-          "type": "object"
-        },
-        "ErrorReport": {
-          "description": "A failure, in the form that an agent can act on.",
-          "properties": {
-            "causes": {
-              "description": "Why it failed, from the direct cause to the root cause",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "code": {
-              "$ref": "#/$defs/ErrorCode",
-              "description": "Kind of the failure"
-            },
-            "hint": {
-              "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "location": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/ErrorLocation"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Where the failure is, if it is in a file"
-            },
-            "message": {
-              "description": "What failed",
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
-          "type": "object"
-        },
-        "FileAction": {
-          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
-          "type": "string"
-        },
-        "FileReport": {
-          "description": "One file of a run or of its plan.",
-          "properties": {
-            "action": {
-              "$ref": "#/$defs/FileAction",
-              "description": "What happened to the file or, in a dry run, what would happen"
-            },
-            "description": {
-              "description": "What the file is",
-              "type": "string"
-            },
-            "path": {
-              "description": "Absolute path of the file",
-              "type": "string"
-            }
-          },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
-          "type": "object"
-        },
-        "GenerationResult": {
-          "description": "Result of a generation.",
-          "properties": {
-            "dry_run": {
-              "description": "Whether this is only the plan and nothing was written",
-              "type": "boolean"
-            },
-            "files": {
-              "description": "Every file of the run, sorted by path",
-              "items": {
-                "$ref": "#/$defs/FileReport"
-              },
-              "type": "array"
-            },
-            "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
+                "boolean",
                 "null"
               ]
             },
@@ -1323,6 +894,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "check": {
+          "default": false,
+          "description": "Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,\nif a run would change a file.",
+          "type": "boolean"
+        },
+        "diff": {
+          "default": false,
+          "description": "Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing",
+          "type": "boolean"
+        },
         "dry_run": {
           "default": false,
           "description": "Report what would be written and write nothing",
@@ -1381,6 +962,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -1515,6 +1097,13 @@
         "GenerationResult": {
           "description": "Result of a generation.",
           "properties": {
+            "diff": {
+              "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
               "type": "boolean"
@@ -1530,6 +1119,13 @@
               "description": "Generated code, if no output file was requested",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "up_to_date": {
+              "description": "`true` after a successful `check`: a run would change no file",
+              "type": [
+                "boolean",
                 "null"
               ]
             },
@@ -1584,6 +1180,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "check": {
+          "default": false,
+          "description": "Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,\nif a run would change a file.",
+          "type": "boolean"
+        },
+        "diff": {
+          "default": false,
+          "description": "Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing",
+          "type": "boolean"
+        },
         "dry_run": {
           "default": false,
           "description": "Report what would be written and write nothing",
@@ -1608,9 +1214,9 @@
               "type": "null"
             }
           ],
-          "description": "File to write (default: `handlers.<extension of the language>` in the project root)",
+          "description": "Directory to write the models, the dispatcher and a file for your handlers to (default: `rpc` in the\nproject root). Later runs keep the handlers",
           "examples": [
-            "src/rpc.py"
+            "src/rpc"
           ]
         },
         "schema": {
@@ -1637,6 +1243,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -1771,6 +1378,13 @@
         "GenerationResult": {
           "description": "Result of a generation.",
           "properties": {
+            "diff": {
+              "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
               "type": "boolean"
@@ -1786,6 +1400,13 @@
               "description": "Generated code, if no output file was requested",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "up_to_date": {
+              "description": "`true` after a successful `check`: a run would change no file",
+              "type": [
+                "boolean",
                 "null"
               ]
             },
@@ -1852,6 +1473,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "check": {
+          "default": false,
+          "description": "Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,\nif a run would change a file.",
+          "type": "boolean"
+        },
+        "diff": {
+          "default": false,
+          "description": "Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing",
+          "type": "boolean"
+        },
         "dry_run": {
           "default": false,
           "description": "Report what would be written and write nothing",
@@ -1887,9 +1518,9 @@
               "type": "null"
             }
           ],
-          "description": "File to write; without it the code is returned instead (the CLI prints it)",
+          "description": "Directory to write the models, the routes and a file for your handlers to. Later runs keep the\nhandlers. Without it the code is returned as one text instead (the CLI prints it)",
           "examples": [
-            "src/api.py"
+            "src/api"
           ]
         },
         "schema": {
@@ -1898,6 +1529,11 @@
           "examples": [
             "api/openapi.yaml"
           ]
+        },
+        "strict": {
+          "default": false,
+          "description": "Fail if the schema has a construct that the code does not carry, instead of returning a warning",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1916,6 +1552,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -2050,6 +1687,13 @@
         "GenerationResult": {
           "description": "Result of a generation.",
           "properties": {
+            "diff": {
+              "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
               "type": "boolean"
@@ -2065,6 +1709,13 @@
               "description": "Generated code, if no output file was requested",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "up_to_date": {
+              "description": "`true` after a successful `check`: a run would change no file",
+              "type": [
+                "boolean",
                 "null"
               ]
             },
@@ -2107,6 +1758,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "check": {
+          "default": false,
+          "description": "Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,\nif a run would change a file.",
+          "type": "boolean"
+        },
+        "diff": {
+          "default": false,
+          "description": "Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing",
+          "type": "boolean"
+        },
         "dry_run": {
           "default": false,
           "description": "Report what would be written and write nothing",
@@ -2136,6 +1797,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -2270,6 +1932,13 @@
         "GenerationResult": {
           "description": "Result of a generation.",
           "properties": {
+            "diff": {
+              "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
               "type": "boolean"
@@ -2285,6 +1954,13 @@
               "description": "Generated code, if no output file was requested",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "up_to_date": {
+              "description": "`true` after a successful `check`: a run would change no file",
+              "type": [
+                "boolean",
                 "null"
               ]
             },
@@ -2348,6 +2024,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "check": {
+          "default": false,
+          "description": "Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,\nif a run would change a file.",
+          "type": "boolean"
+        },
+        "diff": {
+          "default": false,
+          "description": "Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing",
+          "type": "boolean"
+        },
         "dry_run": {
           "default": false,
           "description": "Report what would be written and write nothing",
@@ -2413,6 +2099,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -2547,6 +2234,13 @@
         "GenerationResult": {
           "description": "Result of a generation.",
           "properties": {
+            "diff": {
+              "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
               "type": "boolean"
@@ -2562,6 +2256,13 @@
               "description": "Generated code, if no output file was requested",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "up_to_date": {
+              "description": "`true` after a successful `check`: a run would change no file",
+              "type": [
+                "boolean",
                 "null"
               ]
             },
@@ -2646,6 +2347,11 @@
           "description": "API version in the `OpenAPI` spec",
           "type": "string"
         },
+        "check": {
+          "default": false,
+          "description": "Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,\nif a run would change a file.",
+          "type": "boolean"
+        },
         "decimal_mode": {
           "$ref": "#/$defs/DecimalMode",
           "default": "string-pattern",
@@ -2655,6 +2361,11 @@
           "$ref": "#/$defs/SqlDialect",
           "default": "postgresql",
           "description": "SQL dialect of the schema and the queries"
+        },
+        "diff": {
+          "default": false,
+          "description": "Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing",
+          "type": "boolean"
         },
         "dry_run": {
           "default": false,
@@ -2732,6 +2443,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -2866,6 +2578,13 @@
         "GenerationResult": {
           "description": "Result of a generation.",
           "properties": {
+            "diff": {
+              "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
               "type": "boolean"
@@ -2881,6 +2600,13 @@
               "description": "Generated code, if no output file was requested",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "up_to_date": {
+              "description": "`true` after a successful `check`: a run would change no file",
+              "type": [
+                "boolean",
                 "null"
               ]
             },
@@ -2929,6 +2655,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -3062,7 +2789,6 @@
           "enum": [
             "handlers",
             "fixtures",
-            "test-app",
             "types",
             "resolvers",
             "schema",
@@ -3259,6 +2985,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],
@@ -3510,6 +3237,7 @@
             "no_project_root",
             "input_not_found",
             "invalid_input",
+            "stale_output",
             "write_conflict",
             "internal_error"
           ],

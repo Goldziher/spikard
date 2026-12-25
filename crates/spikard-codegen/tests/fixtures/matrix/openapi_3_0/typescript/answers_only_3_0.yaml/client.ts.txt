@@ -1,0 +1,130 @@
+// Answers only 1.0.0
+
+import * as models from "./models.js";
+
+export interface ClientOptions {
+  /** Headers for every request, such as a credential. */
+  headers?: Record<string, string>;
+  /** Query parameters for every request. */
+  query?: Record<string, string>;
+  /** Sends the requests. The global `fetch` by default. */
+  fetch?: typeof globalThis.fetch;
+}
+
+/** The request could not be sent, or the answer is not a documented one. */
+export class ClientError extends Error {
+  /** The status of the answer, if there is one. */
+  readonly status: number | undefined;
+  /** The body of the answer, if there is one. */
+  readonly body: Uint8Array | undefined;
+
+  constructor(message: string, answer?: Answer, cause?: unknown) {
+    super(message, { cause });
+    this.name = "ClientError";
+    this.status = answer?.status;
+    this.body = answer?.body;
+  }
+}
+
+/** The documented answers of getStatus. */
+export type GetStatusResponse =
+  /** The status */
+  | { kind: "200"; status: 200; body: models.Status };
+
+/** Calls the operations of the API. */
+export class Client {
+  readonly #baseUrl: string;
+  readonly #options: ClientOptions;
+
+  /** A client for the API at `baseUrl`, such as `https://example.com/v1`. */
+  constructor(baseUrl: string, options: ClientOptions = {}) {
+    this.#baseUrl = baseUrl.replace(/\/+$/, "");
+    this.#options = options;
+  }
+
+  async getStatus(): Promise<GetStatusResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/status"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.StatusSchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  async #send(call: Call): Promise<Answer> {
+    const { headers = {}, query = {}, fetch = globalThis.fetch } = this.#options;
+    const parameters = [...Object.entries(query), ...texts(call.query)];
+    const search = parameters.map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`);
+    const url = `${this.#baseUrl}${call.path.join("")}${search.length > 0 ? "?" : ""}${search.join("&")}`;
+    try {
+      const sent = new Headers(headers);
+      if (call.accept !== undefined) {
+        sent.set("accept", call.accept);
+      }
+      for (const [name, value] of texts(call.headers)) {
+        sent.set(name, value);
+      }
+      const cookies = texts(call.cookies).map(([name, value]) => cookie(name, value));
+      if (cookies.length > 0) {
+        const added = sent.get("cookie");
+        sent.set("cookie", [...(added === null ? [] : [added]), ...cookies].join("; "));
+      }
+      const init: RequestInit = { method: call.method, headers: sent, redirect: "manual" };
+      if (call.contentType !== undefined && call.body !== undefined) {
+        sent.set("content-type", call.contentType);
+        init.body = JSON.stringify(call.body);
+      }
+      const response = await fetch(url, init);
+      return { status: response.status, body: new Uint8Array(await response.arrayBuffer()) };
+    } catch (cause) {
+      throw cause instanceof ClientError ? cause : new ClientError("the request failed", undefined, cause);
+    }
+  }
+}
+
+type Pairs = ReadonlyArray<readonly [name: string, value: unknown]>;
+
+/** A request without what the client adds to every request. */
+interface Call {
+  method: string;
+  path: string[];
+  accept?: string;
+  query?: Pairs;
+  headers?: Pairs;
+  cookies?: Pairs;
+  contentType?: string;
+  body?: unknown;
+}
+
+interface Answer {
+  status: number;
+  body: Uint8Array;
+}
+
+/** The parameters as text: none for a value that is missing, and one for every item of an array. */
+function texts(parameters: Pairs = []): Array<[name: string, value: string]> {
+  return parameters.flatMap(([name, value]) =>
+    (Array.isArray(value) ? value : [value])
+      .filter((item) => item !== undefined && item !== null)
+      .map((item): [string, string] => [name, String(item)]),
+  );
+}
+
+function cookie(name: string, value: string): string {
+  if (!/^[!#-+\--:<-[\]-~]*$/.test(value)) {
+    throw new ClientError(`a cookie cannot hold the value of ${name}`);
+  }
+  return `${name}=${value}`;
+}
+
+function decode<T>(answer: Answer, schema: { parse(value: unknown): T }): T {
+  try {
+    return schema.parse(JSON.parse(new TextDecoder().decode(answer.body)));
+  } catch (cause) {
+    throw new ClientError(`unexpected body with status ${answer.status}`, answer, cause);
+  }
+}

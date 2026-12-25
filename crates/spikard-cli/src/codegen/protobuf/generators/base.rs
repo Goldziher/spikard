@@ -3,8 +3,9 @@
 //! This module provides common functionality used across language-specific Protobuf
 //! generators, including type mapping, identifier sanitization, and formatting utilities.
 
-use crate::codegen::protobuf::schema::ProtoType;
+use crate::codegen::protobuf::schema::{FieldDef, FieldLabel, ProtoType, ProtobufSchema};
 use spikard_codegen::escape::{IdentifierKind, Language};
+use std::collections::BTreeSet;
 
 /// Map a protobuf type to a language-specific type string
 ///
@@ -168,6 +169,26 @@ fn declared_type_name(proto_type: &ProtoType, language: &str) -> String {
             || name.to_string(),
             |language| language.identifier(name, IdentifierKind::Type).to_string(),
         )
+}
+
+/// Whether the value of a singular field can be absent. A message field always has presence in
+/// Protobuf, also without a label.
+pub const fn has_presence(field: &FieldDef) -> bool {
+    match field.label {
+        FieldLabel::Optional => true,
+        FieldLabel::Repeated => false,
+        FieldLabel::None => matches!(field.field_type, ProtoType::Message(_)),
+    }
+}
+
+/// The messages that the services of `schema` receive and return, spelled with `spell`.
+pub fn service_message_types(schema: &ProtobufSchema, spell: impl Fn(&str) -> String) -> BTreeSet<String> {
+    schema
+        .services
+        .values()
+        .flat_map(|service| &service.methods)
+        .flat_map(|method| [spell(&method.input_type), spell(&method.output_type)])
+        .collect()
 }
 
 /// Indent code by a specified number of spaces
@@ -353,5 +374,27 @@ mod tests {
     fn test_generate_package_comment_none() {
         let comment = generate_package_comment(None, "#");
         assert_eq!(comment, "");
+    }
+
+    #[test]
+    fn a_message_field_has_presence_without_a_label() {
+        let field = |field_type: ProtoType, label: FieldLabel| FieldDef {
+            name: "value".to_string(),
+            number: 1,
+            field_type,
+            label,
+            oneof: None,
+            description: None,
+        };
+        let message = || ProtoType::Message("Address".to_string());
+        assert!(has_presence(&field(message(), FieldLabel::None)));
+        assert!(has_presence(&field(message(), FieldLabel::Optional)));
+        assert!(!has_presence(&field(message(), FieldLabel::Repeated)));
+        assert!(has_presence(&field(ProtoType::String, FieldLabel::Optional)));
+        assert!(!has_presence(&field(ProtoType::String, FieldLabel::None)));
+        assert!(!has_presence(&field(
+            ProtoType::Enum("Role".to_string()),
+            FieldLabel::None
+        )));
     }
 }

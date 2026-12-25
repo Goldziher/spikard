@@ -5,8 +5,10 @@
 //! types, fields, arguments, directives, and their relationships.
 
 use crate::codegen::common::graphql_string;
-use anyhow::{Context, Result, anyhow};
-use graphql_parser::schema::{Document, ObjectType, TypeDefinition, parse_schema};
+use anyhow::{Context, Result, anyhow, bail};
+use graphql_parser::schema::{
+    Definition, DirectiveDefinition, Document, Field, InputValue, Type, TypeDefinition, TypeExtension, parse_schema,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -15,6 +17,9 @@ use std::fs;
 use std::path::Path;
 
 /// Parsed GraphQL schema representation
+///
+/// The root types are not in `types`. They are always called `Query`, `Mutation` and `Subscription`:
+/// the parser renames them if the schema definition gives them other names.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GraphQLSchema {
     /// Map of type names to their definitions
@@ -44,10 +49,28 @@ pub struct GraphQLType {
     pub description: Option<String>,
     /// Possible types for Union or Interface implementations
     pub possible_types: Vec<String>,
+    /// Interfaces that an Object or Interface type implements
+    #[serde(default)]
+    pub interfaces: Vec<String>,
     /// Enum values (for Enum types)
     pub enum_values: Vec<GraphQLEnumValue>,
     /// Input fields (for `InputObject` types)
     pub input_fields: Vec<GraphQLInputField>,
+}
+
+impl GraphQLType {
+    const fn new(name: String, kind: TypeKind, description: Option<String>) -> Self {
+        Self {
+            name,
+            kind,
+            fields: Vec::new(),
+            description,
+            possible_types: Vec::new(),
+            interfaces: Vec::new(),
+            enum_values: Vec::new(),
+            input_fields: Vec::new(),
+        }
+    }
 }
 
 /// GraphQL type category
@@ -199,6 +222,7 @@ struct IntrospectionTypeDef {
     enum_values: Option<Vec<IntrospectionEnumValueDef>>,
     #[serde(rename = "possibleTypes")]
     possible_types: Option<Vec<IntrospectionNamedTypeRef>>,
+    interfaces: Option<Vec<IntrospectionNamedTypeRef>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -270,221 +294,95 @@ pub fn parse_graphql_sdl(path: &Path) -> Result<GraphQLSchema> {
 
 /// Parse GraphQL SDL from a string
 ///
+/// Type extensions are merged into the types that they extend, and the schema definition names the
+/// root types.
+///
 /// # Errors
 ///
 /// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
-#[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
 pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
     let doc: Document<String> = parse_schema(content).map_err(|e| anyhow!("GraphQL parsing error: {e}"))?;
+
+    let mut directives = Vec::new();
+    let mut roots = None;
+    let mut definitions: Vec<TypeDefinition<String>> = Vec::new();
+    let mut positions: BTreeMap<String, usize> = BTreeMap::new();
+    let mut extensions = Vec::new();
+    for definition in doc.definitions {
+        match definition {
+            Definition::DirectiveDefinition(directive) => directives.push(extract_directive(&directive)?),
+            Definition::SchemaDefinition(definition) => {
+                let names = RootNames {
+                    query: definition.query,
+                    mutation: definition.mutation,
+                    subscription: definition.subscription,
+                };
+                if roots.replace(names).is_some() {
+                    bail!("Duplicate schema definition: the schema has more than one `schema {{ ... }}` block");
+                }
+            }
+            Definition::TypeDefinition(definition) => {
+                let name = definition_name(&definition).to_string();
+                if positions.contains_key(&name) {
+                    bail!("Duplicate type definition: '{name}' is defined more than once in the schema");
+                }
+                positions.insert(name, definitions.len());
+                definitions.push(definition);
+            }
+            Definition::TypeExtension(extension) => extensions.push(extension),
+        }
+    }
+    for extension in extensions {
+        let name = extension_name(&extension);
+        let base = positions
+            .get(name)
+            .and_then(|position| definitions.get_mut(*position))
+            .ok_or_else(|| anyhow!("Type extension of '{name}', which the schema does not define"))?;
+        extend_type(base, extension)?;
+    }
 
     let mut schema = GraphQLSchema {
         types: BTreeMap::new(),
         queries: Vec::new(),
         mutations: Vec::new(),
         subscriptions: Vec::new(),
-        directives: Vec::new(),
+        directives,
         description: None,
     };
+    let mut order = Vec::with_capacity(definitions.len());
+    for definition in &definitions {
+        let gql_type = extract_type(definition)?;
+        order.push(gql_type.name.clone());
+        schema.types.insert(gql_type.name.clone(), gql_type);
+    }
+    let roots = roots.unwrap_or_else(|| RootNames::by_convention(&schema));
+    complete_schema(schema, &order, roots)
+}
 
-    for directive_def in &doc.definitions {
-        if let graphql_parser::schema::Definition::DirectiveDefinition(dir_def) = directive_def {
-            let args = dir_def
-                .arguments
-                .iter()
-                .map(|arg| GraphQLArgument {
-                    name: arg.name.clone(),
-                    type_name: extract_bare_type_name(&arg.value_type),
-                    is_nullable: is_nullable_type(&arg.value_type),
-                    is_list: is_list_type(&arg.value_type),
-                    list_item_nullable: extract_list_item_nullability(&arg.value_type),
-                    default_value: arg.default_value.as_ref().map(format_default_value),
-                    description: arg.description.clone(),
-                })
-                .collect();
+/// The names of the root types in the source schema.
+#[derive(Debug)]
+struct RootNames {
+    query: Option<String>,
+    mutation: Option<String>,
+    subscription: Option<String>,
+}
 
-            schema.directives.push(GraphQLDirective {
-                name: dir_def.name.clone(),
-                locations: dir_def.locations.iter().map(|l| format!("{l:?}")).collect(),
-                arguments: args,
-                description: dir_def.description.clone(),
-            });
+impl RootNames {
+    /// The root types of a schema without a schema definition.
+    fn by_convention(schema: &GraphQLSchema) -> Self {
+        let defined = |name: &str| schema.types.contains_key(name).then(|| name.to_string());
+        Self {
+            query: defined("Query"),
+            mutation: defined("Mutation"),
+            subscription: defined("Subscription"),
         }
     }
+}
 
-    for definition in &doc.definitions {
-        if let graphql_parser::schema::Definition::TypeDefinition(type_def) = definition {
-            match type_def {
-                TypeDefinition::Object(obj) => {
-                    let fields = extract_fields_from_object(obj);
-                    let gql_type = GraphQLType {
-                        name: obj.name.clone(),
-                        kind: TypeKind::Object,
-                        fields: fields.clone(),
-                        description: obj.description.clone(),
-                        possible_types: Vec::new(),
-                        enum_values: Vec::new(),
-                        input_fields: Vec::new(),
-                    };
-
-                    if obj.name == "Query" {
-                        schema.queries = fields;
-                    } else if obj.name == "Mutation" {
-                        schema.mutations = fields;
-                    } else if obj.name == "Subscription" {
-                        schema.subscriptions = fields;
-                    } else {
-                        if schema.types.contains_key(&obj.name) {
-                            return Err(anyhow!(
-                                "Duplicate type definition: '{}' is defined more than once in the schema",
-                                obj.name
-                            ));
-                        }
-                        schema.types.insert(obj.name.clone(), gql_type);
-                    }
-                }
-                TypeDefinition::Interface(interface) => {
-                    if schema.types.contains_key(&interface.name) {
-                        return Err(anyhow!(
-                            "Duplicate type definition: '{}' is defined more than once in the schema",
-                            interface.name
-                        ));
-                    }
-                    let fields = extract_fields_from_interface(interface);
-                    schema.types.insert(
-                        interface.name.clone(),
-                        GraphQLType {
-                            name: interface.name.clone(),
-                            kind: TypeKind::Interface,
-                            fields,
-                            description: interface.description.clone(),
-                            possible_types: Vec::new(),
-                            enum_values: Vec::new(),
-                            input_fields: Vec::new(),
-                        },
-                    );
-                }
-                TypeDefinition::Union(union) => {
-                    if schema.types.contains_key(&union.name) {
-                        return Err(anyhow!(
-                            "Duplicate type definition: '{}' is defined more than once in the schema",
-                            union.name
-                        ));
-                    }
-                    let possible_types = union.types.clone();
-                    schema.types.insert(
-                        union.name.clone(),
-                        GraphQLType {
-                            name: union.name.clone(),
-                            kind: TypeKind::Union,
-                            fields: Vec::new(),
-                            description: union.description.clone(),
-                            possible_types,
-                            enum_values: Vec::new(),
-                            input_fields: Vec::new(),
-                        },
-                    );
-                }
-                TypeDefinition::Enum(enum_type) => {
-                    if schema.types.contains_key(&enum_type.name) {
-                        return Err(anyhow!(
-                            "Duplicate type definition: '{}' is defined more than once in the schema",
-                            enum_type.name
-                        ));
-                    }
-                    let enum_values = enum_type
-                        .values
-                        .iter()
-                        .map(|v| GraphQLEnumValue {
-                            name: v.name.clone(),
-                            description: v.description.clone(),
-                            is_deprecated: v.directives.iter().any(|d| d.name == "deprecated"),
-                            deprecation_reason: extract_deprecation_reason(&v.directives),
-                        })
-                        .collect();
-
-                    schema.types.insert(
-                        enum_type.name.clone(),
-                        GraphQLType {
-                            name: enum_type.name.clone(),
-                            kind: TypeKind::Enum,
-                            fields: Vec::new(),
-                            description: enum_type.description.clone(),
-                            possible_types: Vec::new(),
-                            enum_values,
-                            input_fields: Vec::new(),
-                        },
-                    );
-                }
-                TypeDefinition::InputObject(input_obj) => {
-                    if schema.types.contains_key(&input_obj.name) {
-                        return Err(anyhow!(
-                            "Duplicate type definition: '{}' is defined more than once in the schema",
-                            input_obj.name
-                        ));
-                    }
-                    let input_fields = input_obj
-                        .fields
-                        .iter()
-                        .map(|f| GraphQLInputField {
-                            name: f.name.clone(),
-                            type_name: extract_bare_type_name(&f.value_type),
-                            is_nullable: is_nullable_type(&f.value_type),
-                            is_list: is_list_type(&f.value_type),
-                            list_item_nullable: extract_list_item_nullability(&f.value_type),
-                            default_value: f.default_value.as_ref().map(format_default_value),
-                            description: f.description.clone(),
-                        })
-                        .collect();
-
-                    schema.types.insert(
-                        input_obj.name.clone(),
-                        GraphQLType {
-                            name: input_obj.name.clone(),
-                            kind: TypeKind::InputObject,
-                            fields: Vec::new(),
-                            description: input_obj.description.clone(),
-                            possible_types: Vec::new(),
-                            enum_values: Vec::new(),
-                            input_fields,
-                        },
-                    );
-                }
-                TypeDefinition::Scalar(scalar) => {
-                    if schema.types.contains_key(&scalar.name) {
-                        return Err(anyhow!(
-                            "Duplicate type definition: '{}' is defined more than once in the schema",
-                            scalar.name
-                        ));
-                    }
-                    schema.types.insert(
-                        scalar.name.clone(),
-                        GraphQLType {
-                            name: scalar.name.clone(),
-                            kind: TypeKind::Scalar,
-                            fields: Vec::new(),
-                            description: scalar.description.clone(),
-                            possible_types: Vec::new(),
-                            enum_values: Vec::new(),
-                            input_fields: Vec::new(),
-                        },
-                    );
-                }
-            }
-        }
-    }
-
-    for definition in &doc.definitions {
-        if let graphql_parser::schema::Definition::TypeDefinition(TypeDefinition::Object(obj)) = definition {
-            for interface_name in &obj.implements_interfaces {
-                if let Some(interface) = schema.types.get_mut(interface_name)
-                    && interface.kind == TypeKind::Interface
-                    && !interface.possible_types.contains(&obj.name)
-                {
-                    interface.possible_types.push(obj.name.clone());
-                }
-            }
-        }
-    }
+/// Links the interfaces to the types in `order`, and takes the root types out of the other types.
+fn complete_schema(mut schema: GraphQLSchema, order: &[String], roots: RootNames) -> Result<GraphQLSchema> {
+    link_interfaces(&mut schema, order)?;
+    assign_root_types(&mut schema, roots)?;
 
     if schema.types.is_empty() && schema.queries.is_empty() {
         return Err(anyhow!("Empty GraphQL schema - no types or queries defined"));
@@ -499,6 +397,225 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
     }
 
     Ok(schema)
+}
+
+/// Adds every object type to the possible types of the interfaces that it implements.
+fn link_interfaces(schema: &mut GraphQLSchema, order: &[String]) -> Result<()> {
+    for name in order {
+        let Some(definition) = schema.types.get(name) else {
+            continue;
+        };
+        let is_object = definition.kind == TypeKind::Object;
+        for interface_name in definition.interfaces.clone() {
+            let interface = schema
+                .types
+                .get_mut(&interface_name)
+                .filter(|interface| interface.kind == TypeKind::Interface)
+                .ok_or_else(|| {
+                    anyhow!(
+                        "Type '{name}' implements '{interface_name}', which the schema does not define as an interface"
+                    )
+                })?;
+            if is_object && !interface.possible_types.contains(name) {
+                interface.possible_types.push(name.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Moves the fields of the root types into the schema. The generators know these types only as
+/// `Query`, `Mutation` and `Subscription`, so references to a root type get that name.
+fn assign_root_types(schema: &mut GraphQLSchema, roots: RootNames) -> Result<()> {
+    let mut canonical_names = BTreeMap::new();
+    for (operation, canonical, root) in [
+        ("query", "Query", roots.query),
+        ("mutation", "Mutation", roots.mutation),
+        ("subscription", "Subscription", roots.subscription),
+    ] {
+        let Some(name) = root else {
+            continue;
+        };
+        let fields = match schema.types.remove(&name) {
+            Some(definition) if definition.kind == TypeKind::Object => definition.fields,
+            _ => bail!("The {operation} root type '{name}' is not an object type of its own in the schema"),
+        };
+        match operation {
+            "query" => schema.queries = fields,
+            "mutation" => schema.mutations = fields,
+            _ => schema.subscriptions = fields,
+        }
+        canonical_names.insert(name, canonical);
+    }
+    for (name, canonical) in &canonical_names {
+        if schema.types.contains_key(*canonical) {
+            bail!(
+                "The generated code calls the root type '{name}' '{canonical}', but the schema has another type \
+                 with that name. Rename the type '{canonical}'"
+            );
+        }
+    }
+    canonical_names.retain(|name, canonical| name.as_str() != *canonical);
+    if canonical_names.is_empty() {
+        return Ok(());
+    }
+
+    let rename = |name: &mut String| {
+        if let Some(canonical) = canonical_names.get(name.as_str()) {
+            *name = (*canonical).to_string();
+        }
+    };
+    for definition in schema.types.values_mut() {
+        definition.possible_types.iter_mut().for_each(rename);
+        definition
+            .fields
+            .iter_mut()
+            .for_each(|field| rename(&mut field.type_name));
+    }
+    for fields in [&mut schema.queries, &mut schema.mutations, &mut schema.subscriptions] {
+        for field in fields.iter_mut() {
+            rename(&mut field.type_name);
+        }
+    }
+    Ok(())
+}
+
+fn definition_name<'a>(definition: &'a TypeDefinition<'_, String>) -> &'a str {
+    match definition {
+        TypeDefinition::Scalar(definition) => &definition.name,
+        TypeDefinition::Object(definition) => &definition.name,
+        TypeDefinition::Interface(definition) => &definition.name,
+        TypeDefinition::Union(definition) => &definition.name,
+        TypeDefinition::Enum(definition) => &definition.name,
+        TypeDefinition::InputObject(definition) => &definition.name,
+    }
+}
+
+fn extension_name<'a>(extension: &'a TypeExtension<'_, String>) -> &'a str {
+    match extension {
+        TypeExtension::Scalar(extension) => &extension.name,
+        TypeExtension::Object(extension) => &extension.name,
+        TypeExtension::Interface(extension) => &extension.name,
+        TypeExtension::Union(extension) => &extension.name,
+        TypeExtension::Enum(extension) => &extension.name,
+        TypeExtension::InputObject(extension) => &extension.name,
+    }
+}
+
+/// Merges an extension into the type that it extends.
+#[expect(
+    clippy::needless_pass_by_ref_mut,
+    reason = "the match on the tuple changes `base`, which the lint does not see"
+)]
+fn extend_type<'a>(base: &mut TypeDefinition<'a, String>, extension: TypeExtension<'a, String>) -> Result<()> {
+    match (base, extension) {
+        // An extension of a scalar holds only directives, and the model has no applied directives.
+        (TypeDefinition::Scalar(_), TypeExtension::Scalar(_)) => Ok(()),
+        (TypeDefinition::Object(base), TypeExtension::Object(extension)) => {
+            let name = &base.name;
+            extend_members(name, &mut base.fields, extension.fields, |field| &field.name)?;
+            extend_members(
+                name,
+                &mut base.implements_interfaces,
+                extension.implements_interfaces,
+                |interface| interface,
+            )
+        }
+        (TypeDefinition::Interface(base), TypeExtension::Interface(extension)) => {
+            let name = &base.name;
+            extend_members(name, &mut base.fields, extension.fields, |field| &field.name)?;
+            extend_members(
+                name,
+                &mut base.implements_interfaces,
+                extension.implements_interfaces,
+                |interface| interface,
+            )
+        }
+        (TypeDefinition::Union(base), TypeExtension::Union(extension)) => {
+            extend_members(&base.name, &mut base.types, extension.types, |member| member)
+        }
+        (TypeDefinition::Enum(base), TypeExtension::Enum(extension)) => {
+            extend_members(&base.name, &mut base.values, extension.values, |value| &value.name)
+        }
+        (TypeDefinition::InputObject(base), TypeExtension::InputObject(extension)) => {
+            extend_members(&base.name, &mut base.fields, extension.fields, |field| &field.name)
+        }
+        (base, _) => bail!(
+            "Type extension of '{}' has another kind than the type that it extends",
+            definition_name(base)
+        ),
+    }
+}
+
+fn extend_members<T>(type_name: &str, members: &mut Vec<T>, added: Vec<T>, name: impl Fn(&T) -> &String) -> Result<()> {
+    for member in added {
+        if members.iter().any(|existing| name(existing) == name(&member)) {
+            bail!(
+                "Type extension of '{type_name}' repeats '{}', which the type already has",
+                name(&member)
+            );
+        }
+        members.push(member);
+    }
+    Ok(())
+}
+
+fn extract_type(definition: &TypeDefinition<String>) -> Result<GraphQLType> {
+    Ok(match definition {
+        TypeDefinition::Object(object) => GraphQLType {
+            fields: extract_fields(&object.name, &object.fields)?,
+            interfaces: object.implements_interfaces.clone(),
+            ..GraphQLType::new(object.name.clone(), TypeKind::Object, object.description.clone())
+        },
+        TypeDefinition::Interface(interface) => GraphQLType {
+            fields: extract_fields(&interface.name, &interface.fields)?,
+            interfaces: interface.implements_interfaces.clone(),
+            ..GraphQLType::new(
+                interface.name.clone(),
+                TypeKind::Interface,
+                interface.description.clone(),
+            )
+        },
+        TypeDefinition::Union(union) => GraphQLType {
+            possible_types: union.types.clone(),
+            ..GraphQLType::new(union.name.clone(), TypeKind::Union, union.description.clone())
+        },
+        TypeDefinition::Enum(enum_type) => GraphQLType {
+            enum_values: enum_type
+                .values
+                .iter()
+                .map(|value| GraphQLEnumValue {
+                    name: value.name.clone(),
+                    description: value.description.clone(),
+                    is_deprecated: value.directives.iter().any(|d| d.name == "deprecated"),
+                    deprecation_reason: extract_deprecation_reason(&value.directives),
+                })
+                .collect(),
+            ..GraphQLType::new(enum_type.name.clone(), TypeKind::Enum, enum_type.description.clone())
+        },
+        TypeDefinition::InputObject(input) => GraphQLType {
+            input_fields: input
+                .fields
+                .iter()
+                .map(|field| {
+                    ensure_supported_type(&format!("{}.{}", input.name, field.name), &field.value_type)?;
+                    Ok(GraphQLInputField {
+                        name: field.name.clone(),
+                        type_name: extract_bare_type_name(&field.value_type),
+                        is_nullable: is_nullable_type(&field.value_type),
+                        is_list: is_list_type(&field.value_type),
+                        list_item_nullable: extract_list_item_nullability(&field.value_type),
+                        default_value: field.default_value.as_ref().map(format_default_value),
+                        description: field.description.clone(),
+                    })
+                })
+                .collect::<Result<_>>()?,
+            ..GraphQLType::new(input.name.clone(), TypeKind::InputObject, input.description.clone())
+        },
+        TypeDefinition::Scalar(scalar) => {
+            GraphQLType::new(scalar.name.clone(), TypeKind::Scalar, scalar.description.clone())
+        }
+    })
 }
 
 /// Auto-detect format and parse GraphQL schema
@@ -563,9 +680,11 @@ fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
         .or_else(|| envelope.data.map(|data| data.schema))
         .ok_or_else(|| anyhow!("GraphQL introspection JSON must contain '__schema' or 'data.__schema'"))?;
 
-    let query_type_name = introspection.query_type.as_ref().map(|t| t.name.as_str());
-    let mutation_type_name = introspection.mutation_type.as_ref().map(|t| t.name.as_str());
-    let subscription_type_name = introspection.subscription_type.as_ref().map(|t| t.name.as_str());
+    let roots = RootNames {
+        query: introspection.query_type.map(|t| t.name),
+        mutation: introspection.mutation_type.map(|t| t.name),
+        subscription: introspection.subscription_type.map(|t| t.name),
+    };
 
     let mut schema = GraphQLSchema {
         types: BTreeMap::new(),
@@ -591,6 +710,7 @@ fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
         description: introspection.description,
     };
 
+    let mut order = Vec::new();
     for type_def in introspection.types {
         let Some(name) = type_def.name.clone() else {
             continue;
@@ -617,6 +737,12 @@ fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
                 .into_iter()
                 .map(|possible| possible.name)
                 .collect(),
+            interfaces: type_def
+                .interfaces
+                .unwrap_or_default()
+                .into_iter()
+                .map(|interface| interface.name)
+                .collect(),
             enum_values: type_def
                 .enum_values
                 .unwrap_or_default()
@@ -636,45 +762,22 @@ fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
                 .collect::<Result<Vec<_>>>()?,
         };
 
-        if query_type_name == Some(name.as_str()) {
-            schema.queries = gql_type.fields;
-        } else if mutation_type_name == Some(name.as_str()) {
-            schema.mutations = gql_type.fields;
-        } else if subscription_type_name == Some(name.as_str()) {
-            schema.subscriptions = gql_type.fields;
-        } else if schema.types.insert(name.clone(), gql_type).is_some() {
+        if schema.types.insert(name.clone(), gql_type).is_some() {
             return Err(anyhow!(
                 "Duplicate type definition: '{name}' is defined more than once in the schema"
             ));
         }
-    }
-
-    if schema.types.is_empty() && schema.queries.is_empty() {
-        return Err(anyhow!("Empty GraphQL schema - no types or queries defined"));
-    }
-
-    if schema.queries.is_empty() {
-        return Err(anyhow!(
-            "Invalid GraphQL schema - Query type is required by the GraphQL specification.\n\
-             Add a Query type to your schema:\n\
-             type Query {{\n  hello: String!\n}}"
-        ));
+        order.push(name);
     }
 
     ensure_valid_names(&schema)?;
-
-    Ok(schema)
+    complete_schema(schema, &order, roots)
 }
 
 /// The SDL grammar only admits names, but introspection JSON can hold any string.
 fn ensure_valid_names(schema: &GraphQLSchema) -> Result<()> {
     let types = schema.types.values();
-    let fields = types
-        .clone()
-        .flat_map(|definition| &definition.fields)
-        .chain(&schema.queries)
-        .chain(&schema.mutations)
-        .chain(&schema.subscriptions);
+    let fields = types.clone().flat_map(|definition| &definition.fields);
     let arguments = fields
         .clone()
         .flat_map(|field| &field.arguments)
@@ -683,7 +786,11 @@ fn ensure_valid_names(schema: &GraphQLSchema) -> Result<()> {
 
     let names = types
         .clone()
-        .flat_map(|definition| std::iter::once(&definition.name).chain(&definition.possible_types))
+        .flat_map(|definition| {
+            std::iter::once(&definition.name)
+                .chain(&definition.possible_types)
+                .chain(&definition.interfaces)
+        })
         .chain(types.flat_map(|definition| definition.enum_values.iter().map(|value| &value.name)))
         .chain(fields.flat_map(|field| [&field.name, &field.type_name]))
         .chain(arguments.flat_map(|argument| [&argument.name, &argument.type_name]))
@@ -764,18 +871,22 @@ fn introspection_input_field_to_graphql(field: IntrospectionInputValueDef) -> Re
     })
 }
 
+/// The named type inside a type reference, which is at most one list deep.
 fn introspection_bare_type_name(type_ref: &IntrospectionTypeRef) -> Result<String> {
-    if let Some(name) = &type_ref.name {
-        return Ok(name.clone());
+    let mut in_list = false;
+    let mut current = type_ref;
+    loop {
+        if let Some(name) = &current.name {
+            return Ok(name.clone());
+        }
+        if current.kind == "LIST" && std::mem::replace(&mut in_list, true) {
+            bail!("Unsupported GraphQL type in the introspection JSON: a list of lists");
+        }
+        current = current
+            .of_type
+            .as_deref()
+            .ok_or_else(|| anyhow!("Invalid GraphQL introspection type reference: missing terminal named type"))?;
     }
-
-    if let Some(inner) = &type_ref.of_type {
-        return introspection_bare_type_name(inner);
-    }
-
-    Err(anyhow!(
-        "Invalid GraphQL introspection type reference: missing terminal named type"
-    ))
 }
 
 fn introspection_is_nullable_type(type_ref: &IntrospectionTypeRef) -> bool {
@@ -845,72 +956,88 @@ fn extract_deprecation_reason(directives: &[graphql_parser::schema::Directive<St
     })
 }
 
-/// Extract fields from an Object type definition (SDL)
-fn extract_fields_from_object(obj: &ObjectType<String>) -> Vec<GraphQLField> {
-    obj.fields
+/// Extract a directive definition (SDL)
+fn extract_directive(directive: &DirectiveDefinition<String>) -> Result<GraphQLDirective> {
+    Ok(GraphQLDirective {
+        name: directive.name.clone(),
+        locations: directive
+            .locations
+            .iter()
+            .map(|location| location.as_str().to_string())
+            .collect(),
+        arguments: extract_arguments(&format!("@{}", directive.name), &directive.arguments)?,
+        description: directive.description.clone(),
+    })
+}
+
+/// Extract the fields of an Object or Interface type definition (SDL)
+fn extract_fields(type_name: &str, fields: &[Field<String>]) -> Result<Vec<GraphQLField>> {
+    fields
         .iter()
-        .map(|field| GraphQLField {
-            name: field.name.clone(),
-            type_name: extract_bare_type_name(&field.field_type),
-            is_list: is_list_type(&field.field_type),
-            list_item_nullable: extract_list_item_nullability(&field.field_type),
-            is_nullable: is_nullable_type(&field.field_type),
-            arguments: field
-                .arguments
-                .iter()
-                .map(|arg| GraphQLArgument {
-                    name: arg.name.clone(),
-                    type_name: extract_bare_type_name(&arg.value_type),
-                    is_nullable: is_nullable_type(&arg.value_type),
-                    is_list: is_list_type(&arg.value_type),
-                    list_item_nullable: extract_list_item_nullability(&arg.value_type),
-                    default_value: arg.default_value.as_ref().map(format_default_value),
-                    description: arg.description.clone(),
-                })
-                .collect(),
-            description: field.description.clone(),
-            deprecation_reason: extract_deprecation_reason(&field.directives),
+        .map(|field| {
+            let place = format!("{type_name}.{}", field.name);
+            ensure_supported_type(&place, &field.field_type)?;
+            Ok(GraphQLField {
+                name: field.name.clone(),
+                type_name: extract_bare_type_name(&field.field_type),
+                is_list: is_list_type(&field.field_type),
+                list_item_nullable: extract_list_item_nullability(&field.field_type),
+                is_nullable: is_nullable_type(&field.field_type),
+                arguments: extract_arguments(&place, &field.arguments)?,
+                description: field.description.clone(),
+                deprecation_reason: extract_deprecation_reason(&field.directives),
+            })
         })
         .collect()
 }
 
-/// Extract fields from an Interface type definition (SDL)
-fn extract_fields_from_interface(interface: &graphql_parser::schema::InterfaceType<String>) -> Vec<GraphQLField> {
-    interface
-        .fields
+/// Extract the arguments of a field or a directive (SDL). `owner` names it in an error.
+fn extract_arguments(owner: &str, arguments: &[InputValue<String>]) -> Result<Vec<GraphQLArgument>> {
+    arguments
         .iter()
-        .map(|field| GraphQLField {
-            name: field.name.clone(),
-            type_name: extract_bare_type_name(&field.field_type),
-            is_list: is_list_type(&field.field_type),
-            list_item_nullable: extract_list_item_nullability(&field.field_type),
-            is_nullable: is_nullable_type(&field.field_type),
-            arguments: field
-                .arguments
-                .iter()
-                .map(|arg| GraphQLArgument {
-                    name: arg.name.clone(),
-                    type_name: extract_bare_type_name(&arg.value_type),
-                    is_nullable: is_nullable_type(&arg.value_type),
-                    is_list: is_list_type(&arg.value_type),
-                    list_item_nullable: extract_list_item_nullability(&arg.value_type),
-                    default_value: arg.default_value.as_ref().map(format_default_value),
-                    description: arg.description.clone(),
-                })
-                .collect(),
-            description: field.description.clone(),
-            deprecation_reason: extract_deprecation_reason(&field.directives),
+        .map(|argument| {
+            ensure_supported_type(&format!("{owner}({}:)", argument.name), &argument.value_type)?;
+            Ok(GraphQLArgument {
+                name: argument.name.clone(),
+                type_name: extract_bare_type_name(&argument.value_type),
+                is_nullable: is_nullable_type(&argument.value_type),
+                is_list: is_list_type(&argument.value_type),
+                list_item_nullable: extract_list_item_nullability(&argument.value_type),
+                default_value: argument.default_value.as_ref().map(format_default_value),
+                description: argument.description.clone(),
+            })
         })
         .collect()
+}
+
+/// The model holds one level of lists, so a list of lists would become a plain list.
+fn ensure_supported_type(place: &str, value_type: &Type<String>) -> Result<()> {
+    let mut depth = 0;
+    let mut current = value_type;
+    loop {
+        match current {
+            Type::NamedType(_) => return Ok(()),
+            Type::NonNullType(inner) => current = inner,
+            Type::ListType(inner) => {
+                depth += 1;
+                if depth > 1 {
+                    bail!(
+                        "Unsupported GraphQL type of '{place}': '{}' is a list of lists",
+                        format_type(value_type)
+                    );
+                }
+                current = inner;
+            }
+        }
+    }
 }
 
 /// Format a GraphQL type for display
-#[allow(dead_code)]
-fn format_type(type_def: &graphql_parser::schema::Type<String>) -> String {
+fn format_type(type_def: &Type<String>) -> String {
     match type_def {
-        graphql_parser::schema::Type::NamedType(name) => name.clone(),
-        graphql_parser::schema::Type::ListType(inner) => format!("[{}]", format_type(inner)),
-        graphql_parser::schema::Type::NonNullType(inner) => format!("{}!", format_type(inner)),
+        Type::NamedType(name) => name.clone(),
+        Type::ListType(inner) => format!("[{}]", format_type(inner)),
+        Type::NonNullType(inner) => format!("{}!", format_type(inner)),
     }
 }
 
@@ -1901,5 +2028,216 @@ mod tests {
 
         assert_eq!(schema.queries.len(), 1);
         assert_eq!(schema.queries[0].name, "hello");
+    }
+
+    #[test]
+    fn type_extensions_are_merged_into_their_types() {
+        let schema = parse_graphql_sdl_string(
+            r#"
+            extend type Query { user(id: ID!): User }
+            type Query { hello: String! }
+            interface Named { name: String! }
+            interface Node { id: ID! }
+            type User implements Node { id: ID! }
+            extend type User implements Named { name: String! }
+            extend interface Node { version: Int }
+            enum Role { ADMIN }
+            extend enum Role { GUEST }
+            input Filter { limit: Int }
+            extend input Filter { offset: Int }
+            type Post { id: ID! }
+            union Result = User
+            extend union Result = Post
+            scalar Date
+            extend scalar Date @specifiedBy(url: "https://example.com/date")
+        "#,
+        )
+        .expect("the extensions are valid");
+
+        let names = |fields: &[GraphQLField]| fields.iter().map(|field| field.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&schema.queries), ["hello", "user"]);
+        assert_eq!(names(&schema.types["User"].fields), ["id", "name"]);
+        assert_eq!(schema.types["User"].interfaces, ["Node", "Named"]);
+        assert_eq!(schema.types["Named"].possible_types, ["User"]);
+        assert_eq!(names(&schema.types["Node"].fields), ["id", "version"]);
+        let roles: Vec<_> = schema.types["Role"]
+            .enum_values
+            .iter()
+            .map(|value| &value.name)
+            .collect();
+        assert_eq!(roles, ["ADMIN", "GUEST"]);
+        let filters: Vec<_> = schema.types["Filter"]
+            .input_fields
+            .iter()
+            .map(|field| &field.name)
+            .collect();
+        assert_eq!(filters, ["limit", "offset"]);
+        assert_eq!(schema.types["Result"].possible_types, ["User", "Post"]);
+    }
+
+    #[test]
+    fn a_type_extension_that_does_not_fit_is_an_error() {
+        for (extension, message) in [
+            (
+                "extend type Missing { id: ID! }",
+                "'Missing', which the schema does not define",
+            ),
+            ("extend interface User { name: String }", "'User' has another kind"),
+            ("extend type User { id: ID! }", "'User' repeats 'id'"),
+        ] {
+            let sdl = format!("type Query {{ user: User }} type User {{ id: ID! }} {extension}");
+            let error = parse_graphql_sdl_string(&sdl).expect_err(extension).to_string();
+            assert!(error.contains(message), "{extension}: {error}");
+        }
+    }
+
+    #[test]
+    fn the_schema_definition_names_the_root_types() {
+        let schema = parse_graphql_sdl_string(
+            r#"
+            schema { query: RootQuery mutation: Changes }
+            interface Entry { self: RootQuery }
+            type RootQuery implements Entry { self: RootQuery health: String! }
+            type Changes { reset: Payload! }
+            type Payload { query: RootQuery }
+            type Subscription { plan: String }
+        "#,
+        )
+        .expect("the root types are defined");
+
+        assert_eq!(schema.queries.len(), 2);
+        assert_eq!(schema.queries[0].type_name, "Query");
+        assert_eq!(schema.mutations[0].name, "reset");
+        assert!(schema.subscriptions.is_empty(), "Subscription is a plain type here");
+        assert_eq!(schema.types["Payload"].fields[0].type_name, "Query");
+        assert_eq!(schema.types["Entry"].possible_types, ["Query"]);
+        let names: Vec<_> = schema.types.keys().map(String::as_str).collect();
+        assert_eq!(names, ["Entry", "Payload", "Subscription"]);
+    }
+
+    #[test]
+    fn a_schema_definition_that_does_not_fit_is_an_error() {
+        for (sdl, message) in [
+            (
+                "schema { query: Missing } type Query { id: ID }",
+                "query root type 'Missing'",
+            ),
+            (
+                "schema { query: Root } type Root { id: ID } type Query { id: ID }",
+                "another type with that name",
+            ),
+            (
+                "schema { query: Query } schema { query: Query } type Query { id: ID }",
+                "Duplicate schema definition",
+            ),
+            (
+                "schema { mutation: Root } type Root { id: Other } type Other { id: ID }",
+                "Query type is required",
+            ),
+        ] {
+            let error = parse_graphql_sdl_string(sdl).expect_err(sdl).to_string();
+            assert!(error.contains(message), "{sdl}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_second_query_type_is_an_error() {
+        let error = parse_graphql_sdl_string("type Query { a: Int } type Query { b: Int }")
+            .expect_err("Query is defined twice")
+            .to_string();
+        assert!(error.contains("Duplicate type definition: 'Query'"), "{error}");
+    }
+
+    #[test]
+    fn an_undefined_interface_is_an_error() {
+        let error = parse_graphql_sdl_string("type Query { user: User } type User implements Node { id: ID! }")
+            .expect_err("Node is not defined")
+            .to_string();
+        assert!(error.contains("'User' implements 'Node'"), "{error}");
+    }
+
+    #[test]
+    fn directive_locations_have_their_graphql_names() {
+        let schema = parse_graphql_sdl_string(
+            "directive @auth on FIELD_DEFINITION | OBJECT | INPUT_FIELD_DEFINITION type Query { id: ID }",
+        )
+        .expect("the directive is valid");
+        assert_eq!(
+            schema.directives[0].locations,
+            ["FIELD_DEFINITION", "OBJECT", "INPUT_FIELD_DEFINITION"]
+        );
+    }
+
+    #[test]
+    fn a_list_of_lists_is_an_error() {
+        for (sdl, place) in [
+            ("type Query { matrix: [[Int!]!]! }", "'Query.matrix': '[[Int!]!]!'"),
+            (
+                "type Query { sum(rows: [[Int]]): Int }",
+                "'Query.sum(rows:)': '[[Int]]'",
+            ),
+            (
+                "type Query { id: ID } input Grid { rows: [[Int]] }",
+                "'Grid.rows': '[[Int]]'",
+            ),
+        ] {
+            let error = parse_graphql_sdl_string(sdl).expect_err(sdl).to_string();
+            assert!(error.contains(place), "{sdl}: {error}");
+        }
+    }
+
+    /// An introspection document with a custom root type and an interface.
+    fn introspection_with_interface(matrix: &Value) -> Value {
+        let string = json!({ "kind": "SCALAR", "name": "String" });
+        json!({
+            "__schema": {
+                "queryType": { "name": "Root" },
+                "types": [
+                    {
+                        "kind": "OBJECT",
+                        "name": "Root",
+                        "fields": [
+                            { "name": "node", "args": [], "type": { "kind": "INTERFACE", "name": "Node" } },
+                            { "name": "matrix", "args": [], "type": matrix }
+                        ]
+                    },
+                    {
+                        "kind": "INTERFACE",
+                        "name": "Node",
+                        "interfaces": [],
+                        "fields": [
+                            { "name": "root", "args": [], "type": { "kind": "OBJECT", "name": "Root" } }
+                        ]
+                    },
+                    {
+                        "kind": "OBJECT",
+                        "name": "User",
+                        "interfaces": [{ "name": "Node" }],
+                        "fields": [{ "name": "name", "args": [], "type": string }]
+                    }
+                ],
+                "directives": []
+            }
+        })
+    }
+
+    #[test]
+    fn introspection_json_keeps_interfaces_and_custom_root_types() {
+        let list = json!({ "kind": "LIST", "ofType": { "kind": "SCALAR", "name": "Int" } });
+        let schema = parse_graphql_introspection_value(&introspection_with_interface(&list)).expect("valid schema");
+        assert_eq!(schema.queries.len(), 2);
+        assert_eq!(schema.types["User"].interfaces, ["Node"]);
+        assert_eq!(schema.types["Node"].possible_types, ["User"]);
+        assert_eq!(schema.types["Node"].fields[0].type_name, "Query");
+    }
+
+    #[test]
+    fn a_list_of_lists_in_introspection_json_is_an_error() {
+        let list = json!({ "kind": "LIST", "ofType": { "kind": "SCALAR", "name": "Int" } });
+        let nested = json!({ "kind": "LIST", "ofType": { "kind": "NON_NULL", "ofType": list } });
+        let error = parse_graphql_introspection_value(&introspection_with_interface(&nested))
+            .expect_err("a list of lists")
+            .to_string();
+        assert!(error.contains("a list of lists"), "{error}");
     }
 }

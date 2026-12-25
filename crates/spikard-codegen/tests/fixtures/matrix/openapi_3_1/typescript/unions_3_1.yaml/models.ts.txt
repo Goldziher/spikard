@@ -1,0 +1,65 @@
+// Shelter API 1.0.0
+
+import { z } from "zod";
+
+export const CatSchema = z.object({
+  kind: z.string(),
+  name: z.string(),
+  indoor: z.boolean().optional(),
+});
+export type Cat = z.infer<typeof CatSchema>;
+
+export const DogSchema = z.object({
+  kind: z.string(),
+  name: z.string(),
+  trained: z.boolean().optional(),
+});
+export type Dog = z.infer<typeof DogSchema>;
+
+export const PetSchema = z.discriminatedUnion("kind", [CatSchema.extend({ kind: z.enum(["cat", "kitten"]) }), DogSchema.extend({ kind: z.literal("dog") })]);
+export type Pet = z.infer<typeof PetSchema>;
+
+export const CardPaymentSchema = z.object({
+  method: z.literal("card"),
+  last4: z.string().min(4).max(4),
+});
+export type CardPayment = z.infer<typeof CardPaymentSchema>;
+
+export const CashPaymentSchema = z.object({
+  method: z.literal("cash"),
+});
+export type CashPayment = z.infer<typeof CashPaymentSchema>;
+
+export const PaymentSchema = z.discriminatedUnion("method", [CardPaymentSchema, CashPaymentSchema]);
+export type Payment = z.infer<typeof PaymentSchema>;
+
+export const EmailSchema = z.object({
+  address: z.string(),
+});
+export type Email = z.infer<typeof EmailSchema>;
+
+export const PhoneSchema = z.object({
+  number: z.string(),
+  extension: z.string().nullable().optional(),
+});
+export type Phone = z.infer<typeof PhoneSchema>;
+
+export const ContactSchema = z.union([EmailSchema, PhoneSchema]);
+export type Contact = z.infer<typeof ContactSchema>;
+
+export const ReferenceSchema = z.union([z.string(), z.number().int()]);
+export type Reference = z.infer<typeof ReferenceSchema>;
+
+export const AdoptionShelfSchema = z.union([z.string(), z.number().int()]);
+export type AdoptionShelf = z.infer<typeof AdoptionShelfSchema>;
+
+export const AdoptionSchema = z.object({
+  pet: PetSchema,
+  payment: PaymentSchema,
+  contact: ContactSchema,
+  reference: ReferenceSchema,
+  secondContact: ContactSchema.nullable().optional(),
+  note: z.string().nullable().optional(),
+  shelf: AdoptionShelfSchema.nullable().optional(),
+});
+export type Adoption = z.infer<typeof AdoptionSchema>;

@@ -4,6 +4,7 @@
 //! in linear time, references never leave the document, and the document has a maximum size.
 
 use jsonschema::{Draft, PatternOptions, Validator};
+use serde::Serialize;
 use serde_json::Value;
 use std::io;
 
@@ -17,7 +18,7 @@ pub(super) enum SchemaCompileError {
 }
 
 pub(super) fn compile(schema: &Value, max_bytes: usize) -> Result<Validator, SchemaCompileError> {
-    if !fits(schema, max_bytes) {
+    if json_len_within(schema, max_bytes).is_none() {
         return Err(SchemaCompileError::TooLarge { limit: max_bytes });
     }
     jsonschema::options()
@@ -32,9 +33,11 @@ pub(super) fn compile(schema: &Value, max_bytes: usize) -> Result<Validator, Sch
         .map_err(|error| SchemaCompileError::Invalid(Box::new(error)))
 }
 
-/// Whether `schema` takes at most `max_bytes` as compact JSON. Stops at the limit.
-fn fits(schema: &Value, max_bytes: usize) -> bool {
-    serde_json::to_writer(ByteBudget { remaining: max_bytes }, schema).is_ok()
+/// The length of `value` as compact JSON, or `None` if it is over `max_bytes`. Stops at the limit.
+pub(super) fn json_len_within<T: Serialize + ?Sized>(value: &T, max_bytes: usize) -> Option<usize> {
+    let mut budget = ByteBudget { remaining: max_bytes };
+    serde_json::to_writer(&mut budget, value).ok()?;
+    Some(max_bytes - budget.remaining)
 }
 
 /// Discards what is written to it and fails once that exceeds the budget.

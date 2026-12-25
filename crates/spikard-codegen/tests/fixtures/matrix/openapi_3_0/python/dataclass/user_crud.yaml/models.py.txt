@@ -1,0 +1,170 @@
+# User Management API 2.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from typing import (
+    Any,
+    Literal,
+    TypeAlias,
+)
+from uuid import UUID
+
+
+
+@dataclass(kw_only=True, slots=True)
+class User:
+    # Unique user identifier
+    id: UUID
+    # User email address
+    email: str
+    # User full name
+    name: str
+    # User role
+    role: UserRole
+    # Account status
+    #
+    # Default: `"active"`.
+    status: UserStatus
+    # Phone number
+    phone: str | None = None
+    # Email verification status
+    #
+    # Default: `false`.
+    emailVerified: bool | None = None
+    lastLoginAt: dt.datetime | None = None
+    createdAt: dt.datetime | None = None
+    updatedAt: dt.datetime | None = None
+    # Additional user metadata
+    metadata: dict[str, Any] | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UserProfileSocialLinks:
+    twitter: str | None = None
+    linkedin: str | None = None
+    github: str | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UserProfilePreferences:
+    # Default: `true`.
+    emailNotifications: bool | None = None
+    # Default: `"private"`.
+    privacyLevel: UserProfilePreferencesPrivacyLevel | None = None
+    # Default: `"auto"`.
+    theme: UserProfilePreferencesTheme | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UserProfile:
+    id: UUID | None = None
+    userId: UUID | None = None
+    bio: str | None = None
+    avatar: str | None = None
+    location: str | None = None
+    website: str | None = None
+    birthDate: dt.date | None = None
+    socialLinks: UserProfileSocialLinks | None = None
+    preferences: UserProfilePreferences | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class CreateUserInput:
+    email: str
+    name: str
+    password: str
+    phone: str | None = None
+    # Default: `"user"`.
+    role: CreateUserInputRole | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UpdateUserInput:
+    email: str | None = None
+    name: str | None = None
+    phone: str | None = None
+    role: UpdateUserInputRole | None = None
+    status: UpdateUserInputStatus | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UpdateProfileInputSocialLinks:
+    twitter: str | None = None
+    linkedin: str | None = None
+    github: str | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UpdateProfileInputPreferences:
+    emailNotifications: bool | None = None
+    privacyLevel: UpdateProfileInputPreferencesPrivacyLevel | None = None
+    theme: UpdateProfileInputPreferencesTheme | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UpdateProfileInput:
+    bio: str | None = None
+    avatar: str | None = None
+    location: str | None = None
+    website: str | None = None
+    birthDate: dt.date | None = None
+    socialLinks: UpdateProfileInputSocialLinks | None = None
+    preferences: UpdateProfileInputPreferences | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class AuthToken:
+    # JWT access token
+    accessToken: str | None = None
+    # Default: `"Bearer"`.
+    tokenType: AuthTokenTokenType | None = None
+    # Token expiration time in seconds
+    expiresIn: int | None = None
+    # Refresh token for obtaining new access tokens
+    refreshToken: str | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Pagination:
+    page: int | None = None
+    pageSize: int | None = None
+    total: int | None = None
+    totalPages: int | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class ValidationError:
+    error: str | None = None
+    code: str | None = None
+    fields: dict[str, list[str]] | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class ListUsersResponse200:
+    data: list[User] | None = None
+    pagination: Pagination | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class LoginRequest:
+    email: str
+    password: str
+    # Default: `false`.
+    rememberMe: bool | None = None
+
+
+UserRole: TypeAlias = Literal["admin", "moderator", "user"]
+UserStatus: TypeAlias = Literal["active", "inactive", "suspended"]
+UserProfilePreferencesPrivacyLevel: TypeAlias = Literal["public", "friends", "private"]
+UserProfilePreferencesTheme: TypeAlias = Literal["light", "dark", "auto"]
+CreateUserInputRole: TypeAlias = Literal["admin", "moderator", "user"]
+UpdateUserInputRole: TypeAlias = Literal["admin", "moderator", "user"]
+UpdateUserInputStatus: TypeAlias = Literal["active", "inactive", "suspended"]
+UpdateProfileInputPreferencesPrivacyLevel: TypeAlias = Literal["public", "friends", "private"]
+UpdateProfileInputPreferencesTheme: TypeAlias = Literal["light", "dark", "auto"]
+AuthTokenTokenType: TypeAlias = Literal["Bearer"]
+ListUsersRole: TypeAlias = Literal["admin", "moderator", "user"]
+ListUsersStatus: TypeAlias = Literal["active", "inactive", "suspended"]
+ListUsersSortBy: TypeAlias = Literal["createdAt", "name", "email"]

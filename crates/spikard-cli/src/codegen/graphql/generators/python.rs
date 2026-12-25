@@ -7,9 +7,10 @@
 use super::GraphQLGenerator;
 use super::base::{literal_content, member_identifier, type_identifier};
 use crate::codegen::graphql::sdl::{SdlBuilder, TargetLanguage, TypeMapper};
-use crate::codegen::graphql::spec_parser::GraphQLSchema;
+use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField, GraphQLSchema, GraphQLType, TypeKind};
 use anyhow::Result;
-use spikard_codegen::escape::{Escaped, IdentifierKind, Language, python};
+use spikard_codegen::escape::{Escaped, IdentifierKind, Language, Scope, python};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct PythonGenerator;
@@ -17,8 +18,6 @@ pub struct PythonGenerator;
 impl GraphQLGenerator for PythonGenerator {
     #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_types(&self, schema: &GraphQLSchema) -> Result<String> {
-        use crate::codegen::graphql::spec_parser::TypeKind;
-
         let mut code = String::new();
         code.push_str("#!/usr/bin/env python3\n");
         code.push_str("# ruff: noqa: EXE001, I001\n");
@@ -29,13 +28,11 @@ impl GraphQLGenerator for PythonGenerator {
         code.push_str("\"\"\"GraphQL types generated from schema.\"\"\"\n\n");
 
         let has_enums = schema.types.values().any(|t| t.kind == TypeKind::Enum);
-        let has_structs = schema.types.values().any(|t| {
-            matches!(t.kind, TypeKind::InputObject | TypeKind::Object)
-                && t.name != "Query"
-                && t.name != "Mutation"
-                && t.name != "Subscription"
-        });
-        let has_unions = schema.types.values().any(|t| t.kind == TypeKind::Union);
+        let has_structs = schema
+            .types
+            .values()
+            .any(|t| is_struct(t, schema) && t.name != "Query" && t.name != "Mutation" && t.name != "Subscription");
+        let has_aliases = schema.types.values().any(|type_def| is_alias(type_def, schema));
 
         code.push_str("from __future__ import annotations\n");
 
@@ -45,7 +42,7 @@ impl GraphQLGenerator for PythonGenerator {
         if has_structs {
             code.push_str("from msgspec import Struct\n");
         }
-        if has_unions {
+        if has_aliases {
             code.push_str("from typing import TypeAlias\n");
         }
 
@@ -73,6 +70,19 @@ impl GraphQLGenerator for PythonGenerator {
                     ));
                 }
                 code.push_str("\n\n");
+            }
+        }
+
+        for type_def in schema.types.values() {
+            if type_def.kind == TypeKind::Scalar && is_alias(type_def, schema) {
+                if let Some(desc) = &type_def.description {
+                    code.push_str(&format!("{}\n", python::comment(desc, 0)));
+                }
+                code.push_str(&format!(
+                    "{}: TypeAlias = {}\n\n",
+                    type_identifier(Language::Python, &type_def.name),
+                    mapper.map_scalar(&type_def.name)
+                ));
             }
         }
 
@@ -108,7 +118,7 @@ impl GraphQLGenerator for PythonGenerator {
                     }
                 }
                 code.push_str("\n\n");
-            } else if type_def.kind == TypeKind::Object
+            } else if is_struct(type_def, schema)
                 && type_def.name != "Query"
                 && type_def.name != "Mutation"
                 && type_def.name != "Subscription"
@@ -120,7 +130,12 @@ impl GraphQLGenerator for PythonGenerator {
                 if let Some(desc) = &type_def.description {
                     code.push_str(&format!("    {}\n", python::docstring(desc, 4)));
                 } else {
-                    code.push_str(&format!("    \"\"\"GraphQL object type {}.\"\"\"\n", type_def.name));
+                    let label = if type_def.kind == TypeKind::Interface {
+                        "interface"
+                    } else {
+                        "object type"
+                    };
+                    code.push_str(&format!("    \"\"\"GraphQL {label} {}.\"\"\"\n", type_def.name));
                 }
                 if type_def.fields.is_empty() {
                     code.push_str("    pass\n");
@@ -143,13 +158,14 @@ impl GraphQLGenerator for PythonGenerator {
                     }
                 }
                 code.push_str("\n\n");
-            } else if type_def.kind == TypeKind::Union {
-                let members = type_def
-                    .possible_types
-                    .iter()
+            } else if matches!(type_def.kind, TypeKind::Union | TypeKind::Interface) {
+                let mut members = declared_members(type_def, schema)
                     .map(|name| type_identifier(Language::Python, name))
                     .collect::<Vec<_>>()
                     .join(" | ");
+                if members.is_empty() {
+                    members.push_str("object");
+                }
                 code.push_str(&format!(
                     "{}: TypeAlias = \"{members}\"\n",
                     type_identifier(Language::Python, &type_def.name)
@@ -179,52 +195,18 @@ impl GraphQLGenerator for PythonGenerator {
         code.push_str("if TYPE_CHECKING:\n");
         code.push_str("    from graphql import GraphQLResolveInfo\n");
 
-        let mut used_types = std::collections::BTreeSet::new();
-
-        for query in &schema.queries {
-            if let Some(type_name) = extract_base_type_name(&query.type_name)
-                && is_custom_type(&type_name, schema)
-            {
-                used_types.insert(type_name);
-            }
-            for arg in &query.arguments {
-                if let Some(type_name) = extract_base_type_name(&arg.type_name)
-                    && is_custom_type(&type_name, schema)
-                {
-                    used_types.insert(type_name);
-                }
-            }
-        }
-
-        for mutation in &schema.mutations {
-            if let Some(type_name) = extract_base_type_name(&mutation.type_name)
-                && is_custom_type(&type_name, schema)
-            {
-                used_types.insert(type_name);
-            }
-            for arg in &mutation.arguments {
-                if let Some(type_name) = extract_base_type_name(&arg.type_name)
-                    && is_custom_type(&type_name, schema)
-                {
-                    used_types.insert(type_name);
-                }
-            }
-        }
-
-        for subscription in &schema.subscriptions {
-            if let Some(type_name) = extract_base_type_name(&subscription.type_name)
-                && is_custom_type(&type_name, schema)
-            {
-                used_types.insert(type_name);
-            }
-            for arg in &subscription.arguments {
-                if let Some(type_name) = extract_base_type_name(&arg.type_name)
-                    && is_custom_type(&type_name, schema)
-                {
-                    used_types.insert(type_name);
-                }
-            }
-        }
+        let fields = schema
+            .queries
+            .iter()
+            .chain(&schema.mutations)
+            .chain(&schema.subscriptions);
+        let used_types: BTreeSet<&str> = fields
+            .flat_map(|field| {
+                std::iter::once(&field.type_name).chain(field.arguments.iter().map(|argument| &argument.type_name))
+            })
+            .map(|name| bare_type_name(name))
+            .filter(|name| is_custom_type(name, schema))
+            .collect();
 
         if !used_types.is_empty() {
             let types_list = used_types
@@ -237,48 +219,48 @@ impl GraphQLGenerator for PythonGenerator {
 
         code.push('\n');
 
-        let _mapper = TypeMapper::new(TargetLanguage::Python, Some(schema));
+        let mapper = TypeMapper::new(TargetLanguage::Python, Some(schema));
+        let names = ResolverNames::new(schema);
 
-        let format_resolver =
-            |name: &str, field: &crate::codegen::graphql::spec_parser::GraphQLField, schema: &GraphQLSchema| {
-                let mut sig = format!(
-                    "async def {}(parent: dict[str, object], info: GraphQLResolveInfo",
-                    resolver_name("resolve", name)
+        let signature = |name: &Escaped, parent: &str, field: &GraphQLField, return_type: &str| {
+            let mut line = format!("async def {name}({parent}, info: GraphQLResolveInfo");
+            for argument in keyword_order(&field.arguments) {
+                let argument_type = mapper.map_type_with_list_nullability(
+                    &argument.type_name,
+                    argument.is_nullable,
+                    argument.is_list,
+                    argument.list_item_nullable,
                 );
-                let needs_builtin_noqa = field.arguments.iter().any(|arg| is_python_builtin_name(&arg.name));
-
-                let mapper = TypeMapper::new(TargetLanguage::Python, Some(schema));
-                for arg in &field.arguments {
-                    let arg_type = mapper.map_type_with_list_nullability(
-                        &arg.type_name,
-                        arg.is_nullable,
-                        arg.is_list,
-                        arg.list_item_nullable,
-                    );
-                    sig.push_str(&format!(
-                        ", {}: {}",
-                        member_identifier(Language::Python, &arg.name),
-                        arg_type
-                    ));
-                }
-
-                let py_type = mapper.map_type_with_list_nullability(
-                    &field.type_name,
-                    field.is_nullable,
-                    field.is_list,
-                    field.list_item_nullable,
-                );
-                sig.push_str(&format!(") -> {py_type}:"));
-                if needs_builtin_noqa {
-                    sig.push_str("  # noqa: A002");
-                }
-                sig
-            };
+                let default = if argument.is_nullable { " = None" } else { "" };
+                line.push_str(&format!(
+                    ", {}: {argument_type}{default}",
+                    member_identifier(Language::Python, &argument.name)
+                ));
+            }
+            line.push_str(&format!(") -> {return_type}:"));
+            if field.arguments.iter().any(|arg| is_python_builtin_name(&arg.name)) {
+                line.push_str("  # noqa: A002");
+            }
+            line
+        };
+        let map_field_type = |field: &GraphQLField| {
+            mapper.map_type_with_list_nullability(
+                &field.type_name,
+                field.is_nullable,
+                field.is_list,
+                field.list_item_nullable,
+            )
+        };
 
         if !schema.queries.is_empty() {
             code.push_str("# Query resolvers\n\n");
-            for field in &schema.queries {
-                code.push_str(&format_resolver(&field.name, field, schema));
+            for (field, name) in schema.queries.iter().zip(&names.queries) {
+                code.push_str(&signature(
+                    name,
+                    "parent: dict[str, object]",
+                    field,
+                    &map_field_type(field),
+                ));
                 code.push('\n');
                 code.push_str("    \"\"\"Resolve query field.\"\"\"\n");
                 code.push_str("    raise NotImplementedError\n\n");
@@ -288,8 +270,13 @@ impl GraphQLGenerator for PythonGenerator {
 
         if !schema.mutations.is_empty() {
             code.push_str("# Mutation resolvers\n\n");
-            for field in &schema.mutations {
-                code.push_str(&format_resolver(&field.name, field, schema));
+            for (field, name) in schema.mutations.iter().zip(&names.mutations) {
+                code.push_str(&signature(
+                    name,
+                    "parent: dict[str, object]",
+                    field,
+                    &map_field_type(field),
+                ));
                 code.push('\n');
                 code.push_str("    \"\"\"Resolve mutation field.\"\"\"\n");
                 code.push_str("    raise NotImplementedError\n\n");
@@ -298,65 +285,25 @@ impl GraphQLGenerator for PythonGenerator {
 
         if !schema.subscriptions.is_empty() {
             code.push_str("\n# Subscription resolvers\n\n");
-            for field in &schema.subscriptions {
-                let mapper = TypeMapper::new(TargetLanguage::Python, Some(schema));
-                let field_type = mapper.map_type_with_list_nullability(
-                    &field.type_name,
-                    field.is_nullable,
-                    field.is_list,
-                    field.list_item_nullable,
-                );
-                let needs_builtin_noqa = field.arguments.iter().any(|arg| is_python_builtin_name(&arg.name));
+            for (field, (source, resolver)) in schema.subscriptions.iter().zip(&names.subscriptions) {
+                let field_type = map_field_type(field);
 
-                let mut source_signature = format!(
-                    "async def {}(parent: dict[str, object], info: GraphQLResolveInfo",
-                    resolver_name("subscribe", &field.name)
-                );
-                for arg in &field.arguments {
-                    let arg_type = mapper.map_type_with_list_nullability(
-                        &arg.type_name,
-                        arg.is_nullable,
-                        arg.is_list,
-                        arg.list_item_nullable,
-                    );
-                    source_signature.push_str(&format!(
-                        ", {}: {}",
-                        member_identifier(Language::Python, &arg.name),
-                        arg_type
-                    ));
-                }
-                source_signature.push_str(&format!(") -> AsyncIterator[{field_type}]:"));
-                if needs_builtin_noqa {
-                    source_signature.push_str("  # noqa: A002");
-                }
-                code.push_str(&source_signature);
+                code.push_str(&signature(
+                    source,
+                    "parent: dict[str, object]",
+                    field,
+                    &format!("AsyncIterator[{field_type}]"),
+                ));
                 code.push('\n');
                 code.push_str("    \"\"\"Stream subscription events.\"\"\"\n");
                 code.push_str("    raise NotImplementedError\n\n");
 
-                let mut resolver_signature = format!(
-                    "async def {}(value: {}, info: GraphQLResolveInfo",
-                    resolver_name("resolve", &field.name),
-                    field_type
-                );
-                for arg in &field.arguments {
-                    let arg_type = mapper.map_type_with_list_nullability(
-                        &arg.type_name,
-                        arg.is_nullable,
-                        arg.is_list,
-                        arg.list_item_nullable,
-                    );
-                    resolver_signature.push_str(&format!(
-                        ", {}: {}",
-                        member_identifier(Language::Python, &arg.name),
-                        arg_type
-                    ));
-                }
-                resolver_signature.push_str(&format!(") -> {field_type}:"));
-                if needs_builtin_noqa {
-                    resolver_signature.push_str("  # noqa: A002");
-                }
-                code.push_str(&resolver_signature);
+                code.push_str(&signature(
+                    resolver,
+                    &format!("value: {field_type}"),
+                    field,
+                    &field_type,
+                ));
                 code.push('\n');
                 code.push_str("    \"\"\"Resolve a streamed subscription event.\"\"\"\n");
                 code.push_str("    raise NotImplementedError\n\n");
@@ -388,6 +335,7 @@ impl GraphQLGenerator for PythonGenerator {
         }
         code.push_str(&format!("from ariadne import {}\n\n", ariadne_imports.join(", ")));
 
+        let names = ResolverNames::new(schema);
         let sdl = SdlBuilder::new(schema).build();
         code.push_str("# GraphQL Schema Definition Language (SDL)\n");
         code.push_str("#\n");
@@ -413,8 +361,7 @@ impl GraphQLGenerator for PythonGenerator {
         if schema.queries.is_empty() {
             code.push_str("    return\n\n");
         } else {
-            for field in &schema.queries {
-                let resolver_name = resolver_name("resolve", &field.name);
+            for (field, resolver_name) in schema.queries.iter().zip(&names.queries) {
                 code.push_str(&format!("    resolver = globals().get(\"{resolver_name}\")\n"));
                 code.push_str("    if resolver is not None:\n");
                 code.push_str(&format!("        query.set_field(\"{}\", resolver)\n", field.name));
@@ -427,8 +374,7 @@ impl GraphQLGenerator for PythonGenerator {
             code.push_str("# Mutation resolvers\n");
             code.push_str("mutation = MutationType()\n\n");
             code.push_str("def _register_mutation_resolvers() -> None:\n");
-            for field in &schema.mutations {
-                let resolver_name = resolver_name("resolve", &field.name);
+            for (field, resolver_name) in schema.mutations.iter().zip(&names.mutations) {
                 code.push_str(&format!("    resolver = globals().get(\"{resolver_name}\")\n"));
                 code.push_str("    if resolver is not None:\n");
                 code.push_str(&format!("        mutation.set_field(\"{}\", resolver)\n", field.name));
@@ -441,9 +387,7 @@ impl GraphQLGenerator for PythonGenerator {
             code.push_str("# Subscription resolvers\n");
             code.push_str("subscription = SubscriptionType()\n\n");
             code.push_str("def _register_subscription_resolvers() -> None:\n");
-            for field in &schema.subscriptions {
-                let source_name = resolver_name("subscribe", &field.name);
-                let resolver_name = resolver_name("resolve", &field.name);
+            for (field, (source_name, resolver_name)) in schema.subscriptions.iter().zip(&names.subscriptions) {
                 code.push_str(&format!("    source = globals().get(\"{source_name}\")\n"));
                 code.push_str("    if source is not None:\n");
                 code.push_str(&format!(
@@ -643,8 +587,89 @@ impl GraphQLGenerator for PythonGenerator {
     }
 }
 
-fn resolver_name(prefix: &str, field: &str) -> Escaped {
-    python::identifier(&format!("{prefix} {field}"), IdentifierKind::Function)
+/// The names of the resolver functions, in the order of the fields.
+///
+/// The functions share one module. The name of a field that more than one root type has therefore
+/// contains the operation: `resolve_query_user` and `resolve_mutation_user`.
+struct ResolverNames {
+    queries: Vec<Escaped>,
+    mutations: Vec<Escaped>,
+    /// The source of the events, and the resolver of an event.
+    subscriptions: Vec<(Escaped, Escaped)>,
+}
+
+impl ResolverNames {
+    fn new(schema: &GraphQLSchema) -> Self {
+        let base = |field: &GraphQLField| {
+            python::identifier(&format!("resolve {}", field.name), IdentifierKind::Function).to_string()
+        };
+        let mut roots_with_name: BTreeMap<String, usize> = BTreeMap::new();
+        for fields in [&schema.queries, &schema.mutations, &schema.subscriptions] {
+            for name in fields.iter().map(base).collect::<BTreeSet<_>>() {
+                *roots_with_name.entry(name).or_default() += 1;
+            }
+        }
+
+        let mut scope = Scope::new(Language::Python);
+        let mut claim = |operation: &str, field: &GraphQLField| {
+            let name = &field.name;
+            let text = if roots_with_name.get(&base(field)).is_some_and(|roots| *roots > 1) {
+                format!("resolve {operation} {name}")
+            } else {
+                format!("resolve {name}")
+            };
+            scope.claim(&text, IdentifierKind::Function)
+        };
+        let queries = schema.queries.iter().map(|field| claim("query", field)).collect();
+        let mutations = schema.mutations.iter().map(|field| claim("mutation", field)).collect();
+        let resolvers: Vec<Escaped> = schema
+            .subscriptions
+            .iter()
+            .map(|field| claim("subscription", field))
+            .collect();
+        let sources = schema
+            .subscriptions
+            .iter()
+            .map(|field| scope.claim(&format!("subscribe {}", field.name), IdentifierKind::Function));
+        Self {
+            queries,
+            mutations,
+            subscriptions: sources.zip(resolvers).collect(),
+        }
+    }
+}
+
+/// The arguments of a field with the required parameters first, because Python allows no parameter
+/// without a default after one that has a default. Ariadne passes them by keyword.
+fn keyword_order(arguments: &[GraphQLArgument]) -> impl Iterator<Item = &GraphQLArgument> {
+    let required = arguments.iter().filter(|argument| !argument.is_nullable);
+    required.chain(arguments.iter().filter(|argument| argument.is_nullable))
+}
+
+/// The members of a union or an interface that have a class. A root type can be a member, but its fields
+/// are resolver functions.
+fn declared_members<'a>(type_def: &'a GraphQLType, schema: &'a GraphQLSchema) -> impl Iterator<Item = &'a String> {
+    let members = type_def.possible_types.iter();
+    members.filter(move |name| schema.types.contains_key(*name))
+}
+
+/// Whether the type is a class with fields. An interface is the union of the types that implement it,
+/// so that a resolver can return each of them, and a class only when there are none.
+fn is_struct(type_def: &GraphQLType, schema: &GraphQLSchema) -> bool {
+    match type_def.kind {
+        TypeKind::Object | TypeKind::InputObject => true,
+        TypeKind::Interface => declared_members(type_def, schema).next().is_none(),
+        _ => false,
+    }
+}
+
+fn is_alias(type_def: &GraphQLType, schema: &GraphQLSchema) -> bool {
+    match type_def.kind {
+        TypeKind::Scalar => !matches!(type_def.name.as_str(), "String" | "Int" | "Float" | "Boolean" | "ID"),
+        TypeKind::Union => true,
+        TypeKind::Interface => declared_members(type_def, schema).next().is_some(),
+        _ => false,
+    }
 }
 
 fn is_python_builtin_name(name: &str) -> bool {
@@ -700,30 +725,154 @@ fn is_python_builtin_name(name: &str) -> bool {
     )
 }
 
-/// Extract the base type name from a GraphQL type string.
-///
-/// Removes wrappers like !, [, ] to get the raw type name.
-/// Examples: "String!" → "String", "[User]" → "User", "Post!" → "Post"
-fn extract_base_type_name(type_name: &str) -> Option<String> {
-    let clean = type_name.trim_matches(|c| c == '!' || c == '[' || c == ']');
-    if clean.is_empty() {
-        None
-    } else {
-        Some(clean.to_string())
-    }
+/// A type name without the wrappers `!`, `[` and `]`.
+fn bare_type_name(type_name: &str) -> &str {
+    type_name.trim_matches(|c| c == '!' || c == '[' || c == ']')
 }
 
-/// Check if a type is a custom type (not a built-in scalar).
-///
-/// Built-in scalars: String, Int, Float, Boolean, ID, `DateTime`, Date, Time, JSON, Upload
+/// Whether an annotation uses the name of the type. An annotation has the Python type of a scalar.
 fn is_custom_type(type_name: &str, schema: &GraphQLSchema) -> bool {
-    let built_ins = [
-        "String", "Int", "Float", "Boolean", "ID", "DateTime", "Date", "Time", "JSON", "Upload",
-    ];
+    schema
+        .types
+        .get(type_name)
+        .is_some_and(|type_def| type_def.kind != TypeKind::Scalar)
+}
 
-    if built_ins.contains(&type_name) {
-        return false;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::codegen::graphql::spec_parser::parse_graphql_sdl_string;
+
+    fn assert_lines(code: &str, expected: &[&str]) {
+        for line in expected {
+            assert!(
+                code.lines().any(|actual| actual.trim() == *line),
+                "no line {line:?} in:\n{code}"
+            );
+        }
     }
 
-    schema.types.contains_key(type_name)
+    #[test]
+    fn types_declare_scalars_and_interfaces() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            scalar DateTime
+            scalar Money
+            interface Node { id: ID! }
+            interface Unused { id: ID! }
+            type User implements Node { id: ID! }
+            type Post implements Node { id: ID! }
+            type Query { node: Node, unused: Unused, price(at: DateTime): Money }
+            ",
+        )
+        .unwrap();
+
+        let types = PythonGenerator.generate_types(&schema).unwrap();
+        assert_lines(
+            &types,
+            &[
+                "from typing import TypeAlias",
+                "DateTime: TypeAlias = str",
+                "Money: TypeAlias = str",
+                r#"Node: TypeAlias = "User | Post""#,
+                "class Unused(Struct, frozen=True, kw_only=True):",
+            ],
+        );
+
+        // The annotation of a scalar is its Python type, so an import would be unused.
+        let resolvers = PythonGenerator.generate_resolvers(&schema).unwrap();
+        assert_lines(&resolvers, &["from .types import Node, Unused"]);
+    }
+
+    #[test]
+    fn root_types_are_no_members_of_an_alias() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            interface Node { id: ID! }
+            interface Rooted { id: ID! }
+            type User implements Node { id: ID! }
+            union Anything = Query | User
+            union Root = Query
+            type Query implements Node & Rooted { id: ID!, node: Node, rooted: Rooted, any: Anything, root: Root }
+            ",
+        )
+        .unwrap();
+
+        let types = PythonGenerator.generate_types(&schema).unwrap();
+        assert_lines(
+            &types,
+            &[
+                r#"Node: TypeAlias = "User""#,
+                r#"Anything: TypeAlias = "User""#,
+                r#"Root: TypeAlias = "object""#,
+                "class Rooted(Struct, frozen=True, kw_only=True):",
+            ],
+        );
+        assert!(!types.contains("Query"), "{types}");
+    }
+
+    #[test]
+    fn nullable_arguments_default_to_none() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            type Query { users(limit: Int, role: String!, tags: [String!]): String }
+            type Subscription { joined(room: String, id: ID!): String! }
+            ",
+        )
+        .unwrap();
+
+        let resolvers = PythonGenerator.generate_resolvers(&schema).unwrap();
+        assert_lines(
+            &resolvers,
+            &[
+                "async def resolve_users(parent: dict[str, object], info: GraphQLResolveInfo, role: str, \
+                 limit: int | None = None, tags: list[str] | None = None) -> str | None:",
+                "async def subscribe_joined(parent: dict[str, object], info: GraphQLResolveInfo, id: str, \
+                 room: str | None = None) -> AsyncIterator[str]:  # noqa: A002",
+                "async def resolve_joined(value: str, info: GraphQLResolveInfo, id: str, \
+                 room: str | None = None) -> str:  # noqa: A002",
+            ],
+        );
+    }
+
+    #[test]
+    fn a_field_of_two_root_types_has_two_resolvers() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            type Query { user: String, other: String }
+            type Mutation { user: String }
+            type Subscription { user: String }
+            ",
+        )
+        .unwrap();
+
+        let code = PythonGenerator.generate_complete(&schema).unwrap();
+        for name in [
+            "resolve_query_user",
+            "resolve_mutation_user",
+            "resolve_subscription_user",
+            "subscribe_user",
+            "resolve_other",
+        ] {
+            assert_eq!(
+                code.matches(&format!("async def {name}(")).count(),
+                1,
+                "{name}:\n{code}"
+            );
+            assert_eq!(
+                code.matches(&format!("globals().get(\"{name}\")")).count(),
+                1,
+                "{name}:\n{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn fields_with_the_same_name_in_python_have_different_resolvers() {
+        let schema = parse_graphql_sdl_string("type Query { getUser: String, get_user: String }").unwrap();
+
+        let resolvers = PythonGenerator.generate_resolvers(&schema).unwrap();
+        assert!(resolvers.contains("async def resolve_get_user("), "{resolvers}");
+        assert!(resolvers.contains("async def resolve_get_user2("), "{resolvers}");
+    }
 }

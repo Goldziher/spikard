@@ -1,0 +1,54 @@
+# frozen_string_literal: true
+
+# Server-Sent Events Notification API 1.0.0
+
+require_relative "routes"
+
+# Implement the channels here.
+module Handlers
+  module_function
+
+  # Real-time notifications for a specific user
+  #
+  # The events for a client on `/user/{userId}/notifications`, as an Enumerator of Spikard::SseEvent.
+  # The application sends the message notificationEvent, a NotificationEvent.
+  def user_notifications(_stream)
+    raise NotImplementedError
+  end
+
+  # System-wide events like deployments, maintenance, alerts
+  #
+  # The events for a client on `/system/events`, as an Enumerator of Spikard::SseEvent.
+  # The application sends the message systemEvent, a SystemEvent.
+  def system_events(_stream)
+    raise NotImplementedError
+  end
+
+  # Real-time analytics and usage events
+  #
+  # The events for a client on `/analytics/{accountId}/events`, as an Enumerator of Spikard::SseEvent.
+  # The application sends the message analyticsEvent, a AnalyticsEvent.
+  def analytics_events(_stream)
+    raise NotImplementedError
+  end
+
+  # Real-time order status updates
+  #
+  # The events for a client on `/orders/{orderId}/status`, as an Enumerator of Spikard::SseEvent.
+  # The application sends the message orderStatusEvent, a OrderStatusEvent.
+  def order_updates(_stream)
+    raise NotImplementedError
+  end
+
+  # Service status and health feed
+  #
+  # The events for a client on `/status/feed`, as an Enumerator of Spikard::SseEvent.
+  # The application sends the message statusUpdate, a StatusUpdate.
+  def status_page(_stream)
+    raise NotImplementedError
+  end
+end
+
+APP = Routes.create_app(Handlers)
+
+APP.run if $PROGRAM_NAME == __FILE__

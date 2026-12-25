@@ -5,6 +5,10 @@
 # The share of attempts with llms-full.txt that must pass, per language. A policy, not a measurement.
 pass_threshold = 0.8
 
+# The examples that are no task, each with the reason. ~keep
+[excluded]
+openapi = "The example shows a project that `spikard generate` wrote. An answer would need those files, not the documentation."
+
 [topics]
 hello-world = """
 Write a service with one route. `GET /hello/{name}` answers status 200 with the JSON object \

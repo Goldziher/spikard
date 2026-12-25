@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:85d3150c4311fb48d73946539206f8cfa233563a1e551093df9ba731f5c90d30'
+tree = 'sha256:e1341321cd175f9c8b6252e2412231e5effb13829e0be7e2a5f4bba798444493'
 
 [[include]]
 name = 'xberg-bindings'
@@ -101,7 +101,7 @@ digest = 'sha256:fbb459dca3be6c91a4fe1944e844728c53e8856b517c5b122b8b2aeac566f66
 name = 'common-task-commands'
 source = '.ai-rulez/skills/common-task-commands/SKILL.md'
 commit = ''
-digest = 'sha256:3ffdbdb4bc483731fe172af0210168ff5d583a09f3541bc689f7a03f50ae9794'
+digest = 'sha256:e20a40115fb7e436643eed9bf15741d56759feac78dc3e9fc716199032fe5ccb'
 
 [[served]]
 name = 'config-placement'
@@ -257,7 +257,7 @@ digest = 'sha256:d701f287542d7a3b6a34ae244c7d65620f9ffd3146ec028b07b8814db925607
 name = 'release-workflow'
 source = '.ai-rulez/skills/release-workflow/SKILL.md'
 commit = ''
-digest = 'sha256:21e799f329e834b5512776e66578d339d7f529b7e67af58fb7ed60afbe21ca6f'
+digest = 'sha256:2c3f4579aa5286741ec92343ad662df628eb8528239aa36c59972bb325cb7fc6'
 
 [[served]]
 name = 'review'
@@ -347,7 +347,7 @@ digest = 'sha256:dc1054469913bd30f5ba47dcbb2bb5b18cdc883b2bda6295f5d6233b683043e
 kind = 'agent'
 id = 'spikard-developer'
 path = 'agents/spikard-developer.md'
-digest = 'sha256:576770a42fb184e3a721b3c2d1c8abdf5bbca928cd1613ac88dea4db8cc1820c'
+digest = 'sha256:21e3a725e0ce55402d142c8e4f76aa08f6235ab7d412c08ed4755d4466514dea'
 
 [[item]]
 kind = 'command'
@@ -417,6 +417,12 @@ digest = 'sha256:651a735b4cd5e1a460d2d630338067430e5c105d8c1567ba259eea3766cc0c3
 
 [[item]]
 kind = 'rule'
+id = 'java'
+path = 'rules/java.md'
+digest = 'sha256:0778a5154b23825e4b1a8ab730ff3e047b30ec7cf80aab75f12d98e58bd6a10d'
+
+[[item]]
+kind = 'rule'
 id = 'r'
 path = 'rules/r.md'
 digest = 'sha256:d88fb37ded6a2437cc2f23bbc223f412fb2ad4a7f3a71a6793f84199aa4fe2fe'
@@ -449,10 +455,10 @@ digest = 'sha256:00a8866333fbd9af1e7c7e424e4639f5672c9950f99b0fe6188ecc32543368e
 kind = 'skill'
 id = 'common-task-commands'
 path = 'skills/common-task-commands'
-digest = 'sha256:91359a78b82d2a9c15c9c4d3b962036dec0314e67e062746abd92620441e8ea1'
+digest = 'sha256:94f9a5daf2c8bb44a5432784232e11db1139ba5513d4b618d1aed73c2af8e813'
 
 [[item]]
 kind = 'skill'
 id = 'release-workflow'
 path = 'skills/release-workflow'
-digest = 'sha256:5489eae142a83864459da8583324f7cf3e22f6efe3167b6fa2991db66e74baa8'
+digest = 'sha256:7af631ccfa3c974f2980adeb500d50c02f0dbf0c417cb8de4760394dc71b4d49'

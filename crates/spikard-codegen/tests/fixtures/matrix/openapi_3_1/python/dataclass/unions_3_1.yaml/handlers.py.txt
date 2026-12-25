@@ -1,0 +1,32 @@
+# Shelter API 1.0.0
+
+from __future__ import annotations
+
+
+
+from . import models
+from .routes import Handlers, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the operations here."""
+
+    async def create_pet(
+        self,
+        body: models.Pet,
+    ) -> models.Pet:
+        # The documented status is 201.
+        raise NotImplementedError("createPet")
+
+    async def create_adoption(
+        self,
+        body: models.Adoption,
+    ) -> models.Adoption:
+        # The documented status is 201.
+        raise NotImplementedError("createAdoption")
+
+
+app = create_app(ApiHandlers())
+
+if __name__ == "__main__":
+    app.run()

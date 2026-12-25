@@ -1,15 +1,23 @@
 //! PHP code generation from `OpenAPI` schemas
 
+mod schema;
+
+use self::schema::{PhpType, Place, Schemas};
 use super::PhpDtoStyle;
-use super::schema_index::reference_name;
 use anyhow::Result;
 use openapiv3::{
-    OpenAPI, Operation, Parameter, ParameterData, ParameterSchemaOrContent, ReferenceOr, Schema, SchemaKind,
-    StringFormat, Type, VariantOrUnknownOrEmpty,
+    Content, OpenAPI, Operation, Parameter, ParameterSchemaOrContent, PathItem, ReferenceOr, Response, Schema,
+    StatusCode,
 };
 use spikard_codegen::backend::{Owner, ProjectFile};
-use spikard_codegen::escape::{IdentifierKind, Language, php};
+use spikard_codegen::escape::{IdentifierKind, Language, Scope, php};
+use spikard_codegen::frontend::Diagnostic;
+use spikard_codegen::ir::MediaKind;
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem::discriminant;
+
+/// The name of the body among the arguments of a handler.
+const BODY: &str = "body";
 
 /// Which version of the method for an operation is generated.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,6 +30,47 @@ enum MethodForm {
     Delegate,
     /// The member of the interface, which the user completes
     Stub,
+}
+
+/// The routes with the same first path segment, and the names of what is generated for them.
+struct Controller {
+    class: String,
+    interface: String,
+    handler: String,
+    methods: Vec<Method>,
+}
+
+struct Method {
+    path: String,
+    verb: &'static str,
+    name: String,
+    docs: String,
+    /// In the order of the signature
+    arguments: Vec<Argument>,
+    return_type: PhpType,
+}
+
+struct Argument {
+    name: String,
+    php_type: PhpType,
+    /// What the documentation says besides the type
+    note: String,
+    required: bool,
+}
+
+/// The code of a document before it is divided into files.
+struct Document {
+    models: String,
+    controllers: Vec<Controller>,
+    unsupported: Vec<Diagnostic>,
+}
+
+/// An operation and where the document describes it.
+struct Route<'a> {
+    path: &'a str,
+    verb: &'static str,
+    item: &'a PathItem,
+    operation: &'a Operation,
 }
 
 pub struct PhpGenerator {
@@ -42,14 +91,22 @@ impl PhpGenerator {
     ///
     /// Returns an error if the generator does not support a construct of the schema.
     pub fn generate(&self) -> Result<String> {
-        let mut output = String::new();
         match self.style {
             PhpDtoStyle::ReadonlyClass => {}
         }
-
-        output.push_str(&self.generate_header());
-        output.push_str(&self.generate_models()?);
-        output.push_str(&self.generate_controllers()?);
+        let document = self.document();
+        let mut output = format!(
+            "{}// Schema Models\n\n{}\n// Controller Classes\n\n",
+            self.generate_header(),
+            document.models
+        );
+        for controller in &document.controllers {
+            let class = &controller.class;
+            output.push_str(&format!(
+                "/**\n * {class} - Generated controller for API routes\n */\nclass {class}\n{{\n{}}}\n\n",
+                methods(controller, MethodForm::Route)
+            ));
+        }
         output.push_str(&self.generate_main());
 
         Ok(output)
@@ -70,32 +127,39 @@ impl PhpGenerator {
             owner,
             code: format!("{}\n", code.trim_end()),
         };
+        let document = self.document();
         let header = self.generate_header();
-        let models = format!("{header}{}", self.generate_models()?);
+        let models = format!("{header}// Schema Models\n\n{}", document.models);
         let mut routes = format!("{header}require_once __DIR__ . '/Models.php';\n\n");
         let mut handlers = "<?php\n\ndeclare(strict_types=1);\n\nnamespace SpikardGenerated;\n\n\
                             require_once __DIR__ . '/Routes.php';\n\n"
             .to_owned();
         let mut instances = String::new();
-        for (controller, operations) in self.group_operations_by_controller() {
-            let group = controller.strip_suffix("Controller").unwrap_or(&controller);
+        for controller in &document.controllers {
+            let Controller {
+                class,
+                interface,
+                handler,
+                ..
+            } = controller;
             routes.push_str(&format!(
-                "/**\n * What the routes of {controller} need\n */\ninterface {group}Handlers\n{{\n{}}}\n\n",
-                self.methods(&operations, MethodForm::Declaration)?
+                "/**\n * What the routes of {class} need\n */\ninterface {interface}\n{{\n{}}}\n\n",
+                methods(controller, MethodForm::Declaration)
             ));
             routes.push_str(&format!(
-                "/**\n * {controller} - Generated controller for API routes\n */\nfinal class {controller}\n{{\n    \
-                 public function __construct(private readonly {group}Handlers $handlers)\n    {{\n    }}\n\n{}}}\n\n",
-                self.methods(&operations, MethodForm::Delegate)?
+                "/**\n * {class} - Generated controller for API routes\n */\nfinal class {class}\n{{\n    \
+                 public function __construct(private readonly {interface} $handlers)\n    {{\n    }}\n\n{}}}\n\n",
+                methods(controller, MethodForm::Delegate)
             ));
             handlers.push_str(&format!(
-                "final class {group}Handler implements {group}Handlers\n{{\n{}}}\n\n",
-                self.methods(&operations, MethodForm::Stub)?
+                "final class {handler} implements {interface}\n{{\n{}}}\n\n",
+                methods(controller, MethodForm::Stub)
             ));
-            instances.push_str(&format!("        new {controller}(new {group}Handler()),\n"));
+            instances.push_str(&format!("        new {class}(new {handler}()),\n"));
         }
         routes.push_str(&format!(
             "/**\n * One controller for every group of routes, with the handlers of Handlers.php.\n *\n \
+             * The Route attributes are those of symfony/routing. Spikard does not read them.\n *\n \
              * @return list<object>\n */\nfunction createControllers(): array\n{{\n    \
              require_once __DIR__ . '/Handlers.php';\n\n    return [\n{instances}    ];\n}}\n"
         ));
@@ -106,15 +170,25 @@ impl PhpGenerator {
         ])
     }
 
-    fn methods(&self, operations: &[(String, String, Operation)], form: MethodForm) -> Result<String> {
-        let methods: Vec<_> = operations
-            .iter()
-            .map(|(path, method, operation)| {
-                let code = self.generate_route_handler(path, method, operation, form)?;
-                Ok(format!("{}\n", code.trim_end()))
-            })
-            .collect::<Result<_>>()?;
-        Ok(methods.join("\n"))
+    /// What the document contains and the generated code does not carry.
+    #[must_use]
+    pub fn unsupported(&self) -> Vec<Diagnostic> {
+        self.document().unsupported
+    }
+
+    fn document(&self) -> Document {
+        let mut schemas = Schemas::new(&self.spec);
+        let controllers = self
+            .group_routes()
+            .into_iter()
+            .map(|(name, routes)| self.controller(&mut schemas, &name, &routes))
+            .collect();
+        let (models, unsupported) = schemas.finish();
+        Document {
+            models,
+            controllers,
+            unsupported,
+        }
     }
 
     /// Generate PHP file header with strict types and namespace declaration
@@ -130,1324 +204,246 @@ impl PhpGenerator {
         format!("<?php\n{summary}\n\ndeclare(strict_types=1);\n\nnamespace SpikardGenerated;\n\n")
     }
 
-    fn generate_models(&self) -> Result<String> {
-        let mut output = String::new();
-        output.push_str("// Schema Models\n\n");
-        let mut emitted_models = BTreeSet::new();
-        let mut emitted_enums = BTreeSet::new();
-
-        if self.uses_uuid_types() {
-            output.push_str(&self.generate_uuid_value_class());
-            output.push('\n');
-        }
-
-        if let Some(components) = &self.spec.components {
-            for (name, schema_ref) in &components.schemas {
-                match schema_ref {
-                    ReferenceOr::Item(schema) => {
-                        self.generate_schema_family(
-                            &type_identifier(name),
-                            schema,
-                            &mut emitted_models,
-                            &mut emitted_enums,
-                            &mut output,
-                        )?;
-                    }
-                    ReferenceOr::Reference { .. } => {}
-                }
-            }
-        }
-
-        self.generate_inline_route_models(&mut emitted_models, &mut emitted_enums, &mut output)?;
-        self.generate_inline_parameter_enums(&mut emitted_enums, &mut output)?;
-
-        Ok(output)
-    }
-
-    /// Generate a PHP model class for an `OpenAPI` schema
-    fn generate_model_class(&self, class_name: &str, schema: &Schema) -> Result<String> {
-        let mut output = String::new();
-
-        self.append_php_doc(&mut output, schema.schema_data.description.as_deref(), class_name);
-
-        output.push_str(&format!("readonly class {class_name}\n{{\n"));
-
-        match &schema.schema_kind {
-            SchemaKind::Type(Type::Object(obj)) => {
-                if obj.properties.is_empty() {
-                    output.push_str("    // Empty schema\n");
-                } else {
-                    self.append_constructor(&mut output, class_name, obj)?;
-                }
-            }
-            _ => {
-                output.push_str("    // Unsupported schema type\n");
-            }
-        }
-
-        output.push_str("}\n");
-
-        Ok(output)
-    }
-
-    fn generate_enum_class(&self, enum_name: &str, schema: &Schema) -> Result<String> {
-        let mut output = String::new();
-
-        self.append_php_doc(&mut output, schema.schema_data.description.as_deref(), enum_name);
-        output.push_str(&format!("enum {enum_name}: string\n{{\n"));
-
-        let SchemaKind::Type(Type::String(string_type)) = &schema.schema_kind else {
-            output.push_str("}\n");
-            return Ok(output);
-        };
-
-        for value in string_type.enumeration.iter().flatten() {
-            output.push_str(&format!(
-                "    case {} = {};\n",
-                php::identifier(value, IdentifierKind::Variant),
-                php::string_literal(value)
-            ));
-        }
-
-        output.push_str("}\n");
-        Ok(output)
-    }
-
-    fn generate_uuid_value_class(&self) -> String {
-        String::from(
-            "/**\n * UUID value object\n */\nreadonly class UuidValue\n{\n    public function __construct(public string $value)\n    {\n        if (!preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/', $value)) {\n            throw new \\InvalidArgumentException('Invalid UUID value');\n        }\n    }\n\n    public function __toString(): string\n    {\n        return $this->value;\n    }\n}\n",
-        )
-    }
-
-    fn generate_schema_family(
-        &self,
-        class_name: &str,
-        schema: &Schema,
-        emitted_models: &mut BTreeSet<String>,
-        emitted_enums: &mut BTreeSet<String>,
-        output: &mut String,
-    ) -> Result<()> {
-        if Self::is_enum_schema(schema) {
-            return self.generate_enum_family(class_name, schema, emitted_enums, output);
-        }
-
-        if !emitted_models.insert(class_name.to_string()) {
-            return Ok(());
-        }
-
-        self.generate_nested_model_families(class_name, schema, emitted_models, emitted_enums, output)?;
-        output.push_str(&self.generate_model_class(class_name, schema)?);
-        output.push('\n');
-        Ok(())
-    }
-
-    fn generate_enum_family(
-        &self,
-        enum_name: &str,
-        schema: &Schema,
-        emitted_enums: &mut BTreeSet<String>,
-        output: &mut String,
-    ) -> Result<()> {
-        if !emitted_enums.insert(enum_name.to_string()) {
-            return Ok(());
-        }
-
-        output.push_str(&self.generate_enum_class(enum_name, schema)?);
-        output.push('\n');
-        Ok(())
-    }
-
-    fn generate_nested_model_families(
-        &self,
-        parent_class_name: &str,
-        schema: &Schema,
-        emitted_models: &mut BTreeSet<String>,
-        emitted_enums: &mut BTreeSet<String>,
-        output: &mut String,
-    ) -> Result<()> {
-        match &schema.schema_kind {
-            SchemaKind::Type(Type::Object(obj)) => {
-                for (prop_name, prop_schema_ref) in &obj.properties {
-                    match prop_schema_ref {
-                        ReferenceOr::Item(prop_schema) => {
-                            if let Some(enum_name) = self.inline_enum_name(parent_class_name, prop_name, prop_schema) {
-                                self.generate_enum_family(&enum_name, prop_schema, emitted_enums, output)?;
-                            }
-                            if let Some(class_name) = self.inline_model_name(parent_class_name, prop_name, prop_schema)
-                            {
-                                self.generate_schema_family(
-                                    &class_name,
-                                    prop_schema,
-                                    emitted_models,
-                                    emitted_enums,
-                                    output,
-                                )?;
-                            }
-                            if let Some(array_item_name) =
-                                self.inline_array_item_model_name(parent_class_name, prop_name, prop_schema)
-                                && let Some(item_schema) = Self::inline_array_item_schema(prop_schema)
-                            {
-                                self.generate_schema_family(
-                                    &array_item_name,
-                                    item_schema,
-                                    emitted_models,
-                                    emitted_enums,
-                                    output,
-                                )?;
-                            }
-                            if let Some(array_item_enum_name) =
-                                self.inline_array_item_enum_name(parent_class_name, prop_name, prop_schema)
-                                && let Some(item_schema) = Self::inline_array_item_schema(prop_schema)
-                            {
-                                self.generate_enum_family(&array_item_enum_name, item_schema, emitted_enums, output)?;
-                            }
-                        }
-                        ReferenceOr::Reference { .. } => {}
-                    }
-                }
-            }
-            SchemaKind::AllOf { all_of } => {
-                for schema_ref in all_of {
-                    match schema_ref {
-                        ReferenceOr::Item(item_schema) => self.generate_nested_model_families(
-                            parent_class_name,
-                            item_schema,
-                            emitted_models,
-                            emitted_enums,
-                            output,
-                        )?,
-                        ReferenceOr::Reference { reference } => {
-                            if let Some(item_schema) = self.resolve_schema_reference(reference) {
-                                self.generate_nested_model_families(
-                                    parent_class_name,
-                                    item_schema,
-                                    emitted_models,
-                                    emitted_enums,
-                                    output,
-                                )?;
-                            }
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-
-        Ok(())
-    }
-
-    fn generate_inline_route_models(
-        &self,
-        emitted_models: &mut BTreeSet<String>,
-        emitted_enums: &mut BTreeSet<String>,
-        output: &mut String,
-    ) -> Result<()> {
-        for path_item_ref in self.spec.paths.paths.values() {
-            let ReferenceOr::Item(path_item) = path_item_ref else {
-                continue;
-            };
-
-            for operation in [
-                path_item.get.as_ref(),
-                path_item.post.as_ref(),
-                path_item.put.as_ref(),
-                path_item.delete.as_ref(),
-                path_item.patch.as_ref(),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                if let Some((class_name, schema)) = self.inline_request_body_model(operation) {
-                    self.generate_schema_family(&class_name, schema, emitted_models, emitted_enums, output)?;
-                }
-                if let Some((class_name, schema)) = self.inline_response_model(operation) {
-                    self.generate_schema_family(&class_name, schema, emitted_models, emitted_enums, output)?;
-                }
-            }
-        }
-
-        Ok(())
-    }
-
-    fn generate_inline_parameter_enums(&self, emitted_enums: &mut BTreeSet<String>, output: &mut String) -> Result<()> {
-        for path_item_ref in self.spec.paths.paths.values() {
-            let ReferenceOr::Item(path_item) = path_item_ref else {
-                continue;
-            };
-
-            for operation in [
-                path_item.get.as_ref(),
-                path_item.post.as_ref(),
-                path_item.put.as_ref(),
-                path_item.delete.as_ref(),
-                path_item.patch.as_ref(),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                let operation_id = operation.operation_id.as_deref();
-
-                for parameter_ref in &operation.parameters {
-                    let ReferenceOr::Item(parameter) = parameter_ref else {
-                        continue;
-                    };
-
-                    let parameter_data = match parameter {
-                        Parameter::Path { parameter_data, .. }
-                        | Parameter::Query { parameter_data, .. }
-                        | Parameter::Header { parameter_data, .. }
-                        | Parameter::Cookie { parameter_data, .. } => parameter_data,
-                    };
-
-                    let ParameterSchemaOrContent::Schema(ReferenceOr::Item(schema)) = &parameter_data.format else {
-                        continue;
-                    };
-
-                    let Some(enum_name) = self.parameter_enum_name(operation_id, &parameter_data.name, schema) else {
-                        continue;
-                    };
-
-                    self.generate_enum_family(&enum_name, schema, emitted_enums, output)?;
-                }
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Append `PHPDoc` comment block to output
-    fn append_php_doc(&self, output: &mut String, description: Option<&str>, class_name: &str) {
-        let summary = description.map_or_else(|| format!("{class_name} model"), ToOwned::to_owned);
-        output.push_str(&format!("{}\n", php::docstring(&summary, 0)));
-    }
-
-    /// Append constructor method with typed properties
-    fn append_constructor(&self, output: &mut String, class_name: &str, obj: &openapiv3::ObjectType) -> Result<()> {
-        let (property_lines, property_docs) = self.build_constructor_params(class_name, obj)?;
-
-        if !property_docs.is_empty() {
-            output.push_str("    /**\n");
-            for doc_line in &property_docs {
-                output.push_str(doc_line);
-            }
-            output.push_str("     */\n");
-        }
-
-        output.push_str("    public function __construct(\n");
-
-        let props_str = property_lines.join("");
-        let props_str = props_str.trim_end_matches(",\n").to_string() + "\n";
-        output.push_str(&props_str);
-
-        output.push_str("    ) {}\n");
-        Ok(())
-    }
-
-    /// Build constructor parameter declarations for object properties
-    /// Partitions properties so required parameters come first (PHP 8.1+ requirement)
-    fn build_constructor_params(
-        &self,
-        class_name: &str,
-        obj: &openapiv3::ObjectType,
-    ) -> Result<(Vec<String>, Vec<String>)> {
-        let mut required_props = Vec::new();
-        let mut optional_props = Vec::new();
-        let mut required_docs = Vec::new();
-        let mut optional_docs = Vec::new();
-
-        for (prop_name, prop_schema_ref) in &obj.properties {
-            let is_required = obj.required.contains(prop_name);
-            let field_name = php::identifier(prop_name, IdentifierKind::Variable).to_string();
-
-            let (type_hint, nullable, phpdoc_type) = match prop_schema_ref {
-                ReferenceOr::Item(prop_schema) => {
-                    let (type_hint, nullable) =
-                        self.schema_to_php_type(Some(class_name), Some(prop_name), prop_schema, !is_required, None);
-                    let phpdoc_type =
-                        self.schema_to_phpdoc_type(Some(class_name), Some(prop_name), prop_schema, !is_required, None);
-                    (type_hint, nullable, phpdoc_type)
-                }
-                ReferenceOr::Reference { reference } => {
-                    let ref_name = self.extract_ref_name(reference);
-                    let ref_type = type_identifier(ref_name);
-                    if is_required {
-                        (ref_type.clone(), false, ref_type)
-                    } else {
-                        (format!("?{ref_type}"), true, format!("{ref_type}|null"))
-                    }
-                }
-            };
-
-            let prop_line = self.build_property_line(&type_hint, &field_name, is_required, nullable);
-            let doc_line = format!("     * @param {phpdoc_type} ${field_name}\n");
-
-            if is_required {
-                required_props.push(prop_line);
-                required_docs.push(doc_line);
-            } else {
-                optional_props.push(prop_line);
-                optional_docs.push(doc_line);
-            }
-        }
-
-        let mut property_lines = required_props;
-        property_lines.extend(optional_props);
-        let mut property_docs = required_docs;
-        property_docs.extend(optional_docs);
-
-        Ok((property_lines, property_docs))
-    }
-
-    /// Build a single property parameter line for constructor
-    fn build_property_line(&self, type_hint: &str, field_name: &str, is_required: bool, nullable: bool) -> String {
-        if is_required {
-            format!("        public {type_hint} ${field_name},\n")
-        } else if nullable {
-            format!("        public {type_hint} ${field_name} = null,\n")
-        } else {
-            format!("        public ?{type_hint} ${field_name} = null,\n")
-        }
-    }
-
-    /// Extract the last component of a JSON reference path
-    fn extract_ref_name<'a>(&self, reference: &'a str) -> &'a str {
-        reference_name(reference)
-    }
-
-    fn resolve_schema_reference<'a>(&'a self, reference: &str) -> Option<&'a Schema> {
-        let name = reference.split('/').next_back()?;
-        self.spec
-            .components
-            .as_ref()?
-            .schemas
-            .get(name)
-            .and_then(|schema_ref| match schema_ref {
-                ReferenceOr::Item(schema) => Some(schema),
-                ReferenceOr::Reference { .. } => None,
-            })
-    }
-
-    fn uses_uuid_types(&self) -> bool {
-        self.spec.components.as_ref().is_some_and(|components| {
-            components
-                .schemas
-                .values()
-                .filter_map(|schema_ref| match schema_ref {
-                    ReferenceOr::Item(schema) => Some(schema),
-                    ReferenceOr::Reference { .. } => None,
-                })
-                .any(|schema| self.schema_uses_uuid_type(schema))
-        }) || self.spec.paths.paths.values().any(|path_item_ref| {
-            let ReferenceOr::Item(path_item) = path_item_ref else {
-                return false;
-            };
-
-            [
-                path_item.get.as_ref(),
-                path_item.post.as_ref(),
-                path_item.put.as_ref(),
-                path_item.delete.as_ref(),
-                path_item.patch.as_ref(),
-            ]
-            .into_iter()
-            .flatten()
-            .any(|operation| self.operation_uses_uuid_type(operation))
-        })
-    }
-
-    fn operation_uses_uuid_type(&self, operation: &Operation) -> bool {
-        operation.parameters.iter().any(|parameter_ref| {
-            let ReferenceOr::Item(parameter) = parameter_ref else {
-                return false;
-            };
-            match parameter {
-                Parameter::Path { parameter_data, .. }
-                | Parameter::Query { parameter_data, .. }
-                | Parameter::Header { parameter_data, .. }
-                | Parameter::Cookie { parameter_data, .. } => {
-                    let ParameterSchemaOrContent::Schema(schema_ref) = &parameter_data.format else {
-                        return false;
-                    };
-                    match schema_ref {
-                        ReferenceOr::Item(schema) => self.schema_uses_uuid_type(schema),
-                        ReferenceOr::Reference { reference } => self
-                            .resolve_schema_reference(reference)
-                            .is_some_and(|schema| self.schema_uses_uuid_type(schema)),
-                    }
-                }
-            }
-        }) || operation
-            .request_body
-            .as_ref()
-            .and_then(|body_ref| match body_ref {
-                ReferenceOr::Item(request_body) => request_body
-                    .content
-                    .get("application/json")
-                    .and_then(|media_type| media_type.schema.as_ref())
-                    .and_then(|schema_ref| match schema_ref {
-                        ReferenceOr::Item(schema) => Some(schema),
-                        ReferenceOr::Reference { reference } => self.resolve_schema_reference(reference),
-                    }),
-                ReferenceOr::Reference { .. } => None,
-            })
-            .is_some_and(|schema| self.schema_uses_uuid_type(schema))
-    }
-
-    fn schema_uses_uuid_type(&self, schema: &Schema) -> bool {
-        let SchemaKind::Type(ty) = &schema.schema_kind else {
-            if let SchemaKind::AllOf { all_of } = &schema.schema_kind {
-                return all_of.iter().any(|schema_ref| match schema_ref {
-                    ReferenceOr::Item(schema) => self.schema_uses_uuid_type(schema),
-                    ReferenceOr::Reference { reference } => self
-                        .resolve_schema_reference(reference)
-                        .is_some_and(|schema| self.schema_uses_uuid_type(schema)),
-                });
-            }
-            return false;
-        };
-
-        match ty {
-            Type::String(string_type) => {
-                matches!(&string_type.format, VariantOrUnknownOrEmpty::Unknown(format) if format == "uuid")
-            }
-            Type::Array(array_type) => array_type
-                .items
-                .as_ref()
-                .and_then(|item_schema| match item_schema {
-                    ReferenceOr::Item(schema) => Some(schema.as_ref()),
-                    ReferenceOr::Reference { reference } => self.resolve_schema_reference(reference),
-                })
-                .is_some_and(|schema| self.schema_uses_uuid_type(schema)),
-            Type::Object(object_type) => object_type.properties.values().any(|schema_ref| match schema_ref {
-                ReferenceOr::Item(schema) => self.schema_uses_uuid_type(schema),
-                ReferenceOr::Reference { reference } => self
-                    .resolve_schema_reference(reference)
-                    .is_some_and(|schema| self.schema_uses_uuid_type(schema)),
-            }),
-            _ => false,
-        }
-    }
-
-    fn inline_model_name(&self, parent_class_name: &str, field_name: &str, schema: &Schema) -> Option<String> {
-        match &schema.schema_kind {
-            SchemaKind::Type(Type::Object(obj)) if !obj.properties.is_empty() => {
-                Some(type_identifier(&format!("{parent_class_name} {field_name}")))
-            }
-            _ => None,
-        }
-    }
-
-    fn inline_enum_name(&self, parent_class_name: &str, field_name: &str, schema: &Schema) -> Option<String> {
-        Self::is_enum_schema(schema).then(|| type_identifier(&format!("{parent_class_name} {field_name}")))
-    }
-
-    fn inline_array_item_model_name(
-        &self,
-        parent_class_name: &str,
-        field_name: &str,
-        schema: &Schema,
-    ) -> Option<String> {
-        let item_schema = Self::inline_array_item_schema(schema)?;
-        match &item_schema.schema_kind {
-            SchemaKind::Type(Type::Object(obj)) if !obj.properties.is_empty() => {
-                Some(type_identifier(&format!("{parent_class_name} {field_name} item")))
-            }
-            _ => None,
-        }
-    }
-
-    fn inline_array_item_enum_name(
-        &self,
-        parent_class_name: &str,
-        field_name: &str,
-        schema: &Schema,
-    ) -> Option<String> {
-        let item_schema = Self::inline_array_item_schema(schema)?;
-        Self::is_enum_schema(item_schema).then(|| type_identifier(&format!("{parent_class_name} {field_name} item")))
-    }
-
-    fn inline_array_item_schema(schema: &Schema) -> Option<&Schema> {
-        match &schema.schema_kind {
-            SchemaKind::Type(Type::Array(array_type)) => match &array_type.items {
-                Some(ReferenceOr::Item(item_schema)) => Some(item_schema),
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-
-    fn parameter_enum_name(&self, operation_id: Option<&str>, parameter_name: &str, schema: &Schema) -> Option<String> {
-        Self::is_enum_schema(schema)
-            .then(|| type_identifier(&format!("{} {parameter_name}", operation_id.unwrap_or("Operation"))))
-    }
-
-    fn inline_request_body_model<'a>(&self, operation: &'a Operation) -> Option<(String, &'a Schema)> {
-        let operation_id = operation.operation_id.as_deref()?;
-        let request_body = operation.request_body.as_ref()?;
-
-        match request_body {
-            ReferenceOr::Item(body) => {
-                let schema_ref = body.content.get("application/json")?.schema.as_ref()?;
-                match schema_ref {
-                    ReferenceOr::Item(schema) if Self::is_named_inline_object_schema(schema) => {
-                        Some((type_identifier(&format!("{operation_id} RequestBody")), schema))
-                    }
-                    _ => None,
-                }
-            }
-            ReferenceOr::Reference { .. } => None,
-        }
-    }
-
-    fn inline_response_model<'a>(&self, operation: &'a Operation) -> Option<(String, &'a Schema)> {
-        use openapiv3::StatusCode;
-
-        let operation_id = operation.operation_id.as_deref()?;
-        let response = operation
-            .responses
-            .responses
-            .get(&StatusCode::Code(200))
-            .or_else(|| operation.responses.responses.get(&StatusCode::Code(201)))
-            .or_else(|| operation.responses.responses.get(&StatusCode::Range(2)))?;
-
-        match response {
-            ReferenceOr::Item(response) => {
-                let schema_ref = response.content.get("application/json")?.schema.as_ref()?;
-                match schema_ref {
-                    ReferenceOr::Item(schema) if Self::is_named_inline_object_schema(schema) => {
-                        Some((type_identifier(&format!("{operation_id} ResponseBody")), schema))
-                    }
-                    _ => None,
-                }
-            }
-            ReferenceOr::Reference { .. } => None,
-        }
-    }
-
-    fn is_named_inline_object_schema(schema: &Schema) -> bool {
-        matches!(&schema.schema_kind, SchemaKind::Type(Type::Object(obj)) if !obj.properties.is_empty())
-    }
-
-    const fn is_enum_schema(schema: &Schema) -> bool {
-        matches!(&schema.schema_kind, SchemaKind::Type(Type::String(string_type)) if !string_type.enumeration.is_empty())
-    }
-
-    fn enum_type_name(
-        &self,
-        parent_class_name: Option<&str>,
-        field_name: Option<&str>,
-        schema: &Schema,
-        inline_name: Option<&str>,
-    ) -> Option<String> {
-        Self::is_enum_schema(schema).then(|| {
-            inline_name
-                .map(ToOwned::to_owned)
-                .or_else(|| {
-                    parent_class_name
-                        .zip(field_name)
-                        .map(|(parent, field)| type_identifier(&format!("{parent} {field}")))
-                })
-                .unwrap_or_else(|| "StringBackedEnum".to_string())
-        })
-    }
-
-    fn string_format_php_type(&self, string_type: &openapiv3::StringType) -> String {
-        match &string_type.format {
-            VariantOrUnknownOrEmpty::Item(StringFormat::Date | StringFormat::DateTime) => {
-                "\\DateTimeImmutable".to_string()
-            }
-            VariantOrUnknownOrEmpty::Unknown(format) if format == "uuid" => "UuidValue".to_string(),
-            _ => "string".to_string(),
-        }
-    }
-
-    /// Extract type name from a schema reference or inline schema
-    fn extract_type_from_schema_ref(&self, schema_ref: &ReferenceOr<Schema>, inline_name: Option<&str>) -> String {
-        match schema_ref {
-            ReferenceOr::Reference { reference } => type_identifier(self.extract_ref_name(reference)),
-            ReferenceOr::Item(schema) => self.schema_to_php_type(None, None, schema, false, inline_name).0,
-        }
-    }
-
-    /// Extract request body type from operation if present
-    fn extract_request_body_type(&self, operation: &Operation) -> Option<String> {
-        operation.request_body.as_ref().and_then(|body_ref| match body_ref {
-            ReferenceOr::Item(request_body) => self.extract_json_schema_type(
-                request_body.content.get("application/json"),
-                operation
-                    .operation_id
-                    .as_deref()
-                    .map(|id| type_identifier(&format!("{id} RequestBody")))
-                    .as_deref(),
-            ),
-            ReferenceOr::Reference { reference } => {
-                let ref_name = self.extract_ref_name(reference);
-                Some(type_identifier(ref_name))
-            }
-        })
-    }
-
-    /// Extract JSON schema type from media type content
-    fn extract_json_schema_type(
-        &self,
-        media_type: Option<&openapiv3::MediaType>,
-        inline_name: Option<&str>,
-    ) -> Option<String> {
-        media_type.and_then(|mt| {
-            mt.schema
-                .as_ref()
-                .map(|schema_ref| self.extract_type_from_schema_ref(schema_ref, inline_name))
-        })
-    }
-
-    fn extract_json_schema_doc_type(
-        &self,
-        media_type: Option<&openapiv3::MediaType>,
-        inline_name: Option<&str>,
-    ) -> Option<String> {
-        media_type.and_then(|mt| {
-            mt.schema
-                .as_ref()
-                .map(|schema_ref| self.phpdoc_type_from_schema_ref(schema_ref, false, inline_name))
-        })
-    }
-
-    /// Extract response type from operation (looks for 200/201 responses)
-    fn extract_response_type(&self, operation: &Operation) -> String {
-        use openapiv3::StatusCode;
-
-        let response = operation
-            .responses
-            .responses
-            .get(&StatusCode::Code(200))
-            .or_else(|| operation.responses.responses.get(&StatusCode::Code(201)))
-            .or_else(|| operation.responses.responses.get(&StatusCode::Range(2)));
-
-        response
-            .and_then(|response_ref| {
-                self.extract_response_type_from_ref(
-                    response_ref,
-                    operation
-                        .operation_id
-                        .as_deref()
-                        .map(|id| type_identifier(&format!("{id} ResponseBody")))
-                        .as_deref(),
-                )
-            })
-            .unwrap_or_else(|| "array".to_string())
-    }
-
-    fn extract_request_body_doc_type(&self, operation: &Operation) -> Option<String> {
-        operation.request_body.as_ref().and_then(|body_ref| match body_ref {
-            ReferenceOr::Item(request_body) => self.extract_json_schema_doc_type(
-                request_body.content.get("application/json"),
-                operation
-                    .operation_id
-                    .as_deref()
-                    .map(|id| type_identifier(&format!("{id} RequestBody")))
-                    .as_deref(),
-            ),
-            ReferenceOr::Reference { reference } => {
-                let ref_name = self.extract_ref_name(reference);
-                Some(type_identifier(ref_name))
-            }
-        })
-    }
-
-    fn extract_response_doc_type(&self, operation: &Operation) -> String {
-        use openapiv3::StatusCode;
-
-        let response = operation
-            .responses
-            .responses
-            .get(&StatusCode::Code(200))
-            .or_else(|| operation.responses.responses.get(&StatusCode::Code(201)))
-            .or_else(|| operation.responses.responses.get(&StatusCode::Range(2)));
-
-        response
-            .and_then(|response_ref| {
-                self.extract_response_doc_type_from_ref(
-                    response_ref,
-                    operation
-                        .operation_id
-                        .as_deref()
-                        .map(|id| type_identifier(&format!("{id} ResponseBody")))
-                        .as_deref(),
-                )
-            })
-            .unwrap_or_else(|| "array<string, mixed>".to_string())
-    }
-
-    /// Extract response type from a single response reference
-    fn extract_response_type_from_ref(
-        &self,
-        response_ref: &ReferenceOr<openapiv3::Response>,
-        inline_name: Option<&str>,
-    ) -> Option<String> {
-        match response_ref {
-            ReferenceOr::Item(response) => {
-                let media_type = response.content.get("application/json")?;
-                let schema_ref = media_type.schema.as_ref()?;
-                Some(self.extract_type_from_schema_ref(schema_ref, inline_name))
-            }
-            ReferenceOr::Reference { reference } => {
-                let ref_name = self.extract_ref_name(reference);
-                Some(type_identifier(ref_name))
-            }
-        }
-    }
-
-    fn extract_response_doc_type_from_ref(
-        &self,
-        response_ref: &ReferenceOr<openapiv3::Response>,
-        inline_name: Option<&str>,
-    ) -> Option<String> {
-        match response_ref {
-            ReferenceOr::Item(response) => {
-                let media_type = response.content.get("application/json")?;
-                let schema_ref = media_type.schema.as_ref()?;
-                Some(self.phpdoc_type_from_schema_ref(schema_ref, false, inline_name))
-            }
-            ReferenceOr::Reference { reference } => {
-                let ref_name = self.extract_ref_name(reference);
-                Some(type_identifier(ref_name))
-            }
-        }
-    }
-
-    /// Convert `OpenAPI` schema to PHP type hint
-    /// Returns (`type_hint`, `is_already_nullable`)
-    /// Uses native PHP type syntax for type hints (valid in PHP 7.4+)
-    fn schema_to_php_type(
-        &self,
-        parent_class_name: Option<&str>,
-        field_name: Option<&str>,
-        schema: &Schema,
-        optional: bool,
-        inline_name: Option<&str>,
-    ) -> (String, bool) {
-        let base_type = if let Some(enum_type) = self.enum_type_name(parent_class_name, field_name, schema, inline_name)
-        {
-            enum_type
-        } else {
-            match &schema.schema_kind {
-                SchemaKind::Type(Type::String(string_type)) => self.string_format_php_type(string_type),
-                SchemaKind::Type(Type::Number(_)) => "float".to_string(),
-                SchemaKind::Type(Type::Integer(_)) => "int".to_string(),
-                SchemaKind::Type(Type::Boolean(_)) => "bool".to_string(),
-                SchemaKind::Type(Type::Array(_)) => "array".to_string(),
-                SchemaKind::Type(Type::Object(obj)) if !obj.properties.is_empty() => inline_name
-                    .map(ToOwned::to_owned)
-                    .or_else(|| {
-                        parent_class_name
-                            .zip(field_name)
-                            .map(|(parent, field)| type_identifier(&format!("{parent} {field}")))
-                    })
-                    .unwrap_or_else(|| "array".to_string()),
-                SchemaKind::Type(Type::Object(_)) => "array".to_string(),
-                _ => "mixed".to_string(),
-            }
-        };
-
-        if optional {
-            (format!("?{base_type}"), true)
-        } else {
-            (base_type, false)
-        }
-    }
-
-    /// Generate `PHPDoc` type annotation for arrays
-    #[allow(dead_code)]
-    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
-    fn schema_to_phpdoc_type(
-        &self,
-        parent_class_name: Option<&str>,
-        field_name: Option<&str>,
-        schema: &Schema,
-        optional: bool,
-        inline_name: Option<&str>,
-    ) -> String {
-        let base_type = if let Some(enum_type) = self.enum_type_name(parent_class_name, field_name, schema, inline_name)
-        {
-            enum_type
-        } else {
-            match &schema.schema_kind {
-                SchemaKind::Type(Type::String(string_type)) => self.string_format_php_type(string_type),
-                SchemaKind::Type(Type::Number(number_type)) => {
-                    if number_type.enumeration.is_empty() {
-                        "float".to_string()
-                    } else {
-                        number_type
-                            .enumeration
-                            .iter()
-                            .flatten()
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>()
-                            .join("|")
-                    }
-                }
-                SchemaKind::Type(Type::Integer(integer_type)) => {
-                    if integer_type.enumeration.is_empty() {
-                        "int".to_string()
-                    } else {
-                        integer_type
-                            .enumeration
-                            .iter()
-                            .flatten()
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>()
-                            .join("|")
-                    }
-                }
-                SchemaKind::Type(Type::Boolean(_)) => "bool".to_string(),
-                SchemaKind::Type(Type::Array(arr)) => {
-                    let item_type = match &arr.items {
-                        Some(ReferenceOr::Item(item_schema)) => self.schema_to_phpdoc_type(
-                            None,
-                            None,
-                            item_schema,
-                            false,
-                            parent_class_name
-                                .zip(field_name)
-                                .and_then(|(parent, field)| {
-                                    self.inline_array_item_model_name(parent, field, schema)
-                                        .or_else(|| self.inline_array_item_enum_name(parent, field, schema))
-                                })
-                                .as_deref(),
-                        ),
-                        Some(ReferenceOr::Reference { reference }) => {
-                            let ref_name = reference_name(reference);
-                            type_identifier(ref_name)
-                        }
-                        None => "mixed".to_string(),
-                    };
-                    format!("list<{item_type}>")
-                }
-                SchemaKind::Type(Type::Object(obj)) => {
-                    if obj.properties.is_empty() {
-                        "array<string, mixed>".to_string()
-                    } else {
-                        inline_name
-                            .map(ToOwned::to_owned)
-                            .or_else(|| {
-                                parent_class_name
-                                    .zip(field_name)
-                                    .map(|(parent, field)| type_identifier(&format!("{parent} {field}")))
-                            })
-                            .unwrap_or_else(|| {
-                                let mut entries = Vec::new();
-                                for (prop_name, prop_schema_ref) in &obj.properties {
-                                    let is_required = obj.required.contains(prop_name);
-                                    let key = shape_key(prop_name);
-                                    let prop_type = match prop_schema_ref {
-                                        ReferenceOr::Item(prop_schema) => self.schema_to_phpdoc_type(
-                                            parent_class_name,
-                                            Some(prop_name),
-                                            prop_schema,
-                                            !is_required,
-                                            None,
-                                        ),
-                                        ReferenceOr::Reference { reference } => {
-                                            let ref_name = reference_name(reference);
-                                            let mut base = type_identifier(ref_name);
-                                            if !is_required {
-                                                base.push_str("|null");
-                                            }
-                                            base
-                                        }
-                                    };
-                                    if is_required {
-                                        entries.push(format!("{key}: {prop_type}"));
-                                    } else {
-                                        entries.push(format!("{key}?: {prop_type}"));
-                                    }
-                                }
-                                format!("array{{{}}}", entries.join(", "))
-                            })
-                    }
-                }
-                _ => "mixed".to_string(),
-            }
-        };
-
-        if optional {
-            format!("{base_type}|null")
-        } else {
-            base_type
-        }
-    }
-
-    /// Generate all controller classes from API paths
-    fn generate_controllers(&self) -> Result<String> {
-        let mut output = String::new();
-        output.push_str("\n// Controller Classes\n\n");
-
-        let controllers = self.group_operations_by_controller();
-
-        for (controller_name, routes) in controllers {
-            output.push_str(&self.generate_controller_class(&controller_name, &routes)?);
-            output.push('\n');
-        }
-
-        Ok(output)
-    }
-
     /// Group operations by controller name based on API path
-    fn group_operations_by_controller(&self) -> BTreeMap<String, Vec<(String, String, Operation)>> {
-        let mut controllers: BTreeMap<String, Vec<(String, String, Operation)>> = BTreeMap::new();
-
-        for (path, path_item_ref) in &self.spec.paths.paths {
-            let path_item = match path_item_ref {
-                ReferenceOr::Item(item) => item,
-                ReferenceOr::Reference { .. } => continue,
+    fn group_routes(&self) -> BTreeMap<String, Vec<Route<'_>>> {
+        let mut controllers: BTreeMap<String, Vec<Route<'_>>> = BTreeMap::new();
+        for (path, item) in &self.spec.paths.paths {
+            let ReferenceOr::Item(item) = item else {
+                continue;
             };
-
-            let controller_name = self.extract_controller_name(path);
-            self.add_path_operations(&mut controllers, path, &controller_name, path_item);
+            let segment = path.split('/').find(|part| !part.is_empty() && !part.starts_with('{'));
+            let name = php::identifier(
+                &format!("{} controller", segment.unwrap_or("default")),
+                IdentifierKind::Type,
+            );
+            let routes = controllers.entry(name.to_string()).or_default();
+            for (verb, operation) in [
+                ("GET", &item.get),
+                ("POST", &item.post),
+                ("PUT", &item.put),
+                ("DELETE", &item.delete),
+                ("PATCH", &item.patch),
+            ] {
+                if let Some(operation) = operation {
+                    routes.push(Route {
+                        path,
+                        verb,
+                        item,
+                        operation,
+                    });
+                }
+            }
         }
-
+        controllers.retain(|_, routes| !routes.is_empty());
         controllers
     }
 
-    /// Add all HTTP method operations from a path item to controllers map
-    fn add_path_operations(
-        &self,
-        controllers: &mut BTreeMap<String, Vec<(String, String, Operation)>>,
-        path: &str,
-        controller_name: &str,
-        path_item: &openapiv3::PathItem,
-    ) {
-        let methods = [
-            ("GET", &path_item.get),
-            ("POST", &path_item.post),
-            ("PUT", &path_item.put),
-            ("DELETE", &path_item.delete),
-            ("PATCH", &path_item.patch),
-        ];
-
-        for (method, op_opt) in methods {
-            if let Some(op) = op_opt {
-                controllers.entry(controller_name.to_string()).or_default().push((
-                    path.to_string(),
-                    method.to_string(),
-                    op.clone(),
-                ));
-            }
-        }
-    }
-
-    fn extract_controller_name(&self, path: &str) -> String {
-        let segments: Vec<&str> = path
-            .split('/')
-            .filter(|s| !s.is_empty() && !s.starts_with('{'))
-            .collect();
-
-        if let Some(first_segment) = segments.first() {
-            type_identifier(&format!("{first_segment} controller"))
-        } else {
-            "DefaultController".to_string()
-        }
-    }
-
-    fn generate_controller_class(
-        &self,
-        controller_name: &str,
-        routes: &[(String, String, Operation)],
-    ) -> Result<String> {
-        let mut output = String::new();
-
-        output.push_str("/**\n");
-        output.push_str(&format!(" * {controller_name} - Generated controller for API routes\n"));
-        output.push_str(" */\n");
-
-        output.push_str(&format!("class {controller_name}\n{{\n"));
-
-        for (path, method, operation) in routes {
-            output.push_str(&self.generate_route_handler(path, method, operation, MethodForm::Route)?);
-        }
-
-        output.push_str("}\n");
-
-        Ok(output)
-    }
-
-    /// Generate a single route handler method
-    fn generate_route_handler(
-        &self,
-        path: &str,
-        method: &str,
-        operation: &Operation,
-        form: MethodForm,
-    ) -> Result<String> {
-        let mut output = String::new();
-        let method_name = self.extract_handler_method_name(operation, method, path);
-        let (path_params, query_params, body_type, return_type) =
-            self.extract_handler_parameters(operation, &mut output)?;
-
-        if matches!(form, MethodForm::Route | MethodForm::Delegate) {
-            output.push_str(&format!(
-                "    #[Route({}, methods: ['{}'])]\n",
-                php::string_literal(path),
-                method.to_uppercase()
-            ));
-        }
-
-        self.append_function_signature(
-            &mut output,
-            &method_name,
-            &path_params,
-            &query_params,
-            body_type.as_deref(),
-            &return_type,
+    fn controller<'a>(&'a self, schemas: &mut Schemas<'a>, name: &str, routes: &[Route<'a>]) -> Controller {
+        let group = name.strip_suffix("Controller").unwrap_or(name);
+        let mut claim = |text: &str| schemas.scope.claim(text, IdentifierKind::Type).to_string();
+        let (class, interface, handler) = (
+            claim(name),
+            claim(&format!("{group}Handlers")),
+            claim(&format!("{group}Handler")),
         );
-        match form {
-            MethodForm::Route | MethodForm::Stub => {
-                output.push_str("\n    {\n");
-                self.append_function_body(&mut output);
-            }
-            MethodForm::Declaration => output.push_str(";\n"),
-            MethodForm::Delegate => {
-                let arguments = argument_names(&path_params, &query_params, body_type.is_some()).join(", ");
-                output.push_str(&format!(
-                    "\n    {{\n        return $this->handlers->{method_name}({arguments});\n    }}\n"
-                ));
-            }
+        let mut names = Scope::new(Language::Php);
+        Controller {
+            class,
+            interface,
+            handler,
+            methods: routes
+                .iter()
+                .map(|route| self.method(schemas, &mut names, route))
+                .collect(),
         }
-
-        Ok(output)
     }
 
-    /// Extract handler method name from operation ID or generate from path/method
-    fn extract_handler_method_name(&self, operation: &Operation, method: &str, path: &str) -> String {
-        let name = operation
+    fn method<'a>(&'a self, schemas: &mut Schemas<'a>, names: &mut Scope, route: &Route<'a>) -> Method {
+        let Route {
+            path, verb, operation, ..
+        } = *route;
+        let id = operation
             .operation_id
             .clone()
-            .unwrap_or_else(|| format!("{} {path}", method.to_lowercase()));
-        php::identifier(&name, IdentifierKind::Function).to_string()
-    }
+            .unwrap_or_else(|| format!("{} {path}", verb.to_lowercase()));
+        let pointer = format!("/paths/{}/{}", pointer_token(path), verb.to_lowercase());
 
-    /// Extract and document handler parameters from operation
-    #[allow(clippy::type_complexity)]
-    fn extract_handler_parameters(
-        &self,
-        operation: &Operation,
-        output: &mut String,
-    ) -> Result<(
-        Vec<(String, String)>,
-        Vec<(String, String, bool)>,
-        Option<String>,
-        String,
-    )> {
-        output.push_str("    /**\n");
-        self.append_operation_description(output, operation);
+        let mut arguments = self.arguments(schemas, route, &id, &pointer);
+        arguments.extend(self.body(schemas, operation, &id, &pointer));
+        // PHP needs the arguments without a default value first.
+        arguments.sort_by_key(|argument| !argument.required);
+        let return_type = self.return_type(schemas, operation, &id, &pointer);
 
-        let (path_params, query_params) = self.extract_path_and_query_params(operation, output);
-        let body_type = self.extract_request_body_type(operation);
-        let return_type = self.extract_response_type(operation);
-        let body_doc_type = self.extract_request_body_doc_type(operation);
-        let return_doc_type = self.extract_response_doc_type(operation);
-
-        self.append_parameter_docs(output, body_doc_type.as_deref(), &return_doc_type);
-
-        Ok((path_params, query_params, body_type, return_type))
-    }
-
-    /// Append operation summary and description to `PHPDoc`
-    fn append_operation_description(&self, output: &mut String, operation: &Operation) {
-        if let Some(summary) = &operation.summary {
-            output.push_str(&doc_lines(summary));
-        }
-        if let Some(description) = &operation.description {
-            output.push_str("     * \n");
-            output.push_str(&doc_lines(description));
-        }
-        output.push_str("     * \n");
-    }
-
-    /// Extract path and query parameters from operation
-    #[allow(clippy::type_complexity)]
-    fn extract_path_and_query_params(
-        &self,
-        operation: &Operation,
-        output: &mut String,
-    ) -> (Vec<(String, String)>, Vec<(String, String, bool)>) {
-        let mut path_params = Vec::new();
-        let mut query_params = Vec::new();
-
-        for param_ref in &operation.parameters {
-            if let ReferenceOr::Item(param) = param_ref {
-                self.process_parameter(
-                    operation.operation_id.as_deref(),
-                    param,
-                    &mut path_params,
-                    &mut query_params,
-                    output,
-                );
-            }
-        }
-
-        (path_params, query_params)
-    }
-
-    /// Process a single parameter and add to path or query params
-    fn process_parameter(
-        &self,
-        operation_id: Option<&str>,
-        param: &Parameter,
-        path_params: &mut Vec<(String, String)>,
-        query_params: &mut Vec<(String, String, bool)>,
-        output: &mut String,
-    ) {
-        match param {
-            Parameter::Path { parameter_data, .. } => {
-                let param_name = php::identifier(&parameter_data.name, IdentifierKind::Variable).to_string();
-                let (native_type, phpdoc_type) = self.parameter_types(operation_id, parameter_data, false);
-                path_params.push((param_name.clone(), native_type));
-                output.push_str(&format!("     * @param {phpdoc_type} ${param_name}\n"));
-            }
-            Parameter::Query { parameter_data, .. } => {
-                let param_name = php::identifier(&parameter_data.name, IdentifierKind::Variable).to_string();
-                let required = parameter_data.required;
-                let (native_type, phpdoc_type) = self.parameter_types(operation_id, parameter_data, !required);
-                query_params.push((param_name.clone(), native_type, required));
-                output.push_str(&format!("     * @param {phpdoc_type} ${param_name}\n"));
-            }
-            _ => {}
+        Method {
+            path: path.to_owned(),
+            verb,
+            name: names.claim(&id, IdentifierKind::Function).to_string(),
+            docs: method_docs(operation, &arguments, &return_type),
+            arguments,
+            return_type,
         }
     }
 
-    fn parameter_types(
-        &self,
-        operation_id: Option<&str>,
-        parameter_data: &ParameterData,
-        optional: bool,
-    ) -> (String, String) {
-        match &parameter_data.format {
-            ParameterSchemaOrContent::Schema(schema_ref) => match schema_ref {
-                ReferenceOr::Item(schema) => {
-                    let inline_name = self.parameter_enum_name(operation_id, &parameter_data.name, schema);
-                    let (native_type, _) =
-                        self.schema_to_php_type(None, None, schema, optional, inline_name.as_deref());
-                    let phpdoc_type = self.schema_to_phpdoc_type(None, None, schema, optional, inline_name.as_deref());
-                    (native_type, phpdoc_type)
+    /// The parameters of the operation and of its path item, path parameters first.
+    fn arguments<'a>(&'a self, schemas: &mut Schemas<'a>, route: &Route<'a>, id: &str, pointer: &str) -> Vec<Argument> {
+        let path_pointer = format!("/paths/{}", pointer_token(route.path));
+        let mut parameters: Vec<(&Parameter, String)> = Vec::new();
+        for (declared, base) in [
+            (&route.item.parameters, path_pointer.as_str()),
+            (&route.operation.parameters, pointer),
+        ] {
+            for (index, parameter) in declared.iter().enumerate() {
+                let pointer = format!("{base}/parameters/{index}");
+                let Some(parameter) = self.parameter(parameter) else {
+                    schemas.report(
+                        pointer,
+                        "this reference names no parameter, so the handler does not get it",
+                    );
+                    continue;
+                };
+                // A parameter of the operation replaces the one of the path item.
+                match parameters.iter_mut().find(|(known, _)| is_same(known, parameter)) {
+                    Some(known) => *known = (parameter, pointer),
+                    None => parameters.push((parameter, pointer)),
                 }
-                ReferenceOr::Reference { reference } => {
-                    let base = type_identifier(self.extract_ref_name(reference));
-                    if optional {
-                        (format!("?{base}"), format!("{base}|null"))
-                    } else {
-                        (base.clone(), base)
+            }
+        }
+        parameters.sort_by_key(|(parameter, _)| !matches!(parameter, Parameter::Path { .. }));
+
+        let mut names = Scope::new(Language::Php);
+        names.reserve(BODY);
+        parameters
+            .into_iter()
+            .map(|(parameter, pointer)| {
+                let data = parameter.parameter_data_ref();
+                let (location, required) = match parameter {
+                    Parameter::Path { .. } => ("path parameter", true),
+                    Parameter::Query { .. } => ("query parameter", data.required),
+                    Parameter::Header { .. } => ("header", data.required),
+                    Parameter::Cookie { .. } => ("cookie", data.required),
+                };
+                let name = names.claim(&data.name, IdentifierKind::Variable).to_string();
+                let place = |pointer| Place {
+                    pointer,
+                    name: format!("{id} {}", data.name),
+                };
+                let php_type = match &data.format {
+                    ParameterSchemaOrContent::Schema(schema) => {
+                        schemas.type_of(schema, &place(format!("{pointer}/schema")))
                     }
+                    ParameterSchemaOrContent::Content(content) => {
+                        if let Some((schema, path)) = json_schema(content) {
+                            schemas.type_of(schema, &place(format!("{pointer}/{path}")))
+                        } else {
+                            schemas.report(
+                                format!("{pointer}/content"),
+                                "only JSON content has a type, so the parameter accepts any value",
+                            );
+                            PhpType::mixed()
+                        }
+                    }
+                };
+                Argument {
+                    note: if matches!(parameter, Parameter::Header { .. } | Parameter::Cookie { .. }) {
+                        format!(" {location} {}", doc_text(&data.name))
+                    } else {
+                        wire_note(location, &data.name, &name)
+                    },
+                    name,
+                    php_type: php_type.or_null(!required),
+                    required,
                 }
-            },
-            ParameterSchemaOrContent::Content(_) => {
-                if optional {
-                    ("?array".to_string(), "array<string, mixed>|null".to_string())
-                } else {
-                    ("array".to_string(), "array<string, mixed>".to_string())
-                }
+            })
+            .collect()
+    }
+
+    fn parameter<'a>(&'a self, parameter: &'a ReferenceOr<Parameter>) -> Option<&'a Parameter> {
+        let components = self.spec.components.as_ref();
+        resolve(parameter, "#/components/parameters/", |name| {
+            components?.parameters.get(name)
+        })
+    }
+
+    fn body<'a>(
+        &'a self,
+        schemas: &mut Schemas<'a>,
+        operation: &'a Operation,
+        id: &str,
+        pointer: &str,
+    ) -> Option<Argument> {
+        let pointer = format!("{pointer}/requestBody");
+        let components = self.spec.components.as_ref();
+        let Some(body) = resolve(
+            operation.request_body.as_ref()?,
+            "#/components/requestBodies/",
+            |name| components?.request_bodies.get(name),
+        ) else {
+            schemas.report(
+                pointer,
+                "this reference names no request body, so the handler does not get it",
+            );
+            return None;
+        };
+        let (schema, path) = json_schema(&body.content)?;
+        let place = Place {
+            pointer: format!("{pointer}/{path}"),
+            name: format!("{id} RequestBody"),
+        };
+        Some(Argument {
+            name: BODY.to_owned(),
+            php_type: schemas.type_of(schema, &place).or_null(!body.required),
+            note: String::new(),
+            // It has no default value: a handler always gets the body, or null.
+            required: true,
+        })
+    }
+
+    /// The JSON body of the first successful response that has one.
+    fn return_type<'a>(
+        &'a self,
+        schemas: &mut Schemas<'a>,
+        operation: &'a Operation,
+        id: &str,
+        pointer: &str,
+    ) -> PhpType {
+        let mut responses: Vec<_> = operation
+            .responses
+            .responses
+            .iter()
+            .filter_map(|(status, response)| Some((success_rank(status)?, status, response)))
+            .collect();
+        responses.sort_by_key(|(rank, ..)| *rank);
+        for (_, status, response) in responses {
+            let pointer = format!("{pointer}/responses/{status}");
+            let Some(response) = self.response(response) else {
+                schemas.report(pointer, "this reference names no response, so its body has no type");
+                continue;
+            };
+            if let Some((schema, path)) = json_schema(&response.content) {
+                let place = Place {
+                    pointer: format!("{pointer}/{path}"),
+                    name: format!("{id} ResponseBody"),
+                };
+                return schemas.type_of(schema, &place);
             }
         }
+        PhpType::any_array()
     }
 
-    /// Append parameter documentation to `PHPDoc`
-    fn append_parameter_docs(&self, output: &mut String, body_doc_type: Option<&str>, return_doc_type: &str) {
-        if let Some(body_type_name) = body_doc_type {
-            output.push_str(&format!("     * @param {body_type_name} $body\n"));
-        }
-        output.push_str(&format!("     * @return {return_doc_type}\n"));
-        output.push_str("     */\n");
-    }
-
-    fn phpdoc_type_from_schema_ref(
-        &self,
-        schema_ref: &ReferenceOr<Schema>,
-        optional: bool,
-        inline_name: Option<&str>,
-    ) -> String {
-        match schema_ref {
-            ReferenceOr::Item(schema) => self.schema_to_phpdoc_type(None, None, schema, optional, inline_name),
-            ReferenceOr::Reference { reference } => {
-                let mut base = type_identifier(self.extract_ref_name(reference));
-                if optional {
-                    base.push_str("|null");
-                }
-                base
-            }
-        }
-    }
-
-    /// Append function signature to output
-    fn append_function_signature(
-        &self,
-        output: &mut String,
-        method_name: &str,
-        path_params: &[(String, String)],
-        query_params: &[(String, String, bool)],
-        body_type: Option<&str>,
-        return_type: &str,
-    ) {
-        output.push_str(&format!("    public function {method_name}("));
-
-        let mut params = Vec::new();
-
-        for (param_name, param_type) in path_params {
-            params.push(format!("{param_type} ${param_name}"));
-        }
-
-        for (param_name, param_type, required) in query_params.iter().filter(|(_, _, required)| *required) {
-            let _ = required;
-            params.push(format!("{param_type} ${param_name}"));
-        }
-
-        if let Some(body_type_name) = body_type {
-            params.push(format!("{body_type_name} $body"));
-        }
-
-        for (param_name, param_type, required) in query_params.iter().filter(|(_, _, required)| !*required) {
-            let _ = required;
-            params.push(format!("{param_type} ${param_name} = null"));
-        }
-
-        output.push_str(&params.join(", "));
-        output.push_str(&format!("): {return_type}"));
-    }
-
-    /// Append placeholder function body.
-    fn append_function_body(&self, output: &mut String) {
-        output.push_str("        // Implement this endpoint\n");
-        output.push_str("        throw new \\RuntimeException('Not implemented');\n");
-        output.push_str("    }\n\n");
+    fn response<'a>(&'a self, response: &'a ReferenceOr<Response>) -> Option<&'a Response> {
+        let components = self.spec.components.as_ref();
+        resolve(response, "#/components/responses/", |name| {
+            components?.responses.get(name)
+        })
     }
 
     fn generate_main(&self) -> String {
         format!(
             r"
-// Bootstrap Application
-// This section shows how to initialize and run the application
-
 /**
- * Example using Slim Framework 4:
- *
- * require __DIR__ . '/vendor/autoload.php';
- *
- * use Slim\Factory\AppFactory;
- *
- * $app = AppFactory::create();
- *
- * // Register routes
- * // Note: You'll need to manually extract route attributes and register them
- * // or use a library that supports PHP 8 attributes
- *
- * $app->run();
- */
-
-/**
- * Example using Symfony:
- *
- * The #[Route] attributes are compatible with Symfony's routing.
- * Simply ensure the controllers are registered as services and
- * Symfony will automatically discover the routes.
+ * The Route attributes are those of symfony/routing 6.4 and later. A Symfony application reads them
+ * from the controllers that it has as services. It needs argument resolvers of your own for bodies,
+ * headers, cookies and query parameters. Spikard does not read the attributes.
  */
 
 {}
@@ -1463,25 +459,154 @@ impl PhpGenerator {
     }
 }
 
-/// The arguments of a handler method in the order of its signature.
-fn argument_names(path: &[(String, String)], query: &[(String, String, bool)], body: bool) -> Vec<String> {
-    let query = |required| {
-        query
-            .iter()
-            .filter(move |(_, _, needed)| *needed == required)
-            .map(|(name, ..)| name.as_str())
-    };
-    path.iter()
-        .map(|(name, _)| name.as_str())
-        .chain(query(true))
-        .chain(body.then_some("body"))
-        .chain(query(false))
-        .map(|name| format!("${name}"))
-        .collect()
+/// The methods of a controller, or of the types that go with it.
+fn methods(controller: &Controller, form: MethodForm) -> String {
+    let methods: Vec<_> = controller
+        .methods
+        .iter()
+        .map(|method| render_method(method, form))
+        .collect();
+    methods.join("\n")
 }
 
-fn type_identifier(name: &str) -> String {
-    php::identifier(name, IdentifierKind::Type).to_string()
+fn render_method(method: &Method, form: MethodForm) -> String {
+    let Method {
+        path,
+        verb,
+        name,
+        docs,
+        arguments,
+        return_type,
+    } = method;
+    let mut output = docs.clone();
+    if matches!(form, MethodForm::Route | MethodForm::Delegate) {
+        // The full name cannot clash with a model that is called `Route`.
+        output.push_str(&format!(
+            "    #[\\Symfony\\Component\\Routing\\Attribute\\Route({}, methods: ['{verb}'])]\n",
+            php::string_literal(path)
+        ));
+    }
+    let signature: Vec<_> = arguments
+        .iter()
+        .map(|argument| {
+            let default = if argument.required { "" } else { " = null" };
+            format!("{} ${}{default}", argument.php_type.hint(), argument.name)
+        })
+        .collect();
+    output.push_str(&format!(
+        "    public function {name}({}): {}",
+        signature.join(", "),
+        return_type.hint()
+    ));
+    match form {
+        MethodForm::Declaration => output.push_str(";\n"),
+        MethodForm::Route | MethodForm::Stub => output.push_str(
+            "\n    {\n        // Implement this endpoint\n        \
+             throw new \\RuntimeException('Not implemented');\n    }\n",
+        ),
+        MethodForm::Delegate => {
+            let names: Vec<_> = arguments.iter().map(|argument| format!("${}", argument.name)).collect();
+            output.push_str(&format!(
+                "\n    {{\n        return $this->handlers->{name}({});\n    }}\n",
+                names.join(", ")
+            ));
+        }
+    }
+    output
+}
+
+fn method_docs(operation: &Operation, arguments: &[Argument], return_type: &PhpType) -> String {
+    let mut docs = "    /**\n".to_owned();
+    if let Some(summary) = &operation.summary {
+        docs.push_str(&doc_lines(summary));
+    }
+    if let Some(description) = &operation.description {
+        docs.push_str("     * \n");
+        docs.push_str(&doc_lines(description));
+    }
+    docs.push_str("     * \n");
+    for argument in arguments {
+        docs.push_str(&format!(
+            "     * @param {} ${}{}\n",
+            argument.php_type.phpdoc(),
+            argument.name,
+            argument.note
+        ));
+    }
+    docs.push_str(&format!("     * @return {}\n     */\n", return_type.phpdoc()));
+    docs
+}
+
+fn is_same(left: &Parameter, right: &Parameter) -> bool {
+    discriminant(left) == discriminant(right) && left.parameter_data_ref().name == right.parameter_data_ref().name
+}
+
+/// The order in which the responses of an operation are considered. `None` for the other responses.
+const fn success_rank(status: &StatusCode) -> Option<u8> {
+    match status {
+        StatusCode::Code(200) => Some(0),
+        StatusCode::Code(201) => Some(1),
+        StatusCode::Code(202..=299) => Some(2),
+        StatusCode::Range(2) => Some(3),
+        _ => None,
+    }
+}
+
+/// The schema of the JSON media type of `content` and the pointer to it from the parent of `content`.
+fn json_schema(content: &Content) -> Option<(&ReferenceOr<Schema>, String)> {
+    let (media_type, body) = content
+        .iter()
+        .filter(|(media_type, body)| MediaKind::of(media_type) == MediaKind::Json && body.schema.is_some())
+        .min_by_key(|(media_type, _)| *media_type != "application/json")?;
+    let pointer = format!("content/{}/schema", pointer_token(media_type));
+    body.schema.as_ref().map(|schema| (schema, pointer))
+}
+
+/// What `item` is, or refers to among the components.
+fn resolve<'a, T>(
+    mut item: &'a ReferenceOr<T>,
+    prefix: &str,
+    component: impl Fn(&str) -> Option<&'a ReferenceOr<T>>,
+) -> Option<&'a T> {
+    let mut seen = BTreeSet::new();
+    loop {
+        match item {
+            ReferenceOr::Item(item) => return Some(item),
+            ReferenceOr::Reference { reference } => {
+                if !seen.insert(reference.as_str()) {
+                    return None;
+                }
+                item = component(reference.strip_prefix(prefix)?)?;
+            }
+        }
+    }
+}
+
+/// `name` as one step of a JSON pointer.
+fn pointer_token(name: &str) -> String {
+    name.replace('~', "~0").replace('/', "~1")
+}
+
+/// The name in the document, if the PHP name is another one.
+fn wire_note(what: &str, wire: &str, name: &str) -> String {
+    if wire == name {
+        String::new()
+    } else {
+        format!(" {what} {}", doc_text(wire))
+    }
+}
+
+/// `text` as a part of a line in a docblock.
+fn doc_text(text: &str) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let comment = php::docstring(&text, 0);
+    let content = comment.as_str();
+    content
+        .strip_prefix("/**")
+        .and_then(|content| content.strip_suffix("*/"))
+        .unwrap_or(content)
+        .trim()
+        .to_owned()
 }
 
 /// `text` as lines of a docblock that the caller opens and closes.
@@ -1493,12 +618,4 @@ fn doc_lines(text: &str) -> String {
             format!("     * {content}\n")
         })
         .collect()
-}
-
-/// `name` as a key of an array shape in a docblock.
-fn shape_key(name: &str) -> String {
-    Language::Php.word(name).map_or_else(
-        || php::string_literal(name).as_str().replace("*/", "*\\/"),
-        |word| word.to_string(),
-    )
 }

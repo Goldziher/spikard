@@ -1,8 +1,8 @@
 # Authentication
 
 > [!WARNING]
-> Do not use this program yet. The current package has no authentication options, so the program does not give the results
-> below.
+> An older version of the package ignores the authentication options and answers every request. Build the package from
+> this repository, and check that a request without credentials gets the status 401.
 
 `/account` needs a JWT, `/admin` needs a JWT with the `admin` role, and `/report` needs an API key. The app reads
 both secrets from the environment and does not start without them.

@@ -512,7 +512,7 @@ fn a_test_sends_the_credentials_that_the_runtime_checks() {
         (
             Backend::Rust,
             [
-                "            secret: Some(\"a-test-secret-of-at-least-32-bytes\".to_owned()),\n",
+                "        token: spikard::JwtConfig::from_secret(\"a-test-secret-of-at-least-32-bytes\"),\n",
                 "        key: vec![\"a-test-key\".to_owned()],\n",
                 "handlers::app(&security)",
                 "            HeaderName::try_from(\"Authorization\").expect(\"the name of a header\"),\n            HeaderValue::from_static(\"Bearer ",
