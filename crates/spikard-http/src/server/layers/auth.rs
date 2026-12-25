@@ -5,11 +5,13 @@ use crate::RequestData;
 use crate::auth::{Claims, authorize};
 use crate::error::Error;
 use crate::server::policy::RoutePolicy;
+use crate::telemetry::names;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, Uri};
 use axum::middleware::Next;
 use axum::response::Response;
 use std::sync::Arc;
+use tracing::{Instrument, info_span};
 
 /// Answer 401 or 403 when [`authenticate`] refuses the request.
 ///
@@ -37,7 +39,7 @@ pub(crate) async fn enforce(State(state): State<LayerState>, request: Request, n
 ///
 /// `policy.jwt` and `policy.api_key` are the verifiers to use: a public route does not have those of the server, so
 /// this function does not look at `policy.public`. An authorization rule without claims refuses the request.
-/// [`admit`](crate::server::pipeline::admit) calls it for each JSON-RPC call.
+/// [`admit`](crate::server::pipeline::admit) calls it for each JSON-RPC call. A policy that checks something has a span.
 ///
 /// # Errors
 ///
@@ -47,6 +49,18 @@ pub(crate) async fn authenticate(
     headers: &HeaderMap,
     uri: &Uri,
 ) -> Result<Option<Arc<Claims>>, Error> {
+    let scheme = match (&policy.jwt, &policy.api_key) {
+        (Some(_), Some(_)) => Some("jwt, api_key"),
+        (Some(_), None) => Some("jwt"),
+        (None, Some(_)) => Some("api_key"),
+        (None, None) if policy.authorization.is_none() => return Ok(None),
+        (None, None) => None,
+    };
+    let span = info_span!(names::AUTH_SPAN.name, { names::AUTH_SCHEME.name } = scheme);
+    check(policy, headers, uri).instrument(span).await
+}
+
+async fn check(policy: &RoutePolicy, headers: &HeaderMap, uri: &Uri) -> Result<Option<Arc<Claims>>, Error> {
     let claims = match &policy.jwt {
         Some(verifier) => Some(Arc::new(verifier.authenticate(headers).await?)),
         None => None,

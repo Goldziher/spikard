@@ -6,24 +6,33 @@ use super::layers::{Step, StepProbe, auth, rate_limit};
 use super::policy::RoutePolicy;
 use super::request_extraction::extract_headers;
 use super::route_table::template_of;
-use crate::di_handler::call_with_dependencies;
+use crate::connection::ConnectionId;
+use crate::di_handler::{call_with_dependencies, handler_span};
 use crate::error::{Error, loggable_failures};
-use crate::lifecycle::{HookOutcome, RequestHook, run_request_hooks, run_response_hooks};
+use crate::lifecycle::{HookOutcome, RequestHook, ResponseHook, run_request_hooks, run_response_hooks};
 use crate::middleware::multipart::MultipartLimits;
 use crate::response::into_axum;
+use crate::telemetry::metrics::{ActiveStream, StreamKind};
+use crate::telemetry::names;
 use crate::{
-    Handler, HandlerCapabilities, HandlerResult, HttpResponse, LifecycleHooks, MultipartConfig, ProblemCode,
-    RequestData, ResponseValidationMode, Route, SchemaValidator, StaticResponseHandler,
+    ByteStream, EventStream, Handler, HandlerCapabilities, HandlerResult, HttpResponse, LifecycleHookPhase,
+    LifecycleHooks, MultipartConfig, ProblemCode, RequestData, ResponseValidationMode, Route, SchemaValidator,
+    StaticResponseHandler, StreamError,
 };
 use axum::extract::Request;
 use axum::http::header::{CONTENT_ENCODING, CONTENT_TYPE};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::Response;
+use futures_util::Stream;
 use serde_json::Value;
 use spikard_core::di::DependencyContainer;
 use spikard_core::{ProblemFieldError, ResponseBody};
 use std::ops::ControlFlow;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
+use tracing::field::Empty;
+use tracing::{Instrument, Span, info_span};
 
 /// Everything that steps 10 to 13 need for one route. Built once, with the router.
 pub(crate) struct RouteRuntime {
@@ -109,7 +118,124 @@ async fn answer(runtime: &RouteRuntime, request: Request) -> Result<HttpResponse
     }
 
     let data = body_step::read(runtime, data, body).await?;
-    execute(runtime, data).await
+    let response = execute(runtime, data).await?;
+    Ok(observe_stream(response, &parts.extensions, &runtime.template))
+}
+
+/// Count the body of a response as an open stream if it is one, and give server-sent events the span of a connection.
+///
+/// `extensions` are those of the request.
+fn observe_stream(response: HttpResponse, extensions: &Extensions, route: &str) -> HttpResponse {
+    let kind = match response.body() {
+        ResponseBody::Stream(_) => StreamKind::Body,
+        ResponseBody::Events(_) => StreamKind::Sse,
+        _ => return response,
+    };
+    let active = ActiveStream::open(extensions, route, kind);
+    let (status, headers, body) = response.into_parts();
+    let body = match body {
+        ResponseBody::Stream(chunks) => {
+            let chunks = ObservedStream::new(chunks.into_boxed(), Span::none(), active);
+            ResponseBody::Stream(ByteStream::from_boxed(Box::pin(chunks)))
+        }
+        ResponseBody::Events(events) => {
+            let events = ObservedStream::new(events.into_boxed(), sse_connection_span(ConnectionId::next()), active);
+            ResponseBody::Events(EventStream::from_boxed(Box::pin(events)))
+        }
+        other => other,
+    };
+    let mut observed = HttpResponse::new(status).with_body(body);
+    *observed.headers_mut() = headers;
+    observed
+}
+
+/// The span of a stream of server-sent events. Its end is recorded with [`EventsEnd::record`].
+pub(crate) fn sse_connection_span(id: ConnectionId) -> Span {
+    info_span!(
+        names::SSE_CONNECTION_SPAN.name,
+        { names::CONNECTION_ID.name } = %id,
+        { names::CONNECTION_EVENTS.name } = Empty,
+        { names::CONNECTION_END.name } = Empty,
+    )
+}
+
+/// Why a stream of server-sent events ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EventsEnd {
+    /// The producer had no more events
+    Completed,
+    /// The producer failed or panicked
+    HandlerFailed,
+    /// The client is gone, or the stream was silent for too long
+    Dropped,
+    /// The server aborted its connections
+    Shutdown,
+}
+
+impl EventsEnd {
+    /// Record the end of the connection of `span`, and how many events were sent.
+    pub(crate) fn record(self, span: &Span, events: u64) {
+        let end = match self {
+            Self::Completed => "completed",
+            Self::HandlerFailed => "handler_failed",
+            Self::Dropped => "dropped",
+            Self::Shutdown => "shutdown",
+        };
+        span.record(names::CONNECTION_EVENTS.name, events);
+        span.record(names::CONNECTION_END.name, end);
+    }
+}
+
+/// The items of a response stream. The span and the count of the stream end when it is dropped.
+struct ObservedStream<T> {
+    items: Pin<Box<dyn Stream<Item = Result<T, StreamError>> + Send>>,
+    sent: u64,
+    end: EventsEnd,
+    span: Span,
+    _active: ActiveStream,
+}
+
+impl<T> ObservedStream<T> {
+    fn new(
+        items: Pin<Box<dyn Stream<Item = Result<T, StreamError>> + Send>>,
+        span: Span,
+        active: ActiveStream,
+    ) -> Self {
+        Self {
+            items,
+            sent: 0,
+            end: EventsEnd::Dropped,
+            span,
+            _active: active,
+        }
+    }
+}
+
+impl<T> Stream for ObservedStream<T> {
+    type Item = Result<T, StreamError>;
+
+    fn poll_next(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        let polled = this.span.in_scope(|| this.items.as_mut().poll_next(context));
+        match &polled {
+            Poll::Pending => {}
+            Poll::Ready(Some(Ok(_))) => this.sent += 1,
+            Poll::Ready(Some(Err(_))) => this.end = EventsEnd::HandlerFailed,
+            Poll::Ready(None) if this.end == EventsEnd::Dropped => this.end = EventsEnd::Completed,
+            Poll::Ready(None) => {}
+        }
+        polled
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.items.size_hint()
+    }
+}
+
+impl<T> Drop for ObservedStream<T> {
+    fn drop(&mut self) {
+        self.end.record(&self.span, self.sent);
+    }
 }
 
 /// Run steps 11 to 13. The caller has read the body and applied steps 6 and 8.
@@ -122,6 +248,8 @@ async fn answer(runtime: &RouteRuntime, request: Request) -> Result<HttpResponse
 ///
 /// A hook that answers skips to the `on_response` hooks, and its response is not checked.
 ///
+/// Each phase with a hook, the validation, the dependencies and the handler have a span each.
+///
 /// # Errors
 ///
 /// Returns the failure of the step. The `on_response` hooks do not run for it.
@@ -130,12 +258,26 @@ pub(crate) async fn execute(runtime: &RouteRuntime, mut request: RequestData) ->
     request.set_route(Arc::clone(&runtime.template));
 
     runtime.probe.record(Step::Validation);
-    let mut request = match run_phase(hooks.pre_validation_hooks(), hooks, request).await? {
+    let mut request = match run_phase(
+        LifecycleHookPhase::PreValidation,
+        hooks.pre_validation_hooks(),
+        hooks,
+        request,
+    )
+    .await?
+    {
         ControlFlow::Continue(request) => request,
         ControlFlow::Break(response) => return Ok(response),
     };
-    validate(runtime, &mut request)?;
-    let request = match run_phase(hooks.pre_handler_hooks(), hooks, request).await? {
+    validate_in_span(runtime, &mut request)?;
+    let request = match run_phase(
+        LifecycleHookPhase::PreHandler,
+        hooks.pre_handler_hooks(),
+        hooks,
+        request,
+    )
+    .await?
+    {
         ControlFlow::Continue(request) => request,
         ControlFlow::Break(response) => return Ok(response),
     };
@@ -147,27 +289,75 @@ pub(crate) async fn execute(runtime: &RouteRuntime, mut request: RequestData) ->
     runtime.probe.record(Step::ResponseValidation);
     check_response(runtime, &response)?;
     match seen {
-        Some(seen) => run_response_hooks(hooks.on_response_hooks(), response, &seen).await,
+        Some(seen) => run_on_response(hooks.on_response_hooks(), response, &seen).await,
         None => Ok(response),
     }
 }
 
 /// Run the hooks of one request phase. When one answers, run the `on_response` hooks and break with the response.
 async fn run_phase(
-    phase: &[Arc<dyn RequestHook>],
+    phase: LifecycleHookPhase,
+    phase_hooks: &[Arc<dyn RequestHook>],
     hooks: &LifecycleHooks,
     request: RequestData,
 ) -> Result<ControlFlow<HttpResponse, RequestData>, Error> {
-    if phase.is_empty() {
+    if phase_hooks.is_empty() {
         return Ok(ControlFlow::Continue(request));
     }
     let seen = request.clone();
-    match run_request_hooks(phase, request).await? {
+    let run = run_request_hooks(phase_hooks, request);
+    match run.instrument(hook_span(phase)).await? {
         HookOutcome::Continue(request) => Ok(ControlFlow::Continue(request)),
-        HookOutcome::Respond(response) => run_response_hooks(hooks.on_response_hooks(), response, &seen)
+        HookOutcome::Respond(response) => run_on_response(hooks.on_response_hooks(), response, &seen)
             .await
             .map(ControlFlow::Break),
     }
+}
+
+/// Run the `on_response` hooks in their span, if there are any.
+pub(crate) async fn run_on_response(
+    hooks: &[Arc<dyn ResponseHook>],
+    response: HttpResponse,
+    request: &RequestData,
+) -> Result<HttpResponse, Error> {
+    if hooks.is_empty() {
+        return Ok(response);
+    }
+    run_response_hooks(hooks, response, request)
+        .instrument(hook_span(LifecycleHookPhase::OnResponse))
+        .await
+}
+
+/// The span around the hooks of one phase. The caller opens it only when the phase has a hook.
+pub(crate) fn hook_span(phase: LifecycleHookPhase) -> Span {
+    let phase = match phase {
+        LifecycleHookPhase::OnRequest => "on_request",
+        LifecycleHookPhase::PreValidation => "pre_validation",
+        LifecycleHookPhase::PreHandler => "pre_handler",
+        LifecycleHookPhase::OnResponse => "on_response",
+        LifecycleHookPhase::OnError => "on_error",
+    };
+    info_span!(names::HOOK_SPAN.name, { names::HOOK_PHASE.name } = phase)
+}
+
+/// [`validate`] in its span, if the route has something to check.
+fn validate_in_span(runtime: &RouteRuntime, request: &mut RequestData) -> Result<(), Error> {
+    let checks_parameters = runtime.route.parameter_validator.is_some() && runtime.capabilities.parameters_validated;
+    if runtime.route.request_validator.is_none() && !checks_parameters {
+        return Ok(());
+    }
+    let span = info_span!(
+        names::VALIDATION_SPAN.name,
+        { names::VALIDATION_ERROR_COUNT.name } = Empty
+    );
+    let result = span.in_scope(|| validate(runtime, request));
+    let count = match &result {
+        Ok(()) => 0,
+        Err(Error::Validation { errors }) => errors.len(),
+        Err(_) => 1,
+    };
+    span.record(names::VALIDATION_ERROR_COUNT.name, count);
+    result
 }
 
 /// Check the body and the parameters against the schemas of the route.
@@ -274,6 +464,7 @@ fn declares_json(headers: &HeaderMap) -> bool {
 
 async fn call_handler(runtime: &RouteRuntime, mut request: RequestData) -> HandlerResult {
     let handler = runtime.handler.as_ref();
+    let name = Some(runtime.route.handler_name.as_str()).filter(|name| !name.is_empty());
     match &runtime.container {
         Some(container) if !runtime.dependencies.is_empty() => {
             call_with_dependencies(
@@ -281,13 +472,16 @@ async fn call_handler(runtime: &RouteRuntime, mut request: RequestData) -> Handl
                 &runtime.capabilities,
                 container,
                 &runtime.dependencies,
+                name,
                 request,
             )
             .await
         }
         _ => {
             runtime.capabilities.restrict(&mut request);
-            handler.call(request).await
+            async move { handler.call(request).await }
+                .instrument(handler_span(name))
+                .await
         }
     }
 }

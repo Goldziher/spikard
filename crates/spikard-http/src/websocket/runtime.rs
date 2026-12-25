@@ -11,6 +11,8 @@ use crate::error::Error;
 use crate::server::connection_limit::ConnectionPermit;
 use crate::server::idle::{Activity, IdleLimit};
 use crate::server::layers::shield::shield_task;
+use crate::telemetry::metrics::{ActiveStream, StreamKind};
+use crate::telemetry::names;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{self, Message, WebSocket, WebSocketUpgrade, close_code};
 use axum::extract::{FromRequestParts, Request};
@@ -26,12 +28,14 @@ use serde_json::Value;
 use spikard_core::{ConnectionClosed, TrySendError};
 use std::future::pending;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at, sleep, timeout};
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::AbortOnDropHandle;
-use tracing::{debug, error, trace, warn};
+use tracing::field::Empty;
+use tracing::{Instrument, Span, debug, error, info_span, trace, warn};
 
 /// How long a connection stays open after the server closed it.
 ///
@@ -61,6 +65,9 @@ struct Connection {
     idle: IdleLimit,
     /// Counts the connection until it is dropped
     permit: ConnectionPermit,
+    /// Counts the connection in the metrics until it is dropped
+    active: ActiveStream,
+    span: Span,
 }
 
 /// Build the service of a route.
@@ -103,6 +110,8 @@ async fn accept(endpoint: Arc<Endpoint>, mut parts: Parts, upgrade: WebSocketUpg
     let handler = endpoint.factory.dyn_connect(context).await?;
 
     let idle = IdleLimit::default();
+    let span = connection_span(handshake.id);
+    let active = ActiveStream::open(&parts.extensions, &endpoint.template, StreamKind::WebSocket);
     let connection = Connection {
         endpoint,
         handler,
@@ -112,11 +121,47 @@ async fn accept(endpoint: Arc<Endpoint>, mut parts: Parts, upgrade: WebSocketUpg
         abort: handshake.abort,
         idle: idle.clone(),
         permit,
+        active,
+        span: span.clone(),
     };
     let handlers = handshake.handlers;
-    let mut response = upgrade.on_upgrade(move |socket| handlers.track_future(run(socket, connection)));
+    let mut response =
+        upgrade.on_upgrade(move |socket| handlers.track_future(run(socket, connection).instrument(span)));
     response.extensions_mut().insert(idle);
     Ok(response)
+}
+
+fn connection_span(id: ConnectionId) -> Span {
+    info_span!(
+        names::WEBSOCKET_CONNECTION_SPAN.name,
+        { names::CONNECTION_ID.name } = %id,
+        { names::MESSAGES_RECEIVED.name } = Empty,
+        { names::MESSAGES_SENT.name } = Empty,
+        { names::WEBSOCKET_CLOSE_CODE.name } = Empty,
+        { names::CONNECTION_END.name } = Empty,
+    )
+}
+
+/// Record how a connection ended. The reason of a close frame can be text of the client, so only its code is recorded.
+fn record_end(span: &Span, reason: &CloseReason, received: u64, sent: u64) {
+    let end = match reason {
+        CloseReason::Client(_) => "client",
+        CloseReason::Server(_) => "server",
+        CloseReason::Dropped => "dropped",
+        CloseReason::IdleTimeout => "idle_timeout",
+        CloseReason::LimitExceeded => "limit_exceeded",
+        CloseReason::HandlerFailed => "handler_failed",
+        CloseReason::Shutdown => "shutdown",
+    };
+    let code = match reason {
+        CloseReason::Client(frame) => frame.as_ref().map(CloseFrame::code),
+        CloseReason::Server(frame) => Some(frame.code()),
+        other => close_of_the_server(other).map(|frame| frame.code()),
+    };
+    span.record(names::MESSAGES_RECEIVED.name, received);
+    span.record(names::MESSAGES_SENT.name, sent);
+    span.record(names::WEBSOCKET_CLOSE_CODE.name, code);
+    span.record(names::CONNECTION_END.name, end);
 }
 
 /// Run a connection until it is over.
@@ -141,10 +186,13 @@ async fn run(socket: WebSocket, connection: Connection) {
         abort,
         idle,
         permit: _permit,
+        active: _active,
+        span,
     } = connection;
     debug!(websocket.connection.id = %id, "WebSocket client connected");
 
     let activity = Arc::new(Activity::default());
+    let sent = Arc::new(AtomicU64::new(0));
     let (sender, queue) = WebSocketSender::channel(id, endpoint.settings.send_buffer, endpoint.schemas.clone());
     let (sink, source) = socket.split();
     let (end, ended) = oneshot::channel();
@@ -153,6 +201,7 @@ async fn run(socket: WebSocket, connection: Connection) {
         queue,
         end: ended,
         activity: Arc::clone(&activity),
+        sent: Arc::clone(&sent),
     };
     let mut writer = writer.spawn(endpoint.settings.ping_interval, cancellation.guard());
     let mut reader = Reader {
@@ -161,6 +210,7 @@ async fn run(socket: WebSocket, connection: Connection) {
         sender,
         endpoint,
         activity: Arc::clone(&activity),
+        received: 0,
     };
 
     let exchange = shield_task(idle.watch(&activity, reader.exchange(&mut writer)));
@@ -175,6 +225,7 @@ async fn run(socket: WebSocket, connection: Connection) {
         mut source,
         mut handler,
         sender,
+        received,
         ..
     } = reader;
     let reason = if sender.shut() {
@@ -196,6 +247,7 @@ async fn run(socket: WebSocket, connection: Connection) {
         finish_socket(&reason, &mut source, writer),
         tell_handler(handler.as_mut(), reason.clone(), &abort),
     );
+    record_end(&span, &reason, received, sent.load(Ordering::Relaxed));
     debug!(websocket.connection.id = %id, "WebSocket client disconnected");
 }
 
@@ -262,6 +314,8 @@ struct Reader {
     sender: WebSocketSender,
     endpoint: Arc<Endpoint>,
     activity: Arc<Activity>,
+    /// The messages of the client, without pings, pongs and the close
+    received: u64,
 }
 
 impl Reader {
@@ -299,6 +353,7 @@ impl Reader {
                 None => return CloseReason::Dropped,
             };
             self.activity.record();
+            self.received += 1;
             if let Some(reason) = self.receive(payload).await {
                 return reason;
             }
@@ -421,6 +476,8 @@ struct Writer {
     /// Gets the close frame of the server when the connection has to end
     end: oneshot::Receiver<CloseFrame>,
     activity: Arc<Activity>,
+    /// The messages that were sent, without pings and the close
+    sent: Arc<AtomicU64>,
 }
 
 /// The task of a [`Writer`]. Its result is the close frame of the application, if it sent one.
@@ -430,7 +487,7 @@ impl Writer {
     /// Write in a task of its own, so that a handler that computes for long does not hold back the messages of others.
     /// `on_end` fires when nothing more can be sent, also while the handler runs.
     fn spawn(self, ping_interval: Option<Duration>, on_end: DropGuard) -> WriterTask {
-        let task = tokio::spawn(async move {
+        let write = async move {
             let _on_end = on_end;
             self.run(ping_interval).await.unwrap_or_else(|error| {
                 debug!(
@@ -439,8 +496,8 @@ impl Writer {
                 );
                 None
             })
-        });
-        AbortOnDropHandle::new(task).fuse()
+        };
+        AbortOnDropHandle::new(tokio::spawn(write.in_current_span())).fuse()
     }
 
     async fn run(mut self, ping_interval: Option<Duration>) -> Result<Option<CloseFrame>, axum::Error> {
@@ -490,6 +547,7 @@ impl Writer {
         };
         self.sink.send(message).await?;
         self.activity.record();
+        self.sent.fetch_add(1, Ordering::Relaxed);
         trace_frame_sent(kind, size);
         Ok(None)
     }
