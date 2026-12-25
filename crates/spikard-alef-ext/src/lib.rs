@@ -197,7 +197,8 @@ impl Extension for HttpExtension {
     /// For JNI, reject an export that takes a native handle or lets a panic through; see
     /// [`emit::jni::check_exports`]. Turn on the lints for unsafe code; see [`emit::jni::check_unsafe_code`].
     ///
-    /// For every native binding but Dart, document the unsafe code; see [`emit::safety`].
+    /// For JNI, Node, Python, PHP, Ruby, Elixir and Swift, document the unsafe code and deny undocumented
+    /// unsafe code; see [`emit::safety`].
     ///
     /// For C#, run the code style analyzers in a build; see [`emit::csharp::enforce_code_style`].
     ///
