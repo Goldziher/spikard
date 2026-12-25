@@ -41,7 +41,6 @@ pub(crate) struct RoutePolicy {
     pub(crate) compression: Option<Arc<CompressionConfig>>,
     pub(crate) hooks: Arc<LifecycleHooks>,
     /// What step 13 does with a response that does not match its schema
-    #[allow(dead_code, reason = "step 13 reads it")]
     pub(crate) response_validation: ResponseValidationMode,
     /// Whether the client receives the cause of a failure of the server
     pub(crate) expose_error_details: bool,

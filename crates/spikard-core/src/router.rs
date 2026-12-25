@@ -82,6 +82,7 @@ pub struct Route {
     pub path: String,
     pub handler_name: String,
     pub request_validator: Option<Arc<SchemaValidator>>,
+    /// Schema of a 2xx JSON response. The server checks responses against it only when its configuration says so
     pub response_validator: Option<Arc<SchemaValidator>>,
     pub parameter_validator: Option<ParameterValidator>,
     pub file_params: Option<Value>,

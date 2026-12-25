@@ -12,14 +12,21 @@ use crate::lifecycle::{HookOutcome, RequestHook, run_request_hooks, run_response
 use crate::middleware::multipart::MultipartLimits;
 use crate::response::into_axum;
 use crate::{
-    Handler, HandlerCapabilities, HandlerResult, HttpResponse, LifecycleHooks, MultipartConfig, RequestData, Route,
-    StaticResponseHandler,
+    Handler, HandlerCapabilities, HandlerResult, HttpResponse, LifecycleHooks, MultipartConfig, ProblemCode,
+    RequestData, ResponseValidationMode, Route, SchemaValidator, StaticResponseHandler,
 };
 use axum::extract::Request;
+use axum::http::header::{CONTENT_ENCODING, CONTENT_TYPE};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use serde_json::Value;
 use spikard_core::di::DependencyContainer;
+use spikard_core::{ProblemFieldError, ResponseBody};
 use std::ops::ControlFlow;
 use std::sync::Arc;
+
+/// Most failures of one response that a log event lists.
+const MAX_LOGGED_FAILURES: usize = 20;
 
 /// Everything that steps 10 to 13 need for one route. Built once, with the router.
 pub(crate) struct RouteRuntime {
@@ -114,9 +121,9 @@ async fn answer(runtime: &RouteRuntime, request: Request) -> Result<HttpResponse
 ///
 /// 1. the `pre_validation` hooks, the validation of the body and then of the parameters, the `pre_handler` hooks;
 /// 2. the dependencies, then the handler. A static response takes the place of the handler here, and only here;
-/// 3. the `on_response` hooks. The response schema of the route is not checked.
+/// 3. the check of the response with [`check_response`], then the `on_response` hooks, whose changes are not checked.
 ///
-/// A hook that answers skips to the `on_response` hooks.
+/// A hook that answers skips to the `on_response` hooks, and its response is not checked.
 ///
 /// # Errors
 ///
@@ -141,6 +148,7 @@ pub(crate) async fn execute(runtime: &RouteRuntime, mut request: RequestData) ->
     let response = call_handler(runtime, request).await?;
 
     runtime.probe.record(Step::ResponseValidation);
+    check_response(runtime, &response)?;
     match seen {
         Some(seen) => run_response_hooks(hooks.on_response_hooks(), response, &seen).await,
         None => Ok(response),
@@ -184,6 +192,93 @@ fn validate(runtime: &RouteRuntime, request: &mut RequestData) -> Result<(), Err
         request.set_validated_params(validated);
     }
     Ok(())
+}
+
+/// Check a response against the response schema of the route, as `ServerConfig::response_validation` says.
+///
+/// # Errors
+///
+/// Returns [`Error::ResponseValidation`] for a mismatch when the mode is `Enforce`. The mode `Log` logs it instead.
+fn check_response(runtime: &RouteRuntime, response: &HttpResponse) -> Result<(), Error> {
+    let enforce = match runtime.policy.response_validation {
+        ResponseValidationMode::Off => return Ok(()),
+        ResponseValidationMode::Log => false,
+        ResponseValidationMode::Enforce => true,
+    };
+    let Some(validator) = &runtime.route.response_validator else {
+        return Ok(());
+    };
+
+    let errors = response_failures(validator, response);
+    if errors.is_empty() {
+        return Ok(());
+    }
+    if enforce {
+        return Err(Error::ResponseValidation { errors });
+    }
+
+    // ~keep The location and the type only: the other parts of a failure can hold data of the response.
+    let failures: Vec<String> = errors
+        .iter()
+        .take(MAX_LOGGED_FAILURES)
+        .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
+        .collect();
+    tracing::warn!(
+        code = ProblemCode::ResponseValidationFailed.as_str(),
+        count = errors.len(),
+        failures = ?failures,
+        "the response does not match its schema"
+    );
+    Ok(())
+}
+
+/// What is wrong with the JSON body of a response.
+///
+/// The list is empty for a response that the schema does not describe: one without a 2xx status or a body, a part of a
+/// document, a stream, a body that the handler encoded, and bytes or text whose content type is not JSON.
+fn response_failures(validator: &SchemaValidator, response: &HttpResponse) -> Vec<ProblemFieldError> {
+    let status = response.status();
+    if !status.is_success()
+        || matches!(
+            status,
+            StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT | StatusCode::PARTIAL_CONTENT
+        )
+    {
+        return Vec::new();
+    }
+
+    let body: &[u8] = match response.body() {
+        ResponseBody::Json(value) => return validator.failures(value),
+        ResponseBody::Bytes(bytes) => bytes.as_ref(),
+        ResponseBody::Text(text) => text.as_bytes(),
+        _ => return Vec::new(),
+    };
+    let headers = response.headers();
+    if body.is_empty() || headers.contains_key(CONTENT_ENCODING) || !declares_json(headers) {
+        return Vec::new();
+    }
+    serde_json::from_slice::<Value>(body).map_or_else(
+        |error| {
+            vec![ProblemFieldError {
+                error_type: "json_parse_error".to_string(),
+                loc: vec!["body".to_string()],
+                msg: format!("Invalid JSON: {error}"),
+                input: None,
+                ctx: None,
+            }]
+        },
+        |value| validator.failures(&value),
+    )
+}
+
+/// Whether the content type is `application/json` or ends with `+json`.
+fn declares_json(headers: &HeaderMap) -> bool {
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .map(|media_type| media_type.trim().to_ascii_lowercase())
+        .is_some_and(|media_type| media_type == "application/json" || media_type.ends_with("+json"))
 }
 
 async fn call_handler(runtime: &RouteRuntime, mut request: RequestData) -> HandlerResult {
