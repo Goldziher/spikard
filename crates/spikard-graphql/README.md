@@ -21,7 +21,7 @@ For framework documentation and usage examples, see the [Spikard repository](htt
 Pass the changed `SchemaConfig` to `GraphQLExecutor::with_config`. A limit of `0` means unlimited, except that
 documents nested more than 64 levels deep are always rejected.
 
-The size of a request body is limited by `ServerConfig::max_body_size`.
+The size of a request body is limited by `ServerConfig::max_body_size`; `None` means no limit.
 
 Rejected documents answer 200 with a GraphQL `errors` array whose `extensions.code` is
 `GRAPHQL_DEPTH_LIMIT_EXCEEDED`, `GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED` or `GRAPHQL_INTROSPECTION_DISABLED`. Malformed

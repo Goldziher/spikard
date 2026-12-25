@@ -241,7 +241,7 @@ fn require_json(headers: &HeaderMap) -> Result<(), Error> {
 /// Refuse a body over the limit that the server set on the request.
 ///
 /// `ServerConfig::max_body_size` reaches a handler as axum's default body limit, which applies only to a
-/// body that is read through this extension trait. Without one, axum's own default applies.
+/// body that is read through this extension trait. `None` arrives as a disabled limit.
 async fn apply_body_limit(http_request: Request<Body>, body: Bytes) -> Result<Bytes, Error> {
     let (parts, _) = http_request.into_parts();
     let limited = Request::from_parts(parts, Body::from(body)).with_limited_body();

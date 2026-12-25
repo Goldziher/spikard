@@ -1505,6 +1505,9 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     // ~keep endpoints read a body too.
     if let Some(max_size) = config.max_body_size {
         app = app.layer(DefaultBodyLimit::max(max_size));
+    } else {
+        // ~keep Without a layer, axum applies its own limit of 2 MiB instead of none.
+        app = app.layer(DefaultBodyLimit::disable());
     }
 
     // ~keep Again, because the call in `build_router_with_handlers_inner` reaches only the routes of that time.

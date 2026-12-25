@@ -347,6 +347,19 @@ async fn raised_server_limit_admits_a_larger_request() {
     assert_eq!(body, json!({"data": {"version": "1"}}));
 }
 
+/// Without a server limit, axum's default of 2 MiB does not apply either.
+#[tokio::test]
+async fn server_without_a_limit_admits_a_larger_request() {
+    let server = Server::with_server_config(ServerConfig {
+        max_body_size: None,
+        ..Default::default()
+    });
+
+    let body = graphql_body(&post(&server.client, padded_request(3 * 1024 * 1024)).await);
+
+    assert_eq!(body, json!({"data": {"version": "1"}}));
+}
+
 #[tokio::test]
 async fn request_over_the_route_limit_is_a_problem() {
     let route = Route {

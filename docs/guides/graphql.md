@@ -131,8 +131,8 @@ let executor = GraphQLExecutor::with_config(builder, &config);
 - `GraphQLExecutor::with_introspection(schema, false)` takes a finished schema. Only the limits already set on that schema
   apply.
 
-The size of a request body is limited by `max_body_size` of the server, or by the smaller `body_limit` of the route. If the
-server has no limit, a GraphQL body is still limited to 2 MiB.
+The size of a request body is limited by `max_body_size` of the server, or by the smaller `body_limit` of the route.
+Set `max_body_size` to `None` for no limit.
 
 ## See also
 
