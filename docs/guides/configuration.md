@@ -91,7 +91,8 @@ Spikard parses a body as multipart only when its `Content-Type` is `multipart/fo
   value is replaced by a generated UUID
 - Every response has `X-Content-Type-Options: nosniff`. In Rust, `ServerConfig::security_headers` also sets
   `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive; all four are off
-  by default
+  by default. A route that you merge into the router that `App::into_router()` returns gets them only when
+  `Server::run_with_config` serves that router; `App::merge_axum_router` adds it with the headers
 - Compression is configurable in ServerConfig or per route; CORS is configurable per route only
 
 ## Rate Limits

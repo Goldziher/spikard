@@ -35,7 +35,7 @@ pub use spikard_graphql::{
     schema_query_mutation, schema_query_only,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use spikard_http::server::Server;
+use spikard_http::server::{Server, security_headers::with_security_headers};
 pub use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
     CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
@@ -345,16 +345,7 @@ impl App {
     ///
     /// Returns an error if server or router construction fails.
     pub fn into_router(self) -> std::result::Result<axum::Router, AppError> {
-        let Self {
-            config,
-            routes,
-            metadata,
-            attached_routers,
-            ..
-        } = self;
-        let router = Server::with_handlers_and_metadata(config, routes, metadata).map_err(AppError::Server)?;
-        let router = merge_attached_routers(router, attached_routers);
-        Ok(router)
+        self.into_router_and_config().map(|(router, _)| router)
     }
 
     /// Decompose the application into its Axum router and server configuration.
@@ -376,6 +367,9 @@ impl App {
         } = self;
         let router = Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
         let router = merge_attached_routers(router, attached_routers);
+        // The router builder adds these headers too, but not to the routers merged above. ~keep
+        let router = with_security_headers(router, &config.security_headers)
+            .map_err(|error| AppError::Server(error.to_string()))?;
         Ok((router, config))
     }
 

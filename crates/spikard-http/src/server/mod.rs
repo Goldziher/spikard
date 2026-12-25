@@ -4,12 +4,12 @@
 //! focused submodules for handler validation, request extraction, and lifecycle execution.
 
 pub(crate) mod client_address;
-mod docs_ui;
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "not wired into the WebSocket and SSE handlers yet")
 )]
 pub(crate) mod connection_limit;
+mod docs_ui;
 pub(crate) mod fast_router;
 pub mod grpc_routing;
 pub(crate) mod handler;
@@ -18,7 +18,7 @@ pub(crate) mod lifecycle_execution;
 pub(crate) mod origin;
 pub(crate) mod request_extraction;
 mod request_id;
-pub(crate) mod security_headers;
+pub mod security_headers;
 mod static_files;
 
 use crate::error::Error;
@@ -1388,7 +1388,7 @@ impl Server {
     ) -> Result<(), Box<dyn std::error::Error>> {
         // The router builder adds these headers too, but not to routes that the application merges
         // into the router afterwards. ~keep
-        let app = SecurityHeaders::try_from(&config.security_headers)?.wrap(app);
+        let app = security_headers::with_security_headers(app, &config.security_headers)?;
 
         // ~keep Honor SPIKARD_SERVER_PORT when set so e2e harnesses (and any deployment
         // ~keep that injects a port) can bind a runtime-chosen port without an explicit

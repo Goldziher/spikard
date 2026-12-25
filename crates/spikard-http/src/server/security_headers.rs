@@ -154,6 +154,19 @@ impl SecurityHeaders {
     }
 }
 
+/// Add the headers of `config` to every response of the routes that `router` has now.
+///
+/// The `spikard` crate calls this after it merges routers into a router that has the headers.
+///
+/// # Errors
+///
+/// Returns [`ConfigError::InvalidValue`] when a value of `config` cannot be sent.
+#[doc(hidden)]
+#[cfg_attr(alef, alef(skip))]
+pub fn with_security_headers(router: Router, config: &SecurityHeadersConfig) -> Result<Router, ConfigError> {
+    Ok(SecurityHeaders::try_from(config)?.wrap(router))
+}
+
 fn invalid(field: &str, reason: impl Into<String>) -> ConfigError {
     ConfigError::InvalidValue {
         field: format!("security_headers.{field}"),
