@@ -67,6 +67,8 @@ All generators support these six target languages:
 
 The generators below import names that the published packages do not export, so their output fails to load or to run. The checks that run during generation do not catch this, because they never load the real packages.
 
+The OpenAPI output for TypeScript is the exception: the missing names are types only, so the code runs but does not type-check.
+
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Python     | AsyncAPI                  | `Spikard`, `websocket` and `sse` from `spikard`                                                                 |
