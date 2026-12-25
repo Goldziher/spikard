@@ -15,7 +15,7 @@ plugins {
 }
 
 group = "dev.spikard"
-version = "0.17.0-rc.11"
+version = "0.18.0"
 
 repositories {
     mavenCentral()

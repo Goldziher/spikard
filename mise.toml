@@ -576,8 +576,8 @@ run = "zig build test"
 # ---- Docs and READMEs --------------------------------------------------------------------------
 
 [tasks."docs:check"]
-description = "Check that every language manifest matches the Cargo.toml workspace version"
-run = "{{vars.alef}} validate versions"
+description = "Check that every language manifest and the version pins in prose match the Cargo.toml workspace version"
+run = ["{{vars.alef}} validate versions", "python3 scripts/ci/release/version_pins.py"]
 
 [tasks."adr:check"]
 description = "Lint the ADR log and check that no locked decision changed"

@@ -18,9 +18,11 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts/ci/release"
 sys.path.insert(0, str(SCRIPTS))
 
+import changelog  # noqa: E402
 import check_platforms  # noqa: E402
 import platforms  # noqa: E402
 import verify_registries  # noqa: E402
+import version_pins  # noqa: E402
 
 VERSION = "1.2.3-rc.4"
 MATRIX = platforms.load(ROOT)
@@ -381,6 +383,155 @@ class PlatformGemTests(unittest.TestCase):
         assert (platform, extensions, dependencies) == ("aarch64-linux-musl", [], ["sorbet-runtime"])
         assert f"lib/spikard_rb/{abi}/spikard_rb.so" in files
         assert not [file for file in files if file.startswith("ext/")]
+
+
+class VersionPinTests(unittest.TestCase):
+    """Installation instructions name the version that is released."""
+
+    def check(self, edits: dict[str, Callable[[str], str]], *arguments: str) -> tuple[int, str, dict[str, str]]:
+        """Check a copy of the files after the edits. Returns the exit code, the output and the files."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = (*version_pins.PROSE, version_pins.GRADLE, "Cargo.toml", "CHANGELOG.md")
+            for file in files:
+                (root / file).parent.mkdir(parents=True, exist_ok=True)
+                before = (ROOT / file).read_text(encoding="utf-8")
+                after = edits.get(file, str)(before)
+                assert file not in edits or after != before, f"the edit of {file} changed nothing"
+                (root / file).write_text(after, encoding="utf-8")
+            result = run("version_pins.py", f"--root={directory}", *arguments)
+            contents = {file: (root / file).read_text(encoding="utf-8") for file in files}
+        return result.returncode, result.stdout + result.stderr, contents
+
+    def test_the_repository_is_current(self) -> None:
+        """The committed files pass, and every file has a pin."""
+        code, output, _ = self.check({})
+        assert code == 0, output
+        compared = re.search(r"compared (\d+) version pins in 5 files", output)
+        assert compared
+        assert int(compared[1]) >= len(version_pins.PROSE) + 1
+
+    def test_a_stale_pin_in_any_file_fails(self) -> None:
+        """Each pin of each file is changed on its own."""
+        changed = 0
+        for file in (*version_pins.PROSE, version_pins.GRADLE):
+            pattern = version_pins.GRADLE_PIN if file == version_pins.GRADLE else version_pins.PIN
+            for pin in pattern.finditer((ROOT / file).read_text(encoding="utf-8")):
+                start, end = pin.span("version")
+                old = "0.1.0" if pin["version"].count(".") > 1 else "0.1"
+                code, output, _ = self.check({file: lambda text, s=start, e=end, o=old: text[:s] + o + text[e:]})
+                assert code == 1
+                assert f"{file}:" in output
+                assert f"{old} must be" in output
+                changed += 1
+        assert changed > len(version_pins.PROSE)
+
+    def test_an_older_release_in_an_unknown_form_fails(self) -> None:
+        """A pin the patterns do not know is found by its number; `--write` leaves it alone."""
+        for arguments in ((), ("--write",)):
+            code, output, _ = self.check({"README.md": lambda text: f"{text}\nVERSION 0.17.2\n"}, *arguments)
+            assert code == 1
+            assert "names the older release 0.17.2" in output
+
+    def test_a_file_without_a_pin_fails(self) -> None:
+        """Nothing compared is not a pass."""
+        code, output, _ = self.check({"README.md": lambda text: re.sub(r"\d+\.\d+", "x", text)})
+        assert code == 1
+        assert "README.md: found no version pin" in output
+
+    def test_write_sets_the_new_version_and_nothing_else(self) -> None:
+        """A bump in Cargo.toml makes every file stale, and --write updates the pins."""
+        current = changelog.workspace_version(ROOT)
+
+        def bump(text: str) -> str:
+            return text.replace(f'version = "{current}"', 'version = "9.8.0-rc.7"', 1)
+
+        assert self.check({"Cargo.toml": bump})[0] == 1
+        code, output, files = self.check({"Cargo.toml": bump}, "--write")
+        assert code == 0, output
+        assert '{:spikard, "~> 9.8"}' in files["README.md"]
+        assert 'version = "9.8.0-rc.7"' in files[version_pins.GRADLE]
+        for file in (*version_pins.PROSE, version_pins.GRADLE):
+            before = (ROOT / file).read_text(encoding="utf-8").splitlines()
+            changed = [line for line in files[file].splitlines() if line not in before]
+            assert changed
+            assert all("9.8" in line for line in changed), changed
+
+    def test_only_spikard_pins_are_recognised(self) -> None:
+        """Other numbers near the name are not pins."""
+        for text in (
+            "Spikard reads OpenAPI 3.1.0",
+            "`pip install spikard` (Python 3.11)",
+            "spikard: 127.0.0.1",
+            "https://goldziher.github.io/spikard/migration/v0.15-to-v0.16/",
+        ):
+            assert not version_pins.PIN.search(text), text
+        for text in (
+            "@spikard/node@0.1.2",
+            "spikard/packages/go@v0.1.2",
+            "cargo install spikard-cli --version 0.1.2",
+            'Include="Spikard" Version="0.1.2"',
+            'spikard = { version = "0.1.2"',
+            "spikard==0.1.2",
+            "spikard/releases/download/v0.1.2/spikard-c-ffi-0.1.2-linux-x86_64.tar.gz",
+        ):
+            assert version_pins.PIN.search(text), text
+
+
+class VersionSyncTests(unittest.TestCase):
+    """`mise run version:sync` ends with an error when a step fails."""
+
+    def sync(self, failing: str) -> tuple[int, str, list[str]]:
+        """Run the task with a `cargo` that fails when its arguments contain a text. Returns its cargo calls."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repository"
+            tools = Path(directory) / "tools"
+            tools.mkdir()
+            for lock in ("Cargo.lock", "packages/dart/rust/Cargo.lock", "test_apps/rust/Cargo.lock"):
+                (root / lock).parent.mkdir(parents=True, exist_ok=True)
+                (root / lock).touch()
+            for arguments in (["init", "--quiet"], ["add", "."]):
+                command = ["git", "-C", str(root), *arguments]
+                subprocess.run(command, check=True)
+            log = Path(directory) / "log"
+            log.touch()
+            cargo = f"""#!/bin/sh
+echo "$*" >> '{log}'
+case "$*" in *"$FAILING"*) echo "cargo failed" >&2; exit 101;; esac
+"""
+            for name, script in (("cargo", cargo), ("python3", "#!/bin/sh\n")):
+                (tools / name).write_text(script, encoding="utf-8")
+                (tools / name).chmod(0o755)
+            environment = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "FAILING": failing}
+            command = ["bash", str(ROOT / "mise-tasks/version/sync.sh")]
+            result = subprocess.run(command, cwd=root, env=environment, capture_output=True, text=True, check=False)
+            return result.returncode, result.stdout + result.stderr, log.read_text(encoding="utf-8").splitlines()
+
+    def test_every_lockfile_of_the_repository_is_updated(self) -> None:
+        """The published-package app is left out: it needs the version from crates.io."""
+        code, output, calls = self.sync("nothing fails")
+        assert code == 0, output
+        assert "updated 2 lockfiles" in output
+        assert [call for call in calls if call.startswith("update")] == [
+            "update --manifest-path Cargo.toml --workspace",
+            "update --manifest-path packages/dart/rust/Cargo.toml --workspace",
+        ]
+
+    def test_a_failing_step_fails_the_task(self) -> None:
+        """The error is shown, and no later step hides it."""
+        steps = (
+            "sync-versions",
+            "all --clean",
+            "build -p spikard-ffi",
+            "build --manifest-path packages/dart",
+            "update --manifest-path Cargo.toml",
+            "update --manifest-path packages/dart",
+        )
+        for step in steps:
+            code, output, calls = self.sync(step)
+            assert code == 101, step
+            assert "cargo failed" in output
+            assert step in calls[-1]
 
 
 if __name__ == "__main__":
