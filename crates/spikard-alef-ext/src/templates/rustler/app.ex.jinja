@@ -10,6 +10,16 @@ defmodule Spikard.App do
       |> Spikard.App.run()
 
   Every function that registers a route takes the path, the handler and the options, in that order.
+
+  Every request runs its handler in a process of its own, so requests to one route run at the same time. A
+  handler that raises, throws or exits gives a 500 response and leaves the server running. The
+  `request_timeout` of `Spikard.ServerConfig` or of a route bounds how long a handler may take: the client
+  gets a 408 response and the process of the request is killed. Without one there is no limit.
+
+  A supervisor can own the server:
+
+      children = [{Spikard.App, app: app}]
+      Supervisor.start_link(children, strategy: :one_for_one)
   """
 
   alias Spikard.{
@@ -24,6 +34,7 @@ defmodule Spikard.App do
     RateLimitConfig,
     Request,
     RouteBuilder,
+    Server,
     ServerConfig
   }
 
@@ -62,11 +73,8 @@ defmodule Spikard.App do
   """
   @type response :: Spikard.Response.t() | map()
 
-  @typedoc """
-  A function that answers a request, or a process that answers `{:trait_call, method, request_json,
-  reply_id}` messages with `Spikard.Native.complete_trait_call/2`.
-  """
-  @type handler :: (Request.t() -> response()) | pid()
+  @typedoc "A function that answers a request. It runs in the process of that request."
+  @type handler :: (Request.t() -> response())
 
   @typedoc "A JSON document: a map, or its JSON text."
   @type json :: map() | String.t()
@@ -112,7 +120,19 @@ defmodule Spikard.App do
           | {:request_id, boolean() | nil}
           | {:request_timeout, non_neg_integer() | nil}
 
-  @typep registration :: {String.t(), {reference()}, pid()}
+  @typedoc """
+  An option of `start_link/1` and `child_spec/1`.
+
+  - `app`: the application, which is required
+  - `name`: the name to register the server process under
+  - `shutdown`: only for `child_spec/1`, how long the supervisor waits for the open requests before it kills
+    the server: milliseconds, `:infinity` or `:brutal_kill`; 30 seconds by default
+  """
+  @type server_option :: {:app, t()} | {:name, GenServer.name()} | {:shutdown, timeout() | :brutal_kill}
+
+  @typep registration :: {reference(), handler()}
+
+  @shutdown_ms 30_000
 
   @doc """
   Create an application. The option `config` is the server configuration, as in `config/2`.
@@ -136,9 +156,9 @@ defmodule Spikard.App do
   `files` declares.
   """
   @spec route(t(), Method.t(), String.t(), handler(), [option()]) :: t()
-  def route(%__MODULE__{} = app, method, path, handler, opts \\ []) when is_binary(path) do
+  def route(%__MODULE__{} = app, method, path, handler, opts \\ []) when is_binary(path) and is_function(handler, 1) do
     %RouteBuilder{ref: ref} = build_route(method, path, opts)
-    %__MODULE__{app | registrations: [{"route", {ref}, handler_pid(handler)} | app.registrations]}
+    %__MODULE__{app | registrations: [{ref, handler} | app.registrations]}
   end
 {% for verb in verbs %}
 
@@ -150,24 +170,59 @@ defmodule Spikard.App do
 {% endfor %}
 
   @doc """
+  Return the child specification of a server, for `{Spikard.App, app: app}` in a supervisor.
+
+  See `t:server_option/0` for the options. The id is the name of the server, or `Spikard.App` without one.
+  """
+  @spec child_spec([server_option()]) :: Supervisor.child_spec()
+  def child_spec(opts) do
+    {shutdown, opts} = Keyword.pop(opts, :shutdown, @shutdown_ms)
+    %{id: Keyword.get(opts, :name, __MODULE__), start: {__MODULE__, :start_link, [opts]}, shutdown: shutdown}
+  end
+
+  @doc """
+  Start a server that is linked to the caller. It accepts connections when this function returns.
+
+  See `t:server_option/0` for the options `app` and `name`. Returns `{:error, reason}` when the server
+  cannot start, for example because the port is in use.
+
+  The server stops with its supervisor and not on a signal, whatever `graceful_shutdown` of
+  `Spikard.ServerConfig` is. It closes its port first and then waits for the open requests.
+  """
+  @spec start_link([server_option()]) :: GenServer.on_start()
+  def start_link(opts) do
+    {app, opts} = opts |> Keyword.validate!([:app, :name]) |> Keyword.pop!(:app)
+    app |> definition() |> Server.start_link(opts)
+  end
+
+  @doc """
   Run the HTTP server until it stops.
 
-  Raises `ErlangError` when an option of the server configuration is invalid; the message names the
-  option. Returns `:error` or `{:error, reason}` when the server cannot start or fails.
+  Returns `:ok` after SIGINT or SIGTERM, when `graceful_shutdown` of `Spikard.ServerConfig` is set. Returns
+  `{:error, reason}` when the server cannot start or fails. Raises `ErlangError` when an option of the
+  server configuration is invalid; the message names the option.
 
   The server emits one `info` event, `server started`, with the bound address, the port and
   `route_count`. The application installs the `tracing` subscriber; without one the event is discarded.
   """
-  @spec run(t()) :: :ok | :error | {:error, term()}
-  def run(%__MODULE__{} = app), do: Native.app_run(native_arguments(app))
+  @spec run(t()) :: :ok | {:error, term()}
+  def run(%__MODULE__{} = app) do
+    case app |> definition() |> Server.run() do
+      {:error, %ErlangError{} = error} -> raise error
+      outcome -> outcome
+    end
+  end
 
   @doc """
   Build the router without starting a server, to check the routes and the server configuration.
 
   Raises and returns like `run/1`.
   """
-  @spec into_router(t()) :: :ok | :error | {:error, term()}
-  def into_router(%__MODULE__{} = app), do: Native.app_into_router(native_arguments(app))
+  @spec into_router(t()) :: :ok | {:error, term()}
+  def into_router(%__MODULE__{} = app) do
+    {routes, _handlers, config} = definition(app)
+    Native.app_into_router({routes, config})
+  end
 
   defp build_route(method, path, opts) do
     if method not in @methods do
@@ -217,14 +272,11 @@ defmodule Spikard.App do
   defp to_json(text) when is_binary(text), do: text
   defp to_json(document), do: Jason.encode!(document)
 
-  defp handler_pid(handler) when is_pid(handler), do: handler
-
-  defp handler_pid(handler) when is_function(handler, 1) do
-    {:ok, pid} = GenServer.start_link(__MODULE__.HandlerWrapper, handler)
-    pid
+  # The native server names a handler by its position.
+  defp definition(%__MODULE__{} = app) do
+    {refs, handlers} = app.registrations |> Enum.reverse() |> Enum.unzip()
+    {Enum.with_index(refs), List.to_tuple(handlers), encode_config(app.config)}
   end
-
-  defp native_arguments(app), do: {app.registrations, encode_config(app.config)}
 
   # Unset options are left out at every level, so the core supplies their defaults.
   defp encode_config(nil), do: nil
@@ -248,33 +300,4 @@ defmodule Spikard.App do
 
   defp drop_unset(values) when is_list(values), do: Enum.map(values, &drop_unset/1)
   defp drop_unset(value), do: value
-
-  defmodule HandlerWrapper do
-    @moduledoc false
-
-    use GenServer
-
-    @impl true
-    def init(handler), do: {:ok, handler}
-
-    @impl true
-    def handle_info({:trait_call, _method, args_json, reply_id}, handler) do
-      # Run outside this process so a handler that re-enters the service does not wait on itself.
-      Task.start(fn -> dispatch(handler, args_json, reply_id) end)
-      {:noreply, handler}
-    end
-
-    defp dispatch(handler, args_json, reply_id) do
-      case Jason.decode(args_json) do
-        {:ok, args} -> Native.complete_trait_call(reply_id, answer(handler, args))
-        {:error, _reason} -> Native.complete_trait_call(reply_id, ~s({"error": "json decode error"}))
-      end
-    end
-
-    defp answer(handler, args) do
-      args |> Request.from_native() |> handler.() |> Jason.encode!()
-    catch
-      _kind, _reason -> ~s({"error": "handler error"})
-    end
-  end
 end

@@ -1,0 +1,281 @@
+//! The server entry points of the NIF library.
+//!
+//! `Spikard.Server` is the Elixir side. The HTTP server runs on the shared Tokio runtime and sends
+//! every request to that process, which answers it from a task of its own. No NIF waits for the server,
+//! so no dirty scheduler is held while it runs.
+//!
+//! `native.ex` declares the NIFs, and no extension hook can change it. A NIF with another name or arity
+//! would stop the library from loading. `app_run` therefore takes a command.
+
+use rustler::types::atom::Atom;
+use rustler::{Encoder, Env, LocalPid, NifResult, OwnedEnv, ResourceArc, Term};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::task::Poll;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+
+mod atoms {
+    rustler::atoms! {
+        ok,
+        start,
+        stop,
+        spikard_call,
+        spikard_cancel,
+        spikard_stopped,
+    }
+}
+
+/// Numbers the requests, so that a cancellation names the one it belongs to.
+static NEXT_CALL: AtomicU64 = AtomicU64::new(0);
+
+/// A route and the position of its handler in `Spikard.Server`.
+type RouteEntry = (ResourceArc<super::RouteBuilder>, usize);
+
+/// The one-shot answer to a request.
+///
+/// Elixir holds the only reference. When it is dropped without an answer, for example because the
+/// process that held it died, the waiting request fails instead of hanging.
+pub struct Reply(Mutex<Option<oneshot::Sender<spikard::Response>>>);
+
+#[rustler::resource_impl]
+impl rustler::Resource for Reply {}
+
+/// A server that accepts connections. It stops when the last reference is dropped.
+pub struct RunningServer(Mutex<Option<JoinHandle<()>>>);
+
+#[rustler::resource_impl]
+impl rustler::Resource for RunningServer {}
+
+impl RunningServer {
+    fn take(&self) -> Option<JoinHandle<()>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
+    /// Close the listener and return when it is closed. Open connections finish their request.
+    fn stop(&self) -> std::io::Result<()> {
+        if let Some(task) = self.take() {
+            task.abort();
+            // The task ends with an error because it was aborted, which is the purpose.
+            drop(crate::alef_nif_runtime()?.block_on(task));
+        }
+        Ok(())
+    }
+}
+
+impl Drop for RunningServer {
+    fn drop(&mut self) {
+        // This runs on a scheduler, so it must not wait.
+        if let Some(task) = self.take() {
+            task.abort();
+        }
+    }
+}
+
+/// Tells the server process that nobody waits for a request any more, unless the request was answered.
+struct CancelOnDrop {
+    server: LocalPid,
+    call: u64,
+    answered: bool,
+}
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        if !self.answered {
+            send(self.server, (atoms::spikard_cancel(), self.call));
+        }
+    }
+}
+
+/// Send `message` from a Tokio thread. Returns `false` when the process is not alive.
+fn send(process: LocalPid, message: impl Encoder) -> bool {
+    OwnedEnv::new().run(|env| env.send(&process, message)).is_ok()
+}
+
+/// Forwards the requests of one route to the server process.
+struct ElixirHandler {
+    server: LocalPid,
+    handler: usize,
+}
+
+impl spikard::Handler for ElixirHandler {
+    fn call(
+        &self,
+        _request: spikard::Request<spikard::Body>,
+        request_data: spikard::RequestData,
+    ) -> Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            let response = dispatch(self.server, self.handler, &request_data).await;
+            spikard::handler_result_from_response(Ok(response.unwrap_or_else(handler_failed)))
+        })
+    }
+}
+
+/// Send a request to the server process and wait for the answer. `None` means that there is none.
+///
+/// The core drops this future when the request times out or the client goes away. The server process
+/// then ends the task of the request.
+async fn dispatch(server: LocalPid, handler: usize, request: &spikard::RequestData) -> Option<spikard::Response> {
+    let request_json = serde_json::to_string(request).ok()?;
+    let call = NEXT_CALL.fetch_add(1, Ordering::Relaxed);
+    let (sender, answer) = oneshot::channel();
+    let reply = ResourceArc::new(Reply(Mutex::new(Some(sender))));
+    if !send(server, (atoms::spikard_call(), call, reply, handler, request_json)) {
+        return None;
+    }
+
+    let mut pending = CancelOnDrop {
+        server,
+        call,
+        answered: false,
+    };
+    let response = answer.await.ok();
+    pending.answered = true;
+    response
+}
+
+/// The response to a request whose handler failed. The cause is in the log of the task, not here.
+fn handler_failed() -> spikard::Response {
+    let problem = spikard::ProblemDetails::internal_server_error("The request handler failed");
+    let mut response = spikard::Response::with_status(serde_json::to_value(&problem).ok(), problem.status);
+    response.headers.insert(
+        "content-type".to_owned(),
+        spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON.to_owned(),
+    );
+    response
+}
+
+/// Answer a request with the JSON of its response, or with `nil` when the handler failed.
+///
+/// Returns `{:ok, false}` when nobody waits for the answer any more, and `{:error, reason}`, which leaves
+/// the request unanswered, when the JSON is not a response.
+#[rustler::nif(schedule = "DirtyCpu")]
+pub fn complete_trait_call(reply: ResourceArc<Reply>, response_json: Option<String>) -> Result<bool, String> {
+    let response: Option<spikard::Response> = response_json
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    let sender = reply.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+    // Without a response the sender is dropped, which fails the request.
+    Ok(match (sender, response) {
+        (Some(sender), Some(response)) => sender.send(response).is_ok(),
+        _ => false,
+    })
+}
+
+/// Start or stop a server.
+///
+/// - `{:start, server, routes, config_json, handle_signals}` returns `{:ok, listener}` when the server
+///   accepts connections, or `{:error, reason}`. `server` receives `{:spikard_call, call, reply, handler,
+///   request_json}` for a request, `{:spikard_cancel, call}` when nobody waits for its answer any more, and
+///   `{:spikard_stopped, reason}` when the server ends by itself; `reason` is `nil` after a signal.
+/// - `{:stop, listener}` returns `:ok` when the listener is closed.
+#[rustler::nif(schedule = "DirtyCpu")]
+pub fn app_run(command: Term<'_>) -> NifResult<Term<'_>> {
+    let env = command.get_env();
+    if let Ok((tag, running)) = command.decode::<(Atom, ResourceArc<RunningServer>)>()
+        && tag == atoms::stop()
+    {
+        running
+            .stop()
+            .map_err(|error| rustler::Error::Term(Box::new(error.to_string())))?;
+        return Ok(atoms::ok().encode(env));
+    }
+
+    let (tag, server, routes, config_json, handle_signals) =
+        command.decode::<(Atom, LocalPid, Vec<RouteEntry>, Option<String>, bool)>()?;
+    if tag != atoms::start() {
+        return Err(rustler::Error::BadArg);
+    }
+    let mut config = server_config(config_json.as_deref())?;
+    config.graceful_shutdown &= handle_signals;
+    Ok(start(server, routes, config).encode(env))
+}
+
+/// Build the router without starting a server, to check the routes and the configuration.
+#[rustler::nif(schedule = "DirtyCpu")]
+pub fn app_into_router(env: Env<'_>, arguments: (Vec<RouteEntry>, Option<String>)) -> NifResult<Atom> {
+    let (routes, config_json) = arguments;
+    let config = server_config(config_json.as_deref())?;
+    build_app(env.pid(), routes, config)
+        .and_then(spikard::App::into_router)
+        .map_err(|error| rustler::Error::Term(Box::new(error.to_string())))?;
+    Ok(atoms::ok())
+}
+
+fn start(
+    server: LocalPid,
+    routes: Vec<RouteEntry>,
+    config: spikard::ServerConfig,
+) -> Result<ResourceArc<RunningServer>, String> {
+    let runtime = crate::alef_nif_runtime().map_err(|error| error.to_string())?;
+    // The threads of the runtime have a larger stack than a scheduler, which building the router needs.
+    let task = runtime
+        .block_on(runtime.spawn(serve(server, routes, config)))
+        .map_err(|error| error.to_string())??;
+    Ok(ResourceArc::new(RunningServer(Mutex::new(Some(task)))))
+}
+
+/// Bind the server and return the task that runs it.
+async fn serve(
+    server: LocalPid,
+    routes: Vec<RouteEntry>,
+    config: spikard::ServerConfig,
+) -> Result<JoinHandle<()>, String> {
+    let app = build_app(server, routes, config).map_err(|error| error.to_string())?;
+    let mut serving = Box::pin(app.run());
+    // `App::run` does not report when it is ready. It binds without waiting, so its first poll either
+    // returns the error or leaves a server that accepts connections.
+    let first = std::future::poll_fn(|context| Poll::Ready(serving.as_mut().poll(context))).await;
+    if let Poll::Ready(outcome) = first {
+        return Err(outcome.map_or_else(
+            |error| error.to_string(),
+            |()| "the server stopped before it accepted a connection".to_owned(),
+        ));
+    }
+    Ok(tokio::spawn(async move {
+        let reason = serving.await.err().map(|error| error.to_string());
+        send(server, (atoms::spikard_stopped(), reason));
+    }))
+}
+
+fn build_app(
+    server: LocalPid,
+    routes: Vec<RouteEntry>,
+    config: spikard::ServerConfig,
+) -> Result<spikard::App, spikard::AppError> {
+    let mut app = spikard::App::new().config(config);
+    for (builder, handler) in routes {
+        let builder: spikard::RouteBuilder = builder.inner.read().unwrap_or_else(PoisonError::into_inner).clone();
+        let handler: Arc<dyn spikard::Handler> = Arc::new(ElixirHandler { server, handler });
+        app.route(builder, handler)?;
+    }
+    Ok(app)
+}
+
+/// Parse the server configuration, or return the default when there is none.
+fn server_config(json: Option<&str>) -> NifResult<spikard::ServerConfig> {
+    let Some(json) = json else {
+        return Ok(spikard::ServerConfig::default());
+    };
+    serde_json::from_str(json).map_err(|error| {
+        let reason = invalid_option(json).unwrap_or_else(|| error.to_string());
+        rustler::Error::RaiseTerm(Box::new(format!("invalid server configuration: {reason}")))
+    })
+}
+
+/// Name the first option that does not parse, with the reason.
+///
+/// `serde_json` does not name the field an error belongs to. Every option has a default, so parsing the
+/// options one at a time finds it.
+fn invalid_option(json: &str) -> Option<String> {
+    let options: serde_json::Map<String, serde_json::Value> = serde_json::from_str(json).ok()?;
+    options.into_iter().find_map(|(name, value)| {
+        let option = serde_json::Value::Object(std::iter::once((name.clone(), value)).collect());
+        let error = serde_json::from_value::<spikard::ServerConfig>(option).err()?;
+        Some(format!("{name}: {error}"))
+    })
+}

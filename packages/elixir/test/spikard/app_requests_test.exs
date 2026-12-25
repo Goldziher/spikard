@@ -1,8 +1,6 @@
 defmodule Spikard.AppRequestsTest do
   @moduledoc """
-  Sends requests to an app on a real server.
-
-  The server has its own VM, because `Spikard.App.run/1` keeps a dirty scheduler until the VM ends.
+  Sends requests to an app that `Spikard.App.run/1` serves in a VM of its own.
   """
 
   use ExUnit.Case, async: true
@@ -95,9 +93,13 @@ defmodule Spikard.AppRequestsTest do
     assert Jason.decode!(body) == %{"created" => true}
   end
 
-  test "a handler that raises or throws gives a 500 and the server keeps running", %{url: url} do
-    for path <- ["/raise", "/throw"] do
-      assert {500, _headers, _body} = get(url <> path)
+  test "a handler that fails gives a 500 problem without the cause and the server keeps running", %{url: url} do
+    for path <- ["/raise", "/throw", "/exit", "/invalid"] do
+      assert {500, headers, body} = get(url <> path)
+      assert {~c"content-type", ~c"application/problem+json" ++ _parameters} = List.keyfind(headers, ~c"content-type", 0)
+      assert %{"status" => 500, "title" => "Internal Server Error"} = Jason.decode!(body)
+      refute body =~ "refused"
+      refute body =~ "status_code"
       assert {200, _headers, _body} = get(url <> "/items/a-7")
     end
   end

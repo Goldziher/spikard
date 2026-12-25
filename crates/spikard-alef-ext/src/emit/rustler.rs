@@ -2,11 +2,10 @@
 //! configuration.
 
 use super::rewrite::replace_exactly;
-use super::service_api::take_over;
+use super::service_api::SERVICE_FILE;
 use crate::config::HttpExtensionConfig;
 use crate::ir::ErrorTypeDef;
 use alef::core::backend::GeneratedFile;
-use alef::core::config::Language;
 use alef::core::ir::ApiSurface;
 use anyhow::{Context as _, Result};
 use minijinja::{Environment, context};
@@ -105,8 +104,14 @@ pub fn wire_nif_source_lint_scope(files: &mut [GeneratedFile]) {
     }
 }
 
-/// The Rust service glue this extension rewrites; see [`take_over`].
-const NIF_SERVICE: &str = "packages/elixir/native/spikard_nif/src/service_configured.rs";
+/// The library root of the NIF crate.
+const NIF_LIB: &str = "packages/elixir/native/spikard_nif/src/lib.rs";
+
+/// The declaration of the service module that alef writes into [`NIF_LIB`].
+const ALEF_SERVICE_MODULE: &str = "pub mod service;";
+
+/// The replacement for [`ALEF_SERVICE_MODULE`]. The path is [`SERVICE_FILE`].
+const SERVICE_MODULE: &str = "#[path = \"service_configured.rs\"]\npub mod service;";
 
 /// The verb functions of `Spikard.App`, which are also the methods that `Spikard.App.route/5` takes.
 const VERBS: &[&str] = &[
@@ -118,73 +123,15 @@ const VERBS_WITH_BODY: &[&str] = &["post", "put", "patch", "delete"];
 
 const APP_TEMPLATE: &str = include_str!("../templates/rustler/app.ex.jinja");
 const REQUEST_TEMPLATE: &str = include_str!("../templates/rustler/request.ex.jinja");
+const SERVER_TEMPLATE: &str = include_str!("../templates/rustler/server.ex.jinja");
+const SERVICE_TEMPLATE: &str = include_str!("../templates/rustler/service.rs.jinja");
 
 const MIX_PROJECT: &str = "packages/elixir/mix.exs";
 
 /// The line alef scaffolds so that Mix compiles its own `service.ex`.
 const NIF_ELIXIRC_PATHS: &str = "\n      elixirc_paths: [\"lib\", \"native/spikard_nif/src\"],";
 
-const NIF_STATIC: &str = "static REPLY_ID_COUNTER: AtomicU64 = AtomicU64::new(0);\n";
-
-/// Rust helpers that turn the JSON from `Spikard.App` into a `ServerConfig`.
-///
-/// `serde_json` does not name the field an error belongs to. Every option has a default, so parsing
-/// the options one at a time finds it.
-const SERVER_CONFIG: &str = r#"
-/// Parse the server configuration, or return the default when there is none.
-fn server_config(json: Option<&str>) -> NifResult<spikard::ServerConfig> {
-    let Some(json) = json else {
-        return Ok(spikard::ServerConfig::default());
-    };
-    serde_json::from_str(json).map_err(|error| {
-        let reason = invalid_option(json).unwrap_or_else(|| error.to_string());
-        NifError::RaiseTerm(Box::new(format!("invalid server configuration: {reason}")))
-    })
-}
-
-/// Name the first option that does not parse, with the reason.
-fn invalid_option(json: &str) -> Option<String> {
-    let options: serde_json::Map<String, serde_json::Value> = serde_json::from_str(json).ok()?;
-    options.into_iter().find_map(|(name, value)| {
-        let option = serde_json::Value::Object(std::iter::once((name.clone(), value)).collect());
-        let error = serde_json::from_value::<spikard::ServerConfig>(option).err()?;
-        Some(format!("{name}: {error}"))
-    })
-}
-"#;
-
-const REGISTRATIONS_DOC: &str = "/// - `registrations` — Elixir list of `{method_name, metadata, handler}` tuples\n";
-
-/// Describes the argument that [`PARSE_CONFIG`] accepts. The next line of alef's text explains
-/// `handler`.
-const REGISTRATIONS_AND_CONFIG_DOC: &str =
-    "/// - `registrations` — `{registrations, config_json}`, or only the list to use the default configuration.
-///   `config_json` is the server configuration as JSON, or `nil`. `registrations` is an
-///   Elixir list of `{method_name, metadata, handler}` tuples
-";
-
-const PARSE_REGISTRATIONS: &str = "    // Parse registrations from Elixir term\n";
-
-/// Splits the argument of an entrypoint NIF. The arity stays 1, because alef declares it in
-/// `native.ex`, which no extension hook sees, and a NIF with another arity fails to load.
-const PARSE_CONFIG: &str =
-    "    // `Spikard.App` sends `{registrations, config_json}`. A bare list keeps the default configuration.
-    let (registrations, config_json): (rustler::Term<'_>, Option<String>) = if registrations.is_tuple() {
-        registrations.decode()?
-    } else {
-        (registrations, None)
-    };
-    let config = server_config(config_json.as_deref())?;
-
-";
-
-const BUILD_OWNER: &str =
-    "    // Build the service owner from its constructor\n    let mut owner = spikard::App::new();\n";
-
-const BUILD_CONFIGURED_OWNER: &str =
-    "    // Build the service owner from its constructor\n    let mut owner = spikard::App::new().config(config);\n";
-
-/// Render `Spikard.App` and `Spikard.Request`.
+/// Render `Spikard.App`, `Spikard.Request` and `Spikard.Server`.
 fn emit_app() -> Result<Vec<GeneratedFile>> {
     let mut env = Environment::new();
     env.set_syntax(
@@ -198,6 +145,7 @@ fn emit_app() -> Result<Vec<GeneratedFile>> {
     [
         ("packages/elixir/lib/spikard/app.ex", APP_TEMPLATE),
         ("packages/elixir/lib/spikard/request.ex", REQUEST_TEMPLATE),
+        ("packages/elixir/lib/spikard/server.ex", SERVER_TEMPLATE),
     ]
     .into_iter()
     .map(|(path, template)| {
@@ -216,33 +164,28 @@ fn emit_app() -> Result<Vec<GeneratedFile>> {
     .collect()
 }
 
-/// Make the entrypoint NIFs apply the server configuration that `Spikard.App` sends.
+/// Add the service NIFs that `Spikard.Server` uses, and compile them in place of alef's.
 ///
-/// alef writes `service.rs` in a later stage that calls no extension hook, so this adds a rewritten
-/// copy. alef also writes a `service.ex` beside it, which defines its own `Spikard.App`;
-/// [`rewrite_mix_project`] keeps that file out of the Mix project.
+/// alef's own glue shares one process between the requests of a route, keeps a dirty scheduler while the
+/// server runs and waits forever for a handler that died. alef still writes it to `service.rs`, but no
+/// crate compiles that file. alef also writes a `service.ex` beside it, which defines its own
+/// `Spikard.App`; [`rewrite_mix_project`] keeps that file out of the Mix project.
 ///
 /// # Errors
 ///
-/// Returns an error if alef renders no service glue or if its text has an unknown form.
+/// Returns an error if `lib.rs` does not declare the service module exactly once.
 pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()> {
     if api.services.is_empty() {
         return Ok(());
     }
-    take_over(api, Language::Elixir, files)?;
-    apply_config(api, files)
-}
-
-/// Build the app of every entrypoint in [`NIF_SERVICE`] with the configuration.
-fn apply_config(api: &ApiSurface, files: &mut [GeneratedFile]) -> Result<()> {
-    let entrypoints: usize = api.services.iter().map(|service| service.entrypoints.len()).sum();
-
-    let nif = Path::new(NIF_SERVICE);
-    replace_exactly(files, nif, NIF_STATIC, &format!("{NIF_STATIC}{SERVER_CONFIG}\n"), 1)?;
-    replace_exactly(files, nif, REGISTRATIONS_DOC, REGISTRATIONS_AND_CONFIG_DOC, entrypoints)?;
-    let parse = format!("{PARSE_CONFIG}{PARSE_REGISTRATIONS}");
-    replace_exactly(files, nif, PARSE_REGISTRATIONS, &parse, entrypoints)?;
-    replace_exactly(files, nif, BUILD_OWNER, BUILD_CONFIGURED_OWNER, entrypoints)
+    let lib = Path::new(NIF_LIB);
+    replace_exactly(files, lib, ALEF_SERVICE_MODULE, SERVICE_MODULE, 1)?;
+    files.push(GeneratedFile {
+        path: lib.with_file_name(SERVICE_FILE),
+        content: SERVICE_TEMPLATE.to_owned(),
+        generated_header: true,
+    });
+    Ok(())
 }
 
 /// The last dependency that alef scaffolds, up to its version.
@@ -302,7 +245,8 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
 #[cfg(test)]
 mod tests {
     use super::{
-        NIF_SERVICE, VERBS, VERBS_WITH_BODY, apply_config, emit_app, rewrite_mix_project, wire_nif_source_lint_scope,
+        ALEF_SERVICE_MODULE, NIF_LIB, SERVICE_TEMPLATE, VERBS, VERBS_WITH_BODY, emit_app, rewrite_mix_project,
+        transform, wire_nif_source_lint_scope,
     };
     use crate::emit::service_api::{SERVICE_FILE, crate_config, render_named};
     use alef::core::backend::GeneratedFile;
@@ -394,65 +338,147 @@ mod tests {
         }
     }
 
-    /// What alef renders for `surface_with_app`, at the path `transform` gives the copy.
-    fn rendered_service_glue() -> Vec<GeneratedFile> {
-        let api = surface_with_app();
-        let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
-        let mut glue = render_named(&api, Language::Elixir, &config, "service.rs").unwrap();
-        glue.path.set_file_name(SERVICE_FILE);
-        vec![glue]
+    fn library(content: &str) -> Vec<GeneratedFile> {
+        vec![GeneratedFile {
+            path: PathBuf::from(NIF_LIB),
+            content: content.to_owned(),
+            generated_header: true,
+        }]
+    }
+
+    /// The signature of every NIF in `source`.
+    fn nifs(source: &str) -> Vec<&str> {
+        source
+            .split("#[rustler::nif")
+            .skip(1)
+            .map(|nif| {
+                let start = nif.find("pub fn ").unwrap() + "pub fn ".len();
+                let end = start + nif[start..].find(" -> ").unwrap();
+                &nif[start..end]
+            })
+            .collect()
     }
 
     #[test]
-    fn every_entrypoint_builds_the_app_with_the_configuration() {
-        let mut files = rendered_service_glue();
-        apply_config(&surface_with_app(), &mut files).unwrap();
-        let glue = &files[0];
+    fn the_library_compiles_the_service_nifs_of_this_extension() {
+        let mut files = library(&format!("mod other;\n{ALEF_SERVICE_MODULE}\nfn on_load() {{}}\n"));
+        transform(&surface_with_app(), &mut files).unwrap();
 
-        assert_eq!(glue.path, Path::new(NIF_SERVICE));
-        assert_eq!(glue.content.matches("fn server_config(").count(), 1);
-        assert_eq!(glue.content.matches("let config = server_config(").count(), 2);
-        assert_eq!(glue.content.matches("spikard::App::new().config(config);").count(), 2);
-        assert_eq!(glue.content.matches("spikard::App::new();").count(), 0);
+        assert_eq!(files.len(), 2);
         assert_eq!(
-            glue.content
-                .matches("(registrations: rustler::Term<'_>) -> NifResult<Atom>")
-                .count(),
-            2,
-            "native.ex declares both NIFs with one argument"
+            files[0].content,
+            format!("mod other;\n#[path = \"{SERVICE_FILE}\"]\npub mod service;\nfn on_load() {{}}\n")
+        );
+        assert_eq!(files[1].path, Path::new(NIF_LIB).with_file_name(SERVICE_FILE));
+        assert_eq!(files[1].content, SERVICE_TEMPLATE);
+    }
+
+    #[test]
+    fn a_surface_without_services_keeps_the_library() {
+        let mut files = library("mod other;\n");
+        transform(&ApiSurface::default(), &mut files).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].content, "mod other;\n");
+    }
+
+    #[test]
+    fn a_library_without_the_service_module_is_an_error() {
+        let mut files = library("mod other;\n");
+        let error = transform(&surface_with_app(), &mut files).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .starts_with(&format!("{NIF_LIB}: expected 1 occurrences")),
+            "{error}"
+        );
+        assert_eq!(files.len(), 1);
+    }
+
+    /// A library that exports a NIF which `native.ex` does not declare fails to load. alef declares the NIFs
+    /// that its own glue defines.
+    #[test]
+    fn alef_declares_every_service_nif() {
+        let api = surface_with_app();
+        let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
+        let alef_glue = render_named(&api, Language::Elixir, &config, "service.rs")
+            .unwrap()
+            .content;
+
+        assert_eq!(
+            nifs(&alef_glue),
+            [
+                "complete_trait_call(reply_id: u64, response_json: String)",
+                "app_run(registrations: rustler::Term<'_>)",
+                "app_into_router(registrations: rustler::Term<'_>)",
+            ]
         );
         assert_eq!(
-            glue.content
-                .matches("/// - `registrations` — `{registrations, config_json}`, or only the list")
-                .count(),
-            2,
-            "both NIFs document the argument they accept"
+            nifs(SERVICE_TEMPLATE),
+            [
+                "complete_trait_call(reply: ResourceArc<Reply>, response_json: Option<String>)",
+                "app_run(command: Term<'_>)",
+                // rustler passes the environment, so the arity is 1.
+                "app_into_router(env: Env<'_>, arguments: (Vec<RouteEntry>, Option<String>))",
+            ]
         );
     }
 
-    fn app_module() -> String {
+    /// The messages and commands are tuples that no compiler compares.
+    #[test]
+    fn the_server_module_and_the_nifs_use_the_same_messages() {
+        let server = module("server.ex");
+        for (elixir, rust) in [
+            (
+                "def handle_info({:spikard_call, call, reply, handler, request_json}, state)",
+                "(atoms::spikard_call(), call, reply, handler, request_json)",
+            ),
+            (
+                "def handle_info({:spikard_cancel, call}, ",
+                "(atoms::spikard_cancel(), self.call)",
+            ),
+            (
+                "def handle_info({:spikard_stopped, reason}, state)",
+                "(atoms::spikard_stopped(), reason)",
+            ),
+            (
+                "start_listener({:start, self(), routes, config, handle_signals})",
+                "let (tag, server, routes, config_json, handle_signals) =",
+            ),
+            (
+                "Native.app_run({:stop, state.listener})",
+                "command.decode::<(Atom, ResourceArc<RunningServer>)>()",
+            ),
+        ] {
+            assert_eq!(server.matches(elixir).count(), 1, "{elixir}");
+            assert_eq!(SERVICE_TEMPLATE.matches(rust).count(), 1, "{rust}");
+        }
+    }
+
+    fn module(file_name: &str) -> String {
         emit_app()
             .unwrap()
             .into_iter()
-            .find(|file| file.path == Path::new("packages/elixir/lib/spikard/app.ex"))
+            .find(|file| file.path == Path::new("packages/elixir/lib/spikard").join(file_name))
             .unwrap()
             .content
     }
 
+    fn app_module() -> String {
+        module("app.ex")
+    }
+
     #[test]
-    fn the_app_module_sends_its_configuration_to_both_nifs() {
+    fn the_app_module_passes_on_its_routes_handlers_and_configuration() {
         let module = app_module();
-        for nif in ["app_run", "app_into_router"] {
-            let call = format!("do: Native.{nif}(native_arguments(app))\n");
-            assert_eq!(module.matches(&call).count(), 1, "{nif} must receive the configuration");
+        for text in [
+            "    {Enum.with_index(refs), List.to_tuple(handlers), encode_config(app.config)}\n",
+            "    app |> definition() |> Server.start_link(opts)\n",
+            "    case app |> definition() |> Server.run() do\n",
+            "    Native.app_into_router({routes, config})\n",
+            "    |> drop_unset()\n",
+        ] {
+            assert_eq!(module.matches(text).count(), 1, "{text}");
         }
-        assert_eq!(
-            module
-                .matches("do: {app.registrations, encode_config(app.config)}\n")
-                .count(),
-            1
-        );
-        assert_eq!(module.matches("    |> drop_unset()\n").count(), 1);
     }
 
     #[test]
@@ -464,8 +490,7 @@ mod tests {
             );
             assert_eq!(module.matches(&definition).count(), 1, "{verb}");
         }
-        let definition =
-            "  def route(%__MODULE__{} = app, method, path, handler, opts \\\\ []) when is_binary(path) do\n";
+        let definition = "  def route(%__MODULE__{} = app, method, path, handler, opts \\\\ []) when is_binary(path) and is_function(handler, 1) do\n";
         assert_eq!(module.matches(definition).count(), 1);
     }
 
@@ -489,7 +514,12 @@ mod tests {
 
     #[test]
     fn every_public_function_has_a_doc_and_a_spec() {
-        for file in emit_app().unwrap() {
+        // `Spikard.Server` is internal.
+        for file in emit_app()
+            .unwrap()
+            .iter()
+            .filter(|file| !file.path.ends_with("server.ex"))
+        {
             let lines: Vec<&str> = file.content.lines().collect();
             let mut functions = Vec::new();
             for (index, line) in lines.iter().enumerate() {
@@ -511,7 +541,7 @@ mod tests {
             }
             if file.path.ends_with("app.ex") {
                 assert!(VERBS.iter().all(|verb| functions.contains(verb)));
-                assert_eq!(functions.len(), VERBS.len() + 5);
+                assert_eq!(functions.len(), VERBS.len() + 7);
             } else {
                 assert_eq!(
                     functions,
@@ -519,19 +549,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn unknown_service_glue_is_an_error() {
-        let mut files = rendered_service_glue();
-        files[0].content = "mod atoms {}\n".to_owned();
-        let error = apply_config(&surface_with_app(), &mut files).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .starts_with(&format!("{NIF_SERVICE}: expected 1 occurrences")),
-            "{error}"
-        );
     }
 
     fn mix_project(content: &str) -> Vec<GeneratedFile> {

@@ -20,10 +20,14 @@ defmodule Spikard.AppTest do
   @verbs [:get, :post, :put, :patch, :delete, :head, :options, :connect, :trace]
   @verbs_with_body [:post, :put, :patch, :delete]
 
+  # No test here sends a request.
+  @handler &Function.identity/1
+
   # The public API. A change here is a change of the API and belongs in the changelog.
   @app_functions [
     __struct__: 0,
     __struct__: 1,
+    child_spec: 1,
     config: 2,
     connect: 3,
     connect: 4,
@@ -47,6 +51,7 @@ defmodule Spikard.AppTest do
     route: 4,
     route: 5,
     run: 1,
+    start_link: 1,
     trace: 3,
     trace: 4
   ]
@@ -99,23 +104,29 @@ defmodule Spikard.AppTest do
     assert App.into_router(app) == :ok
   end
 
-  test "route takes the method as its second argument and accepts a process as the handler" do
-    app = Enum.reduce(@verbs, App.new(), &App.route(&2, &1, "/#{&1}", self()))
+  test "route takes the method as its second argument" do
+    app = Enum.reduce(@verbs, App.new(), &App.route(&2, &1, "/#{&1}", @handler))
 
     assert length(app.registrations) == length(@verbs)
-    assert Enum.all?(app.registrations, &match?({"route", {_ref}, pid} when pid == self(), &1))
+    assert Enum.all?(app.registrations, fn {ref, handler} -> is_reference(ref) and handler == @handler end)
     assert App.into_router(app) == :ok
+  end
+
+  test "a handler is a function of one argument" do
+    for handler <- [self(), fn -> %{} end, nil] do
+      assert_raise FunctionClauseError, fn -> App.route(App.new(), :get, "/items", handler) end
+    end
   end
 
   test "an unknown method is an error" do
     for method <- [:fetch, "GET", nil] do
-      assert_raise ArgumentError, ~r/unknown HTTP method/, fn -> App.route(App.new(), method, "/items", self()) end
+      assert_raise ArgumentError, ~r/unknown HTTP method/, fn -> App.route(App.new(), method, "/items", @handler) end
     end
   end
 
   test "the methods with a body accept a declared body, as a map or as JSON text" do
     for verb <- @verbs_with_body, schema <- [%{"type" => "object"}, ~s({"type": "object"})] do
-      app = apply(App, verb, [App.new(), "/items", self(), [body: schema]])
+      app = apply(App, verb, [App.new(), "/items", @handler, [body: schema]])
       assert App.into_router(app) == :ok
     end
   end
@@ -123,10 +134,10 @@ defmodule Spikard.AppTest do
   test "a declared body is an error on the other methods" do
     for verb <- @verbs -- @verbs_with_body, option <- [:body, :files] do
       message = "#{inspect(verb)} /items cannot declare #{inspect(option)}: the method does not accept a body"
-      register = fn -> apply(App, verb, [App.new(), "/items", self(), [{option, %{"type" => "object"}}]]) end
+      register = fn -> apply(App, verb, [App.new(), "/items", @handler, [{option, %{"type" => "object"}}]]) end
 
       assert_raise ArgumentError, message, register
-      assert %App{} = apply(App, verb, [App.new(), "/items", self(), [{option, nil}]])
+      assert %App{} = apply(App, verb, [App.new(), "/items", @handler, [{option, nil}]])
     end
   end
 
@@ -155,20 +166,20 @@ defmodule Spikard.AppTest do
     ]
 
     for middleware <- [middleware, Map.new(middleware)] do
-      app = App.post(App.new(), "/items", self(), [{:middleware, middleware} | options])
-      assert [{"route", {ref}, _pid}] = app.registrations
+      app = App.post(App.new(), "/items", @handler, [{:middleware, middleware} | options])
+      assert [{ref, _handler}] = app.registrations
       assert is_reference(ref)
     end
   end
 
   test "an unknown option is an error that names it" do
-    assert_raise ArgumentError, ~r/:bodyy/, fn -> App.post(App.new(), "/items", self(), bodyy: %{}) end
-    assert_raise ArgumentError, ~r/:cross/, fn -> App.post(App.new(), "/items", self(), middleware: [cross: %CorsConfig{}]) end
+    assert_raise ArgumentError, ~r/:bodyy/, fn -> App.post(App.new(), "/items", @handler, bodyy: %{}) end
+    assert_raise ArgumentError, ~r/:cross/, fn -> App.post(App.new(), "/items", @handler, middleware: [cross: %CorsConfig{}]) end
     assert_raise ArgumentError, ~r/:port/, fn -> App.new(port: 80) end
   end
 
   test "JSON text that does not parse is an error" do
-    assert_raise ArgumentError, fn -> App.post(App.new(), "/items", self(), body: "{") end
+    assert_raise ArgumentError, fn -> App.post(App.new(), "/items", @handler, body: "{") end
   end
 
   test "new takes the configuration" do

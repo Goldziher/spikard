@@ -180,8 +180,7 @@ impl Extension for HttpExtension {
     /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo, and add the server
     /// functions `App.php` calls; see [`emit::php::transform`].
     ///
-    /// For Elixir, make the native app read the server configuration; see
-    /// [`emit::rustler::transform`].
+    /// For Elixir, add the server NIFs that `Spikard.Server` uses; see [`emit::rustler::transform`].
     ///
     /// For Node, PHP, Ruby and Elixir, replace the panics in the Rust sources; see [`emit::panics`].
     ///
