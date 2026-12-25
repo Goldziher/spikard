@@ -97,12 +97,14 @@ const OPERATION_PARSER: &str = r##"  def execute(query, variables, operation_nam
   @spec parse_operation([String.t()], [String.t()]) :: {:ok, [operation()]} | {:error, graphql_error()}
   defp parse_operation([], selection), do: {:ok, [{:query, nil, [], selection}]}
 
-  defp parse_operation([kind | header], selection) when kind in ["query", "mutation", "subscription"] do
-    {:ok, [{String.to_existing_atom(kind), name(header), header, selection}]}
-  end
-
+  defp parse_operation(["query" | header], selection), do: operation(:query, header, selection)
+  defp parse_operation(["mutation" | header], selection), do: operation(:mutation, header, selection)
+  defp parse_operation(["subscription" | header], selection), do: operation(:subscription, header, selection)
   defp parse_operation(["fragment" | _header], _selection), do: {:ok, []}
   defp parse_operation(_header, _selection), do: {:error, invalid_document_error()}
+
+  @spec operation(operation_kind(), [String.t()], [String.t()]) :: {:ok, [operation()]}
+  defp operation(kind, header, selection), do: {:ok, [{kind, name(header), header, selection}]}
 
   @spec name([String.t()]) :: String.t() | nil
   defp name([token | _rest]), do: if(token =~ ~r/\A[_A-Za-z]/, do: token)
@@ -207,15 +209,12 @@ const OPERATION_PARSER: &str = r##"  def execute(query, variables, operation_nam
 
   defp parse_arguments(tokens, _variables), do: {:ok, %{}, tokens}
 
-  # A variable without a value leaves its argument out.
+  # Each argument has `{:ok, value}`, or `:error` when its variable has no value.
   @spec bind_arguments([String.t()], map(), map()) :: {:ok, map()} | {:error, graphql_error()}
   defp bind_arguments([], _variables, arguments), do: {:ok, arguments}
 
   defp bind_arguments([argument, ":", "$", variable | rest], variables, arguments) do
-    case Map.fetch(variables, variable) do
-      {:ok, value} -> bind_arguments(rest, variables, Map.put(arguments, argument, value))
-      :error -> bind_arguments(rest, variables, arguments)
-    end
+    bind_arguments(rest, variables, Map.put(arguments, argument, Map.fetch(variables, variable)))
   end
 
   defp bind_arguments(_tokens, _variables, _arguments) do
@@ -466,7 +465,8 @@ fn render_schema_module(schema: &GraphQLSchema) -> String {
   This module accepts standard GraphQL-over-HTTP request payloads and dispatches
   the root field to generated resolver modules. It answers with an error for what
   it does not support: more than one root field, a fragment or a directive at the
-  root, an argument that is not a variable, and a default value for a variable.
+  root, an argument that is not a variable, and a default value for a variable. An
+  argument that the root field does not declare is an error too.
   The selection of the root field is not applied to the result of the resolver.
   """
 
@@ -538,10 +538,15 @@ fn render_schema_module(schema: &GraphQLSchema) -> String {
   defp normalize_variables(variables) when is_map(variables), do: variables
   defp normalize_variables(_variables), do: %{}
 
-  @spec normalize_args(map(), [String.t()]) :: map()
+  # An argument whose variable has no value is left out. Only the declared names become atoms.
+  @spec normalize_args(map(), [String.t()]) :: {:ok, map()} | {:error, graphql_error()}
   defp normalize_args(arguments, names) do
-    for name <- names, Map.has_key?(arguments, name), into: %{} do
-      {String.to_atom(name), Map.fetch!(arguments, name)}
+    case Map.keys(arguments) -- names do
+      [] ->
+        {:ok, for({name, {:ok, value}} <- arguments, into: %{}, do: {String.to_atom(name), value})}
+
+      [name | _rest] ->
+        {:error, resolver_error("The root field has no argument #{inspect(name)}")}
     end
   end
 
@@ -603,7 +608,7 @@ fn dispatch_clause(operation_kind: &str, module_suffix: &str, field: &GraphQLFie
         .join(", ");
 
     format!(
-        "      {{:{operation_kind}, \"{field_name}\"}} ->\n        args = normalize_args(arguments, [{arg_keys}])\n        normalize_resolver_result(\"{field_name}\", Resolvers.{module_suffix}.{function_name}(args, request))\n",
+        "      {{:{operation_kind}, \"{field_name}\"}} ->\n        with {{:ok, args}} <- normalize_args(arguments, [{arg_keys}]) do\n          normalize_resolver_result(\"{field_name}\", Resolvers.{module_suffix}.{function_name}(args, request))\n        end\n\n",
     )
 }
 
