@@ -499,7 +499,7 @@ fn a_route_carries_the_configuration_and_the_behaviour() {
         },
         "middleware": {
             "authorization": { "required_role": "admin" },
-            "rate_limit": { "per_second": 1, "burst": 2, "warmup_requests": 2 },
+            "rate_limit": { "requests": 1, "burst": 2, "warmup_requests": 2 },
             "body_limit": { "max_bytes": 64 }
         }
     });
@@ -524,7 +524,7 @@ fn a_route_carries_the_configuration_and_the_behaviour() {
     );
     assert_eq!(
         text(&payload["middleware"]["rate_limit"]),
-        json!({ "per_second": 1, "burst": 2 })
+        json!({ "requests": 1, "burst": 2 })
     );
     assert_eq!(
         text(&payload["middleware"]["authorization"]),

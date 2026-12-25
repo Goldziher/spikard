@@ -133,7 +133,7 @@ def test_a_value_the_core_rejects_names_the_field() -> None:
 
 def test_a_configuration_the_router_cannot_be_built_with_is_a_runtime_error() -> None:
     app = App(ServerConfig(rate_limit=RateLimitConfig(burst=0)))
-    with pytest.raises(RuntimeError, match=r"Failed to create rate limiter"):
+    with pytest.raises(RuntimeError, match=r"^rate_limit\.burst: must be at least 1"):
         app.into_router()
 
 

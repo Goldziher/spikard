@@ -7,8 +7,8 @@ use brotli::Decompressor;
 use bytes::Bytes;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    CompressionConfig, Handler, HandlerResult, HttpResponse, Method, RateLimitConfig, RequestData, ResponseBody, Route,
-    ServerConfig,
+    CompressionConfig, Handler, HandlerResult, HttpResponse, Method, RateLimitConfig, RateLimitKey, RequestData,
+    ResponseBody, Route, ServerConfig,
 };
 use std::future::Future;
 use std::io::Read;
@@ -166,11 +166,7 @@ async fn rate_limit_builder_covers_ip_and_global_key_extractors() {
     let handler: Arc<dyn Handler> = Arc::new(PlainTextHandler { body: "ok".to_string() });
 
     let ip_config = ServerConfig {
-        rate_limit: Some(RateLimitConfig {
-            per_second: 100,
-            burst: 10,
-            ip_based: true,
-        }),
+        rate_limit: Some(RateLimitConfig::per_second(100).with_burst(10)),
         ..Default::default()
     };
     let router_ip =
@@ -182,11 +178,11 @@ async fn rate_limit_builder_covers_ip_and_global_key_extractors() {
     assert_eq!(server_ip.get("/rl").await.status_code(), StatusCode::OK);
 
     let global_config = ServerConfig {
-        rate_limit: Some(RateLimitConfig {
-            per_second: 100,
-            burst: 10,
-            ip_based: false,
-        }),
+        rate_limit: Some(
+            RateLimitConfig::per_second(100)
+                .with_burst(10)
+                .with_key(RateLimitKey::Global),
+        ),
         ..Default::default()
     };
     let router_global =

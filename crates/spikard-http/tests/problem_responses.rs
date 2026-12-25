@@ -13,8 +13,9 @@ use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
     HandlerResult, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
-    Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RequestData, Route, SchemaValidator,
-    ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook, websocket_handler,
+    Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
+    SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook,
+    websocket_handler,
 };
 use std::any::Any;
 use std::future::Future;
@@ -329,11 +330,7 @@ fn rejected_bodies() -> Vec<Case> {
 }
 
 fn exhausted_after_one() -> RateLimitConfig {
-    RateLimitConfig {
-        per_second: 1,
-        burst: 1,
-        ip_based: false,
-    }
+    RateLimitConfig::per_second(1).with_key(RateLimitKey::Global)
 }
 
 fn rate_limited_route() -> Case {
@@ -674,19 +671,18 @@ async fn the_cause_of_a_server_failure_is_not_in_the_response() {
 
 /// The default key of the rate limiter is the address of the client, which this transport does not have.
 #[tokio::test]
-async fn a_rate_limiter_that_cannot_identify_the_client_answers_with_a_problem() {
+async fn a_rate_limiter_that_cannot_identify_the_client_still_limits_it() {
     let route = Route {
-        rate_limit: Some(RateLimitConfig {
-            ip_based: true,
-            ..exhausted_after_one()
-        }),
+        rate_limit: Some(RateLimitConfig::per_second(1)),
         ..get_route()
     };
+    let router = accepting(route, ServerConfig::default());
 
-    let response = call(&accepting(route, ServerConfig::default()), get()).await;
+    assert_eq!(call(&router, get()).await.status(), StatusCode::OK);
 
-    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(read_problem(response).await.code, "internal_server_error");
+    let response = call(&router, get()).await;
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(read_problem(response).await.code, "rate_limited");
 }
 
 #[tokio::test]

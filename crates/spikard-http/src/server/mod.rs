@@ -3,6 +3,7 @@
 //! This module provides the main server builder and routing infrastructure, with
 //! focused submodules for handler validation, request extraction, and lifecycle execution.
 
+pub(crate) mod client_address;
 pub(crate) mod fast_router;
 pub mod grpc_routing;
 pub(crate) mod handler;
@@ -11,6 +12,7 @@ pub(crate) mod request_extraction;
 
 use crate::error::Error;
 use crate::handler_trait::{Handler, RequestData};
+use crate::rate_limiter::RateLimitLayer;
 use crate::response::into_axum;
 use crate::{CorsConfig, ServerConfig};
 use axum::Router as AxumRouter;
@@ -18,17 +20,15 @@ use axum::body::Body;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Path};
 use axum::http::StatusCode;
-use axum::http::header::{ALLOW, CONTENT_LENGTH, CONTENT_TYPE, RETRY_AFTER};
+use axum::http::header::{ALLOW, CONTENT_LENGTH, CONTENT_TYPE};
 use axum::routing::{MethodRouter, get, post};
+use client_address::TrustedProxies;
 use spikard_core::type_hints;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tower_governor::GovernorError;
-use tower_governor::governor::GovernorConfigBuilder;
-use tower_governor::key_extractor::GlobalKeyExtractor;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 use tower_http::request_id::{MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer};
@@ -145,22 +145,6 @@ async fn enforce_timeout(
     tokio::time::timeout(after, next.run(request))
         .await
         .unwrap_or_else(|_| Error::Timeout { after }.into_axum())
-}
-
-/// Render a rejection of the rate limiter as a problem.
-fn governor_error_to_response(error: GovernorError) -> axum::response::Response {
-    match error {
-        GovernorError::TooManyRequests { wait_time, .. } => {
-            // ~keep The limiter drops the fraction of a second, so a client that waits `wait_time` is too early.
-            let retry_after = Duration::from_secs(wait_time.saturating_add(1));
-            let mut response = Error::RateLimited { retry_after }.into_axum();
-            if let Some(seconds) = response.headers().get(RETRY_AFTER).cloned() {
-                response.headers_mut().insert("x-ratelimit-after", seconds);
-            }
-            response
-        }
-        error => Error::internal(error).into_axum(),
-    }
 }
 
 /// Give the bare error responses of `ServeDir` a problem body.
@@ -623,7 +607,7 @@ pub fn build_router_with_handlers(
     hooks: Option<Arc<crate::LifecycleHooks>>,
     di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
 ) -> Result<AxumRouter, String> {
-    build_router_with_handlers_inner(routes, hooks, di_container, true)
+    build_router_with_handlers_inner(routes, hooks, di_container, true, Arc::default())
 }
 
 fn build_router_with_handlers_inner(
@@ -631,6 +615,7 @@ fn build_router_with_handlers_inner(
     hooks: Option<Arc<crate::LifecycleHooks>>,
     di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
     enable_http_trace: bool,
+    trusted_proxies: Arc<TrustedProxies>,
 ) -> Result<AxumRouter, String> {
     let mut app = AxumRouter::new();
     let mut fast_router = fast_router::FastRouter::new();
@@ -886,36 +871,12 @@ fn build_router_with_handlers_inner(
                 method_router
             };
 
-            // ~keep Per-route rate limiting runs an independent counter from any global
-            // ~keep `GovernorLayer`; when both are present, whichever hits its own limit first
-            // ~keep returns 429 — an AND relationship identical in spirit to body_limit/timeout's
-            // ~keep "tighter wins" nesting, just enforced via two independent buckets rather than
-            // ~keep a single compared value.
+            // ~keep A route's limiter has its own buckets, independent of the server-wide one; with
+            // ~keep both configured, a request must pass both, so the tighter limit wins.
             let method_router: MethodRouter = if let Some(ref rate_limit) = route.rate_limit {
-                if rate_limit.ip_based {
-                    let governor_conf = Arc::new(
-                        GovernorConfigBuilder::default()
-                            .per_second(rate_limit.per_second)
-                            .burst_size(rate_limit.burst)
-                            .finish()
-                            .ok_or_else(|| format!("route '{}': failed to create rate limiter", path))?,
-                    );
-                    method_router.layer(
-                        tower_governor::GovernorLayer::new(governor_conf).error_handler(governor_error_to_response),
-                    )
-                } else {
-                    let governor_conf = Arc::new(
-                        GovernorConfigBuilder::default()
-                            .per_second(rate_limit.per_second)
-                            .burst_size(rate_limit.burst)
-                            .key_extractor(GlobalKeyExtractor)
-                            .finish()
-                            .ok_or_else(|| format!("route '{}': failed to create rate limiter", path))?,
-                    );
-                    method_router.layer(
-                        tower_governor::GovernorLayer::new(governor_conf).error_handler(governor_error_to_response),
-                    )
-                }
+                let layer = RateLimitLayer::from_config("rate_limit", rate_limit, Arc::clone(&trusted_proxies))
+                    .map_err(|error| format!("route '{path}': {error}"))?;
+                method_router.layer(layer)
             } else {
                 method_router
             };
@@ -1142,8 +1103,17 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
 
     let credential_headers = crate::auth::credential_headers(&config, routes.iter().map(|(route, _)| route));
 
-    let mut app =
-        build_router_with_handlers_inner(routes, hooks, config.di_container.clone(), config.enable_http_trace)?;
+    let trusted_proxies = TrustedProxies::from_config("trusted_proxies", &config.trusted_proxies)
+        .map(Arc::new)
+        .map_err(|error| error.to_string())?;
+
+    let mut app = build_router_with_handlers_inner(
+        routes,
+        hooks,
+        config.di_container.clone(),
+        config.enable_http_trace,
+        Arc::clone(&trusted_proxies),
+    )?;
 
     if let (Some(grpc_config), Some(registry)) = (config.grpc.clone(), grpc_registry)
         && !registry.is_empty()
@@ -1179,28 +1149,10 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     }
 
     if let Some(ref rate_limit) = config.rate_limit {
-        if rate_limit.ip_based {
-            let governor_conf = Arc::new(
-                GovernorConfigBuilder::default()
-                    .per_second(rate_limit.per_second)
-                    .burst_size(rate_limit.burst)
-                    .finish()
-                    .ok_or_else(|| "Failed to create rate limiter".to_string())?,
-            );
-            app =
-                app.layer(tower_governor::GovernorLayer::new(governor_conf).error_handler(governor_error_to_response));
-        } else {
-            let governor_conf = Arc::new(
-                GovernorConfigBuilder::default()
-                    .per_second(rate_limit.per_second)
-                    .burst_size(rate_limit.burst)
-                    .key_extractor(GlobalKeyExtractor)
-                    .finish()
-                    .ok_or_else(|| "Failed to create rate limiter".to_string())?,
-            );
-            app =
-                app.layer(tower_governor::GovernorLayer::new(governor_conf).error_handler(governor_error_to_response));
-        }
+        app = app.layer(
+            RateLimitLayer::from_config("rate_limit", rate_limit, trusted_proxies)
+                .map_err(|error| error.to_string())?,
+        );
     }
 
     if let Some(ref jwt_config) = config.jwt_auth {
@@ -1518,6 +1470,7 @@ impl Server {
 mod tests {
     use super::*;
     use crate::{ApiKeyConfig, JwtConfig, JwtKeySource};
+    use axum::http::header::RETRY_AFTER;
     use std::pin::Pin;
     use std::sync::Arc;
     use tower::ServiceExt;
@@ -1603,11 +1556,7 @@ mod tests {
     #[test]
     fn should_round_trip_new_per_route_middleware_fields_through_route_to_metadata() {
         let mut route = build_test_route("/secure", "GET", "get_secure", false);
-        route.rate_limit = Some(crate::RateLimitConfig {
-            per_second: 5,
-            burst: 10,
-            ip_based: false,
-        });
+        route.rate_limit = Some(crate::RateLimitConfig::per_second(5).with_burst(10));
         route.request_id = Some(crate::RequestIdConfig { enabled: true });
         route.jwt_auth = Some(JwtConfig::from_secret("s3cr3t").with_issuer("issuer"));
         route.api_key_auth = Some(ApiKeyConfig::from_keys(["k1"]).with_header_name("X-Key"));
@@ -1625,15 +1574,6 @@ mod tests {
         });
         route.openrpc_spec = Some(serde_json::json!({ "name": "get.secure" }));
 
-        // `RateLimitConfig` doesn't implement `PartialEq`, so compare its fields directly rather
-        // than adding a derive to an existing shared type just for this assertion.
-        let assert_rate_limit_matches = |rate_limit: &Option<crate::RateLimitConfig>| {
-            let rate_limit = rate_limit.as_ref().expect("rate_limit survives the round trip");
-            assert_eq!(rate_limit.per_second, 5);
-            assert_eq!(rate_limit.burst, 10);
-            assert!(!rate_limit.ip_based);
-        };
-
         // The auth types do not implement `PartialEq`, because `==` on a secret is not constant-time.
         let assert_auth_matches = |jwt: &Option<JwtConfig>, api_key: &Option<ApiKeyConfig>| {
             let jwt = jwt.as_ref().expect("jwt_auth survives the round trip");
@@ -1647,7 +1587,7 @@ mod tests {
 
         let metadata = route_to_metadata(&route);
 
-        assert_rate_limit_matches(&metadata.rate_limit);
+        assert_eq!(metadata.rate_limit, route.rate_limit);
         assert_eq!(metadata.request_id, route.request_id);
         assert_auth_matches(&metadata.jwt_auth, &metadata.api_key_auth);
         assert_eq!(metadata.authorization, route.authorization);
@@ -1657,7 +1597,7 @@ mod tests {
         let registry = spikard_core::SchemaRegistry::new();
         let rebuilt = crate::Route::from_metadata(metadata, &registry).expect("metadata round-trips");
 
-        assert_rate_limit_matches(&rebuilt.rate_limit);
+        assert_eq!(rebuilt.rate_limit, route.rate_limit);
         assert_eq!(rebuilt.request_id, route.request_id);
         assert_auth_matches(&rebuilt.jwt_auth, &rebuilt.api_key_auth);
         assert_eq!(rebuilt.authorization, route.authorization);
@@ -2314,11 +2254,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_rate_limited_request_is_a_problem_with_retry_after() {
-        let rate_limit = crate::RateLimitConfig {
-            per_second: 60,
-            burst: 1,
-            ip_based: false,
-        };
+        let rate_limit =
+            crate::RateLimitConfig::per_period(1, Duration::from_secs(60)).with_key(crate::RateLimitKey::Global);
         let mut limited_route = build_test_route("/limited", "GET", "limited", false);
         limited_route.rate_limit = Some(rate_limit.clone());
         let route = build_test_route("/limited", "GET", "limited", false);
@@ -2335,35 +2272,19 @@ mod tests {
             let retry_after = response.headers()[RETRY_AFTER].to_str().expect("ASCII").to_string();
             let seconds: u64 = retry_after.parse().expect("whole seconds");
             assert!((1..=60).contains(&seconds), "{seconds}");
-            assert_eq!(response.headers()["x-ratelimit-after"], retry_after.as_str());
             assert_problem(response, 429, "rate_limited").await;
         }
     }
 
-    #[test]
-    fn the_retry_delay_covers_the_fraction_that_the_limiter_drops() {
-        for (wait_time, retry_after) in [(0, "1"), (1, "2")] {
-            let response = governor_error_to_response(GovernorError::TooManyRequests {
-                wait_time,
-                headers: None,
-            });
-            assert_eq!(response.headers()[RETRY_AFTER], retry_after);
-        }
-    }
-
     #[tokio::test]
-    async fn a_rate_limiter_without_a_key_is_an_internal_problem() {
+    async fn requests_without_a_peer_address_share_one_limit() {
         let mut route = build_test_route("/limited", "GET", "limited", false);
-        route.rate_limit = Some(crate::RateLimitConfig {
-            per_second: 1,
-            burst: 1,
-            ip_based: true,
-        });
+        route.rate_limit = Some(crate::RateLimitConfig::per_second(1));
         let router = build_configured_router(route, Arc::new(TestHandler), ServerConfig::default());
 
-        // ~keep `oneshot` gives the request no peer address, so the limiter finds no key.
-        let problem = assert_problem(send(&router, "GET", "/limited").await, 500, "internal_server_error").await;
-        assert_eq!(problem["detail"], "The server failed to process the request");
+        // ~keep `oneshot` gives the request no peer address.
+        assert_eq!(send(&router, "GET", "/limited").await.status(), StatusCode::OK);
+        assert_problem(send(&router, "GET", "/limited").await, 429, "rate_limited").await;
     }
 
     #[tokio::test]

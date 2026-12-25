@@ -1,18 +1,19 @@
-//! Per-route rate limiting: `Route.rate_limit` must add a real `GovernorLayer` scoped to that
+//! Per-route rate limiting: `Route.rate_limit` must add a real limiter scoped to that
 //! route, independent of any other route's traffic. No server-global `rate_limit` is configured
 //! in these tests, so a 429 can only come from the per-route layer.
 //!
-//! Uses `ip_based: false` (the `GlobalKeyExtractor`) rather than the default IP-based extractor:
-//! `axum-test`'s mock transport does not provide real per-connection socket info, and the global
-//! bucket is what makes the burst limit deterministic here regardless of how the test client
-//! is wired up.
+//! Uses `RateLimitKey::Global` rather than the default client address: one bucket makes the burst
+//! limit deterministic regardless of how the test client is wired up. `rate_limit_semantics.rs`
+//! covers the client address.
 
 #[path = "common/problems.rs"]
 mod problems;
 
 use axum::http::StatusCode;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{Handler, HandlerResult, HttpResponse, RateLimitConfig, RequestData, Route, ServerConfig};
+use spikard_http::{
+    Handler, HandlerResult, HttpResponse, RateLimitConfig, RateLimitKey, RequestData, Route, ServerConfig,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -30,11 +31,7 @@ fn limited_route() -> Route {
         method: "GET".parse().unwrap(),
         path: "/limited".to_string(),
         handler_name: "ok".to_string(),
-        rate_limit: Some(RateLimitConfig {
-            per_second: 1,
-            burst: 1,
-            ip_based: false,
-        }),
+        rate_limit: Some(RateLimitConfig::per_second(1).with_key(RateLimitKey::Global)),
         ..Default::default()
     }
 }
@@ -73,7 +70,7 @@ async fn route_with_rate_limit_returns_429_with_retry_after_once_burst_is_exhaus
     assert_eq!(
         second.header("retry-after"),
         "1",
-        "a 429 from the per-route governor layer must say when the next request is admitted"
+        "a 429 from the per-route limiter must say when the next request is admitted"
     );
     assert_eq!(second.json::<serde_json::Value>()["code"], "rate_limited");
 }

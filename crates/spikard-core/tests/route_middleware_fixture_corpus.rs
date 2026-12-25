@@ -87,6 +87,18 @@ fn try_parse<T: serde::de::DeserializeOwned>(file: &str, id: &str, key: &str, pa
         .map(|error| format!("  {file}:{id} [{key}] -> {error}\n    payload: {payload}"))
 }
 
+/// Settings of a `rate_limit` payload that drive the test client. `fixtures/schema.json` marks them,
+/// and the harness generator removes them before a server sees the payload. ~keep
+const RATE_LIMIT_CLIENT_SETTINGS: &[&str] = &["warmup_requests", "warmup_expect_status", "sleep_ms_between"];
+
+fn without_client_settings(payload: &Value) -> Value {
+    let mut payload = payload.clone();
+    if let Some(map) = payload.as_object_mut() {
+        map.retain(|key, _| !RATE_LIMIT_CLIENT_SETTINGS.contains(&key.as_str()));
+    }
+    payload
+}
+
 /// Fixtures known to carry keys no config type accepts. Each is a defect in the canonical tree,
 /// not in the Rust types, and each needs a fixture edit plus a regeneration to fix -- so they are
 /// listed rather than silently skipped. Deleting an entry here after fixing its fixture is the
@@ -122,7 +134,7 @@ fn should_deserialize_every_per_route_middleware_payload_in_the_fixture_corpus()
             "request_id" => try_parse::<RequestIdConfig>(file, id, key, payload),
             "compression" => try_parse::<CompressionConfig>(file, id, key, payload),
             "cors" => try_parse::<CorsConfig>(file, id, key, payload),
-            "rate_limit" => try_parse::<RateLimitConfig>(file, id, key, payload),
+            "rate_limit" => try_parse::<RateLimitConfig>(file, id, key, &without_client_settings(payload)),
             "background_tasks" => try_parse::<BackgroundTaskConfigShape>(file, id, key, payload),
             // graphql, websocket, body_limit, request_timeout and static_files have no per-route
             // config type in spikard-core yet. openrpc is checked separately below (its shape is

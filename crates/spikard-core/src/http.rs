@@ -2,6 +2,7 @@ use crate::security::{ApiKeyConfig, JwtConfig};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 /// HTTP method
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -308,26 +309,102 @@ impl Default for CompressionConfig {
     }
 }
 
-/// Rate limiting configuration shared across runtimes
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Rate limit: `requests` requests per `period_ms` milliseconds for each client.
+///
+/// Every key owns a bucket that holds `burst` requests. A request takes one, and the bucket refills
+/// evenly, one request every `period_ms / requests` milliseconds. A request that finds the bucket
+/// empty is answered with 429 and a `Retry-After` header. The default allows 100 requests per
+/// second, all of which may arrive at once.
+///
+/// The server refuses to start when a value is zero, or when the period is too short or too long for
+/// the number of requests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct RateLimitConfig {
-    /// Requests per second
-    pub per_second: u64,
-    /// Burst allowance
-    pub burst: u32,
-    /// Use IP-based rate limiting
-    #[serde(default = "default_true")]
-    pub ip_based: bool,
+    /// Number of requests that one key may send per `period_ms`. The default is 100.
+    pub requests: u32,
+    /// Length of the period in milliseconds. The default is 1000, one second.
+    pub period_ms: u64,
+    /// Number of requests that one key may send at once. When it is not set, it equals `requests`.
+    pub burst: Option<u32>,
+    /// What a bucket belongs to. The default is one bucket per client address.
+    pub key: RateLimitKey,
+    /// Largest number of client addresses tracked at the same time. When it is not set, it is
+    /// 100,000. A new address that arrives when the table is full shares one bucket with every other
+    /// address that does not fit. Addresses already in the table keep their own bucket, and an
+    /// address leaves the table once it has been idle long enough for its bucket to be full again.
+    pub max_keys: Option<u32>,
 }
 
 impl Default for RateLimitConfig {
     fn default() -> Self {
         Self {
-            per_second: 100,
-            burst: 200,
-            ip_based: true,
+            requests: 100,
+            period_ms: 1_000,
+            burst: None,
+            key: RateLimitKey::ClientAddress,
+            max_keys: None,
         }
     }
+}
+
+#[cfg_attr(alef, alef(skip))]
+impl RateLimitConfig {
+    /// Allow `requests` requests per second for each client address.
+    #[must_use]
+    pub fn per_second(requests: u32) -> Self {
+        Self {
+            requests,
+            ..Self::default()
+        }
+    }
+
+    /// Allow `requests` requests per `period` for each client address.
+    ///
+    /// The period counts in whole milliseconds. A shorter period becomes zero, which the server
+    /// rejects at startup.
+    #[must_use]
+    pub fn per_period(requests: u32, period: Duration) -> Self {
+        Self {
+            requests,
+            period_ms: u64::try_from(period.as_millis()).unwrap_or(u64::MAX),
+            ..Self::default()
+        }
+    }
+
+    /// Allow `burst` requests at once.
+    #[must_use]
+    pub const fn with_burst(mut self, burst: u32) -> Self {
+        self.burst = Some(burst);
+        self
+    }
+
+    /// Choose what a bucket belongs to.
+    #[must_use]
+    pub const fn with_key(mut self, key: RateLimitKey) -> Self {
+        self.key = key;
+        self
+    }
+
+    /// Track at most `max_keys` client addresses.
+    #[must_use]
+    pub const fn with_max_keys(mut self, max_keys: u32) -> Self {
+        self.max_keys = Some(max_keys);
+        self
+    }
+}
+
+/// What a rate limit bucket belongs to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RateLimitKey {
+    /// One bucket per client address. The address is the peer of the connection. When the server's
+    /// `trusted_proxies` setting lists that peer, it is the client that the `X-Forwarded-For` header
+    /// names. Requests without a peer address, such as in-process test requests, share one bucket.
+    #[default]
+    ClientAddress,
+    /// One bucket for all requests.
+    Global,
 }
 
 /// Per-route request-id generation/propagation override.
@@ -654,9 +731,11 @@ mod tests {
     #[test]
     fn test_rate_limit_config_default() {
         let config = RateLimitConfig::default();
-        assert_eq!(config.per_second, 100);
-        assert_eq!(config.burst, 200);
-        assert!(config.ip_based);
+        assert_eq!(config.requests, 100);
+        assert_eq!(config.period_ms, 1_000);
+        assert_eq!(config.burst, None);
+        assert_eq!(config.key, RateLimitKey::ClientAddress);
+        assert_eq!(config.max_keys, None);
     }
 
     #[test]
@@ -688,14 +767,38 @@ mod tests {
 
     #[test]
     fn test_rate_limit_config_custom_values() {
-        let config = RateLimitConfig {
-            per_second: 50,
-            burst: 100,
-            ip_based: false,
-        };
-        assert_eq!(config.per_second, 50);
-        assert_eq!(config.burst, 100);
-        assert!(!config.ip_based);
+        let config = RateLimitConfig::per_period(50, Duration::from_secs(60))
+            .with_burst(10)
+            .with_key(RateLimitKey::Global)
+            .with_max_keys(8);
+        assert_eq!(
+            config,
+            RateLimitConfig {
+                requests: 50,
+                period_ms: 60_000,
+                burst: Some(10),
+                key: RateLimitKey::Global,
+                max_keys: Some(8),
+            }
+        );
+        assert_eq!(RateLimitConfig::per_second(5).period_ms, 1_000);
+    }
+
+    #[test]
+    fn test_rate_limit_config_wire_format() {
+        let config: RateLimitConfig = serde_json::from_value(serde_json::json!({ "requests": 5 })).unwrap();
+        assert_eq!(config, RateLimitConfig::per_second(5));
+
+        let json = serde_json::to_value(config.with_key(RateLimitKey::Global)).unwrap();
+        assert_eq!(json["key"], "global");
+    }
+
+    #[test]
+    fn test_rate_limit_config_rejects_the_former_field_names() {
+        for old in ["per_second", "ip_based"] {
+            let error = serde_json::from_value::<RateLimitConfig>(serde_json::json!({ old: 1 })).unwrap_err();
+            assert!(error.to_string().contains(old), "{error}");
+        }
     }
 
     #[test]

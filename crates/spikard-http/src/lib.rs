@@ -30,6 +30,8 @@ pub mod lifecycle;
 pub(crate) mod middleware;
 pub mod openapi;
 pub(crate) mod query_parser;
+#[cfg(not(target_arch = "wasm32"))]
+mod rate_limiter;
 pub mod response;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod server;
@@ -79,8 +81,8 @@ pub use spikard_core::parameters::ParameterSource;
 pub use spikard_core::router::JsonRpcMethodInfo;
 pub use spikard_core::{
     ApiKeyConfig, CompressionConfig, CorsConfig, JwtAlgorithm, JwtConfig, JwtKeySource, Method, ParameterValidator,
-    ProblemCode, ProblemDetails, ProblemFieldError, RateLimitConfig, Route, RouteMetadata, SchemaRegistry,
-    SchemaValidator, SecretString, ValidationError, ValidationErrorDetail,
+    ProblemCode, ProblemDetails, ProblemFieldError, RateLimitConfig, RateLimitKey, Route, RouteMetadata,
+    SchemaRegistry, SchemaValidator, SecretString, ValidationError, ValidationErrorDetail,
 };
 pub use spikard_core::{
     BodyError, ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie,
@@ -129,8 +131,15 @@ pub struct ServerConfig {
     pub request_timeout: Option<u64>,
     /// Enable compression middleware
     pub compression: Option<CompressionConfig>,
-    /// Enable rate limiting
+    /// Rate limit for the whole server. Off unless it is set.
     pub rate_limit: Option<RateLimitConfig>,
+    /// Addresses of the reverse proxies in front of the server, each an IP address or a CIDR block
+    /// such as `10.0.0.0/8`. When a listed proxy sends a request, the rate limiter takes the client
+    /// address from the `X-Forwarded-For` header: the last address that is not itself listed. When
+    /// the list is empty, which is the default, or the peer is not listed, the header is ignored.
+    /// List only addresses that your proxies use: a client on a listed address can choose its own
+    /// key.
+    pub trusted_proxies: Vec<String>,
     /// JWT authentication configuration
     pub jwt_auth: Option<JwtConfig>,
     /// API Key authentication configuration
@@ -177,6 +186,7 @@ impl Default for ServerConfig {
             request_timeout: None,
             compression: None,
             rate_limit: None,
+            trusted_proxies: Vec::new(),
             jwt_auth: None,
             api_key_auth: None,
             static_files: Vec::new(),
@@ -310,6 +320,12 @@ impl ServerConfigBuilder {
     /// Set rate limiting configuration
     pub fn rate_limit(mut self, rate_limit: Option<RateLimitConfig>) -> Self {
         self.config.rate_limit = rate_limit;
+        self
+    }
+
+    /// Set the reverse proxies whose `X-Forwarded-For` header is trusted: IP addresses or CIDR blocks
+    pub fn trusted_proxies(mut self, proxies: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.config.trusted_proxies = proxies.into_iter().map(Into::into).collect();
         self
     }
 

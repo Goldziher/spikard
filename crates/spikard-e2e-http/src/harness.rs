@@ -290,7 +290,7 @@ fn middleware_payload(middleware: &HttpMiddleware) -> Map<String, Value> {
         middleware
             .rate_limit
             .as_ref()
-            .map(|limit| pick(limit, &["per_second", "burst", "ip_based"])),
+            .map(|limit| pick(limit, &["requests", "period_ms", "burst", "key", "max_keys"])),
     );
     config("authorization", middleware.authorization.as_ref().map(authorization));
 

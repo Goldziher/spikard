@@ -7,7 +7,7 @@ use spikard_core::router::JsonRpcMethodInfo;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     Handler, HandlerCapabilities, HandlerResult, HttpResponse, JsonRpcConfig, Method, OpenApiConfig, RateLimitConfig,
-    RequestData, Route, RouteMetadata, ServerConfig, StaticFilesConfig,
+    RateLimitKey, RequestData, Route, RouteMetadata, ServerConfig, StaticFilesConfig,
 };
 use std::future::Future;
 use std::path::Path;
@@ -131,11 +131,11 @@ fn build_config(static_dir: &Path) -> ServerConfig {
             index_file: true,
             cache_control: Some("public, max-age=60".to_string()),
         }],
-        rate_limit: Some(RateLimitConfig {
-            per_second: 100,
-            burst: 10,
-            ip_based: false,
-        }),
+        rate_limit: Some(
+            RateLimitConfig::per_second(100)
+                .with_burst(10)
+                .with_key(RateLimitKey::Global),
+        ),
         ..Default::default()
     }
 }

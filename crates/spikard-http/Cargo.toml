@@ -37,6 +37,8 @@ jwks = ["dep:ureq"]
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum = { workspace = true, features = ["multipart", "ws"] }
 axum-test = { version = "21", features = ["ws"] }
+dashmap = "6.2"
+governor = { version = "0.10", default-features = false, features = ["std"] }
 h2 = "0.4"
 jiff = "1.1"
 prost = "0.14"
@@ -46,7 +48,6 @@ tokio-stream = "0.1"
 tokio-util = "0.7"
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"] }
 tower-http = { workspace = true }
-tower_governor = { workspace = true }
 # ~keep Pinned to match axum-test's transitive tokio-tungstenite; testing.rs passes a
 # CloseFrame into axum_test::WsMessage, so the versions must unify. axum-test 21.1 ->
 # tokio-tungstenite 0.30, so this tracks 0.30. Do not bump independently of
@@ -120,6 +121,9 @@ criterion = { workspace = true, features = ["async_tokio"] }
 doc-comment = "0.3"
 tempfile = "3.27"
 tracing-subscriber.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [[bench]]
 name = "http_hot_paths"

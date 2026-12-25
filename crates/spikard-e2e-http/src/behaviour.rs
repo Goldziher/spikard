@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn known_and_absent_middleware_is_accepted() {
-        add_middleware(r#"{"cors":null,"rate_limit":{"per_second":1,"warmup_requests":3}}"#).unwrap();
+        add_middleware(r#"{"cors":null,"rate_limit":{"requests":1,"warmup_requests":3}}"#).unwrap();
         add_middleware("null").unwrap();
     }
 

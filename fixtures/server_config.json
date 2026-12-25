@@ -349,7 +349,7 @@
         "method": "GET",
         "middleware": {
           "rate_limit": {
-            "per_second": 10,
+            "requests": 10,
             "burst": 20
           }
         }

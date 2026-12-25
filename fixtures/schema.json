@@ -320,9 +320,11 @@
         "rate_limit": {
           "type": ["object", "null"],
           "properties": {
-            "per_second": {},
+            "requests": {},
+            "period_ms": {},
             "burst": {},
-            "ip_based": {},
+            "key": {},
+            "max_keys": {},
             "warmup_requests": {
               "description": "Drives the test client only."
             },

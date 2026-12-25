@@ -638,19 +638,12 @@ mod tests {
             handler_name: "get_limited".to_string(),
             ..Default::default()
         };
-        metadata.rate_limit = Some(RateLimitConfig {
-            per_second: 5,
-            burst: 10,
-            ip_based: false,
-        });
+        metadata.rate_limit = Some(RateLimitConfig::per_second(5).with_burst(10));
         metadata.request_id = Some(RequestIdConfig { enabled: true });
 
         let route = Route::from_metadata(metadata, &registry).unwrap();
 
-        let rate_limit = route.rate_limit.as_ref().unwrap();
-        assert_eq!(rate_limit.per_second, 5);
-        assert_eq!(rate_limit.burst, 10);
-        assert!(!rate_limit.ip_based);
+        assert_eq!(route.rate_limit, Some(RateLimitConfig::per_second(5).with_burst(10)));
         assert_eq!(route.request_id, Some(RequestIdConfig { enabled: true }));
     }
 

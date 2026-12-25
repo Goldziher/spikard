@@ -7,7 +7,7 @@
     "method": "GET",
     "middleware": {
       "rate_limit": {
-        "per_second": 1,
+        "requests": 1,
         "burst": 1,
         "warmup_requests": 1,
         "warmup_expect_status": 200,

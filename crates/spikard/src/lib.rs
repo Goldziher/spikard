@@ -40,8 +40,8 @@ pub use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
     CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
     JwtConfig, JwtKeySource, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder,
-    LifecycleHooksConfig, Method, OpenApiConfig, RateLimitConfig, RequestIdConfig, Response, Route, RouteMetadata,
-    SecretString, ServerConfig, SseEvent, StaticFilesConfig,
+    LifecycleHooksConfig, Method, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig, Response, Route,
+    RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
     handler_trait::HandlerResult,
     lifecycle::{HookResult, request_hook, response_hook},
@@ -1010,18 +1010,11 @@ mod tests {
     #[test]
     fn route_builder_rate_limit_and_request_id_populate_metadata() {
         let meta = get("items")
-            .rate_limit(RateLimitConfig {
-                per_second: 42,
-                burst: 7,
-                ip_based: false,
-            })
+            .rate_limit(RateLimitConfig::per_second(42).with_burst(7))
             .request_id(true)
             .into_metadata();
 
-        let rate_limit = meta.rate_limit.as_ref().unwrap();
-        assert_eq!(rate_limit.per_second, 42);
-        assert_eq!(rate_limit.burst, 7);
-        assert!(!rate_limit.ip_based);
+        assert_eq!(meta.rate_limit, Some(RateLimitConfig::per_second(42).with_burst(7)));
         assert_eq!(meta.request_id, Some(RequestIdConfig { enabled: true }));
     }
 
