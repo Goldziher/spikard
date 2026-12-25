@@ -1,0 +1,245 @@
+"""Tests for the workflow policy check, the ci-ok aggregate and the advisory issues."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts/ci/python"
+sys.path.insert(0, str(SCRIPTS))
+
+import check_workflows  # noqa: E402
+import ci_ok  # noqa: E402
+import file_advisory_issues  # noqa: E402
+
+SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+PINNED = f"actions/checkout@{SHA} # v7.0.1"
+
+
+def workflow(uses: str = PINNED, *, trigger: str = "  pull_request:\n", needs: str = "[changes, build]") -> str:
+    return (
+        f"name: Sample\non:\n{trigger}jobs:\n"
+        "  changes:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: 'true'\n"
+        f"  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - uses: {uses}\n"
+        f"  ci-ok:\n    if: always()\n    needs: {needs}\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n"
+        "    steps:\n      - run: 'true'\n"
+    )
+
+
+def required_workflows() -> dict[str, str]:
+    """Every workflow that must have an aggregate, each valid."""
+    return {Path(path).name: workflow() for path in check_workflows.REQUIRED_AGGREGATES}
+
+
+def run_check(text: str | None) -> subprocess.CompletedProcess[str]:
+    """Check a tree with the required workflows and the sample, or an empty tree without a sample."""
+    return run_check_files({} if text is None else {**required_workflows(), "sample.yaml": text})
+
+
+def run_check_files(files: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory() as directory:
+        workflows = Path(directory) / ".github/workflows"
+        workflows.mkdir(parents=True)
+        for name, text in files.items():
+            (workflows / name).write_text(text, encoding="utf-8")
+        command = [sys.executable, str(SCRIPTS / "check_workflows.py"), directory]
+        return subprocess.run(command, capture_output=True, text=True, check=False)
+
+
+class CheckWorkflowsTests(unittest.TestCase):
+    """Run the policy check on sample workflows."""
+
+    def test_accepts_a_sha_pin_with_a_version_comment(self) -> None:
+        """A full SHA with its version passes, and the counts are printed."""
+        result = run_check(workflow())
+        assert (result.returncode, result.stderr) == (0, "")
+        assert "examined 5 uses: lines, 15 jobs and 5 ci-ok jobs in 5 files, found 0 errors" in result.stdout
+
+    def test_rejects_references_that_can_move(self) -> None:
+        """Tags, branches, short SHAs and image tags fail with their line number."""
+        references = ("actions/checkout@v7", "actions/checkout@main", f"actions/checkout@{SHA[:12]}", "docker://a:1")
+        for reference in references:
+            with self.subTest(reference=reference):
+                result = run_check(workflow(reference))
+                assert result.returncode == 1
+                assert f"sample.yaml:14: {reference} is not pinned" in result.stderr
+
+    def test_rejects_a_sha_without_a_version_comment(self) -> None:
+        """Dependabot needs the version comment."""
+        result = run_check(workflow(f"actions/checkout@{SHA}"))
+        assert result.returncode == 1
+        assert "no trailing version comment" in result.stderr
+
+    def test_accepts_local_actions(self) -> None:
+        """A local action moves with the repository."""
+        assert run_check(workflow("./.github/actions/build")).returncode == 0
+
+    def test_finds_a_quoted_and_a_flow_style_reference(self) -> None:
+        """YAML style does not hide a reference."""
+        count, errors = check_workflows.check_pins(
+            "sample.yaml", "steps:\n  - 'uses': \"a/b@v1\"\n  - {name: x, uses: c/d@v2}\n"
+        )
+        assert (count, len(errors)) == (2, 2)
+
+    def test_fails_when_nothing_was_examined(self) -> None:
+        """An empty directory fails."""
+        result = run_check(None)
+        assert result.returncode == 1
+        assert "examined 0 uses: lines" in result.stdout
+
+    def test_rejects_a_job_without_a_timeout(self) -> None:
+        """A job on a runner needs a limit."""
+        result = run_check(workflow().replace("    timeout-minutes: 5\n", "", 1))
+        assert result.returncode == 1
+        assert "job changes has no timeout-minutes" in result.stderr
+
+    def test_rejects_an_aggregate_that_misses_a_job(self) -> None:
+        """Every job is in needs."""
+        result = run_check(workflow(needs="[changes]"))
+        assert result.returncode == 1
+        assert "ci-ok does not need build" in result.stderr
+
+    def test_rejects_a_path_filter_that_hides_the_aggregate(self) -> None:
+        """The aggregate reports on every pull request."""
+        result = run_check(workflow(trigger="  pull_request:\n    paths: [src/**]\n"))
+        assert result.returncode == 1
+        assert "pull_request has a paths filter" in result.stderr
+
+    def test_names_the_four_required_workflows(self) -> None:
+        """The list matches the checks the ruleset requires."""
+        expected = ["ci-bindings.yaml", "ci-e2e.yaml", "ci-rust.yaml", "ci-validate.yaml"]
+        assert sorted(required_workflows()) == expected
+
+    def test_rejects_a_required_workflow_without_an_aggregate(self) -> None:
+        """Removing the ci-ok job from one workflow fails and names it."""
+        for name, text in required_workflows().items():
+            with self.subTest(name=name):
+                result = run_check_files({**required_workflows(), name: without_aggregate(text)})
+                assert result.returncode == 1
+                assert result.stderr == f"::error::.github/workflows/{name}: has no ci-ok job\n"
+
+    def test_rejects_a_missing_required_workflow(self) -> None:
+        """Removing or renaming a required workflow fails and names it."""
+        files = required_workflows()
+        del files["ci-e2e.yaml"]
+        result = run_check_files(files)
+        assert result.returncode == 1
+        assert result.stderr == "::error::.github/workflows/ci-e2e.yaml: required workflow not found\n"
+
+    def test_rejects_a_tree_without_any_aggregate(self) -> None:
+        """Zero aggregates is one error per required workflow."""
+        result = run_check_files({name: without_aggregate(text) for name, text in required_workflows().items()})
+        assert result.returncode == 1
+        assert "and 0 ci-ok jobs in 4 files, found 4 errors" in result.stdout
+
+
+def without_aggregate(text: str) -> str:
+    """The sample workflow with its last job, ci-ok, removed."""
+    return text[: text.index("  ci-ok:\n")]
+
+
+def needs(result: str, changed: str | None = "true", changes: str = "success") -> dict[str, dict]:
+    outputs = {} if changed is None else {"build": changed}
+    return {"changes": {"result": changes, "outputs": outputs}, "build": {"result": result, "outputs": {}}}
+
+
+class CiOkTests(unittest.TestCase):
+    """Give the aggregate each result a needed job can have."""
+
+    def test_passes_a_success_and_a_filtered_skip(self) -> None:
+        """Success and an explained skip pass."""
+        assert ci_ok.blocking(needs("success")) == []
+        assert ci_ok.blocking(needs("skipped", "false")) == []
+
+    def test_blocks_failures_and_cancellations(self) -> None:
+        """Failed and cancelled jobs block."""
+        for result in ("failure", "cancelled"):
+            with self.subTest(result=result):
+                assert ci_ok.blocking(needs(result)) == [f"build: {result}"]
+
+    def test_blocks_a_skip_the_filter_does_not_explain(self) -> None:
+        """A skip needs a "false" from the filter."""
+        for changed in ("true", "", None):
+            with self.subTest(changed=changed):
+                assert len(ci_ok.blocking(needs("skipped", changed))) == 1
+
+    def test_blocks_when_the_filter_job_did_not_succeed(self) -> None:
+        """Without a filter result, nothing is explained."""
+        assert "changes: failure" in ci_ok.blocking(needs("skipped", None, changes="failure"))
+
+    def test_blocks_when_there_is_nothing_to_check(self) -> None:
+        """Empty needs block."""
+        assert len(ci_ok.blocking({})) == 1
+        assert len(ci_ok.blocking({"changes": {"result": "success", "outputs": {}}})) == 1
+
+
+DENY_LOG = """\
+error[vulnerability]: sample
+   |- ID: RUSTSEC-2026-0001
+   |- Advisory: https://rustsec.org/advisories/RUSTSEC-2026-0001
+error[unsound]: sample
+   |- ID: RUSTSEC-2026-0002
+error[unsound]: sample
+   |- ID: RUSTSEC-2026-0002
+warning[advisory-not-detected]: advisory was not encountered
+   |  { id = "RUSTSEC-2026-0003", reason = "sample" },
+"""
+
+
+def file_issues(log: str | None, open_titles: list[str]) -> list[str]:
+    """Run the script against a fake gh and return the titles of the issues it creates."""
+    created = []
+
+    def gh(*arguments: str) -> str:
+        if arguments[:2] == ("issue", "list"):
+            return json.dumps([{"number": number, "title": title} for number, title in enumerate(open_titles, 1)])
+        assert arguments[:2] == ("issue", "create")
+        created.append(arguments[arguments.index("--title") + 1])
+        return "https://example.invalid/issue"
+
+    environment = {"GITHUB_REPOSITORY": "owner/repository", "RUN_URL": "https://example.invalid/run"}
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "deny.log"
+        if log is not None:
+            path.write_text(log, encoding="utf-8")
+        with (
+            mock.patch.dict(os.environ, environment),
+            mock.patch.object(file_advisory_issues, "gh", gh),
+            redirect_stdout(io.StringIO()),
+        ):
+            assert file_advisory_issues.main(["file_advisory_issues.py", str(path)]) == 0
+    return created
+
+
+class FileAdvisoryIssuesTests(unittest.TestCase):
+    """Give the script a log and the issues that are already open."""
+
+    def test_opens_one_issue_for_each_reported_advisory(self) -> None:
+        """A repeated advisory counts once, and an unused ignore entry does not count."""
+        assert file_issues(DENY_LOG, []) == [
+            "fix(core): resolve RUSTSEC-2026-0001",
+            "fix(core): resolve RUSTSEC-2026-0002",
+        ]
+
+    def test_files_a_new_advisory_while_another_issue_is_open(self) -> None:
+        """An open issue covers only the advisory it names."""
+        open_titles = ["fix(core): resolve RUSTSEC-2026-0001"]
+        assert file_issues(DENY_LOG, open_titles) == ["fix(core): resolve RUSTSEC-2026-0002"]
+
+    def test_files_nothing_without_a_reported_advisory(self) -> None:
+        """A failed ban check and a missing log name no advisory."""
+        assert file_issues("error[banned]: sample\n", []) == []
+        assert file_issues(None, []) == []
+
+
+if __name__ == "__main__":
+    unittest.main()

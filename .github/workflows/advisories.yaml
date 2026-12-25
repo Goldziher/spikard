@@ -1,0 +1,42 @@
+name: Advisories
+
+# ~keep An advisory can appear without a commit, so the check that ci-rust.yaml runs on pull requests also runs daily.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 4 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: cargo-deny
+
+      - name: Install the pinned Rust toolchain
+        run: mise run rust:install
+
+      - name: Check advisories, bans, licenses and sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mise run rust:deny 2>&1 | tee "$RUNNER_TEMP/deny.log"
+
+      - name: Open an issue for each new advisory
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/ci/python/file_advisory_issues.py "$RUNNER_TEMP/deny.log"

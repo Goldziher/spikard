@@ -4,28 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - "crates/**"
-      - "tools/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - ".cargo/config.toml"
-      - "mise.toml"
-      - "mise.lock"
-      - ".github/workflows/ci-rust.yaml"
   pull_request:
     branches: [main]
-    paths:
-      - "crates/**"
-      - "tools/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - ".cargo/config.toml"
-      - "mise.toml"
-      - "mise.lock"
-      - ".github/workflows/ci-rust.yaml"
 
 concurrency:
   group: ci-rust-${{ github.event.pull_request.number || github.ref }}
@@ -44,6 +24,53 @@ permissions:
   contents: read
 
 jobs:
+  # ~keep Paths are filtered here and not on the trigger: a workflow that `on.paths` skips reports no check, so
+  # ~keep a required ci-ok would stay pending forever.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
+    outputs:
+      rust: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
+      msrv: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
+      deny: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.deny }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Match changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            rust:
+              - "crates/**"
+              - "tools/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - ".cargo/config.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "package.json"
+              - "pnpm-lock.yaml"
+              - "pnpm-workspace.yaml"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-rust.yaml"
+            deny:
+              - "**/Cargo.toml"
+              - "Cargo.lock"
+              - "deny.toml"
+              - "rust-toolchain.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-rust.yaml"
+
   # NOTE: clippy and test each cold-compile the full core workspace
   # (async-graphql, tonic, tower-http, utoipa, …) with --all-features. Running
   # them sequentially in one job exceeded the 90-minute cap on a cold sccache,
@@ -52,27 +79,25 @@ jobs:
   # and populates the cache; only the `test` suite needs the language toolchains.
   rust:
     name: Rust ${{ matrix.suite }} (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
-    # ~keep 90 minutes killed the `test` suite on both platforms, every run, for days --
-    # and a killed job reads as `cancelled`, which looks self-inflicted rather than like a
-    # limit being hit. Measured on 34393823986: compilation finished in 13 minutes and the
-    # rest was test runtime, dominated by spikard-cli's 531 tests at 1420s and still going
-    # in graphql_codegen_integration when the axe fell. Nothing failed and nothing hung.
-    # This interacts with the cache note above: a killed job never saves its cache, so every
-    # run restarted cold and re-earned the timeout. The limit has to exceed the real runtime
-    # once for that cycle to break.
-    timeout-minutes: 360
+    # ~keep The limit must exceed the real runtime: a killed job never saves its cache, so a limit that is too
+    # ~keep short repeats on every run. Lint takes about 7 minutes; the longest green `test` run took 164.
+    # ~keep The limit starts when a runner picks the job up. It does not bound the wait for a macOS runner, which
+    # ~keep GitHub gives up on after about two hours and reports as `cancelled`.
+    timeout-minutes: ${{ matrix.suite == 'lint' && 45 || 240 }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-26]
         suite: [lint, test]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Free disk space
         if: runner.os == 'Linux'
-        uses: xberg-io/actions/free-disk-space-linux@v1
+        uses: xberg-io/actions/free-disk-space-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           show-initial: "false"
           show-final: "true"
@@ -80,18 +105,18 @@ jobs:
       # ~keep Only the test suite needs a mise-managed language here (Ruby); the lint suite runs
       # ~keep cargo alone, so it sets mise up without installing any tool.
       - name: Setup mise
-        uses: xberg-io/actions/setup-mise@v1
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: ${{ matrix.suite == 'test' && 'true' || 'false' }}
           tools: ruby
 
       - name: Setup Python
-        uses: xberg-io/actions/setup-python-env@v1
+        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           python-version: "3.14"
 
       - name: Setup Rust
-        uses: xberg-io/actions/setup-rust@v1
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
           cache-key-prefix: rust-${{ matrix.os }}-${{ matrix.suite }}
@@ -102,18 +127,18 @@ jobs:
       # are pure Rust and skip them for a faster lint job.
       - name: Setup Node workspace
         if: matrix.suite == 'test'
-        uses: xberg-io/actions/setup-node-workspace@v1
+        uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Setup PHP
         if: matrix.suite == 'test'
-        uses: xberg-io/actions/setup-php@v1
+        uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: "8.4"
           tools: phpstan
 
       - name: Setup Elixir
         if: matrix.suite == 'test'
-        uses: xberg-io/actions/setup-elixir@v1
+        uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           elixir-version: "1.18"
           otp-version: "27"
@@ -129,9 +154,9 @@ jobs:
       # ~keep mise.toml pins poly, so alef verify and lint format with the same release locally.
       - name: Install poly
         if: matrix.suite == 'test'
-        uses: xberg-io/actions/setup-mise@v1
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: github:Goldziher/poly
+          tools: github:polylint/polylint
 
       - name: Run clippy and format check
         if: matrix.suite == 'lint'
@@ -149,18 +174,20 @@ jobs:
   # ~keep on 1.99, so a newer-Rust construct must fail here, before release.
   msrv:
     name: Rust MSRV check (1.99)
+    needs: changes
+    if: needs.changes.outputs.msrv == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup mise
-        uses: xberg-io/actions/setup-mise@v1
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
 
       - name: Setup Rust 1.99
-        uses: xberg-io/actions/setup-rust@v1
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99"
           cache-key-prefix: rust-msrv
@@ -168,3 +195,39 @@ jobs:
 
       - name: Check the published crates on 1.99
         run: mise run rust:check:msrv
+
+  deny:
+    name: cargo deny
+    needs: changes
+    if: needs.changes.outputs.deny == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: cargo-deny
+
+      - name: Install the pinned Rust toolchain
+        run: mise run rust:install
+
+      - name: Check advisories, bans, licenses and sources
+        run: mise run rust:deny
+
+  # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
+  # ~keep fails when one is missing.
+  ci-ok:
+    name: ci-ok (rust)
+    if: always()
+    needs: [changes, rust, msrv, deny]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require every job to succeed or be filtered out
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/python/ci_ok.py

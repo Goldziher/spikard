@@ -31,11 +31,12 @@ jobs:
   lint-prose:
     name: Lint prose
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup textlint
-        uses: xberg-io/actions/setup-textlint@v1
+        uses: xberg-io/actions/setup-textlint@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Run textlint
         run: scripts/ci/docs/textlint.sh
@@ -43,27 +44,28 @@ jobs:
   build:
     name: Build docs
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Python
-        uses: xberg-io/actions/setup-python-env@v1
+        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           python-version: "3.14"
           install-command: "uv sync --all-extras --all-packages --group dev --group docs --no-install-project --no-install-workspace"
 
       - name: Setup Rust
-        uses: xberg-io/actions/setup-rust@v1
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
           cache-key-prefix: docs
 
       - name: Install Alef
-        uses: xberg-io/actions/install-alef@v1
+        uses: xberg-io/actions/install-alef@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       # ~keep docs:build needs only uv, which setup-python-env installed.
       - name: Setup mise
-        uses: xberg-io/actions/setup-mise@v1
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
 
@@ -71,7 +73,7 @@ jobs:
         run: mise run docs:build
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
 
@@ -80,10 +82,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: [build, lint-prose]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# ~keep Generated output is excluded so a regeneration does not push a pull request over the review's file
+# ~keep limit. Review the source instead: alef.toml, crates/spikard-alef-ext, templates/ and .ai-rulez/.
+reviews:
+  path_filters:
+    - "!e2e/**"
+    - "e2e/ergonomic/**"
+    - "!test_apps/**"
+    - "!docs/reference/**"
+    - "!plugin/**"
+    - "!skills/**"
+    - "!**/*.lock"
+    - "!**/pnpm-lock.yaml"
+    - "!crates/spikard-ffi/{src,include}/**"
+    - "!crates/spikard-py/src/lib.rs"
+    - "!crates/spikard-node/src/lib.rs"
+    - "!crates/spikard-php/src/lib.rs"
+    - "!crates/spikard-wasm/src/lib.rs"
+    - "!crates/spikard-jni/src/lib.rs"
+    - "!packages/kotlin-android/src/**"
+    - "!packages/csharp/Spikard/**"
+    - "!packages/java/src/main/**"
+    - "!packages/dart/{lib,rust}/**"
