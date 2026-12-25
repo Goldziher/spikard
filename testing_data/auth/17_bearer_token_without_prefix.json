@@ -38,9 +38,10 @@
     "status_code": 401,
     "body": {
       "type": "https://goldziher.github.io/spikard/errors/unauthorized",
-      "title": "Invalid Authorization header format",
+      "title": "Unauthorized",
       "status": 401,
-      "detail": "Authorization header must use Bearer scheme: 'Bearer <token>'"
+      "detail": "The credentials are missing or invalid",
+      "code": "unauthorized"
     }
   },
   "tags": ["auth", "jwt", "bearer", "format", "validation", "401", "security"],

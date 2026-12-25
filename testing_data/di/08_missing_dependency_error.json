@@ -22,14 +22,8 @@
       "type": "https://goldziher.github.io/spikard/errors/dependency-error",
       "title": "Dependency Resolution Failed",
       "status": 500,
-      "detail": "Required dependency not found",
-      "errors": [
-        {
-          "type": "missing_dependency",
-          "msg": "Dependency 'non_existent_service' is not registered",
-          "dependency_key": "non_existent_service"
-        }
-      ]
+      "detail": "A dependency of the route could not be resolved",
+      "code": "dependency_error"
     }
   },
   "notes": "Handler requires 'non_existent_service' but it's not in the registered dependencies map.",

@@ -29,7 +29,14 @@
     }
   },
   "expected_response": {
-    "status_code": 413
+    "status_code": 413,
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
+      "title": "Payload Too Large",
+      "status": 413,
+      "detail": "The request body exceeds the limit of 64 bytes",
+      "code": "payload_too_large"
+    }
   },
   "tags": ["body_limit", "middleware", "payload_too_large"]
 }

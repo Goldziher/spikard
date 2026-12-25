@@ -84,6 +84,7 @@
         "status_code": 415,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/unsupported-media-type",
+          "code": "unsupported_media_type",
           "title": "Unsupported Media Type",
           "status": 415,
           "detail": "Unsupported media type"
@@ -133,6 +134,7 @@
         "status_code": 415,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/unsupported-charset",
+          "code": "unsupported_charset",
           "title": "Unsupported Charset",
           "status": 415,
           "detail": "Unsupported charset 'utf-16' for JSON. Only UTF-8 is supported."
@@ -224,7 +226,11 @@
       "expected_response": {
         "status_code": 400,
         "body": {
-          "error": "multipart/form-data requires 'boundary' parameter"
+          "type": "https://goldziher.github.io/spikard/errors/bad-request",
+          "title": "Bad Request",
+          "status": 400,
+          "detail": "multipart/form-data requires 'boundary' parameter",
+          "code": "bad_request"
         }
       }
     },
@@ -271,6 +277,7 @@
         "status_code": 415,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/unsupported-media-type",
+          "code": "unsupported_media_type",
           "title": "Unsupported Media Type",
           "status": 415,
           "detail": "Unsupported media type"
@@ -468,6 +475,7 @@
         "status_code": 400,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/content-length-mismatch",
+          "code": "content_length_mismatch",
           "title": "Content-Length header mismatch",
           "status": 400,
           "detail": "Content-Length header does not match actual body size"
@@ -507,6 +515,7 @@
         "status_code": 415,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/unsupported-media-type",
+          "code": "unsupported_media_type",
           "title": "Unsupported Media Type",
           "status": 415,
           "detail": "Unsupported media type"

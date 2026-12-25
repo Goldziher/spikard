@@ -25,6 +25,7 @@
     "status_code": 400,
     "body": {
       "type": "https://goldziher.github.io/spikard/errors/bad-request",
+      "code": "bad_request",
       "title": "Bad Request",
       "status": 400,
       "detail": "Invalid JSON in request body"

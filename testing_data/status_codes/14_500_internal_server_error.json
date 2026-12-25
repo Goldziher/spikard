@@ -16,7 +16,8 @@
       "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
       "title": "Internal Server Error",
       "status": 500,
-      "detail": "Internal server error"
+      "detail": "The server failed to process the request",
+      "code": "internal_server_error"
     }
   },
   "notes": "500 Internal Server Error - unhandled exception in server code"

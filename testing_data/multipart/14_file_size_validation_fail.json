@@ -35,7 +35,11 @@
   "expected_response": {
     "status_code": 413,
     "body": {
-      "detail": "File too large. Maximum size is 1MB"
+      "type": "https://goldziher.github.io/spikard/errors/multipart-part-too-large",
+      "title": "Multipart Part Too Large",
+      "status": 413,
+      "detail": "File too large. Maximum size is 1MB",
+      "code": "multipart_part_too_large"
     }
   },
   "notes": "File size validation (simulated as 1 byte but represents >1MB)"

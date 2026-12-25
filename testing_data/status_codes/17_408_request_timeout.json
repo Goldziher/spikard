@@ -38,7 +38,11 @@
   "expected_response": {
     "status_code": 408,
     "body": {
-      "detail": "Request timeout"
+      "type": "https://goldziher.github.io/spikard/errors/request-timeout",
+      "title": "Request Timeout",
+      "status": 408,
+      "detail": "The request did not complete within the time limit",
+      "code": "request_timeout"
     },
     "headers": {
       "Connection": "close"

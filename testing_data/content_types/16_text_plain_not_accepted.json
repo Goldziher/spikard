@@ -32,6 +32,7 @@
     "status_code": 415,
     "body": {
       "type": "https://goldziher.github.io/spikard/errors/unsupported-media-type",
+      "code": "unsupported_media_type",
       "title": "Unsupported Media Type",
       "status": 415,
       "detail": "Unsupported media type"

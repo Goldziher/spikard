@@ -16,7 +16,14 @@
     "path": "/timeouts/slow"
   },
   "expected_response": {
-    "status_code": 408
+    "status_code": 408,
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/request-timeout",
+      "title": "Request Timeout",
+      "status": 408,
+      "detail": "The request did not complete within the time limit",
+      "code": "request_timeout"
+    }
   },
   "tags": ["timeouts", "middleware", "slow"]
 }
