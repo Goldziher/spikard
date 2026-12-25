@@ -4,6 +4,7 @@
 //! focused submodules for handler validation, request extraction, and lifecycle execution.
 
 pub(crate) mod client_address;
+mod docs_ui;
 pub(crate) mod fast_router;
 pub mod grpc_routing;
 pub(crate) mod handler;
@@ -1168,7 +1169,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     if let Some(ref openapi_config) = config.openapi
         && openapi_config.enabled
     {
-        use axum::response::{Html, Json};
+        use axum::response::Json;
 
         let schema_registry = crate::SchemaRegistry::new();
         let openapi_spec =
@@ -1183,44 +1184,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         let openapi_json_path = openapi_config.openapi_json_path.clone();
         app = app.route(&openapi_json_path, get(move || async move { Json(spec_value) }));
 
-        let swagger_html = format!(
-            r#"<!DOCTYPE html>
-<html>
-<head>
-    <title>Swagger UI</title>
-    <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist/swagger-ui.css">
-</head>
-<body>
-    <div id="swagger-ui"></div>
-    <script src="https://unpkg.com/swagger-ui-dist/swagger-ui-bundle.js"></script>
-    <script>
-        SwaggerUIBundle({{
-            url: '{}',
-            dom_id: '#swagger-ui',
-        }});
-    </script>
-</body>
-</html>"#,
-            openapi_json_path
-        );
-        let swagger_ui_path = openapi_config.swagger_ui_path.clone();
-        app = app.route(&swagger_ui_path, get(move || async move { Html(swagger_html) }));
-
-        let redoc_html = format!(
-            r#"<!DOCTYPE html>
-<html>
-<head>
-    <title>Redoc</title>
-</head>
-<body>
-    <redoc spec-url='{}'></redoc>
-    <script src="https://cdn.redoc.ly/redoc/latest/bundles/redoc.standalone.js"></script>
-</body>
-</html>"#,
-            openapi_json_path
-        );
-        let redoc_path = openapi_config.redoc_path.clone();
-        app = app.route(&redoc_path, get(move || async move { Html(redoc_html) }));
+        app = docs_ui::mount(app, openapi_config);
 
         tracing::debug!(route = %openapi_json_path, "OpenAPI documentation enabled");
     }
