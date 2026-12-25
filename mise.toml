@@ -1014,6 +1014,7 @@ cargo test --locked --no-fail-fast -p spikard-codegen -p spikard-cli \
 description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml and [go_native]"
 run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_codegen_projects.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",

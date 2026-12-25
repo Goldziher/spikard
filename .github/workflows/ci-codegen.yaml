@@ -150,7 +150,7 @@ jobs:
         env:
           PLATFORM: linux-x64-gnu
         run: |
-          pnpm exec napi build --platform --release
+          pnpm exec napi build --platform --dts index.native.d.ts --release
           pnpm exec napi create-npm-dirs
           cp "spikard-node.$PLATFORM.node" "npm/$PLATFORM/"
           jq --arg name "@spikard/node-$PLATFORM" '.optionalDependencies = {($name): .version}' package.json \
