@@ -9,9 +9,6 @@
    Context variables (passed from Elixir codegen):
    - app_class: class name for SUT app (e.g., "App")
    - register_route_method: app method to register routes (e.g., "route")
-   - route_builder_class: class name for route builder (e.g., "MyPkg.RouteBuilder")
-   - route_builder_schema_setter: method to set request schema (e.g., "request_schema_json")
-   - method_enum_class: class name for method enum (e.g., "MyPkg.Method")
    - run_method: serve entrypoint (e.g., "run")
    - host: binding host (e.g., "127.0.0.1")
    - port: binding port (e.g., 8000)
@@ -27,8 +24,6 @@
 
 # Ensure the binding modules are loaded from code path
 Code.ensure_loaded!({{ app_class }})
-Code.ensure_loaded!({{ route_builder_class }})
-Code.ensure_loaded!({{ method_enum_class }})
 Code.ensure_loaded!({{ module_prefix }}JwtAuthConfig)
 Code.ensure_loaded!({{ module_prefix }}ApiKeyAuthConfig)
 {% if not skip_app_config -%}
@@ -40,16 +35,12 @@ routes = Jason.decode!({{ routes_json }})
 # Alias binding module names for readability
 # The binding module name is derived from imports
 alias {{ app_class }}
-alias {{ route_builder_class }}
-alias {{ method_enum_class }}
 {% if not skip_app_config -%}
 alias {{ server_config_class }}
 {% endif %}
 
 defmodule AppHarness do
   @moduledoc false
-
-  alias {{ route_builder_class }}, as: Builder
 
   # The response map uses the field names the NIF bridge decodes into `spikard::Response`.
   defp respond(behaviour, body) do
@@ -74,39 +65,31 @@ defmodule AppHarness do
     respond(behaviour, Jason.decode!(body))
   end
 
-  def build(route) do
-    method = apply({{ method_enum_class }}, route["method"] |> String.downcase() |> String.to_atom(), [])
+  def register(app, route) do
+    method = route["method"] |> String.downcase() |> String.to_existing_atom()
+    handler = fn request -> run(route["behaviour"], request) end
+
+    # A route without a schema has nil here, which the app takes as absent.
+    opts = [
+      body: route["request_schema_json"],
+      params: route["params_schema_json"],
+      files: route["file_params_json"],
+      middleware: Enum.map(route["middleware"], &middleware/1)
+    ]
 
     # The generated tests request /fixtures/<id> without the fixture's own path.
-    builder =
-      method
-      |> Builder.new("/fixtures/#{route["id"]}")
-      |> put_schema(route["request_schema_json"], &Builder.{{ route_builder_schema_setter }}/2)
-      |> put_schema(route["params_schema_json"], &Builder.params_schema_json/2)
-      |> put_schema(route["file_params_json"], &Builder.file_params_json/2)
-
-    Enum.reduce(route["middleware"], builder, fn {name, config}, acc -> configure(acc, name, config) end)
+    {{ app_class }}.{{ register_route_method }}(app, method, "/fixtures/#{route["id"]}", handler, opts)
   end
 
-  defp put_schema(builder, nil, _setter), do: builder
-  defp put_schema(builder, schema, setter), do: setter.(builder, schema)
+  # The app takes these configs as structs, and the others as JSON text or as scalars.
+  defp middleware({"jwt_auth", json}), do: {:jwt_auth, to_struct({{ module_prefix }}JwtAuthConfig, json)}
 
-  # The NIFs take these configs as JSON text.
-  defp configure(builder, "cors", json), do: Builder.cors(builder, json)
-  defp configure(builder, "compression", json), do: Builder.compression(builder, json)
-  defp configure(builder, "rate_limit", json), do: Builder.rate_limit(builder, json)
-  defp configure(builder, "authorization", json), do: Builder.authorization(builder, json)
+  defp middleware({"api_key_auth", json}),
+    do: {:api_key_auth, to_struct({{ module_prefix }}ApiKeyAuthConfig, json)}
 
-  # The NIFs take these configs as structs.
-  defp configure(builder, "jwt_auth", json),
-    do: Builder.jwt_auth(builder, to_struct({{ module_prefix }}JwtAuthConfig, json))
-
-  defp configure(builder, "api_key_auth", json),
-    do: Builder.api_key_auth(builder, to_struct({{ module_prefix }}ApiKeyAuthConfig, json))
-
-  defp configure(builder, "body_limit", bytes), do: Builder.body_limit(builder, bytes)
-  defp configure(builder, "request_timeout", seconds), do: Builder.request_timeout(builder, seconds)
-  defp configure(builder, "request_id", enabled), do: Builder.request_id(builder, enabled)
+  defp middleware({name, value})
+       when name in ~w(cors compression rate_limit authorization body_limit request_timeout request_id),
+       do: {String.to_existing_atom(name), value}
 
   defp to_struct(module, json), do: struct!(module, Jason.decode!(json, keys: :atoms!))
 end
@@ -116,10 +99,7 @@ app = {{ app_class }}.new()
 {app, failures} =
   Enum.reduce(routes, {app, []}, fn route, {app_acc, failures} ->
     try do
-      builder = AppHarness.build(route)
-      handler = fn request -> AppHarness.run(route["behaviour"], request) end
-      registered = {{ app_class }}.{{ register_route_method }}(app_acc, builder, handler)
-      {registered, failures}
+      {AppHarness.register(app_acc, route), failures}
     rescue
       error -> {app_acc, ["cannot register #{route["id"]}: #{Exception.message(error)}" | failures]}
     end
