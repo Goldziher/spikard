@@ -1144,18 +1144,19 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
 
                     if let Err(e) = registry.register(&method_name, Arc::clone(handler), metadata) {
                         tracing::warn!(
-                            "Failed to register JSON-RPC method '{}' for route {}: {}",
-                            method_name,
-                            route.path,
-                            e
+                            rpc.method = %method_name,
+                            method = route.method.as_str(),
+                            route = %route.path,
+                            error = %e,
+                            "Failed to register JSON-RPC method"
                         );
                     } else {
                         tracing::debug!(
-                            "Registered JSON-RPC method '{}' for route {} {} (handler: {})",
-                            method_name,
-                            route.method,
-                            route.path,
-                            route.handler_name
+                            rpc.method = %method_name,
+                            method = route.method.as_str(),
+                            route = %route.path,
+                            handler = %route.handler_name,
+                            "Registered JSON-RPC method"
                         );
                     }
                 }
