@@ -4,10 +4,11 @@ This plugin gives a coding agent the `spikard` skill and a local connection to t
 
 ## Requirement
 
-The plugin does not contain the server. Install the `spikard` command first and make sure it is on `PATH`:
+The plugin does not contain the server. It starts the `spikard` command on `PATH`. If there is none, it runs the npm package `@spikard/cli` through `npx`, which needs Node.js. To install the command, use one of these; none needs Rust:
 
 ```bash
-cargo install spikard-cli --locked
+npm install -g @spikard/cli
+brew install goldziher/tap/spikard
 ```
 
 The Pi package contains the skill only, without the MCP connection.
