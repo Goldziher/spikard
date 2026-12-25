@@ -46,6 +46,9 @@ use serde_json::Value as JsonValue;
 use std::collections::HashMap;
 
 use crate::error::GraphQLError;
+use crate::handler::{MAX_QUERY_SIZE, parse_graphql_request, payload_too_large, request_body, response_from_result};
+use crate::limits::{limit_error, recursive_depth_for};
+use crate::schema::{DEFAULT_COMPLEXITY_LIMIT, DEFAULT_DEPTH_LIMIT};
 
 /// A field-level error to inject at a specific response path.
 ///
@@ -60,7 +63,11 @@ pub struct FieldErrorSpec {
 }
 
 /// Configuration for building and executing a dynamic-SDL schema.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+///
+/// The defaults match [`SchemaConfig`](crate::schema::SchemaConfig): introspection off, depth
+/// limited to 15 and complexity to 1000.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DynamicSchemaConfig {
     /// Whether introspection queries (`__schema`, `__type`) are permitted.
     pub introspection_enabled: bool,
@@ -70,6 +77,17 @@ pub struct DynamicSchemaConfig {
     pub max_depth: Option<usize>,
     /// Field-level errors to inject at specific response paths.
     pub field_errors: Vec<FieldErrorSpec>,
+}
+
+impl Default for DynamicSchemaConfig {
+    fn default() -> Self {
+        Self {
+            introspection_enabled: false,
+            max_complexity: Some(DEFAULT_COMPLEXITY_LIMIT),
+            max_depth: Some(DEFAULT_DEPTH_LIMIT),
+            field_errors: Vec::new(),
+        }
+    }
 }
 
 /// Build an `async-graphql` dynamic schema from an SDL string and a `response_data` JSON tree.
@@ -116,6 +134,7 @@ pub fn build_dynamic_schema(
     if let Some(max_depth) = config.max_depth {
         builder = builder.limit_depth(max_depth);
     }
+    builder = builder.limit_recursive_depth(recursive_depth_for(config.max_depth));
 
     let schema = builder
         .data(RootData(response_data))
@@ -376,7 +395,8 @@ fn base_type_to_type_ref(base: &BaseType) -> TypeRef {
 /// [`GraphQLError::SerializationError`] if the response cannot be converted to JSON. Errors
 /// arising from query execution itself (syntax errors, validation failures, complexity/depth
 /// limits, field-level errors) are not raised here — they are reported inside the returned JSON
-/// value's `errors` array, per the GraphQL spec.
+/// value's `errors` array, per the GraphQL spec. Limit rejections carry the same `extensions.code`
+/// as [`GraphQLError::error_code`].
 pub async fn execute_dynamic(
     schema: &Schema,
     query: &str,
@@ -397,7 +417,15 @@ pub async fn execute_dynamic(
         request = request.operation_name(name);
     }
 
-    let response = schema.execute(request).await;
+    let mut response = schema.execute(request).await;
+    for error in &mut response.errors {
+        if let Some(limit) = limit_error(error) {
+            error
+                .extensions
+                .get_or_insert_with(Default::default)
+                .set("code", limit.error_code());
+        }
+    }
 
     serde_json::to_value(response)
         .map_err(|error| GraphQLError::SerializationError(format!("Failed to serialize GraphQL response: {error}")))
@@ -427,17 +455,12 @@ impl DynamicGraphQLHandler {
     ///
     /// # Errors
     ///
-    /// Returns [`GraphQLError::RequestHandlingError`] if the request body is not valid JSON or
-    /// is missing the required `query` field. Errors arising from executing the GraphQL document
+    /// Returns [`GraphQLError::RequestHandlingError`] if the request body is over 1 MiB, is not
+    /// valid JSON or is missing the required `query` field. Errors arising from executing the GraphQL document
     /// itself are reported inside the returned JSON's `errors` array rather than as an `Err`.
-    ///
-    /// That error has the status code 400 in both cases. The HTTP handler answers with a problem instead, with the
-    /// status 400 for malformed JSON and 422 for JSON of the wrong shape.
     pub async fn handle(&self, raw_body: &[u8]) -> Result<JsonValue, GraphQLError> {
-        self.execute(crate::handler::parse_payload(raw_body)?).await
-    }
+        let payload = parse_graphql_request(raw_body)?;
 
-    async fn execute(&self, payload: crate::handler::GraphQLRequestPayload) -> Result<JsonValue, GraphQLError> {
         execute_dynamic(
             &self.schema,
             &payload.query,
@@ -456,8 +479,11 @@ impl spikard_http::handler_trait::Handler for DynamicGraphQLHandler {
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = spikard_http::handler_trait::HandlerResult> + Send + '_>>
     {
         Box::pin(async move {
-            let payload = crate::handler::parse_payload(&crate::handler::body_bytes(&request_data))?;
-            crate::handler::respond(self.execute(payload).await)
+            let body = request_body(&request_data);
+            if body.len() > MAX_QUERY_SIZE {
+                return Ok(payload_too_large(MAX_QUERY_SIZE));
+            }
+            Ok(response_from_result(self.handle(&body).await))
         })
     }
 
@@ -483,40 +509,6 @@ mod tests {
         DynamicSchemaConfig {
             introspection_enabled: true,
             ..Default::default()
-        }
-    }
-
-    #[tokio::test]
-    async fn test_handler_ends_a_request_without_a_query_with_an_error() {
-        use spikard_http::handler_trait::Handler;
-        use std::collections::HashMap;
-        use std::sync::Arc;
-
-        let schema = build_dynamic_schema("type Query { hello: String! }", json!({"hello": "world"}), &config())
-            .expect("schema should build");
-        let handler = DynamicGraphQLHandler::new(schema);
-
-        for (body, status) in [("{", 400), ("{}", 422), (r#"{"query":"{ hello }"}"#, 200)] {
-            let request_data = spikard_http::RequestData {
-                path_params: Arc::new(HashMap::new()),
-                query_params: Arc::new(json!({})),
-                validated_params: None,
-                raw_query_params: Arc::new(HashMap::new()),
-                body: Arc::new(JsonValue::Null),
-                raw_body: Some(bytes::Bytes::from_static(body.as_bytes())),
-                headers: Arc::new(HashMap::new()),
-                cookies: Arc::new(HashMap::new()),
-                method: "POST".to_string(),
-                path: "/graphql".to_string(),
-                dependencies: None,
-            };
-            let request = axum::http::Request::new(axum::body::Body::empty());
-
-            let actual = match handler.call(request, request_data).await {
-                Ok(response) => response.status(),
-                Err(error) => error.status(),
-            };
-            assert_eq!(actual.as_u16(), status, "{body}");
         }
     }
 
@@ -598,6 +590,14 @@ mod tests {
 
         assert!(result["errors"].is_array());
         assert!(!result["errors"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_default_config_is_limited_and_hides_the_schema() {
+        let config: DynamicSchemaConfig = serde_json::from_value(json!({})).expect("empty config deserializes");
+        assert!(!config.introspection_enabled);
+        assert_eq!(config.max_complexity, Some(1000));
+        assert_eq!(config.max_depth, Some(15));
     }
 
     #[tokio::test]

@@ -19,6 +19,12 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use thiserror::Error;
 
+/// Default maximum query depth.
+pub const DEFAULT_DEPTH_LIMIT: usize = 15;
+
+/// Default maximum query complexity.
+pub const DEFAULT_COMPLEXITY_LIMIT: usize = 1000;
+
 /// Error type for schema building operations
 #[derive(Debug, Error)]
 pub enum SchemaError {
@@ -56,7 +62,11 @@ pub type SchemaResult<T> = Result<T, SchemaError>;
 ///
 /// Encapsulates all schema-level configuration options including
 /// introspection control, complexity limits, and depth limits.
+///
+/// By default introspection is off, queries may nest 15 fields deep and cost at most 1000.
+/// Deserializing keeps those defaults for missing fields; an explicit `null` limit is unlimited.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SchemaConfig {
     /// Enable introspection queries
     pub introspection_enabled: bool,
@@ -69,9 +79,9 @@ pub struct SchemaConfig {
 impl Default for SchemaConfig {
     fn default() -> Self {
         Self {
-            introspection_enabled: true,
-            complexity_limit: None,
-            depth_limit: None,
+            introspection_enabled: false,
+            complexity_limit: Some(DEFAULT_COMPLEXITY_LIMIT),
+            depth_limit: Some(DEFAULT_DEPTH_LIMIT),
         }
     }
 }
@@ -81,6 +91,15 @@ impl SchemaConfig {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Create a configuration for local development: the default limits with introspection enabled.
+    #[must_use]
+    pub fn development() -> Self {
+        Self {
+            introspection_enabled: true,
+            ..Self::default()
+        }
     }
 
     /// Enable or disable introspection
@@ -181,7 +200,7 @@ impl<Query, Mutation, Subscription> SchemaBuilder<Query, Mutation, Subscription>
 
     /// Enable or disable introspection.
     ///
-    /// Introspection is enabled by default. Disabling it prevents clients from
+    /// Introspection is disabled by default, which prevents clients from
     /// querying the schema structure via introspection queries.
     ///
     /// # Arguments
@@ -200,7 +219,7 @@ impl<Query, Mutation, Subscription> SchemaBuilder<Query, Mutation, Subscription>
     /// Set the maximum complexity allowed for queries.
     ///
     /// The complexity is calculated based on the query structure and field costs.
-    /// Queries exceeding this limit will be rejected.
+    /// Queries exceeding this limit will be rejected. The default is 1000.
     ///
     /// # Arguments
     ///
@@ -218,7 +237,7 @@ impl<Query, Mutation, Subscription> SchemaBuilder<Query, Mutation, Subscription>
     /// Set the maximum depth allowed for queries.
     ///
     /// The depth is the maximum nesting level of selections.
-    /// Queries exceeding this limit will be rejected.
+    /// Queries exceeding this limit will be rejected. The default is 15.
     ///
     /// # Arguments
     ///
@@ -295,6 +314,7 @@ impl<Query, Mutation, Subscription> fmt::Debug for SchemaBuilder<Query, Mutation
 
 /// Configuration for schemas with only Query type
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct QueryOnlyConfig {
     /// Enable introspection queries
     pub introspection_enabled: bool,
@@ -307,9 +327,9 @@ pub struct QueryOnlyConfig {
 impl Default for QueryOnlyConfig {
     fn default() -> Self {
         Self {
-            introspection_enabled: true,
-            complexity_limit: None,
-            depth_limit: None,
+            introspection_enabled: false,
+            complexity_limit: Some(DEFAULT_COMPLEXITY_LIMIT),
+            depth_limit: Some(DEFAULT_DEPTH_LIMIT),
         }
     }
 }
@@ -328,6 +348,7 @@ pub fn schema_query_only() -> QueryOnlyConfig {
 
 /// Configuration for schemas with Query and Mutation types
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct QueryMutationConfig {
     /// Enable introspection queries
     pub introspection_enabled: bool,
@@ -340,9 +361,9 @@ pub struct QueryMutationConfig {
 impl Default for QueryMutationConfig {
     fn default() -> Self {
         Self {
-            introspection_enabled: true,
-            complexity_limit: None,
-            depth_limit: None,
+            introspection_enabled: false,
+            complexity_limit: Some(DEFAULT_COMPLEXITY_LIMIT),
+            depth_limit: Some(DEFAULT_DEPTH_LIMIT),
         }
     }
 }
@@ -361,6 +382,7 @@ pub fn schema_query_mutation() -> QueryMutationConfig {
 
 /// Configuration for fully-featured schemas with Query, Mutation, and Subscription types
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct FullSchemaConfig {
     /// Enable introspection queries
     pub introspection_enabled: bool,
@@ -373,9 +395,9 @@ pub struct FullSchemaConfig {
 impl Default for FullSchemaConfig {
     fn default() -> Self {
         Self {
-            introspection_enabled: true,
-            complexity_limit: None,
-            depth_limit: None,
+            introspection_enabled: false,
+            complexity_limit: Some(DEFAULT_COMPLEXITY_LIMIT),
+            depth_limit: Some(DEFAULT_DEPTH_LIMIT),
         }
     }
 }
@@ -399,7 +421,31 @@ mod tests {
     #[test]
     fn test_schema_config_creation() {
         let config = SchemaConfig::new();
+        assert!(!config.introspection_enabled);
+        assert_eq!(config.complexity_limit, Some(1000));
+        assert_eq!(config.depth_limit, Some(15));
+    }
+
+    #[test]
+    fn test_development_config_enables_introspection_and_keeps_limits() {
+        let config = SchemaConfig::development();
         assert!(config.introspection_enabled);
+        assert_eq!(config.complexity_limit, Some(1000));
+        assert_eq!(config.depth_limit, Some(15));
+    }
+
+    #[test]
+    fn test_deserializing_missing_fields_keeps_the_defaults() {
+        let config: SchemaConfig = serde_json::from_str("{}").expect("empty config deserializes");
+        assert!(!config.introspection_enabled);
+        assert_eq!(config.complexity_limit, Some(1000));
+        assert_eq!(config.depth_limit, Some(15));
+    }
+
+    #[test]
+    fn test_deserializing_null_limits_means_unlimited() {
+        let config: SchemaConfig =
+            serde_json::from_str(r#"{"complexity_limit": null, "depth_limit": null}"#).expect("config deserializes");
         assert_eq!(config.complexity_limit, None);
         assert_eq!(config.depth_limit, None);
     }
@@ -417,19 +463,19 @@ mod tests {
         struct DummySubscription;
 
         let builder = SchemaBuilder::new(DummyQuery, DummyMutation, DummySubscription);
-        assert!(builder.is_introspection_enabled());
-        assert_eq!(builder.get_complexity_limit(), None);
-        assert_eq!(builder.get_depth_limit(), None);
+        assert!(!builder.is_introspection_enabled());
+        assert_eq!(builder.get_complexity_limit(), Some(1000));
+        assert_eq!(builder.get_depth_limit(), Some(15));
     }
 
     #[test]
-    fn test_schema_builder_disable_introspection() {
+    fn test_schema_builder_enable_introspection() {
         struct DummyQuery;
         struct DummyMutation;
         struct DummySubscription;
 
-        let builder = SchemaBuilder::new(DummyQuery, DummyMutation, DummySubscription).enable_introspection(false);
-        assert!(!builder.is_introspection_enabled());
+        let builder = SchemaBuilder::new(DummyQuery, DummyMutation, DummySubscription).enable_introspection(true);
+        assert!(builder.is_introspection_enabled());
     }
 
     #[test]
@@ -459,17 +505,17 @@ mod tests {
         struct DummySubscription;
 
         let builder = SchemaBuilder::new(DummyQuery, DummyMutation, DummySubscription)
-            .enable_introspection(false)
+            .enable_introspection(true)
             .complexity_limit(3000)
             .depth_limit(100);
 
-        assert!(!builder.is_introspection_enabled());
+        assert!(builder.is_introspection_enabled());
         assert_eq!(builder.get_complexity_limit(), Some(3000));
         assert_eq!(builder.get_depth_limit(), Some(100));
     }
 
     #[test]
-    fn test_schema_builder_zero_limits_are_ignored() {
+    fn test_schema_builder_zero_limits_mean_unlimited() {
         struct DummyQuery;
         struct DummyMutation;
         struct DummySubscription;
@@ -508,7 +554,7 @@ mod tests {
             .depth_limit(50)
             .finish();
 
-        assert!(config.introspection_enabled);
+        assert!(!config.introspection_enabled);
         assert_eq!(config.complexity_limit, Some(5000));
         assert_eq!(config.depth_limit, Some(50));
     }
@@ -516,22 +562,22 @@ mod tests {
     #[test]
     fn test_query_only_config() {
         let config = schema_query_only();
-        assert!(config.introspection_enabled);
-        assert_eq!(config.complexity_limit, None);
+        assert!(!config.introspection_enabled);
+        assert_eq!(config.complexity_limit, Some(1000));
     }
 
     #[test]
     fn test_query_mutation_config() {
         let config = schema_query_mutation();
-        assert!(config.introspection_enabled);
-        assert_eq!(config.complexity_limit, None);
+        assert!(!config.introspection_enabled);
+        assert_eq!(config.complexity_limit, Some(1000));
     }
 
     #[test]
     fn test_full_schema_config() {
         let config = schema_full();
-        assert!(config.introspection_enabled);
-        assert_eq!(config.complexity_limit, None);
+        assert!(!config.introspection_enabled);
+        assert_eq!(config.complexity_limit, Some(1000));
     }
 
     #[test]

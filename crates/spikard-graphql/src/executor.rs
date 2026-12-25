@@ -3,11 +3,13 @@
 //! This module provides a thin wrapper around `async-graphql` execution that
 //! produces JSON payloads suitable for Spikard's HTTP handlers.
 
-use async_graphql::{ObjectType, Request, Response, Schema, SubscriptionType, Variables};
+use async_graphql::{ObjectType, Request, Schema, SchemaBuilder, SubscriptionType, Variables};
 use serde_json::Value;
 use std::sync::Arc;
 
 use crate::error::GraphQLError;
+use crate::limits::{apply_schema_config, limit_error};
+use crate::schema::SchemaConfig;
 
 /// Generic GraphQL executor that wraps an `async-graphql` schema.
 ///
@@ -42,19 +44,29 @@ where
     Mutation: ObjectType + Send + Sync + 'static,
     Subscription: SubscriptionType + Send + Sync + 'static,
 {
-    /// Create a new GraphQL executor from an `async-graphql` schema, with introspection permitted.
+    /// Create an executor with the default [`SchemaConfig`]: introspection off, depth limited to
+    /// 15 and complexity to 1000.
     #[must_use]
-    pub fn new(schema: Schema<Query, Mutation, Subscription>) -> Self {
-        Self {
-            schema: Arc::new(schema),
-            introspection_enabled: true,
-        }
+    pub fn new(builder: SchemaBuilder<Query, Mutation, Subscription>) -> Self {
+        Self::with_config(builder, &SchemaConfig::default())
     }
 
-    /// Create a new GraphQL executor with explicit control over introspection.
+    /// Create an executor whose introspection, depth and complexity settings come from `config`.
+    #[must_use]
+    pub fn with_config(builder: SchemaBuilder<Query, Mutation, Subscription>, config: &SchemaConfig) -> Self {
+        Self::with_introspection(
+            apply_schema_config(builder, config).finish(),
+            config.introspection_enabled,
+        )
+    }
+
+    /// Create an executor from a finished schema, with explicit control over introspection.
+    ///
+    /// Only the depth and complexity limits already set on `schema` are enforced: a finished
+    /// schema cannot be given any. Prefer [`Self::with_config`], which applies them.
     ///
     /// When `introspection_enabled` is `false`, queries selecting `__schema` or
-    /// `__type` are rejected with `GraphQLError::ValidationError` instead of the
+    /// `__type` are rejected with `GraphQLError::IntrospectionDisabled` instead of the
     /// underlying `async-graphql` behavior of silently returning `null`.
     #[must_use]
     pub fn with_introspection(schema: Schema<Query, Mutation, Subscription>, introspection_enabled: bool) -> Self {
@@ -101,8 +113,8 @@ where
 
         let response = self.schema.execute(request).await;
 
-        if let Some(limit_error) = map_query_limit_error(&response) {
-            return Err(limit_error);
+        if let Some(error) = response.errors.iter().find_map(limit_error) {
+            return Err(error);
         }
 
         serde_json::to_value(response)
@@ -153,30 +165,6 @@ const fn is_identifier_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-fn map_query_limit_error(response: &Response) -> Option<GraphQLError> {
-    for error in &response.errors {
-        let message = error.message.to_ascii_lowercase();
-        if message.contains("complex") {
-            return Some(GraphQLError::ComplexityLimitExceeded);
-        }
-        if message.contains("depth") || message.contains("too deep") {
-            return Some(GraphQLError::DepthLimitExceeded);
-        }
-
-        if let Some(extensions) = &error.extensions {
-            let extension_text = format!("{extensions:?}").to_ascii_lowercase();
-            if extension_text.contains("complex") {
-                return Some(GraphQLError::ComplexityLimitExceeded);
-            }
-            if extension_text.contains("depth") || extension_text.contains("too deep") {
-                return Some(GraphQLError::DepthLimitExceeded);
-            }
-        }
-    }
-
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,8 +185,7 @@ mod tests {
     }
 
     fn make_executor() -> GraphQLExecutor<TestQuery, EmptyMutation, EmptySubscription> {
-        let schema = Schema::build(TestQuery, EmptyMutation, EmptySubscription).finish();
-        GraphQLExecutor::new(schema)
+        GraphQLExecutor::new(Schema::build(TestQuery, EmptyMutation, EmptySubscription))
     }
 
     #[tokio::test]

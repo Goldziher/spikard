@@ -199,17 +199,6 @@ impl GraphQLError {
     /// ```
     #[must_use]
     pub fn to_graphql_response(&self) -> Value {
-        if matches!(
-            self,
-            Self::ComplexityLimitExceeded | Self::DepthLimitExceeded | Self::IntrospectionDisabled
-        ) {
-            return json!({
-                "errors": [{
-                    "message": self.to_string()
-                }]
-            });
-        }
-
         json!({
             "errors": [{
                 "message": self.to_string(),
@@ -235,6 +224,7 @@ impl GraphQLError {
     ///   "title": "Error Title",
     ///   "status": 422,
     ///   "detail": "error message",
+    ///   "code": "ERROR_CODE",
     ///   "errors": [
     ///     {
     ///       "type": "error_code",
@@ -276,6 +266,7 @@ impl GraphQLError {
             "title": title,
             "status": status,
             "detail": self.to_string(),
+            "code": self.error_code(),
             "errors": [{
                 "type": self.error_code(),
                 "message": self.to_string()
@@ -422,6 +413,7 @@ mod tests {
 
         assert_eq!(response["status"], 401);
         assert_eq!(response["title"], "Unauthorized");
+        assert_eq!(response["code"], "AUTHENTICATION_FAILED");
         assert!(response["type"].is_string());
         assert!(response["errors"].is_array());
         assert_eq!(response["errors"][0]["type"], "AUTHENTICATION_FAILED");
@@ -516,7 +508,14 @@ mod tests {
         let response = error.to_graphql_response();
         assert_eq!(
             response,
-            serde_json::json!({"errors": [{"message": "Query complexity limit exceeded"}]})
+            serde_json::json!({"errors": [{
+                "message": "Query complexity limit exceeded",
+                "extensions": {
+                    "code": "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED",
+                    "status": 200,
+                    "type": "https://goldziher.github.io/spikard/errors/complexity-limit-exceeded"
+                }
+            }]})
         );
     }
 
@@ -526,7 +525,14 @@ mod tests {
         let response = error.to_graphql_response();
         assert_eq!(
             response,
-            serde_json::json!({"errors": [{"message": "Query depth limit exceeded"}]})
+            serde_json::json!({"errors": [{
+                "message": "Query depth limit exceeded",
+                "extensions": {
+                    "code": "GRAPHQL_DEPTH_LIMIT_EXCEEDED",
+                    "status": 200,
+                    "type": "https://goldziher.github.io/spikard/errors/depth-limit-exceeded"
+                }
+            }]})
         );
     }
 
@@ -563,6 +569,9 @@ mod tests {
             GraphQLError::NotFound(String::new()),
             GraphQLError::RateLimitExceeded(String::new()),
             GraphQLError::InvalidInput { message: String::new() },
+            GraphQLError::ComplexityLimitExceeded,
+            GraphQLError::DepthLimitExceeded,
+            GraphQLError::IntrospectionDisabled,
             GraphQLError::InternalError(String::new()),
         ];
 

@@ -5,8 +5,8 @@
 //!
 //! - Query and Mutation operations over HTTP
 //! - Builder pattern for schema construction
-//! - Introspection control
-//! - Complexity and depth limits
+//! - Introspection control (off by default)
+//! - Complexity and depth limits (1000 and 15 by default)
 //! - Integration with Spikard's HTTP runtime
 //!
 //! # Not supported
@@ -32,6 +32,7 @@ pub mod dynamic;
 pub mod error;
 pub mod executor;
 pub mod handler;
+pub mod limits;
 pub mod routes;
 pub mod schema;
 
@@ -39,8 +40,9 @@ pub use dynamic::{DynamicGraphQLHandler, DynamicSchemaConfig, FieldErrorSpec, bu
 pub use error::{GraphQLError, Result as GraphQLResult};
 pub use executor::GraphQLExecutor;
 pub use handler::GraphQLHandler;
+pub use limits::apply_schema_config;
 pub use routes::GraphQLRouteConfig;
 pub use schema::{
-    FullSchemaConfig, QueryMutationConfig, QueryOnlyConfig, SchemaBuilder, SchemaConfig, SchemaError, SchemaResult,
-    schema_full, schema_query_mutation, schema_query_only,
+    DEFAULT_COMPLEXITY_LIMIT, DEFAULT_DEPTH_LIMIT, FullSchemaConfig, QueryMutationConfig, QueryOnlyConfig,
+    SchemaBuilder, SchemaConfig, SchemaError, SchemaResult, schema_full, schema_query_mutation, schema_query_only,
 };
