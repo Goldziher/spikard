@@ -712,6 +712,14 @@ jobs:
           nif-version: ${{ needs.prepare.outputs.version }}
           nif-api-version: ${{ matrix.nif }}
           rewrite-native-deps: "false"
+      # ~keep The action names every library lib*, but RustlerPrecompiled asks for the Windows one without the prefix.
+      - name: Name the archive the way RustlerPrecompiled asks for it
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: >-
+          python3 scripts/ci/release/elixir_checksums.py repack --version "$VERSION" --artifacts dist/elixir-natives
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-elixir-${{ matrix.label }}-nif-${{ matrix.nif }}
@@ -741,7 +749,7 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: >-
-          python3 scripts/ci/release/elixir_checksums.py --version "$VERSION"
+          python3 scripts/ci/release/elixir_checksums.py write --version "$VERSION"
           --artifacts dist/nif --output packages/elixir/checksum-Elixir.Spikard.Native.exs
       # ~keep mix.exs lists Cargo.lock, and the rewrite deletes it because crates.io does not serve this version yet. The
       # ~keep committed lock file pins every other dependency; cargo adds the registry source of the spikard crates.
