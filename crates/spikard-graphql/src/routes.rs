@@ -12,7 +12,6 @@
 //! 2. **Full middleware support** - Works with tower-http middleware (compression, rate limiting, etc.)
 //! 3. **Request/response handling** - Proper conversion between HTTP and GraphQL formats
 //! 4. **Error handling** - Structured error responses following GraphQL spec
-//! 5. **Zero-copy serialization** - Efficient conversion using serde and msgspec
 //!
 //! # Example: Basic Setup
 //!
@@ -30,7 +29,7 @@
 //! let executor = Arc::new(GraphQLExecutor::new(builder));
 //! let handler = Arc::new(GraphQLHandler::new(executor));
 //!
-//! // 3. Register route with Spikard
+//! // 3. Register route with Spikard. Register the same handler on a GET route to accept queries in the URL.
 //! let route_metadata: RouteMetadata = serde_json::from_value(json!({
 //!     "method": "POST",
 //!     "path": "/graphql",
@@ -89,7 +88,7 @@
 //! # Request/Response Flow
 //!
 //! ```text
-//! HTTP Request (POST /graphql)
+//! HTTP Request (GET or POST /graphql)
 //!     |
 //!     v
 //! Tower-HTTP Middleware (compression, rate limiting, etc.)
@@ -98,10 +97,10 @@
 //! GraphQLHandler::call() (implements Handler trait)
 //!     |
 //!     v
-//! Parse GraphQL request JSON
+//! Check the method, the content type and the body limit
 //!     |
 //!     v
-//! Extract query, variables, operation name
+//! Extract query, variables, operation name from the JSON body or the URL
 //!     |
 //!     v
 //! GraphQLExecutor::execute()
@@ -120,7 +119,10 @@
 //! - **Document errors** (200 OK) - Syntax, validation, limit and resolver errors, in the GraphQL
 //!   `errors` array
 //! - **Malformed requests** (400 Bad Request) - Invalid JSON or no `query`, as an RFC 9457 problem
-//! - **Oversized requests** (413 Payload Too Large) - Bodies over 1 MiB, as an RFC 9457 problem
+//! - **Other operations over GET** (405 Method Not Allowed) - Only a query runs over GET; the response has
+//!   `Allow: POST`
+//! - **Oversized requests** (413 Payload Too Large) - Bodies over the limit of the server
+//! - **Other content types** (415 Unsupported Media Type) - A POST body must be JSON
 //! - **Internal errors** (500 Internal Server Error) - Unexpected failures, as an RFC 9457 problem
 //!
 //! # See Also

@@ -10,13 +10,13 @@ use async_graphql::{Context, EmptySubscription, Object, Schema, SchemaBuilder, S
 use axum::http::Method as HttpMethod;
 use serde_json::{Value, json};
 use spikard_graphql::{
-    DynamicGraphQLHandler, DynamicSchemaConfig, GraphQLExecutor, GraphQLHandler, SchemaConfig, build_dynamic_schema,
+    DynamicGraphQLHandler, DynamicSchemaConfig, GraphQLExecutor, GraphQLHandler, GraphQLRequestContext, SchemaConfig,
+    build_dynamic_schema,
 };
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::testing::{ResponseSnapshot, TestClient};
 use spikard_http::{Handler, Method, Route, ServerConfig};
 
-const MAX_BODY_BYTES: usize = 1_048_576;
 const DEPTH_CODE: &str = "GRAPHQL_DEPTH_LIMIT_EXCEEDED";
 const COMPLEXITY_CODE: &str = "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED";
 
@@ -60,6 +60,16 @@ impl Query {
         "1"
     }
 
+    async fn header(&self, ctx: &Context<'_>, name: String) -> async_graphql::Result<Option<String>> {
+        let context = ctx.data::<GraphQLRequestContext>()?;
+        Ok(context.request().headers.get(&name).cloned())
+    }
+
+    async fn cookie(&self, ctx: &Context<'_>, name: String) -> async_graphql::Result<Option<String>> {
+        let context = ctx.data::<GraphQLRequestContext>()?;
+        Ok(context.request().cookies.get(&name).cloned())
+    }
+
     async fn echo(&self, text: String) -> String {
         text
     }
@@ -74,7 +84,8 @@ struct Mutation;
 
 #[Object]
 impl Mutation {
-    async fn add_book(&self, title: String) -> Book {
+    async fn add_book(&self, ctx: &Context<'_>, title: String) -> Book {
+        count_resolver_call(ctx);
         Book { id: 7, title }
     }
 }
@@ -83,7 +94,7 @@ fn count_resolver_call(ctx: &Context<'_>) {
     ctx.data_unchecked::<Arc<AtomicUsize>>().fetch_add(1, Ordering::SeqCst);
 }
 
-/// A client for the built-in server with the user schema on `/graphql`.
+/// A client for the built-in server with the user schema on `/graphql`, over GET and POST.
 struct Server {
     client: TestClient,
     resolver_calls: Arc<AtomicUsize>,
@@ -92,24 +103,33 @@ struct Server {
 impl Server {
     /// Mount the schema the way an application does when it sets no limits.
     fn with_defaults() -> Self {
-        Self::mount(GraphQLExecutor::new, graphql_route())
+        Self::with_server_config(ServerConfig::default())
     }
 
     fn with_config(config: &SchemaConfig) -> Self {
-        Self::mount(|builder| GraphQLExecutor::with_config(builder, config), graphql_route())
+        Self::mount(
+            |builder| GraphQLExecutor::with_config(builder, config),
+            graphql_routes(),
+            ServerConfig::default(),
+        )
+    }
+
+    fn with_server_config(server_config: ServerConfig) -> Self {
+        Self::mount(GraphQLExecutor::new, graphql_routes(), server_config)
     }
 
     fn mount(
         executor: impl FnOnce(
             SchemaBuilder<Query, Mutation, EmptySubscription>,
         ) -> GraphQLExecutor<Query, Mutation, EmptySubscription>,
-        route: Route,
+        routes: Vec<Route>,
+        server_config: ServerConfig,
     ) -> Self {
         let resolver_calls = Arc::new(AtomicUsize::new(0));
         let builder = Schema::build(Query, Mutation, EmptySubscription).data(Arc::clone(&resolver_calls));
         let handler = GraphQLHandler::new(Arc::new(executor(builder)));
         Self {
-            client: client_for(Arc::new(handler), route),
+            client: client_for(&(Arc::new(handler) as Arc<dyn Handler>), routes, server_config),
             resolver_calls,
         }
     }
@@ -123,28 +143,51 @@ impl Server {
         graphql_body(&post(&self.client, request.to_string()).await)
     }
 
+    /// GET with the parameters of a GraphQL request in the URL.
+    async fn get(&self, parameters: &[(&str, &str)]) -> ResponseSnapshot {
+        let parameters = parameters
+            .iter()
+            .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+            .collect();
+        self.client
+            .get("/graphql", Some(parameters), None)
+            .await
+            .expect("server responds")
+    }
+
     fn resolver_calls(&self) -> usize {
         self.resolver_calls.load(Ordering::SeqCst)
     }
 }
 
-fn graphql_route() -> Route {
+fn graphql_route(method: Method) -> Route {
     Route {
-        method: Method::Post,
+        method,
         path: "/graphql".to_string(),
         handler_name: "graphql".to_string(),
         ..Default::default()
     }
 }
 
-fn client_for(handler: Arc<dyn Handler>, route: Route) -> TestClient {
-    let router = build_router_with_handlers_and_config(vec![(route, handler)], ServerConfig::default(), Vec::new())
-        .expect("router builds");
+fn graphql_routes() -> Vec<Route> {
+    vec![graphql_route(Method::Get), graphql_route(Method::Post)]
+}
+
+fn client_for(handler: &Arc<dyn Handler>, routes: Vec<Route>, config: ServerConfig) -> TestClient {
+    let routes = routes.into_iter().map(|route| (route, Arc::clone(handler))).collect();
+    let router = build_router_with_handlers_and_config(routes, config, Vec::new()).expect("router builds");
     TestClient::from_router(router).expect("test client builds")
 }
 
 async fn post(client: &TestClient, body: String) -> ResponseSnapshot {
-    let headers = vec![("content-type".to_string(), "application/json".to_string())];
+    post_with_headers(client, body, &[("content-type", "application/json")]).await
+}
+
+async fn post_with_headers(client: &TestClient, body: String, headers: &[(&str, &str)]) -> ResponseSnapshot {
+    let headers = headers
+        .iter()
+        .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+        .collect();
     client
         .request_raw(HttpMethod::POST, "/graphql", body.into(), None, Some(headers))
         .await
@@ -247,35 +290,180 @@ async fn resolver_error_keeps_its_message_and_path() {
 async fn malformed_requests_are_problems() {
     let server = Server::with_defaults();
 
-    for body in ["{not json", r#"{"variables": {}}"#] {
+    for body in [
+        "{not json",
+        r#"{"variables": {}}"#,
+        r#"{"query": "{ version }", "variables": "id=1"}"#,
+        r#"[{"query": "{ version }"}]"#,
+    ] {
         let problem = assert_problem(&post(&server.client, body.to_string()).await, 400);
-        assert_eq!(problem["code"], "REQUEST_HANDLING_ERROR", "body: {body}");
+        assert_eq!(problem["code"], "bad_request", "body: {body}");
     }
+    assert_eq!(server.resolver_calls(), 0);
 }
 
 #[tokio::test]
-async fn request_over_the_handler_limit_is_a_problem() {
+async fn body_that_is_not_json_is_unsupported() {
     let server = Server::with_defaults();
-    let query = format!("{{ version }} #{}", "x".repeat(MAX_BODY_BYTES));
+    let body = json!({ "query": "{ version }" }).to_string();
 
-    let problem = assert_problem(&post(&server.client, json!({ "query": query }).to_string()).await, 413);
-
-    assert_eq!(problem["code"], "PAYLOAD_TOO_LARGE");
+    for headers in [&[("content-type", "text/plain")] as &[_], &[]] {
+        let problem = assert_problem(&post_with_headers(&server.client, body.clone(), headers).await, 415);
+        assert_eq!(problem["code"], "unsupported_media_type", "{headers:?}");
+    }
     assert_eq!(server.resolver_calls(), 0);
+}
+
+/// A request whose body has at least `padding` bytes, in a variable that the query does not use.
+fn padded_request(padding: usize) -> String {
+    json!({ "query": "{ version }", "variables": {"padding": "x".repeat(padding)} }).to_string()
+}
+
+#[tokio::test]
+async fn request_over_the_server_limit_is_a_problem() {
+    let server = Server::with_server_config(ServerConfig {
+        max_body_size: Some(1024),
+        ..Default::default()
+    });
+
+    let problem = assert_problem(&post(&server.client, padded_request(1024)).await, 413);
+    assert_eq!(problem["code"], "payload_too_large");
+    assert_eq!(server.resolver_calls(), 0);
+
+    let body = graphql_body(&post(&server.client, padded_request(512)).await);
+    assert_eq!(body, json!({"data": {"version": "1"}}));
+}
+
+/// The handler has no limit of its own: 3 MiB is over its former limit and over axum's default.
+#[tokio::test]
+async fn raised_server_limit_admits_a_larger_request() {
+    let server = Server::with_server_config(ServerConfig {
+        max_body_size: Some(4 * 1024 * 1024),
+        ..Default::default()
+    });
+
+    let body = graphql_body(&post(&server.client, padded_request(3 * 1024 * 1024)).await);
+
+    assert_eq!(body, json!({"data": {"version": "1"}}));
 }
 
 #[tokio::test]
 async fn request_over_the_route_limit_is_a_problem() {
     let route = Route {
         body_limit: Some(64),
-        ..graphql_route()
+        ..graphql_route(Method::Post)
     };
-    let server = Server::mount(GraphQLExecutor::new, route);
-    let query = format!("{{ version }} #{}", "x".repeat(64));
+    let server = Server::mount(GraphQLExecutor::new, vec![route], ServerConfig::default());
 
-    assert_problem(&post(&server.client, json!({ "query": query }).to_string()).await, 413);
+    assert_problem(&post(&server.client, padded_request(64)).await, 413);
 
     assert_eq!(server.resolver_calls(), 0);
+}
+
+#[tokio::test]
+async fn query_over_get_matches_post() {
+    let server = Server::with_defaults();
+    let query = "query Get($id: Int!) { book(id: $id) { id title } } query Other { version }";
+
+    let over_get = server
+        .get(&[
+            ("query", query),
+            ("variables", r#"{"id": 42}"#),
+            ("operationName", "Get"),
+        ])
+        .await;
+    let over_post = server
+        .execute_request(&json!({"query": query, "variables": {"id": 42}, "operationName": "Get"}))
+        .await;
+
+    let over_get = graphql_body(&over_get);
+    assert_eq!(over_get, json!({"data": {"book": {"id": 42, "title": "Book 42"}}}));
+    assert_eq!(over_get, over_post);
+}
+
+#[tokio::test]
+async fn only_a_query_runs_over_get() {
+    let server = Server::with_defaults();
+    let mutation = r#"mutation Write { addBook(title: "Dune") { id } }"#;
+    let mixed = format!("query Read {{ version }} {mutation}");
+
+    for parameters in [
+        &[("query", mutation)] as &[_],
+        &[("query", mixed.as_str()), ("operationName", "Write")],
+        &[("query", "subscription { events }")],
+    ] {
+        let response = server.get(parameters).await;
+        let problem = assert_problem(&response, 405);
+        assert_eq!(problem["code"], "method_not_allowed", "{parameters:?}");
+        assert_eq!(response.header("allow"), Some("POST"), "{parameters:?}");
+    }
+    assert_eq!(server.resolver_calls(), 0);
+
+    let response = server
+        .get(&[("query", mixed.as_str()), ("operationName", "Read")])
+        .await;
+    assert_eq!(graphql_body(&response), json!({"data": {"version": "1"}}));
+    assert_eq!(server.resolver_calls(), 1);
+
+    let body = server.execute(mutation).await;
+    assert_eq!(body, json!({"data": {"addBook": {"id": 7}}}));
+}
+
+#[tokio::test]
+async fn document_errors_over_get_use_the_errors_array() {
+    let server = Server::with_defaults();
+    let ambiguous = r#"query Read { version } mutation Write { addBook(title: "Dune") { id } }"#;
+
+    for query in ["{ nope }", "{ version", ambiguous] {
+        let body = graphql_body(&server.get(&[("query", query)]).await);
+        assert_eq!(body["errors"].as_array().map(Vec::len), Some(1), "{query}: {body}");
+    }
+    let body = graphql_body(&server.get(&[("query", nested_query(16).as_str())]).await);
+    assert_eq!(error_code(&body), DEPTH_CODE, "{body}");
+    assert_eq!(server.resolver_calls(), 0);
+}
+
+#[tokio::test]
+async fn malformed_get_requests_are_problems() {
+    let server = Server::with_defaults();
+
+    for parameters in [
+        &[("variables", "{}")] as &[_],
+        &[("query", "{ version }"), ("variables", "{")],
+        &[("query", "{ version }"), ("variables", "[1]")],
+        &[("query", "{ version }"), ("query", "{ version }")],
+    ] {
+        let problem = assert_problem(&server.get(parameters).await, 400);
+        assert_eq!(problem["code"], "bad_request", "{parameters:?}");
+    }
+    assert_eq!(server.resolver_calls(), 0);
+}
+
+#[tokio::test]
+async fn resolver_reads_the_request_headers_and_cookies() {
+    let server = Server::with_defaults();
+    let query = r#"{ header(name: "x-tenant") cookie(name: "session") }"#;
+    let expected = json!({"data": {"header": "acme", "cookie": "s-1"}});
+
+    let headers = [
+        ("content-type", "application/json"),
+        ("x-tenant", "acme"),
+        ("cookie", "session=s-1"),
+    ];
+    let over_post = post_with_headers(&server.client, json!({ "query": query }).to_string(), &headers).await;
+    assert_eq!(graphql_body(&over_post), expected);
+
+    let headers = headers[1..]
+        .iter()
+        .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+        .collect();
+    let parameters = vec![("query".to_string(), query.to_string())];
+    let over_get = server
+        .client
+        .get("/graphql", Some(parameters), Some(headers))
+        .await
+        .expect("server responds");
+    assert_eq!(graphql_body(&over_get), expected);
 }
 
 #[tokio::test]
@@ -410,14 +598,19 @@ async fn full_introspection_query_fits_the_default_limits() {
 }
 
 #[tokio::test]
-async fn sdl_route_enforces_the_same_defaults() {
+async fn sdl_route_enforces_the_same_rules() {
     let schema = build_dynamic_schema(
         "type Query { node: Node version: String } type Node { child: Node name: String }",
         json!({}),
         &DynamicSchemaConfig::default(),
     )
     .expect("schema builds");
-    let client = client_for(Arc::new(DynamicGraphQLHandler::new(schema)), graphql_route());
+    let handler: Arc<dyn Handler> = Arc::new(DynamicGraphQLHandler::new(schema));
+    let server_config = ServerConfig {
+        max_body_size: Some(128 * 1024),
+        ..Default::default()
+    };
+    let client = client_for(&handler, graphql_routes(), server_config);
     let send = |query: String| post(&client, json!({ "query": query }).to_string());
 
     let body = graphql_body(&send(nested_query(15)).await);
@@ -435,6 +628,5 @@ async fn sdl_route_enforces_the_same_defaults() {
     assert_eq!(body["data"], Value::Null);
     assert_eq!(body["errors"].as_array().map(Vec::len), Some(1));
 
-    let oversized = format!("{{ version }} #{}", "x".repeat(MAX_BODY_BYTES));
-    assert_problem(&send(oversized).await, 413);
+    assert_problem(&post(&client, padded_request(128 * 1024)).await, 413);
 }

@@ -46,7 +46,7 @@ use serde_json::Value as JsonValue;
 use std::collections::HashMap;
 
 use crate::error::GraphQLError;
-use crate::handler::{MAX_QUERY_SIZE, parse_graphql_request, payload_too_large, request_body, response_from_result};
+use crate::handler::{read_graphql_request, respond};
 use crate::limits::{limit_error, recursive_depth_for};
 use crate::schema::{DEFAULT_COMPLEXITY_LIMIT, DEFAULT_DEPTH_LIMIT};
 
@@ -403,18 +403,21 @@ pub async fn execute_dynamic(
     variables: Option<&JsonValue>,
     operation_name: Option<&str>,
 ) -> Result<JsonValue, GraphQLError> {
-    if query.trim().is_empty() {
-        return Err(GraphQLError::ValidationError(
-            "Query string cannot be empty".to_string(),
-        ));
-    }
-
     let mut request = Request::new(query);
     if let Some(vars) = variables {
         request = request.variables(Variables::from_json(vars.clone()));
     }
     if let Some(name) = operation_name {
         request = request.operation_name(name);
+    }
+    execute_request(schema, request).await
+}
+
+async fn execute_request(schema: &Schema, request: Request) -> Result<JsonValue, GraphQLError> {
+    if request.query.trim().is_empty() {
+        return Err(GraphQLError::ValidationError(
+            "Query string cannot be empty".to_string(),
+        ));
     }
 
     let mut response = schema.execute(request).await;
@@ -450,53 +453,23 @@ impl DynamicGraphQLHandler {
             schema: std::sync::Arc::new(schema),
         }
     }
-
-    /// Parse and execute a GraphQL HTTP request body against the wrapped schema.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GraphQLError::RequestHandlingError`] if the request body is over 1 MiB, is not
-    /// valid JSON or is missing the required `query` field. Errors arising from executing the GraphQL document
-    /// itself are reported inside the returned JSON's `errors` array rather than as an `Err`.
-    pub async fn handle(&self, raw_body: &[u8]) -> Result<JsonValue, GraphQLError> {
-        let payload = parse_graphql_request(raw_body)?;
-
-        execute_dynamic(
-            &self.schema,
-            &payload.query,
-            payload.variables.as_ref(),
-            payload.operation_name.as_deref(),
-        )
-        .await
-    }
 }
 
 impl spikard_http::handler_trait::Handler for DynamicGraphQLHandler {
     fn call(
         &self,
-        _request: axum::http::Request<axum::body::Body>,
+        request: axum::http::Request<axum::body::Body>,
         request_data: spikard_http::RequestData,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = spikard_http::handler_trait::HandlerResult> + Send + '_>>
     {
         Box::pin(async move {
-            let body = request_body(&request_data);
-            if body.len() > MAX_QUERY_SIZE {
-                return Ok(payload_too_large(MAX_QUERY_SIZE));
-            }
-            Ok(response_from_result(self.handle(&body).await))
+            let request = read_graphql_request(request, request_data).await?;
+            respond(execute_request(&self.schema, request).await)
         })
     }
 
     fn prefers_raw_json_body(&self) -> bool {
         true
-    }
-
-    fn wants_headers(&self) -> bool {
-        false
-    }
-
-    fn wants_cookies(&self) -> bool {
-        false
     }
 }
 

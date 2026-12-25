@@ -3,12 +3,14 @@
 //! This module provides a thin wrapper around `async-graphql` execution that
 //! produces JSON payloads suitable for Spikard's HTTP handlers.
 
-use async_graphql::{ObjectType, Request, Schema, SchemaBuilder, SubscriptionType, Variables};
+use async_graphql::{ObjectType, Request, Schema, SchemaBuilder, SubscriptionType};
 use async_graphql_parser::types::{ExecutableDocument, Selection, SelectionSet};
 use serde_json::Value;
 use std::sync::Arc;
 
+use crate::context::GraphQLRequestContext;
 use crate::error::GraphQLError;
+use crate::handler::GraphQLRequestPayload;
 use crate::limits::{apply_schema_config, limit_error};
 use crate::schema::SchemaConfig;
 
@@ -79,6 +81,8 @@ where
 
     /// Execute a GraphQL query or mutation and return GraphQL-spec JSON.
     ///
+    /// Resolvers read `context` with `ctx.data::<GraphQLRequestContext>()`.
+    ///
     /// # Errors
     ///
     /// Returns:
@@ -90,27 +94,23 @@ where
     /// - `GraphQLError::SerializationError` when response JSON conversion fails
     pub async fn execute(
         &self,
-        query: &str,
-        variables: Option<&Value>,
-        operation_name: Option<&str>,
+        payload: GraphQLRequestPayload,
+        context: GraphQLRequestContext,
     ) -> Result<Value, GraphQLError> {
-        if query.trim().is_empty() {
+        self.execute_request(payload.into_request(context)).await
+    }
+
+    /// Execute a request that already carries its context.
+    pub(crate) async fn execute_request(&self, mut request: Request) -> Result<Value, GraphQLError> {
+        if request.query.trim().is_empty() {
             return Err(GraphQLError::ValidationError(
                 "Query string cannot be empty".to_string(),
             ));
         }
 
-        let mut request = Request::new(query);
         // ~keep A document that does not parse selects nothing; executing it reports the syntax error.
         if !self.introspection_enabled && request.parsed_query().is_ok_and(selects_introspection) {
             return Err(GraphQLError::IntrospectionDisabled);
-        }
-
-        if let Some(vars) = variables {
-            request = request.variables(Variables::from_json(vars.clone()));
-        }
-        if let Some(name) = operation_name {
-            request = request.operation_name(name);
         }
 
         let response = self.schema.execute(request).await;
@@ -163,7 +163,8 @@ fn has_introspection_field(selection_set: &SelectionSet) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use async_graphql::{EmptyMutation, EmptySubscription, Object};
+    use crate::context::empty_request;
+    use async_graphql::{Context, EmptyMutation, EmptySubscription, Object};
 
     #[derive(Default)]
     struct TestQuery;
@@ -177,10 +178,18 @@ mod tests {
         async fn greet(&self, name: String) -> String {
             format!("Hello, {name}")
         }
+
+        async fn path(&self, ctx: &Context<'_>) -> async_graphql::Result<String> {
+            Ok(ctx.data::<GraphQLRequestContext>()?.request().path.clone())
+        }
     }
 
     fn make_executor() -> GraphQLExecutor<TestQuery, EmptyMutation, EmptySubscription> {
         GraphQLExecutor::new(Schema::build(TestQuery, EmptyMutation, EmptySubscription))
+    }
+
+    fn context() -> GraphQLRequestContext {
+        GraphQLRequestContext::new(empty_request())
     }
 
     #[tokio::test]
@@ -193,16 +202,19 @@ mod tests {
     #[tokio::test]
     async fn test_execute_with_empty_query_fails() {
         let executor = make_executor();
-        let result = executor.execute("", None, None).await;
+        let result = executor.execute(GraphQLRequestPayload::new(""), context()).await;
         assert!(result.is_err());
     }
 
     #[tokio::test]
     async fn test_execute_with_variables() {
         let executor = make_executor();
-        let variables = serde_json::json!({ "name": "Alice" });
+        let payload = GraphQLRequestPayload {
+            variables: Some(serde_json::json!({ "name": "Alice" })),
+            ..GraphQLRequestPayload::new("query($name: String!) { greet(name: $name) }")
+        };
         let result = executor
-            .execute("query($name: String!) { greet(name: $name) }", Some(&variables), None)
+            .execute(payload, context())
             .await
             .expect("query should execute");
 
@@ -212,15 +224,25 @@ mod tests {
     #[tokio::test]
     async fn test_execute_with_operation_name() {
         let executor = make_executor();
+        let payload = GraphQLRequestPayload {
+            operation_name: Some("First".to_string()),
+            ..GraphQLRequestPayload::new("query First { hello } query Second { greet(name: \"Bob\") }")
+        };
         let result = executor
-            .execute(
-                "query First { hello } query Second { greet(name: \"Bob\") }",
-                None,
-                Some("First"),
-            )
+            .execute(payload, context())
             .await
             .expect("query with operation name should execute");
 
         assert_eq!(result["data"]["hello"], "world");
+    }
+
+    #[tokio::test]
+    async fn resolvers_read_the_request_context() {
+        let result = make_executor()
+            .execute(GraphQLRequestPayload::new("{ path }"), context())
+            .await
+            .expect("query should execute");
+
+        assert_eq!(result, serde_json::json!({"data": {"path": "/graphql"}}));
     }
 }

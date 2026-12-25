@@ -5,24 +5,21 @@
 //! and tower-http middleware stack.
 
 use crate::GraphQLExecutor;
+use crate::context::GraphQLRequestContext;
 use crate::error::GraphQLError;
-use axum::{
-    body::Body,
-    http::{HeaderValue, Request, Response, StatusCode, header::CONTENT_TYPE},
-};
+use async_graphql::Variables;
+use async_graphql_parser::types::{DocumentOperations, ExecutableDocument, OperationType};
+use axum::RequestExt;
+use axum::body::{Body, Bytes};
+use axum::extract::Query as UrlQuery;
+use axum::http::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
+use axum::http::{Method, Request, Response, StatusCode, Uri};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use spikard_http::{Handler, HandlerResult, RequestData};
-use std::borrow::Cow;
+use serde_json::Value;
+use spikard_http::{Error, Handler, HandlerResult, ProblemCode, RequestData};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-
-/// Maximum allowed GraphQL query size (1MB)
-pub(crate) const MAX_QUERY_SIZE: usize = 1_048_576;
-
-/// Detail sent for every server error; the cause goes to the log only.
-const INTERNAL_ERROR_DETAIL: &str = "Internal server error";
 
 /// GraphQL request payload
 ///
@@ -41,6 +38,39 @@ pub struct GraphQLRequestPayload {
     /// when the query contains multiple operations
     #[serde(rename = "operationName")]
     pub operation_name: Option<String>,
+}
+
+impl GraphQLRequestPayload {
+    /// Create a payload without variables and operation name.
+    #[must_use]
+    pub fn new(query: impl Into<String>) -> Self {
+        Self {
+            query: query.into(),
+            variables: None,
+            operation_name: None,
+        }
+    }
+
+    /// Build the `async-graphql` request, with `context` readable from every resolver.
+    pub(crate) fn into_request(self, context: GraphQLRequestContext) -> async_graphql::Request {
+        let mut request = async_graphql::Request::new(self.query).data(context);
+        if let Some(variables) = self.variables {
+            request = request.variables(Variables::from_json(variables));
+        }
+        if let Some(name) = self.operation_name {
+            request = request.operation_name(name);
+        }
+        request
+    }
+}
+
+/// The URL parameters of a GraphQL request over GET.
+#[derive(Debug, Deserialize)]
+struct UrlParameters {
+    query: Option<String>,
+    variables: Option<String>,
+    #[serde(rename = "operationName")]
+    operation_name: Option<String>,
 }
 
 /// GraphQL response payload
@@ -81,83 +111,183 @@ pub struct GraphQLErrorResponse {
     pub extensions: Option<Value>,
 }
 
-/// Parse GraphQL request from HTTP request body
-///
-/// # Arguments
-///
-/// * `raw_body` - Raw request body bytes
-///
-/// # Returns
-///
-/// Parsed GraphQL request payload or error
-pub(crate) fn parse_graphql_request(raw_body: &[u8]) -> Result<GraphQLRequestPayload, GraphQLError> {
-    if raw_body.len() > MAX_QUERY_SIZE {
-        return Err(GraphQLError::RequestHandlingError(format!(
-            "Request body exceeds maximum size of {MAX_QUERY_SIZE} bytes"
-        )));
-    }
-    serde_json::from_slice(raw_body)
-        .map_err(|e| GraphQLError::RequestHandlingError(format!("Failed to parse GraphQL request: {e}")))
+/// Parse the JSON body of a GraphQL request.
+fn parse_graphql_request(raw_body: &[u8]) -> Result<GraphQLRequestPayload, GraphQLError> {
+    let payload: GraphQLRequestPayload = serde_json::from_slice(raw_body)
+        .map_err(|e| GraphQLError::RequestHandlingError(format!("Failed to parse GraphQL request: {e}")))?;
+    check_variables(payload.variables.as_ref())?;
+    Ok(payload)
 }
 
-/// The request body as received, or re-serialized when only the parsed form is available.
-pub(crate) fn request_body(request_data: &RequestData) -> Cow<'_, [u8]> {
-    request_data.raw_body.as_ref().map_or_else(
-        || Cow::Owned(serde_json::to_vec(&request_data.body).unwrap_or_default()),
-        |raw_body| Cow::Borrowed(&raw_body[..]),
-    )
+/// Parse the URL parameters of a GraphQL request. An empty parameter counts as absent, except `query`.
+fn parse_graphql_url(uri: &Uri) -> Result<GraphQLRequestPayload, GraphQLError> {
+    let UrlQuery(parameters) =
+        UrlQuery::<UrlParameters>::try_from_uri(uri).map_err(|e| GraphQLError::RequestHandlingError(e.to_string()))?;
+    let query = parameters
+        .query
+        .ok_or_else(|| GraphQLError::RequestHandlingError("The URL parameter `query` is missing".to_string()))?;
+    let variables = parameters
+        .variables
+        .filter(|text| !text.is_empty())
+        .map(|text| serde_json::from_str::<Value>(&text))
+        .transpose()
+        .map_err(|e| {
+            GraphQLError::RequestHandlingError(format!("The URL parameter `variables` is not valid JSON: {e}"))
+        })?;
+    check_variables(variables.as_ref())?;
+
+    Ok(GraphQLRequestPayload {
+        query,
+        variables,
+        operation_name: parameters.operation_name.filter(|name| !name.is_empty()),
+    })
+}
+
+// ~keep async-graphql replaces variables that are not an object with an empty set, which would hide the
+// mistake from the client.
+fn check_variables(variables: Option<&Value>) -> Result<(), GraphQLError> {
+    match variables {
+        None | Some(Value::Null | Value::Object(_)) => Ok(()),
+        Some(_) => Err(GraphQLError::RequestHandlingError(
+            "`variables` must be a JSON object".to_string(),
+        )),
+    }
+}
+
+/// The request body as received, or serialized again when only the parsed form is available.
+fn body_bytes(request_data: &RequestData) -> Bytes {
+    request_data
+        .raw_body
+        .clone()
+        .unwrap_or_else(|| serde_json::to_vec(&*request_data.body).map_or_else(|_| Bytes::new(), Bytes::from))
+}
+
+/// Read the GraphQL request out of an HTTP request.
+///
+/// GET and HEAD carry it in the URL and can only run a query. POST carries it in a JSON body.
+pub(crate) async fn read_graphql_request(
+    http_request: Request<Body>,
+    request_data: RequestData,
+) -> Result<async_graphql::Request, Error> {
+    // ~keep A borrow of `Request<Body>` in the scrutinee would stay in scope across the await below, and
+    // `Body` is not `Sync`.
+    let method = http_request.method().clone();
+    match method {
+        Method::GET | Method::HEAD => {
+            let payload = parse_graphql_url(http_request.uri()).map_err(http_error)?;
+            let context = GraphQLRequestContext::from_http(&http_request, request_data);
+            let mut request = payload.into_request(context);
+            if !is_safe(&mut request) {
+                return Err(Error::MethodNotAllowed {
+                    allow: vec![Method::POST],
+                });
+            }
+            Ok(request)
+        }
+        Method::POST => {
+            require_json(http_request.headers())?;
+            let body = body_bytes(&request_data);
+            let context = GraphQLRequestContext::from_http(&http_request, request_data);
+            let body = apply_body_limit(http_request, body).await?;
+            Ok(parse_graphql_request(&body).map_err(http_error)?.into_request(context))
+        }
+        _ => Err(Error::MethodNotAllowed {
+            allow: vec![Method::GET, Method::POST],
+        }),
+    }
+}
+
+/// Whether a request runs nothing but a query.
+///
+/// A request for which `async-graphql` finds no operation is safe: it reports an error and runs nothing.
+fn is_safe(request: &mut async_graphql::Request) -> bool {
+    let operation_name = request.operation_name.clone();
+    request.parsed_query().map_or(true, |document| {
+        matches!(
+            selected_operation(document, operation_name.as_deref()),
+            None | Some(OperationType::Query)
+        )
+    })
+}
+
+/// The type of the operation that `async-graphql` picks from a document, by the same rules.
+fn selected_operation(document: &ExecutableDocument, operation_name: Option<&str>) -> Option<OperationType> {
+    let operation = match (&document.operations, operation_name) {
+        (DocumentOperations::Single(operation), None) => Some(operation),
+        (DocumentOperations::Multiple(operations), Some(name)) => operations.get(name),
+        (DocumentOperations::Multiple(operations), None) if operations.len() == 1 => operations.values().next(),
+        (DocumentOperations::Single(_), Some(_)) | (DocumentOperations::Multiple(_), None) => None,
+    };
+    operation.map(|operation| operation.node.ty)
+}
+
+/// Refuse a body that does not say it is JSON.
+///
+/// A web page can send the other content types to another origin without a CORS preflight.
+fn require_json(headers: &HeaderMap) -> Result<(), Error> {
+    let content_type = headers.get(CONTENT_TYPE).and_then(|value| value.to_str().ok());
+    let is_json = content_type.is_some_and(|value| {
+        let essence = value.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+        essence == "application/json" || (essence.starts_with("application/") && essence.ends_with("+json"))
+    });
+    if is_json {
+        return Ok(());
+    }
+    Err(Error::UnsupportedMediaType {
+        content_type: content_type.map(str::to_string),
+    })
+}
+
+/// Refuse a body over the limit that the server set on the request.
+///
+/// `ServerConfig::max_body_size` reaches a handler as axum's default body limit, which applies only to a
+/// body that is read through this extension trait. Without one, axum's own default applies.
+async fn apply_body_limit(http_request: Request<Body>, body: Bytes) -> Result<Bytes, Error> {
+    let (parts, _) = http_request.into_parts();
+    let limited = Request::from_parts(parts, Body::from(body)).with_limited_body();
+    // ~keep The bytes are in memory, so the limit is the only way in which this read can fail.
+    axum::body::to_bytes(limited.into_body(), usize::MAX)
+        .await
+        .map_err(|_| Error::Rejected {
+            code: ProblemCode::PayloadTooLarge,
+            detail: Some("The GraphQL request body exceeds the body limit of the server".to_string()),
+            retry_after: None,
+        })
 }
 
 /// Build the HTTP response for a GraphQL execution result.
 ///
 /// Errors about the GraphQL document answer 200 with the GraphQL `errors` array. Failures of the
-/// HTTP request itself answer with an RFC 9457 problem document.
-pub(crate) fn response_from_result(result: Result<Value, GraphQLError>) -> Response<Body> {
-    let error = match result {
-        Ok(body) => return json_response(StatusCode::OK, "application/json", &body),
-        Err(error) => error,
+/// HTTP request itself are errors, which the server renders as an RFC 9457 problem document.
+pub(crate) fn respond(result: Result<Value, GraphQLError>) -> HandlerResult {
+    let body = match result {
+        Ok(body) => body,
+        Err(error) if error.status_code() == StatusCode::OK.as_u16() => error.to_graphql_response(),
+        Err(error) => return Err(http_error(error)),
     };
-
-    let status = StatusCode::from_u16(error.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    if status == StatusCode::OK {
-        return json_response(status, "application/json", &error.to_graphql_response());
-    }
-
-    let mut problem = error.to_http_response();
-    if status.is_server_error() {
-        tracing::error!(error = %error, "GraphQL request failed");
-        problem["detail"] = json!(INTERNAL_ERROR_DETAIL);
-        problem["errors"][0]["message"] = json!(INTERNAL_ERROR_DETAIL);
-    }
-    problem_response(status, &problem)
-}
-
-/// Build the 413 problem response for a request body larger than `max_bytes`.
-pub(crate) fn payload_too_large(max_bytes: usize) -> Response<Body> {
-    let status = StatusCode::PAYLOAD_TOO_LARGE;
-    problem_response(
-        status,
-        &json!({
-            "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
-            "title": "Payload Too Large",
-            "status": status.as_u16(),
-            "detail": format!("The GraphQL request body exceeds the maximum size of {max_bytes} bytes"),
-            "code": "PAYLOAD_TOO_LARGE"
-        }),
-    )
-}
-
-fn problem_response(status: StatusCode, problem: &Value) -> Response<Body> {
-    json_response(status, spikard_http::CONTENT_TYPE_PROBLEM_JSON, problem)
-}
-
-fn json_response(status: StatusCode, content_type: &'static str, body: &Value) -> Response<Body> {
     let mut response = Response::new(Body::from(body.to_string()));
-    *response.status_mut() = status;
     response
         .headers_mut()
-        .insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
-    response
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    Ok(response)
+}
+
+/// Convert an error that is not about the GraphQL document.
+fn http_error(error: GraphQLError) -> Error {
+    match error {
+        GraphQLError::RequestHandlingError(detail) => Error::BadRequest { detail },
+        GraphQLError::AuthenticationError(reason) => Error::Unauthorized {
+            reason,
+            challenge: HeaderValue::from_static("Bearer"),
+        },
+        GraphQLError::AuthorizationError(detail) => Error::Forbidden { detail },
+        GraphQLError::RateLimitExceeded(detail) => Error::Rejected {
+            code: ProblemCode::RateLimited,
+            detail: Some(detail),
+            retry_after: None,
+        },
+        error => Error::internal(error),
+    }
 }
 
 /// GraphQL HTTP handler
@@ -207,33 +337,17 @@ where
         Self { executor }
     }
 
-    /// Handle a GraphQL request
+    /// Execute the GraphQL request in the JSON body of `request_data`.
     ///
-    /// # Arguments
-    ///
-    /// * `request_data` - The incoming request data
-    ///
-    /// # Returns
-    ///
-    /// Handler result with GraphQL response
+    /// This skips the checks of the HTTP request, such as the method, the content type and the body limit.
     ///
     /// # Errors
     ///
     /// Returns `GraphQLError` if the request body cannot be parsed or execution fails.
     pub async fn handle_graphql(&self, request_data: &RequestData) -> Result<Value, GraphQLError> {
-        self.execute_body(&request_body(request_data)).await
-    }
-
-    /// Parse and execute a raw GraphQL request body.
-    async fn execute_body(&self, raw_body: &[u8]) -> Result<Value, GraphQLError> {
-        let payload = parse_graphql_request(raw_body)?;
-
+        let payload = parse_graphql_request(&body_bytes(request_data))?;
         self.executor
-            .execute(
-                &payload.query,
-                payload.variables.as_ref(),
-                payload.operation_name.as_deref(),
-            )
+            .execute(payload, GraphQLRequestContext::new(request_data.clone()))
             .await
     }
 }
@@ -254,28 +368,17 @@ where
 {
     fn call(
         &self,
-        _request: Request<Body>,
+        request: Request<Body>,
         request_data: RequestData,
     ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let body = request_body(&request_data);
-            if body.len() > MAX_QUERY_SIZE {
-                return Ok(payload_too_large(MAX_QUERY_SIZE));
-            }
-            Ok(response_from_result(self.execute_body(&body).await))
+            let request = read_graphql_request(request, request_data).await?;
+            respond(self.executor.execute_request(request).await)
         })
     }
 
     fn prefers_raw_json_body(&self) -> bool {
         true
-    }
-
-    fn wants_headers(&self) -> bool {
-        false
-    }
-
-    fn wants_cookies(&self) -> bool {
-        false
     }
 }
 
@@ -283,6 +386,7 @@ where
 mod tests {
     use super::*;
     use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
+    use serde_json::json;
 
     #[derive(Default)]
     struct TestQuery;
@@ -391,34 +495,6 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_request_exceeds_size_limit() {
-        let huge_request = vec![b'x'; MAX_QUERY_SIZE + 1];
-        let result = parse_graphql_request(&huge_request);
-        assert!(result.is_err());
-        match result.unwrap_err() {
-            GraphQLError::RequestHandlingError(msg) => {
-                assert!(msg.contains("exceeds maximum size"));
-                assert!(msg.contains("1048576"));
-            }
-            _ => panic!("Expected RequestHandlingError"),
-        }
-    }
-
-    #[test]
-    fn test_parse_request_at_size_limit() {
-        let request_at_limit = vec![b'x'; MAX_QUERY_SIZE];
-        let result = parse_graphql_request(&request_at_limit);
-        assert!(result.is_err());
-        match result.unwrap_err() {
-            GraphQLError::RequestHandlingError(msg) => {
-                assert!(!msg.contains("exceeds maximum size"));
-                assert!(msg.contains("Failed to parse GraphQL request"));
-            }
-            _ => panic!("Expected RequestHandlingError"),
-        }
-    }
-
-    #[test]
     fn test_parse_request_normal_size_succeeds() {
         let json = r#"{"query":"{ hello }"}"#;
         let result = parse_graphql_request(json.as_bytes());
@@ -434,15 +510,10 @@ mod tests {
     }
 
     #[test]
-    fn test_handler_does_not_want_headers() {
+    fn resolvers_get_headers_and_cookies() {
         let handler = make_test_handler();
-        assert!(!handler.wants_headers());
-    }
-
-    #[test]
-    fn test_handler_does_not_want_cookies() {
-        let handler = make_test_handler();
-        assert!(!handler.wants_cookies());
+        assert!(handler.wants_headers());
+        assert!(handler.wants_cookies());
     }
 
     #[test]
@@ -453,34 +524,116 @@ mod tests {
         assert!(Arc::ptr_eq(&handler1.executor, &handler2.executor));
     }
 
-    async fn body_json(response: Response<Body>) -> Value {
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .expect("body reads");
-        serde_json::from_slice(&bytes).expect("body is JSON")
+    fn url(query: &str) -> Uri {
+        format!("/graphql?{query}").parse().expect("URI is valid")
+    }
+
+    #[test]
+    fn url_parameters_are_decoded() {
+        let payload = parse_graphql_url(&url(
+            "query=query+Get%7Bhello%7D&variables=%7B%22id%22%3A%221%22%7D&operationName=Get&other=1",
+        ))
+        .expect("parameters are valid");
+
+        assert_eq!(payload.query, "query Get{hello}");
+        assert_eq!(payload.variables, Some(json!({"id": "1"})));
+        assert_eq!(payload.operation_name.as_deref(), Some("Get"));
+    }
+
+    #[test]
+    fn empty_optional_url_parameters_are_absent() {
+        let payload = parse_graphql_url(&url("query=%7Bhello%7D&variables=&operationName=")).expect("query is present");
+
+        assert_eq!(payload.variables, None);
+        assert_eq!(payload.operation_name, None);
+    }
+
+    #[test]
+    fn malformed_url_parameters_are_errors() {
+        for query in [
+            "variables=%7B%7D",
+            "query=%7Bhello%7D&query=%7Bhello%7D",
+            "query=%7Bhello%7D&variables=%7B",
+            "query=%7Bhello%7D&variables=%5B1%5D",
+        ] {
+            let result = parse_graphql_url(&url(query));
+            assert!(matches!(result, Err(GraphQLError::RequestHandlingError(_))), "{query}");
+        }
+    }
+
+    #[test]
+    fn body_variables_must_be_an_object() {
+        assert!(parse_graphql_request(br#"{"query": "{ hello }", "variables": null}"#).is_ok());
+        assert!(parse_graphql_request(br#"{"query": "{ hello }", "variables": "id=1"}"#).is_err());
+    }
+
+    fn is_safe_document(query: &str, operation_name: Option<&str>) -> bool {
+        let mut request = async_graphql::Request::new(query);
+        request.operation_name = operation_name.map(str::to_string);
+        is_safe(&mut request)
+    }
+
+    #[test]
+    fn only_a_query_is_safe() {
+        let two_operations = "query Read { hello } mutation Write { hello }";
+        for (query, operation_name, expected) in [
+            ("{ hello }", None, true),
+            ("mutation { hello }", None, false),
+            ("mutation Write { hello }", None, false),
+            ("subscription { hello }", None, false),
+            (two_operations, Some("Read"), true),
+            (two_operations, Some("Write"), false),
+            // ~keep async-graphql runs nothing for the next three.
+            (two_operations, None, true),
+            (two_operations, Some("Other"), true),
+            ("mutation {", None, true),
+        ] {
+            assert_eq!(
+                is_safe_document(query, operation_name),
+                expected,
+                "{query} {operation_name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_json_content_types_are_accepted() {
+        for (content_type, accepted) in [
+            ("application/json", true),
+            ("Application/JSON; charset=utf-8", true),
+            ("application/vnd.api+json", true),
+            ("text/plain", false),
+            ("application/x-www-form-urlencoded", false),
+            ("application/jsonp", false),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
+            assert_eq!(require_json(&headers).is_ok(), accepted, "{content_type}");
+        }
+        assert!(require_json(&HeaderMap::new()).is_err());
     }
 
     #[tokio::test]
     async fn document_errors_use_the_errors_array() {
-        let response = response_from_result(Err(GraphQLError::DepthLimitExceeded));
+        let response = respond(Err(GraphQLError::DepthLimitExceeded)).expect("the response is not an HTTP failure");
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[CONTENT_TYPE], "application/json");
-        let body = body_json(response).await;
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body reads");
+        let body: Value = serde_json::from_slice(&bytes).expect("body is JSON");
         assert_eq!(body["errors"][0]["extensions"]["code"], "GRAPHQL_DEPTH_LIMIT_EXCEEDED");
     }
 
-    #[tokio::test]
-    async fn server_errors_are_problems_without_internal_detail() {
-        let response = response_from_result(Err(GraphQLError::InternalError("password=hunter2".to_string())));
+    #[test]
+    fn server_errors_are_problems_without_internal_detail() {
+        let error = respond(Err(GraphQLError::InternalError("password=hunter2".to_string())))
+            .expect_err("a server error is an HTTP failure");
 
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(
-            response.headers()[CONTENT_TYPE],
-            spikard_http::CONTENT_TYPE_PROBLEM_JSON
-        );
-        let body = body_json(response).await;
-        assert_eq!(body["code"], "INTERNAL_SERVER_ERROR");
-        assert!(!body.to_string().contains("hunter2"));
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let problem = error.to_problem().to_json().expect("problem serializes");
+        assert!(problem.contains("\"internal_server_error\""), "{problem}");
+        assert!(!problem.contains("hunter2"), "{problem}");
     }
 }
