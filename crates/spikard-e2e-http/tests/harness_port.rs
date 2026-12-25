@@ -1,6 +1,7 @@
 //! The harnesses listed in `PORT_WIRING` read the port their spawner chose and pass it to the
-//! server through the configuration. These tests check the generated text, not that a binding applies
-//! the configuration it receives. ~keep
+//! server through the configuration. C# is missing because its harness runs in the test process and
+//! binds port 0. These tests check the generated text, not that a binding applies the configuration it
+//! receives. ~keep
 
 use std::path::PathBuf;
 

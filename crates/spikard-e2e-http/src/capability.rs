@@ -15,7 +15,9 @@ use crate::behaviour::{Behaviour, EchoSource, Feature, FixtureSpec};
 use crate::error::HarnessError;
 
 /// Languages this crate emits a harness for.
-pub const HARNESS_LANGUAGES: [&str; 9] = ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"];
+pub const HARNESS_LANGUAGES: [&str; 10] = [
+    "csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift",
+];
 
 const GAPS_JSON: &str = include_str!("../binding-gaps.json");
 

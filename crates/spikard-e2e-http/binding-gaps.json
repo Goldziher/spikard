@@ -1,7 +1,6 @@
 {
   "contract_suites": {
     "brew": "The suite checks the command-line tool; it has no HTTP harness.",
-    "csharp": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
     "dart": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework. The generated Dart tests take `MOCK_SERVER_URL` first, so `app_harness.dart` is not started.",
     "kotlin": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
     "kotlin_android": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
@@ -14,13 +13,13 @@
     {
       "capability": "background_tasks",
       "categories": ["background", "background_tasks", "server_config"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "No binding exposes a background-task registration API; `ServerConfig.background_tasks` alone schedules nothing."
     },
     {
       "capability": "dependency_injection",
       "categories": ["di"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "No binding exposes dependency registration."
     },
     {
@@ -38,19 +37,19 @@
     {
       "capability": "graphql_config",
       "categories": ["graphql_schema"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "No binding exposes GraphQL configuration beyond an SDL document and its data."
     },
     {
       "capability": "graphql_sdl",
       "categories": ["graphql_operations"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "No binding exposes it on the `App` that serves requests: the native `App` of node has `registerGraphqlSdlRoute` but does not serve."
     },
     {
       "capability": "grpc",
       "categories": ["grpc", "server_config"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "No binding exposes gRPC service registration."
     },
     {
@@ -62,31 +61,31 @@
     {
       "capability": "jsonrpc",
       "categories": ["jsonrpc"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "The JSON-RPC endpoint needs `ServerConfig.jsonrpc`, which a harness that serves every fixture from one app cannot set per fixture."
     },
     {
       "capability": "lifecycle_hooks",
       "categories": ["di", "lifecycle_hooks"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "No binding exposes hook registration."
     },
     {
       "capability": "multipart_part_headers",
       "categories": ["multipart"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "The core's multipart parser returns the name, size, content and media type of a file, and drops the headers of its part."
     },
     {
       "capability": "openapi",
       "categories": ["openapi", "server_config"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "The OpenAPI documents need `ServerConfig.openapi`, which a harness that serves every fixture from one app cannot set per fixture."
     },
     {
       "capability": "openrpc",
       "categories": ["openrpc"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "The JSON-RPC endpoint behind an OpenRPC document needs `ServerConfig.jsonrpc`, which a harness that serves every fixture from one app cannot set per fixture."
     },
     {
@@ -193,19 +192,19 @@
     {
       "capability": "server_config",
       "categories": ["server_config"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "The fixture describes server-wide settings; the harness serves every fixture from one app."
     },
     {
       "capability": "static_files",
       "categories": ["server_config", "static_files"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "Static files need `ServerConfig.static_files`, which a harness that serves every fixture from one app cannot set per fixture."
     },
     {
       "capability": "streaming",
       "categories": ["sse", "streaming"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "No binding exposes streaming responses or server-sent events."
     },
     {
@@ -217,7 +216,7 @@
     {
       "capability": "websocket",
       "categories": ["websocket"],
-      "bindings": ["elixir", "go", "node", "python"],
+      "bindings": ["csharp", "elixir", "go", "node", "python"],
       "reason": "No binding exposes WebSocket registration. The fixtures are skipped for the other bindings."
     }
   ]

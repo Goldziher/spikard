@@ -57,6 +57,7 @@ impl Extension for E2eHttpExtension {
         _enums: &[EnumDef],
     ) -> Result<Vec<GeneratedFile>> {
         match language {
+            "csharp" => lang::csharp::emit(groups, e2e_config),
             "dart" => lang::dart::emit(groups, e2e_config, config),
             "go" => lang::go::emit(groups, e2e_config, config),
             "java" => lang::java::emit(groups, e2e_config, config),

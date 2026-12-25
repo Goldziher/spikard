@@ -847,9 +847,9 @@ e2e = "cd e2e/java && python3 ../../crates/spikard-e2e-http/scripts/suite_counts
 
 [crates.test.csharp]
 precondition = "command -v dotnet >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "cargo build --release -p spikard-ffi"
 command = ":"
-e2e = "echo 'contract-csharp: runs against the mock server, not the spikard binding' && python3 crates/spikard-e2e-http/scripts/suite_counts.py run csharp -- dotnet test e2e/csharp -p:NuGetAudit=false --logger trx --results-directory @REPORTS@"
+e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run csharp -- dotnet test e2e/csharp -p:NuGetAudit=false --logger trx --results-directory @REPORTS@"
 
 [crates.test.kotlin]
 precondition = "command -v gradle >/dev/null 2>&1"

@@ -175,7 +175,7 @@ reason = "The suite's HTTP client cannot read a 101 Switching Protocols response
 
 [[skip]]
 fixtures = ["20_content_length_mismatch"]
-languages = ["node", "python", "zig", "wasm"]
+languages = ["node", "python", "csharp", "zig", "wasm"]
 how = "omitted"
 reason = "The suite's HTTP client derives Content-Length from the body and cannot send a wrong one."
 
@@ -193,7 +193,7 @@ reason = "The Finch HTTP client does not support the TRACE method."
 
 [[skip]]
 fixtures = ["accept_encoding_header"]
-languages = ["php", "elixir", "go", "java", "csharp", "kotlin", "kotlin_android", "dart", "swift", "zig"]
+languages = ["php", "elixir", "go", "java", "kotlin", "kotlin_android", "dart", "swift", "zig"]
 how = "skipped"
 reason = "alef compares the whole `gzip, deflate, br` value with the encodings a client can decode, and finds no match."
 

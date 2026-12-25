@@ -905,6 +905,7 @@ fn the_php_harness_serves_with_the_package_app() {
 #[test]
 fn a_harness_exits_when_a_planned_route_is_not_registered() {
     for (language, exit) in [
+        ("csharp", "throw new InvalidOperationException("),
         ("dart", "exit(1);"),
         ("elixir", "System.halt(1)"),
         ("go", "log.Fatalf(\"%d of %d routes are not registered\""),
@@ -927,6 +928,7 @@ fn a_harness_exits_when_a_planned_route_is_not_registered() {
             .find("Harness listening on")
             .or_else(|| after.find("HARNESS_HOST="))
             .or_else(|| after.find("SUT_URL="))
+            .or_else(|| after.find("\"SUT_URL\", $"))
             .unwrap_or_else(|| panic!("{language} announces its server"));
         assert!(exits < listens, "{language} serves before it checks its routes");
     }
@@ -951,7 +953,7 @@ fn mock_server_suites_are_labelled_as_contract_suites() {
     let gaps = Gaps::load().expect("gap list");
     let config =
         std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../alef.toml")).expect("alef.toml");
-    for language in ["csharp", "dart", "kotlin", "kotlin_android", "php", "wasm", "zig"] {
+    for language in ["dart", "kotlin", "kotlin_android", "php", "wasm", "zig"] {
         assert!(gaps.is_contract_suite(language), "{language}");
         let name = gaps.suite_name(language);
         assert_eq!(name, format!("contract-{}", language.replace('_', "-")));
@@ -969,4 +971,5 @@ fn mock_server_suites_are_labelled_as_contract_suites() {
         );
     }
     assert_eq!(gaps.suite_name("python"), "e2e-python");
+    assert_eq!(gaps.suite_name("csharp"), "e2e-csharp");
 }
