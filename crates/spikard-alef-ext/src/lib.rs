@@ -171,7 +171,8 @@ impl Extension for HttpExtension {
     /// For Python and Ruby, compile the service glue from a file this extension can rewrite; see
     /// [`emit::service_api`].
     ///
-    /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo.
+    /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo, and add the server
+    /// functions `App.php` calls; see [`emit::php::transform`].
     ///
     /// For Elixir, also pass the server configuration to the native app; see
     /// [`emit::rustler::transform`].

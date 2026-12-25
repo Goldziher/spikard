@@ -567,7 +567,7 @@ ruby = "packages/ruby/ext/spikard_rb/src/"
 php = "crates/spikard-php/src/"
 # ~keep Rust under the NIF crate, so the Hex `lib` file set holds only Elixir. A path containing
 # `/native/` also makes alef write the struct modules to packages/elixir/lib; service.ex follows
-# the Rust sources and reaches Mix through the generated elixirc_paths.
+# the Rust sources, but Mix compiles the copy spikard-alef-ext writes to packages/elixir/lib instead.
 elixir = "packages/elixir/native/spikard_nif/src/"
 ffi = "crates/spikard-ffi/src/"
 wasm = "crates/spikard-wasm/src/"
@@ -750,12 +750,12 @@ precondition = "command -v php >/dev/null 2>&1"
 # build step in the matrix produces it. Without this the harness looks for a cdylib nothing
 # emits and fails with "no spikard_php PHP extension build found". ~keep
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
-e2e = "cd e2e/php && composer install --no-interaction --quiet && php run_tests.php"
+e2e = "cd e2e/php && composer install --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && php run_tests.php"
 
 [crates.test.elixir]
 precondition = "command -v mix >/dev/null 2>&1"
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
-e2e = "cd e2e/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix deps.compile && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix test"
+e2e = "cd e2e/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix deps.compile && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix test && MIX_ENV=test RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix run ../ergonomic/elixir/check.exs"
 
 [crates.test.go]
 precondition = "command -v go >/dev/null 2>&1"
