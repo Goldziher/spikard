@@ -624,6 +624,8 @@ mod tests {
                     ("models.py", FileOwner::Generated),
                     ("routes.py", FileOwner::Generated),
                     ("handlers.py", FileOwner::Skeleton),
+                    ("client.py", FileOwner::Generated),
+                    ("test_operations.py", FileOwner::Generated),
                 ];
                 assert_eq!(
                     owners,
