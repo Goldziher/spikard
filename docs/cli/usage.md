@@ -42,7 +42,8 @@ Supported languages: `python`, `typescript`, `rust`, `ruby`, `php`, `elixir`
 
 !!! warning "Most starter projects do not run"
     The Python, TypeScript, PHP and Elixir starters use names that the published packages do not export, such as
-    `Spikard` in Python. Start from the [quick start](../getting-started/quickstart.md) instead. Some
+    `Spikard` in Python. The Ruby starter runs, but its `/echo` route always answers with an error, because the handler
+    receives no request object. Start from the [quick start](../getting-started/quickstart.md) instead. Some
     [generated handlers](../guides/code-generation.md#generated-code-that-does-not-run) have the same problem.
 
 `init` also writes a [`spikard.toml`](#project-file), the example schema `api/openapi.yaml`, and an `AGENTS.md` and
@@ -94,8 +95,9 @@ Every target takes the same options:
 | `--dry-run`, `--check`, `--diff`, `--force` | See [existing files](#existing-files). |
 
 `--stdout` prints the code of `openapi`, `asyncapi`, `jsonrpc`, `graphql` and `protobuf` as one text instead of writing
-it. The Ruby GraphQL code has a second file with signatures, so it needs `--target resolvers`, `--target rbs` or a
-directory. `--output` and `-o` are deprecated, see the [migration note](../migration/v0.18-to-v0.19.md).
+it. The GraphQL generator writes a second file with signatures for Ruby, so there it needs `--target resolvers`,
+`--target rbs` or a directory. `--output` and `-o` are deprecated, see the
+[migration note](../migration/v0.18-to-v0.19.md).
 
 `generate openapi` prints a warning to stderr for each construct that the code does not carry. With `--strict`, it fails
 instead. Generation runs no language toolchain.
@@ -229,8 +231,8 @@ The CLI does not currently provide a generic `run` or `serve` command for
 applications. Start apps using the generated or binding-native entrypoints:
 
 - Python: `uv run python -m my_api.app`
-- TypeScript: `node src/server.ts` or the package's dev script
+- TypeScript: `pnpm dev`
 - Rust: `cargo run`
 - Ruby: `bundle exec ruby bin/server`
 - PHP: `php bin/server.php`
-- Elixir: `mix run run.exs`
+- Elixir: `mix run --no-halt run.exs`

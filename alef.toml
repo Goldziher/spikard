@@ -1,5 +1,5 @@
 [workspace]
-alef_version = "1.0.3"
+alef_version = "1.1.0"
 languages = [
   "python",
   "node",
@@ -89,6 +89,10 @@ user_owned = [
   # asserted the canonical body, the harness served the frozen one, and the java suite failed one
   # test for months on a disagreement between two copies of the same fixture. If a path under
   # this heading is not a build manifest, it does not belong here. ~keep
+  #
+  # The two zig `build.zig` files were listed here too. They hold no hand-written content, and the
+  # frozen test app kept calling `Build.pathFromRoot`, which Zig 0.17 removed, and never ran
+  # asyncapi_test.zig. Only build.zig.zon stays: its URL and hash are set per release. ~keep
   # The Java service class is hand-written, unlike the frozen copy described above: alef has no
   # template for the configuration, for start and stop or for a failing handler, and renders its class
   # in a stage that calls no extension hook. A test in crates/spikard-alef-ext compares it with
@@ -109,7 +113,6 @@ user_owned = [
   "e2e/kotlin_android/build.gradle.kts",
   "e2e/node/package.json",
   "e2e/wasm/package.json",
-  "e2e/zig/build.zig",
   "test_apps/csharp/Spikard.E2eTests.csproj",
   "test_apps/dart/pubspec.yaml",
   "test_apps/elixir/mix.exs",
@@ -122,7 +125,6 @@ user_owned = [
   "test_apps/node/package.json",
   "test_apps/ruby/Gemfile",
   "test_apps/wasm/package.json",
-  "test_apps/zig/build.zig",
   "test_apps/zig/build.zig.zon",
 ]
 
@@ -405,8 +407,6 @@ source_crate_remaps = ["spikard-core", "spikard"]
 exclude_types = [
   "App",
   "AppError",
-  # ~keep alef emits `TestClient` for wasm, where `spikard_http` does not export it.
-  "TestClient",
   "BackgroundJobMetadata",
   "BackgroundTaskConfig",
   "GrpcConfig",
@@ -466,6 +466,10 @@ package_name = "spikard"
 package = "dev.spikard"
 ffi_style = "panama"
 
+# ~keep Only the versions where the alef default is behind Maven Central.
+[crates.java.dependency_versions]
+"maven:maven-source-plugin" = "3.5.0"
+
 [crates.dart]
 pubspec_name = "spikard"
 lib_name = "spikard"
@@ -493,9 +497,6 @@ module_name = "Spikard"
 package_name = "Spikard"
 min_macos_version = "13.0"
 min_ios_version = "16.0"
-# ~keep Swift generation fails on the flattened `HashMap` bag in `ProblemDetails.extensions`
-# (xberg-io/alef#1234). Remove once that is fixed.
-exclude_types = ["ProblemDetails"]
 
 [crates.swift.extra_dependencies]
 spikard-core = { path = "../../../crates/spikard-core" }
@@ -1156,7 +1157,7 @@ name = "Spikard"
 package_name = "Spikard"
 badge_url = "https://img.shields.io/nuget/v/Spikard?label=C%23&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. .NET bindings with full async/await support and support for .NET 10 and later."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. .NET bindings for .NET 10 and later, over the C FFI."
 package_manager = ["nuget"]
 snippets = { quickstart = "hello-world/app.md" }
 

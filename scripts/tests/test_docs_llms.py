@@ -118,6 +118,15 @@ class LlmsTests(DocsTree):
                 self.assert_reported("llms.txt: typed version in the line")
                 self.replace("zensical.toml", new, old)
 
+    def test_migration_guide_can_name_a_release(self) -> None:
+        """The first paragraph of a guide about releases is its description, and no other entry gets the exemption."""
+        self.write("docs/migration/v0.16-to-v0.17.md", "# Guide\n\nv0.17.2 changes the errors of v0.16.1.\n")
+        self.replace("zensical.toml", '{ "Auth" =', '{ "Upgrade" = "migration/v0.16-to-v0.17.md" }, { "Auth" =')
+        status, output = self.run_docs("check")
+        assert status == 0, output
+        self.replace("zensical.toml", '"Auth"', '"Auth after migration/0.17.2"')
+        self.assert_reported("llms.txt: typed version in the line '- [Auth after")
+
     def test_hand_written_copy_fails(self) -> None:
         """The build output has no second source."""
         self.write("docs/llms.txt", "# Test\n")

@@ -81,14 +81,14 @@ impl RubyScaffolder {
 
 source "https://rubygems.org"
 
-ruby ">= 3.2.0"
+ruby ">= 3.3.0"
 
 gem "{spikard}", "~> {PACKAGE_VERSION}"
 
 group :development, :test do
   gem "rspec", "~> 3.13"
-  gem "steep", "~> 1.9"
-  gem "rubocop", "~> 1.64"
+  gem "steep", "~> 2.2"
+  gem "rubocop", "~> 1.93"
 end
 "#
         )
@@ -139,7 +139,7 @@ A Spikard Ruby application.
 
 ## Requirements
 
-- Ruby 3.2+
+- Ruby 3.3+
 - Bundler
 
 ## Installation
@@ -458,14 +458,14 @@ mod tests {
 
         let gemfile = files.iter().find(|f| f.path.file_name().unwrap() == "Gemfile").unwrap();
 
-        assert!(gemfile.content.contains("ruby \">= 3.2.0\""));
+        assert!(gemfile.content.contains("ruby \">= 3.3.0\""));
         assert!(gemfile.content.contains(&format!(
             "gem \"{}\", \"~> {PACKAGE_VERSION}\"",
             coordinates::RUBY.package
         )));
         assert!(gemfile.content.contains("rspec"));
-        assert!(gemfile.content.contains("steep"));
-        assert!(gemfile.content.contains("rubocop"));
+        assert!(gemfile.content.contains("gem \"steep\", \"~> 2.2\""));
+        assert!(gemfile.content.contains("gem \"rubocop\", \"~> 1.93\""));
 
         Ok(())
     }

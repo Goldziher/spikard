@@ -20,6 +20,9 @@ use super::TargetLanguage;
 use super::rendered::RenderedFile;
 use crate::workspace::Workspace;
 
+const ROUTES_FILE: &str = "handlers.json";
+const OPENAPI_FILE: &str = "openapi.json";
+
 #[derive(Debug, Clone)]
 pub struct SqlCodegenConfig {
     pub schema_paths: Vec<PathBuf>,
@@ -63,25 +66,32 @@ pub fn render_sql(config: &SqlCodegenConfig, workspace: Option<&Workspace>) -> R
         .context("Failed to build handler set from SQL annotations")?;
 
     // Neither the route list, an array, nor the spec, which is to stay free of extensions, has a place
-    // for a marker, so the sidecar carries it for all three.
+    // for a marker, so the sidecar carries it for all three. It names the files of this run: without the
+    // spec, an `openapi.json` in the directory is the user's.
     let sidecar_path = config.output_dir.join("spikard-sql.json");
     let sidecar = serde_json::to_string_pretty(&set.sidecar).context("Failed to serialize sidecar")?;
+    let covered: &[&str] = if config.emit_openapi {
+        &[ROUTES_FILE, OPENAPI_FILE]
+    } else {
+        &[ROUTES_FILE]
+    };
     let mut files = vec![
         RenderedFile::covered_by(
-            config.output_dir.join("handlers.json"),
+            config.output_dir.join(ROUTES_FILE),
             "SQL-derived route metadata".to_string(),
             &serde_json::to_string_pretty(&set.routes).context("Failed to serialize routes")?,
             sidecar_path.clone(),
         ),
-        RenderedFile::json_object(
+        RenderedFile::json_object_covering(
             sidecar_path.clone(),
             "Per-language sidecar from SQL queries to handlers".to_string(),
             &sidecar,
+            covered,
         ),
     ];
     if config.emit_openapi {
         files.push(RenderedFile::covered_by(
-            config.output_dir.join("openapi.json"),
+            config.output_dir.join(OPENAPI_FILE),
             "OpenAPI 3.1 spec derived from SQL annotations".to_string(),
             &serde_json::to_string_pretty(&set.openapi).context("Failed to serialize OpenAPI spec")?,
             sidecar_path,

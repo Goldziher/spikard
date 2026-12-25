@@ -14,9 +14,19 @@ pub(crate) fn typescript_object_key(name: &str) -> String {
     }
 }
 
+/// `text` as a GraphQL string value in double quotes, whose escapes are those of JSON.
+pub(crate) fn graphql_string(text: &str) -> String {
+    serde_json::Value::from(text).to_string()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::typescript_object_key;
+    use super::{graphql_string, typescript_object_key};
+
+    #[test]
+    fn graphql_strings_escape_quotes_backslashes_and_line_breaks() {
+        assert_eq!(graphql_string("say \"hi\"\\\n\tyou"), r#""say \"hi\"\\\n\tyou""#);
+    }
 
     #[test]
     fn object_keys_are_quoted_only_when_needed() {

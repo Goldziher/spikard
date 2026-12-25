@@ -1823,3 +1823,84 @@ def to_builtins(value):
 
     Ok(root)
 }
+
+#[test]
+fn an_openapi_header_stays_inside_its_comment() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0\nBREAK */ out",
+        "info": { "title": "Test API\nBREAK */ out", "version": "1.0.0" },
+        "paths": {}
+    });
+    let schema_path = write_temp_file(dir.path(), "version.json", &schema.to_string());
+
+    for (language, marker) in [
+        (TargetLanguage::Python, "#"),
+        (TargetLanguage::TypeScript, "//"),
+        (TargetLanguage::Rust, "//"),
+        (TargetLanguage::Ruby, "#"),
+        (TargetLanguage::Php, "* BREAK *\\/ out"),
+    ] {
+        let code = generate_from_openapi(&schema_path, language, &DtoConfig::default())?.code;
+        let lines: Vec<_> = code.lines().filter(|line| line.contains("BREAK")).collect();
+        assert!(!lines.is_empty(), "{language:?}:\n{code}");
+        for line in lines {
+            assert!(line.trim_start().starts_with(marker), "{language:?}:\n{code}");
+        }
+    }
+
+    Ok(())
+}
+
+#[test]
+fn ruby_openapi_paths_and_parameter_names_are_escaped() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": { "/items/it's\\#x": { "get": {
+            "parameters": [
+                { "name": "it's", "in": "query", "schema": { "type": "integer" } }
+            ],
+            "responses": { "200": { "description": "ok" } }
+        } } }
+    });
+    let schema_path = write_temp_file(dir.path(), "quotes.json", &schema.to_string());
+
+    let generated = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &DtoConfig::default())?;
+
+    let code = &generated.code;
+    assert!(code.contains(r#"APP.get("/items/it's\\\#x""#), "{code}");
+    assert!(!code.contains("it's:"), "{code}");
+    assert!(
+        generated
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("the parameter `it's` is not available")),
+        "{:?}",
+        generated.diagnostics
+    );
+
+    Ok(())
+}
+
+#[test]
+fn python_openapi_handler_names_are_valid() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": { "/user-profiles": {
+            "get": { "responses": { "200": { "description": "ok" } } },
+            "post": { "operationId": "import", "responses": { "200": { "description": "ok" } } }
+        } }
+    });
+    let schema_path = write_temp_file(dir.path(), "names.json", &schema.to_string());
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &DtoConfig::default())?.code;
+
+    assert!(code.contains("async def get_user_profiles("), "{code}");
+    assert!(code.contains("async def import_("), "{code}");
+
+    Ok(())
+}

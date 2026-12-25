@@ -28,6 +28,11 @@ impl ProjectScaffolder for TypeScriptScaffolder {
         ));
 
         files.push(ScaffoldedFile::new(
+            PathBuf::from("pnpm-workspace.yaml"),
+            self.generate_pnpm_workspace(),
+        ));
+
+        files.push(ScaffoldedFile::new(
             PathBuf::from("tsconfig.json"),
             self.generate_tsconfig(),
         ));
@@ -79,7 +84,7 @@ impl TypeScriptScaffolder {
             r#"{{
 	"name": "{kebab_name}",
 	"version": "0.0.1",
-	"packageManager": "pnpm@12.11.2",
+	"packageManager": "pnpm@12.30.1",
 	"type": "module",
 	"description": "Spikard TypeScript application",
 	"main": "dist/server.js",
@@ -96,18 +101,24 @@ impl TypeScriptScaffolder {
 		"{spikard}": "^{PACKAGE_VERSION}"
 	}},
 	"devDependencies": {{
-		"@biomejs/biome": "^1.9.4",
-		"@types/node": "^20.0.0",
-		"tsx": "^4.21.0",
-		"typescript": "^5.9.3",
-		"vitest": "^1.0.0"
+		"@biomejs/biome": "^2.6.12",
+		"@types/node": "^26.6.12",
+		"tsx": "^4.23.16",
+		"typescript": "^7.1.2",
+		"vitest": "^5.1.2"
 	}},
 	"engines": {{
-		"node": ">=20"
+		"node": "^22.12.0 || ^24.0.0 || >=26.0.0"
 	}}
 }}
 "#
         )
+    }
+
+    /// pnpm fails an install while a dependency has a build script nobody reviewed. tsx depends on
+    /// esbuild, whose install script selects the platform binary.
+    fn generate_pnpm_workspace(&self) -> String {
+        "allowBuilds:\n  esbuild: true\n".to_string()
     }
 
     fn generate_tsconfig(&self) -> String {
@@ -116,7 +127,6 @@ impl TypeScriptScaffolder {
 		"allowJs": true,
 		"allowSyntheticDefaultImports": true,
 		"alwaysStrict": true,
-		"baseUrl": ".",
 		"declaration": true,
 		"esModuleInterop": true,
 		"exactOptionalPropertyTypes": true,
@@ -134,13 +144,16 @@ impl TypeScriptScaffolder {
 		"outDir": "dist",
 		"removeComments": true,
 		"resolveJsonModule": true,
+		"rootDir": "src",
 		"skipLibCheck": true,
 		"strict": true,
 		"strictBindCallApply": true,
 		"strictFunctionTypes": true,
 		"strictNullChecks": true,
 		"strictPropertyInitialization": true,
-		"target": "ES2022"
+		"target": "ES2022",
+		"tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
+		"types": ["node"]
 	},
 	"include": ["src/**/*.ts"],
 	"exclude": ["node_modules", "dist", "tests"]
@@ -214,8 +227,8 @@ A Spikard TypeScript application.
 
 ## Requirements
 
-- Node.js 20+
-- pnpm 10+
+- Node.js 22.12+, 24 or 26+
+- pnpm 12+
 
 ## Installation
 
@@ -385,6 +398,7 @@ mod tests {
         let file_paths: Vec<_> = files.iter().map(|f| f.path.to_string_lossy().to_string()).collect();
 
         assert!(file_paths.iter().any(|p| p == "package.json"));
+        assert!(file_paths.iter().any(|p| p == "pnpm-workspace.yaml"));
         assert!(file_paths.iter().any(|p| p == "tsconfig.json"));
         assert!(file_paths.iter().any(|p| p == "vitest.config.ts"));
         assert!(file_paths.iter().any(|p| p == ".gitignore"));
@@ -417,6 +431,21 @@ mod tests {
         Ok(())
     }
 
+    /// The range is the one Vitest 5 declares, which leaves out Node.js 23 and 25.
+    #[test]
+    fn test_typescript_scaffold_requires_a_node_version_vitest_supports() -> Result<()> {
+        let manifest: serde_json::Value = serde_json::from_str(&TypeScriptScaffolder.generate_package_json("my-app"))?;
+
+        assert_eq!(manifest["engines"]["node"], "^22.12.0 || ^24.0.0 || >=26.0.0");
+        assert!(
+            TypeScriptScaffolder
+                .generate_readme("my-app")
+                .contains("- Node.js 22.12+, 24 or 26+\n")
+        );
+
+        Ok(())
+    }
+
     #[test]
     fn test_typescript_scaffold_tsconfig_has_strict_mode() -> Result<()> {
         let temp_dir = TempDir::new()?;
@@ -434,6 +463,34 @@ mod tests {
         assert!(tsconfig.content.contains("\"target\": \"ES2022\""));
 
         Ok(())
+    }
+
+    /// TypeScript 7 rejects `baseUrl`, reports TS5011 when `outDir` is set without `rootDir` and the
+    /// sources are in a subdirectory, and loads no `@types` package that `types` does not name.
+    ///
+    /// With `rootDir` set, the incremental state file defaults to the project root. It would then
+    /// survive the removal of `dist`, and the next build would emit nothing.
+    #[test]
+    fn test_typescript_scaffold_tsconfig_suits_typescript_7() -> Result<()> {
+        let tsconfig: serde_json::Value = serde_json::from_str(&TypeScriptScaffolder.generate_tsconfig())?;
+        let options = &tsconfig["compilerOptions"];
+
+        assert_eq!(options["strict"], true);
+        assert!(options.get("baseUrl").is_none());
+        assert_eq!(options["rootDir"], "src");
+        assert_eq!(options["outDir"], "dist");
+        assert_eq!(options["tsBuildInfoFile"], "dist/tsconfig.tsbuildinfo");
+        assert_eq!(options["types"], serde_json::json!(["node"]));
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_typescript_scaffold_approves_the_esbuild_install_script() {
+        assert_eq!(
+            TypeScriptScaffolder.generate_pnpm_workspace(),
+            "allowBuilds:\n  esbuild: true\n"
+        );
     }
 
     #[test]

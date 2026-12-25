@@ -171,8 +171,15 @@ pub async fn handle_jsonrpc(
 /// Helper function to create RequestData from JSON-RPC HTTP context
 ///
 /// Creates a minimal RequestData with the headers and path of the HTTP request. The body is null
-/// here: the router sets it to the `params` of each call.
+/// here: the router sets it to the `params` of each call, serialized as JSON. The `content-type`
+/// entry describes that body, so it is always `application/json`, whatever the request repeats.
 fn create_jsonrpc_request_data(headers: &HeaderMap, uri: &axum::http::Uri) -> RequestData {
+    let mut headers = extract_headers(headers);
+    headers.insert(
+        header::CONTENT_TYPE.as_str().to_string(),
+        "application/json".to_string(),
+    );
+
     RequestData {
         path_params: Arc::new(HashMap::new()),
         query_params: Arc::new(serde_json::json!({})),
@@ -180,7 +187,7 @@ fn create_jsonrpc_request_data(headers: &HeaderMap, uri: &axum::http::Uri) -> Re
         raw_query_params: Arc::new(HashMap::new()),
         body: Arc::new(serde_json::Value::Null),
         raw_body: None,
-        headers: Arc::new(extract_headers(headers)),
+        headers: Arc::new(headers),
         cookies: Arc::new(HashMap::new()),
         method: "POST".to_string(),
         path: uri.path().to_string(),
@@ -205,7 +212,8 @@ fn validate_content_type(headers: &HeaderMap) -> bool {
         None => true,
         Some(value) => {
             if let Ok(ct) = value.to_str() {
-                ct.to_lowercase().contains("application/json")
+                let media_type = ct.split(';').next().unwrap_or_default();
+                media_type.trim().eq_ignore_ascii_case("application/json")
             } else {
                 false
             }
@@ -396,6 +404,15 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(header::CONTENT_TYPE, "text/plain".parse().unwrap());
         assert!(!validate_content_type(&headers));
+    }
+
+    #[test]
+    fn test_validate_content_type_compares_the_media_type() {
+        for value in ["text/plain; note=application/json", "application/jsonlines"] {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::CONTENT_TYPE, value.parse().unwrap());
+            assert!(!validate_content_type(&headers), "{value}");
+        }
     }
 
     #[test]

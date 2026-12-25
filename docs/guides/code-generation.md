@@ -37,8 +37,6 @@ Generate Types/DTOs
     ↓
 Generate Handlers/Resolvers
     ↓
-Format Code (language-specific)
-    ↓
 Output Files
 ```
 
@@ -652,7 +650,7 @@ The same version of Spikard writes the same bytes for the same input and options
 
 ## Quality Validation
 
-`spikard generate` runs no quality tools. Run them in your project, where the Spikard packages are installed, or let `spikard doctor` run them:
+Generation does not run quality tools on the generated code. [`spikard doctor`](../cli/usage.md#doctor) runs the tools that a project has. You can also run them yourself:
 
 ### Python
 
@@ -795,7 +793,7 @@ Additional Options:
 spikard generate graphql <schema> [OPTIONS]
 
 Additional Options:
-  --target <types|resolvers|schema|all>   What to generate (default: all)
+  --target <types|resolvers|schema|rbs|all>   What to generate (default: all); rbs is for Ruby only
 ```
 
 #### Protobuf
@@ -804,6 +802,7 @@ Additional Options:
 spikard generate protobuf <proto-file> [OPTIONS]
 
 Additional Options:
+  --target <target>          What to generate (default: all)
   --include <path>           Add import path for dependencies
 ```
 
@@ -1003,7 +1002,7 @@ Error: Permission denied: ./generated/handlers.py
 
 ### Getting Help
 
-- **Documentation**: <https://github.com/Goldziher/spikard/docs>
+- **Documentation**: <https://goldziher.github.io/spikard/>
 - **Examples**: See `testing_data/schemas/` directory
 - **Issues**: <https://github.com/Goldziher/spikard/issues>
 - **ADRs**: `docs/adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md`, `docs/adr/0010-protobuf-grpc-code-generation.md`

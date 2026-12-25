@@ -1,7 +1,7 @@
 # Testing
 
 The Rust crate ships an in-process test client for HTTP, WebSocket and SSE routes. The `TestClient` that
-Python and TypeScript export covers GraphQL requests only, and PHP and Ruby `App` classes have no in-process
+Python and TypeScript export cannot be created from an `App`, and the PHP and Ruby `App` classes have no in-process
 HTTP client. In those languages, start the application and send it requests with any HTTP client.
 
 ## Quick Start

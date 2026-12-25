@@ -1,5 +1,9 @@
 # Java examples
 
+> [!WARNING]
+> The tests do not work with the current source. They need `Server`, `App.config` and `App.start`, which the package does
+> not have, so `mise run examples:java` fails. The programs themselves use the existing API.
+
 Small applications that use the public API of `dev.spikard:spikard`. Each directory holds the program (`Main.java`), its
 tests (`test/`) and a README with the command to run it and the expected output.
 

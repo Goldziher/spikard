@@ -2558,3 +2558,95 @@ fn test_complex_real_world_schema() -> Result<()> {
 
     Ok(())
 }
+
+/// A schema whose text holds what ends or changes a string literal in the target languages.
+const SCHEMA_WITH_SPECIAL_TEXT: &str = r##"
+    """
+    Ends with a "quote" and #{x} \d, \""" too
+    SDL
+    says "bye"
+    """
+    type User {
+        name(prefix: String = "a\\b"): String @deprecated(reason: "back\\slash */ \"x\"")
+    }
+    type Query { user: User }
+"##;
+
+const SPECIAL_DESCRIPTION: &str = "Ends with a \"quote\" and #{x} \\d, \"\"\" too\nSDL\nsays \"bye\"";
+
+fn assert_special_text_survives(sdl: &str) -> Result<()> {
+    let parsed = parse_graphql_sdl_string(sdl)?;
+    let user = &parsed.types["User"];
+    assert_eq!(user.description.as_deref(), Some(SPECIAL_DESCRIPTION));
+    assert_eq!(
+        user.fields[0].deprecation_reason.as_deref(),
+        Some("back\\slash */ \"x\"")
+    );
+    assert_eq!(user.fields[0].arguments[0].default_value.as_deref(), Some(r#""a\\b""#));
+    Ok(())
+}
+
+/// `literal` without the backslash before each escaped character.
+fn unescape(literal: &str) -> String {
+    let mut text = String::new();
+    let mut characters = literal.chars();
+    while let Some(character) = characters.next() {
+        text.push(if character == '\\' {
+            characters.next().expect("an escaped character")
+        } else {
+            character
+        });
+    }
+    text
+}
+
+#[test]
+fn test_python_schema_embeds_descriptions_in_a_string() -> Result<()> {
+    let result = generate_python_graphql(SCHEMA_WITH_SPECIAL_TEXT, "schema")?;
+
+    let (_, rest) = result.split_once("type_defs = \"\"\"\n").expect("start of the SDL");
+    let (literal, _) = rest.split_once("\"\"\"").expect("end of the SDL");
+    assert!(literal.contains("type Query"), "the literal ends early:\n{result}");
+    assert_special_text_survives(&unescape(literal))
+}
+
+#[test]
+fn test_ruby_schema_embeds_descriptions_in_a_heredoc() -> Result<()> {
+    let result = generate_ruby_graphql(SCHEMA_WITH_SPECIAL_TEXT, "schema")?;
+
+    let (_, rest) = result.split_once("SCHEMA_SDL = <<~SDL\n").expect("start of the SDL");
+    let (literal, _) = rest.split_once("\nSDL\n").expect("end of the SDL");
+    assert!(!literal.contains(" #{x}"), "the heredoc interpolates:\n{result}");
+    assert_special_text_survives(&unescape(&literal.replace("\\x53", "S")))
+}
+
+#[test]
+fn test_typescript_deprecation_reason_stays_inside_its_comment() -> Result<()> {
+    let result = generate_typescript_graphql(SCHEMA_WITH_SPECIAL_TEXT, "types")?;
+
+    assert!(
+        result.contains("/** @deprecated back\\slash *\\/ \"x\" */"),
+        "reason not escaped:\n{result}"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_rust_scalar_description_stays_inside_its_comment() -> Result<()> {
+    let schema = r#"
+        """
+        An amount of money
+        in cents
+        """
+        scalar Money
+        type Query { price: Money }
+    "#;
+
+    let result = generate_rust_graphql(schema, "types")?;
+
+    assert!(
+        result.contains("/// Custom scalar type: An amount of money\n/// in cents\npub type Money = String;"),
+        "description leaves the comment:\n{result}"
+    );
+    Ok(())
+}

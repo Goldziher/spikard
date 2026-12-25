@@ -1,5 +1,8 @@
 # Testing
 
+> [!WARNING]
+> The handler test does not compile with the current source, so both tests fail. See [Elixir examples](../README.md).
+
 The handler is a module of its own in `calculator.exs`, so a test can call it without a server. A second test runs the
 program on a free port. Both are in `../test/testing_test.exs`.
 

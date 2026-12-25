@@ -307,9 +307,9 @@
         "status_code": 401,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/unauthorized",
-          "title": "Unauthorized",
+          "title": "Missing or invalid Authorization header",
           "status": 401,
-          "detail": "Authentication required"
+          "detail": "Expected 'Authorization: Bearer <token>'"
         }
       }
     },
@@ -348,9 +348,9 @@
         "status_code": 403,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/forbidden",
-          "title": "Forbidden",
+          "title": "Missing authentication context",
           "status": 403,
-          "detail": "Insufficient permissions to access this resource"
+          "detail": "Authorization requires an authenticated caller; no JWT claims were found on this request"
         }
       }
     },

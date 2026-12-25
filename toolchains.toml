@@ -1,4 +1,4 @@
-baseline = "v1.27.16"
+baseline = "v1.29.0"
 task_sets = ["alef-bindings", "alef-publish", "governance", "lint-format", "rust"]
 
 [task_overrides]

@@ -446,7 +446,6 @@ pub mod error_codes {
     /// Invalid params
     ///
     /// Invalid method parameter(s).
-    #[cfg(test)]
     pub const INVALID_PARAMS: i32 = -32602;
 
     /// Internal error

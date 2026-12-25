@@ -276,7 +276,7 @@ fn method_params_to_zod(params: &[crate::codegen::openrpc::spec_parser::OpenRpcP
 
 fn object_schema_to_zod(schema: &Value) -> String {
     let Some(properties) = schema.get("properties").and_then(Value::as_object) else {
-        return "z.record(z.unknown())".to_string();
+        return "z.record(z.string(), z.unknown())".to_string();
     };
 
     let required_fields = schema

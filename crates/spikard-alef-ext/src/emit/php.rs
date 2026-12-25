@@ -25,7 +25,7 @@ const MODULE_BUILD_WITH_SERVICE: &str =
 /// The declaration of the service module, which alef does not write for PHP.
 const SERVICE_MODULE: &str = "\n#[path = \"service_configured.rs\"]\nmod service;\n";
 
-/// The head of the `config.m4` body as alef 1.0.3 renders it.
+/// The head of the `config.m4` body as alef renders it.
 ///
 /// `PHP_ARG_ENABLE` sets `PHP_SPIKARD_PHP`, never `PHP_SPIKARD_PHP_ENABLED`, so the block and the
 /// cargo build in it are always skipped.
@@ -46,14 +46,14 @@ const CONFIG_M4_FIXED_HEAD: &str = r#"if test "$PHP_SPIKARD_PHP" != "no"; then
   PHP_ADD_BUILD_DIR([.])
 "#;
 
-/// The cargo call of the `config.m4` body as alef 1.0.3 renders it.
-const CONFIG_M4_STOCK_BUILD: &str = "cargo build --release) || exit 1";
+/// The cargo command as alef renders it.
+///
+/// The whole of `crates/spikard-php/src/lib.rs` is gated on the `extension-module` feature, which is not a default
+/// feature. Without it cargo builds a library that has no `get_module` symbol, and PHP cannot load it.
+const CONFIG_M4_STOCK_BUILD: &str = "cargo build --release)";
 
 /// The working replacement for [`CONFIG_M4_STOCK_BUILD`].
-///
-/// `extension-module` gates the whole crate and is not a default feature. A build without it
-/// succeeds and gives a library that has no `get_module`.
-const CONFIG_M4_FIXED_BUILD: &str = "cargo build --release --features extension-module) || exit 1";
+const CONFIG_M4_FIXED_BUILD: &str = "cargo build --release --features extension-module)";
 
 /// The root manifest, which PIE and Packagist read.
 const ROOT_MANIFEST: &str = "composer.json";
@@ -61,7 +61,7 @@ const ROOT_MANIFEST: &str = "composer.json";
 /// The manifest of the Composer library that holds `App`.
 const PACKAGE_MANIFEST: &str = "packages/php/composer.json";
 
-/// The PSR-4 entry of the root manifest as alef 1.0.3 renders it. The target holds the Rust sources
+/// The PSR-4 entry of the root manifest as alef renders it. The target holds the Rust sources
 /// and class stubs that only throw, so nothing may autoload from it.
 const STOCK_AUTOLOAD: &str = r#""Spikard\\Php\\": "crates/spikard-php/src/""#;
 
@@ -75,7 +75,7 @@ const FIXED_AUTOLOAD: &str = r#""Spikard\\": "packages/php/src/""#;
 ///
 /// # Errors
 ///
-/// Returns an error if the root manifest is missing or has another form than alef 1.0.3 gives it.
+/// Returns an error if the root manifest is missing or has another form than alef gives it.
 pub fn wire_composer_manifests(files: &mut Vec<GeneratedFile>) -> Result<()> {
     let root = Path::new(ROOT_MANIFEST);
     replace_exactly(files, root, STOCK_AUTOLOAD, FIXED_AUTOLOAD, 1)?;
@@ -143,7 +143,7 @@ pub fn wire_config_m4(files: &mut [GeneratedFile]) {
 ///
 /// # Errors
 ///
-/// Returns an error if `lib.rs` does not build its module entry as alef 1.0.3 does.
+/// Returns an error if `lib.rs` does not build its module entry as alef does.
 pub fn transform(files: &mut Vec<GeneratedFile>) -> Result<()> {
     wire_config_m4(files);
     wire_service(files)
@@ -208,13 +208,16 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
 
 #[cfg(test)]
 mod tests {
-    use super::{PACKAGE_MANIFEST, ROOT_MANIFEST, emit, transform, wire_composer_manifests, wire_config_m4};
+    use super::{
+        CONFIG_M4_FIXED_BUILD, PACKAGE_MANIFEST, ROOT_MANIFEST, emit, transform, wire_composer_manifests,
+        wire_config_m4,
+    };
     use crate::config::HttpExtensionConfig;
     use alef::core::backend::GeneratedFile;
     use alef::core::ir::ApiSurface;
     use std::path::{Path, PathBuf};
 
-    /// `config.m4` as alef 1.0.3 renders it for this repository.
+    /// `config.m4` as alef renders it for this repository.
     const STOCK_CONFIG_M4: &str = r#"dnl Configuration for Rust-based PHP extension via ext-php-rs.
 dnl Allows phpize to recognize this extension during source compilation (PIE fallback).
 
@@ -275,7 +278,7 @@ fi
         assert_eq!(wire("config.m4", COMMITTED_CONFIG_M4), COMMITTED_CONFIG_M4);
     }
 
-    /// `composer.json` as alef 1.0.3 renders it for this repository, without the parts not read here.
+    /// `composer.json` as alef renders it for this repository, without the parts not read here.
     const STOCK_MANIFEST: &str = r#"{
   "name": "goldziher/spikard",
   "description": "Codegen-first polyglot web toolkit with a Rust core and bindings for 14 languages",
@@ -360,13 +363,12 @@ fi
     }
 
     #[test]
-    fn config_m4_builds_the_extension_module() {
-        assert_eq!(
-            COMMITTED_CONFIG_M4
-                .matches("cargo build --release --features extension-module")
-                .count(),
-            1
-        );
+    fn config_m4_builds_the_feature_the_extension_is_gated_on() {
+        let manifest = include_str!("../../../spikard-php/Cargo.toml");
+        let library = include_str!("../../../spikard-php/src/lib.rs");
+        assert!(manifest.contains("\nextension-module = []\n"));
+        assert!(library.contains("#![cfg(feature = \"extension-module\")]"));
+        assert_eq!(COMMITTED_CONFIG_M4.matches(CONFIG_M4_FIXED_BUILD).count(), 1);
     }
 
     #[test]
@@ -374,7 +376,7 @@ fi
         assert_eq!(wire("other.m4", STOCK_CONFIG_M4), STOCK_CONFIG_M4);
     }
 
-    /// The part of `get_module` this extension changes, shortened from what alef 1.0.3 renders.
+    /// The part of `get_module` this extension changes, shortened from what alef renders.
     const STOCK_LIB_RS: &str = r"        let builder = builder
             .class::<RouteBuilder>()
         ;

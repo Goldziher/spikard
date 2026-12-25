@@ -957,4 +957,28 @@ mod tests {
         let err = generator.generate_test_app(&channels, "mqtt").unwrap_err().to_string();
         assert!(err.contains("Unsupported protocol for PHP test app"));
     }
+
+    #[test]
+    fn spec_text_is_escaped() {
+        let channels = [ChannelInfo {
+            name: "files".to_string(),
+            path: "/files/*/it's".to_string(),
+            messages: vec!["changed".to_string()],
+            message_definitions: vec![ChannelMessage {
+                name: "changed".to_string(),
+                schema_name: "changed".to_string(),
+                schema: Some(serde_json::json!({
+                    "type": "object",
+                    "properties": {"kind": {"type": "string", "enum": ["it's", "C:\\"]}},
+                    "required": ["kind"]
+                })),
+            }],
+        }];
+        let code = PhpAsyncApiGenerator
+            .generate_handler_app(&channels, "websocket")
+            .expect("the handlers render");
+        assert!(code.contains(" * WebSocket handler for /files/*\\/it's\n"), "{code}");
+        assert!(code.contains("addWebSocket(\"/files/*/it's\", "), "{code}");
+        assert!(code.contains(r#"["it's", "C:\\"]"#), "{code}");
+    }
 }

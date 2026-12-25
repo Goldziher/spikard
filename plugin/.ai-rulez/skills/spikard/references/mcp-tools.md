@@ -1,6 +1,6 @@
 # Spikard MCP Tools
 
-Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and is required unless `spikard.toml` names one; `init_project` defaults to `python`. `out` is a directory. `stdout: true` returns the code in `inline_code` instead of writing it. Every generator also takes `dry_run`, `check` (fails with `stale_output` if a run would change a file), `diff` (returns the changes as a patch) and `force`. The installed server's `tools/list` answer is authoritative.
+Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and is required unless `spikard.toml` names one; `init_project` defaults to `python`. `out` is a directory. `stdout: true` returns the code in `inline_code` instead of writing it. Every generator also takes `dry_run`, `check` (fails with `stale_output` if a run would change a file), `diff` (returns the changes as a patch) and `force`. The tool list that the installed server returns is authoritative.
 
 ## `init_project`
 

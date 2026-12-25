@@ -598,8 +598,8 @@ fn render_graphql(workspace: &Workspace, request: &GenerateGraphqlRequest) -> Re
 ///
 /// # Errors
 ///
-/// Returns an error if no language is given, the schema or an import cannot be parsed or the output cannot
-/// be written.
+/// Returns an error if no language is given, an include directory does not exist, the schema or an import
+/// cannot be parsed or the output cannot be written.
 pub fn generate_protobuf(
     workspace: &Workspace,
     request: &GenerateProtobufRequest,
@@ -619,7 +619,7 @@ fn render_protobuf(workspace: &Workspace, request: &GenerateProtobufRequest) -> 
                 language: language.into(),
                 output: output_file(workspace, &request.options, "protobuf_services", language)?,
                 target: request.target.as_str().to_string(),
-                include_paths: resolve_all(workspace, &request.include)?,
+                include_paths: inputs(workspace, &request.include)?,
             },
             dto: None,
         },
@@ -805,10 +805,6 @@ fn inline(artifacts: Artifacts, options: &GenerateOptions) -> Result<GenerationR
 
 fn inputs(workspace: &Workspace, paths: &[ProjectPath]) -> Result<Vec<PathBuf>, OperationError> {
     paths.iter().map(|path| input(workspace, path)).collect()
-}
-
-fn resolve_all(workspace: &Workspace, paths: &[ProjectPath]) -> Result<Vec<PathBuf>, OperationError> {
-    paths.iter().map(|path| Ok(workspace.resolve(path)?)).collect()
 }
 
 /// Check that `target` exists for `language`.
@@ -1115,6 +1111,27 @@ mod tests {
 
         assert_eq!(error.code(), ErrorCode::PathOutsideRoot);
         assert!(!root.join("code").exists());
+    }
+
+    /// An import that is not found is skipped, so a misspelled directory would leave types out.
+    #[test]
+    fn a_missing_include_directory_is_an_error() {
+        let directory = tempdir().expect("temp dir");
+        std::fs::write(
+            directory.path().join("api.proto"),
+            "syntax = \"proto3\";\nmessage Note {\n  string id = 1;\n}\n",
+        )
+        .expect("write schema");
+        let workspace = Workspace::at(directory.path()).expect("root");
+        let request =
+            serde_json::from_value(json!({ "schema": "api.proto", "language": "python", "include": ["prto"] }))
+                .expect("request");
+
+        let error = generate_protobuf(&workspace, &request).expect_err("the directory is missing");
+
+        assert_eq!(error.code(), ErrorCode::InputNotFound);
+        assert!(error.to_string().contains("prto"), "{error}");
+        assert!(!directory.path().join("generated").exists());
     }
 
     #[test]

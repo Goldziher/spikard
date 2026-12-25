@@ -1,5 +1,9 @@
 # Authentication
 
+> [!WARNING]
+> Do not use this program yet. The current package has no authentication options, so the program does not give the results
+> below.
+
 `/account` needs a JWT, `/admin` needs a JWT with the `admin` role, and `/report` needs an API key. The app reads
 both secrets from the environment and does not start without them.
 

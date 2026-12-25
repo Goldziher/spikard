@@ -118,6 +118,11 @@ Before you tag it:
 - [ ] The rehearsal on the release branch is green, and a second one with `fail_build` skips every job after the builds.
 - [ ] `mise run docs:check` passes, and you have read the output of `changelog.py`.
 - [ ] `Package.swift` has the checksum of a bundle built from this branch.
+- [ ] **Agent Evaluation** has run on the release branch for Python, TypeScript and Ruby, and you have downloaded its three
+  files `agent-eval-LANGUAGE.json`. In each one `complete` and `control_is_lower` are true. The threshold is 80% of the
+  attempts with `llms-full.txt` (`pass_threshold` in `scripts/evals/tasks.toml`). The evaluation is advisory: a language
+  below the threshold does not stop the candidate, but each failed topic needs an open documentation issue or a reason in
+  the release notes. `scripts/evals/README.md` explains the result.
 - [ ] A trusted publisher exists at crates.io, PyPI, RubyGems and pub.dev for every package in
   [Set up trusted publishing](#set-up-trusted-publishing). These four have no stored token to fall back on.
 - [ ] The stored tokens in [Tokens that stay](#tokens-that-stay) are valid, and an owner of each one can be reached.
@@ -129,6 +134,8 @@ After it is released:
 - [ ] Every job of the run is green, including the published-package tests.
 - [ ] `verify_registries.py` finds nothing missing, and `gh attestation verify` accepts one file of the release.
 - [ ] `npm view @spikard/node dist-tags` shows the candidate as `next` and not as `latest`.
+- [ ] The GitHub release has the three result files of the agent evaluation, and its text states the attempted and passed
+  tasks per language: `gh release upload vVERSION agent-eval-python.json agent-eval-typescript.json agent-eval-ruby.json`.
 
 Release the final version from the same commits. It gets a new version number and a new build; a candidate is never
 renamed.

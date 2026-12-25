@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import unittest
 import zipfile
 from collections.abc import Callable
@@ -218,6 +219,38 @@ class ReleaseFlowTests(unittest.TestCase):
         ):
             with self.subTest(message=message):
                 self.assert_rejects(old, new, message, check_release_flow.REHEARSAL)
+
+    def test_a_download_that_no_job_uploads_fails(self) -> None:
+        """download-artifact accepts a pattern without a match, so the job would run on nothing."""
+        for old, new, file in (
+            ("pattern: release-gems-*", "pattern: release-ruby-*", check_release_flow.PUBLISH),
+            ('"release-gems-*"', '"release-ruby-*"', check_release_flow.REHEARSAL),
+            ('"release-php-linux-x86_64-php8.4"', '"release-php8.4-linux"', check_release_flow.REHEARSAL),
+            ("name: release-dart", "name: release-pub", "publish-pubdev.yaml"),
+        ):
+            with self.subTest(new=new, file=file):
+                self.assert_rejects(old, new, ", which no job uploads", file)
+
+    def test_patterns_overlap_when_one_name_fits_both(self) -> None:
+        """An expression in the name of an upload stands for any text."""
+        for first, second, expected in (
+            ("release-hex", "release-hex", True),
+            ("release-hex", "release-hex-docs", False),
+            ("release-elixir-linux-*", "release-elixir-*-nif-*", True),
+            ("release-npm*", "release-npm", True),
+            ("release-ruby-*", "release-gems-*", False),
+        ):
+            with self.subTest(first=first, second=second):
+                assert check_release_flow.overlap(first, second) is expected
+                assert check_release_flow.overlap(second, first) is expected
+
+    def test_the_gems_are_published_with_the_ruby_of_mise(self) -> None:
+        """The job has no checkout, so it cannot read the version from mise.toml."""
+        jobs = yaml.safe_load((WORKFLOWS / check_release_flow.PUBLISH).read_text(encoding="utf-8"))["jobs"]
+        steps = jobs["publish-rubygems"]["steps"]
+        assert not any("actions/checkout@" in step.get("uses", "") for step in steps)
+        ruby = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tools"]["ruby"]
+        assert [step["with"]["tools"] for step in steps if "setup-mise@" in step.get("uses", "")] == [f"ruby={ruby}"]
 
     def test_an_empty_directory_fails(self) -> None:
         """A moved workflow is not a pass."""

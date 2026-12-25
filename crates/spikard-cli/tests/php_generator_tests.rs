@@ -722,3 +722,43 @@ fn php_generator_includes_phpdoc_comments() {
     assert!(output.contains("This endpoint tests something important"));
     assert!(output.contains("@return array"));
 }
+
+#[test]
+fn php_generator_orders_controllers_by_name_and_escapes_spec_text() {
+    let names = [
+        "users", "admins", "teams", "orders", "invoices", "files", "zones", "books",
+    ];
+    let paths: serde_json::Map<_, _> = names
+        .iter()
+        .map(|name| {
+            (
+                format!("/{name}/it's"),
+                serde_json::json!({"get": {
+                    "summary": "Match */ everything",
+                    "responses": {"204": {"description": "done"}}
+                }}),
+            )
+        })
+        .collect();
+    let spec: OpenAPI = serde_json::from_value(serde_json::json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Order", "version": "1.0.0"},
+        "paths": paths
+    }))
+    .expect("spec");
+    let output = PhpGenerator::new(spec, PhpDtoStyle::ReadonlyClass)
+        .generate()
+        .expect("generate");
+
+    let controllers: Vec<_> = output
+        .lines()
+        .filter(|line| line.starts_with("class ") && line.ends_with("Controller"))
+        .collect();
+    assert_eq!(controllers.len(), names.len());
+    assert!(controllers.is_sorted(), "{controllers:?}");
+    assert!(
+        output.contains("#[Route(\"/users/it's\", methods: ['GET'])]"),
+        "{output}"
+    );
+    assert!(output.contains("     * Match *\\/ everything\n"), "{output}");
+}

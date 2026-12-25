@@ -143,3 +143,116 @@ fn typescript_generation_handles_simple_schema_without_cycles() {
     assert!(output.contains("id: z.string()"), "Should have id as string");
     assert!(output.contains("name: z.string()"), "Should have name as string");
 }
+
+fn generate_document(document: &serde_json::Value) -> String {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let schema_path = directory.path().join("openapi.json");
+    std::fs::write(&schema_path, document.to_string()).expect("Failed to write schema file");
+    generate_typescript(&schema_path)
+}
+
+fn generate(schemas: &serde_json::Value) -> String {
+    generate_document(&serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test */ API", "version": "1.0.0" },
+        "paths": {},
+        "components": { "schemas": schemas }
+    }))
+}
+
+fn position(output: &str, text: &str) -> usize {
+    output.find(text).unwrap_or_else(|| panic!("no `{text}` in:\n{output}"))
+}
+
+#[test]
+fn schemas_of_a_cycle_are_declared_and_evaluated_on_first_use() {
+    let reference = |name: &str| serde_json::json!({ "$ref": format!("#/components/schemas/{name}") });
+    let output = generate(&serde_json::json!({
+        "Tree": { "type": "object", "properties": {
+            "children": { "type": "array", "items": reference("Tree") }
+        } },
+        "Author": { "type": "object", "properties": { "book": reference("Book") } },
+        "Book": { "type": "object", "properties": { "author": reference("Author") } },
+        "Shelf": { "type": "object", "properties": { "book": reference("Book") } }
+    }));
+
+    position(&output, "export const TreeSchema: z.ZodType<Tree> = z.object({");
+    position(&output, "z.lazy(() => TreeSchema)");
+    let author = position(&output, "export const AuthorSchema: z.ZodType<Author> = z.object({");
+    position(&output, "z.lazy(() => BookSchema)");
+    let book = position(&output, "export const BookSchema: z.ZodType<Book> = z.object({");
+    let shelf = position(&output, "export const ShelfSchema = z.object({");
+    assert!(author < book && book < shelf, "{output}");
+}
+
+#[test]
+fn a_component_that_is_not_an_object_keeps_its_type_and_follows_its_variants() {
+    let output = generate(&serde_json::json!({
+        "Animal": { "oneOf": [
+            { "$ref": "#/components/schemas/Zebra" },
+            { "$ref": "#/components/schemas/Yak" }
+        ] },
+        "Yak": { "type": "object", "properties": { "id": { "type": "string" } } },
+        "Zebra": { "type": "object", "properties": { "id": { "type": "string" } } },
+        "Status": { "type": "string", "enum": ["on", "off"], "nullable": true },
+        "Switch": { "type": "object", "properties": {
+            "status": { "$ref": "#/components/schemas/Status" }
+        } }
+    }));
+
+    position(&output, "export const StatusSchema = z.enum([\"on\", \"off\"])");
+    position(&output, "  status: StatusSchema.nullable().optional(),");
+    let animal = position(
+        &output,
+        "export const AnimalSchema = z.union([ZebraSchema, YakSchema]);",
+    );
+    assert!(position(&output, "export const YakSchema") < animal, "{output}");
+    assert!(position(&output, "export const ZebraSchema") < animal, "{output}");
+}
+
+#[test]
+fn a_description_stays_inside_its_comment() {
+    let output = generate(&serde_json::json!({
+        "File": { "type": "object", "description": "Any /files/*/meta\nor none", "properties": {} }
+    }));
+    position(&output, "/**\n * Any /files/*\\/meta\n * or none\n */");
+}
+
+fn generate_paths(paths: &serde_json::Value) -> String {
+    generate_document(&serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": paths
+    }))
+}
+
+#[test]
+fn a_summary_and_a_wildcard_path_stay_inside_the_comment_of_their_handler() {
+    let output = generate_paths(&serde_json::json!({
+        "/a/*/b": { "get": { "summary": "All */ of\nit", "responses": { "200": { "description": "ok" } } } }
+    }));
+    position(
+        &output,
+        "/**\n * All *\\/ of\n * it\n */\nexport async function getAB(\n",
+    );
+    position(&output, "  app.get(\n    \"/a/*/b\",");
+}
+
+#[test]
+fn handler_names_and_inline_property_names_are_valid() {
+    let output = generate_paths(&serde_json::json!({
+        "/user-profiles": {
+            "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": {
+                "type": "object",
+                "required": ["user-id"],
+                "properties": { "name": { "type": "string" }, "user-id": { "type": "string" } }
+            } } } } } },
+            "delete": { "operationId": "delete", "responses": { "200": { "description": "ok" } } }
+        }
+    }));
+    position(&output, "  name: z.string().optional(),");
+    position(&output, "  \"user-id\": z.string(),");
+    position(&output, "export async function getUserProfiles(");
+    position(&output, "export async function delete_(");
+    position(&output, "    delete_,\n  );");
+}

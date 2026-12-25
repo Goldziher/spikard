@@ -52,8 +52,9 @@ has longer programs, also for Elixir, Go, Java and C#.
 
 === "PHP"
 
-    Install the `spikard_php` extension and the PHP package (see [Installation](installation.md)). Save the program as
-    `public/app.php`, because it loads `../vendor/autoload.php`. Then run:
+    Install the PHP package and build the `spikard_php` extension from the source (see [Installation](installation.md)):
+    in the published extension up to and including 0.18, `run()` fails. Save the program as `public/app.php`,
+    because it loads `../vendor/autoload.php`. Then run:
 
     ```bash
     php -d extension=spikard_php public/app.php
@@ -77,8 +78,16 @@ curl http://127.0.0.1:8000/hello/Ada
 { "message": "Hello, Ada!" }
 ```
 
-The PHP program has the fixed path `/hello` and answers `Hello, World!`, because a handler registered with `get`
-receives no request ([#231](https://github.com/Goldziher/spikard/issues/231)).
+The PHP program has the fixed path `/hello`, because a handler registered with `get` receives no request
+([#231](https://github.com/Goldziher/spikard/issues/231)):
+
+```bash
+curl http://127.0.0.1:8000/hello
+```
+
+```json
+{ "message": "Hello, World!" }
+```
 
 ## Next steps
 

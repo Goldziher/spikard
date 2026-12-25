@@ -1,5 +1,9 @@
 # Go examples
 
+> [!WARNING]
+> These programs do not work with the current source. They use `Request`, `HTTPError` and handlers with three parameters,
+> which the package does not have.
+
 Small applications that use the public API of `github.com/Goldziher/spikard/packages/go`. Each directory holds the program
 (`main.go`), its tests (`main_test.go`) and a README with the command to run it and the expected output.
 

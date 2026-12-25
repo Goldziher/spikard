@@ -34,7 +34,11 @@ allow = [
 ]
 confidence-threshold = 0.8
 exceptions = [
+  # Only tools/benchmark-harness uses it, and that crate is not published.
+  { allow = ["CDDL-1.0"], crate = "inferno" },
   { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },
+  { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+  { allow = ["bzip2-1.0.6"], crate = "libbz2-rs-sys" },
   { allow = ["MPL-2.0"], crate = "ascii_utils" },
   { allow = ["MPL-2.0"], crate = "fast_chemail" },
   { allow = ["MPL-2.0"], crate = "cbindgen" },

@@ -52,7 +52,7 @@
 {% elif language == "java" %}
 - **JVM binding** — foreign function and memory API over the C FFI, no JNI
 {% elif language == "csharp" %}
-- **.NET async API** — P/Invoke bindings with async/await
+- **.NET binding** — P/Invoke over the C FFI, with async handlers
 {% elif language == "dart" %}
 - **Flutter-compatible FFI** — Future and Stream APIs
 - **Typed server API** — `App` takes `Request` to `Response` handlers and throws a `SpikardException` on failure
@@ -74,14 +74,14 @@
 
 There is no server in this package: it has no application, route, or handler API.
 {% else %}
-- **Type-safe routing** — HTTP definitions with path, query, body, and header validation across all bindings
+- **Routing** — path, query, header and body validation in the Rust core
 {% if codegen is defined and codegen %}
-- **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and JSON-RPC 2.0 support
+- **Spec-driven codegen** — the `spikard` CLI generates code from OpenAPI, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
 {% endif %}
 - **Shared fixtures** — the [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
-- **Tower middleware** — compression, rate limiting, timeouts, auth (JWT/API key), static files
+- **Middleware** — compression, rate limiting, timeouts and auth (JWT/API key) from the Rust core
 {% if lifecycle_hooks is defined and lifecycle_hooks %}
-- **Lifecycle hooks** — `onRequest`, `preValidation`, `preHandler`, `onResponse`, `onError`
+- **Lifecycle hooks** — `on_request`, `pre_validation`, `pre_handler`, `on_response`, `on_error`
 {% endif %}
 {% endif %}
 
@@ -124,24 +124,27 @@ exports and which tests it passes.
 {% else %}
 | Feature | Support |
 |---|---|
-| **Type-safe routing** | Path, query, body, and header parameter validation |
+| **Routing** | Path, query, body, and header parameter validation |
 {% if request_data is defined %}
 | **Request data** | {{ request_data }} |
-{% else %}
-| **Request extraction** | Typed structs for JSON, form data, multipart, and raw bodies |
 {% endif %}
 {% if codegen is defined and codegen %}
-| **Spec support** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · JSON-RPC 2.0 |
+| **Code generation** | OpenAPI · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
 {% endif %}
-| **Middleware** | Compression, rate limiting, timeouts, authentication, static files |
+| **Middleware** | Compression, rate limiting, timeouts, authentication |
+{% if language == "rust" %}
+| **Static files** | Directories served by the HTTP server |
+{% endif %}
 {% if lifecycle_hooks is defined and lifecycle_hooks %}
 | **Lifecycle hooks** | Request, pre-validation, pre-handler, response, and error hooks |
 {% endif %}
 {% if websocket_sse is defined and websocket_sse %}
-| **WebSocket & SSE** | Bidirectional streams and server-sent events |
+| **WebSocket & SSE** | Answers to WebSocket messages, and server-sent events |
 {% endif %}
-| **Error handling** | Consistent error responses across all bindings via ProblemDetails |
-| **Fixture testing** | Shared JSON fixtures for behavioral consistency across languages |
+| **Validation errors** | `422` responses with RFC 9457 problem details |
+
+The [support matrix]({{ docs_url }}/reference/support-matrix/) lists what this package exports and which fixtures its
+suite passes.
 
 <details>
 <summary><strong>Routing</strong></summary>

@@ -132,7 +132,7 @@ and the fixtures its test suite passes.
     pnpm add {{ package.wasm }}
     ```
 
-    WASM provides client-side type stubs and serialization helpers for talking to a remote Spikard server. No server-side runtime.
+    This package has codecs, validation and configuration types. It has no server.
 
 === "Rust"
 

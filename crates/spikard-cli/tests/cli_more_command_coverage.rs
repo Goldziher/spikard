@@ -62,6 +62,7 @@ fn cli_init_command_creates_expected_project_structures_for_each_binding() -> Re
             "ts-demo",
             vec![
                 "package.json",
+                "pnpm-workspace.yaml",
                 "tsconfig.json",
                 "vitest.config.ts",
                 ".gitignore",

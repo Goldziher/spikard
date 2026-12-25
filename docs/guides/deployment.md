@@ -23,7 +23,9 @@ either into a container. The `spikard` CLI has no command that serves an applica
 
 === "PHP"
 
-    Install the extension and the package first, as [Installation](../getting-started/installation.md) shows.
+    Install the extension and the package first, as [Installation](../getting-started/installation.md) shows. Up to and
+    including 0.18, the published extension has no `app_run` function, so `run()` fails. Build the extension from the
+    source.
 
     --8<-- "snippets/php/run_app.md"
 
@@ -53,11 +55,9 @@ Set the address in `ServerConfig`. This Rust program keeps the safe default and 
 - `0.0.0.0` means every network interface. Use it only where something else limits who can connect: a private container
   network, a firewall or a reverse proxy.
 
-!!! warning "Python, Ruby, PHP and Elixir cannot change the address yet"
-    `run()` in these packages ignores the server configuration and always listens on `127.0.0.1`. Only the
-    address is fixed: set `SPIKARD_SERVER_PORT` to change the port. To run one of them in a container, put the reverse
-    proxy in the same network namespace: the same pod in Kubernetes, or `network_mode: "service:<name>"` in Docker
-    Compose.
+The bindings take the address from their `ServerConfig` too. Only the low-level Python class `spikard.service.App` ignores
+it; use `spikard.App`. Up to and including 0.18, `run()` in Python, Ruby and Elixir ignores `ServerConfig` and always
+listens on `127.0.0.1`.
 
 ### Container image
 
@@ -79,8 +79,9 @@ USER nobody
 CMD ["your_app"]
 ```
 
-Replace `your_app` with the name of your binary. To try the image without exposing it to your network, publish the port
-on the loopback address of the host:
+Replace `your_app` with the name of your binary. The build needs Rust 1.99 or later, so any `rust` image from that
+version on works. To try the image without exposing it to your network, publish the port on the loopback address of the
+host:
 
 ```bash
 docker build -t your-app .
