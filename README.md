@@ -271,7 +271,10 @@ Run `mise tasks ls` for the full task catalog.
 <summary><strong>Project status</strong></summary>
 
 - Experimental and pre-1.0 — see the note at the top of this README. APIs change between releases.
-- Binding packages follow the Rust crate version.
+- Every binding package is built from the workspace version, the one the Rust crates use. From 1.0.0, Tier 2 and
+  Tier 3 bindings will publish it as a pre-release. See
+  [Versioning and stability](https://goldziher.github.io/spikard/concepts/versioning/) for the tiers.
+- The [roadmap](https://goldziher.github.io/spikard/roadmap/) lists what 1.0.0 will contain and what comes after it.
 - E2E coverage is fixture-driven and shared across supported language targets.
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on modifying generated bindings.
 
