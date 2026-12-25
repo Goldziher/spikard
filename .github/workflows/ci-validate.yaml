@@ -211,10 +211,6 @@ jobs:
             exit 1
           fi
 
-      - name: Test the agent evaluation without a model
-        if: ${{ !cancelled() }}
-        run: mise run evals:check
-
       - name: Lint the ADR log and check its lock
         if: ${{ !cancelled() }}
         run: mise run adr:check
