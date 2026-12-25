@@ -1123,7 +1123,7 @@ end
             r#"<?php
 declare(strict_types=1);
 
-namespace SpikardGenerated;
+namespace Symfony\Component\Routing\Attribute;
 
 #[\Attribute(\Attribute::TARGET_METHOD)]
 final class Route
@@ -1251,6 +1251,33 @@ class EnumType extends Type
     /** @param array<string, mixed> $config */
     public function __construct(array $config = [])
     {
+    }
+}
+
+class CustomScalarType extends Type
+{
+    /** @param array<string, mixed> $config */
+    public function __construct(array $config)
+    {
+    }
+}
+
+class Directive
+{
+    /** @param array<string, mixed> $config */
+    public function __construct(array $config)
+    {
+    }
+}
+
+namespace GraphQL;
+
+class GraphQL
+{
+    /** @return array<string, \GraphQL\Type\Definition\Directive> */
+    public static function getStandardDirectives(): array
+    {
+        return [];
     }
 }
 
