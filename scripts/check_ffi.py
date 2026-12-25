@@ -6,6 +6,7 @@ Commands:
   header   apply the rules below to the committed header
   drift    regenerate the header through cargo and compare every committed copy with HEAD
   smoke    compile crates/spikard-ffi/tests/smoke.c against the header and a built library, and run it
+  callers  compare the Java and C# declarations of the registration functions with the header
 
 Rules on the header:
 
@@ -41,6 +42,23 @@ COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 PREPROCESSOR = re.compile(r"^[ \t]*#[^\n]*$", re.MULTILINE)
 FUNCTION = re.compile(r"(?P<returns>[\w \t*]+?)\b(?P<name>spikard_\w+)\s*\((?P<parameters>[^;{}]*)\)\s*;")
 STRUCT_DECLARATION = re.compile(r"\btypedef\s+struct\s+(\w+)\s+\1\s*;")
+# Where Java and C# declare C functions: the directory, the file suffix and the form of a declaration. ~keep
+HOST_SOURCES = (
+    (
+        Path("packages/java/src/main"),
+        ".java",
+        re.compile(
+            r"\.find\(\"(?P<name>spikard_\w+)\"\)(?:(?!\.find\(\"spikard_).)*?"
+            r"FunctionDescriptor\.of\((?P<parameters>[^;]*)\)\s*;",
+            re.DOTALL,
+        ),
+    ),
+    (
+        Path("packages/csharp/src"),
+        ".cs",
+        re.compile(r"\bextern\s+\w+\s+(?P<name>spikard_\w+)\s*\((?P<parameters>[^;]*)\)\s*;"),
+    ),
+)
 SMOKE_RESULT = re.compile(r"^(\d+) checks, 0 failures$", re.MULTILINE)
 
 
@@ -110,6 +128,56 @@ def check_header(path: Path) -> int:
     ]
     problems += [f"unused-declaration: struct {name}" for name in unused_declarations(text)]
     print(f"{path}: {len(functions)} functions, {len(free_functions)} `_free` functions, {len(problems)} problems")
+    for problem in problems:
+        print(f"  {problem}")
+    return 1 if problems else 0
+
+
+def parameter_count(parameters: str) -> int:
+    """Return the number of parameters of a C or C# declaration; a function pointer is one parameter."""
+    if parameters.strip() in ("", "void"):
+        return 0
+    depth, count = 0, 1
+    for character in parameters:
+        depth += (character in "([") - (character in ")]")
+        count += character == "," and depth == 0
+    return count
+
+
+def check_callers(root: Path) -> int:
+    """Compare the parameter counts in the Java and C# bindings with the header and return the exit status.
+
+    Go and Zig compile against the header. Java and C# declare each function again, so a parameter that is
+    missing there, such as `context_free`, fails neither the build nor the lookup: the library reads
+    garbage.
+    """
+    expected = {
+        function.name: parameter_count(function.parameters)
+        for function in parse_functions((root / HEADER).read_text(encoding="utf-8"))
+        if "context_free" in function.parameters
+    }
+    if not expected:
+        message = f"{HEADER}: no function takes `context_free`"
+        raise CheckError(message)
+    examined = 0
+    problems = []
+    for directory, suffix, declaration in HOST_SOURCES:
+        declared = 0
+        for path in sorted((root / directory).rglob(f"*{suffix}")):
+            for match in declaration.finditer(COMMENT.sub("", path.read_text(encoding="utf-8"))):
+                name, parameters = match["name"], match["parameters"]
+                if name not in expected:
+                    continue
+                declared += 1
+                # The first layout of a Java function descriptor is the return type. ~keep
+                count = parameters.count("ValueLayout.") - 1 if suffix == ".java" else parameter_count(parameters)
+                if count != expected[name]:
+                    problems.append(f"{path.relative_to(root)}: {name} has {count} parameters, not {expected[name]}")
+        if declared == 0:
+            message = f"{directory}: no {suffix} file declares a registration function"
+            raise CheckError(message)
+        examined += declared
+    print(f"{examined} declarations examined, {len(problems)} problems")
     for problem in problems:
         print(f"  {problem}")
     return 1 if problems else 0
@@ -185,7 +253,16 @@ def run_smoke(root: Path, library_dir: Path, include_dir: Path) -> int:
         raise CheckError(message)
     with tempfile.TemporaryDirectory() as directory:
         program = str(Path(directory) / "smoke")
-        command = [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", f"-I{include_dir}", str(root / SMOKE_SOURCE)]
+        command = [
+            compiler,
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-pthread",
+            f"-I{include_dir}",
+            str(root / SMOKE_SOURCE),
+        ]
         command += ["-o", program, f"-L{library_dir}", f"-l{LIBRARY}", f"-Wl,-rpath,{library_dir}"]
         if run(command, root).returncode != 0:
             print(f"{SMOKE_SOURCE} does not compile against {include_dir / HEADER_NAME}")
@@ -209,6 +286,7 @@ def main(arguments: list[str] | None = None) -> int:
     header = commands.add_parser("header", help="apply the rules to the header")
     header.add_argument("path", nargs="?", type=Path, default=ROOT / HEADER)
     commands.add_parser("drift", help="regenerate the header and compare the committed copies")
+    commands.add_parser("callers", help="compare the Java and C# declarations with the header")
     smoke = commands.add_parser("smoke", help="compile and run the C smoke test")
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     smoke.add_argument("--library-dir", type=Path, default=target / "release")
@@ -218,6 +296,8 @@ def main(arguments: list[str] | None = None) -> int:
             return check_header(options.path)
         if options.command == "drift":
             return check_drift(ROOT)
+        if options.command == "callers":
+            return check_callers(ROOT)
         return run_smoke(ROOT, options.library_dir, ROOT / HEADER.parent)
     except CheckError as error:
         print(f"error: {error}", file=sys.stderr)

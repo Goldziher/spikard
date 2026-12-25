@@ -231,6 +231,77 @@ class DriftTests(unittest.TestCase):
         assert "tracked copies" in error_of(self.drift)
 
 
+CALLER_HEADER = """\
+int32_t spikard_app_get(SPIKARDAlefHandle owner, char *(*callback)(void *context, const char *request),
+                        void *context, void (*context_free)(void *context), const char *path);
+int32_t spikard_app_ep_run(SPIKARDAlefHandle owner);
+"""
+JAVA_CALLER = """\
+/** Calls spikard_app_get. */
+MemorySegment address = LOOKUP.find("spikard_app_get").or(() -> LOOKUP.find("_spikard_app_get")).orElseThrow();
+FunctionDescriptor get = FunctionDescriptor.of(
+    ValueLayout.JAVA_INT, // the result, as ValueLayout.JAVA_INT
+    ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS
+);
+MemorySegment run = LOOKUP.find("spikard_app_ep_run").orElseThrow();
+FunctionDescriptor descriptor = FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG);
+"""
+CSHARP_CALLER = """\
+public static extern int spikard_app_get(
+    ulong owner,
+    HandlerCallback callback,
+    IntPtr context,
+    ContextFree contextFree,
+    [MarshalAs(UnmanagedType.LPUTF8Str)] string path
+);
+"""
+
+
+class CallerTests(unittest.TestCase):
+    """Compare sample Java and C# declarations with a header."""
+
+    def check(
+        self, header: str = CALLER_HEADER, java: str = JAVA_CALLER, csharp: str = CSHARP_CALLER
+    ) -> tuple[int, str]:
+        """Run the check and return the exit status and the output."""
+        sources = {
+            gate.HEADER: header,
+            Path("packages/java/src/main/java/App.java"): java,
+            Path("packages/csharp/src/Spikard/Native.cs"): csharp,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            for path, text in sources.items():
+                (Path(directory) / path).parent.mkdir(parents=True)
+                (Path(directory) / path).write_text(text, encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                status = gate.check_callers(Path(directory))
+        return status, output.getvalue()
+
+    def test_declarations_with_every_parameter_pass(self) -> None:
+        """Declarations with every parameter pass."""
+        assert self.check() == (0, "2 declarations examined, 0 problems\n")
+
+    def test_a_declaration_without_the_destructor_fails(self) -> None:
+        """A declaration without the destructor fails."""
+        status, output = self.check(
+            java=JAVA_CALLER.replace("ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ", "ValueLayout.JAVA_LONG, ", 1)
+        )
+        assert status == 1
+        assert "App.java: spikard_app_get has 4 parameters, not 5" in output
+        status, output = self.check(csharp=CSHARP_CALLER.replace("    ContextFree contextFree,\n", ""))
+        assert status == 1
+        assert "Native.cs: spikard_app_get has 4 parameters, not 5" in output
+
+    def test_nothing_to_compare_is_an_error(self) -> None:
+        """Nothing to compare is an error."""
+        assert "no function takes" in error_of(
+            partial(self.check, header=CALLER_HEADER.replace("context_free", "other"))
+        )
+        assert "no .java file" in error_of(partial(self.check, java="class App {}"))
+        assert "no .cs file" in error_of(partial(self.check, csharp="class App {}"))
+
+
 class SmokeTests(unittest.TestCase):
     """Run the smoke test with a stub for the C compiler."""
 
