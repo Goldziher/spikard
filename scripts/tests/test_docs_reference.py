@@ -172,7 +172,7 @@ class ReferenceTests(Tree):
         self.refresh()
         self.write(APP, PYTHON + "    def stop(self) -> None: ...\n")
         self.assert_problem(f"{PYTHON_PAGE}: no entry for App.stop()")
-        self.assert_problem("alef.toml: the App sections are out of date")
+        self.assert_problem("alef.toml: the App sections are out of date; run docs_reference.py render, then `mise run")
 
     def test_a_changed_signature_is_reported(self) -> None:
         """An entry with an old signature fails the check."""
@@ -212,8 +212,8 @@ class ReferenceTests(Tree):
         assert self.run_script("render")[0] == 2
 
 
-class SurfaceTests(Tree):
-    """Read a small package of each language."""
+class SurfaceTree(Tree):
+    """A small package of one language."""
 
     def surface(self, slug: str, files: dict[str, str]) -> tuple[dict[str, list[app_surface.Overload]], list[str]]:
         """Return the overloads of each function by name, and the names of the aliases."""
@@ -231,6 +231,10 @@ class SurfaceTests(Tree):
         except app_surface.SurfaceError as error:
             return str(error)
         return ""
+
+
+class ScriptingSurfaceTests(SurfaceTree):
+    """Read a small package of each scripting language."""
 
     def test_typescript(self) -> None:
         """Overloads share an entry."""
@@ -257,6 +261,39 @@ export declare class App {
         assert entries["App.get()"][1].text == "Register a GET route with options."
         assert entries["App.get()"][1].signature.endswith("\n): this")
         assert aliases == ["Handler"]
+
+    def test_typescript_describes_the_types_that_signatures_name(self) -> None:
+        """The options of a route are followed to the types they extend, and other types are left out."""
+        text = """/** Name. */
+export type Method = "GET";
+
+export type Handler = () => Response;
+
+/** Settings. */
+export interface Middleware {
+  /** Not a Method. */
+  bodyLimit?: number;
+}
+
+/** Options of a route. */
+export interface RouteOptions<Body = unknown> extends Middleware {
+  body?: Schema<Body>;
+}
+
+export declare class App {
+  constructor();
+  get(path: string, options: RouteOptions, handler: Handler): this;
+}
+"""
+        name = "crates/spikard-node/app.d.ts"
+        self.write(name, text)
+        with mock.patch.object(app_surface, "check_complete"):
+            _, aliases = app_surface.read(self.root, LANGUAGES["typescript"])
+        assert [alias.name for alias in aliases] == ["Handler", "RouteOptions", "Middleware"]
+        assert aliases[1].text == "Options of a route."
+        assert aliases[1].signature.endswith("extends Middleware {\n  body?: Schema<Body>;\n}")
+        renamed = text.replace("type Handler", "type Callback")
+        assert "no declaration of Handler" in self.failure("typescript", {name: renamed})
 
     def test_ruby(self) -> None:
         """Private methods are left out."""
@@ -318,37 +355,84 @@ final class App
     def test_elixir(self) -> None:
         """A function shows its specification, and a public one without a specification is an error."""
         text = '''defmodule Spikard.App do
+  @moduledoc """
+  Builds an application.
+
+      App.new()
+      |> App.run()
+
+  Options come last.
+  """
+
+  @type t :: %__MODULE__{config: config()}
+  @type config :: map() | nil
+  @type unused :: atom()
+  @type response :: map()
+
+  @typedoc "An option."
+  @type option ::
+          {:body, map()}
+          | {:middleware, [middleware_option()]}
+
+  @type middleware_option :: {:cors, map()}
+
   @typedoc "Answers a request."
   @type handler :: (Request.t() -> map())
 
   @doc """
   Register a handler.
   """
-  @spec get(t(), String.t(), handler()) :: t()
-  def get(app, path, handler), do: route(app, path, handler)
+  @spec get(t(), String.t(), handler(), [option()]) :: t()
+  def get(app, path, handler, opts), do: route(app, path, handler)
 
   defp route(app, _path, _handler), do: app
 end
 '''
         name = "packages/elixir/lib/spikard/app.ex"
         entries, aliases = self.surface("elixir", {name: text})
-        overload = app_surface.Overload("@spec get(t(), String.t(), handler()) :: t()", "Register a handler.")
+        overload = app_surface.Overload(
+            "@spec get(t(), String.t(), handler(), [option()]) :: t()", "Register a handler."
+        )
         assert entries == {"Spikard.App.get()": [overload]}
-        assert aliases == ["handler"]
+        assert aliases == ["handler", "response", "config", "option", "middleware_option"]
+        with mock.patch.object(app_surface, "check_complete"):
+            types, _ = app_surface.read(self.root, LANGUAGES["elixir"])
+        example = "```elixir\nApp.new()\n|> App.run()\n```"
+        assert types[0].text == f"Builds an application.\n\n{example}\n\nOptions come last."
+        assert "no declaration of response" in self.failure(
+            "elixir", {name: text.replace("@type response", "@typep r")}
+        )
         assert "no @spec for stop" in self.failure(
             "elixir", {name: text.replace("  defp", "  def stop(app), do: app\n\n  defp")}
         )
 
+
+class CompiledSurfaceTests(SurfaceTree):
+    """Read a small package of each compiled language."""
+
     def test_go(self) -> None:
-        """Methods come from every file of the package except its tests."""
+        """Methods come from every file of the package except its tests, and an option lists what makes one."""
         files = {
+            "packages/go/typed.go": "type TypedHandler func(dto any) error\n\ntype TypedApp struct {\n\tinner *App\n}\n\n"
+            "// Get registers a route.\nfunc (a *TypedApp) Get(path string, opts ...RouteOption) error {\n}\n\n"
+            "// RouteOption changes a route.\ntype RouteOption func(*RouteBuilder) error\n\n"
+            "// WithLimit sets a limit.\nfunc WithLimit(bytes uint) RouteOption {\n}\n",
             "packages/go/app.go": "// App wraps an *Owner.\ntype App struct {\n\towner int\n}\n\n"
             "// NewApp creates an App.\nfunc NewApp() (*App, error) {\n}\n\nfunc (s *App) hidden() {\n}\n",
             "packages/go/run.go": "// Run serves [App] requests.\nfunc (s *App) Run(ctx context.Context) error {\n}\n",
             "packages/go/app_test.go": "func (s *App) OnlyInTests() {\n}\n",
         }
-        entries, _ = self.surface("go", files)
-        assert list(entries) == ["NewApp()", "App.Run()"]
+        entries, aliases = self.surface("go", files)
+        assert list(entries) == ["TypedApp.Get()", "NewApp()", "App.Run()"]
+        assert aliases == ["TypedHandler", "RouteOption"]
+        with mock.patch.object(app_surface, "check_complete"):
+            _, found = app_surface.read(self.root, LANGUAGES["go"])
+        assert found[1].signature == (
+            "type RouteOption func(*RouteBuilder) error\n\n"
+            "// WithLimit sets a limit.\nfunc WithLimit(bytes uint) RouteOption"
+        )
+        self.write("packages/go/run.go", files["packages/go/run.go"] + "\nfunc (s *App) Start() *Server {\n}\n")
+        assert "no declaration of Server" in self.failure("go", {})
         assert entries["App.Run()"][0].text == "Run serves `App` requests."
         assert entries["App.Run()"][0].signature == "func (s *App) Run(ctx context.Context) error"
 
@@ -374,7 +458,10 @@ end
     }
 }
 """
-        entries, _ = self.surface("java", {"packages/java/src/main/java/dev/spikard/App.java": text})
+        java = "packages/java/src/main/java/dev/spikard"
+        callable_type = "public interface Callable {\n    String call(String request);\n}\n"
+        entries, aliases = self.surface("java", {f"{java}/App.java": text, f"{java}/Callable.java": callable_type})
+        assert aliases == ["Callable"]
         assert list(entries) == ["App.get()"]
         method = entries["App.get()"][0]
         assert method.signature == "public App get(final String path)"
@@ -388,14 +475,26 @@ end
             "packages/kotlin/src/main/kotlin/App.kt": "/**\n * Adds routes.\n *\n * ```kotlin\n * app.routes {\n"
             " *     get<Int>()\n * }\n * ```\n */\npublic fun App.routes(\n    block: Routes.() -> Unit,\n"
             "): App = apply {}\n",
-            "packages/kotlin/src/main/kotlin/Routes.kt": "public class Routes internal constructor() {\n"
+            "packages/kotlin/src/main/kotlin/Routes.kt": "public typealias RouteHandler = () -> Unit\n\n"
+            "public typealias RouteOptions = () -> Unit\n\npublic class Routes internal constructor() {\n"
             "    public fun get(options: Options = { this }): Unit =\n        route()\n\n"
             "    private fun hidden() {\n    }\n}\n",
+            "packages/java/src/main/java/dev/spikard/Callable.java": "public interface Callable {\n    void call();\n}\n",
+            "packages/java/src/main/java/dev/spikard/App.java": "public class App {\n    public App() {\n    }\n\n"
+            "    public App config(final ServerConfig config) {\n    }\n\n    public int get(final String path) {\n"
+            "    }\n\n    public void start() {\n    }\n}\n",
         }
-        entries, _ = self.surface("kotlin", files)
+        entries, aliases = self.surface("kotlin", files)
+        assert aliases == ["RouteHandler", "RouteOptions"]
         assert list(entries) == ["App.routes()", "Routes.get()"]
         assert "```kotlin\napp.routes {\n    get<Int>()\n}\n```" in entries["App.routes()"][0].text
         assert entries["Routes.get()"][0].signature == "public fun get(options: Options = { this }): Unit"
+        with mock.patch.object(app_surface, "check_complete"):
+            types, _ = app_surface.read(self.root, LANGUAGES["kotlin"])
+        assert types[0].text.startswith("`App` is the Java class `dev.spikard.App`")
+        assert "(api-java.md#app) describes `App()`, `App.config()` and `App.start()`." in types[0].text
+        (self.root / "packages/java/src/main/java/dev/spikard/App.java").unlink()
+        assert "no declaration of App" in self.failure("kotlin", {})
 
     def test_csharp(self) -> None:
         """XML comments become Markdown, and a type declared twice is an error."""
