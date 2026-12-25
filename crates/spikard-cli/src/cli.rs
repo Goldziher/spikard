@@ -141,7 +141,11 @@ enum GenerateCommand {
     Protobuf(GenerateProtobufRequest),
     /// Generate PHP DTO classes (Request/Response) for Spikard integration
     PhpDto(GeneratePhpDtoRequest),
-    /// Generate routes + `OpenAPI` + sidecar from annotated SQL queries (via scythe)
+    /// Preview: describe the routes of annotated SQL queries in JSON files, without handlers
+    ///
+    /// Writes `handlers.json` (routes), `openapi.json` (`OpenAPI` 3.1) and `spikard-sql.json` (a sidecar that
+    /// maps routes to query functions). The files may change in any release. To get handler skeletons, pass
+    /// `openapi.json` to `spikard generate openapi`. The database access is yours to write.
     Sql(GenerateSqlRequest),
 }
 

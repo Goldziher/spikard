@@ -319,7 +319,7 @@ pub struct GeneratePhpDtoRequest {
     pub force: bool,
 }
 
-/// Generate routes, an `OpenAPI` spec and a language sidecar from annotated SQL queries.
+/// Preview: write routes, an `OpenAPI` spec and a language sidecar for annotated SQL queries, as JSON.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -650,7 +650,7 @@ pub fn generate_php_dto(
     plan::generate(workspace, files, options)
 }
 
-/// Generate routes, an `OpenAPI` spec and a language sidecar from annotated SQL queries.
+/// Write routes, an `OpenAPI` spec and a language sidecar for annotated SQL queries, as JSON.
 ///
 /// # Errors
 ///
