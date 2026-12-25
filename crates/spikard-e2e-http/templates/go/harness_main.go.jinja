@@ -13,13 +13,14 @@
    - method_enum_import: import path for Method (e.g., "my_app")
    - method_enum_class: class name for method enum (e.g., "GET", "POST")
    - register_route_method: app method to register routes (e.g., "RegisterRoute")
-   - start_background_method: non-blocking serve entrypoint (e.g., "StartBackground")
+   - start_method: non-blocking serve entrypoint (e.g., "Start")
    - port: binding port (e.g., 8012)
    - routes_json: JSON array of routes, escaped for a Go string literal (see harness.rs)
 #}
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -59,6 +60,7 @@ type Behaviour struct {
 
 const defaultPort = {{ port }}
 const host = "127.0.0.1"
+const shutdownTimeout = 5 * time.Second
 
 // resolvePort reads SPIKARD_SERVER_PORT, set by the spawner when it allocates
 // a free ephemeral port, falling back to the configured default port.
@@ -98,13 +100,14 @@ func main() {
 		log.Fatalf("%d of %d routes are not registered", failures, len(routes))
 	}
 
-	// Start the server on a background OS thread.  StartBackground blocks until
-	// the TCP socket is bound, so the server is guaranteed to be accepting
-	// connections when this call returns.  This avoids the goroutine + polling
-	// pattern that previously exhausted cgo OS threads.
-	serverHandle, err := app.{{ start_background_method }}(host, port)
+	listenHost := host
+	if err := app.Config(&{{ import_alias }}.ServerConfig{Host: &listenHost, Port: &port}); err != nil {
+		log.Fatalf("configure app: %v", err)
+	}
+	// {{ start_method }} returns once the server accepts connections.
+	server, err := app.{{ start_method }}(context.Background())
 	if err != nil {
-		log.Fatalf("start background server on %s:%d: %v", host, port, err)
+		log.Fatalf("start server on %s:%d: %v", host, port, err)
 	}
 
 	// Signal readiness to the parent test process.
@@ -115,7 +118,11 @@ func main() {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	<-sigChan
-	serverHandle.Stop()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shut down server: %v", err)
+	}
 }
 
 // methodMap maps fixture method names (UPPERCASE) to framework method enum constants (PascalCase).
@@ -154,12 +161,13 @@ func register(app *{{ import_alias }}.App, route Route) error {
 	if route.FileParams != "" {
 		builder = builder.FileParamsJSON(json.RawMessage(route.FileParams))
 	}
+	// RegisterRoute copies the builder. The setters return the same builder, or nil when they fail.
+	defer builder.Free()
 	for name, config := range route.Middleware {
 		if builder, err = configure(builder, name, config); err != nil {
 			return fmt.Errorf("configure %s: %w", name, err)
 		}
 	}
-	// RegisterRoute consumes the builder: the Rust FFI layer frees it, so do NOT call builder.Free().
 	return app.{{ register_route_method }}(handler, builder)
 }
 

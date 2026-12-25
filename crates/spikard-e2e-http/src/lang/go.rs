@@ -69,8 +69,7 @@ fn render_harness_main(_e2e_config: &E2eConfig, routes: &[HarnessRoute], go_modu
             imports => vec![go_module_path.to_owned()],
             import_alias => import_alias,
             register_route_method => "RegisterRoute",
-            run_method => "Run",
-            start_background_method => "StartBackground",
+            start_method => "Start",
             port => 8012,
             routes_json => routes_json,
         })

@@ -53,13 +53,12 @@ const PORT_WIRING: [(&str, &str, &str, &str); 9] = [
         r#"let effectivePort = ProcessInfo.processInfo.environment["SPIKARD_SERVER_PORT"].flatMap { UInt16($0) } ?? 8123"#,
         r#"try app.config(host: "127.0.0.1", port: effectivePort)"#,
     ),
-    // `StartBackground` applies the host and port as a `ServerConfig` before it runs the app. The
-    // Go harness has its own fixed default port. ~keep
+    // The Go harness has its own fixed default port. ~keep
     (
         "go",
         "main.go",
         r#"os.Getenv("SPIKARD_SERVER_PORT")"#,
-        "app.StartBackground(host, port)",
+        "ServerConfig{Host: &listenHost, Port: &port}",
     ),
     (
         "java",
