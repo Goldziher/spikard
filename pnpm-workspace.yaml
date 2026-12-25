@@ -1,6 +1,7 @@
 packages:
   - "crates/spikard-node"
   - "e2e/node"
+  - "examples/typescript"
 allowBuilds:
   esbuild: true
 # ~keep @spikard/node pins its platform packages to the workspace version, which npm has only after a
