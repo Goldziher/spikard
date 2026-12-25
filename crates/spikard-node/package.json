@@ -70,7 +70,7 @@
     "access": "public"
   },
   "devDependencies": {
-    "@napi-rs/cli": "^3.10.8"
+    "@napi-rs/cli": "^3.13.0"
   },
   "packageManager": "pnpm@12.30.1"
 }
