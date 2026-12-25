@@ -3,12 +3,10 @@
 //!
 //! Demonstrates Server-Sent Events support in Spikard matching the AsyncAPI notifications specification.
 
-use axum::{Router, routing::get};
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::json;
-use spikard_http::{SseEvent, SseEventProducer, SseState, sse_handler};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use spikard_http::{RouterBuilder, Server, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute};
 use tokio::time::{Duration, sleep};
 use tracing::info;
 
@@ -43,15 +41,25 @@ enum Notification {
     },
 }
 
-/// Notification producer implementing SseEventProducer trait
+/// Events that one connection gets
+const EVENTS_PER_CONNECTION: usize = 10;
+
+/// The producer of one connection. The factory creates it, so every client gets its own sequence.
 struct NotificationProducer {
-    counter: AtomicUsize,
+    next: usize,
+    end: usize,
 }
 
 impl NotificationProducer {
-    fn new() -> Self {
+    /// Start after the last event that the client got, if it connects again.
+    fn resume(last_event_id: Option<&str>) -> Self {
+        let next = last_event_id
+            .and_then(|id| id.strip_prefix("event_"))
+            .and_then(|number| number.parse::<usize>().ok())
+            .map_or(0, |last| last.saturating_add(1));
         Self {
-            counter: AtomicUsize::new(0),
+            next,
+            end: next.saturating_add(EVENTS_PER_CONNECTION),
         }
     }
 
@@ -87,15 +95,15 @@ impl NotificationProducer {
 }
 
 impl SseEventProducer for NotificationProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         sleep(Duration::from_secs(2)).await;
 
-        let count = self.counter.fetch_add(1, Ordering::Relaxed);
-
-        if count >= 10 {
-            info!("Completed sending 10 notifications");
+        let count = self.next;
+        if count >= self.end {
+            info!("Completed sending {} notifications", EVENTS_PER_CONNECTION);
             return None;
         }
+        self.next += 1;
 
         let notification = self.create_notification(count);
         let event_type = match &notification {
@@ -117,34 +125,27 @@ impl SseEventProducer for NotificationProducer {
         )
     }
 
-    async fn on_connect(&self) {
-        info!("Client connected to notifications stream");
-    }
-
-    async fn on_disconnect(&self) {
+    async fn on_disconnect(&mut self) {
         info!("Client disconnected from notifications stream");
     }
 }
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_env_filter("info,sse_notifications=debug")
         .init();
 
-    let producer = NotificationProducer::new();
-    let sse_state = SseState::new(producer);
+    let notifications = |context: SseContext| async move {
+        info!("Client {} connected to notifications stream", context.connection_id());
+        Ok(NotificationProducer::resume(context.last_event_id()))
+    };
 
-    let app = Router::new()
-        .route("/notifications", get(sse_handler::<NotificationProducer>))
-        .with_state(sse_state);
+    let config = ServerConfig::builder().host("127.0.0.1").port(8000).build()?;
+    let mut router = RouterBuilder::new(config);
+    router.sse(SseRoute::new("/notifications", notifications));
 
-    let addr = "127.0.0.1:8000";
-    info!("SSE notifications server listening on {}", addr);
-    info!("Connect at: http://{}/notifications", addr);
-    info!("Try: curl -N http://{}/notifications", addr);
-
-    let listener = tokio::net::TcpListener::bind(addr).await.expect("Failed to bind");
-
-    axum::serve(listener, app).await.expect("Server error");
+    info!("Try: curl -N http://127.0.0.1:8000/notifications");
+    Server::run(router.build()?).await?;
+    Ok(())
 }
