@@ -7,8 +7,10 @@ on:
   pull_request:
     branches: [main]
 
+# ~keep A push to a pull request cancels its older run. Each commit on main has a group of its own, because a release
+# ~keep refuses a commit whose checks were cancelled.
 concurrency:
-  group: ci-validate-${{ github.event.pull_request.number || github.ref }}
+  group: ci-validate-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -68,8 +70,9 @@ jobs:
               - "e2e/**"
               - "test_apps/**"
               - "templates/**"
-              - "docs/reference/**"
-              - "docs/snippets/**"
+              - "docs/**"
+              - "README.md"
+              - "platforms.toml"
               - "Cargo.toml"
               - "Cargo.lock"
               - "pyproject.toml"
@@ -102,13 +105,11 @@ jobs:
 
       - name: Setup Python
         uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          python-version: "3.14"
 
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: validate
           use-sccache: "true"
 
@@ -137,7 +138,7 @@ jobs:
       # ~keep v2.15 is the first that reads Go 1.27 export data; v2.12 fails typecheck on the stdlib.
       - name: Install golangci-lint
         run: |
-          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
           gobin="$(go env GOBIN)"
           echo "${gobin:-$(go env GOPATH)/bin}" >> "$GITHUB_PATH"
 
@@ -196,7 +197,7 @@ jobs:
       - name: Lint (poly)
         run: mise run lint
 
-  # ~keep Both checks take seconds, so they share a runner and run on every pull request.
+  # ~keep These checks take seconds, so they share a runner and run on every pull request.
   policy:
     name: Workflow policy and ADR log
     runs-on: ubuntu-latest
@@ -224,6 +225,10 @@ jobs:
       - name: Lint the ADR log and check its lock
         if: ${{ !cancelled() }}
         run: mise run adr:check
+
+      - name: Check the task names in the contributor docs
+        if: ${{ !cancelled() }}
+        run: mise run docs:tasks:check
 
   # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
   # ~keep fails when one is missing.

@@ -1,6 +1,6 @@
 //! Route management and handler registration
 
-use crate::http::{AuthorizationConfig, LifecycleHooksConfig, RequestIdConfig};
+use crate::http::{AuthorizationConfig, LifecycleHooksConfig, MultipartConfig, RequestIdConfig};
 use crate::parameters::ParameterValidator;
 use crate::schema_registry::SchemaRegistry;
 use crate::security::{ApiKeyConfig, JwtConfig};
@@ -100,6 +100,8 @@ pub struct Route {
     pub compression: Option<crate::http::CompressionConfig>,
     /// Optional per-route maximum request body size in bytes, overriding the server-global default
     pub body_limit: Option<usize>,
+    /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit
+    pub multipart: Option<MultipartConfig>,
     /// Optional per-route request timeout in seconds, overriding the server-global default
     pub request_timeout_secs: Option<u64>,
     /// Optional per-route rate limiting configuration, overriding the server-global default
@@ -137,6 +139,7 @@ impl Default for Route {
             jsonrpc_method: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -225,6 +228,7 @@ impl Route {
             jsonrpc_method,
             compression: metadata.compression,
             body_limit: metadata.body_limit,
+            multipart: metadata.multipart,
             request_timeout_secs: metadata.request_timeout_secs,
             rate_limit: metadata.rate_limit,
             request_id: metadata.request_id,
@@ -333,6 +337,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -378,6 +383,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -421,6 +427,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -448,6 +455,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -537,6 +545,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -621,6 +630,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,

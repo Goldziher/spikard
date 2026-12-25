@@ -38,10 +38,14 @@ PINS = {
     ),
     "kotlin": Pin("build.gradle.kts", r"dev\.spikard:spikard-kotlin:"),
     "kotlin_android": Pin("build.gradle.kts", r"dev\.spikard:spikard-android:", count=2),
+    "node": Pin("package.json", r'^    "@spikard/node": "'),
+    # ~keep install.sh takes the version as an argument. This script compares it with the one the extension reports.
+    "php": Pin("run_tests.php", r"(?:\$loadedVersion !== '|expected version: )", r"\d[0-9A-Za-z.-]*", count=2),
     "python": Pin("pyproject.toml", r'"spikard=='),
     "ruby": Pin("Gemfile", r'^gem "spikard", "'),
-    "rust": Pin("Cargo.toml", r'^spikard = \{ version = "', prefix="="),
+    "rust": Pin("Cargo.toml", r'^spikard = (?:\{ version = )?"', prefix="="),
     "swift_e2e": Pin("Package.swift", r'branch: "release/swift/'),
+    "wasm": Pin("package.json", r'^    "@spikard/node-wasm": "'),
     "zig": Pin("build.zig.zon", r"(?:releases/download/|spikard-zig-)v", r"[^/\"]+?(?=/|\.tar\.gz)", count=2),
 }
 

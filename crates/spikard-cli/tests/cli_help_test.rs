@@ -31,3 +31,38 @@ fn spikard_generate_help_succeeds() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("generate"));
 }
+
+fn generate_help(target: &[&str]) -> String {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_spikard"))
+        .arg("generate")
+        .args(target)
+        .arg("--help")
+        .output()
+        .expect("run failed");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn generate_sql_help_says_preview_and_names_the_files() {
+    let help = generate_help(&["sql"]);
+    assert!(help.starts_with("Preview: "), "{help}");
+    assert!(help.contains("without handlers"), "{help}");
+    for file in ["handlers.json", "openapi.json", "spikard-sql.json"] {
+        assert!(help.contains(file), "{file} is not in the help:\n{help}");
+    }
+}
+
+#[test]
+fn generate_help_lists_sql_as_a_preview() {
+    let help = generate_help(&[]);
+    let sql = help
+        .lines()
+        .find(|line| line.trim_start().starts_with("sql "))
+        .expect("the help lists sql");
+    assert!(sql.contains("Preview: "), "{sql}");
+}

@@ -1,7 +1,12 @@
 # GraphQL
 
 The `spikard-graphql` crate connects an [async-graphql](https://async-graphql.rs/) schema to a Spikard route in
-Rust. No language binding can serve a schema of its own.
+Rust.
+
+!!! warning "Rust-only preview"
+    GraphQL is a preview in the Rust crates only, and the
+    [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding can serve a
+    GraphQL route.
 
 ## Serve a schema (Rust)
 
@@ -133,7 +138,7 @@ let executor = GraphQLExecutor::with_config(builder, &config);
 - `GraphQLExecutor::with_introspection(schema, false)` takes a finished schema. Only the limits already set on that schema
   apply.
 
-The size of a request body is limited by `max_body_size` of the server, or by the smaller `body_limit` of the route.
+The size of a request body is limited by the `body_limit` of the route, or else by `max_body_size` of the server.
 Set `max_body_size` to `None` for no limit.
 
 ## See also

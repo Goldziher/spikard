@@ -78,6 +78,7 @@ impl Group for FakeGroup {
         Ok(Usage {
             cpu_time: Duration::from_millis(self.readings.fetch_add(1, Ordering::Relaxed)),
             peak_memory_bytes: PEAK_MEMORY_BYTES,
+            memory_bytes: PEAK_MEMORY_BYTES,
         })
     }
 
@@ -110,7 +111,7 @@ fn app(language: Language, command: &[&str]) -> Value {
 }
 
 /// The four apps. The one of `wrong` answers one workload wrongly.
-fn apps(directory: &Path, wrong: Option<Language>) -> AppSet {
+pub fn apps(directory: &Path, wrong: Option<Language>) -> AppSet {
     let program = reference_app();
     let program = program.to_str().expect("a path in UTF-8");
     let apps = Language::ALL.map(|language| {

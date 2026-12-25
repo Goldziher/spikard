@@ -35,7 +35,7 @@ No tier is in force before 1.0.0. See [Versioning and stability](concepts/versio
 
 === "PHP"
 
-    --8<-- "snippets/php/hello-world/app.md"
+    --8<-- "snippets/php/run_app.md"
 
 === "Rust"
 

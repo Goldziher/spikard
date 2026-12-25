@@ -22,10 +22,12 @@ pub use spikard_core::RequestData;
 
 /// Pre-built response for routes that always return the same content.
 ///
-/// When a route is registered with a `StaticResponse`, the server bypasses
-/// handler execution, validation, lifecycle hooks, and request extraction —
-/// returning the cached response directly. This is ideal for health-check
-/// endpoints or any route whose output never changes at runtime.
+/// When a route is registered with a `StaticResponse`, the server returns the
+/// cached response without reading the request or calling the handler. This is
+/// ideal for health-check endpoints or any route whose output never changes at
+/// runtime. The server-wide middleware still applies. A route that also has a
+/// schema, lifecycle hooks or middleware of its own is handled like any other,
+/// and its handler returns the response.
 #[derive(Clone, Debug)]
 pub struct StaticResponse {
     /// HTTP status code to return (e.g. 200, 404).
@@ -257,8 +259,9 @@ impl HandlerCapabilitiesBuilder {
 /// A no-op handler that declares a static response.
 ///
 /// Language bindings create this handler when a route is registered with
-/// `static_response` configuration. The handler's `call()` method is never
-/// invoked — the server uses the static response of its [`capabilities`](Handler::capabilities) instead.
+/// `static_response` configuration. The server uses the static response of its
+/// [`capabilities`](Handler::capabilities), and invokes `call()` only when the route
+/// has a schema, lifecycle hooks or middleware of its own.
 pub struct StaticResponseHandler {
     response: StaticResponse,
 }

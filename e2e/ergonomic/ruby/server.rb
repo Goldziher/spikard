@@ -30,6 +30,7 @@ app = Spikard::App.new
 app.post("/users", body: CreateUser) do |user|
   # Verify we got a real CreateUser instance
   raise "expected CreateUser, got #{user.class}" unless user.is_a?(CreateUser)
+
   # Return the DTO; it gets serialized to the response body
   user
 end

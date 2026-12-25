@@ -2,14 +2,13 @@
 
 use crate::error::Error;
 use crate::handler_trait::RequestData;
-use crate::middleware::{PreParsedJson, PreReadBody};
+use crate::middleware::{PreParsedJson, PreReadBody, read_within_limit};
 use crate::query_parser::{parse_query_pairs_to_json, parse_query_string};
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{Extensions, HeaderMap, Method, Uri};
 use bytes::Bytes;
-use http_body_util::BodyExt;
 use serde_json::Value;
 use spikard_core::RequestDataBuilder;
 use std::collections::HashMap;
@@ -24,6 +23,8 @@ pub(crate) struct ExtractionOptions {
     /// Without it the request keeps only `Content-Type`.
     pub include_headers: bool,
     pub include_cookies: bool,
+    /// Largest accepted body in bytes. `None` means that there is no limit.
+    pub max_body_size: Option<usize>,
 }
 
 fn extract_query_params_and_raw(
@@ -93,7 +94,7 @@ pub fn extract_cookies(headers: &axum::http::HeaderMap) -> HashMap<String, Strin
 }
 
 /// The parts of the request data that do not depend on the body.
-fn request_builder(
+pub(crate) fn request_builder(
     method: &Method,
     uri: &Uri,
     headers: &HeaderMap,
@@ -162,13 +163,12 @@ pub async fn create_request_data_with_body(
 
     let body_bytes = match pre_read {
         Some(PreReadBody(bytes)) => bytes,
-        None => body
-            .collect()
-            .await
-            .map_err(|e| Error::BadRequest {
+        None => {
+            read_within_limit(&parts.headers, body, options.max_body_size, |e| Error::BadRequest {
                 detail: format!("Failed to read body: {e}"),
-            })?
-            .to_bytes(),
+            })
+            .await?
+        }
     };
 
     let mut builder = request_builder(
@@ -198,6 +198,7 @@ mod tests {
         include_query_params_json: true,
         include_headers: true,
         include_cookies: true,
+        max_body_size: None,
     };
 
     const OPTIONS_SKIP_HEADERS: ExtractionOptions = ExtractionOptions {
@@ -205,6 +206,7 @@ mod tests {
         include_query_params_json: true,
         include_headers: false,
         include_cookies: true,
+        max_body_size: None,
     };
 
     const OPTIONS_SKIP_COOKIES: ExtractionOptions = ExtractionOptions {
@@ -212,6 +214,7 @@ mod tests {
         include_query_params_json: true,
         include_headers: true,
         include_cookies: false,
+        max_body_size: None,
     };
 
     fn without_body_at(
@@ -663,6 +666,39 @@ mod tests {
 
         assert_eq!(result.remote_addr(), Some(addr));
         assert_eq!(result.request_id(), Some("req-1"));
+    }
+
+    #[tokio::test]
+    async fn create_request_data_with_body_rejects_a_body_over_the_limit() {
+        let options = ExtractionOptions {
+            max_body_size: Some(4),
+            ..OPTIONS_ALL
+        };
+        let parts = |declared_length: Option<usize>| {
+            let mut request = axum::http::Request::new(());
+            if let Some(length) = declared_length {
+                request
+                    .headers_mut()
+                    .insert("content-length", HeaderValue::from(length));
+            }
+            request.into_parts().0
+        };
+
+        for (declared_length, sent) in [(None, "12345"), (Some(5), "12345"), (Some(5), "")] {
+            let error =
+                create_request_data_with_body(&mut parts(declared_length), HashMap::new(), Body::from(sent), options)
+                    .await
+                    .unwrap_err();
+            assert!(
+                matches!(error, Error::PayloadTooLarge { limit: 4 }),
+                "{declared_length:?}: {error}"
+            );
+        }
+
+        let request = create_request_data_with_body(&mut parts(Some(4)), HashMap::new(), Body::from("1234"), options)
+            .await
+            .unwrap();
+        assert_eq!(request.body().as_ref(), b"1234");
     }
 
     #[tokio::test]

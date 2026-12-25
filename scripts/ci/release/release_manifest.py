@@ -4,7 +4,7 @@ usage: release_manifest.py --version 1.2.3 --artifacts DIR --assets DIR --subjec
 
 The --artifacts directory holds one directory for each workflow artifact. The expected files follow from
 platforms.toml. The check fails when an expected file is missing, empty or present twice, when an unexpected file is
-present, and when nothing is expected.
+present, when a .sha256 file does not hold the checksum of its archive, and when nothing is expected.
 
 It copies the files of the GitHub release to --assets with a SHA256SUMS file, and writes to --subjects the checksums of
 the files this run attests.
@@ -24,6 +24,7 @@ import platforms
 import tier_versions
 
 CHECKSUMS = "SHA256SUMS"
+SIDECAR = ".sha256"
 SWIFT_BUNDLE = "Spikard-rs.artifactbundle.zip"
 DART_ARTIFACT = "release-dart/"
 ANDROID_ABIS = ("arm64-v8a", "x86_64")
@@ -141,6 +142,19 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def check_sidecars(pairs: dict[Expected, Path]) -> list[str]:
+    """List every checksum file that an installer would compare with another archive."""
+    built = {entry.pattern: path for entry, path in pairs.items()}
+    errors = []
+    for name, path in built.items():
+        archive = built.get(name.removesuffix(SIDECAR))
+        if name.endswith(SIDECAR) and archive:
+            recorded = path.read_text(encoding="utf-8", errors="replace").split()[:1]
+            if recorded != [digest(archive)]:
+                errors.append(f"{name}: does not hold the checksum of {archive.name}")
+    return errors
+
+
 def write_results(pairs: dict[Expected, Path], root: Path, assets: Path, subjects: Path) -> None:
     """Collect the release assets and write both checksum lists."""
     assets.mkdir(parents=True, exist_ok=True)
@@ -171,6 +185,7 @@ def main(argv: list[str]) -> int:
         return 1
     expected = expected_files(platforms.load(), arguments.version)
     pairs, errors = compare(expected, arguments.artifacts)
+    errors += check_sidecars(pairs)
     for entry, path in pairs.items():
         print(f"  {entry.pattern}: {path.relative_to(arguments.artifacts).as_posix()}")
     print(f"expected {len(expected)} files, found {len(pairs)}, {len(errors)} errors")

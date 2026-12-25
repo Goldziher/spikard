@@ -14,8 +14,8 @@ Copy this list into the pull request, and link the CI run or file for each item.
 
 | | Criterion | What proves it |
 | --- | --- | --- |
-| ☐ | The binding exports the core feature set: routing, validation, server configuration, middleware configuration, authentication, errors, shutdown and a test client | `mise run docs:support:check`, which the `support-matrix` job in `ci-bindings.yaml` runs |
-| ☐ | The generated e2e suite drives the server of the binding, and every fixture category of the core feature set passes | The leg of the language in `ci-bindings.yaml` runs the suite, and the `support-matrix` job checks each category. A suite listed under `contract_suites` in `crates/spikard-e2e-http/binding-gaps.json` does not count |
+| ☐ | The binding exports the core feature set: routing, validation, server configuration, middleware configuration, authentication, errors, shutdown and a test client | `mise run docs:support:check` reports each member that is missing |
+| ☐ | The generated e2e suite drives the server of the binding, and every fixture category of the core feature set passes | The leg of the language in `ci-bindings.yaml` runs the suite, and `mise run docs:support:check` checks each category. A suite listed under `contract_suites` in `crates/spikard-e2e-http/binding-gaps.json` does not count |
 | ☐ | Package tests cover the public `App` API | `scripts/ci/python/package_tests.py` runs them in the leg of the language in `ci-bindings.yaml` (`package-tests: true`), and fails when no test ran |
 | ☐ | The quickstart in the package README comes from an example that CI compiles | A program in `examples/<language>/`, named under `snippets` for the language in `alef.toml`. `mise run docs:sources:check` rejects typed code |
 | ☐ | Prebuilt packages exist for the primary platforms | `platforms.toml` sets the platforms, and `mise run ci:workflows:check` compares them with the build jobs in `publish.yaml` |
@@ -30,8 +30,8 @@ The binding meets the list above and this one.
 
 | | Criterion | What proves it |
 | --- | --- | --- |
-| ☐ | The binding also exports lifecycle hooks, dependency injection, streams and Server-Sent Events, WebSocket and JSON-RPC | `mise run docs:support:check` in the `support-matrix` job of `ci-bindings.yaml` |
-| ☐ | The e2e suite passes every fixture category of that larger feature set, through the server of the binding | The same job |
+| ☐ | The binding also exports lifecycle hooks, dependency injection, streams and Server-Sent Events, WebSocket and JSON-RPC | `mise run docs:support:check` |
+| ☐ | The e2e suite passes every fixture category of that larger feature set, through the server of the binding | The same command |
 | ☐ | Quickstart, guides and reference use code that CI compiles | Programs in `examples/<language>/`, included by the pages under `docs/`. `mise run docs:sources:check` rejects typed code |
 | ☐ | Prebuilt packages exist for every required platform | `platforms.toml` and `mise run ci:workflows:check`. `test-published-packages.yaml` installs the published package |
 | ☐ | `spikard generate` supports the language, and its output is tested | The tests in `crates/spikard-cli/tests/`, and `codegen` under `languages` in `platforms.toml` ([ADR 0032](../adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md)) |
@@ -41,8 +41,10 @@ The binding meets the list above and this one.
 
 ## Change the tier
 
-1. Run `mise run docs:support:check` with the results of a CI run in `target/support-results.json`. The `support-matrix`
-   job uploads that file.
+1. Run the e2e suite through `crates/spikard-e2e-http/scripts/suite_counts.py run LANGUAGE -- COMMAND` with the
+   environment variable `E2E_REPORTS` set to a directory. The script keeps its report there. Then write
+   `target/support-results.json` with `python3 scripts/ci/python/docs_support_matrix.py collect`, and run
+   `mise run docs:support:check`. The **Support matrix** job of `ci-bindings.yaml` runs the same check in CI.
 2. Set the new tier in three files. The docs build fails when they differ:
 
    - `alef.toml`, the `tier` field under `[crates.readme.languages.<language>]`. It decides the published version.
@@ -51,7 +53,7 @@ The binding meets the list above and this one.
    - `templates/readme/partials/tier.md.jinja`, the notice in the package README and the tables of this site.
 
 3. Run `mise run readme:generate` and commit the files it writes.
-4. Open the pull request with the list above. The `support-matrix` job now checks the binding against its new tier.
+4. Open the pull request with the list above. `mise run docs:support:check` now compares the binding with its new tier.
 
 ## Open work for the Tier 3 bindings
 

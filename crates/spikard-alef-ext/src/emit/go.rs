@@ -1,6 +1,7 @@
 //! Go (cgo) emission for HTTP extension: the ergonomic `app.go` layer.
 
 use crate::config::HttpExtensionConfig;
+use crate::emit::go_native;
 use alef::core::backend::GeneratedFile;
 use alef::core::hash::{CommentStyle, header};
 use alef::core::ir::ApiSurface;
@@ -11,7 +12,7 @@ use std::path::PathBuf;
 
 /// Go binding files that carry lint-sensitive generated code but are emitted
 /// without the standard alef generated header: `service.go` (emitted by alef
-/// core's Go backend) plus this extension's `app.go`.
+/// core's Go backend) plus this extension's own files.
 ///
 /// golangci-lint's `generated: lax` exclusion (see `packages/go/.golangci.yml`)
 /// skips files carrying the alef header — the same mechanism that already excludes
@@ -20,9 +21,9 @@ use std::path::PathBuf;
 /// (`reflect.Ptr`), and `revive` var-naming on alef-core-owned code we do not
 /// control. Injecting the header keeps the whole `package spikard` consistent and
 /// avoids per-finding churn in templates outside this repository.
-const HEADERLESS_GO_FILES: &[&str] = &["service.go", "app.go"];
+const HEADERLESS_GO_FILES: &[&str] = &["service.go", "app.go", "native_assets.go", "native_assets_test.go"];
 
-fn make_env() -> Environment<'static> {
+pub(super) fn make_env() -> Environment<'static> {
     let mut env = Environment::new();
     env.set_syntax(
         minijinja::syntax::SyntaxConfig::builder()
@@ -32,11 +33,19 @@ fn make_env() -> Environment<'static> {
             .build()
             .expect("valid whitespace syntax config"),
     );
-    env.add_template_owned(
-        "app.go.jinja".to_owned(),
-        include_str!("../templates/go/app.go.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
+    for (name, source) in [
+        ("app.go.jinja", include_str!("../templates/go/app.go.jinja")),
+        (
+            "native_assets.go.jinja",
+            include_str!("../templates/go/native_assets.go.jinja"),
+        ),
+        (
+            "native_assets_test.go.jinja",
+            include_str!("../templates/go/native_assets_test.go.jinja"),
+        ),
+    ] {
+        env.add_template(name, source).expect("built-in template parse failed");
+    }
     env
 }
 
@@ -47,19 +56,21 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
         .unwrap_or_default()
 }
 
-/// Emit the ergonomic Go `app.go`.
+/// Emit the ergonomic Go `app.go` and the native archive list `cmd/setup` reads.
 ///
 /// # Errors
 ///
-/// Never fails; always returns `Ok(...)`.
-pub fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
+/// Returns an error if `[go_native]` in `spikard-http.toml` is missing or invalid.
+pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
     let env = make_env();
 
-    Ok(vec![GeneratedFile {
+    let mut files = vec![GeneratedFile {
         path: PathBuf::from("packages/go/app.go"),
         content: render(&env, "app.go.jinja", context! {}),
         generated_header: true,
-    }])
+    }];
+    files.extend(go_native::emit(&env, cfg)?);
+    Ok(files)
 }
 
 /// Prepend the standard alef generated header to headerless Go binding files.
@@ -69,7 +80,7 @@ pub fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<Generat
 ///
 /// Runs from [`crate::HttpExtension::transform_emitted_files`], which sees both
 /// the alef-core Go backend files (`service.go`) and this extension's own
-/// `app.go`. Idempotent: files already carrying the
+/// files. Idempotent: files already carrying the
 /// alef marker are left untouched, so the per-file `alef:hash:` line injected later
 /// by the pipeline stays stable.
 pub fn add_generated_headers(files: &mut [GeneratedFile]) {
@@ -170,7 +181,7 @@ mod tests {
         format!(
             "// {type_name}FromHandle builds a {type_name} through the FFI field accessors, so byte\n\
              // fields are copied as raw bytes instead of decoded from decimal JSON arrays.\n\
-             func {snake}FromHandle(handle C.SPIKARDAlefHandle) (*{type_name}, error) {{\n\
+             func {snake}FromHandle(handle C.SpikardHandle) (*{type_name}, error) {{\n\
              \tif handle == 0 {{\n\
              \t\treturn nil, fmt.Errorf(\"null handle for {type_name}\")\n\
              \t}}\n\

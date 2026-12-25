@@ -37,6 +37,7 @@
     "packages/node",
     "e2e/node",
     "e2e/wasm",
+    "examples/typescript",
     "test_apps/node",
     "test_apps/wasm",
     "crates/spikard-node",

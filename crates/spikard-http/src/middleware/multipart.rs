@@ -1,12 +1,180 @@
 //! Multipart form-data parsing
 
-use axum::extract::Multipart;
-use axum::extract::multipart::MultipartError;
-use axum::http::StatusCode;
-use serde_json::json;
-use spikard_core::ProblemCode;
-
 use crate::error::Error;
+use bytes::{Bytes, BytesMut};
+use serde_json::json;
+use spikard_core::{MultipartConfig, ProblemCode};
+
+/// The value of each limit that neither the server nor the route sets.
+const DEFAULTS: MultipartConfig = MultipartConfig {
+    max_parts: Some(100),
+    max_part_size: Some(10 * 1024 * 1024),
+    max_field_size: Some(1024 * 1024),
+    max_filename_length: Some(255),
+};
+
+/// The multipart limits of the default server configuration.
+///
+/// `MultipartConfig::default()` has no values, because `None` on a route means that the route inherits.
+// ~keep The name matters: alef reads a `…::default()` initializer as a nested default. It refuses to generate a
+// field whose default is a path to a const, and makes the field required in C# and Kotlin when the default is a
+// nested struct literal.
+pub(crate) const fn default() -> MultipartConfig {
+    DEFAULTS
+}
+
+/// The limits in effect for one route. `None` means that there is no limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MultipartLimits {
+    /// Maximum size in bytes of the whole body
+    pub max_body_size: Option<usize>,
+    max_parts: Option<u64>,
+    max_part_size: Option<u64>,
+    max_field_size: Option<u64>,
+    max_filename_length: Option<u64>,
+}
+
+impl MultipartLimits {
+    /// Combine the settings of the server and of a route. For each limit the route wins, then the
+    /// server, then the documented default; 0 turns the limit off. `max_body_size` is the body limit in
+    /// effect for the route.
+    pub(crate) fn resolve(
+        server: &MultipartConfig,
+        route: Option<&MultipartConfig>,
+        max_body_size: Option<usize>,
+    ) -> Self {
+        let limit = |read: fn(&MultipartConfig) -> Option<u64>| {
+            route
+                .and_then(read)
+                .or_else(|| read(server))
+                .or_else(|| read(&DEFAULTS))
+                .filter(|limit| *limit != 0)
+        };
+
+        Self {
+            max_body_size,
+            max_parts: limit(|config| config.max_parts.map(u64::from)),
+            max_part_size: limit(|config| config.max_part_size),
+            max_field_size: limit(|config| config.max_field_size),
+            max_filename_length: limit(|config| config.max_filename_length.map(u64::from)),
+        }
+    }
+
+    pub(crate) fn check_body_size(&self, size: usize) -> Result<(), Error> {
+        match self.max_body_size {
+            Some(limit) if size > limit => Err(Error::PayloadTooLarge { limit }),
+            _ => Ok(()),
+        }
+    }
+
+    fn check_part_count(&self, parts: u64) -> Result<(), Error> {
+        match self.max_parts {
+            Some(limit) if parts > limit => Err(rejected(
+                ProblemCode::MultipartTooManyParts,
+                format!("The body has more than {limit} parts"),
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    fn check_filename(&self, filename: &str) -> Result<(), Error> {
+        match self.max_filename_length {
+            Some(limit) if filename.len() as u64 > limit => Err(rejected(
+                ProblemCode::MultipartFilenameTooLong,
+                format!("A filename is longer than {limit} bytes"),
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    fn check_size(&self, size: u64, is_file: bool) -> Result<(), Error> {
+        let (limit, code, subject) = if is_file {
+            (self.max_part_size, ProblemCode::MultipartPartTooLarge, "file")
+        } else {
+            (self.max_field_size, ProblemCode::MultipartFieldTooLarge, "text field")
+        };
+        match limit {
+            Some(limit) if size > limit => Err(rejected(code, format!("A {subject} is larger than {limit} bytes"))),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl Default for MultipartLimits {
+    fn default() -> Self {
+        Self::resolve(&DEFAULTS, None, None)
+    }
+}
+
+fn rejected(code: ProblemCode, detail: String) -> Error {
+    Error::Rejected {
+        code,
+        detail: Some(detail),
+        retry_after: None,
+    }
+}
+
+fn malformed(error: impl std::fmt::Display) -> Error {
+    Error::MalformedBody {
+        detail: format!("Invalid multipart body: {error}"),
+    }
+}
+
+/// One part of a multipart body.
+#[derive(Debug)]
+pub(crate) struct Part {
+    pub name: Option<String>,
+    /// Set when the part is a file
+    pub filename: Option<String>,
+    pub content_type: Option<mime::Mime>,
+    pub data: Bytes,
+}
+
+/// Split a multipart body into its parts.
+///
+/// The size of the whole body is checked first. The other limits are checked as the body is read, so a body
+/// that exceeds one is rejected at the first part that does.
+pub(crate) async fn read_parts(body: Bytes, boundary: String, limits: &MultipartLimits) -> Result<Vec<Part>, Error> {
+    limits.check_body_size(body.len())?;
+
+    let stream = futures::stream::once(async move { Ok::<_, std::convert::Infallible>(body) });
+    let mut multipart = multer::Multipart::new(stream, boundary);
+    let mut parts = Vec::new();
+
+    while let Some(mut field) = multipart.next_field().await.map_err(malformed)? {
+        limits.check_part_count(parts.len() as u64 + 1)?;
+        let filename = field.file_name().map(str::to_string);
+        if let Some(filename) = &filename {
+            limits.check_filename(filename)?;
+        }
+
+        let mut data = BytesMut::new();
+        while let Some(chunk) = field.chunk().await.map_err(malformed)? {
+            limits.check_size(data.len() as u64 + chunk.len() as u64, filename.is_some())?;
+            data.extend_from_slice(&chunk);
+        }
+
+        parts.push(Part {
+            name: field.name().map(str::to_string),
+            filename,
+            content_type: field.content_type().cloned(),
+            data: data.freeze(),
+        });
+    }
+
+    Ok(parts)
+}
+
+/// Decode a text field with the charset that its content type declares, or as UTF-8.
+fn decode_text(part: &Part) -> String {
+    let encoding = part
+        .content_type
+        .as_ref()
+        .and_then(|content_type| content_type.get_param(mime::CHARSET))
+        .and_then(|charset| encoding_rs::Encoding::for_label(charset.as_str().as_bytes()))
+        .unwrap_or(encoding_rs::UTF_8);
+    encoding.decode(&part.data).0.into_owned()
+}
 
 /// Build the JSON object that represents one uploaded file.
 ///
@@ -44,31 +212,27 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
 ///
 /// # Errors
 ///
-/// Returns an error when the body is malformed, has a field without a name or is larger than its limit.
-pub async fn parse_multipart_to_json(mut multipart: Multipart) -> Result<serde_json::Value, Error> {
+/// Returns [`Error::MalformedBody`] when the body or its boundary is malformed, and
+/// [`Error::PayloadTooLarge`] or [`Error::Rejected`] when the body exceeds one of the limits.
+pub(crate) async fn parse_multipart_to_json(
+    body: Bytes,
+    content_type: &str,
+    limits: &MultipartLimits,
+) -> Result<serde_json::Value, Error> {
     use rustc_hash::FxHashMap;
 
+    let boundary = multer::parse_boundary(content_type).map_err(malformed)?;
     let mut field_values: FxHashMap<String, Vec<serde_json::Value>> = FxHashMap::default();
 
-    while let Some(field) = multipart.next_field().await.map_err(rejected_body)? {
-        let name = field
-            .name()
-            .ok_or_else(|| Error::MalformedBody {
-                detail: "Invalid multipart body: a field has no name".to_string(),
-            })?
-            .to_string();
-
-        let field_value = if let Some(filename) = field.file_name() {
-            let filename = filename.to_string();
-            let content_type = field
-                .content_type()
-                .map(|ct| ct.to_string())
-                .unwrap_or_else(|| "application/octet-stream".to_string());
-
-            let bytes = field.bytes().await.map_err(rejected_body)?;
-            file_part_to_json(&filename, &content_type, &bytes)
+    for part in read_parts(body, boundary, limits).await? {
+        let field_value = if let Some(filename) = &part.filename {
+            let content_type = part
+                .content_type
+                .as_ref()
+                .map_or("application/octet-stream", |content_type| content_type.as_ref());
+            file_part_to_json(filename, content_type, &part.data)
         } else {
-            let value = field.text().await.map_err(rejected_body)?;
+            let value = decode_text(&part);
 
             if (value.starts_with('[') && value.ends_with(']')) || (value.starts_with('{') && value.ends_with('}')) {
                 if let Ok(parsed_json) = serde_json::from_str::<serde_json::Value>(&value) {
@@ -81,6 +245,7 @@ pub async fn parse_multipart_to_json(mut multipart: Multipart) -> Result<serde_j
             }
         };
 
+        let name = part.name.ok_or_else(|| malformed("a part has no name"))?;
         field_values.entry(name).or_default().push(field_value);
     }
 
@@ -99,24 +264,17 @@ pub async fn parse_multipart_to_json(mut multipart: Multipart) -> Result<serde_j
     Ok(json!(result))
 }
 
-fn rejected_body(error: MultipartError) -> Error {
-    if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        return Error::Rejected {
-            code: ProblemCode::PayloadTooLarge,
-            detail: Some("The multipart body is larger than the limit".to_string()),
-            retry_after: None,
-        };
-    }
-    Error::MalformedBody {
-        detail: format!("Invalid multipart body: {}", error.body_text()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::extract::FromRequest;
-    use axum::extract::Multipart;
+
+    /// Parse the body of a request with the default limits.
+    async fn parse(request: axum::http::Request<axum::body::Body>) -> Result<serde_json::Value, Error> {
+        let (head, body) = request.into_parts();
+        let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        let content_type = head.headers["content-type"].to_str().unwrap();
+        parse_multipart_to_json(body, content_type, &MultipartLimits::default()).await
+    }
 
     /// Helper function to create a multipart boundary string
     fn create_multipart_body(boundary: &str, parts: Vec<String>) -> Vec<u8> {
@@ -151,8 +309,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         assert!(result.is_object());
         let obj = result.as_object().unwrap();
@@ -181,8 +338,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         assert!(obj.contains_key("file1"));
@@ -206,8 +362,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         assert_eq!(obj["username"], "john_doe");
@@ -229,8 +384,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         assert_eq!(obj["data"]["content_type"], "application/json");
@@ -251,8 +405,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         assert_eq!(obj["document"]["content"], text_content);
@@ -275,8 +428,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         assert_eq!(obj["binary"]["size"], 1_048_577);
@@ -300,8 +452,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         let metadata = &obj["metadata"];
@@ -326,8 +477,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         let tags = &obj["tags"];
@@ -351,8 +501,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         assert_eq!(obj["empty_field"], "");
@@ -372,8 +521,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         assert_eq!(obj["file"]["content_type"], "application/octet-stream");
@@ -395,8 +543,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         let numbers = &obj["numbers"];
@@ -420,8 +567,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         assert_eq!(obj["config"]["content_type"], "application/json");
@@ -446,8 +592,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result = parse_multipart_to_json(multipart).await.unwrap();
+        let result = parse(request).await.unwrap();
 
         let obj = result.as_object().unwrap();
         assert_eq!(obj["file"]["size"], expected_size);
@@ -465,8 +610,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         assert_eq!(obj["field"], "value");
@@ -490,8 +634,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         assert!(obj.contains_key("field"));
@@ -513,8 +656,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let file_obj: &serde_json::Value = &obj["file"];
@@ -537,8 +679,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let file_obj: &serde_json::Value = &obj["emptyfile"];
@@ -563,8 +704,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         assert!(obj.contains_key(&long_field_name));
@@ -587,8 +727,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let retrieved_value: &str = obj["large"].as_str().unwrap();
@@ -610,8 +749,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let docs: &serde_json::Value = &obj["document"];
@@ -637,8 +775,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let filename: &str = obj["file"]["filename"].as_str().unwrap();
@@ -662,8 +799,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let retrieved_content: &str = obj["file"]["content"].as_str().unwrap();
@@ -688,8 +824,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         assert_eq!(obj["field1"], "value1");
@@ -710,8 +845,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let content_type: &str = obj["file"]["content_type"].as_str().unwrap();
@@ -735,8 +869,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let file_obj: &serde_json::Value = &obj["binary"];
@@ -758,8 +891,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         assert!(obj["malformed"].is_string());
@@ -792,8 +924,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
 
@@ -820,8 +951,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         assert_eq!(obj["field"], "value");
@@ -843,8 +973,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         assert_eq!(obj["field"], value_with_boundary);
@@ -865,8 +994,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         assert!(obj["config"].is_object());
@@ -890,8 +1018,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         assert_eq!(obj["field1"], "");
@@ -913,8 +1040,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let filename: &str = obj["file"]["filename"].as_str().unwrap();
@@ -936,8 +1062,7 @@ mod tests {
             .body(axum::body::Body::from(body))
             .unwrap();
 
-        let multipart: Multipart = Multipart::from_request(request, &()).await.unwrap();
-        let result: serde_json::Value = parse_multipart_to_json(multipart).await.unwrap();
+        let result: serde_json::Value = parse(request).await.unwrap();
 
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let html_content: &str = obj["html"]["content"].as_str().unwrap();
@@ -945,5 +1070,69 @@ mod tests {
 
         assert_eq!(html_content, "<html></html>");
         assert_eq!(xml_content, "<data></data>");
+    }
+
+    #[test]
+    fn should_take_each_limit_from_the_route_then_the_server_then_the_default() {
+        let server = MultipartConfig {
+            max_parts: Some(7),
+            max_part_size: Some(700),
+            ..MultipartConfig::default()
+        };
+        let route = MultipartConfig {
+            max_parts: Some(3),
+            max_filename_length: Some(0),
+            ..MultipartConfig::default()
+        };
+
+        assert_eq!(
+            MultipartLimits::resolve(&server, Some(&route), Some(4096)),
+            MultipartLimits {
+                max_body_size: Some(4096),
+                max_parts: Some(3),
+                max_part_size: Some(700),
+                max_field_size: Some(1_048_576),
+                max_filename_length: None,
+            }
+        );
+    }
+
+    #[test]
+    fn should_have_the_documented_defaults() {
+        assert_eq!(
+            MultipartLimits::resolve(&MultipartConfig::default(), None, None),
+            MultipartLimits {
+                max_body_size: None,
+                max_parts: Some(100),
+                max_part_size: Some(10_485_760),
+                max_field_size: Some(1_048_576),
+                max_filename_length: Some(255),
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn should_decode_a_text_field_with_its_declared_charset() {
+        let mut body =
+            b"--b\r\nContent-Disposition: form-data; name=\"city\"\r\nContent-Type: text/plain; charset=iso-8859-1\r\n\r\nK".to_vec();
+        body.push(0xF6);
+        body.extend_from_slice(b"ln\r\n--b--\r\n");
+        let request = axum::http::Request::builder()
+            .header("content-type", "multipart/form-data; boundary=b")
+            .body(axum::body::Body::from(body))
+            .unwrap();
+
+        assert_eq!(parse(request).await.unwrap(), json!({ "city": "K\u{f6}ln" }));
+    }
+
+    #[tokio::test]
+    async fn should_reject_a_part_without_a_name() {
+        let body = create_multipart_body("b", vec!["Content-Disposition: form-data\r\n\r\nvalue".to_string()]);
+        let request = axum::http::Request::builder()
+            .header("content-type", "multipart/form-data; boundary=b")
+            .body(axum::body::Body::from(body))
+            .unwrap();
+
+        assert!(matches!(parse(request).await, Err(Error::MalformedBody { .. })));
     }
 }

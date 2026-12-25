@@ -117,4 +117,41 @@ pub enum HarnessError {
     /// The e2e language is neither harness-driven nor recorded as a contract suite.
     #[error("no harness for `{0}`: add one, or record it under `contract_suites` in binding-gaps.json")]
     UnknownLanguage(String),
+
+    /// The mutation check does not know which registration makes a category's tests pass.
+    #[error("the mutation check has no entry for category `{category}`; add it to `registrations` in mutation.rs")]
+    MissingMutation {
+        /// Fixture category.
+        category: String,
+    },
+
+    /// A harness makes a registration that the mutation check cannot find in a route.
+    #[error(
+        "the {language} harness drives `{capability}`, which category `{category}` is about, but the mutation check \
+         does not know where a route carries it; add it to `location` in mutation.rs"
+    )]
+    MissingLocation {
+        /// Binding language.
+        language: String,
+        /// Fixture category.
+        category: String,
+        /// Capability without a location.
+        capability: Capability,
+    },
+
+    /// Removing a category's registration leaves its routes as they were, and no recorded gap explains it.
+    #[error(
+        "no route of category `{category}` in the {language} harness has a registration to remove, and \
+         binding-gaps.json does not say why; correct the entry in `registrations` in mutation.rs"
+    )]
+    NothingToRemove {
+        /// Binding language.
+        language: String,
+        /// Fixture category.
+        category: String,
+    },
+
+    /// A variant harness is the harness itself.
+    #[error("the {0} variant does not differ from the generated harness")]
+    UnchangedVariant(String),
 }

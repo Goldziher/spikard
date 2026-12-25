@@ -75,25 +75,27 @@ pub use openapi::{ContactInfo, LicenseInfo, OpenApiConfig, SecuritySchemeInfo, S
 pub use response::Response;
 #[cfg(not(target_arch = "wasm32"))]
 pub use server::Server;
+#[cfg(not(target_arch = "wasm32"))]
+pub use server::security_headers::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 pub use spikard_core::errors::StructuredError;
 pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig};
 pub use spikard_core::parameters::ParameterSource;
 pub use spikard_core::router::JsonRpcMethodInfo;
 pub use spikard_core::{
-    ApiKeyConfig, CompressionConfig, CorsConfig, JwtAlgorithm, JwtConfig, JwtKeySource, Method, ParameterValidator,
-    ProblemCode, ProblemDetails, ProblemFieldError, RateLimitConfig, RateLimitKey, Route, RouteMetadata,
-    SchemaRegistry, SchemaValidator, SecretString, ValidationError, ValidationErrorDetail,
+    ApiKeyConfig, CompressionConfig, CorsConfig, JwtAlgorithm, JwtConfig, JwtKeySource, Method, MultipartConfig,
+    ParameterValidator, ProblemCode, ProblemDetails, ProblemFieldError, RateLimitConfig, RateLimitKey, Route,
+    RouteMetadata, SchemaRegistry, SchemaValidator, SecretString, ValidationError, ValidationErrorDetail,
 };
 pub use spikard_core::{
     BodyError, ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie,
     InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TrySendError,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use sse::{SseEvent, SseEventProducer, SseState, sse_handler};
+pub use sse::{SseConfig, SseEvent, SseEventProducer, SseState, sse_handler};
 #[cfg(not(target_arch = "wasm32"))]
 pub use testing::{ResponseSnapshot, SnapshotError, snapshot_response};
 #[cfg(not(target_arch = "wasm32"))]
-pub use websocket::{WebSocketHandler, WebSocketState, websocket_handler};
+pub use websocket::{WebSocketConfig, WebSocketHandler, WebSocketState, websocket_handler};
 
 /// Reexport from spikard_core for convenience
 pub use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
@@ -162,11 +164,13 @@ pub struct ServerConfig {
     pub enable_request_id: bool,
     /// Maximum request body size in bytes (None = unlimited, not recommended)
     pub max_body_size: Option<usize>,
+    /// Limits for `multipart/form-data` bodies. A route can override them
+    pub multipart: MultipartConfig,
     /// Request timeout in seconds (None = no timeout)
     pub request_timeout: Option<u64>,
     /// Enable compression middleware
     pub compression: Option<CompressionConfig>,
-    /// Rate limit shared by the routes registered with a handler. Off unless it is set.
+    /// Rate limit shared by every route, the built-in ones included. Off unless it is set.
     pub rate_limit: Option<RateLimitConfig>,
     /// Addresses of the reverse proxies in front of the server, each an IP address or a CIDR block
     /// such as `10.0.0.0/8`. When a listed proxy sends a request, the rate limiter takes the client
@@ -204,6 +208,9 @@ pub struct ServerConfig {
     /// Enable per-request HTTP tracing (tower-http `TraceLayer`)
     #[cfg(not(target_arch = "wasm32"))]
     pub enable_http_trace: bool,
+    /// Optional security response headers. `X-Content-Type-Options: nosniff` is always sent.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub security_headers: SecurityHeadersConfig,
     /// Dependency injection container
     #[serde(skip)]
     #[cfg_attr(alef, alef(skip))]
@@ -218,6 +225,7 @@ impl Default for ServerConfig {
             workers: 1,
             enable_request_id: false,
             max_body_size: Some(10 * 1024 * 1024),
+            multipart: middleware::multipart::default(),
             request_timeout: None,
             compression: None,
             rate_limit: None,
@@ -237,6 +245,8 @@ impl Default for ServerConfig {
             background_tasks: BackgroundTaskConfig::default(),
             #[cfg(not(target_arch = "wasm32"))]
             enable_http_trace: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            security_headers: SecurityHeadersConfig::default(),
             di_container: None,
         }
     }
@@ -334,9 +344,25 @@ impl ServerConfigBuilder {
         self
     }
 
+    /// Set the optional security response headers
+    ///
+    /// The router builder rejects a value that cannot be sent, such as a `frame_ancestors` source
+    /// with a space.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn security_headers(mut self, security_headers: SecurityHeadersConfig) -> Self {
+        self.config.security_headers = security_headers;
+        self
+    }
+
     /// Set maximum request body size in bytes (None = unlimited, not recommended)
     pub fn max_body_size(mut self, size: Option<usize>) -> Self {
         self.config.max_body_size = size;
+        self
+    }
+
+    /// Set the limits for `multipart/form-data` bodies
+    pub fn multipart(mut self, multipart: MultipartConfig) -> Self {
+        self.config.multipart = multipart;
         self
     }
 

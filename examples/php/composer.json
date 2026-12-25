@@ -1,0 +1,31 @@
+{
+  "name": "goldziher/spikard-examples",
+  "description": "Runnable Spikard applications",
+  "license": "MIT",
+  "type": "project",
+  "repositories": [
+    {
+      "type": "path",
+      "url": "../../packages/php"
+    }
+  ],
+  "require": {
+    "php": ">=8.3",
+    "goldziher/spikard": "@dev"
+  },
+  "require-dev": {
+    "ext-curl": "*",
+    "firebase/php-jwt": "^7.0",
+    "phpunit/phpunit": "^12.0 || ^13.1"
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Examples\\Support\\": "support/"
+    }
+  },
+  "config": {
+    "platform": {
+      "ext-spikard_php": "0.0.0"
+    }
+  }
+}

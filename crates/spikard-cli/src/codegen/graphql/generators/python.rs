@@ -5,11 +5,11 @@
 //! and Ariadne for GraphQL schema binding.
 
 use super::GraphQLGenerator;
-use crate::codegen::common::case_conversion::to_snake_case;
-use crate::codegen::common::escaping::{EscapeContext, escape_for_docstring};
+use super::base::{literal_content, member_identifier, type_identifier};
 use crate::codegen::graphql::sdl::{SdlBuilder, TargetLanguage, TypeMapper};
 use crate::codegen::graphql::spec_parser::GraphQLSchema;
 use anyhow::Result;
+use spikard_codegen::escape::{Escaped, IdentifierKind, Language, python};
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct PythonGenerator;
@@ -55,18 +55,22 @@ impl GraphQLGenerator for PythonGenerator {
 
         for type_def in schema.types.values() {
             if type_def.kind == TypeKind::Enum {
-                code.push_str(&format!("class {}(str, Enum):\n", type_def.name));
+                code.push_str(&format!(
+                    "class {}(str, Enum):\n",
+                    type_identifier(Language::Python, &type_def.name)
+                ));
                 if let Some(desc) = &type_def.description {
-                    code.push_str(&format!(
-                        "    \"\"\"{}\"\"\"\n",
-                        escape_for_docstring(desc, EscapeContext::Python)
-                    ));
+                    code.push_str(&format!("    {}\n", python::docstring(desc, 4)));
                 }
                 for value in &type_def.enum_values {
                     if let Some(desc) = &value.description {
-                        code.push_str(&format!("    # {desc}\n"));
+                        code.push_str(&format!("    {}\n", python::comment(desc, 4)));
                     }
-                    code.push_str(&format!("    {} = \"{}\"\n", value.name, value.name));
+                    code.push_str(&format!(
+                        "    {} = \"{}\"\n",
+                        member_identifier(Language::Python, &value.name),
+                        value.name
+                    ));
                 }
                 code.push_str("\n\n");
             }
@@ -76,13 +80,10 @@ impl GraphQLGenerator for PythonGenerator {
             if type_def.kind == TypeKind::InputObject {
                 code.push_str(&format!(
                     "class {}(Struct, frozen=True, kw_only=True):\n",
-                    type_def.name
+                    type_identifier(Language::Python, &type_def.name)
                 ));
                 if let Some(desc) = &type_def.description {
-                    code.push_str(&format!(
-                        "    \"\"\"{}\"\"\"\n",
-                        escape_for_docstring(desc, EscapeContext::Python)
-                    ));
+                    code.push_str(&format!("    {}\n", python::docstring(desc, 4)));
                 } else {
                     code.push_str(&format!("    \"\"\"GraphQL input type {}.\"\"\"\n", type_def.name));
                 }
@@ -91,7 +92,7 @@ impl GraphQLGenerator for PythonGenerator {
                 } else {
                     for field in &type_def.input_fields {
                         if let Some(desc) = &field.description {
-                            code.push_str(&format!("    # {desc}\n"));
+                            code.push_str(&format!("    {}\n", python::comment(desc, 4)));
                         }
                         let py_type = mapper.map_type_with_list_nullability(
                             &field.type_name,
@@ -99,7 +100,11 @@ impl GraphQLGenerator for PythonGenerator {
                             field.is_list,
                             field.list_item_nullable,
                         );
-                        code.push_str(&format!("    {}: {}\n", field.name, py_type));
+                        code.push_str(&format!(
+                            "    {}: {}\n",
+                            member_identifier(Language::Python, &field.name),
+                            py_type
+                        ));
                     }
                 }
                 code.push_str("\n\n");
@@ -110,13 +115,10 @@ impl GraphQLGenerator for PythonGenerator {
             {
                 code.push_str(&format!(
                     "class {}(Struct, frozen=True, kw_only=True):\n",
-                    type_def.name
+                    type_identifier(Language::Python, &type_def.name)
                 ));
                 if let Some(desc) = &type_def.description {
-                    code.push_str(&format!(
-                        "    \"\"\"{}\"\"\"\n",
-                        escape_for_docstring(desc, EscapeContext::Python)
-                    ));
+                    code.push_str(&format!("    {}\n", python::docstring(desc, 4)));
                 } else {
                     code.push_str(&format!("    \"\"\"GraphQL object type {}.\"\"\"\n", type_def.name));
                 }
@@ -125,7 +127,7 @@ impl GraphQLGenerator for PythonGenerator {
                 } else {
                     for field in &type_def.fields {
                         if let Some(desc) = &field.description {
-                            code.push_str(&format!("    # {desc}\n"));
+                            code.push_str(&format!("    {}\n", python::comment(desc, 4)));
                         }
                         let py_type = mapper.map_type_with_list_nullability(
                             &field.type_name,
@@ -133,13 +135,25 @@ impl GraphQLGenerator for PythonGenerator {
                             field.is_list,
                             field.list_item_nullable,
                         );
-                        code.push_str(&format!("    {}: {}\n", field.name, py_type));
+                        code.push_str(&format!(
+                            "    {}: {}\n",
+                            member_identifier(Language::Python, &field.name),
+                            py_type
+                        ));
                     }
                 }
                 code.push_str("\n\n");
             } else if type_def.kind == TypeKind::Union {
-                let members = type_def.possible_types.join(" | ");
-                code.push_str(&format!("{}: TypeAlias = \"{}\"\n", type_def.name, members));
+                let members = type_def
+                    .possible_types
+                    .iter()
+                    .map(|name| type_identifier(Language::Python, name))
+                    .collect::<Vec<_>>()
+                    .join(" | ");
+                code.push_str(&format!(
+                    "{}: TypeAlias = \"{members}\"\n",
+                    type_identifier(Language::Python, &type_def.name)
+                ));
                 code.push('\n');
             }
         }
@@ -165,7 +179,7 @@ impl GraphQLGenerator for PythonGenerator {
         code.push_str("if TYPE_CHECKING:\n");
         code.push_str("    from graphql import GraphQLResolveInfo\n");
 
-        let mut used_types: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut used_types = std::collections::BTreeSet::new();
 
         for query in &schema.queries {
             if let Some(type_name) = extract_base_type_name(&query.type_name)
@@ -213,9 +227,11 @@ impl GraphQLGenerator for PythonGenerator {
         }
 
         if !used_types.is_empty() {
-            let mut sorted_types: Vec<_> = used_types.iter().collect();
-            sorted_types.sort();
-            let types_list = sorted_types.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
+            let types_list = used_types
+                .iter()
+                .map(|name| type_identifier(Language::Python, name))
+                .collect::<Vec<_>>()
+                .join(", ");
             code.push_str(&format!("from .types import {types_list}\n"));
         }
 
@@ -226,8 +242,8 @@ impl GraphQLGenerator for PythonGenerator {
         let format_resolver =
             |name: &str, field: &crate::codegen::graphql::spec_parser::GraphQLField, schema: &GraphQLSchema| {
                 let mut sig = format!(
-                    "async def resolve_{}(parent: dict[str, object], info: GraphQLResolveInfo",
-                    to_snake_case(name)
+                    "async def {}(parent: dict[str, object], info: GraphQLResolveInfo",
+                    resolver_name("resolve", name)
                 );
                 let needs_builtin_noqa = field.arguments.iter().any(|arg| is_python_builtin_name(&arg.name));
 
@@ -239,7 +255,11 @@ impl GraphQLGenerator for PythonGenerator {
                         arg.is_list,
                         arg.list_item_nullable,
                     );
-                    sig.push_str(&format!(", {}: {}", arg.name, arg_type));
+                    sig.push_str(&format!(
+                        ", {}: {}",
+                        member_identifier(Language::Python, &arg.name),
+                        arg_type
+                    ));
                 }
 
                 let py_type = mapper.map_type_with_list_nullability(
@@ -289,8 +309,8 @@ impl GraphQLGenerator for PythonGenerator {
                 let needs_builtin_noqa = field.arguments.iter().any(|arg| is_python_builtin_name(&arg.name));
 
                 let mut source_signature = format!(
-                    "async def subscribe_{}(parent: dict[str, object], info: GraphQLResolveInfo",
-                    to_snake_case(&field.name)
+                    "async def {}(parent: dict[str, object], info: GraphQLResolveInfo",
+                    resolver_name("subscribe", &field.name)
                 );
                 for arg in &field.arguments {
                     let arg_type = mapper.map_type_with_list_nullability(
@@ -299,7 +319,11 @@ impl GraphQLGenerator for PythonGenerator {
                         arg.is_list,
                         arg.list_item_nullable,
                     );
-                    source_signature.push_str(&format!(", {}: {}", arg.name, arg_type));
+                    source_signature.push_str(&format!(
+                        ", {}: {}",
+                        member_identifier(Language::Python, &arg.name),
+                        arg_type
+                    ));
                 }
                 source_signature.push_str(&format!(") -> AsyncIterator[{field_type}]:"));
                 if needs_builtin_noqa {
@@ -311,8 +335,8 @@ impl GraphQLGenerator for PythonGenerator {
                 code.push_str("    raise NotImplementedError\n\n");
 
                 let mut resolver_signature = format!(
-                    "async def resolve_{}(value: {}, info: GraphQLResolveInfo",
-                    to_snake_case(&field.name),
+                    "async def {}(value: {}, info: GraphQLResolveInfo",
+                    resolver_name("resolve", &field.name),
                     field_type
                 );
                 for arg in &field.arguments {
@@ -322,7 +346,11 @@ impl GraphQLGenerator for PythonGenerator {
                         arg.is_list,
                         arg.list_item_nullable,
                     );
-                    resolver_signature.push_str(&format!(", {}: {}", arg.name, arg_type));
+                    resolver_signature.push_str(&format!(
+                        ", {}: {}",
+                        member_identifier(Language::Python, &arg.name),
+                        arg_type
+                    ));
                 }
                 resolver_signature.push_str(&format!(") -> {field_type}:"));
                 if needs_builtin_noqa {
@@ -372,7 +400,7 @@ impl GraphQLGenerator for PythonGenerator {
                 code.push('\n');
             } else {
                 code.push_str("    ");
-                code.push_str(line);
+                code.push_str(literal_content(&python::string_literal(line)));
                 code.push('\n');
             }
         }
@@ -386,7 +414,7 @@ impl GraphQLGenerator for PythonGenerator {
             code.push_str("    return\n\n");
         } else {
             for field in &schema.queries {
-                let resolver_name = format!("resolve_{}", to_snake_case(&field.name));
+                let resolver_name = resolver_name("resolve", &field.name);
                 code.push_str(&format!("    resolver = globals().get(\"{resolver_name}\")\n"));
                 code.push_str("    if resolver is not None:\n");
                 code.push_str(&format!("        query.set_field(\"{}\", resolver)\n", field.name));
@@ -400,7 +428,7 @@ impl GraphQLGenerator for PythonGenerator {
             code.push_str("mutation = MutationType()\n\n");
             code.push_str("def _register_mutation_resolvers() -> None:\n");
             for field in &schema.mutations {
-                let resolver_name = format!("resolve_{}", to_snake_case(&field.name));
+                let resolver_name = resolver_name("resolve", &field.name);
                 code.push_str(&format!("    resolver = globals().get(\"{resolver_name}\")\n"));
                 code.push_str("    if resolver is not None:\n");
                 code.push_str(&format!("        mutation.set_field(\"{}\", resolver)\n", field.name));
@@ -414,8 +442,8 @@ impl GraphQLGenerator for PythonGenerator {
             code.push_str("subscription = SubscriptionType()\n\n");
             code.push_str("def _register_subscription_resolvers() -> None:\n");
             for field in &schema.subscriptions {
-                let source_name = format!("subscribe_{}", to_snake_case(&field.name));
-                let resolver_name = format!("resolve_{}", to_snake_case(&field.name));
+                let source_name = resolver_name("subscribe", &field.name);
+                let resolver_name = resolver_name("resolve", &field.name);
                 code.push_str(&format!("    source = globals().get(\"{source_name}\")\n"));
                 code.push_str("    if source is not None:\n");
                 code.push_str(&format!(
@@ -528,7 +556,7 @@ impl GraphQLGenerator for PythonGenerator {
                     in_type_checking_block = false;
                 }
 
-                if trimmed.starts_with("from __future__") {
+                if line.starts_with("from __future__") {
                     if !found_import_section {
                         imports.push(line.to_string());
                         found_import_section = true;
@@ -543,7 +571,7 @@ impl GraphQLGenerator for PythonGenerator {
                     continue;
                 }
 
-                if trimmed.starts_with("import ") || trimmed.starts_with("from ") {
+                if line.starts_with("import ") || line.starts_with("from ") {
                     imports.push(line.to_string());
                     found_import_section = true;
                 } else {
@@ -613,6 +641,10 @@ impl GraphQLGenerator for PythonGenerator {
 
         Ok(result)
     }
+}
+
+fn resolver_name(prefix: &str, field: &str) -> Escaped {
+    python::identifier(&format!("{prefix} {field}"), IdentifierKind::Function)
 }
 
 fn is_python_builtin_name(name: &str) -> bool {

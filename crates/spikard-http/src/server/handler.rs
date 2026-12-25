@@ -2,6 +2,7 @@
 
 use crate::error::Error;
 use crate::handler_trait::{Handler, HandlerCapabilities, HandlerResult, RequestData};
+use crate::middleware::multipart::{MultipartLimits, file_part_to_json, read_parts};
 use crate::middleware::validation::{is_form_urlencoded_str, is_grpc_str, is_json_like_str, is_multipart_str};
 use crate::server::request_extraction::extract_headers;
 use futures::FutureExt;
@@ -43,68 +44,6 @@ fn extract_boundary(content_type: &str) -> Option<String> {
     None
 }
 
-/// Detect a multipart body by sniffing for the leading `--<boundary>` marker.
-///
-/// Returns `true` when the first non-empty line of the body begins with `--`
-/// followed by at least one boundary-token character. RFC 7578 multipart
-/// payloads always start this way, so the check has no false negatives for
-/// well-formed bodies; it has rare false positives (a body that legitimately
-/// begins with `--…`), but the downstream parser will return a structured
-/// 400 in that case rather than misrouting the request.
-///
-/// This is a fallback used when the `Content-Type` header is missing or does
-/// not contain the boundary — notably the Ruby Net::HTTP `multipart-post`
-/// client wraps its boundary in an unusual format that some test wrappers
-/// strip during fixture replay. Header-driven dispatch is preferred.
-fn looks_like_multipart(raw_bytes: &bytes::Bytes) -> bool {
-    let mut iter = raw_bytes.iter();
-    while let Some(&b) = iter.next() {
-        if b == b'\r' || b == b'\n' {
-            continue;
-        }
-        if b != b'-' {
-            return false;
-        }
-        return matches!(iter.next(), Some(b'-'))
-            && iter
-                .next()
-                .is_some_and(|&c| c != b'\r' && c != b'\n' && c != b' ' && c != b'\t');
-    }
-    false
-}
-
-/// Extract the boundary token from the leading `--<boundary>` line of a
-/// multipart body, suitable for synthesising a Content-Type when the header
-/// did not carry the boundary parameter.
-///
-/// Returns `None` when the body does not begin with a CRLF-terminated
-/// `--<boundary>` line. The returned token excludes the leading `--` and
-/// trailing CRLF.
-fn extract_boundary_from_body(raw_bytes: &bytes::Bytes) -> Option<String> {
-    let bytes = raw_bytes.as_ref();
-    let mut start = 0usize;
-    while start < bytes.len() && (bytes[start] == b'\r' || bytes[start] == b'\n') {
-        start += 1;
-    }
-    if bytes.get(start)? != &b'-' || bytes.get(start + 1)? != &b'-' {
-        return None;
-    }
-    let token_start = start + 2;
-    let mut end = token_start;
-    while end < bytes.len() {
-        let c = bytes[end];
-        if c == b'\r' || c == b'\n' || c == b' ' || c == b'\t' {
-            break;
-        }
-        end += 1;
-    }
-    if end == token_start {
-        return None;
-    }
-    let token = std::str::from_utf8(&bytes[token_start..end]).ok()?.to_string();
-    if token.is_empty() { None } else { Some(token) }
-}
-
 /// Parse a `multipart/form-data` body into a `serde_json::Value::Object`.
 ///
 /// Field mapping:
@@ -113,71 +52,44 @@ fn extract_boundary_from_body(raw_bytes: &bytes::Bytes) -> Option<String> {
 ///   [`file_part_to_json`](crate::middleware::multipart::file_part_to_json)
 ///
 /// # Errors
-/// Returns [`Error::MalformedBody`] when the multipart stream is malformed or
-/// the boundary is missing.
-async fn parse_multipart_body(raw_bytes: &bytes::Bytes, content_type: &str) -> Result<Value, Error> {
-    let boundary = extract_boundary(content_type).ok_or_else(|| Error::MalformedBody {
-        detail: "multipart/form-data missing boundary parameter".to_string(),
-    })?;
-
-    let stream = futures::stream::once(async { Ok::<_, std::convert::Infallible>(raw_bytes.clone()) });
-    let mut multipart = multer::Multipart::new(stream, boundary);
-
+/// Returns [`Error::MalformedBody`] when the body is malformed, and [`Error::PayloadTooLarge`] or
+/// [`Error::Rejected`] when it exceeds one of the limits.
+async fn parse_multipart_body(
+    raw_bytes: &bytes::Bytes,
+    boundary: String,
+    limits: &MultipartLimits,
+) -> Result<Value, Error> {
     let mut object: Map<String, Value> = Map::new();
 
-    loop {
-        match multipart.next_field().await {
-            Ok(Some(field)) => {
-                let name = field.name().unwrap_or("").to_string();
-                let filename = field.file_name().map(str::to_string);
-                let part_content_type = field
-                    .content_type()
-                    .map(|m| m.as_ref().to_string())
-                    .unwrap_or_else(|| DEFAULT_FILE_CONTENT_TYPE.to_string());
+    for part in read_parts(raw_bytes.clone(), boundary, limits).await? {
+        let value = if let Some(filename) = &part.filename {
+            let content_type = part
+                .content_type
+                .as_ref()
+                .map_or(DEFAULT_FILE_CONTENT_TYPE, |mime| mime.as_ref());
+            file_part_to_json(filename, content_type, &part.data)
+        } else {
+            Value::String(String::from_utf8_lossy(&part.data).into_owned())
+        };
 
-                let data = field.bytes().await.map_err(|e| invalid_multipart_body(&e))?;
-
-                let value = if let Some(fname) = filename {
-                    crate::middleware::multipart::file_part_to_json(&fname, &part_content_type, &data)
-                } else {
-                    let text = String::from_utf8_lossy(&data).into_owned();
-                    Value::String(text)
-                };
-
-                object.insert(name, value);
-            }
-            Ok(None) => break,
-            Err(e) => return Err(invalid_multipart_body(&e)),
-        }
+        object.insert(part.name.unwrap_or_default(), value);
     }
 
     Ok(Value::Object(object))
 }
 
-fn invalid_multipart_body(error: &multer::Error) -> Error {
-    Error::MalformedBody {
-        detail: format!("Invalid multipart body: {error}"),
-    }
-}
-
 /// Parse a multipart or url-encoded body.
 ///
 /// Returns `None` for any other body.
-async fn parse_form(request: &RequestData) -> Result<Option<Value>, Error> {
+async fn parse_form(request: &RequestData, limits: &MultipartLimits) -> Result<Option<Value>, Error> {
     let raw_bytes = request.body();
     let content_type = request.content_type();
 
-    if let Some(content_type) = content_type
-        && is_multipart_str(content_type)
-        && extract_boundary(content_type).is_some()
+    if let Some(boundary) = content_type
+        .filter(|value| is_multipart_str(value))
+        .and_then(extract_boundary)
     {
-        return parse_multipart_body(raw_bytes, content_type).await.map(Some);
-    }
-    if looks_like_multipart(raw_bytes)
-        && let Some(boundary) = extract_boundary_from_body(raw_bytes)
-    {
-        let content_type = format!("multipart/form-data; boundary={boundary}");
-        return parse_multipart_body(raw_bytes, &content_type).await.map(Some);
+        return parse_multipart_body(raw_bytes, boundary, limits).await.map(Some);
     }
     if content_type.is_some_and(is_form_urlencoded_str) {
         return serde_qs::from_bytes::<Value>(raw_bytes)
@@ -213,6 +125,7 @@ pub(crate) struct ValidatingHandler {
     injects_dependencies: bool,
     request_validator: Option<Arc<SchemaValidator>>,
     parameter_validator: Option<ParameterValidator>,
+    multipart_limits: MultipartLimits,
 }
 
 impl ValidatingHandler {
@@ -225,7 +138,14 @@ impl ValidatingHandler {
             inner,
             request_validator: route.request_validator.clone(),
             parameter_validator: route.parameter_validator.clone(),
+            multipart_limits: MultipartLimits::default(),
         }
+    }
+
+    /// Set the limits for `multipart/form-data` bodies
+    pub fn with_multipart_limits(mut self, limits: MultipartLimits) -> Self {
+        self.multipart_limits = limits;
+        self
     }
 }
 
@@ -240,7 +160,7 @@ impl Handler for ValidatingHandler {
             let is_grpc = request.content_type().is_some_and(is_grpc_str);
 
             if !is_grpc && !request.body().is_empty() {
-                let form = parse_form(&request).await?;
+                let form = parse_form(&request, &self.multipart_limits).await?;
                 if let Some(form) = form {
                     request.set_parsed_body(form);
                 } else if self.request_validator.is_some()
@@ -1410,39 +1330,29 @@ mod tests {
         assert_eq!(parsed["file"]["content_type"], "text/plain");
     }
 
-    /// Ruby Net::HTTP sets Content-Type to application/json for multipart payloads
-    /// when no explicit boundary header is provided. Body-sniff fallback must recover
-    /// the boundary from the leading `--<boundary>` marker so the handler still sees
-    /// parsed parts. Reproduces the rc.11 ruby multipart_spec 500.
+    /// The declared content type decides the parser, so a body that only looks like multipart is JSON
+    /// when the header says so, and is invalid here.
     #[tokio::test]
-    async fn test_multipart_body_sniffed_without_validator_and_wrong_content_type() {
+    async fn should_reject_a_multipart_body_that_is_declared_as_json() {
         let route = spikard_core::Route {
             method: spikard_core::http::Method::Post,
             path: "/upload".to_string(),
             handler_name: "upload_handler".to_string(),
             ..Default::default()
         };
-
         let body = "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"optional.txt\"\r\nContent-Type: text/plain\r\n\r\noptional file content here\r\n--alef-boundary--\r\n";
-
-        let mut headers = HeaderMap::new();
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-
         let request_data = RequestData::builder(Method::POST, Uri::from_static("/upload"))
-            .headers(headers)
-            .body(Bytes::from(body.as_bytes().to_vec()))
+            .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+            .body(Bytes::from_static(body.as_bytes()))
             .build();
+        let handler = ValidatingHandler::new(Arc::new(SuccessEchoHandler), &route);
 
-        let inner = Arc::new(SuccessEchoHandler);
-        let validator_handler = ValidatingHandler::new(inner, &route);
-
-        let response = validator_handler
+        let error = handler
             .call(request_data)
             .await
-            .expect("sniffed multipart should reach handler");
-        let parsed = json_body(&response);
-        assert_eq!(parsed["file"]["filename"], "optional.txt");
-        assert_eq!(parsed["file"]["content"], "optional file content here");
+            .expect_err("the body is not valid JSON");
+
+        assert!(matches!(&error, Error::MalformedBody { detail } if detail == "Invalid JSON in request body"));
     }
 
     /// Routes without a validator and a `multipart/form-data` header lacking a

@@ -1,0 +1,229 @@
+name: CI Bench
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# ~keep A push to a pull request cancels its older run. Each commit on main has a group of its own, as in the other CI
+# ~keep workflows.
+concurrency:
+  group: ci-bench-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+# ~keep The pull_request trigger and a read-only token: a fork gets this check, and no secret.
+permissions:
+  contents: read
+
+jobs:
+  # ~keep Paths are filtered here and not on the trigger: a workflow that `on.paths` skips reports no check, so
+  # ~keep a required ci-ok would stay pending forever.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
+    outputs:
+      micro: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.micro }}
+      allocations: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.allocations }}
+      instructions: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.instructions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Match changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            micro:
+              - "crates/spikard-core/**"
+              - "crates/spikard-http/**"
+              - "scripts/bench/**"
+              - "scripts/tests/test_bench_micro.py"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - ".cargo/config.toml"
+              - "mise.toml"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-bench.yaml"
+            allocations:
+              - "crates/spikard-core/**"
+              - "crates/spikard-http/**"
+              - "testing_data/bench/workloads.json"
+              - "**/Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - ".cargo/config.toml"
+              - "mise.toml"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-bench.yaml"
+            instructions:
+              - "crates/spikard-core/**"
+              - "crates/spikard-http/**"
+              - "tools/benchmark-harness/instructions/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - ".cargo/config.toml"
+              - "mise.toml"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-bench.yaml"
+
+  micro:
+    name: Micro benchmarks run
+    needs: changes
+    if: needs.changes.outputs.micro == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # ~keep Nothing is timed here, so the build does not need the optimizations of a published artifact.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: bench-micro
+          use-sccache: "true"
+
+      - name: Test the script that counts the benches
+        run: python3 scripts/tests/test_bench_micro.py
+
+      - name: Compile the benches
+        if: ${{ !cancelled() }}
+        run: mise run bench:build
+
+      # ~keep Fails unless every group ran the number of benches in scripts/bench/run_micro.py.
+      - name: Run every bench once
+        run: mise run bench:micro -- --smoke
+
+  # ~keep The budget holds only for release builds on x86_64 Linux. bench:allocations sets the profile.
+  allocations:
+    name: Allocation budget
+    needs: changes
+    if: needs.changes.outputs.allocations == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Free disk space
+        uses: xberg-io/actions/free-disk-space-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          show-initial: "false"
+          show-final: "true"
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+
+      - name: Setup Python
+        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          python-version: "3.14"
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: bench-allocations
+          use-sccache: "true"
+
+      - name: Compare allocations with the budget
+        id: budget
+        run: mise run bench:allocations
+
+      # ~keep The job still fails, because nothing was compared. These two steps give the first budget to whoever reads the
+      # ~keep failure: unpack the artifact into crates/spikard-http/tests/ and commit it. A budget that exists is not
+      # ~keep measured again here: the log of the step above names every difference.
+      - name: Measure the missing budget
+        id: measure
+        if: ${{ failure() && steps.budget.outcome == 'failure' && hashFiles('crates/spikard-http/tests/allocation_budget.json') == '' }}
+        run: mise run bench:allocations:update
+
+      - name: Upload the measured budget
+        if: ${{ failure() && steps.measure.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allocation-budget
+          path: crates/spikard-http/tests/allocation_budget.json
+          if-no-files-found: error
+          retention-days: 14
+
+  instructions:
+    name: Instruction counts
+    needs: changes
+    if: needs.changes.outputs.instructions == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # ~keep A pull request is checked out as its merge commit, whose first parent is the base branch. On main the
+      # ~keep first parent is the previous state of main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: bench-instructions
+          use-sccache: "true"
+
+      - name: Install valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends valgrind
+
+      - name: Compare with the base commit
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          # ~keep Remove this check once main has the module: until then the gate has nothing to compare with.
+          if [[ ! -f "$RUNNER_TEMP/base/crates/spikard-core/benches/counting/mod.rs" ]]; then
+            echo "::warning::The base commit has no gated bench, so nothing was compared."
+            exit 0
+          fi
+          mise run bench:instructions -- --base "$RUNNER_TEMP/base" --summary "$GITHUB_STEP_SUMMARY"
+
+  # ~keep The status check of this workflow, to be required on main once it has been quiet for a week (ADR 0040).
+  # ~keep Add every new job to `needs`; `mise run ci:workflows:check` fails when one is missing.
+  ci-ok:
+    name: ci-ok (bench)
+    if: always()
+    needs: [changes, micro, allocations, instructions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require every job to succeed or be filtered out
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/python/ci_ok.py

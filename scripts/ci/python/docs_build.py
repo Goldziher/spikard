@@ -47,7 +47,7 @@ from docs_snippet_check import check_includes
 REPO_ROOT = Path(__file__).resolve().parents[3]
 UNSOURCED = "scripts/ci/python/docs_unsourced_blocks.txt"
 # Lower this number when the list gets shorter; `render` says to which one. Never raise it. ~keep
-UNSOURCED_LIMIT = 113
+UNSOURCED_LIMIT = 98
 STAGE = "target/docs-site"
 SITE = "site"
 CONFIG = docs_llms.CONFIG
@@ -236,6 +236,13 @@ def check_facts(root: Path, facts: dict[str, str], regions: list[docs_regions.Re
     return used.total(), problems
 
 
+def names_release_page(line: str) -> bool:
+    """Whether a line of llms.txt is the entry of a page that is about releases, and can name them."""
+    link = re.search(r"\]\(https?://[^)\s]+\)", line)
+    pages = [page.removeprefix("docs/").removesuffix(".md") for page in RELEASE_PAGES]
+    return link is not None and any(f"/{page.rstrip('/')}/" in link[0] for page in pages)
+
+
 def check_llms(root: Path, facts: dict[str, str], regions: list[docs_regions.Region]) -> list[str]:
     """Report what llms.txt and llms-full.txt would leave out, and a version in them that no variable gave."""
     texts, problems = docs_llms.generate(root, facts | docs_llms.PLACEHOLDER, regions, needs_no_region)
@@ -247,7 +254,7 @@ def check_llms(root: Path, facts: dict[str, str], regions: list[docs_regions.Reg
     problems += [
         f"{docs_llms.INDEX}: typed version in the line {line!r}"
         for line in texts[docs_llms.INDEX].splitlines()
-        if typed.search(line)
+        if typed.search(line) and not names_release_page(line)
     ]
     pages = len(docs_llms.navigation(root))
     print(f"llms     {pages} pages in the navigation, {len(texts[docs_llms.FULL])} characters of full text")

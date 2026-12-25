@@ -109,6 +109,58 @@ async fn body_over_limit_returns_413_with_route_override() {
     assert_eq!(body["code"], "payload_too_large");
 }
 
+/// The server reads the body of a route with a request schema in another place than the body of a route without one.
+#[tokio::test]
+async fn server_limit_applies_to_every_route_that_reads_a_body() {
+    let router = |expects_json_body, body_limit| {
+        let route = Route {
+            expects_json_body,
+            body_limit,
+            method: "POST".parse().unwrap(),
+            path: "/body-limit".to_string(),
+            handler_name: "accept".to_string(),
+            ..Default::default()
+        };
+        let config = ServerConfig {
+            max_body_size: Some(64),
+            ..Default::default()
+        };
+        let router = build_router_with_handlers_and_config(vec![(route, Arc::new(AcceptHandler))], config, Vec::new())
+            .expect("router");
+        problems::server(router)
+    };
+    let body = |size: usize| format!(r#"{{"note":"{}"}}"#, "x".repeat(size));
+
+    for expects_json_body in [false, true] {
+        let post = async |body_limit, size| {
+            router(expects_json_body, body_limit)
+                .post("/body-limit")
+                .add_header("content-type", "application/json")
+                .text(body(size))
+                .await
+        };
+
+        assert_eq!(post(None, 32).await.status_code(), StatusCode::OK);
+
+        let rejected = post(None, 200).await;
+        assert_eq!(
+            rejected.status_code(),
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{expects_json_body}"
+        );
+        let problem: serde_json::Value = rejected.json();
+        assert_eq!(problem["code"], "payload_too_large");
+        assert_eq!(problem["detail"], "The request body exceeds the limit of 64 bytes");
+
+        let raised = post(Some(512), 200).await;
+        assert_eq!(
+            raised.status_code(),
+            StatusCode::OK,
+            "the limit of the route replaces the one of the server"
+        );
+    }
+}
+
 #[tokio::test]
 async fn fast_handler_completes_before_route_timeout() {
     let route = timeout_route(2);

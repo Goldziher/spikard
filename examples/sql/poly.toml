@@ -1,0 +1,6 @@
+# sqruff defaults to ansi, which cannot lex the `$1` placeholder of a Postgres query. ~keep
+[engines.sqruff.lint]
+dialect = "postgres"
+
+[engines.sqruff.format]
+dialect = "postgres"

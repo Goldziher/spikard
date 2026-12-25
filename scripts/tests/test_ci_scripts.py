@@ -1,10 +1,12 @@
-"""Tests for the workflow policy check, the ci-ok aggregate and the advisory issues."""
+"""Tests for the workflow policy check, the ci-ok aggregate, cargo-deny and the advisory issues."""
 
 from __future__ import annotations
 
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +22,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts/ci/python"
 sys.path.insert(0, str(SCRIPTS))
 
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import cargo_deny  # noqa: E402
+import check_public_api  # noqa: E402
 import check_workflows  # noqa: E402
 import ci_ok  # noqa: E402
 import file_advisory_issues  # noqa: E402
@@ -308,6 +314,58 @@ class RepositoryWorkflowTests(unittest.TestCase):
         assert inputs <= self.filters("ci-validate.yaml", "validate")
         assert inputs <= self.filters("ci-bindings.yaml", "bindings")
 
+    def test_a_file_that_the_rust_tests_read_starts_the_rust_job(self) -> None:
+        """A path literal that leaves crates/ names an input of the tests, which `crates/**` does not cover."""
+        literal = re.compile(r'"(?:\.\./){2,}((?:docs|examples|fixtures|testing_data)/?[^"]*|alef\.toml|config\.m4)"')
+        sources = [path for folder in ("src", "tests") for path in ROOT.glob(f"crates/*/{folder}/**/*.rs")]
+        inputs = {name for path in sources for name in literal.findall(path.read_text(encoding="utf-8"))}
+        assert {"alef.toml", "docs/mcp.md", "examples/sql/get-user"} <= inputs
+        filters = self.filters("ci-rust.yaml", "rust")
+        folders = tuple(entry.removesuffix("**") for entry in filters if entry.endswith("/**"))
+        assert [name for name in sorted(inputs) if name not in filters and not f"{name}/".startswith(folders)] == []
+
+    def test_a_failed_api_check_offers_the_snapshots_and_still_fails(self) -> None:
+        """Taking them needs a build with the pinned toolchain, which not every contributor has."""
+        steps = self.read("ci-rust.yaml")["jobs"]["api"]["steps"]
+        check = next(index for index, step in enumerate(steps) if step.get("id") == "api")
+        assert "mise run rust:api:check" in steps[check]["run"]
+        assert not any("continue-on-error" in step for step in steps)
+        take, upload = steps[check + 1 :]
+        assert take["run"] == "mise run rust:api:snapshot"
+        written = [f"{check_public_api.spec_dir(Path(), crate)}/" for crate in check_public_api.CRATES]
+        assert upload["with"]["path"].split() == written
+        assert {step["if"] for step in (take, upload)} == {"${{ failure() && steps.api.outcome == 'failure' }}"}
+
+    def test_a_failed_rust_test_offers_the_codegen_snapshots_and_still_fails(self) -> None:
+        """The task writes every snapshot that a test compares, and the artifact holds what it writes."""
+        steps = self.read("ci-rust.yaml")["jobs"]["test"]["steps"]
+        coverage = next(index for index, step in enumerate(steps) if step.get("id") == "coverage")
+        assert not any("continue-on-error" in step for step in steps)
+        write, upload = steps[coverage + 1 : coverage + 3]
+        assert write["run"] == "mise run codegen:snapshots"
+        assert {step["if"] for step in (write, upload)} == {"${{ failure() && steps.coverage.outcome == 'failure' }}"}
+
+        task = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["codegen:snapshots"]
+        sources = {
+            path: path.read_text(encoding="utf-8")
+            for crate in ("cli", "codegen")
+            for path in ROOT.glob(f"crates/spikard-{crate}/tests/*.rs")
+        }
+        comparing = {path: text for path, text in sources.items() if "SPIKARD_UPDATE_" in text}
+        assert set(re.findall(r"--test (\w+)", task["run"])) == {path.stem for path in comparing}
+        variables = {name for text in comparing.values() for name in re.findall(r"SPIKARD_UPDATE_[A-Z]+", text)}
+        assert set(task["env"]) == variables
+
+        uploaded = tuple(upload["with"]["path"].split())
+        literal = re.compile(r'"((?:\.\./\.\./docs/|tests/(?:fixtures|snapshots)/)[^"]*)"')
+        written = {
+            (path.parents[1] / name).resolve().relative_to(ROOT).as_posix()
+            for path, text in comparing.items()
+            for name in literal.findall(text)
+        }
+        assert len(written) > len(uploaded)
+        assert [name for name in sorted(written) if not f"{name}/".startswith(uploaded)] == []
+
     def test_every_e2e_task_has_one_leg(self) -> None:
         """A language with a generated suite is tested, and only once."""
         tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
@@ -326,6 +384,73 @@ class RepositoryWorkflowTests(unittest.TestCase):
         analyzed = [language for leg in legs for language in leg["languages"].split(",")]
         assert sorted(analyzed) == sorted({CODEQL_LANGUAGES[name] for name in published} | {"actions"})
         assert len({leg["name"] for leg in legs}) == len(legs)
+
+    def test_every_rust_pin_is_the_toolchain_file_or_the_msrv(self) -> None:
+        """A pin left behind installs components and targets for a toolchain that cargo then does not use."""
+        channel = tomllib.loads((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))["toolchain"]["channel"]
+        manifest = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+        msrv = manifest["workspace"]["package"]["rust-version"]
+        files = check_workflows.workflow_files(ROOT)
+        pins = {
+            (path.name, pin)
+            for path in files
+            for pin in re.findall(r'(?:toolchain|TOOLCHAIN): "([\d.]+)"', path.read_text(encoding="utf-8"))
+        }
+        assert {"ci-rust.yaml", "publish.yaml", "action.yml"} <= {name for name, _ in pins}
+        assert {pin for _, pin in pins} == {channel}
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        assert f"cargo +{msrv} check" in tasks["rust:check:msrv"]["run"]
+        lint = (ROOT / ".github/workflows/ci-rust.yaml").read_text(encoding="utf-8")
+        assert re.findall(r"rustup toolchain install (\S+)", lint) == [msrv]
+        published = self.read("test-published-packages.yaml")["jobs"]["test-rust"]["strategy"]["matrix"]
+        assert published["rust-version"] == ["stable", msrv]
+
+
+class CargoDenyTests(unittest.TestCase):
+    """Check which manifests cargo-deny reads, with cargo itself replaced."""
+
+    def test_every_shipped_lockfile_is_checked(self) -> None:
+        """Each committed Cargo.lock outside the example and test projects belongs to a checked manifest."""
+        git = shutil.which("git")
+        assert git is not None
+        command = [git, "ls-files", "*Cargo.lock"]
+        listing = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout.split()
+        shipped = {path for path in listing if not path.startswith(("e2e/", "examples/", "test_apps/"))}
+        checked = {path.removesuffix("toml") + "lock" for path in cargo_deny.manifests(ROOT)}
+        assert len(shipped) > 1
+        assert checked == shipped
+
+    def test_only_a_listed_manifest_skips_bans(self) -> None:
+        """Advisories, licenses and sources run for every manifest."""
+        for manifest in cargo_deny.manifests(ROOT):
+            checks = cargo_deny.command(ROOT, manifest)
+            checks = checks[checks.index("check") + 1 :]
+            expected = [c for c in cargo_deny.CHECKS if c != "bans" or manifest not in cargo_deny.WITHOUT_BANS]
+            assert checks == expected
+            assert "advisories" in checks
+
+    def test_a_failure_does_not_hide_later_manifests(self) -> None:
+        """The run fails when the first manifest fails, after it checked all of them."""
+        results = [mock.Mock(returncode=code) for code in (1, 0, 0, 0, 0)]
+        with (
+            mock.patch.object(cargo_deny.shutil, "which", return_value="cargo"),
+            mock.patch.object(cargo_deny.subprocess, "run", side_effect=results) as run,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            assert cargo_deny.main() == 1
+        assert run.call_count == len(cargo_deny.manifests(ROOT)) == len(results)
+        assert "checked 5 manifests, 1 failed" in output.getvalue()
+
+    def test_an_empty_exclude_list_is_an_error(self) -> None:
+        """A moved crate list must not reduce the check to the workspace without notice."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Cargo.toml").write_text('[workspace]\nexclude = ["e2e/*"]\n', encoding="utf-8")
+            try:
+                found = cargo_deny.manifests(root)
+            except ValueError as error:
+                found = str(error)
+        assert found == "workspace.exclude in Cargo.toml names no crate"
 
 
 if __name__ == "__main__":

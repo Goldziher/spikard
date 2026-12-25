@@ -1,0 +1,10 @@
+[project]
+name = "spikard-bench-app"
+version = "0.0.0"
+description = "The Python benchmark app"
+requires-python = "=={{ python_version }}.*"
+dependencies = ["annotated-types>=0.7", "spikard"]
+
+[tool.uv]
+package = false
+sources.spikard = { path = "../../../packages/python" }

@@ -5,9 +5,19 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "examples/**"
+      - "platforms.toml"
+      - "scripts/ci/python/doc*"
+      - "CHANGELOG.md"
+      - "Cargo.toml"
       - "templates/**"
       - "crates/**"
       - "packages/**"
+      - "fixtures/**"
+      - "testing_data/bench/published/**"
+      - "tools/benchmark-harness/**"
+      - "Cargo.lock"
+      - "zensical.toml"
       - "alef.toml"
       - "mise.toml"
       - "mise.lock"
@@ -44,30 +54,48 @@ jobs:
   build:
     name: Build docs
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Python
         uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          python-version: "3.14"
           install-command: "uv sync --all-extras --all-packages --group dev --group docs --no-install-project --no-install-workspace"
 
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: docs
 
       - name: Install Alef
         uses: xberg-io/actions/install-alef@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
-      # ~keep docs:build needs only uv, which setup-python-env installed.
+      # ~keep docs:build needs uv, which setup-python-env installed, and cargo, which renders the benchmark tables.
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
+
+      # ~keep The support-matrix job of ci-bindings.yaml uploads the results, also when it fails. The newest run can still be
+      # ~keep in progress or have skipped the job, so take the newest one that has them. The page names their commit.
+      - name: Download the newest E2E results of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="$(gh run list --workflow ci-bindings.yaml --branch main --event push --status completed \
+            --limit 30 --json databaseId --jq '.[].databaseId')"
+          for run in $runs; do
+            if gh run download "$run" --name support-results --dir target; then
+              echo "using the results of run $run"
+              exit 0
+            fi
+          done
+          echo "::warning::no recent run on main has E2E results; the support matrix page says so"
 
       - name: Build documentation
         run: mise run docs:build
@@ -90,3 +118,13 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      # ~keep A new deployment can take a moment to be served, so a 404 is retried.
+      - name: Check that the files for agents are served
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for name in llms.txt llms-full.txt; do
+            curl --fail --silent --show-error --location --retry 10 --retry-delay 6 --retry-all-errors \
+              --output /dev/null --write-out "%{http_code} $name\n" "${PAGE_URL%/}/$name"
+          done

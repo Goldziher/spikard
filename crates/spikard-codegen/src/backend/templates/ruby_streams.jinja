@@ -1,0 +1,124 @@
+{% macro about(stream) %}
+{% if stream.docs is not none %}
+  {{ stream.docs | docstring(2) }}
+  #
+{% endif %}
+{% if stream.kind == "websocket" %}
+  {{ ("Serve the socket of a client on `" ~ stream.address ~ "`.") | docstring(2) }}
+{% else %}
+  {{ ("The events for a client on `" ~ stream.address ~ "`, as an Enumerator of Spikard::SseEvent.") | docstring(2) }}
+{% endif %}
+{% for message in stream.received %}
+  {{ ("A client sends the message " ~ message.id ~ (", a " ~ message.model_text if message.model is not none else "") ~ ".") | docstring(2) }}
+{% endfor %}
+{% for message in stream.sent %}
+  {{ ("The application sends the message " ~ message.id ~ (", a " ~ message.model_text if message.model is not none else "") ~ ".") | docstring(2) }}
+{% endfor %}
+{%- endmacro %}
+# frozen_string_literal: true
+
+{{ (title ~ " " ~ version) | comment }}
+
+{% if part == "routes" %}
+require "spikard"
+require_relative "models"
+
+# The routes of the application.
+module Routes
+  # One method for every channel. The handlers have to define all of them.
+  CHANNELS = [{% for stream in streams %}:{{ stream.name }}{% if not loop.last %}, {% endif %}{% endfor %}].freeze
+
+  module_function
+
+  # The application with a route for every channel. Fails when a handler is missing.
+  def create_app(api_handlers)
+    missing = CHANNELS.reject { |channel| api_handlers.respond_to?(channel) }
+    raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
+
+    app = Spikard::App.new
+{% for stream in streams %}
+{% if stream.kind == "websocket" %}
+    app.websocket({{ stream.address | string_literal }}) { |socket| api_handlers.{{ stream.name }}(socket) }
+{% else %}
+    app.sse({{ stream.address | string_literal }}) { |stream| api_handlers.{{ stream.name }}(stream) }
+{% endif %}
+{% endfor %}
+    app
+  end
+end
+{% elif part == "handlers" %}
+require_relative "routes"
+
+# Implement the channels here.
+module Handlers
+  module_function
+{% for stream in streams %}
+
+{{ about(stream) }}  def {{ stream.name }}({% if stream.kind == "websocket" %}_socket{% else %}_stream{% endif %})
+    raise NotImplementedError
+  end
+{% endfor %}
+end
+
+APP = Routes.create_app(Handlers)
+
+APP.run if $PROGRAM_NAME == __FILE__
+{% else %}
+{% set tested = streams | rejectattr("test", "none") %}
+{% set answering = tested | selectattr("kind", "eq", "websocket") | selectattr("sent") %}
+{% set quiet = tested | rejectattr("sent") %}
+{% if tested | rejectattr("kind", "eq", "websocket") %}
+require "json"
+{% endif %}
+require "spikard"
+{% if quiet %}
+require "timeout"
+{% endif %}
+require_relative "handlers"
+{% if answering %}
+
+# The type of the problem that the runtime answers with if a message does not fit the schema of its channel.
+REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error"
+{% endif %}
+{% if quiet %}
+
+# How long a refusal can take, in seconds. The application does not answer a message that it accepts.
+QUIET = 0.5
+{% endif %}
+
+# One example for every channel. It connects to the application and exchanges one message. Where the
+# application sends one, the example fails until the handler of the channel is implemented.
+# Where it only receives, it has to accept the message without an answer.
+{% for stream in streams if stream.test is none %}
+#
+{{ ("No value was found for a message or a parameter of `" ~ stream.address ~ "`, so it has no example.") | comment }}
+{% endfor %}
+RSpec.describe Routes do
+  around do |example|
+    Spikard::TestClient.from_app(APP) do |client|
+      @client = client
+      example.run
+    end
+  end
+{% for stream in tested %}
+
+  it {{ ("exchanges a message on " ~ stream.address) | string_literal }} do
+{% if stream.kind == "websocket" %}
+    socket = @client.websocket({{ stream.test.path | string_literal }})
+{% if stream.test.message is not none %}
+    socket.send_text({{ stream.test.message | string_literal }})
+{% endif %}
+{% if stream.sent %}
+    expect(socket.receive_text).not_to include(REFUSAL)
+{% else %}
+    expect { Timeout.timeout(QUIET) { socket.receive_text } }.to raise_error(Timeout::Error)
+{% endif %}
+    socket.close
+{% else %}
+    event = @client.sse({{ stream.test.path | string_literal }}).first
+    expect(JSON.parse(event.data)).not_to be_nil
+{% endif %}
+  end
+{% endfor %}
+end
+{% endif %}

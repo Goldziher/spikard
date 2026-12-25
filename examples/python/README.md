@@ -1,0 +1,25 @@
+# Python examples
+
+Small applications that use the public API of the `spikard` package. Each directory holds the program (`app.py`), its
+tests (`tests/`) and a README with the command to run it and the expected output.
+
+| Topic | Shows |
+| --- | --- |
+| [hello-world](hello-world/) | A route that returns JSON |
+| [validation](validation/) | A request body checked against a `msgspec.Struct` |
+| [auth](auth/) | JWT, role and API key checks per route |
+| [error-handling](error-handling/) | RFC 9457 problem details |
+| [testing](testing/) | A handler test and a test over a socket |
+
+Test all of them with `mise run examples:python`.
+
+## Not covered yet
+
+| Topic | Why | Tracking issue |
+| --- | --- | --- |
+| Lifecycle hooks | Hooks can be registered only in Rust | [#235](https://github.com/Goldziher/spikard/issues/235) |
+| Dependency injection | Dependencies can be registered only in Rust | [#236](https://github.com/Goldziher/spikard/issues/236) |
+| SSE | Event producers can be written only in Rust | [#237](https://github.com/Goldziher/spikard/issues/237) |
+| WebSocket | WebSocket handlers can be written only in Rust | [#238](https://github.com/Goldziher/spikard/issues/238) |
+| OpenAPI-generated project | `spikard generate openapi` keeps your handlers in a file of their own, but no example uses its output yet | [#340](https://github.com/Goldziher/spikard/issues/340) |
+| Agent tool server | The package cannot serve routes as MCP tools yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |

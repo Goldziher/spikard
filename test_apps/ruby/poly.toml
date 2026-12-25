@@ -1,0 +1,28 @@
+# The generated `.rubocop.yaml` would make poly format the specs with rbcop; alef writes them with rubyfmt.
+# alef writes the root poly.toml and has no rbcop setting, so the key lives here.
+[engines.rbcop]
+formatter = "rubyfmt"
+
+# rbcop fails the run on RuboCop conventions, and alef writes these files, so a finding cannot be fixed here.
+[per_file_ignores]
+"Gemfile" = ["Bundler/OrderedGems"]
+"app_harness.rb" = [
+  "Layout/EmptyLineAfterGuardClause",
+  "Lint/SymbolConversion",
+  "Style/Documentation",
+  "Style/GlobalStdStream",
+  "Style/IfUnlessModifier",
+  "Style/QuotedSymbols",
+  "Style/RedundantStringEscape",
+]
+"spec/**" = [
+  "Layout/EmptyLineAfterGuardClause",
+  "Lint/UnderscorePrefixedVariableName",
+  "RSpec/EmptyLineAfterFinalLet",
+  "Style/BlockDelimiters",
+  "Style/IfUnlessModifier",
+  "Style/NumericLiterals",
+  "Style/RedundantStringEscape",
+  "Style/RescueModifier",
+  "Style/WordArray",
+]

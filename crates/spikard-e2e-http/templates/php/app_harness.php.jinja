@@ -21,7 +21,7 @@ if (!file_exists($pkgAutoloader)) {
 require_once $pkgAutoloader;
 
 // Import the app class and supporting types from the binding.
-use {{ route_builder_import }}\{{ app_class }};
+use {{ app_namespace }}\{{ app_class }};
 use {{ route_builder_import }}\ServerConfig;
 use {{ route_builder_import }}\{{ route_builder_class }};
 use {{ method_enum_import }}\{{ method_enum_class }};
@@ -105,7 +105,7 @@ $_failures = [];
 foreach ($_ROUTES as $route) {
     try {
         $handler = static fn (mixed $request = []): array => run_behaviour($route['behaviour'], (array) $request);
-        $app = $app->{{ register_route_method }}(build_route($route), $handler);
+        $app = $app->registerRoute(build_route($route), $handler);
     } catch (Throwable $error) {
         $_failures[] = "cannot register {$route['id']}: {$error->getMessage()}\n";
     }

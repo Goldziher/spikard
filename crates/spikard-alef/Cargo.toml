@@ -13,7 +13,7 @@ name = "spikard-alef"
 path = "src/main.rs"
 
 [dependencies]
-alef = "1.0.3"
+alef = "1.1.0"
 spikard-alef-ext = { path = "../spikard-alef-ext" }
 spikard-e2e-http = { path = "../spikard-e2e-http" }
 

@@ -19,8 +19,8 @@ gradle = "9.9.4"
 ruby = "4.0.10"
 zig = "0.17.1"
 # Poly release attestations are issued by polylint/polylint. ~keep
-"github:polylint/polylint" = "0.39.0"
-"github:Goldziher/adrlint" = "0.5.4"
+"github:polylint/polylint" = "0.40.0"
+"github:Goldziher/adrlint" = "0.5.5"
 cargo-deny = "0.20.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
@@ -36,10 +36,12 @@ BUILDKIT_PROGRESS = "plain"
 # The spikard-alef crate is alef plus the spikard extensions (crates/spikard-alef-ext). ~keep
 alef = "cargo run -p spikard-alef --release --"
 # Crates the workspace-wide Rust tasks skip: alef builds and tests the binding crates. ~keep
+# TODO: remove spikard-jni from the list after the next `alef all`; until then it uses the old error type. ~keep
 alef_excludes = """\
   --exclude spikard-py --exclude spikard-node --exclude spikard-rb --exclude spikard-php \
   --exclude spikard-elixir --exclude spikard_nif --exclude spikard-ffi --exclude spikard-swift \
-  --exclude spikard-wasm"""
+  --exclude spikard-wasm --exclude binding-conversion-node --exclude binding-conversion-python \
+  --exclude spikard-jni"""
 
 # ---- Entry points ------------------------------------------------------------------------------
 
@@ -83,6 +85,7 @@ run = [
   { task = "format:check" },
   { task = "lint" },
   { task = "docs:check" },
+  { task = "docs:tasks:check" },
   { task = "adr:check" },
   { task = "ci:workflows:check" },
 ]
@@ -332,6 +335,10 @@ description = "Build FFI library in CI mode with debug info (arguments after -- 
 env = { RUSTFLAGS = "-C debuginfo=2" }
 run = "cargo build --locked --release --package spikard-ffi"
 
+[tasks."rust:ffi:sanitize"]
+description = "Run the C ABI or JNI library under Miri or ASan and LSan on Linux: -- miri, -- c-abi or -- jni"
+run = "python3 scripts/ci/python/sanitize_ffi.py"
+
 [tasks."rust:test"]
 description = "Run all Rust tests"
 # ~keep PyO3 builds and tests need the interpreter uv manages and PYTHONHOME at its prefix, not the
@@ -345,7 +352,7 @@ run = """
 export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
 export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
-cargo test --locked --workspace --release {{vars.alef_excludes}}
+cargo test --locked --no-fail-fast --workspace --release {{vars.alef_excludes}}
 """
 
 [tasks."rust:test:ci"]
@@ -370,10 +377,10 @@ description = "Run the Rust tests that rust:coverage leaves out: the doctests, a
 # ~keep Together with rust:coverage this runs every test of rust:test. test_rust_coverage.py compares the crate lists.
 run = [
   """\
-  cargo test --locked --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
+  cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
     --exclude spikard-codegen --exclude spikard-core --exclude spikard-graphql --exclude spikard-http""",
   """\
-  cargo test --locked --doc --package spikard --package spikard-cli --package spikard-codegen \
+  cargo test --locked --no-fail-fast --doc --package spikard --package spikard-cli --package spikard-codegen \
     --package spikard-core --package spikard-graphql --package spikard-http""",
 ]
 
@@ -408,8 +415,8 @@ description = "Check Rust formatting without modifications"
 run = "cargo fmt --all -- --check"
 
 [tasks."rust:deny"]
-description = "Check Rust dependency advisories, bans, licenses and sources with cargo-deny"
-run = "cargo deny --locked --all-features check advisories bans licenses sources"
+description = "Check advisories, bans, licenses and sources of every shipped Rust crate with cargo-deny"
+run = "python3 scripts/ci/python/cargo_deny.py"
 
 [tasks."rust:api:install"]
 description = "Install the cargo-public-api release that scripts/check_public_api.py requires"
@@ -480,9 +487,52 @@ run = "python3 scripts/bench/run_micro.py"
 description = "Compile the criterion micro benchmarks without running them (cargo bench --no-run)"
 run = "python3 scripts/bench/run_micro.py --no-run"
 
+# ~keep The packages match those of rust:test, because Cargo features and so allocations depend on them.
+[tasks."bench:allocations"]
+description = "Compare the allocations of six requests with crates/spikard-http/tests/allocation_budget.json (x86_64 Linux only; rust:test includes it)"
+# The optimizer can remove an allocation, so the budget holds for one profile: that of Cargo.toml, which rust:test uses
+# locally. ci-rust.yaml and ci-bindings.yaml turn LTO off for their release builds. ~keep
+env = { CARGO_PROFILE_RELEASE_LTO = "fat", CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "1" }
+run = "cargo test --locked --workspace --release {{vars.alef_excludes}} --test allocation_budget"
+
+[tasks."bench:allocations:update"]
+description = "Measure the allocation budget at HEAD and write the budget file (x86_64 Linux only)"
+run = """
+budget=crates/spikard-http/tests/allocation_budget.json
+if ! git diff --quiet HEAD -- . ":!$budget"; then
+  echo "bench:allocations:update: commit your changes first, the budget names the commit it was measured at" >&2
+  exit 1
+fi
+commit="$(git rev-parse HEAD)"
+ALLOCATION_BUDGET_COMMIT="$commit" mise run bench:allocations || exit 1
+if ! grep -qF "$commit" "$budget"; then
+  echo "bench:allocations:update: the test was skipped, so nothing was measured" >&2
+  exit 1
+fi
+"""
+
 [tasks."bench:test"]
 description = "Test the benchmark harness, the workload file and the result schema (rust:test includes them)"
 run = "cargo test --locked --release --package benchmark-harness"
+
+[tasks."bench:scripts:test"]
+description = "Test the scripts behind bench:instructions and bench:binding:* (no cargo, no valgrind)"
+run = [
+  "python3 tools/benchmark-harness/tests/scripts/test_gate.py",
+  "python3 tools/benchmark-harness/tests/scripts/test_run_binding.py",
+]
+
+[tasks."bench:instructions"]
+description = "Compare the instruction counts of the gated benches with another checkout (needs valgrind; arguments after -- : --base DIRECTORY [--summary FILE])"
+run = "python3 tools/benchmark-harness/instructions/gate.py"
+
+[tasks."bench:binding:python"]
+description = "Benchmark the request and response conversion of the Python binding (arguments after -- : [--smoke] [--table FILE])"
+run = "uv run --no-project --with pytest==9.2.0 --with pytest-benchmark==5.3.1 python tools/benchmark-harness/bindings/run.py python"
+
+[tasks."bench:binding:node"]
+description = "Benchmark the request and response conversion of the Node binding (needs pnpm install; arguments after -- : [--smoke] [--table FILE])"
+run = "python3 tools/benchmark-harness/bindings/run.py node"
 
 [tasks."bench:overhead"]
 description = "Compare the benchmark app of each Tier 1 binding with the Rust app (arguments after -- : [--workload ID] [--runs N] [--duration SECONDS] [--noise-floor FILE])"
@@ -499,6 +549,46 @@ run = [
   "cargo build --locked --release --package benchmark-harness",
   "systemd-run --user --scope --quiet --property=Delegate=yes cargo run --locked --release --package benchmark-harness -- profile",
 ]
+
+[tasks."bench:streams"]
+description = "Run the SSE, WebSocket and JSON-RPC workloads against the apps that serve them (arguments after -- : [--workload ID] [--runs N] [--duration SECONDS])"
+# As for bench:overhead, the harness needs a cgroup it may divide. ~keep
+run = [
+  "cargo build --locked --release --package benchmark-harness --examples",
+  "cargo build --locked --release --package benchmark-harness",
+  "systemd-run --user --scope --quiet --property=Delegate=yes cargo run --locked --release --package benchmark-harness -- streams",
+]
+
+[tasks."bench:apps:generate"]
+description = "Generate the benchmark apps in e2e/bench from testing_data/bench/workloads.json"
+# alef's cache does not notice a change of the workload file or of the templates. ~keep
+run = ["{{vars.alef}} cache clear", { task = "e2e:generate" }]
+
+[tasks."bench:apps:build"]
+description = "Build the benchmark apps against the bindings of this checkout"
+# The lock file of the workspace has the dependencies that the Python and TypeScript bindings are built with.
+# The crate of the Ruby binding is outside the workspace: it has its own lock file, and gets the release
+# profile of the workspace from these variables. ~keep
+run = [
+  "cp Cargo.lock e2e/bench/rust/Cargo.lock",
+  "cargo build --release --manifest-path e2e/bench/rust/Cargo.toml",
+  "uv sync --project e2e/bench/python --reinstall-package spikard",
+  "pnpm install",
+  "pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts",
+  "pnpm --dir e2e/bench/typescript install --ignore-workspace",
+  """\
+  cd packages/ruby && bundle install && CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+  CARGO_PROFILE_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_RELEASE_STRIP=true bundle exec rake compile""",
+  "cd e2e/bench/ruby && bundle install",
+]
+
+[tasks."bench:smoke"]
+description = "Check every response of the benchmark apps and put a short load on each (needs oha; arguments after -- : [--workload ID] [--duration SECONDS])"
+run = "cargo run --locked --release --package benchmark-harness -- smoke"
+
+[tasks."bench:page"]
+description = "Check the published benchmark results and render the tables that docs/benchmarks.md includes"
+run = "cargo run --locked --package benchmark-harness -- page"
 
 # ---- Per-binding checks ------------------------------------------------------------------------
 
@@ -651,13 +741,17 @@ run = "zig build test"
 # ---- Docs and READMEs --------------------------------------------------------------------------
 
 [tasks."docs:check"]
-description = "Check that every language manifest and the version pins in prose match the Cargo.toml workspace version"
-run = ["{{vars.alef}} validate versions", "python3 scripts/ci/release/version_pins.py"]
+description = "Check that every language manifest, README.md and the build files alef skips match the Cargo.toml workspace version"
+run = ["{{vars.alef}} validate versions --exit-code", "python3 scripts/ci/release/version_pins.py"]
 
 [tasks."adr:check"]
 description = "Lint the ADR log and check that no locked decision changed"
 # adrlint prints the number of files it checked, and exits 2 when it finds no ADR log. ~keep
 run = ["adrlint lint", "adrlint lock --check"]
+
+[tasks."docs:tasks:check"]
+description = "Check that every `mise run <task>` in the contributor docs and rules names an existing task"
+run = ["python3 scripts/tests/test_task_names.py", "python3 scripts/ci/python/check_task_names.py"]
 
 [tasks."docs:gaps"]
 description = "Report documentation snippet coverage gaps (informational; exits non-zero while gaps exist)"
@@ -672,6 +766,7 @@ run = "alef snippets list --snippets docs"
 [tasks."docs:snippets:validate"]
 description = "Validate documentation snippets at syntax level"
 run = [
+  { task = "bench:page" },
   "alef snippets audit --docs docs/snippets --snippets docs/snippets",
   """\
   alef snippets gaps --docs docs --snippets docs/snippets --include-base-path docs/snippets \
@@ -689,7 +784,10 @@ run = [
   "python3 scripts/tests/test_docs_build.py",
   "python3 scripts/tests/test_docs_llms.py",
   "python3 scripts/tests/test_docs_support_matrix.py",
+  { task = "evals:check" },
   "python3 scripts/ci/python/docs_snippet_check.py",
+  "python3 scripts/tests/test_readme_examples.py",
+  "python3 scripts/ci/python/readme_examples_check.py",
   "python3 scripts/ci/python/docs_build.py check",
 ]
 
@@ -698,25 +796,47 @@ description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green r
 # Needs target/support-results.json, which `docs_support_matrix.py collect` writes from the e2e reports of CI. ~keep
 run = "python3 scripts/ci/python/docs_support_matrix.py check"
 
+[tasks."evals:check"]
+description = "Test the agent evaluation; needs no API key and sends no request"
+run = "python3 scripts/evals/tests/test_agent_eval.py"
+
+[tasks."evals:agent"]
+description = "Give a Claude model only llms-full.txt and count the working programs it writes, for one Tier 1 language"
+# Costs money and runs code that a model wrote; scripts/evals/README.md says what to build first. ~keep
+usage = 'arg "<language>" help="python, typescript or ruby"'
+run = """
+uv run --no-project --exclude-newer 2026-12-24T00:00:00Z --with-requirements scripts/evals/requirements.txt \
+  python scripts/evals/agent_eval.py run "$usage_language"
+"""
+
 [tasks."docs:build"]
 description = "Check the documentation sources and build the site"
-run = "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build"
+run = [{ task = "bench:page" }, "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build"]
 
 [tasks."docs:serve"]
 description = "Serve documentation locally"
-run = "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py serve"
+run = [{ task = "bench:page" }, "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py serve"]
 
 [tasks."docs:deploy"]
 description = "Build and deploy documentation"
-run = ["alef docs", "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build --strict"]
+run = [
+  "alef docs",
+  { task = "bench:page" },
+  "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build --strict",
+]
 
 [tasks."docs:lint:links"]
 description = "Check links in docs and READMEs with lychee"
 run = "lychee --config .lychee.toml docs/ README.md crates/*/README.md packages/*/README.md"
 
 [tasks."docs:claims:check"]
-description = "Check that cited paths, feature links, tiers and comparison sources in the hand-written docs hold"
-run = ["python3 scripts/tests/test_docs_claims.py", "python3 scripts/ci/python/docs_claims_check.py"]
+description = "Check that cited paths, feature links, tiers and comparison sources in the hand-written docs hold, and the changelog format"
+run = [
+  "python3 scripts/tests/test_docs_claims.py",
+  "python3 scripts/ci/python/docs_claims_check.py",
+  "python3 scripts/tests/test_changelog_check.py",
+  "python3 scripts/ci/python/changelog_check.py",
+]
 
 [tasks."readme:generate"]
 description = "Generate all README files from templates"
@@ -726,86 +846,88 @@ run = [{ task = "docs:render" }, "alef readme"]
 description = "Validate that generated READMEs are up to date"
 run = [{ task = "docs:render" }, "alef readme", "git diff --exit-code"]
 
-# ---- OpenAPI code generation -------------------------------------------------------------------
+# ---- Examples ----------------------------------------------------------------------------------
 
-[tasks."codegen:python"]
-description = "Generate Python server code from OpenAPI schema"
-depends = ["build:cli"]
-usage = '''
-arg "<schema>" help="OpenAPI schema file"
-arg "<output>" help="Generated Python file"
-'''
+[tasks."examples:rust"]
+description = "Build and test the Rust examples and check the number of tests of each"
+run = "python3 examples/run_tests.py rust"
+
+[tasks."examples:python"]
+description = "Build the Python package, test the Python examples and check the number of tests of each"
+run = "python3 examples/run_tests.py python"
+
+# ~keep `--dts` keeps napi from overwriting the committed index.d.ts.
+[tasks."examples:typescript"]
+description = "Build the Node package, type-check and test the TypeScript examples and check the number of tests of each"
 run = [
-  'target/release/spikard generate "{{usage.schema}}" --lang python --output "{{usage.output}}"',
-  'echo "Generated Python code: {{usage.output}}"',
+  "pnpm install --frozen-lockfile",
+  "pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts",
+  "pnpm --dir examples/typescript run typecheck",
+  "python3 examples/run_tests.py typescript",
 ]
 
-[tasks."codegen:python:format"]
-description = "Format generated Python code with ruff"
-usage = 'arg "<file>" help="Python file to format"'
-run = ['uv run ruff format "{{usage.file}}"', 'uv run ruff check --fix "{{usage.file}}"']
-
-[tasks."codegen:python:lint"]
-description = "Lint generated Python code with ruff and pyrefly"
-usage = 'arg "<file>" help="Python file to lint"'
-run = ['uv run ruff check "{{usage.file}}"', 'uv run pyrefly check "{{usage.file}}"']
-
-[tasks."codegen:python:verify"]
-description = "Generate, format, and validate Python code from OpenAPI schema"
-usage = '''
-arg "<schema>" help="OpenAPI schema file"
-arg "<output>" help="Generated Python file"
-'''
+[tasks."examples:ruby"]
+description = "Compile the Ruby extension, test the Ruby examples and check the number of tests of each"
 run = [
-  'mise run codegen:python "{{usage.schema}}" "{{usage.output}}"',
-  'mise run codegen:python:format "{{usage.output}}"',
-  'mise run codegen:python:lint "{{usage.output}}"',
-  'echo "Generated Python code validated successfully: {{usage.output}}"',
+  "cd packages/ruby && bundle install --quiet && bundle exec rake compile",
+  "cd examples/ruby && bundle install --quiet",
+  "python3 examples/run_tests.py ruby",
 ]
 
-[tasks."codegen:typescript"]
-description = "Generate TypeScript server code from OpenAPI schema"
-depends = ["build:cli"]
-usage = '''
-arg "<schema>" help="OpenAPI schema file"
-arg "<output>" help="Generated TypeScript file"
+[tasks."examples:php"]
+description = "Build the PHP extension, test the PHP examples and check the number of tests of each"
+run = '''
+set -eu
+cargo build --release --manifest-path crates/spikard-php/Cargo.toml --target-dir crates/spikard-php/target --features extension-module
+composer --working-dir=examples/php install --no-interaction --no-progress
+case "$(uname -s)" in
+  Darwin) library=libspikard_php.dylib ;;
+  *) library=libspikard_php.so ;;
+esac
+SPIKARD_PHP_EXTENSION="$PWD/crates/spikard-php/target/release/$library" python3 examples/run_tests.py php
 '''
+
+# ~keep SPIKARD_BUILD compiles the native library. Without it the package downloads one that this version may not have.
+[tasks."examples:elixir"]
+description = "Build the Elixir package, test the Elixir examples and check the number of tests of each"
+env = { SPIKARD_BUILD = "1" }
+run = ["cd examples/elixir && mix deps.get", "python3 examples/run_tests.py elixir"]
+
+[tasks."examples:go"]
+description = "Build the C library, test the Go examples and check the number of tests of each"
+run = '''
+set -eu
+cargo build --release --package spikard-ffi
+CGO_LDFLAGS="-L$PWD/target/release -Wl,-rpath,$PWD/target/release" python3 examples/run_tests.py go
+'''
+
+[tasks."examples:java"]
+description = "Build the C library and the Java package, test the Java examples and check the number of tests of each"
 run = [
-  'target/release/spikard generate "{{usage.schema}}" --lang type-script --output "{{usage.output}}"',
-  'echo "Generated TypeScript code: {{usage.output}}"',
+  "cargo build --release --package spikard-ffi",
+  "mvn -B -f packages/java/pom.xml -DskipTests install",
+  "python3 examples/run_tests.py java",
 ]
 
-[tasks."codegen:typescript:format"]
-description = "Format generated TypeScript code with Biome"
-usage = 'arg "<file>" help="TypeScript file to format"'
-dir = "crates/spikard-node"
-run = 'pnpm biome format --write "{{usage.file}}"'
+[tasks."examples:csharp"]
+description = "Build the C library, test the C# examples and check the number of tests of each"
+run = ["cargo build --release --package spikard-ffi", "python3 examples/run_tests.py csharp"]
 
-[tasks."codegen:typescript:lint"]
-description = "Lint generated TypeScript code with oxlint and Biome"
-usage = 'arg "<file>" help="TypeScript file to lint"'
-dir = "crates/spikard-node"
-run = ['pnpm oxlint "{{usage.file}}"', 'pnpm biome check "{{usage.file}}"']
+[tasks."examples:check"]
+description = "Test the script that runs and counts the example tests"
+run = "uv run --no-project --with pytest==9.0.3 pytest examples/tests"
 
-[tasks."codegen:typescript:typecheck"]
-description = "Type check generated TypeScript code with tsc"
-usage = 'arg "<file>" help="TypeScript file to type check"'
-dir = "crates/spikard-node"
-run = 'pnpm tsc --noEmit "{{usage.file}}"'
+# ---- Code generation -------------------------------------------------------------------
 
-[tasks."codegen:typescript:verify"]
-description = "Generate, format, and validate TypeScript code from OpenAPI schema"
-usage = '''
-arg "<schema>" help="OpenAPI schema file"
-arg "<output>" help="Generated TypeScript file"
-'''
-run = [
-  'mise run codegen:typescript "{{usage.schema}}" "{{usage.output}}"',
-  'mise run codegen:typescript:format "{{usage.output}}"',
-  'mise run codegen:typescript:lint "{{usage.output}}"',
-  'mise run codegen:typescript:typecheck "{{usage.output}}"',
-  'echo "Generated TypeScript code validated successfully: {{usage.output}}"',
-]
+[tasks."codegen:snapshots"]
+description = "Update the snapshots of the generated code, the JSON schemas of the CLI and the generated parts of docs/mcp.md"
+env = { SPIKARD_UPDATE_SNAPSHOTS = "1", SPIKARD_UPDATE_SCHEMAS = "1" }
+# ~keep One command with --no-fail-fast: a test that fails must not stop the others from writing their files.
+run = """\
+cargo test --locked --no-fail-fast -p spikard-codegen -p spikard-cli \
+  --test matrix_snapshots --test openapi_backends --test openapi_ir_snapshots --test asyncapi_ir_snapshots \
+  --test openrpc_frontend --test openrpc_backends --test determinism --test protobuf_snapshots \
+  --test mcp_tool_schemas --test cli_json_output"""
 
 # ---- Workflows ---------------------------------------------------------------------------------
 
@@ -816,6 +938,7 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_published_suite.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_tier_versions.py",
   "python3 scripts/ci/release/tier_versions.py check",
@@ -825,7 +948,12 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
+  "uv run --no-project python scripts/tests/test_mutation_check.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
+  "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_go_release_checks.py",
+  "python3 scripts/ci/go/check_module_path.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/go/check_native_assets.py",
 ]
 
 # ---- Published-package test apps ---------------------------------------------------------------
@@ -869,7 +997,14 @@ run = ["mix deps.get", "mix test"]
 [tasks."test-apps:go"]
 description = "Run Go published package test app"
 dir = "test_apps/go"
-run = ["go mod download", "go build -o cmd/harness/harness ./cmd/harness/", "go test ./..."]
+# ~keep The module has no native library. Its cmd/setup downloads it and writes the linker flags into the harness, the only
+# ~keep package that imports the module. Not -print-env: Go keeps the quotes it prints around the path.
+run = [
+  "go mod download",
+  "go run github.com/Goldziher/spikard/packages/go/cmd/setup -dir cmd/harness",
+  "go build -o cmd/harness/harness ./cmd/harness/",
+  "go test ./...",
+]
 
 [tasks."test-apps:java"]
 description = "Run Java published package test app"

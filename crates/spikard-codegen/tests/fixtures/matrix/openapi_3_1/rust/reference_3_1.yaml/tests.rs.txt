@@ -1,0 +1,64 @@
+// Reference API 1.2.0
+
+// One test for every operation. The request holds the examples of the document, or values that fit its
+// schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+use axum::body::{Body, Bytes};
+use axum::http::{Request, Response, StatusCode};
+use serde::de::DeserializeOwned;
+use spikard::testing::{SnapshotError, TestServer};
+
+use super::client::{self, Client, Transport};
+use super::handlers;
+
+/// The application of `handlers`, called without a socket.
+struct Application(TestServer);
+
+impl Transport for Application {
+    type Error = SnapshotError;
+
+    async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, Self::Error> {
+        let answer = self.0.call(request.map(Body::from)).await?;
+        let mut response = Response::new(Bytes::from(answer.body));
+        *response.status_mut() = StatusCode::from_u16(answer.status).expect("a status");
+        Ok(response)
+    }
+}
+
+fn connect() -> Client<Application> {
+    let application = handlers::app().expect("an application");
+    Client::new("", Application(TestServer::from_app(application).expect("a test server")))
+}
+
+fn sample<T: DeserializeOwned>(json: &str) -> T {
+    serde_json::from_str(json).expect("a value of the documented type")
+}
+
+#[tokio::test]
+async fn list_shipments() {
+    let input = client::ListShipmentsInput {
+        x_trace_id: None,
+        page_size: None,
+    };
+    let answer = connect().list_shipments(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399), "{answer:?}");
+}
+
+#[tokio::test]
+async fn create_shipment() {
+    let input = client::CreateShipmentInput {
+        x_trace_id: None,
+        body: sample("{\"address\":{\"city\":\"Oslo\",\"country\":\"NO\"},\"weight\":1.5}"),
+    };
+    let answer = connect().create_shipment(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399), "{answer:?}");
+}
+
+#[tokio::test]
+async fn head_shipments_shipment_id_label() {
+    let input = client::HeadShipmentsShipmentIdLabelInput {
+        shipment_id: sample("\"00000000-0000-4000-8000-000000000001\""),
+    };
+    let answer = connect().head_shipments_shipment_id_label(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399), "{answer:?}");
+}

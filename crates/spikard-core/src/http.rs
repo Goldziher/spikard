@@ -194,6 +194,9 @@ pub struct RouteMetadata {
     /// Optional per-route maximum request body size in bytes, overriding the server-global default
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_limit: Option<usize>,
+    /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub multipart: Option<MultipartConfig>,
     /// Optional per-route request timeout in seconds, overriding the server-global default
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_timeout_secs: Option<u64>,
@@ -260,6 +263,7 @@ impl Default for RouteMetadata {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -312,6 +316,29 @@ impl Default for CompressionConfig {
             quality: default_compression_quality(),
         }
     }
+}
+
+/// Limits for `multipart/form-data` bodies.
+///
+/// On the server configuration a limit that is `None` has the default below. On a route it has the
+/// limit of the server. `Some(0)` turns a limit off.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MultipartConfig {
+    /// Maximum number of parts, files and text fields together (default: 100). More answer 413
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_parts: Option<u32>,
+    /// Maximum size in bytes of a file, which is a part with a filename (default: 10485760, 10 MiB).
+    /// A larger one answers 413
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_part_size: Option<u64>,
+    /// Maximum size in bytes of a text field, which is a part without a filename (default: 1048576,
+    /// 1 MiB). A larger one answers 413
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_field_size: Option<u64>,
+    /// Maximum length in bytes of a filename (default: 255). A longer one answers 400
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_filename_length: Option<u32>,
 }
 
 /// Rate limit: `requests` requests per `period_ms` milliseconds for each client.
@@ -436,7 +463,7 @@ impl From<bool> for RequestIdConfig {
 /// The server checks it against the `roles`, `scopes` and `permissions` claims of a token that
 /// passed JWT authentication, so a route also needs `jwt_auth`, its own or the server's.
 ///
-/// Deserialization goes through [`AuthorizationConfigRepr`] rather than a derive so the fixture's
+/// Deserialization goes through `AuthorizationConfigRepr` rather than a derive so the fixture's
 /// singular `{"required_role": "admin"}` shape (`fixtures/problem_details.json`'s
 /// `problem_details_403_forbidden`) populates `required_roles` instead of being silently dropped
 /// as an unrecognized field — a config that parses to "no constraint" from real authorization
@@ -842,6 +869,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,

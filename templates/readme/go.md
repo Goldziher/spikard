@@ -1,15 +1,16 @@
+{% import 'partials/facts.md.jinja' as facts %}
 <!-- markdownlint-disable MD033 MD041 -->
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/Goldziher/spikard/main/docs/assets/spikard-banner.svg" alt="spikard - polyglot web toolkit" width="820">
 
-**Spikard for Go** — Type-safe HTTP framework backed by Rust via static linking.
+**Spikard for Go** — Type-safe HTTP framework backed by Rust.
 
-Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via CGO static linking.
+Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via cgo.
 
 {% include 'partials/badges.html.jinja' %}
 
-[Install](#installation) · [Quick example](#quick-example) · [Static linking](#static-linking) · [Docs]({{ docs_url }})
+[Install](#installation) · [Quick example](#quick-example) · [Native library](#native-library) · [Docs]({{ docs_url }})
 
 </div>
 
@@ -25,8 +26,7 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via CG
 ## What you get
 
 - **Go module over Rust core** — Route definitions, request extraction, validation, and middleware through Go structs and errors
-- **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, JSON-RPC 2.0 — shared Rust implementation across all bindings
-- **Static-link workflow** — Build against `spikard-ffi` and ship a self-contained binary, no runtime library needed
+- **Prebuilt native library** — `cmd/setup` downloads and verifies `spikard-ffi`; a source build can link it statically
 - **Shared fixtures** — The [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 
 ## Installation
@@ -35,47 +35,61 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via CG
 go get {{ package_name }}@latest
 ```
 
-**System requirements:** Go 1.27+, CGO enabled (default). You need the `spikard-ffi` static library at build time — see [Static linking](#static-linking).
+**System requirements:** Go {{ facts.minimum.go }}+, CGO enabled (default). You need the `spikard-ffi` native library to build — see [Native library](#native-library).
 
 ## Quick example
 
 {{ snippets.quickstart | include_snippet(language) }}
 
-Build:
+Install the native library as described below, then run `go build`.
 
-```bash
-CGO_LDFLAGS="-L/path/to/lib -lspikard_ffi" go build
-```
+## Native library
 
-## Static linking
-
-The Go module requires the `spikard-ffi` static library (`libspikard_ffi.a`) at link time.
+The Go module links the `spikard-ffi` native library. The prebuilt download links dynamically, so the
+binary needs the library when it runs. Build from source to link it statically.
 
 <details>
-<summary><strong>Option 1: Download pre-built</strong></summary>
+<summary><strong>Option 1: Download pre-built (dynamic)</strong></summary>
 
-From [GitHub Releases](https://github.com/Goldziher/spikard/releases):
+Run in the package that imports the module:
 
 ```bash
-# Example: Linux x86_64
-curl -LO https://github.com/Goldziher/spikard/releases/download/v{{ version }}/go-ffi-linux-x86_64.tar.gz
-tar -xzf go-ffi-linux-x86_64.tar.gz
-
-CGO_LDFLAGS="-L/path/to/lib -lspikard_ffi" go build
+go run {{ package_name }}/cmd/setup
+go build
 ```
+
+`cmd/setup` downloads the shared library for your platform from the release, verifies its SHA-256
+checksum, and writes `spikard_cgo_link.go`, which holds the linker flags. Do not commit that file, and
+run the command again after you upgrade the module. An unsupported platform fails with the list of
+published ones.
+
+The binary loads the shared library at run time:
+
+- **Linux and macOS:** the linker flags set an rpath to the per-user cache that holds the library. The
+  binary does not start on a machine or for a user without that cache; install the library there too.
+- **Windows:** `cmd/setup` copies the DLL into the package directory. Put the DLL next to the
+  executable, or its directory on `PATH`.
 
 </details>
 
 <details>
-<summary><strong>Option 2: Build from source</strong></summary>
+<summary><strong>Option 2: Build from source (static)</strong></summary>
 
 ```bash
 git clone https://github.com/Goldziher/spikard.git
 cd spikard
-cargo build -p spikard-ffi --release
-
-CGO_LDFLAGS="-L$(pwd)/target/release -lspikard_ffi" go build
+cargo rustc -p spikard-ffi --release --crate-type staticlib -- --print native-static-libs
 ```
+
+This builds only `target/release/libspikard_ffi.a` and prints the system libraries it needs as
+`native-static-libs`. In your package, pass both to the linker:
+
+```bash
+CGO_LDFLAGS="-L/path/to/spikard/target/release -lspikard_ffi <native-static-libs>" go build
+```
+
+If the directory also holds the shared library, for example after `cargo build`, the linker prefers it.
+Copy the `.a` file to a directory of its own in that case.
 
 </details>
 
@@ -83,7 +97,7 @@ CGO_LDFLAGS="-L$(pwd)/target/release -lspikard_ffi" go build
 <summary><strong>Development (monorepo)</strong></summary>
 
 ```bash
-# Build the static FFI library
+# Build the FFI library
 cargo build -p spikard-ffi --release
 
 cd packages/go
@@ -97,18 +111,17 @@ go build -v
 | Feature | Details |
 |---|---|
 | **HTTP routing** | Type-safe route definitions with parameter validation |
-| **Specs** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · JSON-RPC 2.0 |
 | **Middleware** | Via FFI bridge to Rust middleware stack (compression, rate limiting, auth) |
-| **Static linking** | Resulting binary is self-contained |
-| **Error handling** | Consistent ProblemDetails JSON across all bindings |
-| **Testing** | Shared fixture suite drives behavior across all language bindings |
+| **Native library** | Prebuilt shared library through `cmd/setup`, or a static library built from source |
+| **Validation errors** | `422` responses with RFC 9457 problem details |
 
 ## Troubleshooting
 
 | Issue | Fix |
 |---|---|
-| `undefined reference to 'spikard_...'` | `CGO_LDFLAGS` not set. Use `CGO_LDFLAGS="-L/path/to/lib -lspikard_ffi"` |
-| `cannot find -lspikard_ffi` | Static library missing. Build: `cargo build -p spikard-ffi --release` |
+| `undefined reference to 'spikard_...'` | The library is older than the module. Run `cmd/setup` again, or rebuild it |
+| `cannot find -lspikard_ffi` | Native library missing. Run `go run {{ package_name }}/cmd/setup`, or build it from source |
+| `cannot open shared object file` or `Library not loaded` | The binary cannot find the shared library at run time. See [Native library](#native-library) |
 
 ## Resources
 

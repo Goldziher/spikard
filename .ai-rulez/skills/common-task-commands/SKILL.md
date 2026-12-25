@@ -52,7 +52,7 @@ x-ai-rulez:
 - `mise run format`: format in place; excludes alef output.
 - `mise run format:check`: check formatting.
 - `mise run rust:lint:check`: `cargo fmt --check` and clippy.
-- `mise run check`: format check, lint and manifest version check.
+- `mise run check`: format check, lint, manifest versions, ADR log, workflow policy and the task names in the docs.
 
 **Docs**:
 

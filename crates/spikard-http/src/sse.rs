@@ -2,14 +2,16 @@
 //!
 //! Provides SSE streaming with event generation and lifecycle management.
 
+use crate::server::connection_limit::ConnectionLimit;
 use axum::{
     extract::State,
     response::{
-        IntoResponse,
+        IntoResponse, Response,
         sse::{Event, KeepAlive, Sse},
     },
 };
 use futures_util::stream;
+use serde::{Deserialize, Serialize};
 use spikard_core::SchemaValidator;
 use std::{convert::Infallible, sync::Arc, time::Duration};
 use tracing::{debug, error};
@@ -96,6 +98,15 @@ pub trait SseEventProducer: Send + Sync {
     }
 }
 
+/// Limits of an SSE route.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[cfg_attr(alef, alef(skip))]
+pub struct SseConfig {
+    /// Most connections that are open at the same time; one more gets 503. `None` is 10,000, `Some(0)` is no limit.
+    pub max_connections: Option<u32>,
+}
+
 /// SSE state shared across connections
 ///
 /// Contains the event producer and optional JSON schema for validating
@@ -105,6 +116,8 @@ pub struct SseState<P: SseEventProducer> {
     producer: Arc<P>,
     /// Optional JSON Schema for validating outgoing events
     event_schema: Option<Arc<SchemaValidator>>,
+    /// The connections that are open
+    connections: ConnectionLimit,
 }
 
 impl<P: SseEventProducer> Clone for SseState<P> {
@@ -112,6 +125,7 @@ impl<P: SseEventProducer> Clone for SseState<P> {
         Self {
             producer: Arc::clone(&self.producer),
             event_schema: self.event_schema.clone(),
+            connections: self.connections.clone(),
         }
     }
 }
@@ -134,7 +148,16 @@ impl<P: SseEventProducer + 'static> SseState<P> {
         Self {
             producer: Arc::new(producer),
             event_schema: None,
+            connections: ConnectionLimit::default(),
         }
+    }
+
+    /// Replace the limits. The state counts the connections from zero again, so call this before the route
+    /// is registered.
+    #[must_use]
+    pub fn with_config(mut self, config: &SseConfig) -> Self {
+        self.connections = ConnectionLimit::new(config.max_connections);
+        self
     }
 
     /// Create new SSE state with an event producer and optional event schema
@@ -176,6 +199,7 @@ impl<P: SseEventProducer + 'static> SseState<P> {
         Ok(Self {
             producer: Arc::new(producer),
             event_schema: event_validator,
+            connections: ConnectionLimit::default(),
         })
     }
 }
@@ -192,7 +216,8 @@ impl<P: SseEventProducer + 'static> SseState<P> {
 /// * `State(state)` - Application state containing the event producer and optional schema
 ///
 /// # Returns
-/// A streaming response with the `text/event-stream` content type
+/// A streaming response with the `text/event-stream` content type, or 503 if the route already has the maximum
+/// number of connections
 ///
 /// # Example
 ///
@@ -208,38 +233,46 @@ impl<P: SseEventProducer + 'static> SseState<P> {
 /// // const eventSource = new EventSource('/events');
 /// // eventSource.onmessage = (e) => console.log(e.data);
 /// ```
-pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseState<P>>) -> impl IntoResponse {
+pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseState<P>>) -> Response {
+    let permit = match state.connections.try_acquire() {
+        Ok(permit) => permit,
+        Err(error) => return error.into_axum(),
+    };
     debug!("SSE client connected");
 
     state.producer.on_connect().await;
 
     let producer = Arc::clone(&state.producer);
     let event_schema = state.event_schema.clone();
-    let stream = stream::unfold((producer, event_schema), |(producer, event_schema)| async move {
-        match producer.next_event().await {
-            Some(sse_event) => {
-                debug!(event_type = ?sse_event.event_type(), "Sending SSE event");
+    // The stream owns the permit, so a client that goes away gives its place back. ~keep
+    let stream = stream::unfold(
+        (producer, event_schema, permit),
+        |(producer, event_schema, permit)| async move {
+            match producer.next_event().await {
+                Some(sse_event) => {
+                    debug!(event_type = ?sse_event.event_type(), "Sending SSE event");
 
-                if let Some(validator) = &event_schema
-                    && !validator.is_valid(sse_event.data())
-                {
-                    error!("SSE event validation failed");
-                    return Some((
-                        Ok::<_, Infallible>(Event::default().data("validation_error")),
-                        (producer, event_schema),
-                    ));
+                    if let Some(validator) = &event_schema
+                        && !validator.is_valid(sse_event.data())
+                    {
+                        error!("SSE event validation failed");
+                        return Some((
+                            Ok::<_, Infallible>(Event::default().data("validation_error")),
+                            (producer, event_schema, permit),
+                        ));
+                    }
+
+                    let event = sse_event_into_axum(&sse_event);
+                    Some((Ok::<_, Infallible>(event), (producer, event_schema, permit)))
                 }
-
-                let event = sse_event_into_axum(&sse_event);
-                Some((Ok::<_, Infallible>(event), (producer, event_schema)))
+                None => {
+                    debug!("SSE stream ended");
+                    producer.on_disconnect().await;
+                    None
+                }
             }
-            None => {
-                debug!("SSE stream ended");
-                producer.on_disconnect().await;
-                None
-            }
-        }
-    });
+        },
+    );
 
     let sse_response =
         Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)).text("keep-alive"));

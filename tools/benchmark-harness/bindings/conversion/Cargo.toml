@@ -1,0 +1,24 @@
+[package]
+name = "binding-conversion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The cases, checks and criterion loop of the binding conversion benchmarks"
+publish = false
+
+[dependencies]
+axum.workspace = true
+criterion.workspace = true
+serde_json.workspace = true
+spikard.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+bytes = "1.12"
+
+[lints]
+workspace = true

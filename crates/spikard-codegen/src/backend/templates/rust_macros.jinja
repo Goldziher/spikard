@@ -1,0 +1,14 @@
+{# A JSON value as the argument of `json!`. #}
+{% macro json(value) %}
+{% if value is none %}null{% elif value is true %}true{% elif value is false %}false{% elif value is string %}{{ value | string_literal }}{% elif value is sequence %}[{% for item in value %}{{ json(item) }}{% if not loop.last %}, {% endif %}{% endfor %}]{% elif value is mapping %}{ {% for key, item in value | items %}{{ key | string_literal }}: {{ json(item) }}{% if not loop.last %}, {% endif %}{% endfor %} }{% else %}{{ value }}{% endif %}
+{%- endmacro %}
+{% macro bare(ty) %}
+{% if ty.kind == "null" %}(){% elif ty.kind == "boolean" %}bool{% elif ty.kind == "integer" %}{% if ty.format == "int32" %}i32{% else %}i64{% endif %}{% elif ty.kind == "number" %}{% if ty.format == "float" %}f32{% else %}f64{% endif %}{% elif ty.kind in ["string", "bytes"] %}String{% elif ty.kind == "uuid" %}uuid::Uuid{% elif ty.kind == "date" %}chrono::NaiveDate{% elif ty.kind == "date_time" %}chrono::DateTime<chrono::Utc>{% elif ty.kind == "literal" and ty.value is string %}String{% elif ty.kind == "array" %}Vec<{{ type(ty.item) }}>{% elif ty.kind == "map" %}std::collections::BTreeMap<String, {{ type(ty.item) }}>{% elif ty.kind == "named" %}{% if ty.infinite %}Box<{{ ty.name }}>{% else %}{% if part in ["routes", "handlers", "client"] %}models::{% endif %}{{ ty.name }}{% endif %}{% else %}serde_json::Value{% endif %}
+{%- endmacro %}
+{% macro type(ty) %}
+{% if ty.nullable %}Option<{{ bare(ty) }}>{% else %}{{ bare(ty) }}{% endif %}
+{%- endmacro %}
+{# The JSON Schema keywords that the Rust type does not imply. #}
+{% macro keywords(ty) %}
+{% if ty.kind == "literal" %}"const" = {{ json(ty.value) }}{% if ty.limits %}, {% endif %}{% endif %}{% for keyword, value in ty.limits | items %}{{ keyword | string_literal }} = {{ json(value) }}{% if not loop.last %}, {% endif %}{% endfor %}
+{%- endmacro %}

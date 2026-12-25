@@ -40,7 +40,8 @@ Supported languages: `python`, `typescript`, `rust`, `ruby`, `php`, `elixir`
 
 !!! warning "Most starter projects do not run"
     The Python, TypeScript, PHP and Elixir starters use names that the published packages do not export, such as
-    `Spikard` in Python. Start from the [quick start](../getting-started/quickstart.md) instead. Some
+    `Spikard` in Python. The Ruby starter runs, but its `/echo` route always answers with an error, because the handler
+    receives no request object. Start from the [quick start](../getting-started/quickstart.md) instead. Some
     [generated handlers](../guides/code-generation.md#generated-code-that-does-not-run) have the same problem.
 
 ## Generate
@@ -49,13 +50,13 @@ Generate code from a contract or schema:
 
 ```bash
 # OpenAPI
-spikard generate openapi openapi.yaml --lang python --output ./generated.py
+spikard generate openapi openapi.yaml --lang python --output ./src/api
 
 # AsyncAPI
-spikard generate asyncapi asyncapi.yaml --lang typescript --output ./src/handlers.ts
+spikard generate asyncapi asyncapi.yaml --lang rust --output ./src/events
 
 # JSON-RPC from OpenRPC
-spikard generate jsonrpc rpc-spec.json --lang ruby --output ./lib/generated.rb
+spikard generate jsonrpc rpc-spec.json --lang ruby --output ./lib/rpc
 
 # GraphQL
 spikard generate graphql schema.graphql --lang typescript --target all --output ./src/generated.ts
@@ -65,10 +66,20 @@ spikard generate protobuf user.proto --lang rust --output ./src/generated.rs
 
 # PHP DTO helpers
 spikard generate php-dto --output ./src/Generated
+
+# Routes and an OpenAPI document from annotated SQL (preview)
+spikard generate sql queries.sql --schema schema.sql --lang python
 ```
 
-Generation runs no language toolchain. Without `--output`, the code goes to stdout and its warnings go to
-stderr.
+`generate openapi`, `generate asyncapi` and `generate jsonrpc` write a directory: the models, the routes
+and, except for JSON-RPC, the tests, which later runs replace, and a file for your handlers, which they keep. See [the layout of each language](../guides/code-generation.md#output-organization).
+
+`generate sql` is a preview. It writes `handlers.json`, `openapi.json` and `spikard-sql.json` to `generated/`,
+and no handlers. Pass `openapi.json` to `spikard generate openapi` for handler skeletons. See
+[SQL-to-HTTP Codegen](../guides/sql-codegen.md).
+
+Generation runs no language toolchain. Without `--output`, `generate openapi` prints the code to stdout and its
+warnings to stderr. The guide lists [what the other commands do](../guides/code-generation.md#other-protocols).
 
 ### Existing files
 
@@ -80,12 +91,15 @@ stderr.
 
 `--dry-run` prints the plan and writes nothing. `--force` replaces all of these files.
 
+Every `generate` and `testing asyncapi` command also takes one of these options, which write nothing:
+
+- `--check` exits with 4 and lists the stale files if a run would change a file.
+- `--diff` prints what a run would change as a patch for `patch -p1` in the project root.
+
 ## AsyncAPI Testing Helpers
 
 ```bash
 spikard testing asyncapi fixtures chat.asyncapi.yaml --output ./testing_data
-spikard testing asyncapi test-app chat.asyncapi.yaml --lang elixir --output ./e2e/elixir
-spikard testing asyncapi all chat.asyncapi.yaml --output ./generated
 ```
 
 ## Validation
@@ -133,7 +147,7 @@ root. See [MCP Server](../mcp.md) for the root, the token and `--allow-non-loopb
 | 1 | Internal error, such as a failed write |
 | 2 | Usage error, or a path outside the project root |
 | 3 | Invalid input: a schema is missing or not valid |
-| 4 | Stale output. Reserved for `generate --check`, which does not exist yet; no command returns it today |
+| 4 | Stale output: `generate --check` found files that a run would change |
 | 5 | Write conflict: files that Spikard did not generate would be overwritten |
 | 6 | `doctor` found a failing check, or could run none |
 
@@ -142,6 +156,7 @@ Diagnostics go to stderr. `RUST_LOG` sets their level.
 ## Changes from 0.17
 
 - Exit codes tell failures apart, as listed above.
+- `--output` of `generate openapi` and `generate asyncapi` is a directory, no longer a file.
 - Existing files that Spikard did not generate need `--force`.
 - Paths outside the project root are refused. Pass a wider `--root` to reach them.
 - `generate` no longer runs language toolchains. Run `spikard doctor` for the checks.
@@ -153,8 +168,8 @@ The CLI does not currently provide a generic `run` or `serve` command for
 applications. Start apps using the generated or binding-native entrypoints:
 
 - Python: `uv run python -m my_api.app`
-- TypeScript: `node src/server.ts` or the package's dev script
+- TypeScript: `pnpm dev`
 - Rust: `cargo run`
 - Ruby: `bundle exec ruby bin/server`
 - PHP: `php bin/server.php`
-- Elixir: `mix run run.exs`
+- Elixir: `mix run --no-halt run.exs`

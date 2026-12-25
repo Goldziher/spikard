@@ -21,10 +21,10 @@ places. Before editing any README, docs page, or package description, use the ca
 - **The 14 bindings**: Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift,
   Zig, C FFI, WebAssembly. Rust is the **core**, not a binding — "a Rust core plus 14 language
   bindings" is the correct phrasing. Never write 15 (that miscounts Rust as a binding), and never list R.
-- **Tiers**: the bindings are not equals. ADR 0026 (proposed) puts Python, TypeScript/Node and Ruby in
+- **Tiers**: the bindings are not equals. ADR 0026 puts Python, TypeScript/Node and Ruby in
   Tier 1; PHP, Elixir, Go, Java, Kotlin, C# and the C FFI in Tier 2; Swift, Dart, Zig, WebAssembly and
-  the Kotlin-Android package in Tier 3. Say "planned for 1.0.0", not "guaranteed", until it is accepted.
-- **Decisions**: the ADR log is `docs/adr/` (`.adrlint.toml`). ADR 0025 to 0039 are `status: proposed`:
+  the Kotlin-Android package in Tier 3. Say "planned for 1.0.0", not "guaranteed", until 1.0.0 ships.
+- **Decisions**: the ADR log is `docs/adr/` (`.adrlint.toml`). ADR 0025 to 0039 are `status: accepted`:
   they describe the v1.0.0 design, not shipped behaviour.
 - **Maturity**: experimental and pre-1.0. APIs change between releases. Do **not** claim the project
   or its Rust core is "stable" or "production-ready" — that claim was removed deliberately. The
@@ -84,33 +84,42 @@ Editing a generated file wastes the edit; the next regen reverts it.
 - `plugin/` except `plugin/.ai-rulez/` and `plugin/README.md`, and `skills/` ← `plugin/.ai-rulez/`
   (`mise run plugin:generate`).
 - `AGENTS.md`, `CLAUDE.md` and the per-tool directories ← `.ai-rulez/`. They are gitignored.
+- `llms.txt` and `llms-full.txt` ← the `zensical.toml` navigation, the pages and `examples/`, written into the site by
+  `mise run docs:build`. Never add either file under `docs/`.
 
 **Hand-written (no generator will fix or protect these):**
 
-- `docs/**` except `docs/reference/**` — including `docs/index.md`, `docs/llms.txt`, `docs/mcp.md`,
-  and everything under `docs/guides/` and `docs/getting-started/`.
+- `docs/**` except `docs/reference/**` — including `docs/index.md`, `docs/mcp.md`, and everything under
+  `docs/guides/` and `docs/getting-started/`.
 - `zensical.toml` (including `site_description`), `CONTRIBUTING.md`, `mise.toml`.
 
 `docs_url` and `description` in `alef.toml` are **source** — they propagate into every published
 package README, so a wrong value there ships to every registry.
 
-## Version pins in prose
+## Code blocks, versions and coordinates come from sources
 
-`alef sync-versions` covers manifests, not prose. These files hard-code a version by hand and must be
-updated with every minor release:
+`mise run docs:build` checks the sources and builds the site from a rendered copy of `docs/`. The scripts are
+`scripts/ci/python/docs_{build,facts,regions,llms,support_matrix}.py`.
 
-- `docs/getting-started/installation.md` (Maven, Gradle, pubspec, SwiftPM, Zig tarball, mix.exs)
-- `docs/llms.txt` (installation snippets section)
-- `templates/readme/root.md` (the Elixir `~> x.y` row)
+- A code block is a region of a program in `examples/<language>/<topic>/`, marked with `region: <name>` and `endregion`
+  comments (syntax: `examples/README.md`). It becomes `docs/snippets/<language>/<topic>/<name>.md`; include it. The build
+  fails on a hand-typed block, on a region nothing includes, and on a snippet that differs from its region. Shell,
+  configuration and output fences are exempt, and so is a dependency line whose fence title names a manifest.
+- `scripts/ci/python/docs_unsourced_blocks.txt` lists the hand-written blocks that still wait for an example. Never
+  add to it or raise its limit.
+- The version, coordinates, runtime versions, minimum versions and tiers are variables in `docs/**` and
+  `templates/readme/root.md`: `{{ version }}`, `{{ package.go }}`, `{{ minimum.python }}`, `{{ tier.1 }}`. They come from
+  `Cargo.toml`, from `platforms.toml`, which the release workflow also reads, and from the package manifests. The build
+  fails on a typed version and on a value that two files state differently.
+- `snippets.quickstart` of a language in `alef.toml` must be `hello-world/app.md` once its example has an `app` region.
+  The docs build compares the generated package README with it.
 
-Do not add new ones. ADR 0039 (proposed) renders versions, coordinates and code blocks from checked
-sources; until then, compile or run an example before you publish it.
+After you change an example, a manifest, `platforms.toml` or a template, run `mise run docs:render` and commit what it
+writes. `mise run docs:sources:check` runs the checks without building the site. `mise run docs:check` runs
+`alef validate versions` for the manifests, and compares `README.md`, the Kotlin build file and `examples/java/pom.xml` with `Cargo.toml`.
 
-Verify with `mise run docs:check` (`alef validate versions` — manifests only; prose still needs a human
-eye). `mise run docs:gaps` reports snippet coverage and is deliberately **not** part of `mise run check`,
-because it exits non-zero while the good-first-issue backlog is open.
-
-Do not add a bespoke consistency script — alef already owns version and snippet validation.
+`mise run docs:gaps` reports snippet coverage and is deliberately **not** part of `mise run check`, because it exits
+non-zero while the good-first-issue backlog is open.
 
 ## Contributor onramp
 

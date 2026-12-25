@@ -1,6 +1,6 @@
 # AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-# Content-Hash: blake3:c2ba181b460dd10d396de5f7770c93c429495fb1af9acd6284d505f6c93d867c
-# Source-Hash: blake3:794c727549a5d50094a9288d5f57bee13bc4662978cba98f1d5680930162a4c8
+# Content-Hash: blake3:4eea714bce3cbe89a9409d42be4da0921bcb9463fa2e95e08b56f3bf699737f1
+# Source-Hash: blake3:7a5f7851a1e1e076d97eddac7a5e20ec5527e9ca1eb23d4e1bf04dc0acedb51b
 # Schema-Version: v1
 
 """Register product skills and a local MCP tool bridge with Hermes."""
@@ -36,9 +36,8 @@ TOOL_NAMES = [
     "generate_php_dto",
     "generate_sql",
     "generate_asyncapi_fixtures",
-    "generate_asyncapi_test_app",
-    "generate_asyncapi_bundle",
     "validate_asyncapi",
+    "doctor",
     "get_features",
 ]
 DISCOVERY_TOOL = "list_tools"

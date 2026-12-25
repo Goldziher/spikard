@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+namespace Spikard;
+
 use Spikard\Php\RouteBuilder;
 use Spikard\Php\ServerConfig;
 
@@ -12,11 +14,11 @@ use Spikard\Php\ServerConfig;
  * request validation to the Rust core (422 ProblemDetails on invalid body).
  * Handlers receive hydrated DTO instances — never validate in PHP.
  *
- * Include this file explicitly alongside the spikard_php extension.
- * Do NOT include it together with Service.php — both define a global App class.
+ * The Composer package autoloads this class. It needs the spikard_php extension, which defines
+ * every class in the Spikard\Php namespace.
  *
  * Usage:
- *   $app = new App();
+ *   $app = new \Spikard\App();
  *   $app->post('/users', CreateUser::class, function (CreateUser $user) {
  *       return $user;  // serialized as JSON response body
  *   });
@@ -113,6 +115,36 @@ final class App
     }
 
     /**
+     * Register a CONNECT route.
+     */
+    public function connect(string $path, callable $handler, array $options = []): self
+    {
+        return $this->addRoute('Connect', $path, null, $handler, $options);
+    }
+
+    /**
+     * Register a TRACE route.
+     */
+    public function trace(string $path, callable $handler, array $options = []): self
+    {
+        return $this->addRoute('Trace', $path, null, $handler, $options);
+    }
+
+    /**
+     * Register a pre-built RouteBuilder with a handler that gets the whole request.
+     *
+     * The handler takes the request as an array (`body`, `path_params`, `query_params`, `headers`,
+     * …) and returns the response as an array with `status_code`, `content` and `headers`.
+     *
+     * @param callable(array<string, mixed>): array<string, mixed> $handler
+     */
+    public function registerRoute(RouteBuilder $builder, callable $handler): self
+    {
+        $this->registrations[] = ['route', [$builder], $handler];
+        return $this;
+    }
+
+    /**
      * Register a route using a pre-built RouteBuilder.
      *
      * Low-level escape hatch for advanced configuration (schemas, CORS, etc.).
@@ -141,9 +173,9 @@ final class App
      */
     public function run(): void
     {
-        app_run(
+        \app_run(
             $this->registrations,
-            $this->config === null ? null : app_config_json($this->config),
+            $this->config === null ? null : \app_config_json($this->config),
         );
     }
 
@@ -401,9 +433,10 @@ final class App
         // Already a valid response envelope — pass through.
         if (
             is_array($result)
-            && isset($result['status_code'], $result['content'], $result['headers'])
+            && isset($result['status_code'], $result['headers'])
+            && array_key_exists('content', $result)
         ) {
-            return $result;
+            return [...$result, 'headers' => (object) $result['headers']];
         }
 
         // Convert objects (e.g. readonly DTOs) to plain arrays so serde_json

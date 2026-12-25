@@ -1,0 +1,83 @@
+//! The Rust benchmark app. The other apps are compared with it.
+
+use std::error::Error;
+use std::time::Duration;
+
+use axum::http::HeaderValue;
+use axum::http::header::CONTENT_TYPE;
+use serde_json::{Value, json};
+use spikard::{
+    App, CompressionConfig, HandlerError, HandlerResult, HttpResponse, JwtAlgorithm, JwtConfig, Method,
+    RequestContext, RouteBuilder, ServerConfig,
+};
+
+fn text(body: impl Into<String>) -> HandlerResult {
+    Ok(HttpResponse::text(body))
+}
+
+/// Serializes a value that the request may still own, so `HttpResponse::json`, which takes one, would need a copy.
+fn json(value: &Value) -> HandlerResult {
+    let body = serde_json::to_vec(value).map_err(HandlerError::internal)?;
+    Ok(HttpResponse::bytes(body).with_header(CONTENT_TYPE, HeaderValue::from_static("application/json")))
+}
+
+fn params(ctx: &RequestContext) -> &Value {
+    ctx.data().validated_params().unwrap_or(&Value::Null)
+}
+
+/// A value of the request as text. The server parses `7` in a query string to a number.
+fn plain(value: &Value) -> String {
+    value.as_str().map_or_else(|| value.to_string(), ToOwned::to_owned)
+}
+
+fn app() -> Result<App, Box<dyn Error>> {
+    let mut app = App::new();
+{% for route in routes %}
+
+    app.route(
+        RouteBuilder::new(Method::{{ route.method }}, {{ route.path }})
+{% if route.params_schema %}
+            .params_schema_json({{ route.params_schema }})
+{% endif %}
+{% if route.request_schema %}
+            .request_schema_json({{ route.request_schema }})
+{% endif %}
+{% if route.request_id %}
+            .request_id(true)
+{% endif %}
+{% if route.jwt_auth %}
+            .jwt_auth(
+                JwtConfig::from_secret({{ route.jwt_auth.secret }})
+                    .with_algorithm(JwtAlgorithm::{{ route.jwt_auth.variant }})
+            )
+{% endif %}
+{% if route.compression %}
+            .compression(CompressionConfig {
+                gzip: {{ route.compression.gzip }},
+                brotli: {{ route.compression.brotli }},
+                min_size: {{ route.compression.min_size }},
+                quality: {{ route.compression.quality }},
+            })
+{% endif %}
+        ,
+        |ctx: RequestContext| async move {
+{% if route.wait_ms %}
+            tokio::time::sleep(Duration::from_millis({{ route.wait_ms }})).await;
+{% endif %}
+            {% if route.is_text %}text{% else %}json{% endif %}({{ route.body }})
+        }
+    )?;
+{% endfor %}
+
+    Ok(app)
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let port: u16 = std::env::var("PORT")?.parse()?;
+    let config = ServerConfig::builder().host("{{ host }}").port(port).build()?;
+    let app = app()?.config(config);
+    println!("Benchmark app ready on {{ host }}:{port}");
+    app.run().await?;
+    Ok(())
+}

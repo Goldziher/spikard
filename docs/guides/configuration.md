@@ -3,8 +3,9 @@
 Configure the server in code with `ServerConfig`.
 
 !!! warning "Some options have no effect yet"
-    `workers`, `shutdown_timeout` and `grpc` are accepted but not used. PHP serves one request at a time and
-    rejects `workers` above 1.
+    `shutdown_timeout` and `grpc` are accepted but not used. `run()` does not apply `workers` either: only
+    `spikard_http::build_server_runtime` reads it, when you build the Tokio runtime yourself. PHP serves one request at a
+    time and rejects `workers` above 1.
 
 ## Basic ServerConfig
 
@@ -68,17 +69,40 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 - `host` / `port` – network binding for the HTTP server. `host` must be an IP address: with `localhost` the server
   does not start.
 - `request_timeout` – stop requests that take too long
-- `max_body_size` – prevent memory exhaustion from large uploads
+- `max_body_size` – prevent memory exhaustion from large uploads (default: 10 MiB)
+- `multipart` – limits for `multipart/form-data` bodies. A limit that you do not set has its default; `0` turns it
+  off. In Rust, a route can override each limit with `RouteBuilder::multipart`.
+
+| Limit | Default | Answer when exceeded |
+| --- | --- | --- |
+| `max_parts` | 100 parts | 413 |
+| `max_part_size` | 10 MiB for each file | 413 |
+| `max_field_size` | 1 MiB for each text field | 413 |
+| `max_filename_length` | 255 bytes | 400 |
+
+The whole multipart body must also fit in `max_body_size`, or in the body limit of the route; a larger one answers
+413. To accept a file of 10 MiB, raise that limit.
+
+Spikard parses a body as multipart only when its `Content-Type` is `multipart/form-data`.
 
 ## Middleware Defaults
 
 - Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
+- With request IDs on, a client can send its own `x-request-id` of 1 to 128 letters, digits, `.`, `_` or `-`. Any other
+  value is replaced by a generated UUID
+- Every response has `X-Content-Type-Options: nosniff`. In Rust, `ServerConfig::security_headers` also sets
+  `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive; all four are off
+  by default. A route that you merge into the router that `App::into_router()` returns gets them only when
+  `Server::run_with_config` serves that router; `App::merge_axum_router` adds it with the headers
 - Compression is configurable in ServerConfig or per route; CORS is configurable per route only
+- The settings of ServerConfig apply to every route: also to static files, `/docs`, `/redoc`, `/openapi.json`,
+  `/asyncapi.json`, `/rpc`, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. With `jwt_auth` or
+  `api_key_auth` set there, each of them needs credentials. To keep a route open, set the credentials per route instead
 
 ## Rate Limits
 
-No rate limit applies until you set `rate_limit`, in ServerConfig for all routes registered with a handler, or on one
-route. A request over the limit gets a `429` problem document with a `Retry-After` header.
+No rate limit applies until you set `rate_limit`, in ServerConfig for the whole server, or on one route. A request over
+the limit gets a `429` problem document with a `Retry-After` header.
 
 | Field | Meaning | Default |
 | --- | --- | --- |
@@ -126,8 +150,10 @@ curl http://localhost:8080/health
 The examples on this page do not serve API docs or limit requests. `/docs`, `/redoc` and `/openapi.json` exist only when
 `openapi` is set in ServerConfig with `enabled` set to `true`, and `429` responses need `rate_limit`.
 
+The `/docs` and `/redoc` pages load Swagger UI and ReDoc from `unpkg.com`, so the browser needs access to that host. Each
+file has a pinned version and an integrity hash, and the browser refuses a file that does not match. The ReDoc page also
+requests a logo image from `cdn.redoc.ly`; the page works if that request is blocked.
+
 `/asyncapi.json` exists only when `asyncapi` is set with `enabled` set to `true`. `POST /asyncapi/parse` and
 `POST /asyncapi/validate` also need `enable_dev_endpoints`. They are development tools that parse a spec, and compile a
 schema, sent by the caller, so leave them off in production.
-
-Use the mise tasks (`mise run docs:serve`) to iterate on examples locally.

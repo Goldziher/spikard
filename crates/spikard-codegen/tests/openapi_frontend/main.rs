@@ -222,6 +222,14 @@ fn text_that_is_not_a_document_is_a_syntax_error() {
         openapi::parse("openapi: [3.1.0"),
         Err(CodegenError::SpecSyntax(_))
     ));
+
+    let error = openapi::parse("{\n  \"openapi\": [}\n").expect_err("not JSON");
+    let source = std::error::Error::source(&error).and_then(|source| source.downcast_ref::<serde_json::Error>());
+    assert_eq!(
+        source.map(serde_json::Error::line),
+        Some(2),
+        "the source has the position"
+    );
 }
 
 #[test]
@@ -322,6 +330,21 @@ fn enum_values_keep_their_type_and_lose_null() {
 }
 
 #[test]
+fn enum_values_that_contradict_the_declared_type_are_reported() {
+    let parsed = parse_schemas(
+        "3.1.0",
+        &json!({
+            "Text": {"type": "string", "enum": ["a", 1, null]},
+            "Count": {"type": ["integer", "null"], "enum": [1, 2.0, null]}
+        }),
+    );
+    assert_eq!(
+        found(&parsed),
+        [(DiagnosticKind::Conflict, "/components/schemas/Text/enum/1")]
+    );
+}
+
+#[test]
 fn free_form_and_typed_maps_are_not_structs() {
     let parsed = parse_schemas(
         "3.1.0",
@@ -401,6 +424,39 @@ fn a_discriminator_lists_every_tag_value() {
             DiagnosticKind::Conflict,
             "/components/schemas/Pet/discriminator/mapping/lost"
         )]
+    );
+}
+
+#[test]
+fn a_discriminator_value_selects_one_variant_only() {
+    let variant = json!({"type": "object", "required": ["kind"], "properties": {"kind": {"type": "string"}}});
+    let parsed = parse_schemas(
+        "3.1.0",
+        &json!({
+            "Pet": {
+                "oneOf": [{"$ref": "#/components/schemas/Cat"}, {"$ref": "#/components/schemas/Dog"}],
+                "discriminator": {"propertyName": "kind", "mapping": {"Cat": "#/components/schemas/Dog"}}
+            },
+            "Cat": variant, "Dog": variant
+        }),
+    );
+    let Shape::Union {
+        discriminator: Some(discriminator),
+        ..
+    } = &parsed.api.types["Pet"].shape
+    else {
+        panic!("Pet is not a tagged union");
+    };
+    assert_eq!(
+        discriminator.mapping,
+        [DiscriminatorMapping {
+            value: "Cat".to_owned(),
+            type_name: "Dog".to_owned()
+        }]
+    );
+    assert_eq!(
+        found(&parsed),
+        [(DiagnosticKind::Conflict, "/components/schemas/Pet/discriminator")]
     );
 }
 
@@ -640,6 +696,12 @@ fn schema_keywords_that_lose_to_another_are_reported() {
                 "allOf": [{"$ref": "#/components/schemas/Base"}],
                 "discriminator": {"propertyName": "kind"}
             },
+            "Member": {"allOf": [
+                {"$ref": "#/components/schemas/Base"},
+                {"type": "object", "properties": {"a": {"type": "string"}}, "discriminator": tag}
+            ]},
+            "Encoded": {"allOf": [{"type": "string"}], "contentEncoding": "base64"},
+            "Media": {"oneOf": [{"type": "string"}, {"type": "integer"}], "contentMediaType": "image/png"},
             "Mixed": {"type": ["string", "integer"], "anyOf": [{"minLength": 1}, {"minimum": 1}]},
             "Tagged": {"const": 1, "discriminator": tag},
             "Values": {"enum": ["a"], "discriminator": tag},
@@ -670,10 +732,13 @@ fn schema_keywords_that_lose_to_another_are_reported() {
             unsupported("/components/schemas/Beside/oneOf"),
             unsupported("/components/schemas/Child/discriminator"),
             unsupported("/components/schemas/Constant/oneOf"),
+            unsupported("/components/schemas/Encoded/contentEncoding"),
             unsupported("/components/schemas/Flag/format"),
             unsupported("/components/schemas/Image/contentMediaType"),
             unsupported("/components/schemas/List/format"),
             unsupported("/components/schemas/Listed/anyOf"),
+            unsupported("/components/schemas/Media/contentMediaType"),
+            unsupported("/components/schemas/Member/allOf/1/discriminator"),
             unsupported("/components/schemas/Mixed/type"),
             unsupported("/components/schemas/Object/format"),
             unsupported("/components/schemas/Shared/format"),

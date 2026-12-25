@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import unittest
 import zipfile
 from collections.abc import Callable
@@ -219,6 +220,38 @@ class ReleaseFlowTests(unittest.TestCase):
             with self.subTest(message=message):
                 self.assert_rejects(old, new, message, check_release_flow.REHEARSAL)
 
+    def test_a_download_that_no_job_uploads_fails(self) -> None:
+        """download-artifact accepts a pattern without a match, so the job would run on nothing."""
+        for old, new, file in (
+            ("pattern: release-gems-*", "pattern: release-ruby-*", check_release_flow.PUBLISH),
+            ('"release-gems-*"', '"release-ruby-*"', check_release_flow.REHEARSAL),
+            ('"release-php-linux-x86_64-php8.4"', '"release-php8.4-linux"', check_release_flow.REHEARSAL),
+            ("name: release-dart", "name: release-pub", "publish-pubdev.yaml"),
+        ):
+            with self.subTest(new=new, file=file):
+                self.assert_rejects(old, new, ", which no job uploads", file)
+
+    def test_patterns_overlap_when_one_name_fits_both(self) -> None:
+        """An expression in the name of an upload stands for any text."""
+        for first, second, expected in (
+            ("release-hex", "release-hex", True),
+            ("release-hex", "release-hex-docs", False),
+            ("release-elixir-linux-*", "release-elixir-*-nif-*", True),
+            ("release-npm*", "release-npm", True),
+            ("release-ruby-*", "release-gems-*", False),
+        ):
+            with self.subTest(first=first, second=second):
+                assert check_release_flow.overlap(first, second) is expected
+                assert check_release_flow.overlap(second, first) is expected
+
+    def test_the_gems_are_published_with_the_ruby_of_mise(self) -> None:
+        """The job has no checkout, so it cannot read the version from mise.toml."""
+        jobs = yaml.safe_load((WORKFLOWS / check_release_flow.PUBLISH).read_text(encoding="utf-8"))["jobs"]
+        steps = jobs["publish-rubygems"]["steps"]
+        assert not any("actions/checkout@" in step.get("uses", "") for step in steps)
+        ruby = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tools"]["ruby"]
+        assert [step["with"]["tools"] for step in steps if "setup-mise@" in step.get("uses", "")] == [f"ruby={ruby}"]
+
     def test_an_empty_directory_fails(self) -> None:
         """A moved workflow is not a pass."""
         with tempfile.TemporaryDirectory() as directory:
@@ -252,7 +285,7 @@ class ReleasePlanTests(unittest.TestCase):
         """A renamed or new ci-ok job must be added here."""
         workflows = [yaml.safe_load(file.read_text(encoding="utf-8")) for file in WORKFLOWS.glob("*.yaml")]
         found = {workflow["jobs"]["ci-ok"]["name"] for workflow in workflows if "ci-ok" in workflow["jobs"]}
-        assert found == set(release_plan.REQUIRED_CHECKS)
+        assert found == {*release_plan.REQUIRED_CHECKS, *release_plan.TRIAL_CHECKS}
 
     def test_green_checks_pass(self) -> None:
         """All of them succeeded."""
@@ -417,7 +450,10 @@ class ReleaseManifestTests(unittest.TestCase):
         for number, entry in enumerate(self.expected):
             name = entry.pattern.replace("*", "x")
             top = "" if name.startswith(release_manifest.DART_ARTIFACT) else f"release-{number}/"
-            self.write(f"{top}{name}", str(number))
+            text = str(number)
+            if name.endswith(release_manifest.SIDECAR):
+                text = f"{hashlib.sha256(self.built(name.removesuffix('.sha256')).read_bytes()).hexdigest()}  archive\n"
+            self.write(f"{top}{name}", text)
 
     def write(self, name: str, text: str) -> Path:
         """Write one file below the artifact directory."""
@@ -493,6 +529,15 @@ class ReleaseManifestTests(unittest.TestCase):
         assert f"spikard-core-{VERSION}.crate: is empty" in errors
         assert f"spikard-{VERSION}.tar: built 2 times" in errors
         assert "release-python-old/spikard-1.2.2.tar.gz: is not expected" in errors
+
+    def test_a_checksum_file_of_another_archive_fails(self) -> None:
+        """cmd/setup of Go and PIE refuse an archive that does not match its checksum file."""
+        name = f"spikard-go-ffi-{VERSION}-macos-arm64.tar.gz"
+        self.built(name).write_text("built again", encoding="utf-8")
+        result = self.check()
+        assert result.returncode == 1
+        assert result.stderr == f"::error::{name}.sha256: does not hold the checksum of {name}\n"
+        assert not (self.root / "assets").exists()
 
     def test_an_empty_list_fails(self) -> None:
         """Neither no artifacts nor no expectation is a pass."""

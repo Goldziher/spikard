@@ -5,10 +5,15 @@ A suite that collects nothing exits 0, so an exit code alone does not show that 
 expected numbers of a suite are the fixture tree, minus the fixtures that skips.toml lists for it,
 plus the tests of the suite that no fixture produces.
 
+A suite that runs against the mock server is called `contract-<language>` everywhere, because it does not
+test the binding (ADR 0034).
+
     suite_counts.py run LANGUAGE [--reports DIR] -- COMMAND...
         Run COMMAND, then check its report. `@REPORTS@` in COMMAND becomes an empty directory for the
         report. With --reports the runner always writes to DIR; old reports there are deleted first.
         The exit status is COMMAND's own if that is not 0, and otherwise 1 if a check failed.
+        If E2E_REPORTS names a directory, its LANGUAGE directory keeps the report, the output and the result
+        for scripts/ci/python/docs_support_matrix.py.
     suite_counts.py verify
         Check skips.toml against the fixture tree without running a suite.
     suite_counts.py table
@@ -19,7 +24,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,7 +41,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+GAPS = "crates/spikard-e2e-http/binding-gaps.json"
 TOOLCHAIN_MISSING = 127
+# `contract_suites` lists every suite without a harness. These two do not use the mock server: `rust` calls the
+# crates in the test process, and `brew` checks the command-line tool. ~keep
+NO_SERVER = frozenset({"brew", "rust"})
 EFFECTS = {
     "omitted": "no test",
     "skipped": "skipped at run time",
@@ -44,6 +55,17 @@ EFFECTS = {
 
 class CountError(Exception):
     """A skip list or a report that cannot be used."""
+
+
+def contract_suites(root: Path) -> frozenset[str]:
+    """Return the languages whose suite runs against the mock server and not against the binding."""
+    gaps = json.loads((root / GAPS).read_text(encoding="utf-8"))
+    return frozenset(gaps["contract_suites"]) - NO_SERVER
+
+
+def suite_name(language: str, contracts: frozenset[str]) -> str:
+    """Return the name that logs, CI and tables use for a suite."""
+    return f"contract-{language.replace('_', '-')}" if language in contracts else language
 
 
 @dataclass(frozen=True)
@@ -243,6 +265,33 @@ def unlisted_markers(language: str, e2e: Path, allowed: set[str]) -> list[str]:
     return problems
 
 
+# A test that finds no SUT_URL must fail. With a default address it can pass against whatever listens there. ~keep
+URL_FALLBACK = re.compile(
+    r"SUT_URL\W.{0,60}?(?:https?://(?:localhost|127\.0\.0\.1):\d+|\|\| mock_server_url\(\))", re.DOTALL
+)
+# The check does not apply to these suites yet: alef renders their tests, and the file named here, below `src/e2e`
+# in alef 1.0.3, writes the default. Remove a language as soon as its tests are rendered without one, by alef or by
+# spikard-e2e-http, and add none. ~keep
+KNOWN_URL_FALLBACKS = {
+    "python": "templates/python/http_test.jinja",
+    "node": "templates/typescript/http_test.jinja",
+    "elixir": "codegen/elixir/http.rs",
+    "go": "codegen/go/test_function.rs",
+    "java": "templates/java/http_test_open.jinja",
+    "swift": "codegen/swift/http.rs",
+}
+
+
+def url_fallbacks(language: str, e2e: Path) -> list[str]:
+    """Find generated tests that use a default address when SUT_URL is not set."""
+    pattern, _ = MARKERS[language]
+    return [
+        f"{path.relative_to(e2e.parent)} falls back to a default address when SUT_URL is not set"
+        for path in sorted(e2e.glob(pattern))
+        if URL_FALLBACK.search(path.read_text(encoding="utf-8"))
+    ]
+
+
 def _reports(directory: Path, pattern: str) -> list[Path]:
     files = sorted(directory.rglob(pattern))
     if not files:
@@ -392,8 +441,12 @@ def execute(command: list[str], *, capture: bool) -> tuple[int, str]:
 def run_suite(language: str, command: list[str], reports: Path | None, root: Path = REPO_ROOT) -> int:
     """Run a suite and return its exit status, or 1 if it passed but a check failed."""
     skips = SkipList.load(root / "fixtures")
+    contracts = contract_suites(root)
+    name = suite_name(language, contracts)
     expected = skips.expected(language)
     problems = [*skips.problems, *unlisted_markers(language, root / "e2e", skips.inline_names(language))]
+    if language not in contracts | NO_SERVER | KNOWN_URL_FALLBACKS.keys():
+        problems += url_fallbacks(language, root / "e2e")
 
     with tempfile.TemporaryDirectory(prefix=f"spikard-e2e-{language}-") as scratch:
         directory = reports or Path(scratch)
@@ -410,11 +463,25 @@ def run_suite(language: str, command: list[str], reports: Path | None, root: Pat
             problems += mismatches(expected, runs)
         except (CountError, ET.ParseError, json.JSONDecodeError) as error:
             problems.append(str(error))
+        if kept := os.environ.get("E2E_REPORTS"):
+            keep_run(Path(kept) / language, directory, status, output, problems)
 
-    print_problems(language, problems)
+    print_problems(name, problems)
     if not problems:
-        sys.stdout.write(f"{language}: {expected.collected} tests collected, {expected.skipped} skipped, as expected\n")
+        sys.stdout.write(f"{name}: {expected.collected} tests collected, {expected.skipped} skipped, as expected\n")
     return status or bool(problems)
+
+
+def keep_run(target: Path, reports: Path, status: int, output: str, problems: list[str]) -> None:
+    """Keep what the support matrix reads: the report files, the captured output, and the result."""
+    shutil.rmtree(target, ignore_errors=True)
+    # A runner that stopped early may not have created its report directory. ~keep
+    if reports.is_dir():
+        shutil.copytree(reports, target / "reports")
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "output.log").write_text(output, encoding="utf-8")
+    result = {"status": status, "problems": problems}
+    (target / "run.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
 def print_problems(label: str, problems: Iterable[str]) -> None:
@@ -423,7 +490,7 @@ def print_problems(label: str, problems: Iterable[str]) -> None:
         sys.stderr.write(f"error: {label}: {problem}\n")
 
 
-def render_table(skips: SkipList) -> str:
+def render_table(skips: SkipList, contracts: frozenset[str]) -> str:
     """Render the expected counts and the skip list as Markdown."""
     lines = [
         "| Suite | Tests | Skipped at run time | Empty | Fixtures without a test |",
@@ -431,9 +498,10 @@ def render_table(skips: SkipList) -> str:
     ]
     for language in skips.languages:
         counts = skips.expected(language)
-        by_effect = Counter(how for (name, _), how in skips.how.items() if name == language)
+        by_effect = Counter(how for (suite, _), how in skips.how.items() if suite == language)
+        name = suite_name(language, contracts)
         lines.append(
-            f"| {language} | {counts.collected} | {counts.skipped} | {by_effect['empty']} | {by_effect['omitted']} |"
+            f"| {name} | {counts.collected} | {counts.skipped} | {by_effect['empty']} | {by_effect['omitted']} |"
         )
     lines += ["", "| Fixtures | Suites | Effect | Reason |", "| --- | --- | --- | --- |"]
     for entry in skips.entries:
@@ -442,7 +510,8 @@ def render_table(skips: SkipList) -> str:
             names.append(f"all of `{entry['category']}`")
         effect = EFFECTS[entry["how"]]
         reason = " ".join(entry["reason"].split()).replace("|", "\\|")
-        lines.append(f"| {', '.join(names)} | {', '.join(entry['languages'])} | {effect} | {reason} |")
+        suites = ", ".join(suite_name(language, contracts) for language in entry["languages"])
+        lines.append(f"| {', '.join(names)} | {suites} | {effect} | {reason} |")
     return "\n".join(lines) + "\n"
 
 
@@ -466,7 +535,7 @@ def main(arguments: list[str]) -> int:
             return run_suite(options.language, command, options.reports)
         skips = SkipList.load(REPO_ROOT / "fixtures")
         if options.action == "table":
-            sys.stdout.write(render_table(skips))
+            sys.stdout.write(render_table(skips, contract_suites(REPO_ROOT)))
         print_problems("skips.toml", skips.problems)
         return int(bool(skips.problems))
     except CountError as error:

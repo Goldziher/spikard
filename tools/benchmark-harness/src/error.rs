@@ -20,6 +20,9 @@ pub enum Error {
     #[error("{document} is invalid: {}", .problems.join("; "))]
     InvalidDocument { document: String, problems: Vec<String> },
 
+    #[error("{}: {source}", .path.display())]
+    ResultFile { path: PathBuf, source: Box<Self> },
+
     #[error("unknown result schema_version {found}, this harness reads version {supported}", supported = SCHEMA_VERSION)]
     UnknownSchemaVersion { found: String },
 
@@ -49,6 +52,12 @@ pub enum Error {
 
     #[error("the apps do not answer as expected, no load was generated:\n{}", .0.join("\n"))]
     AppsRejected(Vec<String>),
+
+    #[error("not supported: {0}")]
+    NotSupported(&'static str),
+
+    #[error("the apps did not answer every request of the load as expected:\n{}", .0.join("\n"))]
+    LoadFailed(Vec<String>),
 
     #[error("there is no workload '{0}'")]
     UnknownWorkload(String),

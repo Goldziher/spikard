@@ -24,6 +24,37 @@ pub(super) enum Dialect {
     OpenApi30,
     /// `OpenAPI` 3.1: JSON Schema 2020-12.
     OpenApi31,
+    /// `AsyncAPI` 3.0: a superset of draft 7.
+    AsyncApi30,
+    /// JSON Schema draft 7, which `OpenRPC` uses.
+    Draft7,
+}
+
+impl Dialect {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::OpenApi30 => "OpenAPI 3.0",
+            Self::OpenApi31 => "OpenAPI 3.1",
+            Self::AsyncApi30 => "AsyncAPI 3.0",
+            Self::Draft7 => "JSON Schema draft 7",
+        }
+    }
+
+    /// Whether this dialect has the keywords that differ between `OpenAPI` versions as `other` has
+    /// them. The ones that 3.1 added all exist in draft 7, which `AsyncAPI` extends.
+    fn agrees_with(self, other: Self) -> bool {
+        self == other || matches!((self, other), (Self::AsyncApi30 | Self::Draft7, Self::OpenApi31))
+    }
+
+    /// The message for keywords beside a `$ref`, in a dialect where they have no effect.
+    const fn ignored_reference_siblings(self) -> Option<&'static str> {
+        match self {
+            Self::OpenApi30 => Some("OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1"),
+            Self::AsyncApi30 => Some("AsyncAPI 3.0 ignores keywords next to `$ref`; they were applied anyway"),
+            Self::Draft7 => Some("JSON Schema draft 7 ignores keywords next to `$ref`; they were applied anyway"),
+            Self::OpenApi31 => None,
+        }
+    }
 }
 
 /// What a schema turned out to be.
@@ -246,6 +277,7 @@ impl<'a> SchemaLowering<'a> {
             && let Some(body) = self.enumeration(&values, facets)?
         {
             self.report_left_out(at, &["allOf", "anyOf", "oneOf", "discriminator"], "next to `enum`");
+            self.check_enum_type(at, &values)?;
             return Ok(body);
         }
         if at.has("allOf")
@@ -346,6 +378,13 @@ impl<'a> SchemaLowering<'a> {
 
     fn items(&mut self, at: &At<'a>, name: &str) -> Result<Schema> {
         match at.get("items") {
+            Some(items)
+                if matches!(self.dialect, Dialect::AsyncApi30 | Dialect::Draft7)
+                    && matches!(items.node, Node::Array(_)) =>
+            {
+                self.unsupported(&items.pointer, "the types of a tuple were widened to any value");
+                Ok(Schema::new(Type::Any))
+            }
             // With `prefixItems`, `items` describes only the rest of the array.
             Some(items) if !at.has("prefixItems") => self.lower(&items, &format!("{name}Item")),
             _ => Ok(Schema::new(Type::Any)),
@@ -445,6 +484,29 @@ impl<'a> SchemaLowering<'a> {
         })))
     }
 
+    /// Report the values of an `enum` that no `type` declared beside it accepts. They stay in the enum.
+    fn check_enum_type(&mut self, at: &At<'a>, values: &At<'a>) -> Result<()> {
+        let Some(declared) = at.get("type") else {
+            return Ok(());
+        };
+        let types = if matches!(declared.node, Node::Array(_)) {
+            declared.items()?.iter().map(At::string).collect::<Result<Vec<_>>>()?
+        } else {
+            vec![declared.string()?]
+        };
+        for item in values.items()? {
+            let value = item.node.to_value();
+            if !value.is_null() && !types.iter().any(|name| accepts(name, &value)) {
+                self.diagnostics.push(
+                    DiagnosticKind::Conflict,
+                    item.pointer,
+                    "an `enum` value that the declared `type` does not accept; the type was ignored",
+                );
+            }
+        }
+        Ok(())
+    }
+
     /// Report the keywords that refine a string or number when none of `types` is one.
     fn check_format(&mut self, at: &At<'a>, types: &[&str]) {
         const CONTEXT: &str = "that applies to none of the declared types";
@@ -483,6 +545,21 @@ fn require_field(fields: &mut Vec<Field>, name: &str) {
             required: true,
             schema: Schema::new(Type::Any),
         });
+    }
+}
+
+/// Whether the schema type `name` accepts `value`.
+fn accepts(name: &str, value: &serde_json::Value) -> bool {
+    match name {
+        "string" => value.is_string(),
+        "integer" => {
+            value.is_i64() || value.is_u64() || value.as_f64().is_some_and(|number| number.fract().abs() < f64::EPSILON)
+        }
+        "number" => value.is_number(),
+        "boolean" => value.is_boolean(),
+        "array" => value.is_array(),
+        "object" => value.is_object(),
+        _ => false,
     }
 }
 

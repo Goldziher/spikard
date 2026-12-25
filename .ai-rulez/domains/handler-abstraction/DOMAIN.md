@@ -42,4 +42,4 @@ Each server binding has a generated bridge that implements `Handler`: `src/servi
 
 ## v1.0.0 design
 
-ADR 0029 (proposed) replaces this contract: one `RequestData` in `spikard-core` with accessors, bodies as bytes with a content type, stream and event responses, async completion with cancellation and destructors in the C ABI, one `App` per binding, and one RFC 9457 error model with stable codes. New code must not add another request type, error shape or handler signature.
+ADR 0029 replaces this contract: one `RequestData` in `spikard-core` with accessors, bodies as bytes with a content type, stream and event responses, async completion with cancellation and destructors in the C ABI, one `App` per binding, and one RFC 9457 error model with stable codes. New code must not add another request type, error shape or handler signature.

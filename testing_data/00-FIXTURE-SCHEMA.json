@@ -358,6 +358,17 @@
               },
               "additionalProperties": false
             },
+            "multipart": {
+              "type": "object",
+              "description": "Per-route limits for multipart/form-data bodies (MultipartConfig). 0 disables a limit.",
+              "properties": {
+                "max_parts": { "type": "integer", "minimum": 0 },
+                "max_part_size": { "type": "integer", "minimum": 0 },
+                "max_field_size": { "type": "integer", "minimum": 0 },
+                "max_filename_length": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            },
             "static_files": {
               "type": "array",
               "description": "Static directories to serve via tower-http ServeDir. The generator will create these files under the e2e apps.",

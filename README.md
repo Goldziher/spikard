@@ -109,7 +109,8 @@ No tier is in force before 1.0.0. See [Versioning and stability](https://goldzih
 | **SQL to HTTP codegen** | Annotate SQL queries with `@http GET /path`, `@http_auth bearer:jwt`, and emit route metadata and OpenAPI specs. |
 | **Tower middleware** | Compression, rate limiting, timeouts, request IDs, JWT/API-key auth, and static file serving. |
 | **Lifecycle hooks** | `on_request`, `pre_validation`, `pre_handler`, `on_response` and `on_error`, in the Rust crates only today. |
-| **WebSocket & SSE** | WebSocket and Server-Sent Events, in the Rust crates only today. |
+| **WebSocket & SSE** | WebSocket handlers that answer JSON messages, and Server-Sent Events, in the Rust crates only today. |
+| **GraphQL & gRPC** | GraphQL queries and mutations, a preview in the Rust crates only. No package can serve a gRPC method yet, and no binding has handlers for either. |
 | **Fixture-driven testing** | The generated e2e suites share JSON fixtures, but [not all of them exercise the real binding yet](https://github.com/Goldziher/spikard/issues/212). |
 | **CLI & MCP server** | Initialize projects, generate code, validate schemas, and integrate with MCP-compatible tools. |
 
@@ -170,7 +171,7 @@ import { App } from "@spikard/node";
 
 const app = new App();
 
-app.get("/hello/{name}", {}, async (request) => {
+app.get("/hello/{name}", async (request) => {
   return { content: { message: `Hello, ${request.params.name}!` } };
 });
 
@@ -196,8 +197,8 @@ stdio out of the box; streamable HTTP is available via the `mcp-http` feature.
 }
 ```
 
-Thirteen tools are exposed, covering project init, codegen from every supported spec format, the
-SQL→HTTP pipeline, AsyncAPI fixture and test-app generation, schema validation, and a feature summary.
+Twelve tools are exposed, covering project init, codegen from every supported spec format, the
+SQL→HTTP pipeline, AsyncAPI fixture generation, schema validation, project checks, and a feature summary.
 See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the full tool list and worked flows.
 
 ## Coding agent plugins
@@ -206,8 +207,8 @@ Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, Open
 
 ## SQL to HTTP
 
-Annotate a SQL query and spikard emits the route, an OpenAPI 3.1 fragment, and a typed handler stub
-that calls into the generated query function:
+Annotate a SQL query and `spikard generate sql` (preview) writes its route metadata and an OpenAPI 3.1
+document. `spikard generate openapi` turns that document into handler skeletons; you write the database access:
 
 ```sql
 -- @name GetUser
@@ -249,9 +250,10 @@ Bindings are generated from the Rust API surface via [alef](https://github.com/x
 <summary><strong>Specification support</strong></summary>
 
 - **OpenAPI 3.0** — Route definitions to specs, parameter validators, Swagger/ReDoc UI
-- **GraphQL** — SDL schema parsing, query execution, introspection, Handler trait integration
-- **AsyncAPI 3.0** — Channel/operation extraction, message validators, WebSocket integration
-- **OpenRPC** — JSON-RPC 2.0 method handlers, parameter validation, batch requests
+- **GraphQL SDL** — Types and resolver stubs. Serving a schema is a Rust-only preview in `spikard-graphql`
+- **Protobuf** — Message types and service stubs. No package can serve a gRPC method yet
+- **AsyncAPI 3.0** — Handler stubs, test fixtures and test apps for WebSocket and SSE channels
+- **OpenRPC** — Types and handler stubs for JSON-RPC 2.0 methods
 
 </details>
 

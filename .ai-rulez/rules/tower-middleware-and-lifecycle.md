@@ -14,11 +14,11 @@ All middleware is Rust, built on tower-http. Bindings expose typed configuration
 
 ## Middleware
 
-Compression (gzip, brotli), rate limiting (tower_governor), timeouts, request IDs, JWT and API key authentication, CORS, body limits and static files. `ServerConfig` holds the server-wide settings; a route can carry its own.
+Compression (gzip, brotli), rate limiting (`RateLimitLayer`, built on governor), timeouts, request IDs, JWT and API key authentication, CORS, body limits and static files. `ServerConfig` holds the server-wide settings; a route can carry its own.
 
 ## Request pipeline
 
-ADR 0028 (proposed) fixes one order for v1.0.0, applied once after every route is registered: panic shield, request ID, CORS, timeout, body limit, rate limit, `on_request`, authentication and authorization, compression, body read, `pre_validation`, validation, `pre_handler`, dependency resolution, handler, response validation, `on_response`.
+ADR 0028 fixes one order for v1.0.0, applied once after every route is registered: panic shield, request ID, CORS, timeout, body limit, rate limit, `on_request`, authentication and authorization, compression, body read, `pre_validation`, validation, `pre_handler`, dependency resolution, handler, response validation, `on_response`.
 
 The server does not match that order yet: `pre_validation` and `pre_handler` both run before validation. State which order you mean, and move code towards the ADR.
 

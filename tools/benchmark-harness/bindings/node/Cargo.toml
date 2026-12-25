@@ -1,0 +1,52 @@
+[package]
+name = "binding-conversion-node"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "An addon that benchmarks the handler bridge of the Node binding"
+publish = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+
+# The generated binding, compiled as a library: crates/spikard-node builds a cdylib only, which no crate can
+# link. The dependencies below are therefore those of crates/spikard-node/Cargo.toml. ~keep
+[lib]
+name = "spikard_node_bridge"
+path = "../../../../crates/spikard-node/src/lib.rs"
+crate-type = ["rlib"]
+test = false
+doctest = false
+
+[[example]]
+name = "spikard_bench_node"
+path = "src/addon.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+axum = { default-features = false, version = "0.8" }
+binding-conversion = { path = "../conversion" }
+napi = { version = "3", features = ["async", "serde-json"] }
+napi-derive = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+spikard.workspace = true
+spikard-core.workspace = true
+spikard-graphql.workspace = true
+spikard-http.workspace = true
+tokio = { features = ["full"], version = "1" }
+
+[package.metadata.cargo-machete]
+ignored = ["axum", "serde", "spikard-core", "spikard-graphql", "spikard-http"]
+
+[lints.clippy]
+dbg_macro = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+
+[lints.cargo]
+unused_dependencies = "allow"

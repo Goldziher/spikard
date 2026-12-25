@@ -1,0 +1,8 @@
+"""Prints how many milliseconds it takes to import {{ app.import }}."""
+
+import importlib
+import time
+
+start = time.perf_counter()
+importlib.import_module("{{ app.import }}")
+print((time.perf_counter() - start) * 1000)

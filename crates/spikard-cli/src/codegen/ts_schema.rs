@@ -1,6 +1,7 @@
+use super::common::typescript_object_key;
 use anyhow::Result;
-use heck::ToPascalCase;
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, typescript};
 
 /// TypeScript + Zod fragments for a message DTO.
 #[derive(Debug, Clone)]
@@ -17,7 +18,7 @@ pub struct TypeScriptDto {
 ///
 /// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_typescript_dto(message_name: &str, schema: &Value) -> Result<TypeScriptDto> {
-    let type_ident = format!("{}Message", camel_case(message_name));
+    let type_ident = typescript::identifier(&format!("{message_name} message"), IdentifierKind::Type).to_string();
     let schema_ident = format!("{type_ident}Schema");
 
     let zod_expr = schema_to_zod(schema, false);
@@ -85,7 +86,7 @@ fn object_to_typescript(schema: &Value) -> String {
         for (name, subschema) in props {
             let optional = !required.contains(name);
             let ts_type = schema_to_typescript(subschema, optional);
-            fields.push(format!("  {}: {};", format_property(name), ts_type));
+            fields.push(format!("  {}: {};", typescript_object_key(name), ts_type));
         }
     }
 
@@ -158,7 +159,7 @@ fn object_to_zod(schema: &Value) -> String {
         for (name, subschema) in props {
             let optional = !required.contains(name);
             let expr = schema_to_zod(subschema, optional);
-            fields.push(format!("  {}: {},", format_property(name), expr));
+            fields.push(format!("  {}: {},", typescript_object_key(name), expr));
         }
     }
 
@@ -215,7 +216,7 @@ fn enum_literal(values: &Value) -> String {
 
 fn literal_value(value: &Value) -> String {
     match value {
-        Value::String(s) => format!("{s:?}"),
+        Value::String(s) => typescript::string_literal(s).to_string(),
         Value::Number(num) => num.to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Null => "null".to_string(),
@@ -225,7 +226,7 @@ fn literal_value(value: &Value) -> String {
 
 fn literal_type(value: &Value) -> String {
     match value {
-        Value::String(s) => format!("{s:?}"),
+        Value::String(s) => typescript::string_literal(s).to_string(),
         Value::Number(num) => num.to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Null => "null".to_string(),
@@ -243,7 +244,11 @@ pub fn json_value_to_ts_literal(value: &Value) -> String {
             } else {
                 let mut parts = Vec::new();
                 for (key, val) in map {
-                    parts.push(format!("{}: {}", format_property(key), json_value_to_ts_literal(val)));
+                    parts.push(format!(
+                        "{}: {}",
+                        typescript_object_key(key),
+                        json_value_to_ts_literal(val)
+                    ));
                 }
                 format!("{{ {} }}", parts.join(", "))
             }
@@ -260,31 +265,9 @@ pub fn json_value_to_ts_literal(value: &Value) -> String {
                 format!("[{inner}]")
             }
         }
-        Value::String(s) => format!("{s:?}"),
+        Value::String(s) => typescript::string_literal(s).to_string(),
         Value::Number(num) => num.to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Null => "null".to_string(),
-    }
-}
-
-fn camel_case(name: &str) -> String {
-    let converted = name
-        .chars()
-        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { ' ' })
-        .collect::<String>()
-        .to_pascal_case();
-    if converted.is_empty() {
-        "Message".to_string()
-    } else {
-        converted
-    }
-}
-
-fn format_property(name: &str) -> String {
-    let valid_ident = name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
-    if valid_ident {
-        name.to_string()
-    } else {
-        format!("{name:?}")
     }
 }

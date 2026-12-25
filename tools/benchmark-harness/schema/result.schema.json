@@ -4,7 +4,7 @@
   "description": "The results of one benchmark run on one host. Raise schema_version with every change to this file.",
   "type": "object",
   "properties": {
-    "schema_version": { "const": 1 },
+    "schema_version": { "const": 2 },
     "run": {
       "type": "object",
       "properties": {
@@ -43,10 +43,19 @@
         }
       ]
     },
-    "results": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/result" } }
+    "results": { "type": "array", "items": { "$ref": "#/$defs/result" } },
+    "not_supported": {
+      "description": "The workloads that were asked for but not run, because an app or the harness lacks something.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/not_supported" }
+    }
   },
-  "required": ["schema_version", "run", "host", "noise_floor", "results"],
+  "required": ["schema_version", "run", "host", "noise_floor", "results", "not_supported"],
   "additionalProperties": false,
+  "anyOf": [
+    { "properties": { "results": { "minItems": 1 } } },
+    { "properties": { "not_supported": { "minItems": 1 } } }
+  ],
   "$defs": {
     "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
     "host": {
@@ -154,6 +163,66 @@
           },
           "required": ["mode", "concurrency", "rate"],
           "additionalProperties": false
+        },
+        {
+          "description": "Each connection reads one stream of events, and all streams begin at the same moment.",
+          "type": "object",
+          "properties": {
+            "mode": { "const": "event_streams" },
+            "concurrency": { "type": "integer", "minimum": 1 },
+            "events": { "description": "How many events each client reads.", "type": "integer", "minimum": 1 },
+            "interval_ms": {
+              "description": "How long the app waits before each event but the first.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "event_bytes": {
+              "description": "The length of the text in each event.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "slow_consumers": {
+              "description": "How many of the clients stop reading for a while after the first event.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "slow_pause_ms": { "description": "How long they stop.", "type": "integer", "minimum": 0 }
+          },
+          "required": [
+            "mode",
+            "concurrency",
+            "events",
+            "interval_ms",
+            "event_bytes",
+            "slow_consumers",
+            "slow_pause_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Each connection sends a WebSocket message or a JSON-RPC request, and waits for the answer before it sends the next. A batch is one request.",
+          "type": "object",
+          "properties": {
+            "mode": { "const": "calls" },
+            "concurrency": { "type": "integer", "minimum": 1 },
+            "message_bytes": {
+              "description": "The length of the text in each message, or in each call of a batch.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "batch": {
+              "description": "How many JSON-RPC calls are in each request. Null if they are not in a batch.",
+              "type": ["integer", "null"],
+              "minimum": 1
+            },
+            "rate": {
+              "description": "Requests per second over all connections. As fast as the answers arrive if null.",
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": ["mode", "concurrency", "message_bytes", "batch", "rate"],
+          "additionalProperties": false
         }
       ]
     },
@@ -173,7 +242,11 @@
         "requests_per_second": { "type": "number", "minimum": 0 },
         "latency_us": { "$ref": "#/$defs/percentiles" },
         "cpu_seconds_per_1000_requests": { "type": "number", "minimum": 0 },
-        "peak_memory_bytes": { "type": "integer", "minimum": 0 }
+        "peak_memory_bytes": { "type": "integer", "minimum": 0 },
+        "stream": {
+          "description": "Null for the HTTP workloads. For SSE a request is a stream, and its latency is the time to its first event.",
+          "oneOf": [{ "$ref": "#/$defs/stream_metrics" }, { "type": "null" }]
+        }
       },
       "required": [
         "valid",
@@ -184,12 +257,86 @@
         "requests_per_second",
         "latency_us",
         "cpu_seconds_per_1000_requests",
-        "peak_memory_bytes"
+        "peak_memory_bytes",
+        "stream"
       ],
       "additionalProperties": false,
       "if": { "properties": { "error_count": { "const": 0 }, "request_count": { "minimum": 1 } } },
       "then": { "properties": { "valid": { "const": true } } },
       "else": { "properties": { "valid": { "const": false } } }
+    },
+    "not_supported": {
+      "type": "object",
+      "properties": {
+        "workload": { "type": "string", "minLength": 1 },
+        "language": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 1 }
+      },
+      "required": ["workload", "language", "reason"],
+      "additionalProperties": false
+    },
+    "stream_metrics": {
+      "description": "What only a run over event streams or long-lived connections has.",
+      "type": "object",
+      "properties": {
+        "protocol": { "enum": ["sse", "websocket", "json_rpc", "mcp"] },
+        "message_count": {
+          "description": "Events, echoes or JSON-RPC calls that arrived as expected.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "messages_per_second": { "type": "number", "minimum": 0 },
+        "inter_event_jitter_us": {
+          "description": "How far the time between two events of a stream was from the interval. Null for a workload without events.",
+          "oneOf": [{ "$ref": "#/$defs/percentiles" }, { "type": "null" }]
+        },
+        "memory_per_connection_bytes": {
+          "description": "The growth of the memory of the app from before the first connection, for each connection.",
+          "type": "number",
+          "minimum": 0
+        },
+        "disconnect_cleanup_ms": {
+          "description": "How long the app took to end the streams of clients that had left. Null if none left early.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "app_cores": {
+          "description": "How many logical cores the app could use. The driver ran on others.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "driver": {
+          "description": "What the load driver itself used from when all connections were open. A run with a saturated driver is invalid.",
+          "type": "object",
+          "properties": {
+            "cpu_seconds": { "type": "number", "minimum": 0 },
+            "threads": { "type": "integer", "minimum": 1 },
+            "utilization": {
+              "description": "The CPU time divided by that of all its threads.",
+              "type": "number",
+              "minimum": 0
+            },
+            "peak_utilization": {
+              "description": "The utilization of the busiest 50 ms, or of the time to the last first event of the streams. It decides whether the driver was saturated.",
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": ["cpu_seconds", "threads", "utilization", "peak_utilization"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocol",
+        "message_count",
+        "messages_per_second",
+        "inter_event_jitter_us",
+        "memory_per_connection_bytes",
+        "disconnect_cleanup_ms",
+        "app_cores",
+        "driver"
+      ],
+      "additionalProperties": false
     },
     "percentiles": {
       "type": "object",
@@ -267,9 +414,53 @@
           "additionalProperties": false
         },
         "cpu_seconds_per_1000_requests": { "$ref": "#/$defs/spread" },
-        "peak_memory_bytes": { "$ref": "#/$defs/spread" }
+        "peak_memory_bytes": { "$ref": "#/$defs/spread" },
+        "stream": {
+          "description": "Null for the HTTP workloads.",
+          "oneOf": [{ "$ref": "#/$defs/stream_summary" }, { "type": "null" }]
+        }
       },
-      "required": ["runs", "requests_per_second", "latency_us", "cpu_seconds_per_1000_requests", "peak_memory_bytes"],
+      "required": [
+        "runs",
+        "requests_per_second",
+        "latency_us",
+        "cpu_seconds_per_1000_requests",
+        "peak_memory_bytes",
+        "stream"
+      ],
+      "additionalProperties": false
+    },
+    "stream_summary": {
+      "type": "object",
+      "properties": {
+        "messages_per_second": { "$ref": "#/$defs/spread" },
+        "inter_event_jitter_us": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "p50": { "$ref": "#/$defs/spread" },
+                "p90": { "$ref": "#/$defs/spread" },
+                "p99": { "$ref": "#/$defs/spread" },
+                "p99_9": { "$ref": "#/$defs/spread" }
+              },
+              "required": ["p50", "p90", "p99", "p99_9"],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
+        "memory_per_connection_bytes": { "$ref": "#/$defs/spread" },
+        "disconnect_cleanup_ms": { "oneOf": [{ "$ref": "#/$defs/spread" }, { "type": "null" }] },
+        "driver_peak_utilization": { "$ref": "#/$defs/spread" }
+      },
+      "required": [
+        "messages_per_second",
+        "inter_event_jitter_us",
+        "memory_per_connection_bytes",
+        "disconnect_cleanup_ms",
+        "driver_peak_utilization"
+      ],
       "additionalProperties": false
     }
   }

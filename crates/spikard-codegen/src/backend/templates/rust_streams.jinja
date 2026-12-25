@@ -1,0 +1,290 @@
+{% macro payload(message) %}
+{% if message.model is none %}Value{% else %}models::{{ message.model }}{% endif %}
+{%- endmacro %}
+{# What the application returns for a channel. #}
+{% macro output(stream) %}
+{% if stream.sent %}Option<{{ stream.message_name }}>{% else %}(){% endif %}
+{%- endmacro %}
+{% set sockets = streams | selectattr("kind", "eq", "websocket") %}
+{% set events = streams | selectattr("kind", "eq", "sse") %}
+{% set sending = streams | selectattr("sent") %}
+{{ (title ~ " " ~ version) | comment }}
+
+{% if part == "module" %}
+pub mod handlers;
+pub mod models;
+pub mod routes;
+#[cfg(test)]
+mod tests;
+
+pub use routes::{Handlers, build_app};
+{% elif part == "routes" %}
+{% if streams %}
+use std::future::Future;
+use std::sync::Arc;
+
+{% if sending %}
+use serde::{Deserialize, Serialize};
+{% endif %}
+use serde_json::Value;
+{% endif %}
+use spikard::{App, AppError{% if events %}, SseEvent, SseEventProducer{% endif %}{% if sockets %}, WebSocketHandler{% endif %}};
+{% if streams %}
+
+#[allow(unused_imports, reason = "the payload of a message can have no name")]
+use super::models;
+{% endif %}
+{% for stream in sending %}
+
+{{ ("A message that the application sends on `" ~ stream.address ~ "`.") | docstring }}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
+pub enum {{ stream.message_name }} {
+{% for message in stream.sent %}
+    {{ message.variant }}({{ payload(message) }}),
+{% endfor %}
+}
+{% endfor %}
+
+/// What the application needs: one method for every channel.
+pub trait Handlers: Send + Sync + 'static {
+{% for stream in streams %}
+{% if not loop.first %}
+
+{% endif %}
+{% if stream.docs is not none %}
+    {{ stream.docs | docstring(4) }}
+    ///
+{% endif %}
+{% if stream.kind == "sse" %}
+    {{ ("The next event of `" ~ stream.address ~ "`. All clients share the source, and `None` ends the stream of") | docstring(4) }}
+    /// the client that waits for it.
+{% else %}
+    {{ ("Handle a message of a client on `" ~ stream.address ~ "`. It fits the schema of one of these messages:") | docstring(4) }}
+    ///
+{% for message in stream.received %}
+{% if message.model is none %}
+    {{ ("- `" ~ message.id ~ "`") | docstring(4) }}
+{% else %}
+    {{ ("- `" ~ message.id ~ "`, which is a [`models::" ~ message.model_text ~ "`]") | docstring(4) }}
+{% endif %}
+{% endfor %}
+{% if stream.sent %}
+    ///
+    /// `None` sends no answer.
+{% endif %}
+{% endif %}
+    fn {{ stream.name }}(&self{% if stream.kind == "websocket" %}, message: Value{% endif %}) -> impl Future<Output = {{ output(stream) }}> + Send;
+{% endfor %}
+}
+{% for stream in streams %}
+
+struct {{ stream.channel_name }}<H>(Arc<H>);
+
+{% if stream.kind == "websocket" %}
+impl<H: Handlers> WebSocketHandler for {{ stream.channel_name }}<H> {
+    async fn handle_message(&self, message: Value) -> Option<Value> {
+{% if stream.sent %}
+        let answer = Handlers::{{ stream.name }}(&*self.0, message).await?;
+        // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
+        Some(serde_json::to_value(answer).unwrap_or_default())
+{% else %}
+        Handlers::{{ stream.name }}(&*self.0, message).await;
+        None
+{% endif %}
+    }
+}
+{% else %}
+impl<H: Handlers> SseEventProducer for {{ stream.channel_name }}<H> {
+    async fn next_event(&self) -> Option<SseEvent> {
+        let message = Handlers::{{ stream.name }}(&*self.0).await?;
+        // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
+        let data = serde_json::to_value(&message).unwrap_or_default();
+        match message {
+{% for message in stream.sent %}
+            {{ stream.message_name }}::{{ message.variant }}(_) => {% if message.event is none %}Some(SseEvent::new(data)){% else %}SseEvent::with_type({{ message.event | string_literal }}, data).ok(){% endif %},
+{% endfor %}
+        }
+    }
+}
+{% endif %}
+{% endfor %}
+{% if streams %}
+
+fn message_schema(text: &str) -> Result<Value, AppError> {
+    serde_json::from_str(text).map_err(|error| AppError::Route(error.to_string()))
+}
+{% endif %}
+
+/// The application with a route for every channel.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn build_app({% if not streams %}_{% endif %}handlers: impl Handlers) -> Result<App, AppError> {
+{% if streams %}
+    let handlers = Arc::new(handlers);
+{% endif %}
+    let {% if streams %}mut {% endif %}app = App::new();
+{% for stream in streams %}
+{% if stream.kind == "websocket" %}
+    app.websocket_with_schemas(
+        {{ stream.address | string_literal }},
+        {{ stream.channel_name }}(Arc::clone(&handlers)),
+        Some(message_schema({{ stream.received_schema | string_literal }})?),
+{% if stream.sent_schema is none %}
+        None,
+{% else %}
+        Some(message_schema({{ stream.sent_schema | string_literal }})?),
+{% endif %}
+    )?;
+{% else %}
+    app.sse_with_schema(
+        {{ stream.address | string_literal }},
+        {{ stream.channel_name }}(Arc::clone(&handlers)),
+        Some(message_schema({{ stream.sent_schema | string_literal }})?),
+    )?;
+{% endif %}
+{% endfor %}
+    Ok(app)
+}
+{% elif part == "handlers" %}
+{% if sockets %}
+use serde_json::Value;
+{% endif %}
+use spikard::{App, AppError};
+
+use super::routes::{Handlers, {% for stream in sending %}{{ stream.message_name }}, {% endfor %}build_app};
+
+/// Implement the channels here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+{% for stream in streams %}
+{% if not loop.first %}
+
+{% endif %}
+{% if stream.kind == "sse" %}
+    {{ ("Return the events of `" ~ stream.address ~ "`. Until then the stream ends at once.") | docstring(4) }}
+    async fn {{ stream.name }}(&self) -> {{ output(stream) }} {
+        None
+    }
+{% elif stream.sent %}
+    {{ ("Answer the messages of `" ~ stream.address ~ "`. Until then no client gets an answer.") | docstring(4) }}
+    async fn {{ stream.name }}(&self, _message: Value) -> {{ output(stream) }} {
+        None
+    }
+{% else %}
+    {{ ("Handle the messages of `" ~ stream.address ~ "`. Until then they are dropped.") | docstring(4) }}
+    async fn {{ stream.name }}(&self, _message: Value) {}
+{% endif %}
+{% endfor %}
+}
+
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app() -> Result<App, AppError> {
+    build_app(ApiHandlers)
+}
+{% else %}
+{% set tested_sockets = sockets | rejectattr("test", "none") %}
+{% set tested_events = events | rejectattr("test", "none") %}
+{% set tested = streams | rejectattr("test", "none") %}
+// One test for every channel. It connects to the application and exchanges one message. Where the
+// application sends one, the test fails until the handler of the channel is implemented.
+// Where it only receives, it has to accept the message without an answer.
+{% for stream in streams if stream.test is none %}
+//
+{{ ("No value was found for a message or a parameter of `" ~ stream.address ~ "`, so it has no test.") | comment }}
+{% endfor %}
+{% if tested %}
+
+use std::time::Duration;
+
+use serde_json::Value;
+{% if tested_sockets %}
+use spikard::testing::{TestServer, WebSocketConnection};
+{% endif %}
+{% if tested_events %}
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+{% endif %}
+use tokio::time::timeout;
+
+use super::handlers;
+{% if tested | selectattr("sent") %}
+use super::routes::{ {%- for stream in tested if stream.sent %}{{ stream.message_name }}{% if not loop.last %}, {% endif %}{% endfor %}};
+{% endif %}
+
+/// How long the application can take.
+const LIMIT: Duration = Duration::from_secs(5);
+{% endif %}
+{% if tested_sockets | rejectattr("sent") %}
+/// How long a refused message can take. The application does not answer one that it accepts.
+const QUIET: Duration = Duration::from_millis(500);
+{% endif %}
+{% if tested_sockets %}
+
+async fn connect(path: &str) -> (TestServer, WebSocketConnection) {
+    let app = handlers::app().expect("an application");
+    let server = TestServer::from_app(app).expect("a test server");
+    let connection = server.connect_websocket(path).await;
+    (server, connection)
+}
+{% endif %}
+{% if tested_events %}
+
+/// The data of the first event at `path`.
+async fn first_event(path: &str) -> Value {
+    let router = handlers::app().and_then(spikard::App::into_router).expect("an application");
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let address = listener.local_addr().expect("an address");
+    let server = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut stream = TcpStream::connect(address).await.expect("a connection");
+    // An answer to HTTP/1.0 is not split into chunks, so each line is a line of the event stream.
+    let request = format!("GET {path} HTTP/1.0\r\nhost: localhost\r\naccept: text/event-stream\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.expect("a request");
+    let mut lines = BufReader::new(stream).lines();
+    let mut data = String::new();
+    while let Some(line) = lines.next_line().await.expect("an answer") {
+        if let Some(text) = line.strip_prefix("data:") {
+            data.push_str(text);
+        } else if line.is_empty() && !data.is_empty() {
+            break;
+        }
+    }
+    server.abort();
+    assert!(!data.is_empty(), "the stream ended without an event");
+    serde_json::from_str(&data).expect("an event that fits the schema of the channel")
+}
+{% endif %}
+{% for stream in tested %}
+
+#[tokio::test]
+async fn {{ stream.name }}() {
+{% if stream.kind == "websocket" %}
+    let (_server, mut connection) = connect({{ stream.test.path | string_literal }}).await;
+    connection.send_text({{ stream.test.message | string_literal }}).await;
+{% if stream.sent %}
+    let answer: Value = timeout(LIMIT, connection.receive_json()).await.expect("an answer in time");
+    // The type of the problem that the runtime answers with instead of the handler. A message without
+    // required fields accepts the problem.
+    let refusal = "https://goldziher.github.io/spikard/errors/validation-error";
+    assert_ne!(answer["type"], refusal, "the application refused the message");
+    serde_json::from_value::<{{ stream.message_name }}>(answer).expect("a message of the channel");
+{% else %}
+    let refusal = timeout(QUIET, connection.receive_json::<Value>()).await;
+    assert!(refusal.is_err(), "{refusal:?}");
+{% endif %}
+    timeout(LIMIT, connection.close()).await.expect("in time").expect("the connection closes");
+{% else %}
+    let event = timeout(LIMIT, first_event({{ stream.test.path | string_literal }})).await.expect("an event in time");
+    serde_json::from_value::<{{ stream.message_name }}>(event).expect("an event of the channel");
+{% endif %}
+}
+{% endfor %}
+{% endif %}

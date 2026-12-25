@@ -131,6 +131,86 @@
     "tags": ["request_id", "disabled"]
   },
   {
+    "id": "request_id_with_invalid_characters_is_replaced",
+    "description": "A client value with a character outside A-Z, a-z, 0-9, dot, underscore and hyphen is replaced by a generated UUID.",
+    "category": "request_id",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "replaced"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/request-id/invalid",
+        "method": "GET",
+        "middleware": {
+          "request_id": {
+            "enabled": true
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/request-id/invalid",
+        "headers": {
+          "X-Request-ID": "trace 123;forged=1"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "status": "replaced"
+        },
+        "headers": {
+          "x-request-id": "<<uuid>>"
+        }
+      }
+    },
+    "tags": ["request_id", "validation"]
+  },
+  {
+    "id": "request_id_over_128_characters_is_replaced",
+    "description": "A client value of 129 characters is replaced by a generated UUID.",
+    "category": "request_id",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "replaced"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/request-id/too-long",
+        "method": "GET",
+        "middleware": {
+          "request_id": {
+            "enabled": true
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/request-id/too-long",
+        "headers": {
+          "X-Request-ID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "status": "replaced"
+        },
+        "headers": {
+          "x-request-id": "<<uuid>>"
+        }
+      }
+    },
+    "tags": ["request_id", "validation"]
+  },
+  {
     "id": "negative_control_request_id",
     "description": "Negative control for request_id: replaying the expected response would leak the x-replayed-expectation header",
     "category": "request_id",

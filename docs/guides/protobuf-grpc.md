@@ -1,15 +1,16 @@
 # Protobuf/gRPC Guide
 
-!!! warning "Preview"
-    No package can serve a gRPC method yet. `spikard-http` exports the `GrpcHandler` trait, but no public
-    function registers a handler with a server, and the language bindings export only `GrpcConfig`.
-    [#199](https://github.com/Goldziher/spikard/issues/199) tracks how the packages label the preview.
+!!! warning "Rust-only preview"
+    gRPC is a preview in the Rust crates only, and the
+    [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding has gRPC handlers.
+    The Rust side is not complete either: `spikard-http` exports the `GrpcHandler` trait, but no public function
+    registers a handler with a server, so no package can serve a gRPC method yet.
 
 This guide covers proto3 syntax, type mapping and code generation.
 
 ## Why gRPC and Protobuf?
 
-**Protocol Buffers** provide type safety, 3-5x smaller payloads than JSON, cross-language code generation, and schema evolution support.
+**Protocol Buffers** provide type safety, a compact binary encoding, cross-language code generation, and schema evolution support.
 
 **gRPC** adds HTTP/2 multiplexing, four streaming modes, standardized error codes, and metadata support.
 
@@ -25,6 +26,17 @@ This guide covers proto3 syntax, type mapping and code generation.
 2. **`package`**: Namespace for types (use versioning: `v1`, `v2`)
 3. **Field numbers**: Unique identifiers (1-536870911) that must never change
 4. **Field labels**: `optional`, `repeated`, or none
+
+### Imports
+
+An import is searched in the directory of the schema and then in each `--include` directory. The `google/protobuf/*.proto` files need no `--include`. An import that does not exist stops the generation. An import path cannot contain `..`.
+
+### Maps, Oneofs and Nested Types
+
+- A `map<K, V>` field becomes the dictionary type of the language.
+- Each member of a `oneof` becomes an optional field. In every language except Elixir, its comment names the `oneof`. The generated code does not check that at most one member is set.
+- A nested type is generated at the top level and named after the messages around it: `Order.Line` becomes `OrderLine`.
+- The generated file also holds the messages and enums of imported files. Two of them with the same generated name are an error.
 
 ### Scalar Types
 

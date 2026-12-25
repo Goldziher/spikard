@@ -13,26 +13,35 @@ publish = false
 bytes = "1.12"
 clap.workspace = true
 flate2.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 http.workspace = true
 http-body-util = "0.1"
-hyper = { version = "1.12", features = ["client", "http1"] }
+hyper = { version = "1.13", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 inferno = { version = "0.12.8", default-features = false }
 jsonschema.workspace = true
 jsonwebtoken.workspace = true
-rustix = { version = "1.1", features = ["process"] }
+rustix = { version = "1.1", features = ["process", "time"] }
 serde.workspace = true
 serde_json.workspace = true
 tempfile = "3.27"
 thiserror.workspace = true
 tokio.workspace = true
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 url = "2.5"
 uuid = "1.30"
 
 [dev-dependencies]
 axum.workspace = true
+criterion.workspace = true
 sha2 = "0.11"
+spikard-core.workspace = true
 spikard-http.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[[bench]]
+name = "tool_schemas"
+harness = false
 
 [lints]
 workspace = true

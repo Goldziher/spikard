@@ -11,7 +11,7 @@
 //! - Batch request processing with size validation
 //! - Notification handling (requests without IDs)
 //! - Comprehensive error handling for all JSON-RPC error codes
-//! - Thread-safe access via Arc<JsonRpcMethodRegistry>
+//! - Thread-safe access via `Arc<JsonRpcMethodRegistry>`
 //! - Method name validation at routing time (defense in depth)
 //!
 //! # Validation
@@ -39,8 +39,10 @@
 
 use super::method_registry::JsonRpcMethodRegistry;
 use super::protocol::*;
+use crate::error::Error;
 use crate::handler_trait::RequestData;
 use crate::response::into_axum;
+use axum::http::StatusCode;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -96,7 +98,7 @@ impl JsonRpcRouter {
     /// 1. Checking if the method exists in the registry
     /// 2. Handling notifications (requests without IDs)
     /// 3. Invoking the handler with the HTTP request context and the call's `params` as the request body
-    /// 4. Converting handler responses to JSON-RPC format
+    /// 4. Converting handler responses to JSON-RPC format; a 4xx or 5xx response becomes an error
     /// 5. Returning appropriately formatted responses
     ///
     /// For notifications, the server MUST NOT send a response.
@@ -150,6 +152,7 @@ impl JsonRpcRouter {
 
         match handler_result {
             Ok(response) => {
+                let status = response.status();
                 let body_bytes = axum::body::to_bytes(into_axum(response).into_body(), usize::MAX)
                     .await
                     .unwrap_or_default();
@@ -166,20 +169,15 @@ impl JsonRpcRouter {
                 };
 
                 let id = request.id.unwrap_or(Value::Null);
+                if status.is_client_error() || status.is_server_error() {
+                    return failed_call(status, result, id);
+                }
                 JsonRpcResponseType::Success(JsonRpcResponse::success(result, id))
             }
             Err(error) => {
                 error.log_failure();
                 let id = request.id.unwrap_or(Value::Null);
-                let error_data = serde_json::json!({
-                    "details": error.to_problem().detail
-                });
-                JsonRpcResponseType::Error(JsonRpcErrorResponse::error_with_data(
-                    error_codes::INTERNAL_ERROR,
-                    "Internal error from handler",
-                    error_data,
-                    id,
-                ))
+                failed_call(error.status(), error_details(&error), id)
             }
         }
     }
@@ -320,14 +318,37 @@ impl JsonRpcRouter {
 
 /// Builds the request data for one JSON-RPC call.
 ///
-/// The body is the call's `params` value as sent (its shape is not checked here), and `null` when
-/// the call has none. Everything else comes
+/// The body is the call's `params` value as sent, serialized as JSON (the handler checks it), and `null` when
+/// the call has none. The content type is always `application/json`. Everything else comes
 /// from the HTTP request that carried the call.
 fn request_data_for_call(http_data: &RequestData, params: Option<Value>) -> RequestData {
     let params = params.unwrap_or(Value::Null);
     let mut data = http_data.clone();
     data.set_json(params);
     data
+}
+
+/// The `details` of a failed call: the problem document when the failure lists what is wrong or the handler chose the
+/// problem, and otherwise the text that an HTTP client would get.
+fn error_details(error: &Error) -> Value {
+    let problem = error.to_problem();
+    match error {
+        Error::Validation { .. } | Error::Problem(_) => serde_json::to_value(&problem).unwrap_or(Value::Null),
+        _ => problem.detail.map_or(Value::Null, Value::String),
+    }
+}
+
+/// Builds the error for a call whose handler answered with a 4xx or 5xx status.
+///
+/// 422 is the status of a failed schema validation, so it maps to `Invalid params`.
+fn failed_call(status: StatusCode, details: Value, id: Value) -> JsonRpcResponseType {
+    let (code, message) = if status == StatusCode::UNPROCESSABLE_ENTITY {
+        (error_codes::INVALID_PARAMS, "Invalid params")
+    } else {
+        (error_codes::INTERNAL_ERROR, "Internal error from handler")
+    };
+    let data = serde_json::json!({ "details": details });
+    JsonRpcResponseType::Error(JsonRpcErrorResponse::error_with_data(code, message, data, id))
 }
 
 /// Represents either a single JSON-RPC request or a batch of requests

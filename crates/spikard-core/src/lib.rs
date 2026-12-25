@@ -33,7 +33,7 @@ pub use di::{
 };
 #[doc(hidden)]
 pub use host_exception::HostException;
-pub use http::{CompressionConfig, CorsConfig, Method, RateLimitConfig, RateLimitKey, RouteMetadata};
+pub use http::{CompressionConfig, CorsConfig, Method, MultipartConfig, RateLimitConfig, RateLimitKey, RouteMetadata};
 pub use lifecycle::{
     HookResult, LifecycleHook, LifecycleHookPhase, LifecycleHooks, LifecycleHooksBuilder, request_hook, response_hook,
 };

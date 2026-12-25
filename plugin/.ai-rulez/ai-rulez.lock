@@ -4,10 +4,10 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:ec9df594a1df859512197ec2ff7f95279b22a4af6fb10c62b1aa92c769d47f4f'
+tree = 'sha256:f28d576eb3c12785bf6c41c9f407b916bbc1ea887776751050224d22f7252323'
 
 [[item]]
 kind = 'skill'
 id = 'spikard'
 path = 'skills/spikard'
-digest = 'sha256:95f40fcedd51684fa2ffdb57d9054fc168eb211650ba87ce574e3b8b59b4ca9c'
+digest = 'sha256:757f61f2f3be1b4763739b22dc1c578710037b72e046569f65837a348fa599c0'

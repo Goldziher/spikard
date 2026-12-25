@@ -9,6 +9,7 @@
 //! have to stay in. One that writes files first plans the write: a dry run returns the plan, and a
 //! conflict stops the run before the first write.
 
+mod diff;
 mod error;
 mod generate;
 mod options;
@@ -19,11 +20,10 @@ pub mod schemas;
 
 pub use error::{ErrorCode, ErrorDocument, ErrorLocation, ErrorReport, ExitStatus, OperationError, sources};
 pub use generate::{
-    GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest,
-    GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
-    GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, generate_asyncapi_bundle,
-    generate_asyncapi_fixtures, generate_asyncapi_handlers, generate_asyncapi_test_app, generate_graphql,
-    generate_jsonrpc, generate_openapi, generate_php_dto, generate_protobuf, generate_sql,
+    GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
+    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest,
+    generate_asyncapi_fixtures, generate_asyncapi_handlers, generate_graphql, generate_jsonrpc, generate_openapi,
+    generate_php_dto, generate_protobuf, generate_sql,
 };
 pub use options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SqlDialect, Transport};
 pub use plan::{FileAction, FileReport, GenerationResult};
@@ -53,7 +53,7 @@ impl Operation {
 }
 
 /// Every operation. A CLI command exists if and only if the MCP tool does.
-pub const OPERATIONS: [Operation; 14] = [
+pub const OPERATIONS: [Operation; 12] = [
     Operation::new("init", "init_project", "init"),
     Operation::new("generate openapi", "generate_openapi", "generation"),
     Operation::new("generate asyncapi", "generate_asyncapi_handlers", "generation"),
@@ -63,8 +63,6 @@ pub const OPERATIONS: [Operation; 14] = [
     Operation::new("generate php-dto", "generate_php_dto", "generation"),
     Operation::new("generate sql", "generate_sql", "generation"),
     Operation::new("testing asyncapi fixtures", "generate_asyncapi_fixtures", "generation"),
-    Operation::new("testing asyncapi test-app", "generate_asyncapi_test_app", "generation"),
-    Operation::new("testing asyncapi all", "generate_asyncapi_bundle", "generation"),
     Operation::new("validate-asyncapi", "validate_asyncapi", "asyncapi-validation"),
     Operation::new("doctor", "doctor", "doctor"),
     Operation::new("features", "get_features", "features"),

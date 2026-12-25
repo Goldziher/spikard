@@ -8,8 +8,9 @@ declare(strict_types=1);
  * The first argument is a ServerConfig as JSON.
  */
 
-require __DIR__ . '/../../../packages/php/spikard/App.php';
+require __DIR__ . '/../../../packages/php/vendor/autoload.php';
 
+use Spikard\App;
 use Spikard\Php\ServerConfig;
 
 final readonly class CreateUser

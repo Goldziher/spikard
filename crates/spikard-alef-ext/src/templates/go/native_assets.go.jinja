@@ -1,0 +1,34 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// assetNameTemplate names the release archive of one platform. A `<archive>.sha256` file is
+// published next to each archive.
+const assetNameTemplate = "{{ asset_name }}"
+
+// publishedPlatforms lists the platforms a release ships a native library archive for.
+var publishedPlatforms = []string{
+{% for platform in platforms %}
+	"{{ platform }}",
+{% endfor %}
+}
+
+func releaseAssetName(version, platform string) string {
+	return strings.NewReplacer("{version}", version, "{platform}", platform).Replace(assetNameTemplate)
+}
+
+// requirePublishedPlatform reports an unsupported platform before anything is downloaded, so
+// the user sees the supported list instead of an HTTP 404.
+func requirePublishedPlatform(platform string) error {
+	if slices.Contains(publishedPlatforms, platform) {
+		return nil
+	}
+	return fmt.Errorf(
+		"no prebuilt native library for platform %q (published: %s); build %s from source and set CGO_LDFLAGS",
+		platform, strings.Join(publishedPlatforms, ", "), ffiLibName,
+	)
+}

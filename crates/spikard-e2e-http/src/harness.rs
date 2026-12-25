@@ -123,9 +123,11 @@ pub fn plan(language: &str, groups: &[FixtureGroup], catalogue: &Catalogue, gaps
             }
             plan.undriven.insert(fixture.id.clone());
         } else {
+            let mut payload = payload(&fixture.id, &http.handler, params, behaviour);
+            crate::mutation::apply(fixture, &mut payload)?;
             plan.routes.push(HarnessRoute {
                 id: fixture.id.clone(),
-                payload: payload(&fixture.id, &http.handler, params, behaviour),
+                payload,
             });
         }
     }

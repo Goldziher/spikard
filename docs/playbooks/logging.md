@@ -43,7 +43,9 @@ trace logs on for the whole server.
 
     declare(strict_types=1);
 
-    require __DIR__ . '/App.php'; // packages/php/spikard/App.php
+    require __DIR__ . '/vendor/autoload.php';
+
+    use Spikard\App;
 
     $app = new App();
 
@@ -77,4 +79,5 @@ trace logs on for the whole server.
 ## Tips
 
 - Responses carry the request ID in the `x-request-id` header.
+- A client can send its own ID of 1 to 128 letters, digits, `.`, `_` or `-`. Any other value is replaced by a new UUID.
 - Put the request ID in error bodies and log lines, so that one ID finds both.

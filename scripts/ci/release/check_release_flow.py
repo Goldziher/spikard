@@ -21,6 +21,9 @@ For release-rehearsal.yaml:
    than the two in REHEARSAL_WRITES. It runs on a schedule and by hand, every job of rehearsal.REHEARSALS exists, and
    the report waits for every other job.
 
+For all of them:
+9. publish.yaml uploads every artifact that a job downloads. download-artifact accepts a pattern that matches nothing.
+
 Prints what was examined, and exits 1 when a rule is broken or when nothing was examined.
 """
 
@@ -28,6 +31,7 @@ from __future__ import annotations
 
 import re
 import sys
+from functools import cache
 from pathlib import Path
 
 import platforms
@@ -48,6 +52,8 @@ REHEARSAL_WRITES = {("build", "actions"), ("report", "issues")}
 ANY_SECRET = re.compile(r"\bsecrets\b")
 RETENTION_DAYS = 30
 RELEASE_ARTIFACT = "release-"
+EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
+DOWNLOADERS = ("actions/download-artifact@", "./.github/actions/staged-packages")
 GATED_ARTIFACTS = re.compile(r"release-|github-release$|homebrew-bottle-json-")
 STATUS_FUNCTION = re.compile(r"\b(?:always|cancelled|failure)\(\)")
 MOVED_REF = re.compile(r"tag -f|push .* -f|--force\b|--force-with-lease|git tag -d|push .*--delete")
@@ -199,6 +205,44 @@ def check_artifacts(path: str, jobs: Jobs) -> tuple[int, list[str]]:
     return steps, errors
 
 
+@cache
+def overlap(first: str, second: str) -> bool:
+    """Whether two patterns, in which `*` stands for any text, can match the same name."""
+    if not (first and second):
+        return not (first + second).strip("*")
+    if "*" in (first[0], second[0]):
+        return overlap(first[1:], second) or overlap(first, second[1:])
+    return first[0] == second[0] and overlap(first[1:], second[1:])
+
+
+def artifact_names(jobs: Jobs, actions: tuple[str, ...]) -> list[tuple[str, str]]:
+    """The job and the artifact name of each step that uses one of the actions, with `*` for each expression."""
+    found = []
+    for name, job in jobs.items():
+        for step in job.get("steps", []):
+            if step.get("uses", "").startswith(actions):
+                inputs = step.get("with") or {}
+                artifact = str(inputs.get("name") or inputs.get("pattern") or "*")
+                found.append((name, EXPRESSION.sub("*", artifact)))
+    return found
+
+
+def check_downloads(root: Path) -> tuple[int, list[str]]:
+    """Rule 9; the number of downloads comes first."""
+    directory, downloads, errors = root / ".github/workflows", 0, []
+    if not (directory / PUBLISH).is_file():
+        return 0, []
+    publish = yaml.safe_load((directory / PUBLISH).read_text(encoding="utf-8"))["jobs"]
+    uploaded = {artifact for _, artifact in artifact_names(publish, ("actions/upload-artifact@",))}
+    for file in sorted({*directory.glob("publish*.yaml"), *directory.glob(REHEARSAL)}):
+        jobs = yaml.safe_load(file.read_text(encoding="utf-8"))["jobs"]
+        for name, artifact in artifact_names(jobs, DOWNLOADERS):
+            downloads += 1
+            if not any(overlap(artifact, upload) for upload in uploaded):
+                errors.append(f".github/workflows/{file.name}: job {name} downloads {artifact}, which no job uploads")
+    return downloads, errors
+
+
 def check_rehearsal(root: Path) -> tuple[int, list[str]]:
     """Rule 8; the number of jobs comes first."""
     path = f".github/workflows/{REHEARSAL}"
@@ -248,11 +292,14 @@ def main(argv: list[str]) -> int:
             errors += problems
     rehearsal_jobs, problems = check_rehearsal(root)
     errors += problems
+    downloads, problems = check_downloads(root)
+    errors += problems
     print(
         f"examined {job_count} jobs in {len(files)} publish workflows, simulated {failures} failing jobs, "
-        f"checked {artifact_steps} artifact steps and {rehearsal_jobs} rehearsal jobs, found {len(errors)} errors"
+        f"checked {artifact_steps} artifact steps, {downloads} downloads and {rehearsal_jobs} rehearsal jobs, "
+        f"found {len(errors)} errors"
     )
-    if not (job_count and failures and artifact_steps):
+    if not (job_count and failures and artifact_steps and downloads):
         errors.append(f"nothing to examine in {root}/.github/workflows/{PUBLISH}")
     for error in errors:
         print(f"::error::{error}", file=sys.stderr)

@@ -169,15 +169,19 @@ def check_runtimes(report: Report, root: Path, matrix: platforms.Matrix) -> None
 
 
 def check_test_job(report: Report, jobs: dict, binding: platforms.Binding) -> None:
-    """A Tier 1 binding loads its artifact on every required target before anything is published."""
-    if binding.tier != platforms.TIER_1:
+    """A Tier 1 binding loads its artifact on every required target before anything is published.
+
+    Another binding may name a test job, which then covers every target of the binding.
+    """
+    tier_1 = binding.tier == platforms.TIER_1
+    if not tier_1 and "test_job" not in binding.settings:
         return
     name = binding.settings.get("test_job", "")
     where = f"{PUBLISH}: test job of {binding.key}"
     report.require(where, name in jobs, f"{name or 'test_job'} does not exist")
     if name in jobs:
-        required = [target.triple for target in binding.targets if target.required]
-        report.same(where, (row["target"] for row in matrix_rows(jobs[name])), required)
+        expected = [target.triple for target in binding.targets if target.required or not tier_1]
+        report.same(where, (row["target"] for row in matrix_rows(jobs[name])), expected)
 
 
 def check_publish_workflow(report: Report, root: Path, matrix: platforms.Matrix) -> None:

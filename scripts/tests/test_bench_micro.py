@@ -1,7 +1,10 @@
 """Verify that the micro benchmark runner notices benchmarks that did not run."""
 
+import argparse
 import importlib.util
+import re
 import sys
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -28,6 +31,20 @@ router/method_not_allowed/1000
                         time:   [-1.0000% +0.5000% +2.0000%] (p = 0.40 > 0.05)
                         thrpt:  [-2.0000% -0.5000% +1.0000%]
 """
+
+
+def unknown_features(command: list[str]) -> list[str]:
+    """Return the features a cargo command selects that no crate has. Each must be written as `crate/feature`."""
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("-F", "--features", action="append", default=[])
+    selected = parser.parse_known_args(command)[0].features
+    unknown = []
+    for feature in re.split(r"[ ,]+", ",".join(selected)):
+        crate, _, name = feature.rpartition("/")
+        manifest = ROOT / "crates" / crate / "Cargo.toml"
+        if feature and not (crate and name in tomllib.loads(manifest.read_text(encoding="utf-8")).get("features", {})):
+            unknown.append(feature)
+    return unknown
 
 
 class BenchMicroTests(unittest.TestCase):
@@ -64,6 +81,51 @@ class BenchMicroTests(unittest.TestCase):
         """An empty run must not pass, and a partial one may."""
         assert run_micro.find_problems([], {"router": 2}, filtered=True) == ["the filter matched no benchmark"]
         assert run_micro.find_problems([Result("router/a", None)], {"router": 2}, filtered=True) == []
+
+    def test_should_print_what_each_configuration_adds_to_both_references(self) -> None:
+        """The estimates come in different units."""
+        results = [
+            Result("router/static/10", "9.0000 ms"),
+            Result("stack/axum", "800.00 ns"),
+            Result("stack/no_middleware", "1.2000 µs"),
+            Result("stack/request_id", "1.5000 µs"),
+        ]
+        assert run_micro.stack_table(results) == (
+            "| Configuration | Time | Over axum | Over no middleware |\n"
+            "| --- | ---: | ---: | ---: |\n"
+            "| `stack/axum` | 800.0 ns | +0.0 ns | -400.0 ns |\n"
+            "| `stack/no_middleware` | 1,200.0 ns | +400.0 ns | +0.0 ns |\n"
+            "| `stack/request_id` | 1,500.0 ns | +700.0 ns | +300.0 ns |\n"
+        )
+
+    def test_should_print_no_difference_without_both_references(self) -> None:
+        """A filter can leave out a reference, and a smoke run times nothing."""
+        assert run_micro.stack_table([Result("stack/axum", "1.0000 µs")]) == ""
+        assert run_micro.stack_table([Result("stack/axum", None), Result("stack/no_middleware", None)]) == ""
+
+    def test_should_select_only_features_that_the_crates_have(self) -> None:
+        """Cargo refuses an unknown feature, and then nothing is measured."""
+        for option in (["--features", "spikard-http/di"], ["--features=spikard-http/di"], ["-F", "spikard-http/di"]):
+            assert unknown_features([*run_micro.CARGO_BENCH, *option]) == ["spikard-http/di"], option
+        assert unknown_features(["cargo", "bench", "-F", "spikard-cli/mcp,spikard-http/di"]) == ["spikard-http/di"]
+        assert unknown_features(run_micro.CARGO_BENCH) == []
+
+    def test_should_expect_every_group_of_the_benches(self) -> None:
+        """A group that is missing here fails the whole run."""
+        sources = [path for crate in ("core", "http") for path in ROOT.glob(f"crates/spikard-{crate}/benches/*/*.rs")]
+        groups = {
+            group
+            for path in sources
+            for group in re.findall(r'benchmark_group\("(\w+)"\)', path.read_text(encoding="utf-8"))
+        }
+        assert groups == set(run_micro.EXPECTED)
+
+    def test_should_expect_the_length_of_the_stack_table(self) -> None:
+        """The number of cases is written in the bench and in the script."""
+        source = (ROOT / "crates/spikard-http/benches/http_hot_paths/stack.rs").read_text(encoding="utf-8")
+        declared = re.search(r"const CASES: \[Case; (\d+)\]", source)
+        assert declared is not None
+        assert int(declared[1]) == run_micro.EXPECTED["stack"]
 
 
 if __name__ == "__main__":

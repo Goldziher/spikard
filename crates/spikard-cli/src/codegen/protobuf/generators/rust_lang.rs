@@ -3,10 +3,10 @@
 //! Generates Rust message structs, enums, and tonic-style service traits.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier};
-use crate::codegen::protobuf::spec_parser::{EnumDef, FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
+use super::base::map_proto_type_to_language;
+use crate::codegen::protobuf::schema::{EnumDef, FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
-use heck::{ToPascalCase, ToSnakeCase};
+use spikard_codegen::escape::{IdentifierKind, rust};
 
 /// Rust Protobuf code generator
 #[derive(Default, Debug, Clone, Copy)]
@@ -23,7 +23,7 @@ impl ProtobufGenerator for RustProtobufGenerator {
         code.push_str("use serde::{Deserialize, Serialize};\n\n");
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("// Package: {package}\n\n"));
+            code.push_str(&format!("{}\n\n", rust::comment(&format!("Package: {package}"), 0)));
         }
 
         let mut enum_defs: Vec<&EnumDef> = schema.enums.values().collect();
@@ -54,7 +54,7 @@ impl ProtobufGenerator for RustProtobufGenerator {
         code.push_str("use tonic::{Request, Response, Status};\n\n");
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("// Package: {package}\n\n"));
+            code.push_str(&format!("{}\n\n", rust::comment(&format!("Package: {package}"), 0)));
         }
 
         if schema.services.is_empty() {
@@ -94,7 +94,7 @@ impl ProtobufGenerator for RustProtobufGenerator {
         }
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("// Package: {package}\n\n"));
+            code.push_str(&format!("{}\n\n", rust::comment(&format!("Package: {package}"), 0)));
         }
 
         let mut wrote_section = false;
@@ -139,22 +139,26 @@ impl RustProtobufGenerator {
         let mut code = String::new();
 
         if let Some(description) = &enum_def.description {
-            code.push_str(&format!("/// {}\n", escape_string(description, "rust")));
+            code.push_str(&format!("{}\n", rust::docstring(description, 0)));
         } else {
             code.push_str("/// Generated protobuf enum.\n");
         }
 
         code.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]\n");
-        code.push_str(&format!("pub enum {} {{\n", enum_def.name));
+        code.push_str(&format!("pub enum {} {{\n", type_identifier(&enum_def.name)));
 
         if enum_def.values.is_empty() {
             code.push_str("    Unknown = 0,\n");
         } else {
             for value in &enum_def.values {
                 if let Some(description) = &value.description {
-                    code.push_str(&format!("    /// {}\n", escape_string(description, "rust")));
+                    code.push_str(&format!("    {}\n", rust::docstring(description, 4)));
                 }
-                code.push_str(&format!("    {} = {},\n", value.name.to_pascal_case(), value.number));
+                code.push_str(&format!(
+                    "    {} = {},\n",
+                    rust::identifier(&value.name, IdentifierKind::Variant),
+                    value.number
+                ));
             }
         }
 
@@ -166,17 +170,17 @@ impl RustProtobufGenerator {
         let mut code = String::new();
 
         if let Some(description) = &message.description {
-            code.push_str(&format!("/// {}\n", escape_string(description, "rust")));
+            code.push_str(&format!("{}\n", rust::docstring(description, 0)));
         } else {
             code.push_str("/// Generated protobuf message.\n");
         }
 
         code.push_str("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n");
-        code.push_str(&format!("pub struct {} {{\n", message.name));
+        code.push_str(&format!("pub struct {} {{\n", type_identifier(&message.name)));
 
         for field in &message.fields {
-            if let Some(description) = &field.description {
-                code.push_str(&format!("    /// {}\n", escape_string(description, "rust")));
+            if let Some(description) = &field.documentation() {
+                code.push_str(&format!("    {}\n", rust::docstring(description, 4)));
             }
 
             let field_type = map_proto_type_to_language(
@@ -188,7 +192,7 @@ impl RustProtobufGenerator {
 
             code.push_str(&format!(
                 "    pub {}: {},\n",
-                sanitize_identifier(&field.name, "rust"),
+                rust::identifier(&field.name, IdentifierKind::Variable),
                 field_type
             ));
         }
@@ -201,41 +205,47 @@ impl RustProtobufGenerator {
         let mut code = String::new();
 
         if let Some(description) = &service.description {
-            code.push_str(&format!("/// {}\n", escape_string(description, "rust")));
+            code.push_str(&format!("{}\n", rust::docstring(description, 0)));
         } else {
             code.push_str("/// Generated protobuf service trait.\n");
         }
 
         code.push_str("#[async_trait]\n");
-        code.push_str(&format!("pub trait {}: Send + Sync + 'static {{\n", service.name));
+        code.push_str(&format!(
+            "pub trait {}: Send + Sync + 'static {{\n",
+            type_identifier(&service.name)
+        ));
 
         for method in &service.methods {
             if let Some(description) = &method.description {
-                code.push_str(&format!("    /// {}\n", escape_string(description, "rust")));
+                code.push_str(&format!("    {}\n", rust::docstring(description, 4)));
             }
+
+            let input_type = type_identifier(&method.input_type);
+            let output_type = type_identifier(&method.output_type);
+            let stream_type = type_identifier(&format!("{} stream", method.name));
 
             if method.output_streaming {
                 code.push_str(&format!(
-                    "    type {}Stream: futures_core::Stream<Item = Result<{}, Status>> + Send + 'static;\n",
-                    method.name, method.output_type
+                    "    type {stream_type}: futures_core::Stream<Item = Result<{output_type}, Status>> + Send + 'static;\n"
                 ));
             }
 
             let request_type = if method.input_streaming {
-                format!("tonic::Streaming<{}>", method.input_type)
+                format!("tonic::Streaming<{input_type}>")
             } else {
-                method.input_type.clone()
+                input_type
             };
 
             let response_type = if method.output_streaming {
-                format!("Self::{}Stream", method.name)
+                format!("Self::{stream_type}")
             } else {
-                method.output_type.clone()
+                output_type
             };
 
             code.push_str(&format!(
                 "    async fn {}(&self, request: Request<{}>) -> Result<Response<{}>, Status>;\n",
-                method.name.to_snake_case(),
+                rust::identifier(&method.name, IdentifierKind::Function),
                 request_type,
                 response_type
             ));
@@ -246,11 +256,16 @@ impl RustProtobufGenerator {
     }
 }
 
+/// The name of a declared type. A qualified reference names its last segment.
+fn type_identifier(name: &str) -> String {
+    let local = name.rsplit('.').next().unwrap_or(name);
+    rust::identifier(local, IdentifierKind::Type).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::protobuf::spec_parser::{FieldDef, MethodDef, ProtoType};
-    use std::collections::HashMap;
+    use crate::codegen::protobuf::schema::{FieldDef, MethodDef, ProtoType};
 
     #[test]
     fn test_generate_rust_message_struct() {
@@ -262,7 +277,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("User identifier".to_string()),
                 },
                 FieldDef {
@@ -270,12 +285,10 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::String,
                     label: FieldLabel::Repeated,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
             ],
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -290,6 +303,7 @@ mod tests {
     fn test_generate_rust_service_trait() {
         let service = ServiceDef {
             name: "UserService".to_string(),
+            full_name: "example.UserService".to_string(),
             methods: vec![
                 MethodDef {
                     name: "GetUser".to_string(),

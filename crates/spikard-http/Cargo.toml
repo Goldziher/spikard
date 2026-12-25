@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
-license-file.workspace = true
 repository.workspace = true
 homepage.workspace = true
 description = "High-performance HTTP server for Spikard with tower-http middleware stack"
@@ -15,19 +14,6 @@ documentation = "https://docs.rs/spikard-http"
 readme = "README.md"
 include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*", "!/src/handler_trait_tests.rs"]
 
-[package.metadata.cargo-machete]
-ignored = [
-    "anyhow",
-    "h2",
-    "http-body",
-    "jiff",
-    "prost",
-    "prost-types",
-    "tokio-stream",
-    "utoipa-redoc",
-    "utoipa-swagger-ui",
-]
-
 [features]
 default = []
 # Fetch the public keys of a JWT issuer from a JWKS URL. It has no effect on wasm32.
@@ -35,16 +21,11 @@ jwks = ["dep:ureq"]
 
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-axum = { workspace = true, features = ["multipart", "ws"] }
+axum = { workspace = true, features = ["ws"] }
 axum-test = { version = "21", features = ["ws"] }
 dashmap = "6.2"
 governor = { version = "0.10", default-features = false, features = ["std"] }
-h2 = "0.4"
-jiff = "1.1"
-prost = "0.14"
-prost-types = "0.14"
 tokio = { workspace = true, features = ["full"] }
-tokio-stream = "0.1"
 tokio-util = "0.7"
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"] }
 tower-http = { workspace = true }
@@ -65,7 +46,6 @@ axum = { version = "0.8", default-features = false, features = [
     "http1",
     "json",
     "matched-path",
-    "multipart",
     "original-uri",
     "query",
     "tower-log",
@@ -80,12 +60,12 @@ tokio = { version = "1", default-features = false, features = ["rt", "macros", "
 
 [dependencies]
 ahash = "0.8"
-anyhow = "1.0"
 asyncapiv3 = "0.2.1"
 base64.workspace = true
 brotli = "9.1"
 bytes = "1.12"
 cookie = "0.18"
+encoding_rs = "0.8"
 flate2.workspace = true
 futures = "0.3"
 futures-util = "0.3"
@@ -93,7 +73,6 @@ http-body = "1.1"
 http-body-util = "0.1"
 jsonwebtoken.workspace = true
 lazy_static = "1.5"
-lru = "0.19"
 mime = "0.3"
 multer.workspace = true
 regex = "1"
@@ -105,19 +84,19 @@ sha2 = "0.11"
 spikard-core.workspace = true
 subtle = "2.6"
 thiserror.workspace = true
-tower.workspace = true
+tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
 url = "2.5"
 urlencoding = "2.1"
 utoipa.workspace = true
-utoipa-redoc.workspace = true
-utoipa-swagger-ui.workspace = true
 uuid = "1.30"
 
 [dev-dependencies]
 chrono = "0.4"
 criterion = { workspace = true, features = ["async_tokio"] }
 doc-comment = "0.3"
+# The version axum pins, so that the instruction-count gate measures the lookup that serves requests. ~keep
+matchit = "=0.8.4"
 tempfile = "3.27"
 tracing-subscriber.workspace = true
 

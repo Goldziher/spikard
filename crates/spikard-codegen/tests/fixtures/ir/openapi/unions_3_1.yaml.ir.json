@@ -1,0 +1,462 @@
+{
+  "api": {
+    "source": {
+      "format": "openapi",
+      "version": "3.1.1"
+    },
+    "info": {
+      "title": "Shelter API",
+      "version": "1.0.0"
+    },
+    "types": {
+      "Cat": {
+        "name": "Cat",
+        "origin": "component",
+        "pointer": "/components/schemas/Cat",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "indoor",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Dog": {
+        "name": "Dog",
+        "origin": "component",
+        "pointer": "/components/schemas/Dog",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "trained",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Pet": {
+        "name": "Pet",
+        "origin": "component",
+        "pointer": "/components/schemas/Pet",
+        "shape": {
+          "kind": "union",
+          "matching": "one",
+          "variants": [
+            {
+              "type": "named",
+              "name": "Cat"
+            },
+            {
+              "type": "named",
+              "name": "Dog"
+            }
+          ],
+          "discriminator": {
+            "property": "kind",
+            "mapping": [
+              {
+                "value": "cat",
+                "type_name": "Cat"
+              },
+              {
+                "value": "kitten",
+                "type_name": "Cat"
+              },
+              {
+                "value": "dog",
+                "type_name": "Dog"
+              }
+            ]
+          }
+        }
+      },
+      "CardPayment": {
+        "name": "CardPayment",
+        "origin": "component",
+        "pointer": "/components/schemas/CardPayment",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "method",
+              "required": true,
+              "schema": {
+                "type": "literal",
+                "value": "card"
+              }
+            },
+            {
+              "name": "last4",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 4,
+                  "max_length": 4
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "CashPayment": {
+        "name": "CashPayment",
+        "origin": "component",
+        "pointer": "/components/schemas/CashPayment",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "method",
+              "required": true,
+              "schema": {
+                "type": "literal",
+                "value": "cash"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Payment": {
+        "name": "Payment",
+        "origin": "component",
+        "pointer": "/components/schemas/Payment",
+        "shape": {
+          "kind": "union",
+          "matching": "one",
+          "variants": [
+            {
+              "type": "named",
+              "name": "CardPayment"
+            },
+            {
+              "type": "named",
+              "name": "CashPayment"
+            }
+          ],
+          "discriminator": {
+            "property": "method",
+            "mapping": [
+              {
+                "value": "CardPayment",
+                "type_name": "CardPayment"
+              },
+              {
+                "value": "CashPayment",
+                "type_name": "CashPayment"
+              }
+            ]
+          }
+        }
+      },
+      "Email": {
+        "name": "Email",
+        "origin": "component",
+        "pointer": "/components/schemas/Email",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "address",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Phone": {
+        "name": "Phone",
+        "origin": "component",
+        "pointer": "/components/schemas/Phone",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "number",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "extension",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Contact": {
+        "name": "Contact",
+        "origin": "component",
+        "pointer": "/components/schemas/Contact",
+        "shape": {
+          "kind": "union",
+          "matching": "one",
+          "variants": [
+            {
+              "type": "named",
+              "name": "Email"
+            },
+            {
+              "type": "named",
+              "name": "Phone"
+            }
+          ]
+        }
+      },
+      "Reference": {
+        "name": "Reference",
+        "origin": "component",
+        "pointer": "/components/schemas/Reference",
+        "shape": {
+          "kind": "union",
+          "matching": "any",
+          "variants": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        }
+      },
+      "AdoptionShelf": {
+        "name": "AdoptionShelf",
+        "origin": "inline",
+        "pointer": "/components/schemas/Adoption/properties/shelf",
+        "shape": {
+          "kind": "union",
+          "matching": "any",
+          "variants": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        }
+      },
+      "Adoption": {
+        "name": "Adoption",
+        "origin": "component",
+        "pointer": "/components/schemas/Adoption",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "pet",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "Pet"
+              }
+            },
+            {
+              "name": "payment",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "Payment"
+              }
+            },
+            {
+              "name": "contact",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "Contact"
+              }
+            },
+            {
+              "name": "reference",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "Reference"
+              }
+            },
+            {
+              "name": "secondContact",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Contact",
+                "nullable": true
+              }
+            },
+            {
+              "name": "note",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "shelf",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "AdoptionShelf",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "operations": [
+      {
+        "id": "createPet",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/pets"
+        },
+        "pointer": "/paths/~1pets/post",
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1pets/post/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "Pet"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "Created",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1pets/post/responses/201/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Pet"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "createAdoption",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/adoptions"
+        },
+        "pointer": "/paths/~1adoptions/post",
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1adoptions/post/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "Adoption"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "Created",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1adoptions/post/responses/201/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Adoption"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": []
+}

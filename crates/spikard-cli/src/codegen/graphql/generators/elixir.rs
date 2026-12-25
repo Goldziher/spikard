@@ -10,12 +10,12 @@
 //! - embedded SDL for agents and downstream tooling
 
 use super::GraphQLGenerator;
-use crate::codegen::common::case_conversion::to_snake_case;
+use super::base::literal_content;
 use crate::codegen::common::ensure_trailing_newline;
 use crate::codegen::graphql::sdl::SdlBuilder;
 use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField, GraphQLInputField, GraphQLSchema, TypeKind};
 use anyhow::Result;
-use heck::ToPascalCase;
+use spikard_codegen::escape::{IdentifierKind, elixir};
 use std::collections::HashSet;
 
 #[derive(Default, Debug, Clone, Copy)]
@@ -249,9 +249,9 @@ fn render_root_resolver_module(
     code.push_str("  @type resolver_error :: %{required(:message) => String.t(), optional(:details) => term()}\n\n");
 
     for field in fields {
-        let function_name = function_name(&field.name);
-        let args_type_name = format!("{}_{}_args", module_suffix.to_ascii_lowercase(), function_name);
-        let result_type_name = format!("{}_{}_result", module_suffix.to_ascii_lowercase(), function_name);
+        let resolver_name = function_name(&field.name);
+        let args_type_name = function_name(&format!("{module_suffix} {} args", field.name));
+        let result_type_name = function_name(&format!("{module_suffix} {} result", field.name));
 
         code.push_str(&format!(
             "  @type {args_type_name} :: {}\n",
@@ -270,10 +270,10 @@ fn render_root_resolver_module(
             )
         ));
         code.push_str(&format!(
-            "  @spec {function_name}({args_type_name}, Request.t() | nil) :: {{:ok, {result_type_name}}} | {{:error, resolver_error}}\n"
+            "  @spec {resolver_name}({args_type_name}, Request.t() | nil) :: {{:ok, {result_type_name}}} | {{:error, resolver_error}}\n"
         ));
         code.push_str(&format!(
-            "  def {function_name}(args \\\\ %{{}}, _request \\\\ nil) do\n"
+            "  def {resolver_name}(args \\\\ %{{}}, _request \\\\ nil) do\n"
         ));
         code.push_str("    _ = args\n");
         code.push_str("    result = ");
@@ -288,7 +288,7 @@ fn render_root_resolver_module(
 #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
 fn render_schema_module(schema: &GraphQLSchema) -> String {
     let root = root_module_name();
-    let sdl = escape_pipe_delimiter(&SdlBuilder::new(schema).build());
+    let sdl = heredoc_lines(&SdlBuilder::new(schema).build());
     let mut code = String::new();
 
     code.push_str(&format!(
@@ -309,7 +309,8 @@ fn render_schema_module(schema: &GraphQLSchema) -> String {
 
   post("/graphql", &__MODULE__.handle_graphql/1)
 
-  @sdl ~S|{sdl}|
+  @sdl """
+{sdl}  """
   @query_fields {query_fields}
   @mutation_fields {mutation_fields}
   @subscription_fields {subscription_fields}
@@ -505,11 +506,11 @@ fn render_string_list(fields: &[GraphQLField]) -> String {
 }
 
 fn function_name(name: &str) -> String {
-    to_snake_case(name)
+    elixir::identifier(name, IdentifierKind::Function).to_string()
 }
 
 fn module_name(name: &str) -> String {
-    name.to_pascal_case()
+    elixir::identifier(name, IdentifierKind::Type).to_string()
 }
 
 fn is_builtin_scalar(type_name: &str) -> bool {
@@ -832,6 +833,17 @@ fn placeholder_scalar_or_object(
     }
 }
 
-fn escape_pipe_delimiter(value: &str) -> String {
-    value.replace('|', "\\|")
+/// `text` as the lines of a heredoc that is indented by two spaces.
+fn heredoc_lines(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let literal = elixir::string_literal(line);
+            let content = literal_content(&literal);
+            if content.is_empty() {
+                "\n".to_string()
+            } else {
+                format!("  {content}\n")
+            }
+        })
+        .collect()
 }

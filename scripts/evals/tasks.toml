@@ -1,0 +1,104 @@
+# The tasks of the agent evaluation. Each topic is an example in examples/<language>/<topic>/, whose tests grade the
+# answer. A prompt states what those tests check. It gives an API of Spikard away only where a test calls the handler
+# itself, because the documentation has to teach the rest.
+
+# The share of attempts with llms-full.txt that must pass, per language. A policy, not a measurement.
+pass_threshold = 0.8
+
+[topics]
+hello-world = """
+Write a service with one route. `GET /hello/{name}` answers status 200 with the JSON object \
+`{"message": "Hello, NAME!"}`, where NAME is the path parameter. An unknown path gets status 404.
+"""
+validation = """
+Write a service with a validated POST route. `POST /orders` takes a JSON body with the required fields `item`, a string, \
+and `quantity`, an integer. Let Spikard check the body: an invalid one gets the validation response of Spikard, which \
+names every invalid field, and never reaches the handler. The handler answers a valid order with a JSON object that has \
+the same `item` and `quantity`.
+"""
+auth = """
+Write a service with three GET routes that Spikard protects, each with its own configuration.
+
+- `/account` needs a JWT bearer token and answers `{"plan": "free"}`.
+- `/admin` needs a JWT bearer token whose `roles` claim contains `admin`, and answers `{"users": 3}`.
+- `/report` needs an API key in the header `x-api-key`, and answers `{"orders": 12}`.
+
+Tokens are signed with HS256. The JWT secret is in the environment variable `JWT_SECRET` and the only valid API key is in \
+`API_KEY`. If one of them is missing or empty, the program does not start the server: it writes a message with the name \
+of the variable to standard error and exits with status 1. Check `JWT_SECRET` first. Every answer has status 200. Use the \
+authentication of Spikard, so that a rejected request gets the error response of Spikard.
+"""
+error-handling = """
+Write a service that answers failures as RFC 9457 problem details. It holds two orders in memory: order `1` is `open` and \
+order `2` is `shipped`.
+
+- `GET /orders/{order_id}` answers status 200 with `{"status": STATUS}`.
+- `DELETE /orders/{order_id}` answers status 200 with `{"status": "cancelled"}` for an open order. It does not have to \
+remember that. A shipped order gets a problem with status 409, type `https://example.com/problems/order-shipped`, title \
+`Order Already Shipped` and detail `A shipped order cannot be cancelled`.
+- On both routes an unknown order gets a problem with status 404, type `https://example.com/problems/no-order`, title \
+`Order Not Found` and detail `There is no such order`.
+
+A problem has the content type `application/problem+json`, and its body has exactly the members `type`, `title`, `status` \
+and `detail`.
+"""
+testing = """
+Write a service whose handler a test can call without a server. `POST /sum` takes a JSON body with the required field \
+`numbers`, a list of numbers, and answers status 200 with `{"sum": TOTAL}`. Let Spikard check the body.
+"""
+
+[languages.python]
+label = "Python"
+program = "app.py"
+environment = """
+Python 3.11 or later with the packages `spikard` and `msgspec`. `python app.py` starts the server. Importing the file \
+must not start it.
+"""
+
+[languages.python.details]
+validation = """
+`item` has at least 2 characters, and `quantity` is from 1 to 100. A valid order gets status 200.
+"""
+testing = """
+The body is a `msgspec.Struct` with the name `Numbers`. The handler is an async function with the name `add`. The test \
+imports `app.py`, awaits `add(Numbers(numbers=[1, 2, 3]))` and expects the dictionary `{"sum": 6}`.
+"""
+
+[languages.typescript]
+label = "TypeScript"
+program = "app.ts"
+environment = """
+Node.js 22.18 or later with the packages `@spikard/node` and `zod`. `node app.ts` starts the server. Node.js runs the \
+TypeScript file directly as an ES module, so use only syntax that it can erase, and write the extension `.ts` in a \
+relative import.
+"""
+
+[languages.typescript.files]
+testing = ["app.ts", "handlers.ts"]
+
+[languages.typescript.details]
+validation = """
+`item` has at least 2 characters, and `quantity` is from 1 to 100. A valid order gets status 201.
+"""
+testing = """
+`handlers.ts` exports the async function `add` and imports nothing that starts the server. `app.ts` registers `add` and \
+starts the server. The test imports `handlers.ts`, awaits `add({ body: { numbers: [1, 2, 3] } })` and expects the object \
+`{ content: { sum: 6 } }`.
+"""
+
+[languages.ruby]
+label = "Ruby"
+program = "app.rb"
+environment = """
+Ruby 3.3 or later with the gems `spikard` and `dry-struct`. `ruby app.rb` starts the server.
+"""
+
+[languages.ruby.details]
+validation = """
+The types of the two fields are the only rules. A valid order gets status 200.
+"""
+testing = """
+The body is a `Dry::Struct` with the name `Numbers`, whose field is an array of integers. The handler is the module method \
+`Calculator.add`. The test loads `app.rb`, which must not start the server then, calls \
+`Calculator.add(Numbers.new(numbers: [1, 2, 3]))` and expects the hash `{sum: 6}`.
+"""

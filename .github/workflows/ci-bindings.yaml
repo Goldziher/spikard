@@ -7,8 +7,10 @@ on:
   pull_request:
     branches: [main]
 
+# ~keep A push to a pull request cancels its older run. Each commit on main has a group of its own, because a release
+# ~keep refuses a commit whose checks were cancelled.
 concurrency:
-  group: ci-bindings-${{ github.event.pull_request.number || github.ref }}
+  group: ci-bindings-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -40,6 +42,8 @@ jobs:
     # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
     outputs:
       bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
+      support-matrix: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
+      examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
       audit: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.audit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,6 +60,9 @@ jobs:
               - "fixtures/**"
               - "crates/**"
               - "packages/**"
+              - "tools/benchmark-harness/bindings/**"
+              - "tools/benchmark-harness/instructions/**"
+              - "tools/benchmark-harness/tests/scripts/**"
               - "e2e/**"
               - "Cargo.toml"
               - "Cargo.lock"
@@ -69,6 +76,36 @@ jobs:
               - "pnpm-workspace.yaml"
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/package_tests.py"
+              - "scripts/ci/python/docs_facts.py"
+              - "scripts/ci/python/docs_support*"
+              - "platforms.toml"
+              - "docs/reference/api-*.md"
+              - "templates/readme/partials/tier.md.jinja"
+              - ".github/workflows/ci-bindings.yaml"
+            examples:
+              - "crates/spikard/**"
+              - "crates/spikard-core/**"
+              - "crates/spikard-graphql/**"
+              - "crates/spikard-http/**"
+              - "crates/spikard-node/**"
+              - "crates/spikard-php/**"
+              - "crates/spikard-py/**"
+              - "packages/elixir/**"
+              - "packages/php/**"
+              - "packages/python/**"
+              - "packages/ruby/**"
+              - "examples/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "pyproject.toml"
+              - "uv.lock"
+              - "package.json"
+              - "pnpm-lock.yaml"
+              - "pnpm-workspace.yaml"
+              - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-bindings.yaml"
             audit:
               - "**/pyproject.toml"
@@ -87,8 +124,12 @@ jobs:
   # ~keep A leg with `package-tests` runs them through package_tests.py, which prints how many ran and fails when none
   # ~keep did. A Tier 3 leg has a `build` command instead; the Dart and Zig commands also run the seed test alef
   # ~keep scaffolds. `check` is a lint or compile check that no other workflow does.
+  # ~keep The names below are the `contract_suites` of binding-gaps.json: their generated suite talks to the mock server
+  # ~keep and not to the binding, so its pass does not show that the binding serves HTTP (ADR 0034).
   bindings:
-    name: ${{ matrix.language }}
+    name: >-
+      ${{ matrix.language }}${{ contains(fromJSON('["php","csharp","kotlin","dart","zig","wasm"]'), matrix.language)
+      && ' (contract suite)' || '' }}
     needs: changes
     if: needs.changes.outputs.bindings == 'true'
     runs-on: ${{ matrix.os }}
@@ -157,7 +198,7 @@ jobs:
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: bindings-${{ matrix.language }}-${{ matrix.os }}
           use-sccache: "true"
 
@@ -184,14 +225,19 @@ jobs:
 
       - name: Build Node native module
         # ~keep index.js, which the package's entry point loads, is written by this command and not committed. The
-        # ~keep package's `build` script passes --no-js and does not write it.
+        # ~keep package's `build` script passes --no-js and does not write it. Without --dts napi replaces alef's
+        # ~keep index.d.ts.
         if: matrix.language == 'node'
-        run: pnpm --filter @spikard/node exec napi build --platform --release
+        run: pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts
 
       - name: Install Ruby binding dependencies
         if: matrix.language == 'ruby'
         working-directory: packages/ruby
-        run: bundle install
+        # ~keep The models that `spikard generate` writes need dry-struct. alef writes the Gemfile, so the gem is
+        # ~keep installed beside the bundle.
+        run: |
+          bundle install
+          gem install dry-struct --version '~> 1.6' --no-document
 
       - name: Build Ruby native extension
         # ~keep rspec loads spikard_rb.so through an ABI-versioned search path
@@ -221,7 +267,8 @@ jobs:
       - name: Install PHP package dependencies
         if: matrix.language == 'php'
         working-directory: packages/php
-        run: composer install --no-interaction --no-progress
+        # ~keep The package requires the extension, which the tests load with `-d extension=` instead of php.ini.
+        run: composer install --no-interaction --no-progress --ignore-platform-req=ext-spikard_php
 
       - name: Setup Elixir
         if: matrix.language == 'elixir'
@@ -249,9 +296,6 @@ jobs:
       - name: Setup Gradle
         if: matrix.language == 'kotlin'
         uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.5.1"
 
       # ~keep Dart stays on its setup action (org toolchain policy).
       - name: Setup Dart
@@ -321,9 +365,65 @@ jobs:
         run: python3 scripts/ci/python/package_tests.py ${{ matrix.language }}
 
       # ~keep A failed package build or package test does not hide the result of this step.
-      - name: Run generated E2E suites
+      - name: Run the generated suite
         if: ${{ success() || steps.build-package.outcome == 'failure' || steps.package-tests.outcome == 'failure' }}
+        env:
+          E2E_REPORTS: ${{ github.workspace }}/target/e2e-reports
         run: mise run ${{ matrix.language }}:e2e
+
+      # ~keep They compare the manifests of the conversion benches with those of the generated binding crates.
+      - name: Check the benchmark scripts
+        if: ${{ !cancelled() && matrix.language == 'python' }}
+        run: mise run bench:scripts:test
+
+      # ~keep One call per case, without timing: it proves that the benches still build and run.
+      - name: Call each conversion bench once
+        if: matrix.language == 'python' || matrix.language == 'node'
+        run: mise run bench:binding:${{ matrix.language }} -- --smoke
+
+      # ~keep A leg that failed before its suite ran has no report; the support-matrix job shows it as "no result".
+      - name: Keep the E2E reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-reports-${{ matrix.language }}
+          path: target/e2e-reports
+          if-no-files-found: warn
+          retention-days: 7
+
+  # ~keep Fails when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs
+  # ~keep (ADR 0026, ADR 0034). docs.yaml shows the uploaded results on the support matrix page.
+  support-matrix:
+    name: Support matrix
+    needs: [changes, bindings]
+    if: ${{ !cancelled() && needs.changes.outputs.support-matrix == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the E2E reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: e2e-reports-*
+          path: target/e2e-reports
+          merge-multiple: true
+
+      - name: Collect the results
+        run: |
+          python3 scripts/ci/python/docs_support_matrix.py collect --reports target/e2e-reports \
+            --commit "$GITHUB_SHA" --date "$(date -u +%F)"
+
+      - name: Upload the results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: support-results
+          path: target/support-results.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Check the tiers
+        run: python3 scripts/ci/python/docs_support_matrix.py check
 
   audit:
     name: Dependency audit
@@ -346,12 +446,77 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run node:audit
 
+  examples:
+    name: ${{ matrix.language }} examples
+    needs: changes
+    if: needs.changes.outputs.examples == 'true'
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+          - language: typescript
+          - language: ruby
+            mise-tools: ruby
+          - language: php
+            # ~keep ext-php-rs bindgen fails on ubuntu-26.04, see the bindings job.
+            os: ubuntu-24.04
+          - language: elixir
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: ${{ matrix.mise-tools && 'true' || 'false' }}
+          tools: ${{ matrix.mise-tools }}
+
+      - name: Setup Python
+        if: matrix.language == 'python'
+        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          python-version: "3.14"
+
+      - name: Setup Node workspace
+        if: matrix.language == 'typescript'
+        uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Setup PHP
+        if: matrix.language == 'php'
+        uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          php-version: "8.4"
+
+      - name: Setup Elixir
+        if: matrix.language == 'elixir'
+        uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          elixir-version: "1.18"
+          otp-version: "27"
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: bindings-${{ matrix.language }}-examples
+          use-sccache: "true"
+
+      - name: Test the example runner
+        if: matrix.language == 'python'
+        run: mise run examples:check
+
+      # ~keep The task fails unless every example passed the number of tests in examples/test-counts.toml.
+      - name: Build and test the examples
+        run: mise run examples:${{ matrix.language }}
+
   # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
   # ~keep fails when one is missing.
   ci-ok:
     name: ci-ok (bindings)
     if: always()
-    needs: [changes, bindings, audit]
+    needs: [changes, bindings, support-matrix, examples, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

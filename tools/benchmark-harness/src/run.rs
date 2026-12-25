@@ -11,6 +11,8 @@ use crate::{Error, assertion};
 
 /// How many requests of a workload are checked before the load.
 const VERIFIED_REQUESTS: u64 = 3;
+/// How many request numbers a run may choose from. The next run starts after them, however few it sent.
+pub const NUMBERS_PER_RUN: u64 = 10_000;
 
 /// A workload whose responses were as expected. Only [`verify`] makes one.
 #[derive(Debug)]
@@ -40,7 +42,8 @@ impl<'suite> VerifiedWorkload<'suite> {
 
 /// Sends the requests of a workload and counts every response that is not the expected one.
 pub trait LoadGenerator {
-    /// Send requests numbered from [`VerifiedWorkload::first_sequence`] on.
+    /// Send requests numbered from [`VerifiedWorkload::first_sequence`] on. The numbers are below that
+    /// number plus [`NUMBERS_PER_RUN`], or plus the number of requests if there are more of them.
     ///
     /// # Errors
     /// If the load cannot be generated or measured. A wrong response is not an error but counted.
@@ -106,7 +109,7 @@ pub async fn measure<G: LoadGenerator + Sync>(
     let mut samples = Vec::with_capacity(runs);
     for run in 0..=runs {
         let mut measurement = generator.run(&workload, load).await?;
-        let sequence = workload.first_sequence + measurement.request_count;
+        let sequence = workload.first_sequence + measurement.request_count.max(NUMBERS_PER_RUN);
         workload.first_sequence = sequence + 1;
         let problems = match probe(case, address, case.request(sequence)?, &case.expected(sequence)?).await {
             Err(Error::Connection { message, .. }) => vec![format!("no response: {message}")],

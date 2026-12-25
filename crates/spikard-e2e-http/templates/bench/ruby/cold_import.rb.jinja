@@ -1,0 +1,7 @@
+# frozen_string_literal: true
+
+# Prints how many milliseconds it takes to load {{ app.import }}.
+
+start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+require "{{ app.import }}"
+puts((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000)

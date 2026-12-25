@@ -52,14 +52,14 @@ http_methods = 12
 json_bodies = 51
 jsonrpc = 19
 lifecycle_hooks = 13
-multipart = 23
+multipart = 27
 openapi = 11
 openrpc = 11
 path_params = 38
 problem_details = 9
 query_params = 72
 rate_limit = 6
-request_id = 4
+request_id = 6
 request_timeout = 3
 response = 11
 server_config = 17
@@ -238,6 +238,12 @@ fixtures = ["static_file_server_hides_dotfile", "static_file_server_hides_well_k
 languages = ["rust"]
 how = "omitted"
 reason = "alef serves the files with a plain tower-http ServeDir instead of the framework; crates/spikard-http/tests/static_files_confinement.rs runs these fixtures."
+
+[[skip]]
+fixtures = ["20_content_length_mismatch"]
+languages = ["php"]
+how = "omitted"
+reason = "Guzzle 8 throws a RequestException when Content-Length does not match the size of the body."
 
 [[skip]]
 fixtures = ["22_501_not_implemented"]

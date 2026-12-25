@@ -5,9 +5,10 @@
 //! with the google/protobuf library.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier, to_camel_case};
-use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
+use super::base::map_proto_type_to_language;
+use crate::codegen::protobuf::schema::{FieldDef, FieldLabel, MessageDef, ProtoType, ProtobufSchema, ServiceDef};
 use anyhow::Result;
+use spikard_codegen::escape::{IdentifierKind, php};
 
 /// PHP Protobuf code generator
 #[derive(Default, Debug, Clone, Copy)]
@@ -120,17 +121,31 @@ impl ProtobufGenerator for PhpProtobufGenerator {
 }
 
 fn php_namespace(package: Option<&str>) -> String {
-    package.unwrap_or("Protobuf").replace('.', "\\")
+    package
+        .unwrap_or("Protobuf")
+        .split('.')
+        .map(type_identifier)
+        .collect::<Vec<_>>()
+        .join("\\")
 }
 
 impl PhpProtobufGenerator {
-    fn phpdoc_field_type(&self, field: &crate::codegen::protobuf::spec_parser::FieldDef) -> String {
-        let base_type = map_proto_type_to_language(&field.field_type, "php", false, false);
-
-        match field.label {
-            FieldLabel::Repeated => format!("list<{base_type}>"),
-            FieldLabel::Optional => format!("{base_type}|null"),
-            _ => base_type,
+    /// The declared type, the PHPDoc type and the default value of a property.
+    fn property(field: &FieldDef) -> (String, String, &'static str) {
+        let base_type = property_type(&field.field_type);
+        match (&field.field_type, field.label) {
+            (ProtoType::Map(key, value), _) => (
+                "array".to_string(),
+                format!("array<{}, {}>", array_key_type(key), property_type(value)),
+                "[]",
+            ),
+            (_, FieldLabel::Repeated) => ("array".to_string(), format!("list<{base_type}>"), "[]"),
+            (_, FieldLabel::Optional) | (ProtoType::Message(_), FieldLabel::None) => {
+                (format!("?{base_type}"), format!("{base_type}|null"), "null")
+            }
+            (ProtoType::String | ProtoType::Bytes, FieldLabel::None) => (base_type.clone(), base_type, "''"),
+            (ProtoType::Bool, FieldLabel::None) => (base_type.clone(), base_type, "false"),
+            _ => (base_type.clone(), base_type, "0"),
         }
     }
 
@@ -139,11 +154,11 @@ impl PhpProtobufGenerator {
     fn generate_message_class(&self, message: &MessageDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {} extends Message\n", message.name));
+        code.push_str(&format!("class {} extends Message\n", type_identifier(&message.name)));
         code.push_str("{\n");
 
         if let Some(desc) = &message.description {
-            code.push_str(&format!("    /**\n     * {}\n     */\n", escape_string(desc, "php")));
+            code.push_str(&format!("    {}\n", php::docstring(desc, 4)));
         } else {
             code.push_str("    /**\n     * Generated protocol buffer message.\n     */\n");
         }
@@ -152,32 +167,12 @@ impl PhpProtobufGenerator {
             code.push_str("}\n");
         } else {
             for field in &message.fields {
-                if let Some(desc) = &field.description {
-                    code.push_str(&format!("    /**\n     * {}\n     */\n", escape_string(desc, "php")));
+                if let Some(desc) = &field.documentation() {
+                    code.push_str(&format!("    {}\n", php::docstring(desc, 4)));
                 }
 
-                let field_name = sanitize_identifier(&field.name, "php");
-                let is_optional = field.label == FieldLabel::Optional;
-                let is_repeated = field.label == FieldLabel::Repeated;
-
-                let field_type = map_proto_type_to_language(&field.field_type, "php", is_optional, is_repeated);
-                let phpdoc_type = self.phpdoc_field_type(field);
-
-                let default_val = if is_repeated {
-                    "[]".to_string()
-                } else if is_optional {
-                    "null".to_string()
-                } else if matches!(
-                    field.field_type,
-                    crate::codegen::protobuf::spec_parser::ProtoType::String
-                        | crate::codegen::protobuf::spec_parser::ProtoType::Bytes
-                ) {
-                    "''".to_string()
-                } else if matches!(field.field_type, crate::codegen::protobuf::spec_parser::ProtoType::Bool) {
-                    "false".to_string()
-                } else {
-                    "0".to_string()
-                };
+                let field_name = php::identifier(&field.name, IdentifierKind::Variable);
+                let (field_type, phpdoc_type, default_val) = Self::property(field);
 
                 code.push_str(&format!("    /** @var {phpdoc_type} */\n"));
                 code.push_str(&format!("    protected {field_type} ${field_name} = {default_val};\n"));
@@ -191,14 +186,14 @@ impl PhpProtobufGenerator {
 
     /// Generate an enum class definition
     #[allow(dead_code)]
-    fn generate_enum_class(&self, enum_def: &crate::codegen::protobuf::spec_parser::EnumDef) -> String {
+    fn generate_enum_class(&self, enum_def: &crate::codegen::protobuf::schema::EnumDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {} extends Message\n", enum_def.name));
+        code.push_str(&format!("class {} extends Message\n", type_identifier(&enum_def.name)));
         code.push_str("{\n");
 
         if let Some(desc) = &enum_def.description {
-            code.push_str(&format!("    /**\n     * {}\n     */\n", escape_string(desc, "php")));
+            code.push_str(&format!("    {}\n", php::docstring(desc, 4)));
         } else {
             code.push_str("    /**\n     * Protobuf enum type.\n     */\n");
         }
@@ -208,11 +203,11 @@ impl PhpProtobufGenerator {
         } else {
             for value in &enum_def.values {
                 if let Some(desc) = &value.description {
-                    code.push_str(&format!("    /** {} */\n", escape_string(desc, "php")));
+                    code.push_str(&format!("    {}\n", php::docstring(desc, 4)));
                 }
                 code.push_str(&format!(
                     "    const {} = {};\n",
-                    value.name.to_uppercase(),
+                    php::identifier(&value.name, IdentifierKind::Constant),
                     value.number
                 ));
             }
@@ -227,21 +222,14 @@ impl PhpProtobufGenerator {
     fn generate_service_class(&self, service: &ServiceDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {}\n", service.name));
+        code.push_str(&format!("class {}\n", type_identifier(&service.name)));
         code.push_str("{\n");
 
+        let mut summary = format!("Server handler interface for {}.", service.name);
         if let Some(desc) = &service.description {
-            code.push_str(&format!(
-                "    /**\n     * Server handler interface for {}.\n     * {}\n     */\n",
-                service.name,
-                escape_string(desc, "php")
-            ));
-        } else {
-            code.push_str(&format!(
-                "    /**\n     * Server handler interface for {}.\n     */\n",
-                service.name
-            ));
+            summary.push_str(&format!("\n{desc}"));
         }
+        code.push_str(&format!("    {}\n", php::docstring(&summary, 4)));
 
         if service.methods.is_empty() {
             code.push_str("}\n");
@@ -250,15 +238,13 @@ impl PhpProtobufGenerator {
                 code.push('\n');
 
                 if let Some(desc) = &method.description {
-                    code.push_str(&format!("    /**\n     * {}\n", escape_string(desc, "php")));
-                } else {
-                    code.push_str("    /**\n");
+                    code.push_str(&format!("    {}\n", php::comment(desc, 4)));
                 }
+                code.push_str("    /**\n");
 
-                let sanitized_name = sanitize_identifier(&method.name, "php");
-                let method_name = to_camel_case(&sanitized_name);
-                let request_type = &method.input_type;
-                let response_type = &method.output_type;
+                let method_name = php::identifier(&method.name, IdentifierKind::Function);
+                let request_type = type_identifier(&method.input_type);
+                let response_type = type_identifier(&method.output_type);
 
                 code.push_str(&format!("     * @param {request_type} $request\n"));
                 code.push_str(&format!("     * @return {response_type}\n"));
@@ -280,10 +266,31 @@ impl PhpProtobufGenerator {
     }
 }
 
+/// The type of one value. An enum value is one of the integer constants of its class.
+fn property_type(field_type: &ProtoType) -> String {
+    match field_type {
+        ProtoType::Enum(_) => "int".to_string(),
+        _ => map_proto_type_to_language(field_type, "php", false, false),
+    }
+}
+
+/// The type of an array key. PHP turns a boolean key into an integer.
+fn array_key_type(key: &ProtoType) -> String {
+    match key {
+        ProtoType::Bool => "int".to_string(),
+        _ => property_type(key),
+    }
+}
+
+/// The name of a declared type. A qualified reference names its last segment.
+fn type_identifier(name: &str) -> String {
+    let local = name.rsplit('.').next().unwrap_or(name);
+    php::identifier(local, IdentifierKind::Type).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::protobuf::spec_parser::{FieldDef, FieldLabel, MessageDef, ProtoType};
 
     #[test]
     fn test_generate_simple_message() {
@@ -295,7 +302,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -303,12 +310,10 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("User's full name".to_string()),
                 },
             ],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -330,11 +335,9 @@ mod tests {
                 number: 3,
                 field_type: ProtoType::String,
                 label: FieldLabel::Optional,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
             description: None,
         };
 
@@ -353,11 +356,9 @@ mod tests {
                 number: 4,
                 field_type: ProtoType::String,
                 label: FieldLabel::Repeated,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
             description: None,
         };
 
@@ -377,7 +378,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::Int32,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -385,7 +386,7 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::Bool,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -393,12 +394,10 @@ mod tests {
                     number: 3,
                     field_type: ProtoType::Float,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
             ],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
             description: None,
         };
 
@@ -410,11 +409,55 @@ mod tests {
         assert!(code.contains("protected float $value = 0"));
     }
 
+    /// PHP refuses a class whose property has a default of another type.
+    #[test]
+    fn the_default_of_a_property_has_its_type() {
+        let status = ProtoType::Enum("Status".to_string());
+        let user = ProtoType::Message("User".to_string());
+        let map = |key, value| ProtoType::Map(Box::new(key), Box::new(value));
+        for (field_type, label, declaration, phpdoc) in [
+            (user.clone(), FieldLabel::None, "?User $it = null", "User|null"),
+            (user.clone(), FieldLabel::Optional, "?User $it = null", "User|null"),
+            (user.clone(), FieldLabel::Repeated, "array $it = []", "list<User>"),
+            (status.clone(), FieldLabel::None, "int $it = 0", "int"),
+            (status.clone(), FieldLabel::Repeated, "array $it = []", "list<int>"),
+            (
+                map(ProtoType::String, user),
+                FieldLabel::None,
+                "array $it = []",
+                "array<string, User>",
+            ),
+            (
+                map(ProtoType::Bool, status),
+                FieldLabel::None,
+                "array $it = []",
+                "array<int, int>",
+            ),
+        ] {
+            let message = MessageDef {
+                name: "Holder".to_string(),
+                fields: vec![FieldDef {
+                    name: "it".to_string(),
+                    number: 1,
+                    field_type,
+                    label,
+                    oneof: None,
+                    description: None,
+                }],
+                description: None,
+            };
+            let code = PhpProtobufGenerator.generate_message_class(&message);
+            assert!(code.contains(&format!("protected {declaration};")), "{code}");
+            assert!(code.contains(&format!("/** @var {phpdoc} */")), "{code}");
+        }
+    }
+
     #[test]
     fn test_generate_service_class() {
         let service = ServiceDef {
             name: "UserService".to_string(),
-            methods: vec![crate::codegen::protobuf::spec_parser::MethodDef {
+            full_name: "example.UserService".to_string(),
+            methods: vec![crate::codegen::protobuf::schema::MethodDef {
                 name: "get_user".to_string(),
                 input_type: "GetUserRequest".to_string(),
                 output_type: "User".to_string(),
@@ -448,18 +491,16 @@ mod tests {
                         number: 1,
                         field_type: ProtoType::String,
                         label: FieldLabel::None,
-                        default_value: None,
+                        oneof: None,
                         description: None,
                     }],
-                    nested_messages: std::collections::HashMap::new(),
-                    nested_enums: std::collections::HashMap::new(),
                     description: None,
                 },
             )]
             .into_iter()
             .collect(),
-            services: std::collections::HashMap::new(),
-            enums: std::collections::HashMap::new(),
+            services: std::collections::BTreeMap::new(),
+            enums: std::collections::BTreeMap::new(),
             imports: vec![],
             syntax: "proto3".to_string(),
             description: None,
@@ -480,18 +521,19 @@ mod tests {
     fn test_generate_services_with_namespace() {
         let schema = ProtobufSchema {
             package: Some("Example\\Service".to_string()),
-            messages: std::collections::HashMap::new(),
+            messages: std::collections::BTreeMap::new(),
             services: vec![(
                 "UserService".to_string(),
                 ServiceDef {
                     name: "UserService".to_string(),
+                    full_name: "example.UserService".to_string(),
                     methods: vec![],
                     description: None,
                 },
             )]
             .into_iter()
             .collect(),
-            enums: std::collections::HashMap::new(),
+            enums: std::collections::BTreeMap::new(),
             imports: vec![],
             syntax: "proto3".to_string(),
             description: None,
@@ -509,15 +551,15 @@ mod tests {
 
     #[test]
     fn test_enum_class_generation() {
-        let enum_def = crate::codegen::protobuf::spec_parser::EnumDef {
+        let enum_def = crate::codegen::protobuf::schema::EnumDef {
             name: "Status".to_string(),
             values: vec![
-                crate::codegen::protobuf::spec_parser::EnumValue {
+                crate::codegen::protobuf::schema::EnumValue {
                     name: "UNKNOWN".to_string(),
                     number: 0,
                     description: None,
                 },
-                crate::codegen::protobuf::spec_parser::EnumValue {
+                crate::codegen::protobuf::schema::EnumValue {
                     name: "ACTIVE".to_string(),
                     number: 1,
                     description: Some("Active status".to_string()),

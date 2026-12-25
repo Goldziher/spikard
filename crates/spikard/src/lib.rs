@@ -36,13 +36,13 @@ pub use spikard_graphql::{
     schema_query_mutation, schema_query_only,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use spikard_http::server::Server;
+use spikard_http::server::{Server, build_router_with_attached_routers};
 pub use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
     CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
     JwtConfig, JwtKeySource, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder,
-    LifecycleHooksConfig, Method, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig, Response, Route,
-    RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
+    LifecycleHooksConfig, Method, MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig,
+    Response, Route, RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
     handler_trait::HandlerResult,
     lifecycle::{HookResult, request_hook, response_hook},
@@ -54,6 +54,7 @@ pub use spikard_http::{
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
     SameSite, SetCookie, StreamError, TrySendError,
 };
+pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
 use spikard_http::{
@@ -327,6 +328,8 @@ impl App {
 
     /// Attach an existing Axum router to this application, returning ownership.
     ///
+    /// The server-wide middleware of [`ServerConfig`], such as authentication and rate limits, applies to its routes.
+    ///
     /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
     /// another response there, for example the index of a single-page application, attach a wildcard route such
     /// as `/{*path}`.
@@ -337,6 +340,8 @@ impl App {
     }
 
     /// Attach an Axum router using a mutable reference for incremental configuration.
+    ///
+    /// The server-wide middleware of [`ServerConfig`], such as authentication and rate limits, applies to its routes.
     ///
     /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
     /// another response there, for example the index of a single-page application, attach a wildcard route such
@@ -373,8 +378,8 @@ impl App {
             ..
         } = self;
         check_tools(&config, &routes)?;
-        let router = Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
-        let router = merge_attached_routers(router, attached_routers);
+        let router = build_router_with_attached_routers(routes, config.clone(), metadata, attached_routers)
+            .map_err(AppError::Server)?;
         Ok((router, config))
     }
 
@@ -438,13 +443,6 @@ fn check_tools(config: &ServerConfig, routes: &[(Route, Arc<dyn Handler>)]) -> s
     tool_definitions(&tools).map(drop).map_err(failure)
 }
 
-fn merge_attached_routers(router: AxumRouter, attached_routers: Vec<AxumRouter>) -> AxumRouter {
-    // ~keep The server router has a fallback, and axum panics when it merges two routers that both have one.
-    attached_routers
-        .into_iter()
-        .fold(router, |router, extra| router.merge(extra.reset_fallback()))
-}
-
 impl Default for App {
     fn default() -> Self {
         Self::new()
@@ -464,6 +462,7 @@ pub struct RouteBuilder {
     cors: Option<CorsConfig>,
     compression: Option<CompressionConfig>,
     body_limit: Option<usize>,
+    multipart: Option<MultipartConfig>,
     request_timeout_secs: Option<u64>,
     rate_limit: Option<RateLimitConfig>,
     request_id: Option<bool>,
@@ -495,6 +494,7 @@ impl RouteBuilder {
             cors: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -587,6 +587,14 @@ impl RouteBuilder {
         self
     }
 
+    /// Attach per-route limits for `multipart/form-data` bodies. A limit that is `None` inherits the
+    /// server-global one.
+    #[must_use]
+    pub const fn multipart(mut self, multipart: MultipartConfig) -> Self {
+        self.multipart = Some(multipart);
+        self
+    }
+
     /// Attach a per-route request timeout in seconds, overriding the server-global default.
     #[must_use]
     pub const fn request_timeout(mut self, seconds: u64) -> Self {
@@ -606,7 +614,7 @@ impl RouteBuilder {
     /// Takes a plain `bool` rather than [`RequestIdConfig`] directly: the wire/metadata type had
     /// to become a struct to represent `{"enabled": false}` (see `RequestIdConfig`'s docs), but
     /// this builder is the ergonomic call site (`.request_id(true)`), so it keeps accepting a bool
-    /// and wraps it into `RequestIdConfig` internally in [`Self::into_metadata`].
+    /// and wraps it into `RequestIdConfig` internally in `into_metadata`.
     #[must_use]
     pub const fn request_id(mut self, enabled: bool) -> Self {
         self.request_id = Some(enabled);
@@ -695,6 +703,7 @@ impl RouteBuilder {
             cors: self.cors,
             compression: self.compression,
             body_limit: self.body_limit,
+            multipart: self.multipart,
             request_timeout_secs: self.request_timeout_secs,
             rate_limit: self.rate_limit,
             request_id: self.request_id.map(RequestIdConfig::from),

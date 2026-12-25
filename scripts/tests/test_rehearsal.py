@@ -205,14 +205,15 @@ class RehearsalTests(unittest.TestCase):
         for app in ("node", "wasm"):
             settings = (ROOT / f"test_apps/{app}/pnpm-workspace.yaml").read_text(encoding="utf-8")
             assert "minimumReleaseAgeExclude:" in settings
-        for name, expected in (
-            (".github/workflows/release-rehearsal.yaml", 2),
-            (".github/workflows/test-published-packages.yaml", 1),
-            ("mise.toml", 2),
+        for name, command in (
+            (".github/workflows/release-rehearsal.yaml", "pnpm install --no-frozen-lockfile"),
+            ("scripts/ci/release/published_suite.py", '"pnpm", "install", "--no-frozen-lockfile"'),
+            ("mise.toml", "pnpm install --no-frozen-lockfile"),
         ):
             text = (ROOT / name).read_text(encoding="utf-8")
-            assert text.count("pnpm install --no-frozen-lockfile") == expected, name
+            assert text.count(command) == 2, name
             assert "pnpm install --ignore-workspace" not in text, name
+            assert '"--ignore-workspace"' not in text, name
 
     def test_the_swift_manifests_use_local_files(self) -> None:
         """Neither manifest keeps a URL, and a second run fails."""

@@ -892,6 +892,17 @@ fn php_static_methods_exist_in_the_extension_stub() {
 }
 
 #[test]
+fn the_php_harness_serves_with_the_package_app() {
+    let code = harness_code("php");
+    assert!(code.contains("use Spikard\\App;\n"), "the package defines the app");
+    assert!(
+        code.contains("use Spikard\\Php\\RouteBuilder;\n"),
+        "the extension defines the builder"
+    );
+    assert_eq!(code.matches("$app->registerRoute(").count(), 1);
+}
+
+#[test]
 fn a_harness_exits_when_a_planned_route_is_not_registered() {
     for (language, exit) in [
         ("dart", "exit(1);"),

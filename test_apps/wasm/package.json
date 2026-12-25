@@ -11,8 +11,8 @@
   },
   "devDependencies": {
     "@spikard/node-wasm": "^0.17.2",
-    "rollup": "^4.64.5",
-    "vitest": "^5.0.3"
+    "rollup": "^5.2.1",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.30.1"
 }

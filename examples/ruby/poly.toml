@@ -1,0 +1,4 @@
+# rbcop fails the run on RuboCop conventions. An RSpec group holds all examples of one program, so its length says
+# nothing about its quality.
+[per_file_ignores]
+"**/spec/**" = ["Metrics/BlockLength"]

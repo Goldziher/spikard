@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import shutil
 import sys
 import tomllib
 from pathlib import Path
@@ -14,7 +15,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
 import suite_counts
-from suite_counts import REPO_ROOT, Counts, CountError, SkipList
+from suite_counts import REPO_ROOT, Counts, CountError, SkipList, contract_suites, suite_name
 
 SKIPS = """
 languages = ["python", "go", "rust"]
@@ -37,6 +38,13 @@ reason = "It checks the stubs."
 """
 
 
+def write_contract_suites(root: Path, *languages: str) -> None:
+    """Write the list of suites that run against the mock server."""
+    path = root / suite_counts.GAPS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"contract_suites": dict.fromkeys(languages, "It uses the mock server.")}))
+
+
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     """Build a repository with three fixtures and their Go tests."""
@@ -49,6 +57,7 @@ def root(tmp_path: Path) -> Path:
     (tmp_path / "fixtures/auth.json").write_text(json.dumps(fixtures))
     (tmp_path / "fixtures/schema.json").write_text("{}")
     (tmp_path / "fixtures/skips.toml").write_text(SKIPS)
+    write_contract_suites(tmp_path)
     (tmp_path / "e2e/go").mkdir(parents=True)
     (tmp_path / "e2e/go/auth_test.go").write_text(
         'func Test_Token(t *testing.T) {\n\t// A token\n\tt.Skip("x")\n}\n\nfunc Test_Digest(t *testing.T) {\n}\n'
@@ -114,6 +123,62 @@ def test_deleting_a_fixture_fails_even_when_the_suite_shrinks_with_it(
 
     assert suite_counts.run_suite("go", go_suite("SKIP"), None, root) == 1
     assert "category `auth` has 2 fixture(s), but skips.toml records 3" in capfd.readouterr().err
+
+
+LANGUAGES = SkipList.load(REPO_ROOT / "fixtures").languages
+
+
+@pytest.fixture
+def repository(tmp_path: Path) -> Path:
+    """Build a repository with a copy of the real fixtures and the real generated tests."""
+    shutil.copytree(REPO_ROOT / "fixtures", tmp_path / "fixtures")
+    (tmp_path / suite_counts.GAPS).parent.mkdir(parents=True)
+    shutil.copy(REPO_ROOT / suite_counts.GAPS, tmp_path / suite_counts.GAPS)
+    (tmp_path / "e2e").symlink_to(REPO_ROOT / "e2e", target_is_directory=True)
+    return tmp_path
+
+
+def delete_a_fixture(root: Path) -> str:
+    """Delete one fixture that every suite tests, and return its category."""
+    skips = SkipList.load(root / "fixtures")
+    listed = {fixture_id for _, fixture_id in skips.how}
+    deleted = next(fixture for fixture in skips.fixtures if fixture.id not in listed)
+    path = root / f"fixtures/{deleted.category}.json"
+    fixtures = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps([fixture for fixture in fixtures if fixture["id"] != deleted.id]), encoding="utf-8")
+    return deleted.category
+
+
+def pretend_that_the_suite_reports(monkeypatch: pytest.MonkeyPatch, language: str, counts: Counts) -> None:
+    """Stand in for the report of a suite, whose toolchain need not be installed."""
+    readers = suite_counts.OUTPUT_READERS if language in suite_counts.OUTPUT_READERS else suite_counts.REPORT_READERS
+    monkeypatch.setitem(readers, language, lambda _: [counts])
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_deleting_one_repository_fixture_fails_every_suite(
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], repository: Path, language: str
+) -> None:
+    before = SkipList.load(repository / "fixtures").expected(language)
+    command = [sys.executable, "-c", ""]
+    pretend_that_the_suite_reports(monkeypatch, language, before)
+    assert suite_counts.run_suite(language, command, None, repository) == 0, capfd.readouterr().err
+
+    category = delete_a_fixture(repository)
+    after = Counts(before.collected - 1, before.skipped)
+    assert SkipList.load(repository / "fixtures").expected(language) == after
+
+    # The suite was generated again, so it shrank with the tree.
+    pretend_that_the_suite_reports(monkeypatch, language, after)
+    assert suite_counts.run_suite(language, command, None, repository) == 1
+    assert f"category `{category}` has " in capfd.readouterr().err
+
+    # The recorded number was changed too, but the suite was not generated again.
+    recorded = SkipList.load(repository / "fixtures").recorded[category]
+    edit_skips(repository, f"\n{category} = {recorded}\n", f"\n{category} = {recorded - 1}\n")
+    pretend_that_the_suite_reports(monkeypatch, language, before)
+    assert suite_counts.run_suite(language, command, None, repository) == 1
+    assert f"collected {before.collected} test(s), expected {after.collected}" in capfd.readouterr().err
 
 
 def test_status_of_a_failing_suite_is_kept(root: Path) -> None:
@@ -269,6 +334,92 @@ def test_stale_reports_are_deleted_before_the_run(root: Path) -> None:
     assert not (reports / "old.xml").exists()
 
 
+def test_run_is_kept_for_the_support_matrix(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    monkeypatch.setenv("E2E_REPORTS", str(root / "kept"))
+    script = "import pathlib, sys; pathlib.Path(sys.argv[1], 'a.xml').write_text('<a/>'); print('--- FAIL: TestA (0s)')"
+    suite_counts.run_suite("go", [sys.executable, "-c", script, "@REPORTS@"], None, root)
+    result = json.loads((root / "kept/go/run.json").read_text(encoding="utf-8"))
+    assert result["status"] == 0
+    assert any("collected 1 test(s)" in problem for problem in result["problems"])
+    assert "--- FAIL: TestA" in (root / "kept/go/output.log").read_text(encoding="utf-8")
+    assert (root / "kept/go/reports/a.xml").is_file()
+
+
+def test_a_runner_without_a_report_directory_is_kept_as_well(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    monkeypatch.setenv("E2E_REPORTS", str(root / "kept"))
+    suite_counts.run_suite("go", go_suite("PASS", "SKIP"), root / "never-written", root)
+
+    assert json.loads((root / "kept/go/run.json").read_text(encoding="utf-8")) == {"status": 0, "problems": []}
+
+
+def test_a_contract_suite_says_so(root: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    write_contract_suites(root, "go", "rust", "brew")
+
+    assert suite_counts.run_suite("go", go_suite("PASS", "SKIP"), None, root) == 0
+    assert capfd.readouterr().out.endswith("contract-go: 2 tests collected, 1 skipped, as expected\n")
+    assert suite_counts.run_suite("go", go_suite("PASS"), None, root) == 1
+    assert "error: contract-go: the suite collected 1 test(s)" in capfd.readouterr().err
+    assert suite_name("kotlin_android", frozenset({"kotlin_android"})) == "contract-kotlin-android"
+    assert contract_suites(root) == {"go"}
+
+
+def test_contract_suites_have_the_same_name_in_alef_toml() -> None:
+    test = tomllib.loads((REPO_ROOT / "alef.toml").read_text())["crates"][0]["test"]
+    contracts = contract_suites(REPO_ROOT)
+
+    assert {"kotlin", "kotlin_android", "dart", "zig", "wasm"} <= contracts
+    announced = {
+        language: re.findall(r"echo '(contract-[\w-]+): runs against the mock server", test[language]["e2e"])
+        for language in LANGUAGES
+    }
+    assert announced == {
+        language: [suite_name(language, contracts)] if language in contracts else [] for language in LANGUAGES
+    }
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'base = os.environ.get("SUT_URL", "http://127.0.0.1:8000")',
+        'const url = process.env.SUT_URL || "http://127.0.0.1:8001";',
+        'url: (System.get_env("SUT_URL") || mock_server_url()) <> "/a"',
+        'baseURL := os.Getenv("SUT_URL")\n\tif baseURL == "" {\n\t\tbaseURL = "http://127.0.0.1:8012"\n\t}',
+        'String url = System.getenv("SUT_URL");\n        if (url == null) url = "http://localhost:8000";',
+        'let url = ProcessInfo.processInfo.environment["SUT_URL"] ?? "http://127.0.0.1:8000"',
+    ],
+)
+def test_a_default_address_is_found(tmp_path: Path, source: str) -> None:
+    (tmp_path / "e2e/go").mkdir(parents=True)
+    test = tmp_path / "e2e/go/a_test.go"
+    test.write_text(source)
+    assert suite_counts.url_fallbacks("go", tmp_path / "e2e") == [
+        "e2e/go/a_test.go falls back to a default address when SUT_URL is not set"
+    ]
+
+    test.write_text('baseURL := os.Getenv("SUT_URL")\nif baseURL == "" { t.Fatal("SUT_URL is not set") }')
+    assert suite_counts.url_fallbacks("go", tmp_path / "e2e") == []
+
+
+def test_a_default_address_fails_a_real_suite(
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], root: Path
+) -> None:
+    path = root / "e2e/go/auth_test.go"
+    path.write_text(path.read_text() + '\n// os.Getenv("SUT_URL") "http://localhost:8000"\n')
+    monkeypatch.setattr(suite_counts, "KNOWN_URL_FALLBACKS", {})
+    assert suite_counts.run_suite("go", go_suite("PASS", "SKIP"), None, root) == 1
+    assert "falls back to a default address" in capfd.readouterr().err
+
+    write_contract_suites(root, "go")
+    assert suite_counts.run_suite("go", go_suite("PASS", "SKIP"), None, root) == 0
+
+
+def test_only_suites_that_still_have_a_default_address_are_excused() -> None:
+    real = set(LANGUAGES) - contract_suites(REPO_ROOT) - suite_counts.NO_SERVER
+
+    found = {language for language in real if suite_counts.url_fallbacks(language, REPO_ROOT / "e2e")}
+    assert found == suite_counts.KNOWN_URL_FALLBACKS.keys()
+
+
 def test_repository_skip_list_is_consistent() -> None:
     assert SkipList.load(REPO_ROOT / "fixtures").problems == []
 
@@ -289,7 +440,9 @@ def test_every_e2e_suite_in_alef_toml_is_counted() -> None:
 
 def test_table_lists_every_entry() -> None:
     skips = SkipList.load(REPO_ROOT / "fixtures")
-    table = suite_counts.render_table(skips)
+    contracts = contract_suites(REPO_ROOT)
+    table = suite_counts.render_table(skips, contracts)
 
     assert all(entry["reason"].replace("|", "\\|") in table for entry in skips.entries)
-    assert all(f"| {language} | {skips.expected(language).collected} |" in table for language in skips.languages)
+    for language in skips.languages:
+        assert f"| {suite_name(language, contracts)} | {skips.expected(language).collected} |" in table

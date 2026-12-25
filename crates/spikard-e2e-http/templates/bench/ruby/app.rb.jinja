@@ -1,0 +1,39 @@
+# frozen_string_literal: true
+
+# The Ruby benchmark app.
+
+require "{{ app.import }}"
+
+TEXT = { "content-type" => "text/plain; charset=utf-8" }.freeze
+JSON_TYPE = { "content-type" => "application/json" }.freeze
+
+app = {{ app.class }}.new
+{% for route in routes %}
+
+builder = Spikard::RouteBuilder.new("{{ route.method }}", {{ route.path }})
+{% for setter, document in [
+  ["params_schema_json", route.params_schema],
+  ["request_schema_json", route.request_schema],
+  ["jwt_auth", route.jwt_auth],
+  ["compression", route.compression],
+] if document %}
+builder = builder.{{ setter }}(<<~'JSON')
+  {{ document | indent(2) }}
+JSON
+{% endfor %}
+{% if route.request_id %}
+builder = builder.request_id(true)
+{% endif %}
+app.register_route(builder, lambda do |request|
+{% if route.wait_ms %}
+  sleep({{ route.wait_ms }} / 1000.0)
+{% endif %}
+  { status_code: 200, content: {{ route.body }}, headers: {% if route.is_text %}TEXT{% else %}JSON_TYPE{% endif %} }
+end)
+{% endfor %}
+
+port = Integer(ENV.fetch("PORT"))
+app.config(Spikard::ServerConfig.new(host: "{{ host }}", port: port))
+puts "Benchmark app ready on {{ host }}:#{port}"
+$stdout.flush
+app.{{ app.run_method }}

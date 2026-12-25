@@ -5,8 +5,7 @@ usage: verify_registries.py --version 1.2.3 --plan [--stage registry,release]
 
 The version is the workspace version. Each registry is asked for the version its binding publishes: see tier_versions.py.
 
---plan validates the version and writes `version`, `versions` (a JSON object with the version of each binding) and
-`registries` (a JSON list) to GITHUB_OUTPUT. Otherwise each
+--plan validates the version and writes `version` and `registries` (a JSON list) to GITHUB_OUTPUT. Otherwise each
 registry is polled until it is complete or the wait is over. `<registry>=true` goes to GITHUB_OUTPUT as soon as the
 version itself resolves, so a job that installs from that registry can run even when one platform artifact is
 missing. Exits 1 when anything is missing, and when nothing was examined.
@@ -288,7 +287,7 @@ def main(argv: list[str]) -> int:
         print("::error::the version must look like 1.2.3 or 1.2.3-rc.4", file=sys.stderr)
         return 1
     try:
-        versions = tier_versions.published_versions(arguments.version)
+        tier_versions.published_versions(arguments.version)
     except tier_versions.TierError as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
@@ -305,7 +304,6 @@ def main(argv: list[str]) -> int:
     if arguments.plan:
         print(f"version {arguments.version}, {len(names)} registries: {', '.join(names)}")
         write_output("version", arguments.version)
-        write_output("versions", json.dumps(versions))
         write_output("registries", json.dumps(names))
         return 0
     missing = []

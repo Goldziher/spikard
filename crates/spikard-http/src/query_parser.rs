@@ -1,6 +1,6 @@
 //! Fast query string parser
 //!
-//! Vendored and adapted from https://github.com/litestar-org/fast-query-parsers
+//! Vendored and adapted from <https://github.com/litestar-org/fast-query-parsers>
 //! Original author: Naaman Hirschfeld (same author as Spikard)
 //!
 //! This parser handles multiple values for the same key and auto-converts types.

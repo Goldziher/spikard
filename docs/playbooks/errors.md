@@ -16,197 +16,35 @@ This is the body of a `404`. Its content type is `application/problem+json`.
 }
 ```
 
-## Answer 400
+## Answer with a problem
 
-In Rust, fail with a `ProblemDetails`. In the other languages, return the document and set the status and the content type yourself; no binding has an exception class for problems yet.
+Spikard answers an unknown route with a `404` and an invalid body with a `400` or a `422` itself. When the route exists but the resource does not, or the operation is not allowed, the handler answers.
+
+In Rust, fail with a `ProblemDetails`. In the other languages, return the document and set the status and the content type yourself; no binding has an exception class for problems yet. Add a `code` member when clients branch on your problem.
 
 === "Python"
 
-    ```python
-    import json
-
-    from spikard import App, Response
-
-    app = App()
-
-
-    @app.get("/fail")
-    async def fail() -> Response:
-        problem = {
-            "type": "https://goldziher.github.io/spikard/errors/bad-request",
-            "title": "Bad Request",
-            "status": 400,
-            "detail": "The export format is not supported",
-            "code": "bad_request",
-        }
-        return Response(
-            content=json.dumps(problem),
-            status_code=400,
-            headers={"content-type": "application/problem+json"},
-        )
-    ```
+    --8<-- "snippets/python/error-handling/app.md"
 
 === "TypeScript"
 
-    ```typescript
-    import { App } from "@spikard/node";
-
-    const app = new App();
-
-    app.get("/fail", {}, async () => {
-      return {
-        statusCode: 400,
-        headers: { "content-type": "application/problem+json" },
-        content: {
-          type: "https://goldziher.github.io/spikard/errors/bad-request",
-          title: "Bad Request",
-          status: 400,
-          detail: "The export format is not supported",
-          code: "bad_request",
-        },
-      };
-    });
-    ```
+    --8<-- "snippets/typescript/error-handling/app.md"
 
 === "Ruby"
 
-    ```ruby
-    require "spikard"
-
-    app = Spikard::App.new
-
-    app.get("/fail") do
-      {
-        status_code: 400,
-        headers: { "content-type" => "application/problem+json" },
-        content: {
-          type: "https://goldziher.github.io/spikard/errors/bad-request",
-          title: "Bad Request",
-          status: 400,
-          detail: "The export format is not supported",
-          code: "bad_request"
-        }
-      }
-    end
-    ```
+    --8<-- "snippets/ruby/error-handling/app.md"
 
 === "PHP"
 
-    ```php
-    <?php
+    --8<-- "snippets/php/error-handling/app.md"
 
-    declare(strict_types=1);
+=== "Elixir"
 
-    require __DIR__ . '/App.php'; // packages/php/spikard/App.php
-
-    $app = new App();
-
-    $app->get('/fail', fn (): array => [
-        'status_code' => 400,
-        'headers' => ['content-type' => 'application/problem+json'],
-        'content' => [
-            'type' => 'https://goldziher.github.io/spikard/errors/bad-request',
-            'title' => 'Bad Request',
-            'status' => 400,
-            'detail' => 'The export format is not supported',
-            'code' => 'bad_request',
-        ],
-    ]);
-    ```
+    --8<-- "snippets/elixir/error-handling/app.md"
 
 === "Rust"
 
-    ```rust
-    use spikard::{App, HandlerError, ProblemDetails, RequestContext, get};
-
-    #[tokio::main]
-    async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        let mut app = App::new();
-
-        app.route(get("/fail"), |_ctx: RequestContext| async {
-            Err(HandlerError::from(ProblemDetails::bad_request(
-                "The export format is not supported",
-            )))
-        })?;
-
-        app.run().await?;
-        Ok(())
-    }
-    ```
-
-## Answer 404
-
-Spikard answers an unknown route with a `404` itself. When the route exists but the resource does not, the handler answers.
-
-=== "Python"
-
-    ```python
-    import json
-
-    from spikard import App, Response
-
-    app = App()
-
-
-    @app.get("/orders/{order_id}")
-    async def get_order(order_id: str) -> Response:
-        problem = {
-            "type": "https://goldziher.github.io/spikard/errors/not-found",
-            "title": "Resource Not Found",
-            "status": 404,
-            "detail": f"No order has the ID {order_id}",
-            "code": "not_found",
-        }
-        return Response(
-            content=json.dumps(problem),
-            status_code=404,
-            headers={"content-type": "application/problem+json"},
-        )
-    ```
-
-=== "TypeScript"
-
-    ```typescript
-    import { App } from "@spikard/node";
-
-    const app = new App();
-
-    app.get("/orders/latest", {}, async () => {
-      return {
-        statusCode: 404,
-        headers: { "content-type": "application/problem+json" },
-        content: {
-          type: "https://goldziher.github.io/spikard/errors/not-found",
-          title: "Resource Not Found",
-          status: 404,
-          detail: "There are no orders",
-          code: "not_found",
-        },
-      };
-    });
-    ```
-
-=== "Ruby"
-
-    ```ruby
-    require "spikard"
-
-    app = Spikard::App.new
-
-    app.get("/orders/latest") do
-      {
-        status_code: 404,
-        headers: { "content-type" => "application/problem+json" },
-        content: {
-          type: "https://goldziher.github.io/spikard/errors/not-found",
-          title: "Resource Not Found",
-          status: 404,
-          detail: "There are no orders",
-          code: "not_found"
-        }
-      }
-    end
-    ```
+    --8<-- "snippets/rust/error-handling/app.md"
 
 ## Tips
 

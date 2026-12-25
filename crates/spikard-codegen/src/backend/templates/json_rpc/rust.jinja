@@ -1,0 +1,267 @@
+{% macro flag(value) %}
+{% if value %}true{% else %}false{% endif %}
+{%- endmacro %}
+{% set typed = methods | rejectattr("params", "none") %}
+{% set results = methods | rejectattr("notification", "true") %}
+{% macro result(method) %}
+Result<{% if method.result is none %}(){% else %}{{ type(method.result) }}{% endif %}, JsonRpcError>
+{%- endmacro %}
+{{ (title ~ " " ~ version) | comment }}
+
+{% if part == "module" %}
+pub mod handlers;
+pub mod models;
+pub mod routes;
+
+pub use routes::{Handlers, JsonRpcError, build_app};
+{% elif part == "handlers" %}
+{% if "named" in uses %}
+use super::models;
+{% endif %}
+use super::routes::{% if methods %}{Handlers, JsonRpcError}{% else %}Handlers{% endif %};
+
+/// Implement the methods here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+{% for method in methods %}
+{% if not loop.first %}
+
+{% endif %}
+    async fn {{ method.name }}(&self{% if method.params is not none %}, _params: models::{{ method.params }}{% endif %}) -> {{ result(method) }} {
+        Err(JsonRpcError::not_implemented({{ method.id | string_literal }}))
+    }
+{% endfor %}
+}
+{% else %}
+use std::fmt;
+{% if methods %}
+use std::future::Future;
+{% endif %}
+use std::sync::Arc;
+
+use axum::http::StatusCode;
+{% if results %}
+use serde::Serialize;
+{% endif %}
+{% if typed %}
+use serde::de::DeserializeOwned;
+{% endif %}
+use serde_json::{% if methods %}{Map, Value}{% else %}Value{% endif %};
+use spikard::{App, AppError, HandlerResult, HttpResponse, Method, RequestContext, RouteBuilder};
+{% if "named" in uses %}
+
+use super::models;
+{% endif %}
+
+const PARSE_ERROR: i64 = -32700;
+const INVALID_REQUEST: i64 = -32600;
+const METHOD_NOT_FOUND: i64 = -32601;
+{% if methods %}
+const INVALID_PARAMS: i64 = -32602;
+{% endif %}
+{% if results %}
+const INTERNAL_ERROR: i64 = -32603;
+{% endif %}
+
+/// The error a method answers with. The caller receives all of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JsonRpcError {
+    pub code: i64,
+    pub message: String,
+    pub data: Option<Value>,
+}
+
+impl JsonRpcError {
+    #[must_use]
+    pub fn new(code: i64, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            data: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_data(mut self, data: impl Into<Value>) -> Self {
+        self.data = Some(data.into());
+        self
+    }
+
+    /// The error of a method without an implementation.
+    #[must_use]
+    pub fn not_implemented(method: &str) -> Self {
+        Self::new(METHOD_NOT_FOUND, format!("Method not implemented: {method}"))
+    }
+}
+
+impl fmt::Display for JsonRpcError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} ({})", self.message, self.code)
+    }
+}
+
+impl std::error::Error for JsonRpcError {}
+
+/// What the application needs: one method for every JSON-RPC method.
+pub trait Handlers: Send + Sync + 'static {
+{% for method in methods %}
+{% if not loop.first %}
+
+{% endif %}
+{% if method.docs is not none %}
+    {{ method.docs | docstring(4) }}
+{% endif %}
+    fn {{ method.name }}(&self{% if method.params is not none %}, params: models::{{ method.params }}{% endif %}) -> impl Future<Output = {{ result(method) }}> + Send;
+{% endfor %}
+}
+
+/// Answer a call or a batch of calls. `None` means that there is nothing to answer.
+pub async fn dispatch(handlers: &impl Handlers, message: &Value) -> Option<Value> {
+    match message {
+        Value::Array(calls) if !calls.is_empty() => {
+            let mut answers = Vec::new();
+            for call in calls {
+                answers.extend(answer(handlers, call).await);
+            }
+            (!answers.is_empty()).then_some(Value::Array(answers))
+        }
+        call => answer(handlers, call).await,
+    }
+}
+
+async fn answer(handlers: &impl Handlers, message: &Value) -> Option<Value> {
+    let id = message.get("id");
+    let known = matches!(id, None | Some(Value::Null | Value::Number(_) | Value::String(_)));
+    let version = message.get("jsonrpc").and_then(Value::as_str);
+    let method = message.get("method").and_then(Value::as_str);
+    let (true, Some("2.0"), Some(method)) = (known, version, method) else {
+        let error = JsonRpcError::new(INVALID_REQUEST, "Invalid Request");
+        return Some(reply(id.filter(|_| known), Err(error)));
+    };
+    let outcome = call(handlers, method, message.get("params")).await;
+    // A call without an id is a notification.
+    id.map(|id| reply(Some(id), outcome))
+}
+
+fn reply(id: Option<&Value>, outcome: Result<Value, JsonRpcError>) -> Value {
+    let (name, content) = match outcome {
+        Ok(result) => ("result", result),
+        Err(error) => {
+            let mut content = serde_json::json!({ "code": error.code, "message": error.message });
+            if let Some(data) = error.data {
+                content["data"] = data;
+            }
+            ("error", content)
+        }
+    };
+    let mut reply = serde_json::json!({ "jsonrpc": "2.0", "id": id });
+    reply[name] = content;
+    reply
+}
+
+{% if methods %}
+async fn call(handlers: &impl Handlers, method: &str, params: Option<&Value>) -> Result<Value, JsonRpcError> {
+    match method {
+{% for method in methods %}
+        {{ method.id | string_literal }} => {
+{% if method.params is none %}
+            named(params, &[], true, true)?;
+{% else %}
+            let params = named(
+                params,
+                &[{% for name in method.names %}{{ name | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}],
+                {{ flag(method.by_name) }},
+                {{ flag(method.by_position) }},
+            )?;
+{% endif %}
+{% if method.notification %}
+            Handlers::{{ method.name }}(handlers{% if method.params is not none %}, read(params)?{% endif %}).await?;
+            Ok(Value::Null)
+{% else %}
+            let result = Handlers::{{ method.name }}(handlers{% if method.params is not none %}, read(params)?{% endif %}).await?;
+            written(&result)
+{% endif %}
+        }
+{% endfor %}
+        _ => Err(JsonRpcError::new(METHOD_NOT_FOUND, "Method not found")),
+    }
+}
+
+/// The params by name.
+fn named(
+    params: Option<&Value>,
+    names: &[&str],
+    by_name: bool,
+    by_position: bool,
+) -> Result<Map<String, Value>, JsonRpcError> {
+    match params {
+        None => Ok(Map::new()),
+        Some(Value::Object(params)) if by_name || params.is_empty() => Ok(params.clone()),
+        Some(Value::Array(params)) if (by_position || params.is_empty()) && params.len() <= names.len() => Ok(names
+            .iter()
+            .zip(params)
+            .map(|(name, value)| ((*name).to_owned(), value.clone()))
+            .collect()),
+        Some(_) => Err(invalid_params("The method does not accept params of this structure")),
+    }
+}
+
+/// The error for params that do not fit the method. Its data is a problem document of RFC 9457.
+fn invalid_params(detail: &str) -> JsonRpcError {
+    JsonRpcError::new(INVALID_PARAMS, "Invalid params").with_data(serde_json::json!({
+        "type": "https://goldziher.github.io/spikard/errors/validation-error",
+        "title": "Request Validation Failed",
+        "status": 422,
+        "detail": detail,
+    }))
+}
+{% else %}
+async fn call(_handlers: &impl Handlers, _method: &str, _params: Option<&Value>) -> Result<Value, JsonRpcError> {
+    Err(JsonRpcError::new(METHOD_NOT_FOUND, "Method not found"))
+}
+{% endif %}
+{% if typed %}
+
+fn read<T: DeserializeOwned>(params: Map<String, Value>) -> Result<T, JsonRpcError> {
+    serde_json::from_value(Value::Object(params)).map_err(|error| invalid_params(&error.to_string()))
+}
+{% endif %}
+{% if results %}
+
+fn written(result: &impl Serialize) -> Result<Value, JsonRpcError> {
+    serde_json::to_value(result).map_err(|_| JsonRpcError::new(INTERNAL_ERROR, "Internal error"))
+}
+{% endif %}
+
+/// The application, which answers JSON-RPC calls at `POST /rpc`.
+///
+/// # Errors
+///
+/// Fails when the route cannot be registered.
+pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
+    let handlers = Arc::new(handlers);
+    let mut app = App::new();
+    app.route(
+        RouteBuilder::new(Method::Post, "/rpc").handler_name("rpc"),
+        move |context: RequestContext| {
+            let handlers = Arc::clone(&handlers);
+            let message = context.json::<Value>();
+            async move {
+                let answer = match message {
+                    Ok(message) => dispatch(&*handlers, &message).await,
+                    // Only for a body without a JSON content type. The server itself refuses malformed
+                    // `application/json` with an HTTP 400 problem document.
+                    Err(_) => Some(reply(None, Err(JsonRpcError::new(PARSE_ERROR, "Parse error")))),
+                };
+                respond(answer)
+            }
+        },
+    )?;
+    Ok(app)
+}
+
+fn respond(answer: Option<Value>) -> HandlerResult {
+    Ok(answer.map_or_else(|| HttpResponse::new(StatusCode::NO_CONTENT), HttpResponse::json))
+}
+{% endif %}

@@ -446,11 +446,11 @@ def _php_arity(parameters: str) -> Arity:
 
 
 def php_exports(root: Path) -> Exports:
-    """Read the extension's stub classes and the global `App` class of the PHP package."""
+    """Read the stub classes of the extension and the `App` class of the PHP package."""
     stubs = (root / "crates/spikard-php/stubs/spikard_php_extension.php").read_text(encoding="utf-8")
     classes = {rf"Spikard\Php\{name}" for name in re.findall(r"^\s*(?:final )?class (\w+)", stubs, re.MULTILINE)}
-    app = (root / "packages/php/spikard/App.php").read_text(encoding="utf-8")
-    exports = Exports(modules={"spikard": classes | {"App"}})
+    app = (root / "packages/php/src/App.php").read_text(encoding="utf-8")
+    exports = Exports(modules={"spikard": classes | {r"Spikard\App"}})
     for name, parameters in re.findall(r"public (?:static )?function (\w+)\(([^)]*)\)", app):
         exports.app_methods[name] = _php_arity(parameters)
     exports.constructors = {"App": exports.app_methods.pop("__construct")}
@@ -459,15 +459,15 @@ def php_exports(root: Path) -> Exports:
 
 def scan_php(code: str, exports: Exports, *, strict: bool) -> list[str]:
     """Return what `code` uses that the PHP package does not provide."""
-    app = _app_names(code, r"new \\?App\b")
+    app = _app_names(code, r"new (?:\\?Spikard\\)?App\b")
     known = exports.modules["spikard"]
     used = {name.removeprefix("\\") for name in re.findall(r"\\?\bSpikard(?:\\\w+)+", code)}
     hits = [f"no class `{name}`" for name in sorted(used - known)]
-    for match in re.finditer(r"\bnew App(?=\()", code):
+    for match in re.finditer(r"\bnew (?:\\?Spikard\\)?App(?=\()", code):
         if _bad_arity(split_arguments(code, match.end()), exports.constructors["App"]):
             hits.append("`App` constructor does not take these arguments")
     if strict:
-        declared = set(re.findall(r"\bclass (\w+)", code)) | {"App"}
+        declared = set(re.findall(r"\bclass (\w+)", code))
         declared |= {name.split("\\")[-1] for name in re.findall(r"^use ([\w\\]+)", code, re.MULTILINE)}
         free = set(re.findall(r"(?<![\w\\])(?:new )?([A-Z]\w*)(?=\(|::)", code)) - declared
         hits += [f"`{name}` is never defined or imported" for name in sorted(free)]

@@ -4,16 +4,16 @@ Middleware runs in Rust. The bindings turn on a fixed set of middleware for each
 
 ## Per-route options
 
-A route can set these options. The Python, Ruby and PHP `App` classes accept them, and the Rust `RouteBuilder` has a method for each. The TypeScript `App` does not accept them.
+A route can set these options. The Python, Ruby and PHP `App` classes and the Go `TypedApp` accept them, and the Rust `RouteBuilder` has a method for each. The TypeScript `App` does not accept them.
 
 - CORS and compression
 - Request body limit and request timeout
 - Rate limit
 - Request ID
 - JWT authentication, API key authentication, and authorization
-- Lifecycle hooks and an OpenRPC document
+- An OpenRPC document, which `GET /openrpc.json` serves when JSON-RPC is on
 
-The option names follow each language: `rate_limit` in Python, Ruby and Rust, `rateLimit` in PHP. See [Middleware](../guides/middleware.md) for examples.
+The option names follow each language: `rate_limit` in Python, Ruby and Rust, `rateLimit` in PHP. In Go, pass option functions such as `WithRateLimit` or `WithCors` after the handler. See [Middleware](../guides/middleware.md) for examples.
 
 Middleware does not pass values to a handler in the bindings. A handler receives the request data that its language defines, as [Requests & Responses](../guides/requests.md) shows.
 
@@ -22,4 +22,4 @@ Middleware does not pass values to a handler in the bindings. A handler receives
 - Register lifecycle hooks on `App` with `on_request`, `pre_validation`, `pre_handler`, `on_response` and `on_error`. A request hook can answer the request itself.
 - Call `App::into_router()` and add Tower layers to the Axum router that it returns.
 
-The runtime/middleware split is described in [ADR 0002](../adr/0002-runtime-and-middleware.md), and the hooks in [ADR 0005](../adr/0005-lifecycle-hooks.md).
+[ADR 0028](../adr/0028-define-the-request-pipeline-order.md) sets the order of middleware and hooks for 1.0.0. The server does not follow that order yet.

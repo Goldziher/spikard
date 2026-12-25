@@ -1,0 +1,24 @@
+{
+  "name": "Text body with boundary prefix",
+  "description": "A text body that starts like a multipart boundary is not parsed as multipart",
+  "category": "multipart",
+  "handler": {
+    "route": "/notes",
+    "method": "POST"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/notes",
+    "headers": {
+      "Content-Type": "text/plain"
+    },
+    "body": "--not-a-boundary is how this note starts"
+  },
+  "expected_response": {
+    "status_code": 200,
+    "body": {
+      "handler": "reached"
+    }
+  },
+  "tags": ["multipart", "content_type"]
+}

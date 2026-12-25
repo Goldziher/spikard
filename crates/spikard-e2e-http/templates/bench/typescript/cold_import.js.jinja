@@ -1,0 +1,5 @@
+/** Prints how many milliseconds it takes to import {{ app.import }}. */
+
+const start = performance.now();
+await import("{{ app.import }}");
+console.log(performance.now() - start);

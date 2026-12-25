@@ -24,7 +24,7 @@ import package_tests  # noqa: E402
 from package_tests import SUITES, Counts  # noqa: E402
 
 WORKFLOW = ".github/workflows/ci-bindings.yaml"
-# ~keep Not a Tier 1 or Tier 2 language package: the C ABI has its own smoke test and the CLI is part of the Rust tests.
+# ~keep The C ABI is Tier 2, but no leg of this workflow counts tests for it. ci-rust.yaml tests the CLI.
 NOT_A_PACKAGE = {"c-ffi", "cli"}
 
 JUNIT = """<testsuites><testsuite name="s"><testsuite name="nested">
@@ -217,10 +217,14 @@ class BindingLegTests(unittest.TestCase):
         assert [step["run"] for step in named] == ["python3 scripts/ci/python/package_tests.py ${{ matrix.language }}"]
         assert named[0]["if"] == "matrix.package-tests"
 
-    def test_the_node_package_is_the_one_the_suite_filters(self) -> None:
-        """pnpm exits 0 when its filter matches no package."""
-        package = json.loads((ROOT / "crates/spikard-node/package.json").read_text(encoding="utf-8"))
-        assert package["name"] in SUITES["node"].command(Path())
+    def test_the_node_suite_runs_the_tests_of_the_package(self) -> None:
+        """alef writes the package.json of the binding, so the workspace root declares vitest."""
+        command = SUITES["node"].command(Path())
+        root = ROOT / command[command.index("--root") + 1]
+        assert json.loads((root / "package.json").read_text(encoding="utf-8"))["name"] == "@spikard/node"
+        assert list(root.glob("tests/*.test.mjs"))
+        workspace = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        assert "vitest" in workspace["devDependencies"]
 
 
 if __name__ == "__main__":

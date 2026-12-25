@@ -2,13 +2,13 @@
   "source": "plugin/skills",
   "skill_count": 1,
   "files": {
-    "spikard/SKILL.md": "7adab56a617c09ae2a73c70b2e588d26c5f7c39ba12aff6b5a0590dd35c375b4",
-    "spikard/index.md": "87ae58b9d6d8e8e26995d0b62e134049915abb7aa6d1dffb3822d3f5dad675c0",
-    "spikard/references/cli-reference.md": "ba5c7b242925ce9eefbdf4ca59786ded492544220317cddc717528304eb5276d",
-    "spikard/references/codegen-workflows.md": "f9fd5f787e8d242bf49486729749471ec815ae5c068ebe144a75ad6f5fa7e757",
-    "spikard/references/language-bindings.md": "a4333e7f50712f183577cf0b193677df5b3f1df0fa179c9933248d67d1f20936",
-    "spikard/references/mcp-tools.md": "eb8c712346c4cc4effcc388e80a21bed0ecc1652d0a5854f6007c546d9cbc885",
-    "spikard/references/project-scaffolding.md": "66273ebff107e19b1d93cee871b157149945e0c9a767e28efeb85e9e58c55854",
-    "spikard/references/testing-and-fixtures.md": "29c1d80db668b171de351ad97fee22f00228e51e83ceba5f14422109a9311e04"
+    "spikard/SKILL.md": "871f28ca83ba7cdbd03ffc79901a7b9e5043f406df907560c1a8f2bdc45fe244",
+    "spikard/index.md": "04b8cfe997c95c930cb276790372318d803ae981d22c43c61eea9395e63e8ef6",
+    "spikard/references/cli-reference.md": "5313c911a6b6784622b853dfdf8bf2a29893765d3c7b20f01b909578fe641c3e",
+    "spikard/references/codegen-workflows.md": "e3e1edb7582c4e5692199f7c6021aced00f2e8f3fcee3c3dd923c862365d49c6",
+    "spikard/references/language-bindings.md": "4725eb5ef4996ec8504c46fc7171963ba5362d8f77cf3501df2a7de64cdbfcf1",
+    "spikard/references/mcp-tools.md": "6b2e17dd40bdaa05e88f0a2747b181ccacedf465cf96e605be0ce688b6eef93a",
+    "spikard/references/project-scaffolding.md": "36948bd5554c29ae9d574ba127ca37c3fadae8ff85f3477bfd79b03759405bc6",
+    "spikard/references/testing-and-fixtures.md": "c6049717299b564267b9b74a7296c023f11f3ff60b1e5a1885228aeb8947223f"
   }
 }

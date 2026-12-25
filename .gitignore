@@ -135,7 +135,6 @@ coverage.lcov
 coverage.xml
 htmlcov/
 rust-coverage.lcov
-tarpaulin-report*
 reports/
 results/
 benchmark-results/
@@ -204,16 +203,7 @@ test_apps/elixir/deps/
 test_apps/elixir/mix.lock
 test_apps/elixir/*.beam
 test_apps/ruby/spec/examples.txt
-tools/benchmark-harness/apps/*/_build/
-tools/benchmark-harness/apps/*/deps/
-tools/benchmark-harness/apps/spikard-rust/target/
 tools/benchmark-harness/results/
-tools/benchmark-harness/apps/phalcon/composer.lock
-tools/benchmark-harness/apps/phalcon/.env
-tools/benchmark-harness/apps/phalcon/.env.local
-tools/benchmark-harness/apps/phalcon/logs/
-tools/benchmark-harness/apps/phalcon/cache/
-tools/benchmark-harness/apps/phalcon/tmp/
 
 # --- Misc ---
 snapshots
