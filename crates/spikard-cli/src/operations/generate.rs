@@ -107,6 +107,9 @@ impl GenerateProjectRequest {
 }
 
 /// Generate REST handlers from an `OpenAPI` schema.
+///
+/// The output is a directory with the models, the routes and a file for your handlers. Later runs replace the
+/// models and the routes, and keep the handlers.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -129,7 +132,8 @@ pub struct GenerateOpenapiRequest {
     #[serde(default)]
     pub strict: bool,
 
-    /// Return the code instead of writing it to a file; the CLI prints it. Not together with a directory
+    /// Return the models, the routes and the handlers as one text instead of writing them to files; the CLI
+    /// prints it. Not together with a directory
     #[arg(long, conflicts_with_all = ["out", "output"])]
     #[serde(default)]
     pub stdout: bool,
@@ -459,11 +463,11 @@ fn render_openapi(workspace: &Workspace, request: &GenerateOpenapiRequest) -> Re
 
     let language = language(workspace, &request.options)?;
     let dto = dto_config(language, request.dto)?;
-    // Without a file, the generator returns the code as one text.
+    // Without a directory, the generator returns the code as one text.
     let output = if request.stdout {
         None
     } else {
-        Some(output_file(workspace, &request.options, "openapi_handlers", language)?)
+        Some(destination(workspace, &request.options)?.directory())
     };
     let codegen = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,

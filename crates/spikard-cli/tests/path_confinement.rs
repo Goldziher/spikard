@@ -203,7 +203,7 @@ fn relative_paths_start_at_the_project_around_the_working_directory() {
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(work.join("code/openapi_handlers.py").is_file());
+    assert!(work.join("code/routes.py").is_file());
     assert!(!below.join("code").exists());
 }
 
@@ -224,7 +224,7 @@ fn the_server_uses_the_root_that_the_client_names() {
     );
 
     assert_eq!(error["code"], "path_outside_root");
-    assert!(work.join("code/openapi_handlers.py").is_file());
+    assert!(work.join("code/routes.py").is_file());
     server.finish();
 }
 

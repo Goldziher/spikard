@@ -22,12 +22,13 @@ use super::openrpc::{
 };
 use super::rendered::RenderedFile;
 use super::sql::{SqlCodegenConfig, render_sql};
-use super::{DtoConfig, TargetLanguage, detect_primary_protocol, generate_from_openapi};
+use super::{DtoConfig, TargetLanguage, detect_primary_protocol, generate_from_openapi, generate_project_from_openapi};
 use crate::workspace::Workspace;
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::AsyncApiV3Spec;
 use heck::ToKebabCase;
 use scythe_core::dialect::SqlDialect;
+use spikard_codegen::backend::{Owner, ProjectFile};
 use spikard_codegen::frontend::Diagnostic;
 use spikard_codegen::paths::output_path;
 use spikard_codegen::sql::DecimalMode;
@@ -48,9 +49,10 @@ pub enum SchemaKind {
 /// Type of artifact to generate for a schema
 #[derive(Clone)]
 pub enum CodegenTargetKind {
-    /// Generate server handler code for a language (`OpenAPI` today)
+    /// Generate server code for a language (`OpenAPI` today)
     Server {
         language: TargetLanguage,
+        /// Directory for the files. Without it the code is one source text.
         output: Option<PathBuf>,
     },
     /// Generate `AsyncAPI` fixtures (SSE/WebSocket)
@@ -206,19 +208,22 @@ impl CodegenEngine {
         match (&request.schema_kind, &request.target) {
             (SchemaKind::OpenApi, CodegenTargetKind::Server { language, output }) => {
                 let dto = request.dto.clone().unwrap_or_default();
-                let generated = generate_from_openapi(&request.schema_path, *language, &dto)?;
-                let artifacts = match output {
-                    Some(path) => Artifacts::Files(vec![RenderedFile::generated(
-                        path.clone(),
-                        format!("{} server handlers", language_name(*language)),
-                        *language,
-                        &generated.code,
-                    )]),
-                    None => Artifacts::Inline(generated.code),
+                let Some(directory) = output else {
+                    let generated = generate_from_openapi(&request.schema_path, *language, &dto)?;
+                    return Ok(Rendered {
+                        artifacts: Artifacts::Inline(generated.code),
+                        diagnostics: generated.diagnostics,
+                    });
                 };
+                let project = generate_project_from_openapi(&request.schema_path, *language, &dto)?;
+                let files = project
+                    .files
+                    .iter()
+                    .map(|file| server_file(directory, *language, file))
+                    .collect();
                 Ok(Rendered {
-                    artifacts,
-                    diagnostics: generated.diagnostics,
+                    artifacts: Artifacts::Files(files),
+                    diagnostics: project.diagnostics,
                 })
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncFixtures { output }) => {
@@ -527,11 +532,23 @@ impl CodegenEngine {
     }
 }
 
+fn server_file(directory: &Path, language: TargetLanguage, file: &ProjectFile) -> RenderedFile {
+    let path = output_path(directory, file.name, file.extension);
+    let name = language_name(language);
+    match file.owner {
+        Owner::Generator => {
+            RenderedFile::generated(path, format!("{name} server ({})", file.name), language, &file.code)
+        }
+        Owner::User => RenderedFile::skeleton(path, format!("{name} server handlers"), language, &file.code),
+    }
+}
+
 /// How generated files refer to their schema: the path below the project root, or the file name when
 /// there is no root. An absolute path would make the output depend on the machine.
 fn spec_name(schema: &Path, workspace: Option<&Workspace>) -> String {
     workspace
         .and_then(|workspace| schema.strip_prefix(workspace.root()).ok())
+        .filter(|path| !path.as_os_str().is_empty())
         .or_else(|| schema.file_name().map(Path::new))
         .unwrap_or(schema)
         .components()
@@ -619,6 +636,7 @@ impl std::fmt::Debug for CodegenTargetKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::codegen::rendered::FileOwner;
     use crate::quality::QualityValidator;
     use std::fs;
     use tempfile::tempdir;
@@ -640,6 +658,9 @@ mod tests {
         let schema = workspace.root().join("api").join("openapi.yaml");
         assert_eq!(spec_name(&schema, Some(&workspace)), "api/openapi.yaml");
         assert_eq!(spec_name(&schema, None), "openapi.yaml");
+        let root = workspace.root();
+        let name = root.file_name().expect("a directory name").to_string_lossy();
+        assert_eq!(spec_name(root, Some(&workspace)), name);
     }
 
     fn write_minimal_openapi_schema(path: &Path) {
@@ -700,12 +721,12 @@ mod tests {
     }
 
     #[test]
-    fn generates_openapi_code_to_file_when_output_path_provided() {
+    fn generates_an_openapi_project_when_output_path_provided() {
         let dir = tempdir().unwrap();
         let schema_path = dir.path().join("openapi.json");
         write_minimal_openapi_schema(&schema_path);
 
-        let output_path = dir.path().join("generated.py");
+        let output_path = dir.path().join("generated");
         let outcome = CodegenEngine::execute(CodegenRequest {
             schema_path,
             schema_kind: SchemaKind::OpenApi,
@@ -719,13 +740,21 @@ mod tests {
 
         match outcome {
             CodegenOutcome::Files(assets) => {
-                assert_eq!(assets.len(), 1);
-                assert_eq!(assets[0].path, output_path);
-                assert!(assets[0].description.contains("Python"));
-                assert!(
-                    fs::read_to_string(&assets[0].path)
-                        .unwrap()
-                        .contains("Generated by Spikard OpenAPI code generator")
+                let mut owners = Vec::new();
+                for asset in assets {
+                    assert!(asset.description.contains("Python"));
+                    let content = fs::read_to_string(&asset.path).unwrap();
+                    owners.push((asset.path, FileOwner::of(&content)));
+                }
+                let expected = [
+                    ("__init__.py", FileOwner::Generated),
+                    ("models.py", FileOwner::Generated),
+                    ("routes.py", FileOwner::Generated),
+                    ("handlers.py", FileOwner::Skeleton),
+                ];
+                assert_eq!(
+                    owners,
+                    expected.map(|(name, owner)| (output_path.join(name), Some(owner)))
                 );
             }
             other => panic!("expected file output, got {other:?}"),
@@ -938,7 +967,7 @@ service UserService {
         let dir = tempdir().unwrap();
         let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../testing_data/schemas/todo-api.openapi.yaml");
-        let output_path = dir.path().join("openapi.rs");
+        let output_path = dir.path().join("openapi");
 
         let outcome = CodegenEngine::execute(CodegenRequest {
             schema_path,
@@ -953,12 +982,17 @@ service UserService {
 
         match outcome {
             CodegenOutcome::Files(assets) => {
-                assert_eq!(assets.len(), 1);
-                assert_eq!(assets[0].path, output_path);
-                let contents = fs::read_to_string(&assets[0].path).unwrap();
-                assert!(contents.contains("pub fn build_app() -> Result<App, AppError>"));
-                assert!(contents.contains("pub struct AuthErrorResponse"));
-                assert_rust_passes_quality_gates(&contents);
+                let names: Vec<_> = assets.iter().map(|asset| asset.path.clone()).collect();
+                assert_eq!(
+                    names,
+                    ["mod.rs", "models.rs", "routes.rs", "handlers.rs"].map(|name| output_path.join(name))
+                );
+                let code: String = names.iter().map(|path| fs::read_to_string(path).unwrap()).collect();
+                QualityValidator::new(TargetLanguage::Rust)
+                    .check_project(&output_path)
+                    .expect("the files fit together");
+                assert!(code.contains("pub fn build_app(handlers: impl Handlers) -> Result<App, AppError>"));
+                assert!(code.contains("pub struct AuthErrorResponse"));
             }
             other => panic!("expected file output, got {other:?}"),
         }

@@ -7,8 +7,8 @@
 use super::{DtoConfig, ElixirGenerator, OpenApiGenerator, PhpGenerator, PythonDtoStyle, TargetLanguage};
 use anyhow::{Context, Result};
 use openapiv3::{OpenAPI, ReferenceOr};
-use spikard_codegen::backend::{Backend, Generated, PythonModels};
-use spikard_codegen::frontend::{Diagnostic, DiagnosticKind, Support, openapi};
+use spikard_codegen::backend::{Backend, Generated, Project, PythonModels};
+use spikard_codegen::frontend::{Diagnostic, DiagnosticKind, Parsed, Support, openapi};
 use spikard_codegen::ir::{HttpMethod, MediaKind};
 use std::path::Path;
 
@@ -25,7 +25,7 @@ const PREVIEW_SUPPORT: Support = Support {
     response_bodies: &[MediaKind::Json],
 };
 
-/// Generate server code from an `OpenAPI` schema file.
+/// Generate server code from an `OpenAPI` schema file, as one source text.
 ///
 /// The result has the code and a diagnostic for each construct that the code does not carry.
 ///
@@ -33,18 +33,42 @@ const PREVIEW_SUPPORT: Support = Support {
 ///
 /// Returns an error if the schema cannot be read, is not valid, or the generator fails.
 pub fn generate_from_openapi(schema_path: &Path, language: TargetLanguage, dto: &DtoConfig) -> Result<Generated> {
-    let text = read(schema_path)?;
-    let parsed = openapi::parse(&text).with_context(|| parse_failure(schema_path))?;
+    let (code, diagnostics) = match Generator::for_schema(schema_path, language, dto)? {
+        Generator::Backend(backend, parsed) => return Ok(backend.generate(*parsed)?),
+        Generator::Php(generator, diagnostics) => (generator.generate()?, diagnostics),
+        Generator::Elixir(generator, diagnostics) => (generator.generate()?, diagnostics),
+    };
+    Ok(Generated { code, diagnostics })
+}
 
-    let backend = match language {
-        TargetLanguage::Rust => Backend::Rust,
-        TargetLanguage::Python => Backend::Python(match dto.python {
-            PythonDtoStyle::Dataclass => PythonModels::Dataclass,
-            PythonDtoStyle::Msgspec => PythonModels::Msgspec,
-        }),
-        TargetLanguage::TypeScript => Backend::TypeScript,
-        TargetLanguage::Ruby => Backend::Ruby,
-        TargetLanguage::Php | TargetLanguage::Elixir => {
+/// Generate server code from an `OpenAPI` schema file, with the handlers of the user in a file of
+/// their own.
+///
+/// # Errors
+///
+/// The same as for [`generate_from_openapi`].
+pub fn generate_project_from_openapi(schema_path: &Path, language: TargetLanguage, dto: &DtoConfig) -> Result<Project> {
+    let (files, diagnostics) = match Generator::for_schema(schema_path, language, dto)? {
+        Generator::Backend(backend, parsed) => return Ok(backend.project(*parsed)?),
+        Generator::Php(generator, diagnostics) => (generator.project()?, diagnostics),
+        Generator::Elixir(generator, diagnostics) => (generator.project()?, diagnostics),
+    };
+    Ok(Project { files, diagnostics })
+}
+
+/// The generator of a language with the document it reads. The previews carry the diagnostics that
+/// the front end has for them.
+enum Generator {
+    Backend(Backend, Box<Parsed>),
+    Php(Box<PhpGenerator>, Vec<Diagnostic>),
+    Elixir(Box<ElixirGenerator>, Vec<Diagnostic>),
+}
+
+impl Generator {
+    fn for_schema(schema_path: &Path, language: TargetLanguage, dto: &DtoConfig) -> Result<Self> {
+        let text = read(schema_path)?;
+        let parsed = openapi::parse(&text).with_context(|| parse_failure(schema_path))?;
+        let preview = |parsed: Parsed| {
             let spec = parse_document(&text).with_context(|| parse_failure(schema_path))?;
             let mut diagnostics = parsed.supported_by(&PREVIEW_SUPPORT).diagnostics;
             for diagnostic in skipped_path_items(&spec) {
@@ -53,15 +77,30 @@ pub fn generate_from_openapi(schema_path: &Path, language: TargetLanguage, dto: 
                     diagnostics.push(diagnostic);
                 }
             }
-            let code = if language == TargetLanguage::Php {
-                PhpGenerator::new(spec, dto.php).generate()?
-            } else {
-                ElixirGenerator::new(spec, dto.elixir).generate()?
-            };
-            return Ok(Generated { code, diagnostics });
-        }
-    };
-    Ok(backend.generate(parsed)?)
+            anyhow::Ok((spec, diagnostics))
+        };
+        let backend = match language {
+            TargetLanguage::Rust => Backend::Rust,
+            TargetLanguage::Python => Backend::Python(match dto.python {
+                PythonDtoStyle::Dataclass => PythonModels::Dataclass,
+                PythonDtoStyle::Msgspec => PythonModels::Msgspec,
+            }),
+            TargetLanguage::TypeScript => Backend::TypeScript,
+            TargetLanguage::Ruby => Backend::Ruby,
+            TargetLanguage::Php => {
+                let (spec, diagnostics) = preview(parsed)?;
+                return Ok(Self::Php(Box::new(PhpGenerator::new(spec, dto.php)), diagnostics));
+            }
+            TargetLanguage::Elixir => {
+                let (spec, diagnostics) = preview(parsed)?;
+                return Ok(Self::Elixir(
+                    Box::new(ElixirGenerator::new(spec, dto.elixir)),
+                    diagnostics,
+                ));
+            }
+        };
+        Ok(Self::Backend(backend, Box::new(parsed)))
+    }
 }
 
 /// Parse an `OpenAPI` schema from a file (JSON or YAML)

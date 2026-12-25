@@ -1,7 +1,7 @@
 //! One request for every operation, in the spelling of both front ends, with its input files.
 //!
-//! The schemas are deliberately small. Several generators walk hash maps, so the order of their
-//! output differs between two processes as soon as a map has two entries, whichever front end runs.
+//! Every map in the schemas has several entries, whose order in the output must not depend on the
+//! process.
 
 #![allow(dead_code, reason = "each test binary uses a part of this module")]
 
@@ -23,13 +23,39 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Note" }
+    post:
+      operationId: addNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewNote" }
+      responses:
+        "201":
+          description: The new note
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Note" }
 components:
   schemas:
     Note:
       type: object
+      required: [text, author]
+      properties:
+        text: { type: string }
+        author: { $ref: "#/components/schemas/Author" }
+    NewNote:
+      type: object
       required: [text]
       properties:
         text: { type: string }
+        draft: { type: boolean }
+    Author:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        email: { type: string }
 "##;
 
 const ASYNCAPI: &str = r##"
@@ -42,6 +68,7 @@ channels:
     address: /pings
     messages:
       ping: { $ref: "#/components/messages/ping" }
+      pong: { $ref: "#/components/messages/pong" }
 components:
   messages:
     ping:
@@ -50,6 +77,14 @@ components:
         required: [text]
         properties:
           text: { type: string }
+          count: { type: integer }
+    pong:
+      payload:
+        type: object
+        required: [text]
+        properties:
+          text: { type: string }
+          late: { type: boolean }
 "##;
 
 const OPENRPC: &str = r#"{
@@ -60,9 +95,21 @@ const OPENRPC: &str = r#"{
       "name": "echo",
       "params": [{ "name": "text", "required": true, "schema": { "type": "string" } }],
       "result": { "name": "text", "schema": { "type": "string" } }
+    },
+    {
+      "name": "repeat",
+      "params": [
+        { "name": "text", "required": true, "schema": { "type": "string" } },
+        { "name": "times", "required": true, "schema": { "type": "integer" } }
+      ],
+      "result": { "name": "text", "schema": { "type": "string" } }
     }
   ]
 }"#;
+
+const GRAPHQL: &str = "type Query {\n  user(id: ID!): User\n  posts: [Post!]!\n}\n\n\
+                       type User {\n  id: ID!\n  name: String!\n}\n\n\
+                       type Post {\n  id: ID!\n  author: User!\n}\n";
 
 const PROTO: &str = r#"syntax = "proto3";
 
@@ -81,6 +128,12 @@ package demo;
 
 message EchoMessage {
   string text = 1;
+  Origin origin = 2;
+}
+
+message Origin {
+  string host = 1;
+  int32 port = 2;
 }
 "#;
 
@@ -114,7 +167,7 @@ pub fn generation_cases() -> Vec<Case> {
             command: "generate",
             options: &[],
             arguments: json!({}),
-            creates: &["configured/openapi_handlers.py"],
+            creates: &["configured/handlers.py", "configured/models.py", "configured/routes.py"],
         },
         Case {
             tool: "generate_openapi",
@@ -131,7 +184,7 @@ pub fn generation_cases() -> Vec<Case> {
             arguments: json!({
                 "schema": "openapi.yaml", "language": "python", "dto": "dataclass", "out": "code"
             }),
-            creates: &["code/openapi_handlers.py"],
+            creates: &["code/handlers.py", "code/models.py", "code/routes.py"],
         },
         Case {
             tool: "generate_asyncapi_handlers",
@@ -257,7 +310,7 @@ pub fn reset(workdir: &Path) {
         ("openapi.yaml", OPENAPI),
         ("asyncapi.yaml", ASYNCAPI),
         ("openrpc.json", OPENRPC),
-        ("schema.graphql", "type Query {\n  hello: String!\n}\n"),
+        ("schema.graphql", GRAPHQL),
         ("echo.proto", PROTO),
         ("proto/messages.proto", PROTO_MESSAGES),
         (

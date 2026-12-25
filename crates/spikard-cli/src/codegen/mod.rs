@@ -34,7 +34,7 @@ pub use graphql::{
     generate_rust_graphql, generate_typescript_graphql, parse_graphql_schema, parse_graphql_sdl,
     parse_graphql_sdl_string,
 };
-pub use openapi::{generate_from_openapi, parse_openapi_schema};
+pub use openapi::{generate_from_openapi, generate_project_from_openapi, parse_openapi_schema};
 pub use openrpc::{
     generate_php_handler_app as generate_openrpc_php_handler_app,
     generate_python_handler_app as generate_openrpc_python_handler_app,

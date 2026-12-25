@@ -129,6 +129,13 @@ pub enum OperationError {
         path: PathBuf,
     },
 
+    /// A file is where a directory for the output should be
+    #[error("cannot write into '{path}': it is a file, not a directory")]
+    OutputIsFile {
+        /// Path of the file
+        path: PathBuf,
+    },
+
     /// Two files of one run have the same path
     #[error("two generated files would be written to '{path}'")]
     DuplicateOutput {
@@ -363,6 +370,7 @@ impl OperationError {
             | Self::InvalidArguments(_)
             | Self::InvalidProjectName { .. }
             | Self::OutputIsDirectory { .. }
+            | Self::OutputIsFile { .. }
             | Self::DuplicateOutput { .. }
             | Self::Doctor(_) => ErrorCode::UsageError,
             Self::Workspace(error) => workspace_code(error),
@@ -424,6 +432,7 @@ impl OperationError {
             Self::InputNotFound { path, .. }
             | Self::UnusableSchema { path, .. }
             | Self::OutputIsDirectory { path }
+            | Self::OutputIsFile { path }
             | Self::DuplicateOutput { path }
             | Self::Workspace(
                 WorkspaceError::UnusableRoot { path, .. }
@@ -468,6 +477,7 @@ impl OperationError {
             }
             Self::RbsWithoutRuby { .. } => "Use the target `all`, `types`, `resolvers` or `schema`.",
             Self::OutputIsDirectory { .. } => "Name another directory, or move the one that is in the way.",
+            Self::OutputIsFile { .. } => "Name a directory. The files of the output are written into it.",
             Self::DuplicateOutput { .. } => {
                 "Two targets of one kind and language need different `out` directories. A file named with the \
                  deprecated --output needs the extension of the language, because the RBS signatures of Ruby have \

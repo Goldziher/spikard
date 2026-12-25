@@ -535,6 +535,81 @@ impl QualityValidator {
         Ok(report)
     }
 
+    /// Checks that the files of a generated project fit together
+    ///
+    /// Python, TypeScript, Rust and Elixir check the types or compile. Ruby and PHP have no compiler
+    /// that sees a missing handler, so they load the application, with stand-ins for its libraries.
+    ///
+    /// # Returns
+    ///
+    /// - `Ok(())` if the handlers satisfy the generated interface
+    /// - `Err(QualityError::ValidationFailed)` with the output of the tool if they do not
+    pub fn check_project(&self, directory: &Path) -> Result<(), QualityError> {
+        match self.language {
+            TargetLanguage::Python => {
+                let project = self.write_temp_python_project("")?;
+                let workdir = project.workdir.path();
+                copy_files(directory, &workdir.join("api"))?;
+                fs::write(
+                    workdir.join("pyrefly.toml"),
+                    "python-version = \"3.10\"\npreset = \"strict\"\nproject-includes = [\"api/**/*.py\"]\n\
+                     search-path = [\"stubs\"]\n",
+                )?;
+                let root = workspace_root();
+                let root = root.to_string_lossy();
+                self.run_tool_in_dir("uv", &["run", "--project", &root, "pyrefly", "check"], workdir, "")
+            }
+            TargetLanguage::TypeScript => {
+                let project = self.write_temp_typescript_project("import \"./api/handlers.js\";\n")?;
+                copy_files(directory, &project.workdir.path().join("api"))?;
+                let config = project.config_path.to_string_lossy();
+                self.run_tool_in_dir(
+                    "pnpm",
+                    &["exec", "tsc", "--strict", "--noEmit", "--project", &config],
+                    Path::new("."),
+                    "",
+                )
+            }
+            TargetLanguage::Rust => {
+                let project = self.write_temp_rust_project("pub mod api;\n")?;
+                copy_files(directory, &project.workdir.path().join("src/api"))?;
+                let manifest = project.manifest_path.to_string_lossy();
+                let _guard = cargo_lock_guard();
+                self.run_tool_in_dir(
+                    "cargo",
+                    &["clippy", "--manifest-path", &manifest, "--", "-D", "warnings"],
+                    project.workdir.path(),
+                    "",
+                )
+            }
+            TargetLanguage::Ruby => {
+                let workdir = tempdir()?;
+                fs::write(workdir.path().join("dry-types.rb"), RUBY_TYPES_STUB)?;
+                fs::write(workdir.path().join("dry-struct.rb"), "")?;
+                fs::write(workdir.path().join("spikard.rb"), RUBY_SPIKARD_STUB)?;
+                let libraries = workdir.path().to_string_lossy();
+                self.run_tool_in_dir(
+                    "ruby",
+                    &["-I", &libraries, "-r", "./handlers.rb", "-e", ""],
+                    directory,
+                    "",
+                )
+            }
+            TargetLanguage::Php => self.run_tool_in_dir(
+                "php",
+                &["-r", "require 'Routes.php'; SpikardGenerated\\createControllers();"],
+                directory,
+                "",
+            ),
+            TargetLanguage::Elixir => {
+                let project = self.write_temp_elixir_project("")?;
+                copy_files(directory, &project.workdir.path().join("lib/api"))?;
+                self.run_tool_in_dir("mix", &["compile", "--warnings-as-errors"], project.workdir.path(), "")
+            }
+        }
+        .map(|_| ())
+    }
+
     /// Writes code to a temporary file with the specified extension
     ///
     /// # Arguments
@@ -716,10 +791,7 @@ impl QualityValidator {
         )
         .map_err(|e| QualityError::IoError(e.to_string()))?;
 
-        Ok(TypeScriptTempProject {
-            _workdir: workdir,
-            config_path,
-        })
+        Ok(TypeScriptTempProject { workdir, config_path })
     }
 
     fn write_temp_elixir_project(&self, code: &str) -> Result<ElixirTempProject, QualityError> {
@@ -1158,7 +1230,7 @@ struct RustTempProject {
 }
 
 struct TypeScriptTempProject {
-    _workdir: TempDir,
+    workdir: TempDir,
     config_path: PathBuf,
 }
 
@@ -1170,6 +1242,46 @@ struct PythonTempProject {
 struct ElixirTempProject {
     workdir: TempDir,
     generated_path: PathBuf,
+}
+
+/// Accepts every declaration of a model.
+const RUBY_TYPES_STUB: &str = r"module Dry
+  class Anything
+    def self.method_missing(*, **) = self
+    def self.const_missing(_name) = self
+    def self.respond_to_missing?(*) = true
+  end
+
+  class Struct < Anything
+  end
+
+  def self.Types
+    Module.new do
+      def self.included(types)
+        types.define_singleton_method(:const_missing) { |_name| Anything }
+        types.define_singleton_method(:method_missing) { |*, **| Anything }
+      end
+    end
+  end
+end
+";
+
+const RUBY_SPIKARD_STUB: &str = r"module Spikard
+  class App
+    %i[get post put patch delete head options trace].each do |name|
+      define_method(name) { |*, **| nil }
+    end
+  end
+end
+";
+
+fn copy_files(from: &Path, to: &Path) -> Result<(), QualityError> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        fs::copy(entry.path(), to.join(entry.file_name()))?;
+    }
+    Ok(())
 }
 
 fn write_python_validation_stubs(root: &Path) -> Result<(), QualityError> {

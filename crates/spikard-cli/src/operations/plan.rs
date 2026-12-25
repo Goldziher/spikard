@@ -384,6 +384,9 @@ fn apply(steps: Vec<Step>, force: bool) -> Result<(), OperationError> {
 }
 
 fn plan(workspace: &Workspace, mut file: RenderedFile, force: bool) -> Result<Step, OperationError> {
+    if let Some(path) = file_above(workspace, &file.path) {
+        return Err(OperationError::OutputIsFile { path });
+    }
     // File names can come from the schema, so every path is checked, not only the requested output.
     file.path = workspace.confine(&file.path)?;
     if file.path.is_dir() {
@@ -400,6 +403,15 @@ fn plan(workspace: &Workspace, mut file: RenderedFile, force: bool) -> Result<St
         FileAction::Create
     };
     Ok(Step { file, action })
+}
+
+/// The file of the project that is where a directory above `path` should be.
+fn file_above(workspace: &Workspace, path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .skip(1)
+        .filter_map(|above| workspace.confine(above).ok())
+        .find(|above| above.exists())
+        .filter(|above| above.is_file())
 }
 
 /// Who owns the file that is at the path of `file` now.
@@ -688,5 +700,17 @@ mod tests {
         fs::create_dir(workspace.root().join("api.py")).expect("create directory");
         let error = run(&workspace, vec![generated("api.py", "a = 1\n")], FORCE).expect_err("a directory is there");
         assert!(matches!(error, OperationError::OutputIsDirectory { .. }));
+    }
+
+    #[test]
+    fn a_file_is_never_used_as_a_directory() {
+        let (_directory, workspace) = project();
+        fs::write(workspace.root().join("api.py"), "mine\n").expect("write user file");
+        let error =
+            run(&workspace, vec![generated("api.py/models.py", "a = 1\n")], FORCE).expect_err("a file is there");
+        assert!(
+            matches!(&error, OperationError::OutputIsFile { path } if path.ends_with("api.py")),
+            "{error}"
+        );
     }
 }

@@ -289,7 +289,7 @@ fn a_client_with_the_token_can_use_the_tools() {
     }))
     .result();
     assert_eq!(called["structuredContent"]["files"][0]["action"], "create", "{called}");
-    assert!(work.join("code/openapi_handlers.py").is_file());
+    assert!(work.join("code/handlers.py").is_file());
 
     let (stdout, log) = server.stop();
     assert_eq!(stdout, "");

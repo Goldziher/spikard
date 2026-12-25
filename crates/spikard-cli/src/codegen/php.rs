@@ -7,8 +7,22 @@ use openapiv3::{
     OpenAPI, Operation, Parameter, ParameterData, ParameterSchemaOrContent, ReferenceOr, Schema, SchemaKind,
     StringFormat, Type, VariantOrUnknownOrEmpty,
 };
+use spikard_codegen::backend::{Owner, ProjectFile};
 use spikard_codegen::escape::{IdentifierKind, Language, php};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Which version of the method for an operation is generated.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MethodForm {
+    /// A route that the user completes in place
+    Route,
+    /// A member of an interface
+    Declaration,
+    /// A route that calls the member of the interface
+    Delegate,
+    /// The member of the interface, which the user completes
+    Stub,
+}
 
 pub struct PhpGenerator {
     spec: OpenAPI,
@@ -39,6 +53,68 @@ impl PhpGenerator {
         output.push_str(&self.generate_main());
 
         Ok(output)
+    }
+
+    /// Generate the models and routes apart from the handlers, which the user completes.
+    ///
+    /// Every group of routes is a controller that calls an interface. PHP refuses to load a handler
+    /// class that lacks a method of its interface.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the generator does not support a construct of the schema.
+    pub fn project(&self) -> Result<Vec<ProjectFile>> {
+        let file = |name, owner, code: String| ProjectFile {
+            name,
+            extension: "php",
+            owner,
+            code: format!("{}\n", code.trim_end()),
+        };
+        let header = self.generate_header();
+        let models = format!("{header}{}", self.generate_models()?);
+        let mut routes = format!("{header}require_once __DIR__ . '/Models.php';\n\n");
+        let mut handlers = "<?php\n\ndeclare(strict_types=1);\n\nnamespace SpikardGenerated;\n\n\
+                            require_once __DIR__ . '/Routes.php';\n\n"
+            .to_owned();
+        let mut instances = String::new();
+        for (controller, operations) in self.group_operations_by_controller() {
+            let group = controller.strip_suffix("Controller").unwrap_or(&controller);
+            routes.push_str(&format!(
+                "/**\n * What the routes of {controller} need\n */\ninterface {group}Handlers\n{{\n{}}}\n\n",
+                self.methods(&operations, MethodForm::Declaration)?
+            ));
+            routes.push_str(&format!(
+                "/**\n * {controller} - Generated controller for API routes\n */\nfinal class {controller}\n{{\n    \
+                 public function __construct(private readonly {group}Handlers $handlers)\n    {{\n    }}\n\n{}}}\n\n",
+                self.methods(&operations, MethodForm::Delegate)?
+            ));
+            handlers.push_str(&format!(
+                "final class {group}Handler implements {group}Handlers\n{{\n{}}}\n\n",
+                self.methods(&operations, MethodForm::Stub)?
+            ));
+            instances.push_str(&format!("        new {controller}(new {group}Handler()),\n"));
+        }
+        routes.push_str(&format!(
+            "/**\n * One controller for every group of routes, with the handlers of Handlers.php.\n *\n \
+             * @return list<object>\n */\nfunction createControllers(): array\n{{\n    \
+             require_once __DIR__ . '/Handlers.php';\n\n    return [\n{instances}    ];\n}}\n"
+        ));
+        Ok(vec![
+            file("Models", Owner::Generator, models),
+            file("Routes", Owner::Generator, routes),
+            file("Handlers", Owner::User, handlers),
+        ])
+    }
+
+    fn methods(&self, operations: &[(String, String, Operation)], form: MethodForm) -> Result<String> {
+        let methods: Vec<_> = operations
+            .iter()
+            .map(|(path, method, operation)| {
+                let code = self.generate_route_handler(path, method, operation, form)?;
+                Ok(format!("{}\n", code.trim_end()))
+            })
+            .collect::<Result<_>>()?;
+        Ok(methods.join("\n"))
     }
 
     /// Generate PHP file header with strict types and namespace declaration
@@ -1087,7 +1163,7 @@ impl PhpGenerator {
         output.push_str(&format!("class {controller_name}\n{{\n"));
 
         for (path, method, operation) in routes {
-            output.push_str(&self.generate_route_handler(path, method, operation)?);
+            output.push_str(&self.generate_route_handler(path, method, operation, MethodForm::Route)?);
         }
 
         output.push_str("}\n");
@@ -1096,17 +1172,25 @@ impl PhpGenerator {
     }
 
     /// Generate a single route handler method
-    fn generate_route_handler(&self, path: &str, method: &str, operation: &Operation) -> Result<String> {
+    fn generate_route_handler(
+        &self,
+        path: &str,
+        method: &str,
+        operation: &Operation,
+        form: MethodForm,
+    ) -> Result<String> {
         let mut output = String::new();
         let method_name = self.extract_handler_method_name(operation, method, path);
         let (path_params, query_params, body_type, return_type) =
             self.extract_handler_parameters(operation, &mut output)?;
 
-        output.push_str(&format!(
-            "    #[Route({}, methods: ['{}'])]\n",
-            php::string_literal(path),
-            method.to_uppercase()
-        ));
+        if matches!(form, MethodForm::Route | MethodForm::Delegate) {
+            output.push_str(&format!(
+                "    #[Route({}, methods: ['{}'])]\n",
+                php::string_literal(path),
+                method.to_uppercase()
+            ));
+        }
 
         self.append_function_signature(
             &mut output,
@@ -1116,7 +1200,19 @@ impl PhpGenerator {
             body_type.as_deref(),
             &return_type,
         );
-        self.append_function_body(&mut output);
+        match form {
+            MethodForm::Route | MethodForm::Stub => {
+                output.push_str("\n    {\n");
+                self.append_function_body(&mut output);
+            }
+            MethodForm::Declaration => output.push_str(";\n"),
+            MethodForm::Delegate => {
+                let arguments = argument_names(&path_params, &query_params, body_type.is_some()).join(", ");
+                output.push_str(&format!(
+                    "\n    {{\n        return $this->handlers->{method_name}({arguments});\n    }}\n"
+                ));
+            }
+        }
 
         Ok(output)
     }
@@ -1314,7 +1410,7 @@ impl PhpGenerator {
         }
 
         output.push_str(&params.join(", "));
-        output.push_str(&format!("): {return_type}\n    {{\n"));
+        output.push_str(&format!("): {return_type}"));
     }
 
     /// Append placeholder function body.
@@ -1354,16 +1450,34 @@ impl PhpGenerator {
  * Symfony will automatically discover the routes.
  */
 
-/**
- * Application Information:
- * Title: {}
- * Version: {}
- * OpenAPI: {}
- */
+{}
 ",
-            self.spec.info.title, self.spec.info.version, self.spec.openapi
+            php::docstring(
+                &format!(
+                    "Application Information:\nTitle: {}\nVersion: {}\nOpenAPI: {}",
+                    self.spec.info.title, self.spec.info.version, self.spec.openapi
+                ),
+                0
+            )
         )
     }
+}
+
+/// The arguments of a handler method in the order of its signature.
+fn argument_names(path: &[(String, String)], query: &[(String, String, bool)], body: bool) -> Vec<String> {
+    let query = |required| {
+        query
+            .iter()
+            .filter(move |(_, _, needed)| *needed == required)
+            .map(|(name, ..)| name.as_str())
+    };
+    path.iter()
+        .map(|(name, _)| name.as_str())
+        .chain(query(true))
+        .chain(body.then_some("body"))
+        .chain(query(false))
+        .map(|name| format!("${name}"))
+        .collect()
 }
 
 fn type_identifier(name: &str) -> String {

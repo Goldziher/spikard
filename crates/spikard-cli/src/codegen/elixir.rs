@@ -9,6 +9,7 @@ use openapiv3::{
     StatusCode, StringFormat, Type, VariantOrUnknownOrEmpty,
 };
 use serde_json::{Map, Number, Value};
+use spikard_codegen::backend::{Owner, ProjectFile};
 use spikard_codegen::escape::{IdentifierKind, Language, elixir};
 
 use crate::codegen::SchemaRegistry;
@@ -38,6 +39,27 @@ impl ElixirGenerator {
     pub fn new(spec: OpenAPI, style: ElixirDtoStyle) -> Self {
         let registry = SchemaRegistry::from_spec(&spec);
         Self { spec, registry, style }
+    }
+
+    /// Generate the router apart from the handlers, which the user completes. The router has a
+    /// callback for every operation, so the compiler warns about a handler that is not defined.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the generator does not support a construct of the schema.
+    pub fn project(&self) -> Result<Vec<ProjectFile>> {
+        let (router, handlers) = self.router_and_handlers()?;
+        let file = |name, owner, code: String| ProjectFile {
+            name,
+            extension: "ex",
+            owner,
+            code: format!("{}\n", code.trim_end()),
+        };
+        let router = format!("{}{}{router}", self.generate_header(), self.generate_models()?);
+        Ok(vec![
+            file("router", Owner::Generator, router),
+            file("handlers", Owner::User, handlers),
+        ])
     }
 
     fn root_module_name(&self) -> String {
@@ -589,13 +611,71 @@ impl ElixirGenerator {
         helpers
     }
 
+    /// The rest of the router module, and the module with a stub for every operation.
+    fn router_and_handlers(&self) -> Result<(String, String)> {
+        let module_name = self.root_module_name();
+        let mut router = String::new();
+        let mut handlers = String::new();
+        let mut helper_usage = ElixirParamHelperUsage::default();
+
+        handlers.push_str(&format!(
+            "defmodule {module_name}.Handlers do\n  @moduledoc false\n\n  @behaviour {module_name}.Router\n\n  \
+             alias Spikard.Response\n\n"
+        ));
+
+        self.iter_paths(|path, method, operation| {
+            let operation_id = elixir::identifier(
+                &self.generate_operation_id(path, method, operation),
+                IdentifierKind::Function,
+            )
+            .to_string();
+            let (prelude, options) = self.route_options(&operation_id, operation)?;
+            if !prelude.is_empty() {
+                router.push_str(&prelude);
+            }
+
+            router.push_str(&format!(
+                "  @callback {operation_id}(Spikard.Request.t()) :: Spikard.Response.t()\n"
+            ));
+            let route = elixir::string_literal(&self.route_path(path));
+            let handler_ref = format!("&Handlers.{operation_id}/1");
+            if options.is_empty() {
+                router.push_str(&format!("  {method} {route}, {handler_ref}"));
+            } else {
+                router.push_str(&format!(
+                    "  {}({}, {}, {})",
+                    method,
+                    route,
+                    handler_ref,
+                    options.join(", ")
+                ));
+            }
+            router.push_str("\n\n");
+
+            self.collect_param_helper_usage(operation, &mut helper_usage);
+            handlers.push_str(&self.handler_stub(operation, &operation_id));
+            Ok(())
+        })?;
+
+        while router.ends_with("\n\n") {
+            router.pop();
+        }
+        router.push_str("end\n\n");
+        while handlers.ends_with("\n\n") {
+            handlers.pop();
+        }
+        handlers.push_str(&self.render_param_helpers(&helper_usage));
+        handlers.push_str("end\n");
+        Ok((router, handlers))
+    }
+
     fn handler_stub(&self, operation: &Operation, operation_id: &str) -> String {
         let mut code = String::new();
         let has_request_data = !operation.parameters.is_empty() || operation.request_body.is_some();
         let request_name = if has_request_data { "request" } else { "_request" };
 
         code.push_str(&format!(
-            "  @spec {operation_id}(Spikard.Request.t()) :: Spikard.Response.t()\n"
+            "  @impl true\n  @spec {operation_id}(Spikard.Request.t()) :: Spikard.Response.t()\n"
         ));
         code.push_str(&format!("  def {operation_id}({request_name}) do\n"));
 
@@ -688,56 +768,7 @@ impl OpenApiGenerator for ElixirGenerator {
     }
 
     fn generate_routes(&self) -> Result<String> {
-        let module_name = self.root_module_name();
-        let mut router = String::new();
-        let mut handlers = String::new();
-        let mut helper_usage = ElixirParamHelperUsage::default();
-
-        handlers.push_str(&format!(
-            "defmodule {module_name}.Handlers do\n  @moduledoc false\n\n  alias Spikard.Response\n\n"
-        ));
-
-        self.iter_paths(|path, method, operation| {
-            let operation_id = elixir::identifier(
-                &self.generate_operation_id(path, method, operation),
-                IdentifierKind::Function,
-            )
-            .to_string();
-            let (prelude, options) = self.route_options(&operation_id, operation)?;
-            if !prelude.is_empty() {
-                router.push_str(&prelude);
-            }
-
-            let route = elixir::string_literal(&self.route_path(path));
-            let handler_ref = format!("&Handlers.{operation_id}/1");
-            if options.is_empty() {
-                router.push_str(&format!("  {method} {route}, {handler_ref}"));
-            } else {
-                router.push_str(&format!(
-                    "  {}({}, {}, {})",
-                    method,
-                    route,
-                    handler_ref,
-                    options.join(", ")
-                ));
-            }
-            router.push_str("\n\n");
-
-            self.collect_param_helper_usage(operation, &mut helper_usage);
-            handlers.push_str(&self.handler_stub(operation, &operation_id));
-            Ok(())
-        })?;
-
-        while router.ends_with("\n\n") {
-            router.pop();
-        }
-        router.push_str("end\n\n");
-        while handlers.ends_with("\n\n") {
-            handlers.pop();
-        }
-        handlers.push_str(&self.render_param_helpers(&helper_usage));
-        handlers.push_str("end\n");
-
+        let (router, handlers) = self.router_and_handlers()?;
         Ok(format!("{router}{handlers}"))
     }
 }
