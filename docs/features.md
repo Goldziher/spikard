@@ -57,7 +57,7 @@ These bindings start a server and register routes with JSON handlers:
 - Python: [example app](https://github.com/Goldziher/spikard/blob/main/e2e/ergonomic/python/server.py), [reference](reference/api-python.md)
 - TypeScript/Node: [example app](https://github.com/Goldziher/spikard/blob/main/e2e/ergonomic/node/server.mjs), [reference](reference/api-typescript.md)
 - Ruby: [example app](https://github.com/Goldziher/spikard/blob/main/e2e/ergonomic/ruby/server.rb), [reference](reference/api-ruby.md)
-- PHP: [example](getting-started/quickstart.md), [reference](reference/api-php.md)
+- PHP: [example](guides/deployment.md#local-run-options), [reference](reference/api-php.md)
 - Elixir: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/elixir/app_harness.exs), [reference](reference/api-elixir.md)
 - Go: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/go/cmd/harness/main.go), [reference](reference/api-go.md)
 - Java: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/java/src/test/java/dev/spikard/e2e/HarnessMain.java), [reference](reference/api-java.md)
@@ -72,7 +72,9 @@ C# and Kotlin have an `App` class, but no test or example starts a server with i
 - C#: [reference](reference/api-csharp.md)
 - Kotlin: [reference](reference/api-kotlin.md)
 
-CI does not run the example apps, and the generated e2e suites do not yet show that every binding works
+CI has jobs that test the programs in `examples/` for Rust, Python, TypeScript, Ruby, PHP and Elixir, but
+[some of these programs do not work yet](guides/examples.md). CI does not run the example apps in `e2e/ergonomic/`, and
+the generated e2e suites do not yet show that every binding works
 ([#212](https://github.com/Goldziher/spikard/issues/212)).
 
 These bindings are experimental:

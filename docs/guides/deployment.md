@@ -24,7 +24,8 @@ either into a container. The `spikard` CLI has no command that serves an applica
 === "PHP"
 
     Install the package first, as [Installation](../getting-started/installation.md) shows, and copy
-    `packages/php/spikard/App.php` of the Spikard repository next to your program.
+    `packages/php/spikard/App.php` of the Spikard repository next to your program. Up to and including 0.18, the
+    published extension has no `app_run` function, so `run()` fails. Build the extension from the source.
 
     --8<-- "snippets/php/run_app.md"
 
@@ -55,7 +56,8 @@ Set the address in `ServerConfig`. This Rust program keeps the safe default and 
   network, a firewall or a reverse proxy.
 
 The bindings take the address from their `ServerConfig` too. Only the low-level Python class `spikard.service.App` ignores
-it; use `spikard.App`.
+it; use `spikard.App`. Up to and including 0.18, `run()` in Python, Ruby and Elixir ignores `ServerConfig` and always
+listens on `127.0.0.1`.
 
 ### Container image
 
