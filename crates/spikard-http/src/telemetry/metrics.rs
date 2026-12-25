@@ -9,7 +9,7 @@ use crate::server::idle::IdleLimit;
 use crate::server::route_table::RouteTable;
 use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{MatchedPath, Request};
-use axum::http::header::CONTENT_LENGTH;
+use axum::http::header::{CONTENT_ENCODING, CONTENT_LENGTH};
 use axum::http::{Extensions, Method, StatusCode};
 use axum::response::Response;
 use http_body::{Frame, SizeHint};
@@ -148,6 +148,24 @@ impl RequestMetrics {
     }
 }
 
+/// Marks a response whose body had a known length before step 9.
+#[derive(Debug, Clone, Copy)]
+struct KnownLength;
+
+/// Mark a response with a known length before it is compressed, because a compressed body has none.
+pub(crate) fn mark_known_length(mut response: Response) -> Response {
+    if has_known_length(&response) {
+        response.extensions_mut().insert(KnownLength);
+    }
+    response
+}
+
+/// Whether the body or the header tells the length of the body as it is now.
+fn has_known_length(response: &Response) -> bool {
+    // ~keep A response hook turns a body of a known length into a stream and leaves the length in the header.
+    response.body().size_hint().exact().is_some() || response.headers().contains_key(CONTENT_LENGTH)
+}
+
 /// What kind of stream an [`ActiveStream`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum StreamKind {
@@ -160,10 +178,13 @@ pub(crate) enum StreamKind {
 }
 
 impl StreamKind {
-    /// `None` when the length of the body is known, or when it is empty like the one of a handshake.
+    /// `None` when the length of the body is known, or was before step 9. An empty body, such as that of a handshake, has a
+    /// known length.
     fn of_body(response: &Response) -> Option<Self> {
-        // ~keep A response hook turns a body of a known length into a stream and leaves the length in the header.
-        if response.body().size_hint().exact().is_some() || response.headers().contains_key(CONTENT_LENGTH) {
+        // ~keep The mark is about the compressed body. A hook that replaces that body removes its coding too.
+        let is_compressed = response.headers().contains_key(CONTENT_ENCODING);
+        let had_known_length = is_compressed && response.extensions().get::<KnownLength>().is_some();
+        if had_known_length || has_known_length(response) {
             return None;
         }
         // ~keep Of the responses with a body, only an event stream measures its own silence.

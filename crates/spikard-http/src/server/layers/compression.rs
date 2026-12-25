@@ -6,6 +6,7 @@
 use super::{Step, StepProbe};
 use crate::CompressionConfig;
 use crate::error::{ConfigError, Error, FailureInfo};
+use crate::telemetry::metrics::mark_known_length;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING};
@@ -15,6 +16,7 @@ use axum::response::Response;
 use http_body_util::Limited;
 use spikard_core::ProblemCode;
 use std::convert::Infallible;
+use tower::util::MapResponseLayer;
 use tower::{ServiceExt, service_fn};
 use tower_http::CompressionLevel;
 use tower_http::compression::CompressionLayer;
@@ -29,6 +31,12 @@ pub(crate) type CompressionPredicate = And<
     And<And<And<SizeAbove, NotForContentType>, NotForContentType>, NotForContentType>,
     fn(StatusCode, Version, &HeaderMap, &Extensions) -> bool,
 >;
+
+/// Compresses a response, after a function that marks one with a known length.
+pub(crate) type ResponseLayer = (
+    CompressionLayer<CompressionPredicate>,
+    MapResponseLayer<fn(Response) -> Response>,
+);
 
 /// What [`decompress`] needs to know about its endpoint.
 #[derive(Debug, Clone)]
@@ -150,7 +158,10 @@ pub(crate) fn check(field: &str, config: &CompressionConfig) -> Result<(), Confi
 ///
 /// A configuration with both encodings off compresses nothing, so a route can turn off the setting of the server.
 /// Gzip uses its highest quality for one that only brotli has.
-pub(crate) fn response_layer(config: &CompressionConfig) -> CompressionLayer<CompressionPredicate> {
+///
+/// The metrics count a body without a known length as an open stream, so the inner layer marks a response that has a
+/// length before the compression removes it.
+pub(crate) fn response_layer(config: &CompressionConfig) -> ResponseLayer {
     let min_size = u64::try_from(config.min_size).unwrap_or(u64::MAX);
     let predicate = SizeAbove::new(min_size)
         .and(NotForContentType::GRPC)
@@ -158,12 +169,17 @@ pub(crate) fn response_layer(config: &CompressionConfig) -> CompressionLayer<Com
         .and(NotForContentType::SSE)
         .and(is_not_a_failure as fn(StatusCode, Version, &HeaderMap, &Extensions) -> bool);
     let quality = i32::try_from(config.quality).unwrap_or(i32::MAX);
-    CompressionLayer::new()
+    let compression = CompressionLayer::new()
         .gzip(config.gzip)
         .br(config.brotli)
         // ~keep Each encoder cuts the value to its own maximum.
         .quality(CompressionLevel::Precise(quality))
-        .compress_when(predicate)
+        .compress_when(predicate);
+    // ~keep The second layer of a pair is the inner one.
+    (
+        compression,
+        MapResponseLayer::new(mark_known_length as fn(Response) -> Response),
+    )
 }
 
 /// The `on_error` hooks run outside this step and can replace the body, so they have to receive it uncompressed.

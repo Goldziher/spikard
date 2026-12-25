@@ -212,9 +212,10 @@ The labels are called `http.request.method`, `http.route`, `spikard.http.status_
 `spikard.stream.kind`. The route is the template, such as `/users/{id}`. A request that no route matches has the route
 `_unmatched`, and so does a gRPC call. A method that HTTP does not define is `_OTHER`.
 
-The duration ends with the head of the response. The size of a request body is the number of bytes that the server read.
-The size of a response body is recorded when the body ends. A stream is of the kind `sse`, `websocket` or `body`; the last
-one is any other response body without a known length.
+The duration ends with the head of the response. The size of a request body is the
+number of bytes that the server read. The size of a response body is recorded when the body ends. A stream is of the kind
+`sse`, `websocket` or `body`; the last one is any other response body without a known length. A body that only the
+compression leaves without a length is not a stream.
 
 ## Rate Limits
 

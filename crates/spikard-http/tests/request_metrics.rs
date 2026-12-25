@@ -3,10 +3,11 @@
 //! The recorder belongs to the thread of the test, and the test runtime uses only that thread.
 
 use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::http::header::CONTENT_TYPE;
+use axum::body::{Body, Bytes, to_bytes};
+use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
+use axum::routing::get as on_get;
 use http_body_util::BodyExt;
 use metrics::{
     Counter, CounterFn, Gauge, GaugeFn, Histogram, HistogramFn, Key, KeyName, Metadata, Recorder, SharedString, Unit,
@@ -15,8 +16,9 @@ use metrics::{
 use serde_json::json;
 use spikard_http::telemetry::names::{self, MetricName};
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, RateLimitConfig, RateLimitKey, RequestData,
-    Route, RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute,
+    ByteStream, CompressionConfig, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo,
+    LifecycleHooks, RateLimitConfig, RateLimitKey, RequestData, ResponseBody, Route, RouteMetadata, RouterBuilder,
+    ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StreamError, response_hook,
 };
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -171,6 +173,33 @@ impl Handler for Answer {
     }
 }
 
+/// The ways of a handler not to answer with two bytes.
+enum Special {
+    /// A text that is longer than the minimum size of the compression
+    Long,
+    /// A stream that never sends anything
+    Streams,
+}
+
+impl Handler for Special {
+    fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            match self {
+                Self::Long => Ok(HttpResponse::json(json!(long_text()))),
+                Self::Streams => Ok(HttpResponse::stream(silent_stream())),
+            }
+        })
+    }
+}
+
+fn long_text() -> String {
+    "x".repeat(4096)
+}
+
+fn silent_stream() -> ByteStream {
+    ByteStream::from_boxed(Box::pin(futures::stream::pending::<Result<Bytes, StreamError>>()))
+}
+
 /// Sends one event, and then nothing until the client is gone.
 struct OneEvent {
     is_sent: bool,
@@ -215,6 +244,28 @@ fn router(config: ServerConfig) -> Router {
     builder.build().expect("valid settings").into_router()
 }
 
+/// An application with one route for each handler.
+fn special(config: ServerConfig, handlers: impl IntoIterator<Item = (&'static str, Special)>) -> RouterBuilder {
+    let mut builder = RouterBuilder::new(config);
+    for (path, handler) in handlers {
+        let route = Route {
+            path: path.to_string(),
+            ..Route::default()
+        };
+        builder
+            .route(route, RouteMetadata::default(), Arc::new(handler))
+            .expect("a valid path");
+    }
+    builder
+}
+
+fn compressing() -> ServerConfig {
+    ServerConfig {
+        compression: Some(CompressionConfig::default()),
+        ..ServerConfig::default()
+    }
+}
+
 fn limited(requests: u32) -> ServerConfig {
     ServerConfig {
         rate_limit: Some(
@@ -230,6 +281,17 @@ async fn send(router: &Router, request: Request<Body>) -> Response {
 
 fn get(uri: &str) -> Request<Body> {
     Request::get(uri).body(Body::empty()).expect("a valid request")
+}
+
+/// Send a `GET` request whose response the server has to compress.
+async fn compressed(router: &Router, uri: &str) -> Response {
+    let mut request = get(uri);
+    request
+        .headers_mut()
+        .insert(ACCEPT_ENCODING, "gzip".parse().expect("a header value"));
+    let response = send(router, request).await;
+    assert_eq!(response.headers()[CONTENT_ENCODING], "gzip", "{uri}");
+    response
 }
 
 /// Send a `GET` request and read the response to its end.
@@ -372,6 +434,71 @@ async fn sse_stream_gauge_returns_to_zero() {
 
     drop(response);
     recorder.drained(names::ACTIVE_STREAMS).await;
+}
+
+#[tokio::test]
+async fn a_compressed_body_of_a_known_length_is_not_a_stream() {
+    let recorder = TestRecorder::default();
+    let _guard = set_default_local_recorder(&recorder);
+    let mut builder = special(compressing(), [("/long", Special::Long)]);
+    builder.attach(Router::new().route("/attached", on_get(|| async { long_text() })));
+    let router = builder.build().expect("valid settings").into_router();
+
+    for uri in ["/long", "/attached"] {
+        let response = compressed(&router, uri).await;
+        assert_eq!(recorder.values(names::ACTIVE_STREAMS), BTreeMap::new(), "{uri}");
+        drop(response);
+    }
+
+    assert_eq!(recorder.values(names::ACTIVE_STREAMS), BTreeMap::new());
+}
+
+#[tokio::test]
+async fn a_compressed_stream_counts_once() {
+    let recorder = TestRecorder::default();
+    let _guard = set_default_local_recorder(&recorder);
+    let mut builder = special(compressing(), [("/stream", Special::Streams)]);
+    let attached = || async { Body::from_stream(futures::stream::pending::<Result<Bytes, StreamError>>()) };
+    builder.attach(Router::new().route("/attached", on_get(attached)));
+    let router = builder.build().expect("valid settings").into_router();
+
+    for uri in ["/stream", "/attached"] {
+        let response = compressed(&router, uri).await;
+        let series = format!("{uri} body");
+        let changes = || recorder.values(names::ACTIVE_STREAMS).remove(&series);
+        assert_eq!(changes(), Some(vec![1.0]));
+        drop(response);
+        assert_eq!(changes(), Some(vec![1.0, -1.0]));
+    }
+}
+
+/// The length was the one of the body that the hook dropped.
+#[tokio::test]
+async fn a_stream_of_a_hook_in_place_of_a_compressed_body_counts() {
+    let recorder = TestRecorder::default();
+    let _guard = set_default_local_recorder(&recorder);
+    let hook = response_hook("replace", |response: HttpResponse| async move {
+        Ok(response.with_body(ResponseBody::Stream(silent_stream())))
+    });
+    let config = ServerConfig {
+        lifecycle_hooks: Some(Arc::new(LifecycleHooks::builder().on_response(hook).build())),
+        ..compressing()
+    };
+    let mut builder = RouterBuilder::new(config);
+    builder.attach(Router::new().route("/attached", on_get(|| async { long_text() })));
+    let router = builder.build().expect("valid settings").into_router();
+    let mut request = get("/attached");
+    request
+        .headers_mut()
+        .insert(ACCEPT_ENCODING, "gzip".parse().expect("a header value"));
+
+    let response = send(&router, request).await;
+
+    assert!(!response.headers().contains_key(CONTENT_ENCODING));
+    assert_eq!(
+        recorder.sums(names::ACTIVE_STREAMS),
+        labelled([("/attached body", 1.0)])
+    );
 }
 
 /// The token of the HTTP request pays for the first call of the batch.
