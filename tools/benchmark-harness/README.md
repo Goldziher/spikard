@@ -48,6 +48,8 @@ The harness runs exactly four apps: Rust, Python, TypeScript and Ruby. The gener
 - `command` starts the app on `127.0.0.1` at the port in the environment variable `PORT`. It must become the
   app. A wrapper such as `uv run` or `pnpm` stays the parent process, and a profiler would attach to it.
 - All apps must have the same number of `workers`.
+- A handler takes `${query.NAME}` from the parsed `query_params`. The server leaves `raw_query_params` empty
+  on a route without parameters to validate.
 - `cold_import` prints how many milliseconds it took to import spikard in a new process. It is `null` for
   Rust.
 
@@ -90,7 +92,7 @@ and includes page cache and socket buffers.
 and `ResultFile::parse` refuses a `schema_version` it does not know. To change the schema, raise the version
 in the schema and `SCHEMA_VERSION`, and add the digest to `tests/harness/results.rs`.
 
-One unexpected response makes a run invalid. Invalid runs stay in the file, but the summary is the median,
+One unexpected or missing response makes a run invalid. Invalid runs stay in the file, but the summary is the median,
 minimum and maximum of the valid ones, and there is none for fewer than five.
 
 `overhead` holds the medians of a binding divided by those of the Rust app from the same run.
