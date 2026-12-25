@@ -1,118 +1,119 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:e183643efd7156f05abd5510cbdcb184f6d4fe95daf5943d686175c402bc360f
-Source-Hash: blake3:7a5f7851a1e1e076d97eddac7a5e20ec5527e9ca1eb23d4e1bf04dc0acedb51b
+Content-Hash: blake3:f601f8e319c562846a6ff41f5466bfd3c5109fd169f65322b82cd22688295b8c
+Source-Hash: blake3:bb0fd288f5c7d674b77acf3ab8fb63141930e59188cfcfdac6fa4e12c631117f
 Schema-Version: v1
 -->
 
-# Spikard MCP Tools
+# MCP tools
 
-Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and defaults to `python` where it is optional. The tool list that the installed server returns is authoritative.
+The plugin starts the server. To connect another client, install the [command](codegen.md) and let the client run it over stdio:
+
+```bash
+spikard mcp
+```
+
+The server needs a project root: the roots of the client, `--root`, or a `spikard.toml` in the working directory. Every path in a call is relative to it, and a path that leaves it is refused. `--transport http` serves over HTTP with a bearer token instead.
+
+`tools/list` of the running server is authoritative. A parameter without `(required)` is optional.
+
+## Common parameters
+
+- `language`: `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`. Required unless `spikard.toml` names one
+- `out`: directory to write to. The default is `out` of `spikard.toml`, else `generated`
+- `stdout`: return the code in `inline_code` and write nothing. Only for the tools that list it
+- `dry_run`: return the action for every file and write nothing
+- `check`: write nothing, and fail with `stale_output` if a run would change a file
+- `diff`: write nothing, and return what a run would change as a patch. Not together with `check`
+- `force`: replace files that Spikard did not generate, and handler skeletons that may have been edited. Ask the user first
 
 ## `init_project`
 
-Params:
+Creates a project and returns the files and the next steps. Read [the state of the generated code](codegen.md#state-of-the-generated-code) first.
 
-- `name`: project name
-- `language`: optional
-- `directory`: optional base directory, default `.` before appending `name`
-- `schema_path`: optional; must exist, but the scaffold does not use its content. Call a `generate_*` tool with it afterwards.
+- `name` (required): name of the project
+- `language`: the default is `python`
+- `directory`: directory that gets the project directory. The default is `.`
+- `here`: create the project in `directory` itself
+- `from`: OpenAPI, AsyncAPI, OpenRPC, GraphQL or Protobuf schema to start from
+- `dry_run`, `force`: see [Common parameters](#common-parameters)
 
-Returns created files and next steps.
+## `generate_project`
+
+Generates everything that `spikard.toml` lists.
+
+- `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_openapi`
 
-Params:
-
-- `schema`
-- `language`: optional
-- `output`: optional directory; without it the result contains the code
-- `dto`: optional
-
-Supported DTO values:
-
-- Python: `dataclass`, `msgspec`
-- TypeScript: `zod`
-- Ruby: `dry_schema`
-- Rust: `serde`
-- PHP: `readonly_class`
-
-Elixir has no DTO option.
+- `schema` (required): path to the document
+- `dto`: `dataclass` or `msgspec` for Python, `zod` for TypeScript, `dry-schema` for Ruby, `serde` for Rust, `readonly-class` for PHP
+- `strict`: fail if the schema has something that the code does not carry
+- `language`, `out`, `stdout`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_asyncapi_handlers`
 
-Params:
+Has no output for PHP and Elixir.
 
-- `schema`
-- `language`: `python`, `typescript`, `rust` or `ruby`
-- `output`: a directory
-- `dto`: optional, same language-specific rules as OpenAPI
+- `schema` (required): path to the document
+- `dto`: as for `generate_openapi`
+- `language`, `out`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_jsonrpc`
 
-Params:
-
-- `schema`
-- `language`: optional
-- `output`: optional, a directory, default `rpc` in the project root
+- `schema` (required): path to the OpenRPC document
+- `language`, `out`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_graphql`
 
-Params:
-
-- `schema`
-- `language`: optional
-- `output`: optional, default `generated.<ext>` in the server's working directory
-- `target`: optional, `all` (default), `types`, `resolvers` or `schema`
+- `schema` (required): path to SDL or introspection JSON
+- `target`: `all` (default), `types`, `resolvers`, `schema`, or `rbs` for Ruby
+- `language`, `out`, `stdout`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_protobuf`
 
-Params:
-
-- `schema`
-- `language`: optional
-- `output`
-- `target`: optional, `all` (default), `messages` or `services`
-- `include`: optional list of import directories
-
-## `generate_php_dto`
-
-Params:
-
-- `output`: optional, default `src/Generated`
-
-## `generate_asyncapi_fixtures`
-
-Params:
-
-- `schema`
-- `output`: optional, default `testing_data`
-
-## `validate_asyncapi`
-
-Params:
-
-- `schema`
-
-Returns a structured summary with title, version, primary protocol, and channel count.
+- `schema` (required): path to the `.proto` file
+- `target`: `all` (default), `messages` or `services`
+- `include`: list of directories for imports
+- `language`, `out`, `stdout`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_sql`
 
-Preview. Write route metadata, an OpenAPI 3.1 document and a language sidecar for annotated SQL, as JSON. It writes no handler code: pass the OpenAPI document to `generate_openapi` for handler skeletons.
+Writes route metadata and an OpenAPI 3.1 document, no handler. A query gets its route from a comment `-- @http GET /users/{id}`.
 
-Required parameters: `queries` (annotated SQL file or directory), `schema` (nonempty array of DDL paths), `lang` (nonempty array of target languages).
-Optional: `dialect` (`postgresql`, `mysql`, `sqlite`, `mssql`, `oracle`, `snowflake`; default `postgresql`), `output` (default `generated`), `decimal_mode` (`string-pattern` or `number`), `strict`, `no_openapi`, `api_title`, `api_version`.
-Query routing annotations use `-- @http <METHOD> <PATH>`. Prefer lossless `string-pattern` decimals.
+- `queries` (required): file or directory with annotated queries
+- `schema` (required): list of files with the table definitions
+- `dialect`: `postgresql` (default), `mysql`, `sqlite`, `mssql`, `oracle` or `snowflake`
+- `decimal_mode`: `string-pattern` keeps the precision of a decimal, `number` does not
+- `strict`: reject a column type that would become any JSON
+- `no_openapi`: write no OpenAPI document
+- `api_title`, `api_version`: `info` of the OpenAPI document
+- `language`, `out`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
+
+## `validate`
+
+Checks whether code can be generated from a schema, and writes nothing. An invalid schema is a result with `valid: false` and `diagnostics`, not an error of the call.
+
+- `kind` (required): `openapi`, `asyncapi`, `openrpc`, `graphql`, `protobuf` or `sql`
+- `spec` (required): path to the schema. For `sql`, a file or directory with annotated queries
+- `language`: the default is every language
+- `schema`: list of files with the table definitions. Required for `sql`, refused for the others
+- `dialect`: only for `sql`
+- `include`: only for `protobuf`
 
 ## `doctor`
 
-Runs the type checks, linters and builds of a project and reports the tools that are missing.
+Finds the language tools of a project, runs its type checks, linters and builds, and reports what is missing or failed. No other tool runs programs.
 
-Params:
+- `directory`: the default is the project root
+- `languages`: list of languages. The default is every language found in the directory
 
-- `directory`: optional, default `.`
-- `languages`: optional list; default every language with a manifest in the project
+## `explain_error`
+
+Returns the meaning, the fixes and the exit code of an error.
+
+- `code` (required): `code` of an error report
 
 ## `get_features`
 
-No params. Returns the feature summary and binding hints.
+Returns the languages, packages, support tiers, install commands and generators of this version. It has no parameters.

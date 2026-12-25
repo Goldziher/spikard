@@ -1,7 +1,7 @@
 {
   "name": "spikard",
   "displayName": "Spikard",
-  "description": "Generate HTTP applications, schema handlers and fixtures using Spikard's local CLI and MCP server.",
+  "description": "Build HTTP services with Spikard, and generate code from API schemas with its CLI and MCP server.",
   "version": "0.18.0",
   "author": {
     "name": "Goldziher"
@@ -20,8 +20,11 @@
   "skills": "./skills/",
   "mcpServers": {
     "spikard": {
-      "command": "./scripts/mcp-launch.sh",
+      "command": "sh",
       "args": [
+        "-c",
+        "if spikard \"$@\" --help </dev/null >/dev/null 2>&1; then exec spikard \"$@\"; fi\nset -- npx --yes --package=@spikard/cli@0.18.0 -- spikard \"$@\"\nif \"$@\" --help </dev/null >/dev/null; then exec \"$@\"; fi\necho 'Spikard needs its command-line interface, and neither PATH nor npm has one with an MCP server.' >&2\necho 'Install it with one of:' >&2\necho '  brew install goldziher/tap/spikard' >&2\necho '  cargo binstall spikard-cli' >&2\necho '  npm install -g @spikard/cli' >&2\necho 'or unpack an archive of https://github.com/Goldziher/spikard/releases to a directory on PATH.' >&2\nexit 1\n",
+        "spikard-mcp",
         "mcp"
       ]
     }

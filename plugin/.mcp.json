@@ -1,8 +1,11 @@
 {
   "mcpServers": {
     "spikard": {
-      "command": "./scripts/mcp-launch.sh",
+      "command": "sh",
       "args": [
+        "-c",
+        "if spikard \"$@\" --help \u003c/dev/null \u003e/dev/null 2\u003e\u00261; then exec spikard \"$@\"; fi\nset -- npx --yes --package=@spikard/cli@0.18.0 -- spikard \"$@\"\nif \"$@\" --help \u003c/dev/null \u003e/dev/null; then exec \"$@\"; fi\necho 'Spikard needs its command-line interface, and neither PATH nor npm has one with an MCP server.' \u003e\u00262\necho 'Install it with one of:' \u003e\u00262\necho '  brew install goldziher/tap/spikard' \u003e\u00262\necho '  cargo binstall spikard-cli' \u003e\u00262\necho '  npm install -g @spikard/cli' \u003e\u00262\necho 'or unpack an archive of https://github.com/Goldziher/spikard/releases to a directory on PATH.' \u003e\u00262\nexit 1\n",
+        "spikard-mcp",
         "mcp"
       ]
     }

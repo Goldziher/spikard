@@ -4,7 +4,10 @@
     "spikard": {
       "type": "local",
       "command": [
-        "${PLUGIN_ROOT}/scripts/mcp-launch.sh",
+        "sh",
+        "-c",
+        "if spikard \"$@\" --help </dev/null >/dev/null 2>&1; then exec spikard \"$@\"; fi\nset -- npx --yes --package=@spikard/cli@0.18.0 -- spikard \"$@\"\nif \"$@\" --help </dev/null >/dev/null; then exec \"$@\"; fi\necho 'Spikard needs its command-line interface, and neither PATH nor npm has one with an MCP server.' >&2\necho 'Install it with one of:' >&2\necho '  brew install goldziher/tap/spikard' >&2\necho '  cargo binstall spikard-cli' >&2\necho '  npm install -g @spikard/cli' >&2\necho 'or unpack an archive of https://github.com/Goldziher/spikard/releases to a directory on PATH.' >&2\nexit 1\n",
+        "spikard-mcp",
         "mcp"
       ]
     }
@@ -12,7 +15,7 @@
   "skills": {
     "spikard": {
       "name": "spikard",
-      "description": "Scaffold Spikard projects and generate code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL schemas using the Spikard CLI or its MCP server. Use when building or updating Spikard-based apps, fixtures, or agent workflows that should prefer code generation over handwritten boilerplate."
+      "description": "Build an HTTP service with Spikard in Python, TypeScript, Ruby or Rust, with routes, validated request bodies, authentication, problem details and tests, and generate code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL schemas with the Spikard CLI or its MCP server. Use when writing, testing or debugging an application that imports Spikard, or when starting one from an API schema."
     }
   }
 }

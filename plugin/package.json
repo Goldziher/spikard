@@ -5,7 +5,7 @@
   "dependencies": {
     "@opencode/plugin": "^2.0.26"
   },
-  "description": "Generate HTTP applications, schema handlers and fixtures using Spikard's local CLI and MCP server.",
+  "description": "Build HTTP services with Spikard, and generate code from API schemas with its CLI and MCP server.",
   "exports": {
     ".": "./.opencode/plugins/spikard.js"
   },
@@ -15,23 +15,24 @@
     ".opencode/plugins/spikard.js",
     ".opencode/skills/spikard/SKILL.md",
     ".opencode/skills/spikard/index.md",
-    ".opencode/skills/spikard/references/cli-reference.md",
-    ".opencode/skills/spikard/references/codegen-workflows.md",
-    ".opencode/skills/spikard/references/language-bindings.md",
+    ".opencode/skills/spikard/references/codegen.md",
     ".opencode/skills/spikard/references/mcp-tools.md",
-    ".opencode/skills/spikard/references/project-scaffolding.md",
-    ".opencode/skills/spikard/references/testing-and-fixtures.md",
+    ".opencode/skills/spikard/references/other-languages.md",
+    ".opencode/skills/spikard/references/python.md",
+    ".opencode/skills/spikard/references/ruby.md",
+    ".opencode/skills/spikard/references/rust.md",
+    ".opencode/skills/spikard/references/typescript.md",
     ".pi/skills/spikard/SKILL.md",
     ".pi/skills/spikard/index.md",
-    ".pi/skills/spikard/references/cli-reference.md",
-    ".pi/skills/spikard/references/codegen-workflows.md",
-    ".pi/skills/spikard/references/language-bindings.md",
+    ".pi/skills/spikard/references/codegen.md",
     ".pi/skills/spikard/references/mcp-tools.md",
-    ".pi/skills/spikard/references/project-scaffolding.md",
-    ".pi/skills/spikard/references/testing-and-fixtures.md",
+    ".pi/skills/spikard/references/other-languages.md",
+    ".pi/skills/spikard/references/python.md",
+    ".pi/skills/spikard/references/ruby.md",
+    ".pi/skills/spikard/references/rust.md",
+    ".pi/skills/spikard/references/typescript.md",
     "README.md",
-    "assets/",
-    "scripts/"
+    "assets/"
   ],
   "keywords": [
     "asyncapi",
