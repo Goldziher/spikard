@@ -20,3 +20,13 @@ const spikard = @import("spikard");
 test "spikard.schema_query_only symbol resolves" {
     _ = &spikard.schema_query_only;
 }
+
+test "the loaded library has the ABI of the header" {
+    try spikard.checkAbiVersion();
+}
+
+test "a library with another ABI version is rejected" {
+    const version: u32 = spikard.c.SPIKARD_ABI_VERSION;
+    try spikard.compareAbiVersion(version);
+    try @import("std").testing.expectError(error.AbiVersionMismatch, spikard.compareAbiVersion(version + 1));
+}

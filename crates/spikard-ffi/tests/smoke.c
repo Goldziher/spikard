@@ -158,7 +158,15 @@ static void check_registration(void) {
 }
 
 /* How to make a registration fail. */
-typedef enum { ZERO_OWNER, FREED_OWNER, NULL_PATH, INVALID_PATH, NULL_CALLBACK, NULL_RELEASE, INVALID_SCHEMA } Fault;
+typedef enum {
+    ZERO_OWNER,
+    FREED_OWNER,
+    NULL_PATH,
+    INVALID_PATH,
+    NULL_CALLBACK,
+    NULL_RELEASE,
+    INVALID_SCHEMA
+} Fault;
 
 typedef struct {
     Fault fault;
@@ -318,10 +326,12 @@ static int request_status(uint16_t port, const char *path) {
         return 0;
     }
     if (connect(client, (struct sockaddr *)&address, sizeof address) == 0) {
-        int length = snprintf(buffer, sizeof buffer, "GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", path);
+        int length = snprintf(buffer, sizeof buffer,
+                              "GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", path);
         if (length > 0 && send(client, buffer, (size_t)length, 0) == length) {
             ssize_t received;
-            while (used < sizeof buffer - 1 && (received = recv(client, buffer + used, sizeof buffer - 1 - used, 0)) > 0) {
+            while (used < sizeof buffer - 1 &&
+                   (received = recv(client, buffer + used, sizeof buffer - 1 - used, 0)) > 0) {
                 used += (size_t)received;
             }
             buffer[used] = '\0';
@@ -399,8 +409,12 @@ static void check_served_contexts(void) {
 
 int main(void) {
     const char *version = spikard_version();
+    char parts[64];
 
-    CHECK(version != NULL && version[0] != '\0');
+    CHECK(spikard_abi_version() == SPIKARD_ABI_VERSION);
+    CHECK(version != NULL && strcmp(version, SPIKARD_VERSION) == 0);
+    snprintf(parts, sizeof parts, "%d.%d.%d", SPIKARD_VERSION_MAJOR, SPIKARD_VERSION_MINOR, SPIKARD_VERSION_PATCH);
+    CHECK(version != NULL && strncmp(version, parts, strlen(parts)) == 0);
     check_registration();
     check_failures();
     check_rejected_arguments();

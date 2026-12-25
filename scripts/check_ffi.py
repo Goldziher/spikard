@@ -7,6 +7,7 @@ Commands:
   drift    regenerate the header through cargo and compare every committed copy with HEAD
   smoke    compile crates/spikard-ffi/tests/smoke.c against the header and a built library, and run it
   callers  compare the Java and C# declarations of the registration functions with the header
+  abi      run a program that loads a binding against a library with another ABI version, which must fail
 
 Rules on the header:
 
@@ -42,23 +43,15 @@ COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 PREPROCESSOR = re.compile(r"^[ \t]*#[^\n]*$", re.MULTILINE)
 FUNCTION = re.compile(r"(?P<returns>[\w \t*]+?)\b(?P<name>spikard_\w+)\s*\((?P<parameters>[^;{}]*)\)\s*;")
 STRUCT_DECLARATION = re.compile(r"\btypedef\s+struct\s+(\w+)\s+\1\s*;")
-# Where Java and C# declare C functions: the directory, the file suffix and the form of a declaration. ~keep
-HOST_SOURCES = (
-    (
-        Path("packages/java/src/main"),
-        ".java",
-        re.compile(
-            r"\.find\(\"(?P<name>spikard_\w+)\"\)(?:(?!\.find\(\"spikard_).)*?"
-            r"FunctionDescriptor\.of\((?P<parameters>[^;]*)\)\s*;",
-            re.DOTALL,
-        ),
-    ),
-    (
-        Path("packages/csharp/src"),
-        ".cs",
-        re.compile(r"\bextern\s+\w+\s+(?P<name>spikard_\w+)\s*\((?P<parameters>[^;]*)\)\s*;"),
-    ),
+JAVA_LAYOUTS = r"FunctionDescriptor\.of\((?P<layouts>(?:[^()]|\([^()]*\))*)\)"
+JAVA_DESCRIPTOR = re.compile(rf"\bFunctionDescriptor\s+(?P<name>\w+)\s*=\s*{JAVA_LAYOUTS}")
+# A function name, then either the name of a descriptor or the next descriptor in the text. ~keep
+JAVA_FUNCTION = re.compile(
+    rf"\"(?P<name>spikard_\w+)\"(?:\s*,\s*(?P<descriptor>[A-Z_]+)\s*\)|(?:(?!\"spikard_).)*?{JAVA_LAYOUTS})", re.DOTALL
 )
+CSHARP_FUNCTION = re.compile(r"\bextern\s+\w+\s+(?P<name>spikard_\w+)\s*\((?P<parameters>[^;]*)\)\s*;")
+ABI_FUNCTION = "spikard_abi_version"
+ABI_VERSION = re.compile(r"^#define SPIKARD_ABI_VERSION (\d+)$", re.MULTILINE)
 SMOKE_RESULT = re.compile(r"^(\d+) checks, 0 failures$", re.MULTILINE)
 
 
@@ -139,9 +132,26 @@ def parameter_count(parameters: str) -> int:
         return 0
     depth, count = 0, 1
     for character in parameters:
-        depth += (character in "([") - (character in ")]")
+        depth += (character in "([<") - (character in ")]>")
         count += character == "," and depth == 0
     return count
+
+
+def java_declarations(code: str) -> list[tuple[str, int]]:
+    """Return the name and the parameter count of each C function that Java code links."""
+    descriptors = {match["name"]: match["layouts"] for match in JAVA_DESCRIPTOR.finditer(code)}
+    declarations = []
+    for match in JAVA_FUNCTION.finditer(code):
+        layouts = match["layouts"] or descriptors.get(match["descriptor"])
+        if layouts:
+            # The first layout is the return type. ~keep
+            declarations.append((match["name"], parameter_count(layouts) - 1))
+    return declarations
+
+
+def csharp_declarations(code: str) -> list[tuple[str, int]]:
+    """Return the name and the parameter count of each C function that C# code imports."""
+    return [(match["name"], parameter_count(match["parameters"])) for match in CSHARP_FUNCTION.finditer(code)]
 
 
 def check_callers(root: Path) -> int:
@@ -161,16 +171,17 @@ def check_callers(root: Path) -> int:
         raise CheckError(message)
     examined = 0
     problems = []
-    for directory, suffix, declaration in HOST_SOURCES:
+    sources = (
+        (Path("packages/java/src/main"), ".java", java_declarations),
+        (Path("packages/csharp/src"), ".cs", csharp_declarations),
+    )
+    for directory, suffix, declarations in sources:
         declared = 0
         for path in sorted((root / directory).rglob(f"*{suffix}")):
-            for match in declaration.finditer(COMMENT.sub("", path.read_text(encoding="utf-8"))):
-                name, parameters = match["name"], match["parameters"]
+            for name, count in declarations(COMMENT.sub("", path.read_text(encoding="utf-8"))):
                 if name not in expected:
                     continue
                 declared += 1
-                # The first layout of a Java function descriptor is the return type. ~keep
-                count = parameters.count("ValueLayout.") - 1 if suffix == ".java" else parameter_count(parameters)
                 if count != expected[name]:
                     problems.append(f"{path.relative_to(root)}: {name} has {count} parameters, not {expected[name]}")
         if declared == 0:
@@ -241,16 +252,22 @@ def check_drift(root: Path) -> int:
     return 1 if drifted else 0
 
 
+def c_compiler() -> str:
+    """Return the C compiler."""
+    compiler = os.environ.get("CC") or shutil.which("cc")
+    if not compiler:
+        message = "no C compiler; set CC"
+        raise CheckError(message)
+    return compiler
+
+
 def run_smoke(root: Path, library_dir: Path, include_dir: Path) -> int:
     """Compile and run the smoke test and return the exit status."""
     library_dir = library_dir.resolve()
     if not any((library_dir / f"lib{LIBRARY}{suffix}").is_file() for suffix in (".so", ".dylib")):
         message = f"no shared library lib{LIBRARY} in {library_dir}; run `mise run rust:ffi:build`"
         raise CheckError(message)
-    compiler = os.environ.get("CC") or shutil.which("cc")
-    if not compiler:
-        message = "no C compiler; set CC"
-        raise CheckError(message)
+    compiler = c_compiler()
     with tempfile.TemporaryDirectory() as directory:
         program = str(Path(directory) / "smoke")
         command = [
@@ -279,6 +296,58 @@ def run_smoke(root: Path, library_dir: Path, include_dir: Path) -> int:
     return 0
 
 
+def write_other_library(directory: Path, header: str, version: int) -> Path:
+    """Build a library that has the names of the header and reports an ABI version."""
+    names = sorted({function.name for function in parse_functions(header)} - {ABI_FUNCTION})
+    source = directory / "other.c"
+    stubs = "".join(f"void {name}(void) {{ abort(); }}\n" for name in names)
+    source.write_text(
+        f"#include <stdint.h>\n#include <stdlib.h>\nuint32_t {ABI_FUNCTION}(void) {{ return {version}; }}\n{stubs}",
+        encoding="utf-8",
+    )
+    library = directory / f"lib{LIBRARY}{'.dylib' if sys.platform == 'darwin' else '.so'}"
+    if run([c_compiler(), "-shared", "-fPIC", "-o", str(library), str(source)], ROOT).returncode != 0:
+        message = f"the library with ABI version {version} does not compile"
+        raise CheckError(message)
+    return library
+
+
+def check_abi(root: Path, command: list[str]) -> int:
+    """Run a program with a library of another ABI version and return 0 when the program names both versions."""
+    header = (root / HEADER).read_text(encoding="utf-8")
+    declared = ABI_VERSION.search(header)
+    if not declared or not command:
+        message = f"{HEADER}: no SPIKARD_ABI_VERSION" if command else "no program; pass it after --"
+        raise CheckError(message)
+    binding = int(declared[1])
+    other = binding + 1
+    with tempfile.TemporaryDirectory() as directory:
+        library = write_other_library(Path(directory), header, other)
+        variables = {
+            "SPIKARD_FFI_LIB_PATH": str(library),
+            "LD_LIBRARY_PATH": directory,
+            "DYLD_LIBRARY_PATH": directory,
+            "CGO_LDFLAGS": f"-L{directory} -Wl,-rpath,{directory}",
+        }
+        command = [argument.replace("{library_dir}", directory) for argument in command]
+        result = subprocess.run(
+            command,
+            cwd=Path.cwd(),
+            env={**os.environ, **variables},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+        )
+    message = f"has ABI version {other}, but this binding needs ABI version {binding}"
+    if result.returncode != 0 and message in " ".join(result.stdout.split()):
+        print(f"rejected the library with ABI version {other}")
+        return 0
+    print(result.stdout, end="")
+    print(f"status {result.returncode}; expected a failure with the text: {message}")
+    return 1
+
+
 def main(arguments: list[str] | None = None) -> int:
     """Run the command line."""
     parser = argparse.ArgumentParser(description="Check the C ABI of spikard-ffi")
@@ -287,6 +356,8 @@ def main(arguments: list[str] | None = None) -> int:
     header.add_argument("path", nargs="?", type=Path, default=ROOT / HEADER)
     commands.add_parser("drift", help="regenerate the header and compare the committed copies")
     commands.add_parser("callers", help="compare the Java and C# declarations with the header")
+    abi = commands.add_parser("abi", help="run a program with a library of another ABI version")
+    abi.add_argument("program", nargs="*", help="the program after --; {library_dir} is the directory of the library")
     smoke = commands.add_parser("smoke", help="compile and run the C smoke test")
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     smoke.add_argument("--library-dir", type=Path, default=target / "release")
@@ -298,6 +369,8 @@ def main(arguments: list[str] | None = None) -> int:
             return check_drift(ROOT)
         if options.command == "callers":
             return check_callers(ROOT)
+        if options.command == "abi":
+            return check_abi(ROOT, options.program)
         return run_smoke(ROOT, options.library_dir, ROOT / HEADER.parent)
     except CheckError as error:
         print(f"error: {error}", file=sys.stderr)

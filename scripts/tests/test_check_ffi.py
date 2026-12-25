@@ -282,6 +282,19 @@ class CallerTests(unittest.TestCase):
         """Declarations with every parameter pass."""
         assert self.check() == (0, "2 declarations examined, 0 problems\n")
 
+    def test_a_java_descriptor_can_have_a_name(self) -> None:
+        """A Java descriptor can have a name."""
+        java = """\
+            private static final FunctionDescriptor HANDLER = FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS);
+            private static final FunctionDescriptor REGISTRATION =
+                    FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
+            static final MethodHandle GET = link("spikard_app_get", REGISTRATION);
+        """
+        assert self.check(java=java) == (0, "2 declarations examined, 0 problems\n")
+        status, output = self.check(java=java.replace("REGISTRATION)", "HANDLER)"))
+        assert status == 1
+        assert "App.java: spikard_app_get has 2 parameters, not 5" in output
+
     def test_a_declaration_without_the_destructor_fails(self) -> None:
         """A declaration without the destructor fails."""
         status, output = self.check(
@@ -300,6 +313,65 @@ class CallerTests(unittest.TestCase):
         )
         assert "no .java file" in error_of(partial(self.check, java="class App {}"))
         assert "no .cs file" in error_of(partial(self.check, csharp="class App {}"))
+
+
+class AbiTests(unittest.TestCase):
+    """Run a program against a library with another ABI version; the C compiler is a stub."""
+
+    def setUp(self) -> None:
+        """Create the stub and the header."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        compiler = write_tool(self.root, "cc", FAKE_COMPILER)
+        (self.root / "program").write_text("library", encoding="utf-8")
+        (self.root / "status").write_text("0", encoding="utf-8")
+        (self.root / gate.HEADER).parent.mkdir(parents=True)
+        self.header("#define SPIKARD_ABI_VERSION 7\nuint32_t spikard_abi_version(void);\nvoid spikard_app_new(void);\n")
+        patch = mock.patch.dict(os.environ, {"CC": str(compiler)})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def header(self, text: str) -> None:
+        """Write the header."""
+        (self.root / gate.HEADER).write_text(text, encoding="utf-8")
+
+    def abi(self, program: str) -> int:
+        """Run the check with a Python program."""
+        with redirect_stdout(io.StringIO()):
+            return gate.check_abi(self.root, [sys.executable, "-c", program])
+
+    def test_a_program_that_names_both_versions_and_fails_passes(self) -> None:
+        """A program that names both versions and fails passes."""
+        rejection = "The library has ABI version 8, but this binding\\nneeds ABI version 7; reinstall"
+        assert self.abi(f"raise SystemExit('{rejection}')") == 0
+        assert self.abi(f"print('{rejection}')") == 1
+        assert self.abi("raise SystemExit('segmentation fault')") == 1
+
+    def test_the_program_gets_the_library(self) -> None:
+        """The program gets the library."""
+        program = (
+            "import os, sys; sys.exit(open(os.environ['SPIKARD_FFI_LIB_PATH']).read() + str(os.listdir(sys.argv[1])))"
+        )
+        output = io.StringIO()
+        with redirect_stdout(output):
+            gate.check_abi(self.root, [sys.executable, "-c", program, "{library_dir}"])
+        assert "library['" in output.getvalue()
+
+    def test_the_library_has_every_name_of_the_header(self) -> None:
+        """The library has every name of the header."""
+        header = (self.root / gate.HEADER).read_text(encoding="utf-8")
+        gate.write_other_library(self.root, header, 8)
+        source = (self.root / "other.c").read_text(encoding="utf-8")
+        assert "uint32_t spikard_abi_version(void) { return 8; }" in source
+        assert "void spikard_app_new(void) { abort(); }" in source
+        assert source.count("spikard_abi_version") == 1
+
+    def test_a_check_without_a_version_or_a_program_is_an_error(self) -> None:
+        """A check without a version or a program is an error."""
+        assert "no program" in error_of(partial(gate.check_abi, self.root, []))
+        self.header("void spikard_app_new(void);\n")
+        assert "no SPIKARD_ABI_VERSION" in error_of(partial(self.abi, "pass"))
 
 
 class SmokeTests(unittest.TestCase):
