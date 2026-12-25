@@ -109,7 +109,13 @@ impl WebSocketSender {
         self.closing.load(Ordering::Acquire) || self.queue.is_closed()
     }
 
-    async fn queue_message(&self, message: WebSocketPayload) -> Result<(), ConnectionClosed> {
+    /// Take no more messages. Returns `false` when the connection was already closed.
+    pub(super) fn shut(&self) -> bool {
+        !self.closing.swap(true, Ordering::AcqRel) && !self.queue.is_closed()
+    }
+
+    /// Queue a message without a check against the schemas.
+    pub(super) async fn queue_message(&self, message: WebSocketPayload) -> Result<(), ConnectionClosed> {
         let room = self.queue.reserve().await.map_err(|_| ConnectionClosed)?;
         // Another task may have closed the connection during the wait. ~keep
         if self.closing.load(Ordering::Acquire) {
@@ -188,6 +194,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn only_the_first_end_of_a_connection_counts() {
+        let (sender, mut outbound) = WebSocketSender::channel(4, None);
+        sender.send(text("queued")).await.expect("open");
+
+        assert!(sender.shut());
+
+        assert!(sender.is_closed());
+        assert!(!sender.shut());
+        assert_eq!(sender.close(normal()).await, Err(ConnectionClosed));
+        assert_eq!(sender.try_send(text("late")), Err(TrySendError::Closed(text("late"))));
+        assert_eq!(outbound.recv().await, Some(Outbound::Message(text("queued"))));
+        assert!(outbound.try_recv().is_err());
+
+        let (sender, _outbound) = WebSocketSender::channel(4, None);
+        sender.close(normal()).await.expect("first close");
+        assert!(!sender.shut());
+    }
+
+    #[tokio::test]
     async fn a_dropped_queue_closes_the_connection() {
         let (sender, outbound) = WebSocketSender::channel(1, None);
 
@@ -196,6 +221,7 @@ mod tests {
         assert!(sender.is_closed());
         assert_eq!(sender.try_send(text("a")), Err(TrySendError::Closed(text("a"))));
         assert_eq!(sender.close(normal()).await, Err(ConnectionClosed));
+        assert!(!sender.shut());
     }
 
     #[tokio::test]

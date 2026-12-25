@@ -103,8 +103,8 @@ impl CloseFrame {
         Ok(Self { code, reason })
     }
 
-    /// A frame that the other side sent, which the protocol implementation has checked.
-    pub(super) const fn received(code: u16, reason: String) -> Self {
+    /// A frame that needs no check: the protocol implementation has read it, or its values are fixed.
+    pub(super) const fn unchecked(code: u16, reason: String) -> Self {
         Self { code, reason }
     }
 
