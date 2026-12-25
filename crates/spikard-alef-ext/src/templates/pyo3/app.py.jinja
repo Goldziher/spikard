@@ -38,6 +38,7 @@ from spikard._internal import (
 from spikard._spikard import Method as _Method
 from spikard._spikard import RouteBuilder as _RouteBuilder
 from spikard.introspection import _is_structured_type
+from spikard.options import AsyncApiConfig
 from spikard.params import Body, Cookie, Header, ParamBase, Path, Query
 from spikard.schema import extract_json_schema
 from spikard.service import App as _LowLevelApp
@@ -451,6 +452,43 @@ def _native_field(value: Any) -> Any:
     return _native_config(value)
 
 
+def _config_value(value: Any) -> Any:
+    """Convert a configuration value to JSON builtins, leaving out the fields that are ``None``.
+
+    A left-out field takes the default of the Rust core. ``null`` could instead turn a limit such as
+    ``max_body_size`` off. ~keep
+    """
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        fields = {field.name: getattr(value, field.name) for field in dataclasses.fields(value)}
+        payload = {name: _config_value(item) for name, item in fields.items() if item is not None}
+        if isinstance(value, AsyncApiConfig) and isinstance(value.spec, str):
+            payload["spec"] = _parse_asyncapi_spec(value.spec)
+        return payload
+    if isinstance(value, dict):
+        return {key: _config_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_config_value(item) for item in value]
+    if hasattr(value, "to_json"):
+        native = json.loads(value.to_json())
+        if isinstance(native, dict):
+            return {name: item for name, item in native.items() if item is not None}
+        return native
+    return value
+
+
+def _parse_asyncapi_spec(spec: str) -> Any:
+    """Parse the JSON text of ``AsyncApiConfig.spec``, which the Rust core stores as a JSON value."""
+    try:
+        return json.loads(spec)
+    except ValueError as exc:
+        raise ValueError(f"invalid server configuration: asyncapi.spec: {exc}") from exc
+
+
+def _config_json(config: ServerConfig | None) -> str | None:
+    """Serialise the server configuration for the Rust core; ``None`` keeps the core defaults."""
+    return None if config is None else json.dumps(_config_value(config))
+
+
 class App:
     """Ergonomic Spikard application with typed handlers and DTO binding.
 
@@ -645,9 +683,20 @@ class App:
         return self._method_decorator(method, middleware)(path)
 
     def run(self) -> None:
-        """Run the HTTP server using the configured routes."""
-        self._app.run()
+        """Run the HTTP server using the configured routes and server configuration.
+
+        Raises:
+            ValueError: If the server configuration is not valid. The message names the field.
+        """
+        # The generated type stub does not know the second parameter. ~keep
+        app_run: Callable[..., None] = _native.app_run
+        app_run(self._app._registrations, _config_json(self._config))
 
     def into_router(self) -> Any:
-        """Build the underlying Axum router (for embedding/testing)."""
-        return self._app.into_router()
+        """Build the underlying Axum router (for embedding/testing).
+
+        Raises:
+            ValueError: If the server configuration is not valid. The message names the field.
+        """
+        app_into_router: Callable[..., Any] = _native.app_into_router
+        return app_into_router(self._app._registrations, _config_json(self._config))
