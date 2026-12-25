@@ -4529,6 +4529,7 @@ dependencies = [
  "serde_qs",
  "spikard-core",
  "tempfile",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-stream",
  "tokio-util",
