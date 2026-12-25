@@ -19,6 +19,10 @@ on:
         description: "Run ID of publish.yaml that produced the dart-package-assembled artifact"
         required: true
         type: string
+      version:
+        description: "Version being released; the package must carry it"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -43,3 +47,4 @@ jobs:
       - uses: xberg-io/actions/publish-pub@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           package-dir: packages/dart
+          expected-version: ${{ inputs.version }}
