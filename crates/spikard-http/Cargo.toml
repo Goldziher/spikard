@@ -16,23 +16,15 @@ include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*", "!/
 
 [package.metadata.cargo-machete]
 ignored = [
-    "anyhow",
-    "h2",
-    "http-body",
-    "jiff",
-    "prost",
-    "tokio-stream",
+    # No code names it: the wasm32 dependency only turns on the "wasm_js" feature. ~keep
+    "getrandom",
 ]
 
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum = { workspace = true, features = ["multipart", "ws"] }
 axum-test = { version = "21", features = ["ws"] }
-h2 = "0.4"
-jiff = "1.1"
-prost = "0.14"
 tokio = { workspace = true, features = ["full"] }
-tokio-stream = "0.1"
 tokio-util = "0.7"
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"] }
 tower-http = { workspace = true }
@@ -67,7 +59,6 @@ tokio = { version = "1", default-features = false, features = ["rt", "macros", "
 
 [dependencies]
 ahash = "0.8"
-anyhow = "1.0"
 asyncapiv3 = "0.2.1"
 base64.workspace = true
 brotli = "9.1"
@@ -80,7 +71,6 @@ http-body = "1.1"
 http-body-util = "0.1"
 jsonschema.workspace = true
 jsonwebtoken.workspace = true
-lazy_static = "1.5"
 lru = "0.19"
 mime = "0.3"
 multer.workspace = true

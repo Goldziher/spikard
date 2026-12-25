@@ -21,9 +21,6 @@ include = [
   "!/src/codegen/openrpc/generators/tests.rs",
 ]
 
-[package.metadata.cargo-machete]
-ignored = ["prost", "prost-reflect", "prost-types"]
-
 # ~keep cargo-binstall support: release assets are named spikard-cli-{version}-{target}
 # ~keep with the binary at the archive root, neither of which matches binstall's default
 # ~keep naming, so pin the download URL and bin-dir explicitly.
@@ -55,17 +52,12 @@ getrandom = { version = "0.4", features = ["std"], optional = true }
 graphql-parser = "0.4"         # GraphQL SDL parsing
 heck = "0.5"                   # For case conversion (snake_case, PascalCase)
 openapiv3 = "2.2"
-prost = "0.14"                 # Protocol Buffers runtime
-prost-reflect = "0.16"         # Protocol Buffers reflection
-prost-types = "0.14"           # Protocol Buffers well-known types
-
 rmcp = { version = "3.17.0", features = ["client", "transport-io"], optional = true }
 scythe-core = { version = "0.22", features = ["serde"] }
 serde.workspace = true
 serde-saphyr = "3.1.0"
 serde_json.workspace = true
 spikard-codegen = { workspace = true }
-spikard-http = { workspace = true }
 subtle = { version = "2.6", optional = true }
 thiserror.workspace = true
 tokio.workspace = true
