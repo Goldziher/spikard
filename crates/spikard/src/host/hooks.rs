@@ -4,8 +4,11 @@ use crate::{
     ErrorContext, ErrorHook, HandlerError, HookError, HookFuture, HookOutcome, HttpResponse, RequestData, RequestHook,
     ResponseBody, ResponseHook,
 };
+use axum::http::header::CONTENT_LENGTH;
+use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use bytes::Bytes;
 use spikard_core::HostException;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// Starts a hook of the phases `on_request`, `pre_validation` and `pre_handler`
@@ -29,7 +32,8 @@ pub type ErrorHookFn = Arc<dyn Fn(HostError, HostResponseView) -> HostCall<Optio
 pub struct HostResponseView {
     /// The status
     pub status: u16,
-    /// The headers. A repeated name is listed several times, and bytes that are not UTF-8 are replaced.
+    /// The headers. A repeated name is listed several times, and bytes that are not UTF-8 are replaced. A hook that
+    /// returns such a value unchanged sends the original bytes.
     pub headers: Vec<(String, String)>,
     /// The body. `None` when it is a stream.
     pub body: Option<Bytes>,
@@ -42,7 +46,8 @@ pub struct HostResponseEdit {
     pub status: i64,
     /// Every header of the response. A repeated name is sent several times.
     pub headers: Vec<(String, String)>,
-    /// The new body. `None` keeps the body that the hook saw, so that a hook can add a header to a stream.
+    /// The new body, whose length the server computes. `None` keeps the body that the hook saw, so that a hook can
+    /// add a header to a stream.
     pub body: Option<HostBody>,
 }
 
@@ -61,10 +66,10 @@ pub struct HostError {
 
 impl From<&HttpResponse> for HostResponseView {
     fn from(response: &HttpResponse) -> Self {
-        let headers = response.headers().iter().map(|(name, value)| {
-            let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
-            (name.as_str().to_string(), value)
-        });
+        let headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| (name.as_str().to_string(), visible_text(value).into_owned()));
         let body = match response.body() {
             ResponseBody::Empty => Some(Bytes::new()),
             ResponseBody::Json(value) => Some(Bytes::from(value.to_string())),
@@ -82,18 +87,54 @@ impl From<&HttpResponse> for HostResponseView {
 
 impl HostResponseEdit {
     fn apply(self, response: HttpResponse) -> Result<HttpResponse, HostFailure> {
-        let keeps_body = self.body.is_none();
-        let edited = HostResponse {
+        let replaces_body = self.body.is_some();
+        let mut edited = HostResponse {
             status: self.status,
             headers: self.headers,
             body: self.body.unwrap_or(HostBody::Empty),
         }
         .into_http()?;
-        if keeps_body && !has_no_content(edited.status()) {
-            let (_, _, body) = response.into_parts();
-            return Ok(edited.with_body(body));
+        let (_, original, body) = response.into_parts();
+        restore_replaced_bytes(edited.headers_mut(), &original);
+        if has_no_content(edited.status()) {
+            return Ok(edited);
         }
-        Ok(edited)
+        if replaces_body {
+            // ~keep The hook returns every header that it saw, so this is the length of the previous body.
+            edited.headers_mut().remove(CONTENT_LENGTH);
+            return Ok(edited);
+        }
+        Ok(edited.with_body(body))
+    }
+}
+
+/// The value of a header as the host sees it, with a replacement character for bytes that are not UTF-8
+fn visible_text(value: &HeaderValue) -> Cow<'_, str> {
+    String::from_utf8_lossy(value.as_bytes())
+}
+
+/// Give each header that the hook did not change the bytes that [`visible_text`] replaced.
+fn restore_replaced_bytes(edited: &mut HeaderMap, original: &HeaderMap) {
+    // ~keep Only a value that is not UTF-8 has an owned text.
+    let mut replaced: Vec<(&HeaderName, String, &HeaderValue)> = original
+        .iter()
+        .filter_map(|(name, value)| match visible_text(value) {
+            Cow::Borrowed(_) => None,
+            Cow::Owned(text) => Some((name, text, value)),
+        })
+        .collect();
+    if replaced.is_empty() {
+        return;
+    }
+    for (name, value) in edited {
+        let unchanged = replaced
+            .iter()
+            .position(|(original_name, text, _)| *original_name == name && text.as_bytes() == value.as_bytes());
+        if let Some(index) = unchanged {
+            // ~keep Each original is used once and in order: two values can have the same text.
+            let (_, _, bytes) = replaced.remove(index);
+            value.clone_from(bytes);
+        }
     }
 }
 

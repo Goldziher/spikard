@@ -24,6 +24,8 @@ use tracing::Level;
 const MARKER: &str = "secret-marker";
 const FIXED_DETAIL: &str = "The server failed to process the request";
 const MAX_BODY: usize = 64 * 1024;
+/// A file name in Latin-1, which is not UTF-8.
+const LATIN_1_DISPOSITION: &[u8] = b"attachment; filename=\"caf\xe9.txt\"";
 
 static LOGS: LazyLock<CapturedLogs> = LazyLock::new(CapturedLogs::install_globally);
 
@@ -88,7 +90,7 @@ fn with_header(view: HostResponseView, name: &str, value: &str) -> HostResponseE
     }
 }
 
-/// An application with the routes `/user`, `/stream` and `/broken`.
+/// An application with the routes `/user`, `/file`, `/stream` and `/broken`.
 fn app(journal: &Journal) -> App {
     LazyLock::force(&LOGS);
     let mut app = App::new();
@@ -96,6 +98,13 @@ fn app(journal: &Journal) -> App {
     app.route(get("/user"), move |ctx: RequestContext| {
         journal.add("handler");
         async move { Ok(HttpResponse::json(json!({"user": ctx.header("x-user")}))) }
+    })
+    .expect("route");
+    app.route(get("/file"), |_: RequestContext| async {
+        let disposition = HeaderValue::from_bytes(LATIN_1_DISPOSITION).expect("a header value");
+        Ok(HttpResponse::text("original")
+            .with_header(header::CONTENT_LENGTH, HeaderValue::from_static("8"))
+            .with_header(header::CONTENT_DISPOSITION, disposition))
     })
     .expect("route");
     app.route(get("/stream"), |_: RequestContext| async {
@@ -329,6 +338,51 @@ async fn a_response_hook_replaces_the_body() {
     assert_eq!(answer.status, StatusCode::ACCEPTED);
     assert_eq!(answer.headers[header::CONTENT_TYPE], "text/plain; charset=utf-8");
     assert_eq!(answer.body, "replaced");
+}
+
+#[tokio::test]
+async fn a_replaced_body_does_not_keep_the_length_of_the_previous_one() {
+    let hook: ResponseHookFn = Arc::new(|_, view| {
+        call_host(move || {
+            let length = ("content-length".to_string(), "8".to_string());
+            assert!(
+                view.headers.contains(&length),
+                "the hook sees the length of the handler"
+            );
+            Ok(Some(HostResponseEdit {
+                status: i64::from(view.status),
+                headers: view.headers,
+                body: Some(HostBody::Text("a longer replacement".to_string())),
+            }))
+        })
+    });
+    let mut app = app(&Journal::default());
+    app.on_response(response_hook("replace", hook));
+
+    let answer = send(app, "/file").await;
+
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.body, "a longer replacement");
+    let lengths: Vec<_> = answer.headers.get_all(header::CONTENT_LENGTH).iter().collect();
+    assert_eq!(lengths, ["20"]);
+}
+
+#[tokio::test]
+async fn a_header_that_is_not_utf_8_passes_through_a_hook() {
+    let hook: ResponseHookFn =
+        Arc::new(|_, view| call_host(move || Ok(Some(with_header(view, "x-frame-options", "DENY")))));
+    let mut app = app(&Journal::default());
+    app.on_response(response_hook("frame", hook));
+
+    let answer = send(app, "/file").await;
+
+    assert_eq!(answer.headers["x-frame-options"], "DENY");
+    assert_eq!(
+        answer.headers[header::CONTENT_DISPOSITION].as_bytes(),
+        LATIN_1_DISPOSITION
+    );
+    assert_eq!(answer.headers[header::CONTENT_LENGTH], "8");
+    assert_eq!(answer.body, "original");
 }
 
 #[tokio::test]
