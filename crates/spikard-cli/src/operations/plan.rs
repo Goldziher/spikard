@@ -301,7 +301,7 @@ fn check(steps: &[Step]) -> Result<(), OperationError> {
 
 /// What a run would change, in one patch.
 fn unified_diff(workspace: &Workspace, steps: &[Step]) -> Result<String, OperationError> {
-    let mut patch = String::new();
+    let mut diffs = String::new();
     for step in steps.iter().filter(|step| step.changes_the_disk()) {
         let path = &step.file.path;
         let old = match step.action {
@@ -312,9 +312,9 @@ fn unified_diff(workspace: &Workspace, steps: &[Step]) -> Result<String, Operati
             ),
         };
         let name = portable(path.strip_prefix(workspace.root()).unwrap_or(path));
-        patch.push_str(&diff::unified(&name, old.as_deref(), &step.file.content));
+        diffs.push_str(&diff::unified(&name, old.as_deref(), &step.file.content));
     }
-    Ok(patch)
+    Ok(diffs)
 }
 
 /// `path` with the separators of a patch.

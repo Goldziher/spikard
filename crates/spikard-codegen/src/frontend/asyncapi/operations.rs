@@ -130,7 +130,7 @@ impl<'a> Frontend<'a> {
         let Some(Resolved { trail, .. }) = self.resolve(reference)? else {
             return Ok(None);
         };
-        let found = trail.find(channels.iter().map(|channel| &channel.trail));
+        let found = trail.find(&channels.iter().map(|channel| &channel.trail));
         if found.is_empty() {
             return Err(reference.invalid("the channel is not one of the document's `channels`"));
         }
@@ -155,7 +155,7 @@ impl<'a> Frontend<'a> {
             let Some(Resolved { trail, .. }) = self.resolve(&reference)? else {
                 continue;
             };
-            let found = trail.find(message_trails.iter());
+            let found = trail.find(&message_trails.iter());
             if found.is_empty() {
                 return Err(reference.invalid(format!("the message is not one of the channel `{}`", stream.id)));
             }

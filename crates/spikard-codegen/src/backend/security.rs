@@ -174,7 +174,7 @@ impl<'a> Security<'a> {
         let plan = self.plan(requirement);
         let mut checks = Checks {
             jwt: plan.jwt.map(|scheme| self.credential(&scheme.scheme, "jwt")),
-            roles: plan.jwt.map(|scheme| scheme.scopes.clone()).unwrap_or_default(),
+            roles: plan.jwt.map_or_default(|scheme| scheme.scopes.clone()),
             api_key: plan.api_key.map(|(scheme, header)| ApiKeyCheck {
                 name: self.credential(&scheme.scheme, "api_key"),
                 header: header.to_owned(),
@@ -241,7 +241,7 @@ impl<'a> Security<'a> {
                     location: ApiKeyLocation::Header,
                     name,
                 }) if plan.api_key.is_none() && scheme.scopes.is_empty() => {
-                    plan.api_key = Some((scheme, name.as_str()))
+                    plan.api_key = Some((scheme, name.as_str()));
                 }
                 _ => plan.hooks.push(scheme),
             }
@@ -391,10 +391,10 @@ fn is_jwt(format: Option<&str>) -> bool {
 
 fn mechanism(kind: &SecuritySchemeKind) -> String {
     match kind {
-        SecuritySchemeKind::HttpBearer { format } => match format {
-            Some(format) => format!("a bearer token in the format {format}"),
-            None => "a bearer token".to_owned(),
-        },
+        SecuritySchemeKind::HttpBearer { format } => format.as_ref().map_or_else(
+            || "a bearer token".to_owned(),
+            |format| format!("a bearer token in the format {format}"),
+        ),
         SecuritySchemeKind::HttpBasic => "HTTP Basic".to_owned(),
         SecuritySchemeKind::HttpOther { scheme } => format!("HTTP {scheme}"),
         SecuritySchemeKind::ApiKey { location, .. } => match location {

@@ -70,8 +70,7 @@ async fn follow(
 ) -> (Tally, Duration, Option<Duration>) {
     let started = Instant::now();
     let mut tally = Tally::default();
-    let mut left = None;
-    if plan.leaves_early() {
+    let left = if plan.leaves_early() {
         gates.read.wait().await;
         // Shows that the count is real before its end is waited for.
         match open_streams(address).await {
@@ -80,8 +79,10 @@ async fn follow(
             Err(error) => tally.unexpected(format!("no count of open streams: {error}"), 1),
         }
         gates.leave.wait().await;
-        left = Some(Instant::now());
-    }
+        Some(Instant::now())
+    } else {
+        None
+    };
     while let Some(result) = tasks.join_next().await {
         match result {
             Ok(client) => tally.merge(client),

@@ -233,6 +233,10 @@ pub struct Options {
 ///
 /// # Errors
 /// As [`Pair::prepare`], or if a handler fails while it is timed.
+#[expect(
+    clippy::significant_drop_tightening,
+    reason = "the group is one criterion group for all cases and borrows the driver until it is finished"
+)]
 pub fn run(
     binding: &str,
     bridge: &Arc<dyn Handler>,

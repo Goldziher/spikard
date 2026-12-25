@@ -226,7 +226,7 @@ impl ElixirGenerator {
             .join("/")
     }
 
-    fn render_elixir_value(&self, value: &Value, indent_level: usize) -> String {
+    fn render_elixir_value(value: &Value, indent_level: usize) -> String {
         let indent = "  ".repeat(indent_level);
         let child_indent = "  ".repeat(indent_level + 1);
 
@@ -241,7 +241,7 @@ impl ElixirGenerator {
                 } else {
                     let rendered = items
                         .iter()
-                        .map(|item| format!("{child_indent}{}", self.render_elixir_value(item, indent_level + 1)))
+                        .map(|item| format!("{child_indent}{}", Self::render_elixir_value(item, indent_level + 1)))
                         .collect::<Vec<_>>()
                         .join(",\n");
                     format!("[\n{rendered}\n{indent}]")
@@ -257,7 +257,7 @@ impl ElixirGenerator {
                             format!(
                                 "{child_indent}{} => {}",
                                 elixir::string_literal(key),
-                                self.render_elixir_value(item, indent_level + 1)
+                                Self::render_elixir_value(item, indent_level + 1)
                             )
                         })
                         .collect::<Vec<_>>()
@@ -689,7 +689,7 @@ impl ElixirGenerator {
             prelude.push(format!(
                 "  @{} {}\n",
                 attr_name,
-                self.render_elixir_value(&parameter_schema, 1)
+                Self::render_elixir_value(&parameter_schema, 1)
             ));
             options.push(format!("parameter_schema: @{attr_name}"));
         }
@@ -698,7 +698,7 @@ impl ElixirGenerator {
             && let Ok(schema) = self.body_schema(schema)?
         {
             let attr_name = format!("{operation_id}_request_schema");
-            prelude.push(format!("  @{} {}\n", attr_name, self.render_elixir_value(&schema, 1)));
+            prelude.push(format!("  @{} {}\n", attr_name, Self::render_elixir_value(&schema, 1)));
             options.push(format!("request_schema: @{attr_name}"));
         }
 
@@ -706,7 +706,7 @@ impl ElixirGenerator {
             && let Ok(schema) = self.body_schema(schema)?
         {
             let attr_name = format!("{operation_id}_response_schema");
-            prelude.push(format!("  @{} {}\n", attr_name, self.render_elixir_value(&schema, 1)));
+            prelude.push(format!("  @{} {}\n", attr_name, Self::render_elixir_value(&schema, 1)));
             options.push(format!("response_schema: @{attr_name}"));
         }
 
@@ -967,7 +967,9 @@ impl ElixirGenerator {
             ));
             let route = elixir::string_literal(&self.route_path(path));
             let handler_ref = format!("&Handlers.{operation_id}/1");
-            if !options.is_empty() {
+            if options.is_empty() {
+                router.push_str(&format!("  {method} {route}, {handler_ref}"));
+            } else {
                 router.push_str(&format!(
                     "  {}({}, {}, {})",
                     method,
@@ -975,8 +977,6 @@ impl ElixirGenerator {
                     handler_ref,
                     options.join(", ")
                 ));
-            } else {
-                router.push_str(&format!("  {method} {route}, {handler_ref}"));
             }
             router.push_str("\n\n");
 
@@ -1036,7 +1036,7 @@ impl ElixirGenerator {
             .and_then(|(_, schema)| self.resolve_schema(schema));
         if let Some(schema) = schema {
             let placeholder = self.schema_placeholder(schema, &mut PlaceholderReferences::default());
-            let payload = self.render_elixir_value(&placeholder, 3);
+            let payload = Self::render_elixir_value(&placeholder, 3);
             code.push_str(&format!(
                 "    Response.json(\n      {payload},\n      status: {status}\n    )\n"
             ));
