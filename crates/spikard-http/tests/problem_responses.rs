@@ -467,6 +467,7 @@ fn unrouted_requests() -> Vec<Case> {
         asyncapi: Some(AsyncApiConfig {
             enabled: true,
             spec: None,
+            enable_dev_endpoints: true,
         }),
         max_body_size: Some(8),
         ..ServerConfig::default()
