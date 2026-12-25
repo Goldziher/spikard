@@ -26,12 +26,12 @@ pub trait Handler: Send + Sync {
 
 The trait also has provided methods, such as `prefers_raw_json_body` and `wants_headers`, that tell the server which parts of the request to build. A wrapper must forward them to the handler it wraps.
 
-`RequestData` holds path, query, validated and raw query parameters, the parsed and raw body, headers, cookies, method and path, plus resolved dependencies with the `di` feature. Its maps are behind `Arc`.
+`RequestData` holds path, query, validated and raw query parameters, the parsed and raw body, headers, cookies, method and path, plus resolved dependencies. Its maps are behind `Arc`.
 
 ## Wrappers
 
 - `ValidatingHandler` (`src/server/handler.rs`) validates parameters and body. A schema failure is a 422 problem response.
-- `DependencyInjectingHandler` (`src/di_handler.rs`) resolves dependencies, attaches them to `RequestData` and cleans up afterwards. It needs the `di` feature.
+- `DependencyInjectingHandler` (`src/di_handler.rs`) resolves dependencies, attaches them to `RequestData` and cleans up afterwards.
 - `execute_with_lifecycle_hooks` (`src/server/lifecycle_execution.rs`) runs the hooks around the call.
 
 ## Bindings

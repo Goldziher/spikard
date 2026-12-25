@@ -1,6 +1,7 @@
 # Concepts
 
 - [ADR Discipline](adr-discipline.md)
+- [Agent Plugin And Public Skill](agent-plugin.md) - Source, checks and audience of the spikard skill and the coding-agent plugin. Use when editing plugin/, skills/ or docs/mcp.md.
 - [Codegen And Serialization](codegen-and-serialization.md)
 - [Docs And Project Metadata](docs-and-project-metadata.md)
 - [Fixture Driven Testing](fixture-driven-testing.md)
