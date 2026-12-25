@@ -528,7 +528,9 @@ fn ruby_init(ruby: &Ruby) -> Result<(), Error> {
     fn a_closed_queue_gives_new_items_back_and_the_old_ones_out() {
         let queue = queue(2);
         assert_eq!(poll_once(queue.push(1)), Poll::Ready(Ok(())));
+        assert!(!queue.is_closed());
         queue.close();
+        assert!(queue.is_closed());
         assert_eq!(poll_once(queue.push(2)), Poll::Ready(Err(2)));
         assert_eq!([pop(&queue), pop(&queue)], [Popped::Item(1), Popped::Closed]);
     }

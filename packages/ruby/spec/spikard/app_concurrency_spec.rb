@@ -14,11 +14,19 @@ RSpec.describe "The concurrency of Spikard::App" do
   end
 
   # Start the server with `workers` threads, or the default when it is nil, and yield its process id and output.
-  def serve(workers, env = {})
+  # `error` is where its error output goes.
+  def serve(workers, env = {}, error: :err)
     script = File.expand_path("../support/concurrency_server.rb", __dir__)
     arguments = [port, workers].compact.map(&:to_s)
     output, input = IO.pipe
-    pid = Process.spawn({"SPIKARD_SERVER_PORT" => nil, **env}, RbConfig.ruby, script, *arguments, out: input)
+    pid = Process.spawn(
+      {"SPIKARD_SERVER_PORT" => nil, **env},
+      RbConfig.ruby,
+      script,
+      *arguments,
+      out: input,
+      err: error
+    )
     input.close
     wait_for_port(pid)
     Timeout.timeout(60) { yield(pid, output) }
@@ -81,15 +89,27 @@ RSpec.describe "The concurrency of Spikard::App" do
   %w[/exit /not-implemented /unanswerable].each do |path|
     it "answers 500 on #{path} and keeps its only worker" do
       serve(1) do
-        expect(get(path).code).to(eq("500"))
+        response = get(path)
+
+        expect(response.code).to(eq("500"))
+        expect(JSON.parse(response.body)).to(include("status" => 500, "detail" => "The handler failed"))
         expect(get("/fast").code).to(eq("200"))
       end
     end
   end
 
-  it "answers 500 when a handler ends its thread" do
-    serve(2) do
-      expect(get("/thread-exit").code).to(eq("500"))
+  it "writes the exception of a handler to the error output, not to the response" do
+    serve(1, error: [:child, :out]) do |_pid, output|
+      expect(get("/not-implemented").body).not_to(include("refused"))
+      expect(output.gets).to(include("refused (NotImplementedError)"))
+    end
+  end
+
+  it "replaces a worker whose thread a handler ends" do
+    serve(1) do
+      2.times { expect(get("/thread-exit").code).to(eq("500")) }
+
+      expect(get("/fast").code).to(eq("200"))
     end
   end
 
@@ -101,15 +121,46 @@ RSpec.describe "The concurrency of Spikard::App" do
     end
   end
 
-  it "finishes an open request before it stops on SIGTERM" do
-    serve(2) do |pid, output|
-      slow = Thread.new { get("/slow") }
-      expect(output.gets).to(eq("slow\n"))
+  %w[INT TERM].each do |signal|
+    it "finishes an open request before it stops on SIG#{signal}" do
+      serve(2) do |pid, output|
+        slow = Thread.new { get("/slow") }
+        expect(output.gets).to(eq("slow\n"))
+        Process.kill(signal, pid)
+
+        expect(slow.value.code).to(eq("200"))
+        expect(output.gets).to(eq("stopped\n"))
+        expect(Process.wait2(pid).last).to(be_success)
+      end
+    end
+  end
+
+  it "stops on a signal that comes as soon as it accepts connections" do
+    serve(1) do |pid, output|
+      Process.kill("TERM", pid)
+
+      expect(output.gets).to(eq("stopped\n"))
+      expect(Process.wait2(pid).last).to(be_success)
+    end
+  end
+
+  it "waits for a request that takes longer than the time after which the signal is sent again" do
+    serve(1) do |pid, output|
+      slow = Thread.new { get("/slower") }
+      expect(output.gets).to(eq("slower\n"))
       Process.kill("TERM", pid)
 
       expect(slow.value.code).to(eq("200"))
       expect(output.gets).to(eq("stopped\n"))
       expect(Process.wait2(pid).last).to(be_success)
+    end
+  end
+
+  it "stops at once on SIGTERM without a graceful shutdown" do
+    serve(1, {"GRACEFUL_SHUTDOWN" => "false"}) do |pid, _output|
+      Process.kill("TERM", pid)
+
+      expect(Process.wait2(pid).last.termsig).to(eq(Signal.list.fetch("TERM")))
     end
   end
 

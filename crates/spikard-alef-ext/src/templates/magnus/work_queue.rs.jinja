@@ -103,6 +103,11 @@ impl<T> WorkQueue<T> {
         self.changed.notify_all();
     }
 
+    /// Whether the queue refuses new items.
+    pub fn is_closed(&self) -> bool {
+        self.lock().closed
+    }
+
     fn lock(&self) -> MutexGuard<'_, State<T>> {
         // No code panics between two changes that belong together, so the state is valid.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)

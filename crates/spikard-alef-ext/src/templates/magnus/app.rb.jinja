@@ -212,20 +212,29 @@ module Spikard
 
     # Run the HTTP server using the configured routes, and block until it stops.
     #
-    # SIGINT and SIGTERM stop it after the open requests have their responses. An exception raised in
-    # this thread, for example by +Timeout.timeout+, stops it at once.
+    # Call it on the main thread. SIGINT and SIGTERM then stop it after the open requests have their
+    # responses, unless +graceful_shutdown+ is off in the configuration. An exception raised in this
+    # thread, for example by +Timeout.timeout+, stops it at once.
+    #
+    # A handler that raises gives a 500 response without the message; the exception goes to +warn+.
     #
     # The handlers run in +workers+ threads that this method starts. Code that they share must be
     # thread-safe.
     def run
       handlers = @registrations.map(&:last)
       calls = Native::CallQueue.new(@workers)
-      threads = Array.new(@workers) { start_worker(calls, handlers) }
+      threads = []
+      @workers.times { start_worker(threads, calls, handlers) }
       Native.app_run(@registrations.map(&:first), @config, calls)
     ensure
       calls&.close
       # Nobody waits for a handler that still runs now.
-      threads&.each(&:kill)&.each(&:join)
+      threads&.each(&:kill)
+      # A thread that ends can still add the one that replaces it.
+      while (thread = threads&.shift)
+        thread.kill
+        thread.join
+      end
     end
 
     # Build the underlying Axum router (for embedding/testing).
@@ -244,12 +253,18 @@ module Spikard
       self
     end
 
-    # Start a thread that answers calls until the queue is closed.
-    def start_worker(calls, handlers)
-      Thread.new do
+    # Add a thread to +threads+ that answers calls until the queue is closed.
+    #
+    # A handler can end its thread, for example with +Thread.exit+. Another one then takes its place.
+    def start_worker(threads, calls, handlers)
+      threads << Thread.new do
         while (call = calls.pop)
           answer(call, handlers.fetch(call.route))
         end
+      ensure
+        # First add, then remove: +run+ waits for every thread that it finds in +threads+.
+        start_worker(threads, calls, handlers) unless calls.closed?
+        threads.delete(Thread.current)
       end
     end
 
@@ -258,7 +273,7 @@ module Spikard
     def answer(call, handler)
       call.respond(JSON.generate(handler.call(JSON.parse(call.request))))
     rescue Exception => e # rubocop:disable Lint/RescueException
-      call.fail(e)
+      warn(e.full_message(highlight: false))
     ensure
       call.abandon
     end
