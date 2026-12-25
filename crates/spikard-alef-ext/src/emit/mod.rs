@@ -13,6 +13,7 @@ pub mod php;
 pub mod pyo3;
 pub mod rewrite;
 pub mod rustler;
+pub mod safety;
 pub mod service_api;
 pub mod swift;
 pub mod zig;

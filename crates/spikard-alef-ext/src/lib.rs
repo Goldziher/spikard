@@ -176,7 +176,7 @@ impl Extension for HttpExtension {
     /// Also removes the `FromHandle` decoders alef emits in `binding.go` for types the Go
     /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`].
     ///
-    /// For Python and Ruby, compile the service glue from a file this extension can rewrite; see
+    /// For Python, Node and Ruby, compile the service glue from a file this extension can rewrite; see
     /// [`emit::service_api`].
     ///
     /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo, and add the server
@@ -191,7 +191,9 @@ impl Extension for HttpExtension {
     /// [`emit::java::accept_int_port`].
     ///
     /// For JNI, reject an export that takes a native handle or lets a panic through; see
-    /// [`emit::jni::check_exports`].
+    /// [`emit::jni::check_exports`]. Turn on the lints for unsafe code; see [`emit::jni::check_unsafe_code`].
+    ///
+    /// For every native binding but Dart, document the unsafe code; see [`emit::safety`].
     ///
     /// # Errors
     ///
@@ -217,10 +219,14 @@ impl Extension for HttpExtension {
             Language::Ruby => emit::magnus::transform(api, files)?,
             Language::Php => emit::php::transform(files)?,
             Language::Elixir => emit::rustler::transform(api, files)?,
-            Language::Jni => emit::jni::check_exports(files)?,
+            Language::Node => emit::service_api::take_over(api, Language::Node, files)?,
+            Language::Jni => {
+                emit::jni::check_exports(files)?;
+                emit::jni::check_unsafe_code(files)?;
+            }
             _ => {}
         }
-        Ok(())
+        emit::safety::document(language, files)
     }
 
     /// Contribute the ergonomic public-API re-exports to language-specific initialization files.
