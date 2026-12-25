@@ -1,0 +1,31 @@
+{
+  "name": "JSON body with boundary prefix",
+  "description": "A JSON body that starts like a multipart body is invalid JSON and is not parsed as multipart",
+  "category": "multipart",
+  "handler": {
+    "route": "/notes",
+    "method": "POST"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/notes",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"bio\"\r\n\r\nx\r\n--alef-boundary--\r\n"
+  },
+  "expected_response": {
+    "status_code": 400,
+    "headers": {
+      "content-type": "application/problem+json"
+    },
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/bad-request",
+      "title": "Bad Request",
+      "status": 400,
+      "detail": "Invalid JSON in request body",
+      "code": "bad_request"
+    }
+  },
+  "tags": ["multipart", "content_type"]
+}
