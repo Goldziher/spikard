@@ -130,7 +130,6 @@ jobs:
   # ~keep and not to the binding, so its pass does not show that the binding serves HTTP (ADR 0034).
   # ~keep The legs of `ffi-bindings` below use the C library that `ffi` builds. The others are a job of their own, so that
   # ~keep they do not wait for it. Both jobs have the same steps.
-
   # ~keep The contract suite of Kotlin-Android has no leg and does not run: the support matrix shows "no result" for it.
   bindings:
     name: &binding-name >-

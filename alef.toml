@@ -120,7 +120,8 @@ csharp = "record"
 extra_paths = []
 # alef renders these tests with a default server address. Without SUT_URL they must fail, not test whatever listens there.
 # Each search also matches its own replacement, so a second run changes nothing. `alef all` and `alef e2e generate` do
-# not apply the rules: run `alef sync-versions` after them. ~keep
+# not apply the rules: run `alef sync-versions` after them. The shorter Elixir lines then need `mix format` in
+# e2e/elixir and test_apps/elixir, and a second `alef sync-versions` renews the hashes that `alef verify` reads. ~keep
 text_replacements = [
   { path = "e2e/python/tests/test_*.py", search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])', replace = 'os.environ["SUT_URL"]' },
   { path = "e2e/node/tests/*.test.ts", search = 'process\.env\.SUT_URL \|\| (?:"http://[0-9.:]+"|expect\.unreachable\("SUT_URL is not set"\))', replace = 'process.env.SUT_URL || expect.unreachable("SUT_URL is not set")' },
