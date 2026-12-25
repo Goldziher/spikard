@@ -436,6 +436,8 @@ const SHARED_SECURITY: &str =
 const DIFFERENT_SECURITY: &str = "another channel with the same address has other security requirements";
 const OVERLAPPING_SECURITY: &str =
     "a handler cannot check the security requirements of a channel with an overlapping address";
+const SHARED_OVERLAPPING_SECURITY: &str = "another channel with the same address overlaps a channel whose security \
+     requirements a handler cannot check";
 
 #[test]
 fn channels_with_one_route_are_registered_once() {
@@ -642,24 +644,34 @@ fn an_open_channel_that_overlaps_an_unchecked_one_has_no_code() {
     }
 }
 
-/// `{*rest}` and `{id}` are one route, so the channels are refused together, although only the first
-/// overlaps `/rooms/public/log`.
+/// `{*rest}` and `{id}` are one route, so the channels are refused together, although only `{*rest}`
+/// overlaps `/rooms/public/log`. The reasons tell the two apart.
 #[test]
 fn channels_with_one_route_share_the_refusal_for_an_overlap() {
-    for (a, b) in [("/rooms/{*rest}", "/rooms/{id}"), ("/rooms/{id}", "/rooms/{*rest}")] {
+    const START: &str = "the address overlaps";
+    let rest = "/rooms/{*rest}";
+    let id = "/rooms/{id}";
+    for (a, b, overlapping, sibling) in [(rest, id, "a", "b"), (id, rest, "b", "a")] {
         let mut source = neighbours(a, b);
         source["channels"]["c"]["address"] = json!("/rooms/public/log");
         protect(&mut source, "onC", "bearer");
         let rust = project(Backend::Rust, &source.to_string());
         let routes = file(&rust, "routes");
         assert!(!routes.contains("\"/rooms/"), "{routes}");
-        for id in ["a", "b"] {
+        for (channel, reason) in [
+            (overlapping, OVERLAPPING_SECURITY),
+            (sibling, SHARED_OVERLAPPING_SECURITY),
+        ] {
             assert_eq!(
-                about(&rust, id, REFUSED),
-                [format!("{REFUSED}{OVERLAPPING_SECURITY}")],
-                "{id}"
+                about(&rust, channel, REFUSED),
+                [format!("{REFUSED}{reason}")],
+                "{channel}"
             );
         }
+        let reported = about(&rust, overlapping, START);
+        assert_eq!(reported.len(), 1, "{reported:?}");
+        assert!(reported[0].contains("of the channel `c`"), "{reported:?}");
+        assert!(about(&rust, sibling, START).is_empty());
     }
 }
 

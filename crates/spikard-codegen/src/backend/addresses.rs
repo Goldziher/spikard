@@ -10,8 +10,8 @@
 //! overlapping address gets none either: its handler would answer requests for the other channel.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ptr;
 use std::str::Split;
-use std::{iter, ptr};
 
 use super::streams::Streams;
 use crate::ir::{SecurityRequirement, Stream, StreamAction, StreamTransport};
@@ -64,6 +64,8 @@ impl Cause {
 const DIFFERENT_SECURITY: &str = "another channel with the same address has other security requirements";
 const OVERLAPPING_SECURITY: &str =
     "a handler cannot check the security requirements of a channel with an overlapping address";
+const SHARED_OVERLAPPING_SECURITY: &str = "another channel with the same address overlaps a channel whose security \
+     requirements a handler cannot check";
 
 /// The scopes of the schemes that a client needs together.
 type Alternative<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
@@ -244,12 +246,11 @@ fn fate(channel: &Channel<'_>, index: usize, channels: &[Channel<'_>], language:
         reasons.push(DIFFERENT_SECURITY);
     }
     // All channels with the address count: `{*rest}` and `{id}` are one route but overlap other addresses.
-    let is_exposing = !channel.is_uncheckable()
-        && iter::once(channel)
-            .chain(others())
-            .any(|member| channels.iter().any(|other| member.exposes(other)));
-    if is_exposing {
+    let is_exposing = |member: &Channel<'_>| channels.iter().any(|other| member.exposes(other));
+    if is_exposing(channel) {
         reasons.push(OVERLAPPING_SECURITY);
+    } else if !channel.is_uncheckable() && others().any(is_exposing) {
+        reasons.push(SHARED_OVERLAPPING_SECURITY);
     }
     if !reasons.is_empty() {
         Fate::Refused(reasons)
