@@ -71,6 +71,7 @@ Creates:
 ```text
 user-service/
 ├── package.json
+├── pnpm-workspace.yaml
 ├── tsconfig.json
 ├── vitest.config.ts
 ├── src/
