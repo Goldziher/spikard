@@ -1,0 +1,81 @@
+module Spikard
+  def self.app_run: (Array[App::registration] registrations, ?App::server_config config) -> untyped
+
+  def self.app_into_router: (Array[App::registration] registrations, ?App::server_config config) -> untyped
+
+  class App
+    # A Proc or a Method. Its parameters decide what a request binds to.
+    type handler = untyped
+
+    type middleware = Hash[Symbol | String, untyped]
+
+    type server_config = ServerConfig | Hash[Symbol | String, untyped] | String | nil
+
+    type request = Hash[String, untyped]
+
+    type envelope = Hash[Symbol, untyped]
+
+    type registration = [ String, Array[RouteBuilder], ^(request) -> envelope ]
+
+    # Values are `enum_Method` symbols. The frozen literal is inferred with plain symbols.
+    NATIVE_METHODS: Hash[String, untyped]
+    VALID_METHODS: Set[String]
+    SOURCE_FIELDS: Hash[String, String]
+    SPECIAL_PARAM_NAMES: Set[String]
+    ROUTE_MIDDLEWARE_SETTERS: Array[Symbol]
+    ROUTE_MIDDLEWARE_KEYS: Set[Symbol]
+
+    @registrations: Array[registration]
+    @config: server_config
+
+    def initialize: (?server_config config) -> void
+
+    def config: (server_config config) -> self
+
+    def add_route: (String method, String path, handler handler, ?body_type: untyped, ?middleware: middleware?) -> handler
+
+    def register_route: (RouteBuilder builder, untyped handler) -> self
+
+{% for verb in verbs %}
+    def {{ verb.name }}: (String path{% if verb.body %}, ?body: untyped{% endif %}, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+
+{% endfor %}
+    def route: (String path, ?method: String, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+
+    def run: () -> void
+
+    private
+
+    def create_route_builder_with_schemas: (enum_Method native_method, String path, Introspection::RouteSpec spec) -> RouteBuilder
+
+    def apply_middleware: (RouteBuilder builder, middleware middleware) -> RouteBuilder
+
+    def raise_on_unknown_middleware_keys: (Hash[Symbol, untyped] options) -> void
+
+    def apply_middleware_setters: (RouteBuilder builder, Hash[Symbol, untyped] options) -> RouteBuilder
+
+    def apply_openrpc_spec: (RouteBuilder builder, untyped spec) -> RouteBuilder
+
+    def make_adapter: (Introspection::RouteSpec spec) -> ^(request) -> envelope
+
+    def build_call_args: (request request_dict, Introspection::RouteSpec spec) -> [ Array[untyped], Hash[Symbol, untyped] ]
+
+    def body_args: (request request_dict, Introspection::RouteSpec spec) -> Array[untyped]
+
+    def keyword_args: (request request_dict, Introspection::RouteSpec spec) -> Hash[Symbol, untyped]
+
+    def keyword_arg: (request request_dict, Introspection::Binding binding) -> [ Symbol, untyped ]?
+
+    def to_envelope: (untyped result) -> envelope
+
+    def convert_value: (untyped raw, untyped target_type) -> untyped
+
+    def deep_symbolize_keys: (untyped value) -> untyped
+
+    def build_params_schema: (Array[Introspection::Binding] bindings) -> Hash[String, untyped]?
+
+    def required_binding?: (Introspection::Binding binding) -> bool
+
+    def type_to_json_schema_type: (untyped type) -> String
+  end
+end

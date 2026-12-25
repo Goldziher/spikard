@@ -122,7 +122,7 @@ impl Extension for HttpExtension {
     ///
     /// # Errors
     ///
-    /// Returns an error if the scaffolded Elixir `mix.exs` has a form the rewrite does not recognize.
+    /// Returns an error if the scaffolded gemspec or `mix.exs` has a form the rewrite does not recognize.
     fn transform_scaffold_files(
         &self,
         _api: &ApiSurface,
@@ -133,12 +133,10 @@ impl Extension for HttpExtension {
     ) -> Result<()> {
         match language {
             Language::Node => emit::napi::wire_ergonomic_entry(files),
-            // ~keep The alef ruby scaffold owns the Steepfile and ignores only the native
-            // module, but Steep also false-positives on the generated impl files
-            // because they reopen the native app class and call runtime-only methods
-            // that RBS cannot see, so we extend the Steepfile with the spikard impl
-            // ignores.
-            Language::Ruby => emit::magnus::wire_steep_ignores(files),
+            Language::Ruby => {
+                emit::magnus::rewrite_gemspec(files)?;
+                emit::magnus::wire_steep_libraries(files);
+            }
             // The alef service-api Go file carries no generated header and has no
             // extension hook, so golangci lints its alef-owned identifiers; we exclude
             // the revive linter on that file in the scaffolded golangci config.
