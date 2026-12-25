@@ -694,7 +694,10 @@ run = [
   "python3 scripts/tests/test_docs_build.py",
   "python3 scripts/tests/test_docs_llms.py",
   "python3 scripts/tests/test_docs_support_matrix.py",
+  { task = "evals:check" },
   "python3 scripts/ci/python/docs_snippet_check.py",
+  "python3 scripts/tests/test_readme_examples.py",
+  "python3 scripts/ci/python/readme_examples_check.py",
   "python3 scripts/ci/python/docs_build.py check",
 ]
 
@@ -702,6 +705,19 @@ run = [
 description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs"
 # Needs target/support-results.json, which `docs_support_matrix.py collect` writes from the e2e reports of CI. ~keep
 run = "python3 scripts/ci/python/docs_support_matrix.py check"
+
+[tasks."evals:check"]
+description = "Test the agent evaluation; needs no API key and sends no request"
+run = "python3 scripts/evals/tests/test_agent_eval.py"
+
+[tasks."evals:agent"]
+description = "Give a Claude model only llms-full.txt and count the working programs it writes, for one Tier 1 language"
+# Costs money and runs code that a model wrote; scripts/evals/README.md says what to build first. ~keep
+usage = 'arg "<language>" help="python, typescript or ruby"'
+run = """
+uv run --no-project --exclude-newer 2026-12-24T00:00:00Z --with-requirements scripts/evals/requirements.txt \
+  python scripts/evals/agent_eval.py run "$usage_language"
+"""
 
 [tasks."docs:build"]
 description = "Check the documentation sources and build the site"
@@ -720,8 +736,13 @@ description = "Check links in docs and READMEs with lychee"
 run = "lychee --config .lychee.toml docs/ README.md crates/*/README.md packages/*/README.md"
 
 [tasks."docs:claims:check"]
-description = "Check that cited paths, feature links, tiers and comparison sources in the hand-written docs hold"
-run = ["python3 scripts/tests/test_docs_claims.py", "python3 scripts/ci/python/docs_claims_check.py"]
+description = "Check that cited paths, feature links, tiers and comparison sources in the hand-written docs hold, and the changelog format"
+run = [
+  "python3 scripts/tests/test_docs_claims.py",
+  "python3 scripts/ci/python/docs_claims_check.py",
+  "python3 scripts/tests/test_changelog_check.py",
+  "python3 scripts/ci/python/changelog_check.py",
+]
 
 [tasks."readme:generate"]
 description = "Generate all README files from templates"
