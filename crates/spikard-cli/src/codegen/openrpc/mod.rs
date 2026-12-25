@@ -19,36 +19,60 @@ use anyhow::Result;
 use spec_parser::OpenRpcSpec;
 
 /// Generate Python handler scaffolding from `OpenRPC` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_python_handler_app(spec: &OpenRpcSpec) -> Result<String> {
     let generator = PythonOpenRpcGenerator;
     generator.generate_handler_app(spec)
 }
 
 /// Generate TypeScript handler scaffolding from `OpenRPC` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_typescript_handler_app(spec: &OpenRpcSpec) -> Result<String> {
     let generator = TypeScriptOpenRpcGenerator;
     generator.generate_handler_app(spec)
 }
 
 /// Generate Ruby handler scaffolding from `OpenRPC` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_ruby_handler_app(spec: &OpenRpcSpec) -> Result<String> {
     let generator = RubyOpenRpcGenerator;
     generator.generate_handler_app(spec)
 }
 
 /// Generate Rust handler scaffolding from `OpenRPC` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_rust_handler_app(spec: &OpenRpcSpec) -> Result<String> {
     let generator = RustOpenRpcGenerator;
     generator.generate_handler_app(spec)
 }
 
 /// Generate PHP handler scaffolding from `OpenRPC` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_php_handler_app(spec: &OpenRpcSpec) -> Result<String> {
     let generator = PhpOpenRpcGenerator;
     generator.generate_handler_app(spec)
 }
 
 /// Generate Elixir handler scaffolding from `OpenRPC` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_elixir_handler_app(spec: &OpenRpcSpec) -> Result<String> {
     let generator = ElixirOpenRpcGenerator;
     generator.generate_handler_app(spec)

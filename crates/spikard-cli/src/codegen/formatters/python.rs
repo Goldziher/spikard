@@ -78,6 +78,7 @@ impl Formatter for PythonFormatter {
         header
     }
 
+    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
     fn format_imports(&self, imports: &[Import]) -> String {
         if imports.is_empty() {
             return String::new();

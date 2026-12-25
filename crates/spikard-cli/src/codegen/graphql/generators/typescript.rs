@@ -142,6 +142,7 @@ impl TypeScriptGenerator {
 }
 
 impl GraphQLGenerator for TypeScriptGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_types(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = String::new();
 

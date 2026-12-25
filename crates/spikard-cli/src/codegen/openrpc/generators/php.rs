@@ -11,6 +11,7 @@ use super::OpenRpcGenerator;
 pub struct PhpOpenRpcGenerator;
 
 impl OpenRpcGenerator for PhpOpenRpcGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, spec: &OpenRpcSpec) -> Result<String> {
         let mut code = String::new();
 

@@ -38,6 +38,10 @@ pub struct ChannelOperation {
 /// Parse an `AsyncAPI` v3 specification file
 ///
 /// Supports both JSON and YAML formats
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_asyncapi_schema(path: &Path) -> Result<AsyncApiV3Spec> {
     let content =
         fs::read_to_string(path).with_context(|| format!("Failed to read AsyncAPI file: {}", path.display()))?;
@@ -58,6 +62,10 @@ pub fn parse_asyncapi_schema(path: &Path) -> Result<AsyncApiV3Spec> {
 /// Extract message schemas from `AsyncAPI` spec for fixture generation
 ///
 /// Returns a map of message name -> JSON Schema for generating test fixtures
+///
+/// # Errors
+///
+/// Returns an error if a referenced message or schema cannot be resolved.
 pub fn extract_message_schemas(spec: &AsyncApiV3Spec) -> Result<HashMap<String, MessageDefinition>> {
     use asyncapiv3::spec::common::Either;
     use asyncapiv3::spec::{channel::Channel, message::Message};
@@ -236,6 +244,10 @@ fn extract_schema_from_message(
 /// Generate example data from JSON Schema
 ///
 /// Creates a simple valid example based on the schema properties
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_example_from_schema(schema: &Value) -> Result<Vec<Value>> {
     let mut examples = Vec::new();
 
@@ -369,6 +381,10 @@ impl std::fmt::Display for Protocol {
 }
 
 /// Determine primary protocol from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the schema is not valid or no protocol can be determined.
 pub fn detect_primary_protocol(spec: &AsyncApiV3Spec) -> Result<Protocol> {
     use asyncapiv3::spec::common::Either;
     use asyncapiv3::spec::server::Server;
@@ -403,6 +419,7 @@ pub fn detect_primary_protocol(spec: &AsyncApiV3Spec) -> Result<Protocol> {
 }
 
 /// Decode JSON pointer segments
+#[must_use]
 pub fn decode_pointer_segment(segment: &str) -> String {
     segment.replace("~1", "/").replace("~0", "~")
 }
@@ -488,6 +505,7 @@ fn resolve_schema_tree(document: &Value, schema: &Value, remaining_depth: usize)
 }
 
 /// Resolve channel reference to channel path
+#[must_use]
 pub fn resolve_channel_from_ref(reference: &str) -> Option<String> {
     let raw = reference.strip_prefix("#/channels/")?;
     let decoded = raw.split('/').map(decode_pointer_segment).collect::<Vec<_>>().join("/");
@@ -496,6 +514,7 @@ pub fn resolve_channel_from_ref(reference: &str) -> Option<String> {
 }
 
 /// Resolve message reference to message name
+#[must_use]
 pub fn resolve_message_from_ref(reference: &str) -> Option<String> {
     if let Some(name) = reference.strip_prefix("#/components/messages/") {
         return Some(name.to_string());
@@ -517,6 +536,7 @@ pub fn resolve_message_from_ref(reference: &str) -> Option<String> {
 }
 
 /// Get operation action name as string
+#[must_use]
 pub const fn operation_action_name(action: &asyncapiv3::spec::operation::OperationAction) -> &'static str {
     use asyncapiv3::spec::operation::OperationAction;
     match action {
@@ -526,6 +546,7 @@ pub const fn operation_action_name(action: &asyncapiv3::spec::operation::Operati
 }
 
 /// Collect message channel addresses from spec
+#[must_use]
 pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (HashMap<String, String>, HashMap<String, String>) {
     use asyncapiv3::spec::common::Either;
 
@@ -567,6 +588,7 @@ pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (HashMap<String, Strin
 }
 
 /// Collect message operations from spec
+#[must_use]
 pub fn collect_message_operations(
     spec: &AsyncApiV3Spec,
     aliases: &HashMap<String, String>,
@@ -609,6 +631,7 @@ pub fn collect_message_operations(
 }
 
 /// Collect channel operations from spec
+#[must_use]
 pub fn collect_channel_operations(spec: &AsyncApiV3Spec) -> HashMap<String, Vec<ChannelOperation>> {
     use asyncapiv3::spec::common::Either;
 

@@ -142,8 +142,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Server::with_handlers_and_metadata(config.clone(), vec![(route, handler)], vec![route_metadata])
         .map_err(std::io::Error::other)?;
 
-    println!("Server starting on http://127.0.0.1:8000");
-    println!("Press Ctrl+C to stop");
+    tracing::info!("Server starting on http://127.0.0.1:8000");
+    tracing::info!("Press Ctrl+C to stop");
 
     Server::run_with_config(app, config).await?;
 

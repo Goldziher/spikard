@@ -22,6 +22,7 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
             }
         }
 
+        code.push_str("use std::io::Write;\n\n");
         code.push_str("#[allow(dead_code)]\n");
         code.push_str("#[tokio::main]\n");
         code.push_str("async fn main() -> Result<(), Box<dyn std::error::Error>> {\n");
@@ -33,9 +34,10 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
         }
 
         code.push_str("\".to_string());\n\n");
-        code.push_str("    println!(\"Connecting to {}\", uri);\n");
+        code.push_str("    let mut stdout = std::io::stdout();\n");
+        code.push_str("    writeln!(stdout, \"Connecting to {uri}\")?;\n");
         code.push_str(&format!(
-            "    println!(\"Testing {} endpoints...\");\n",
+            "    writeln!(stdout, \"Testing {} endpoints...\")?;\n",
             if protocol == "websocket" { "WebSocket" } else { "SSE" }
         ));
         code.push_str("    Ok(())\n");

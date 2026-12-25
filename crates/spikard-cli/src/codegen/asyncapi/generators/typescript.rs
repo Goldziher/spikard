@@ -172,9 +172,10 @@ fn generate_channel_message_schemas(channel: &ChannelInfo) -> String {
         .map(|message| typescript_message_schema_name(channel, message))
         .collect::<Vec<_>>();
 
-    if schema_names.len() > 1 {
-        let union_schema = typescript_channel_payload_schema(channel).unwrap();
-        let union_type = typescript_channel_payload_type(channel).unwrap();
+    if schema_names.len() > 1
+        && let Some(union_schema) = typescript_channel_payload_schema(channel)
+        && let Some(union_type) = typescript_channel_payload_type(channel)
+    {
         code.push_str(&format!(
             "const {union_schema} = z.union([{}]);\n",
             schema_names.join(", ")

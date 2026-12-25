@@ -176,6 +176,10 @@ pub struct OpenRpcComponents {
 /// Parse an `OpenRPC` 1.3.2 specification file
 ///
 /// Supports both JSON and YAML formats
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_openrpc_schema(path: &Path) -> Result<OpenRpcSpec> {
     let content =
         fs::read_to_string(path).with_context(|| format!("Failed to read OpenRPC file: {}", path.display()))?;
@@ -196,6 +200,7 @@ pub fn parse_openrpc_schema(path: &Path) -> Result<OpenRpcSpec> {
 }
 
 /// Extract the component schema name from a `$ref`, if present.
+#[must_use]
 pub fn schema_ref_name(schema: &Value) -> Option<&str> {
     schema
         .get("$ref")
@@ -207,6 +212,7 @@ pub fn schema_ref_name(schema: &Value) -> Option<&str> {
 ///
 /// Unknown or invalid references are returned unchanged so generators can
 /// degrade gracefully instead of failing mid-generation.
+#[must_use]
 pub fn resolve_schema<'a>(spec: &'a OpenRpcSpec, schema: &'a Value) -> &'a Value {
     let mut current = schema;
     let mut depth = 0usize;
@@ -231,16 +237,19 @@ pub fn resolve_schema<'a>(spec: &'a OpenRpcSpec, schema: &'a Value) -> &'a Value
 }
 
 /// Extract all methods from spec
+#[must_use]
 pub fn extract_methods(spec: &OpenRpcSpec) -> Vec<&OpenRpcMethod> {
     spec.methods.iter().collect()
 }
 
 /// Get params class name from method name
+#[must_use]
 pub fn get_method_params_class_name(method_name: &str) -> String {
     format!("{}Params", method_name.replace(['.', '-', '_'], " ").to_pascal_case())
 }
 
 /// Get result class name from method name
+#[must_use]
 pub fn get_result_class_name(method_name: &str) -> String {
     format!("{}Result", method_name.replace(['.', '-', '_'], " ").to_pascal_case())
 }

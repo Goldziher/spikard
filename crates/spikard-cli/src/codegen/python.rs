@@ -1,5 +1,6 @@
 //! Python code generation from `OpenAPI` schemas
 
+use super::schema_index::reference_name;
 use super::{PythonDtoStyle, SchemaRegistry};
 use anyhow::{Result, bail};
 use heck::{ToPascalCase, ToSnakeCase};
@@ -432,7 +433,7 @@ import msgspec
                 })
             }),
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 Some(ref_name.to_pascal_case())
             }
         })
@@ -466,7 +467,7 @@ import msgspec
                     }
                 }
                 ReferenceOr::Reference { reference } => {
-                    let ref_name = reference.split('/').next_back().unwrap();
+                    let ref_name = reference_name(reference);
                     return ref_name.to_pascal_case();
                 }
             }
@@ -507,7 +508,7 @@ import msgspec
     }
 
     fn python_type_from_reference(&self, reference: &str, optional: bool) -> String {
-        let mut base = reference.split('/').next_back().unwrap().to_pascal_case();
+        let mut base = reference_name(reference).to_pascal_case();
         if let Some(schema) = self.registry.resolve_reference(reference)
             && schema.schema_data.nullable
         {
