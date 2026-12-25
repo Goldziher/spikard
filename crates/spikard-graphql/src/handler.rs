@@ -8,7 +8,7 @@ use crate::GraphQLExecutor;
 use crate::error::GraphQLError;
 use axum::{
     body::Body,
-    http::{Request, Response, StatusCode},
+    http::{HeaderValue, Request, Response, StatusCode},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -17,6 +17,7 @@ use spikard_http::{Error, Handler, HandlerResult, RequestData};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Maximum allowed GraphQL query size (1MB)
 const MAX_QUERY_SIZE: usize = 1_048_576;
@@ -150,11 +151,8 @@ pub(crate) fn body_bytes(request_data: &RequestData) -> Vec<u8> {
 pub(crate) fn respond(result: Result<Value, GraphQLError>) -> HandlerResult {
     let body = match result {
         Ok(response) => response,
-        Err(error) => match StatusCode::from_u16(error.status_code()) {
-            Ok(StatusCode::OK) => error.to_graphql_response(),
-            Ok(status) if status.is_client_error() => return Err(Error::HandlerStatus(status)),
-            _ => return Err(Error::internal(error)),
-        },
+        Err(error) if error.status_code() == StatusCode::OK => error.to_graphql_response(),
+        Err(error) => return Err(request_error(error)),
     };
     let body = serde_json::to_vec(&body).map_err(Error::internal)?;
 
@@ -163,6 +161,24 @@ pub(crate) fn respond(result: Result<Value, GraphQLError>) -> HandlerResult {
         .header("content-type", "application/json")
         .body(Body::from(body))
         .map_err(Error::internal)
+}
+
+/// Convert a failure outside the document. Its text is not sent to the client.
+fn request_error(error: GraphQLError) -> Error {
+    match error {
+        GraphQLError::AuthenticationError(reason) => Error::Unauthorized {
+            reason,
+            challenge: HeaderValue::from_static("Bearer"),
+        },
+        // The variant has no wait time. Zero makes the header name the shortest one, a second. ~keep
+        GraphQLError::RateLimitExceeded(_) => Error::RateLimited {
+            retry_after: Duration::ZERO,
+        },
+        _ => match StatusCode::from_u16(error.status_code()) {
+            Ok(status) if status.is_client_error() => Error::HandlerStatus(status),
+            _ => Error::internal(error),
+        },
+    }
 }
 
 /// GraphQL HTTP handler
@@ -223,7 +239,10 @@ where
     ///
     /// # Errors
     ///
-    /// Returns `GraphQLError` if the request body cannot be parsed or execution fails.
+    /// Returns `GraphQLError` if the request body cannot be parsed or execution fails. A body that is not a GraphQL
+    /// request is always a [`GraphQLError::RequestHandlingError`], with the status code 400. The HTTP handler tells
+    /// the causes apart: it answers with a problem that has the status 400 for malformed JSON, 413 for a body over
+    /// the size limit and 422 for JSON of the wrong shape.
     pub async fn handle_graphql(&self, request_data: &RequestData) -> Result<Value, GraphQLError> {
         self.execute(parse_graphql_request(&body_bytes(request_data))?).await
     }
@@ -300,14 +319,14 @@ mod tests {
         GraphQLHandler::new(executor)
     }
 
-    async fn call(body: &'static str) -> HandlerResult {
+    async fn call(body: impl Into<bytes::Bytes>) -> HandlerResult {
         let request_data = RequestData {
             path_params: Arc::new(HashMap::new()),
             query_params: Arc::new(json!({})),
             validated_params: None,
             raw_query_params: Arc::new(HashMap::new()),
             body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from_static(body.as_bytes())),
+            raw_body: Some(body.into()),
             headers: Arc::new(HashMap::new()),
             cookies: Arc::new(HashMap::new()),
             method: "POST".to_string(),
@@ -355,6 +374,45 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn test_body_over_the_size_limit_is_a_413() {
+        let query = r#"{"query":"{ hello }"}"#;
+        let padded = |size: usize| format!("{query}{}", " ".repeat(size - query.len()));
+
+        let response = call(padded(MAX_QUERY_SIZE)).await.expect("a body at the limit");
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let problem = call(padded(MAX_QUERY_SIZE + 1))
+            .await
+            .expect_err("a body over the limit")
+            .to_problem();
+        assert_eq!(problem.status, 413);
+        assert_eq!(problem.code, "payload_too_large");
+        assert_eq!(
+            problem.detail.as_deref(),
+            Some("The request body exceeds the limit of 1048576 bytes")
+        );
+    }
+
+    #[test]
+    fn test_authentication_and_rate_limit_failures_carry_their_header() {
+        // The server renders `challenge` as WWW-Authenticate and `retry_after` as Retry-After, at least 1. ~keep
+        let unauthorized = respond(Err(GraphQLError::AuthenticationError("no token".into())));
+        let limited = respond(Err(GraphQLError::RateLimitExceeded("quota".into())));
+
+        assert!(
+            matches!(
+                &unauthorized,
+                Err(Error::Unauthorized { reason, challenge }) if reason == "no token" && challenge == "Bearer"
+            ),
+            "{unauthorized:?}"
+        );
+        assert!(
+            matches!(&limited, Err(Error::RateLimited { retry_after }) if retry_after.is_zero()),
+            "{limited:?}"
+        );
+    }
+
     #[test]
     fn test_failures_outside_the_document_end_the_request() {
         for (error, status, code) in [
@@ -377,7 +435,6 @@ mod tests {
             assert_eq!(problem.code, code);
             assert!(!problem.to_json().unwrap().contains("SENTINEL"));
         }
-        assert_eq!(Error::from(PayloadError::TooLarge).status().as_u16(), 413);
     }
 
     #[test]

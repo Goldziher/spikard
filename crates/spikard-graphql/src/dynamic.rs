@@ -430,6 +430,9 @@ impl DynamicGraphQLHandler {
     /// Returns [`GraphQLError::RequestHandlingError`] if the request body is not valid JSON or
     /// is missing the required `query` field. Errors arising from executing the GraphQL document
     /// itself are reported inside the returned JSON's `errors` array rather than as an `Err`.
+    ///
+    /// That error has the status code 400 in both cases. The HTTP handler answers with a problem instead, with the
+    /// status 400 for malformed JSON and 422 for JSON of the wrong shape.
     pub async fn handle(&self, raw_body: &[u8]) -> Result<JsonValue, GraphQLError> {
         self.execute(crate::handler::parse_payload(raw_body)?).await
     }
