@@ -1,8 +1,8 @@
 //! JSON Schema validation of bodies and parameters, and the cost of compiling the schemas.
 
-use crate::POOL_SIZE;
+use crate::{POOL_SIZE, counting};
 use criterion::measurement::WallTime;
-use criterion::{BatchSize, BenchmarkGroup, BenchmarkId, Criterion};
+use criterion::{BenchmarkGroup, BenchmarkId, Criterion};
 use serde_json::{Value, json};
 use spikard_core::{ParameterValidator, SchemaValidator, ValidationError};
 use std::collections::HashMap;
@@ -168,7 +168,9 @@ fn bench_bodies(group: &mut BenchmarkGroup<'_, WallTime>) {
         }
         let mut order_cycle = orders.iter().cycle();
         group.bench_function(BenchmarkId::new("valid", label), |bencher| {
-            bencher.iter(|| order_cycle.next().map(|order| validator.validate(black_box(order))));
+            counting::iter(bencher, || {
+                order_cycle.next().map(|order| validator.validate(black_box(order)))
+            });
         });
 
         let orders: Vec<Value> = (0..POOL_SIZE).map(|seed| invalid_order(seed, min_bytes)).collect();
@@ -177,7 +179,9 @@ fn bench_bodies(group: &mut BenchmarkGroup<'_, WallTime>) {
         }
         let mut order_cycle = orders.iter().cycle();
         group.bench_function(BenchmarkId::new("invalid", label), |bencher| {
-            bencher.iter(|| order_cycle.next().map(|order| validator.validate(black_box(order))));
+            counting::iter(bencher, || {
+                order_cycle.next().map(|order| validator.validate(black_box(order)))
+            });
         });
     }
 }
@@ -191,7 +195,7 @@ fn bench_parameters(group: &mut BenchmarkGroup<'_, WallTime>) {
     assert_accepts_parameters(&validator, 0);
     let mut parameter_cycle = valid.iter().cycle();
     group.bench_function(BenchmarkId::new("parameters", "valid"), |bencher| {
-        bencher.iter(|| {
+        counting::iter(bencher, || {
             parameter_cycle
                 .next()
                 .map(|parameters| black_box(parameters).validate(&validator))
@@ -209,7 +213,7 @@ fn bench_parameters(group: &mut BenchmarkGroup<'_, WallTime>) {
     assert_eq!(errors[0].loc, ["query", "limit"]);
     let mut parameter_cycle = invalid.iter().cycle();
     group.bench_function(BenchmarkId::new("parameters", "invalid"), |bencher| {
-        bencher.iter(|| {
+        counting::iter(bencher, || {
             parameter_cycle
                 .next()
                 .map(|parameters| black_box(parameters).validate(&validator))
@@ -222,26 +226,26 @@ fn bench_compile(group: &mut BenchmarkGroup<'_, WallTime>) {
     assert_rejects_last_quantity(&validator, &invalid_order(0, 1));
     let mut title = 0;
     group.bench_function(BenchmarkId::new("compile", "body_schema"), |bencher| {
-        bencher.iter_batched(
+        counting::iter_batched(
+            bencher,
             || {
                 title += 1;
                 order_schema(title)
             },
             SchemaValidator::new,
-            BatchSize::SmallInput,
         );
     });
 
     let validator = ParameterValidator::new(parameter_schema(0)).expect("the parameter schema compiles");
     assert_accepts_parameters(&validator, 1);
     group.bench_function(BenchmarkId::new("compile", "parameter_schema"), |bencher| {
-        bencher.iter_batched(
+        counting::iter_batched(
+            bencher,
             || {
                 title += 1;
                 parameter_schema(title)
             },
             ParameterValidator::new,
-            BatchSize::SmallInput,
         );
     });
 }

@@ -114,3 +114,20 @@ To measure it on a host:
 
 It is valid for the host it was measured on. A file with the noise floor of another host is refused, and a new
 kernel counts as another host.
+
+## Instruction-count gate
+
+`instructions/gate.py` builds the criterion benches of this checkout and of another one, runs those listed in
+`instructions/gate.json` under callgrind, and compares the instructions they execute. It needs valgrind.
+
+```sh
+git worktree add --detach /path/to/base origin/main
+mise run bench:instructions -- --base /path/to/base
+```
+
+- It fails if a bench executes over 5% more instructions, if a listed bench does not run, and if nothing was
+  compared. It prints how many benches it compared.
+- Both sides are built and counted on one machine, so no baseline is stored and a new compiler or processor
+  does not look like a regression.
+- To accept a regression, give the bench its own `threshold` in `gate.json` in the pull request that causes
+  it, and remove it in the next one.

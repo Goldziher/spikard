@@ -4,6 +4,8 @@
 //! under test, and every benchmark asserts its result before it is timed. Run them with
 //! `mise run bench:micro`, which also checks that none went missing.
 
+#[path = "../counting/mod.rs"]
+mod counting;
 mod serialize;
 mod validate;
 

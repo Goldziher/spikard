@@ -505,6 +505,16 @@ fi
 description = "Test the benchmark harness, the workload file and the result schema (rust:test includes them)"
 run = "cargo test --locked --release --package benchmark-harness"
 
+[tasks."bench:scripts:test"]
+description = "Test the scripts behind bench:instructions (no cargo, no valgrind)"
+run = [
+  "python3 tools/benchmark-harness/tests/scripts/test_gate.py",
+]
+
+[tasks."bench:instructions"]
+description = "Compare the instruction counts of the gated benches with another checkout (needs valgrind; arguments after -- : --base DIRECTORY [--summary FILE])"
+run = "python3 tools/benchmark-harness/instructions/gate.py"
+
 [tasks."bench:overhead"]
 description = "Compare the benchmark app of each Tier 1 binding with the Rust app (arguments after -- : [--workload ID] [--runs N] [--duration SECONDS] [--noise-floor FILE])"
 # The harness reads memory and CPU time from a cgroup of each app, so it needs one it may divide.

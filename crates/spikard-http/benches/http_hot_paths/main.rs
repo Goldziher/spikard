@@ -8,6 +8,8 @@
 //! body seen among the last 256 is answered from a cache. Every benchmark asserts its result before it
 //! is timed. Run them with `mise run bench:micro`, which also checks that none went missing.
 
+#[path = "../../../spikard-core/benches/counting/mod.rs"]
+mod counting;
 mod extract;
 mod parse;
 mod router;

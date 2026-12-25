@@ -1,5 +1,6 @@
 //! In-process requests against a router whose handler reports what it was given.
 
+use crate::counting;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::response::Parts;
@@ -96,14 +97,25 @@ pub fn bench_requests(
 ) {
     let mut sequence = 0;
     group.bench_function(id, |bencher| {
-        bencher.to_async(runtime).iter_batched(
-            || {
-                sequence += 1;
-                (router.clone(), make_request(sequence))
-            },
-            |(router, request)| async move { router.oneshot(request).await },
-            BatchSize::SmallInput,
-        );
+        let next_request = || {
+            sequence += 1;
+            (router.clone(), make_request(sequence))
+        };
+        if counting::enabled() {
+            counting::count(bencher, next_request, |inputs| {
+                runtime.block_on(async {
+                    for (router, request) in inputs {
+                        black_box(router.oneshot(request).await.expect("the router is infallible"));
+                    }
+                });
+            });
+        } else {
+            bencher.to_async(runtime).iter_batched(
+                next_request,
+                |(router, request)| async move { router.oneshot(request).await },
+                BatchSize::SmallInput,
+            );
+        }
     });
 }
 
