@@ -61,6 +61,6 @@ $app->get('/teapot', static fn(): array => [
     'headers' => ['x-kind' => 'teapot'],
 ]);
 $app->get('/empty', static fn(): array => ['status_code' => 204, 'content' => null, 'headers' => []]);
-$app->get('/throw', static fn(): never => throw new DomainException());
+$app->get('/throw', static fn(): never => throw new DomainException('refused by the handler'));
 
 $app->run();

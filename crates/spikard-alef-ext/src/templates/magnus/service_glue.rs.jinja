@@ -161,19 +161,11 @@ impl spikard::Handler for RubyHandler {
         request_data: spikard::RequestData,
     ) -> Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            match self.dispatch(request_data).await {
-                Some(response) => spikard::handler_result_from_response(Ok(response)),
-                None => handler_failure(),
-            }
+            // `app.rb` reports the exception. ~keep
+            let response = self.dispatch(request_data).await;
+            spikard::handler_result_from_response(response.ok_or_else(|| "the Ruby handler gave no response".into()))
         })
     }
-}
-
-/// The answer when a handler gave none. `app.rb` reports the cause; the client does not learn it.
-fn handler_failure() -> spikard::HandlerResult {
-    let problem = spikard::ProblemDetails::internal_server_error("The handler failed");
-    let body = problem.to_json().unwrap_or_else(|_| "{}".to_owned());
-    Err((problem.status_code(), body))
 }
 
 /// Build the application from an Array of `Spikard::RouteBuilder` and an optional configuration.

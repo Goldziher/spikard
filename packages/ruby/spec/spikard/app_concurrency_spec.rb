@@ -92,7 +92,7 @@ RSpec.describe "The concurrency of Spikard::App" do
         response = get(path)
 
         expect(response.code).to(eq("500"))
-        expect(JSON.parse(response.body)).to(include("status" => 500, "detail" => "The handler failed"))
+        expect(JSON.parse(response.body)).to(include("status" => 500, "detail" => "The request handler failed"))
         expect(get("/fast").code).to(eq("200"))
       end
     end

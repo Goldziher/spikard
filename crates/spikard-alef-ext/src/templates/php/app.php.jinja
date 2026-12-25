@@ -379,23 +379,27 @@ final class App
                 default                 => [],
             };
 
-            $args = [];
+            try {
+                $args = [];
 
-            if ($dtoClass !== null) {
-                $body = $data['body'] ?? [];
-                if (is_string($body)) {
-                    /** @var array<string, mixed>|null $decoded */
-                    $decoded = json_decode($body, true);
-                    $body    = is_array($decoded) ? $decoded : [];
+                if ($dtoClass !== null) {
+                    $body = $data['body'] ?? [];
+                    if (is_string($body)) {
+                        /** @var array<string, mixed>|null $decoded */
+                        $decoded = json_decode($body, true);
+                        $body    = is_array($decoded) ? $decoded : [];
+                    }
+                    /** @var array<string, mixed> $bodyArr */
+                    $bodyArr = is_array($body) ? $body : (array) $body;
+                    $args[]  = self::hydrateDto($dtoClass, $bodyArr);
                 }
-                /** @var array<string, mixed> $bodyArr */
-                $bodyArr = is_array($body) ? $body : (array) $body;
-                $args[]  = self::hydrateDto($dtoClass, $bodyArr);
+
+                return self::toEnvelope($handler(...$args));
+            } catch (\Throwable $error) {
+                // The client gets a fixed problem, so the log is the only place that shows the exception.
+                error_log((string) $error);
+                throw $error;
             }
-
-            $result = $handler(...$args);
-
-            return self::toEnvelope($result);
         };
     }
 

@@ -25,6 +25,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import json
+import logging
 import os
 import re
 import types
@@ -113,6 +114,8 @@ _PATH_PARAM_RE = re.compile(r"\{(\w+)(?::[^{}]+)?\}")
 
 # Sentinel distinguishing "no value supplied" from a legitimate ``None``.
 _MISSING = object()
+
+_logger = logging.getLogger(__name__)
 
 # Added to the CPU count for the default number of worker threads, and the most it can be. ~keep
 _EXTRA_SYNC_WORKERS = 4
@@ -402,15 +405,24 @@ def _make_adapter(
     """Create the callable registered with the Rust bridge for one route.
 
     It is a coroutine function exactly when the handler is one: the bridge runs a coroutine function
-    on the event loop of the application, and anything else on a worker thread.
+    on the event loop of the application, and anything else on a worker thread. The log is the only
+    place that shows an exception of the handler: the client gets a fixed problem.
     """
     handler = spec.handler
 
     async def async_adapter(request_dict: dict[str, Any]) -> dict[str, Any]:
-        return _to_envelope(await handler(**_build_kwargs(request_dict, spec)))
+        try:
+            return _to_envelope(await handler(**_build_kwargs(request_dict, spec)))
+        except Exception:
+            _logger.exception("a request handler failed")
+            raise
 
     def sync_adapter(request_dict: dict[str, Any]) -> dict[str, Any]:
-        return _to_envelope(handler(**_build_kwargs(request_dict, spec)))
+        try:
+            return _to_envelope(handler(**_build_kwargs(request_dict, spec)))
+        except Exception:
+            _logger.exception("a request handler failed")
+            raise
 
     return async_adapter if is_async else sync_adapter
 

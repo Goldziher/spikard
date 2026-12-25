@@ -156,9 +156,11 @@ test("the status, the headers and the content of a response are sent", async () 
   assert.equal(await response.text(), "short and stout");
 });
 
-test("a handler that throws or rejects gives a 500 and the server keeps running", async () => {
+test("a handler that throws or rejects gives a fixed problem and the server keeps running", async () => {
   for (const path of ["/throw", "/reject"]) {
-    assert.equal((await fetch(url + path)).status, 500);
+    const failed = await fetch(url + path);
+    assert.equal(failed.status, 500);
+    assert.doesNotMatch(await failed.text(), /refused/);
     assert.equal((await fetch(`${url}/items/7`)).status, 200);
   }
 });

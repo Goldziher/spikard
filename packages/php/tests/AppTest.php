@@ -182,12 +182,14 @@ final class AppTest extends TestCase
         self::assertSame([204, ''], [$status, $body]);
     }
 
-    public function test_an_exception_in_a_handler_is_a_500_and_the_server_keeps_running(): void
+    public function test_an_exception_in_a_handler_is_a_fixed_problem_and_the_server_keeps_running(): void
     {
-        [$failed] = $this->request('GET', '/throw');
+        [$failed, , $problem] = $this->request('GET', '/throw');
         [$next] = $this->request('GET', '/teapot');
 
         self::assertSame([500, 418], [$failed, $next]);
+        self::assertSame('The request handler failed', json_decode($problem, true)['detail']);
+        self::assertStringNotContainsString('refused', $problem);
     }
 
     /** @return list<list<string>> */

@@ -62,11 +62,13 @@ pub use upload::UploadFile;
 /// Binding handler bridges return `Result<Response, BoxError>` after invoking
 /// the host-language callable; this adapter folds the result into the
 /// axum-compatible `HandlerResult` shape the trait dispatch expects.
+///
+/// Every failure answers the same problem. The log is the only place that shows its cause.
 #[doc(hidden)]
 pub fn handler_result_from_response(
     outcome: Result<Response, Box<dyn std::error::Error + Send + Sync>>,
 ) -> HandlerResult {
-    use axum::http::{HeaderName, HeaderValue, StatusCode};
+    use axum::http::{HeaderName, HeaderValue};
     match outcome {
         Ok(response) => {
             let status = StatusCode::from_u16(response.status_code).unwrap_or(StatusCode::OK);
@@ -81,12 +83,18 @@ pub fn handler_result_from_response(
                     builder = builder.header(name, value);
                 }
             }
-            builder
-                .body(body)
-                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+            builder.body(body).map_err(|error| handler_failure(&error))
         }
-        Err(err) => Err((StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
+        Err(error) => Err(handler_failure(error.as_ref())),
     }
+}
+
+/// Log why a handler gave no response, and build the answer to its request.
+fn handler_failure(error: &dyn std::error::Error) -> (StatusCode, String) {
+    tracing::error!(%error, "the request handler failed");
+    let problem = ProblemDetails::internal_server_error("The request handler failed");
+    let body = problem.to_json().unwrap_or_else(|_| "{}".to_string());
+    (problem.status_code(), body)
 }
 
 pub mod testing;

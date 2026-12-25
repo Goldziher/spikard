@@ -144,8 +144,12 @@ RSpec.describe Spikard do
     expect(json(response)).to(eq({"users" => [{"name" => "Ada", "age" => 36}]}))
   end
 
-  it "answers 500 when a handler raises and keeps running" do
-    expect(request(:get, "/raise").code).to(eq("500"))
+  it "answers a fixed problem when a handler raises and keeps running" do
+    response = request(:get, "/raise")
+
+    expect(response.code).to(eq("500"))
+    expect(json(response)).to(include("status" => 500, "detail" => "The request handler failed"))
+    expect(response.body).not_to(include("refused"))
     expect(request(:get, "/items/7?tag=a").code).to(eq("200"))
   end
 end

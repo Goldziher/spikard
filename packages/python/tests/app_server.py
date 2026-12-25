@@ -85,12 +85,12 @@ def teapot() -> Response:
 
 @app.get("/raise-sync")
 def raise_sync() -> NoReturn:
-    raise ValueError
+    raise ValueError("refused by the handler")
 
 
 @app.get("/raise-async")
 async def raise_async() -> NoReturn:
-    raise LookupError
+    raise LookupError("refused by the handler")
 
 
 if __name__ == "__main__":
