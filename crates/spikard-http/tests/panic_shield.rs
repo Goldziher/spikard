@@ -182,17 +182,10 @@ fn get(path: &str) -> Request<Body> {
 #[tokio::test]
 async fn a_panic_in_any_step_is_a_500_problem_and_the_server_goes_on() {
     let router = router();
-    let call = Request::post("/rpc")
-        .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({"jsonrpc": "2.0", "method": "fail", "id": 1}).to_string(),
-        ))
-        .expect("request");
     let requests = [
         (get("/hook"), IN_HOOK),
         (get("/dependency"), IN_FACTORY),
         (get("/handler"), IN_HANDLER),
-        (call, IN_RPC_METHOD),
     ];
 
     for (request, text) in requests {
@@ -213,6 +206,31 @@ async fn a_panic_in_any_step_is_a_500_problem_and_the_server_goes_on() {
         let next = router.clone().oneshot(get("/ok")).await.expect("response");
         assert_eq!(next.status(), StatusCode::OK, "after {text}");
     }
+}
+
+#[tokio::test]
+async fn a_panic_in_a_json_rpc_method_ends_its_call_only() {
+    let call = |method: &str, id: u32| json!({"jsonrpc": "2.0", "method": method, "id": id});
+    let request = Request::post("/rpc")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(json!([call("fail", 1), call("unknown", 2)]).to_string()))
+        .expect("request");
+
+    let response = router().oneshot(request).await.expect("response");
+
+    let (parts, body) = response.into_parts();
+    let body = to_bytes(body, usize::MAX).await.expect("body");
+    assert_eq!(parts.status, StatusCode::OK);
+    assert!(!String::from_utf8_lossy(&body).contains(IN_RPC_METHOD));
+    let answers: Value = serde_json::from_slice(&body).expect("JSON");
+    assert_eq!(answers[0]["error"]["code"], -32603);
+    assert_eq!(answers[0]["error"]["data"]["code"], "internal_server_error");
+    assert_eq!(answers[1]["error"]["code"], -32601);
+
+    let id = parts.headers["x-request-id"].to_str().expect("ASCII");
+    let lines = logged(IN_RPC_METHOD);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains(&format!("request_id=\"{id}\"")), "{}", lines[0]);
 }
 
 /// Echoes a message, but panics when it is the word "panic".

@@ -162,7 +162,7 @@ async fn a_failed_hook_follows_the_switch() {
 
 #[tokio::test]
 async fn a_failed_json_rpc_call_follows_the_switch() {
-    for (expose, marker, details) in [
+    for (expose, marker, detail) in [
         (false, "hidden-rpc-marker", HIDDEN),
         (true, "shown-rpc-marker", "the handler failed: shown-rpc-marker"),
     ] {
@@ -174,7 +174,9 @@ async fn a_failed_json_rpc_call_follows_the_switch() {
             .await
             .json();
 
-        assert_eq!(response["error"]["data"], json!({"details": details}));
+        let problem = &response["error"]["data"];
+        assert_eq!(problem["code"], "internal_server_error");
+        assert_eq!(problem["detail"], detail);
         assert_eq!(logged(marker), 1, "{marker}");
     }
 }

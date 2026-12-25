@@ -273,6 +273,7 @@ async fn a_failed_json_rpc_call_hides_the_host_exception() {
     let document: Value = serde_json::from_str(&body).expect("a JSON-RPC response");
     assert_eq!(document["id"], 1);
     assert_eq!(document["error"]["code"], -32603);
-    assert_eq!(document["error"]["data"], json!({ "details": FIXED_DETAIL }));
+    assert_eq!(document["error"]["data"]["code"], "internal_server_error");
+    assert_eq!(document["error"]["data"]["detail"], FIXED_DETAIL);
     assert_eq!(errors_with("secret-marker in a JSON-RPC call").len(), 1);
 }
