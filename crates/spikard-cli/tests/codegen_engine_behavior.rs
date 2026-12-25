@@ -65,25 +65,28 @@ fn codegen_engine_openrpc_writes_output_file() {
 }
 
 #[test]
-fn codegen_engine_asyncapi_bundle_creates_assets() {
+fn codegen_engine_asyncapi_creates_a_project() {
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let output_dir = temp_dir.path().join("out");
 
     let request = CodegenRequest {
         schema_path: root_schema("chat-service.asyncapi.yaml"),
         schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncAll {
+        target: CodegenTargetKind::AsyncHandlers {
+            language: TargetLanguage::Ruby,
             output: output_dir.clone(),
         },
         dto: None,
     };
 
-    let outcome = CodegenEngine::execute(request).expect("asyncapi bundle generation should succeed");
+    let outcome = CodegenEngine::execute(request).expect("asyncapi generation should succeed");
     let CodegenOutcome::Files(assets) = outcome else {
         panic!("expected file outcome");
     };
 
-    assert!(!assets.is_empty(), "expected generated assets");
+    let paths: Vec<_> = assets.iter().map(|asset| asset.path.clone()).collect();
+    let expected = ["models.rb", "routes.rb", "handlers.rb", "channels_spec.rb"];
+    assert_eq!(paths, expected.map(|name| output_dir.join(name)));
     for asset in &assets {
         assert!(asset.path.exists(), "missing generated file: {}", asset.path.display());
         assert!(!asset.description.trim().is_empty());

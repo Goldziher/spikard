@@ -119,7 +119,7 @@ The server exposes fourteen tools.
 | Tool | Read-only | What it does |
 |---|---|---|
 | `generate_openapi` | no | Generate Spikard server handlers from an OpenAPI schema. |
-| `generate_asyncapi_handlers` | no | Generate AsyncAPI handler scaffolding for a target language. |
+| `generate_asyncapi_handlers` | no | Generate models, routes, handlers and a test of every channel from an AsyncAPI schema, for Rust, Python, TypeScript or Ruby. |
 | `generate_jsonrpc` | no | Generate JSON-RPC handlers from an OpenRPC schema. |
 | `generate_graphql` | no | Generate GraphQL types, resolvers, or schema definitions for a target language. The generator is a preview, outside the stability policy. |
 | `generate_protobuf` | no | Generate Protobuf messages and gRPC services for a target language. |
@@ -136,8 +136,6 @@ The server exposes fourteen tools.
 | Tool | Read-only | What it does |
 |---|---|---|
 | `generate_asyncapi_fixtures` | no | Generate AsyncAPI test fixtures used by Spikard's codegen-first testing flows. |
-| `generate_asyncapi_test_app` | no | Generate a language-specific AsyncAPI test application. |
-| `generate_asyncapi_bundle` | no | Generate AsyncAPI fixtures and test apps for all supported languages. |
 | `generate_php_dto` | no | Generate the PHP DTO classes used for Spikard integrations. |
 
 `doctor` is the only tool that runs programs. The generators need no language toolchain.
@@ -202,8 +200,8 @@ The tools compose into the codegen-first workflow the toolkit is built around. A
    [SQL codegen guide](guides/sql-codegen.md).
 4. **`validate_asyncapi`** — check an event schema before generating against it, since it is read-only
    and safe to call speculatively.
-5. **`generate_asyncapi_bundle`** — produce fixtures and test apps across every supported language, so
-   cross-language behaviour is verified rather than assumed.
+5. **`generate_asyncapi_handlers`** — turn the event schema into routes, handlers and a test that
+   exchanges one message on every channel.
 
 Because every step writes real files rather than mutating hidden state, the diff is reviewable — the
 agent generates, and a human reads the output before it ships.

@@ -177,12 +177,12 @@ pub fn generation_cases() -> Vec<Case> {
                 "--dto",
                 "zod",
                 "--output",
-                "ws.ts",
+                "ws",
             ],
             arguments: json!({
-                "schema": "asyncapi.yaml", "language": "typescript", "dto": "zod", "output": "ws.ts"
+                "schema": "asyncapi.yaml", "language": "typescript", "dto": "zod", "output": "ws"
             }),
-            creates: &["ws.ts"],
+            creates: &["ws/channels.test.ts", "ws/handlers.ts", "ws/models.ts", "ws/routes.ts"],
         },
         Case {
             tool: "generate_jsonrpc",
@@ -265,20 +265,6 @@ pub fn generation_cases() -> Vec<Case> {
             options: &["asyncapi.yaml"],
             arguments: json!({ "schema": "asyncapi.yaml" }),
             creates: &["testing_data/websockets/ping.json"],
-        },
-        Case {
-            tool: "generate_asyncapi_test_app",
-            command: "testing asyncapi test-app",
-            options: &["asyncapi.yaml", "--lang", "python", "--output", "app.py"],
-            arguments: json!({ "schema": "asyncapi.yaml", "language": "python", "output": "app.py" }),
-            creates: &["app.py"],
-        },
-        Case {
-            tool: "generate_asyncapi_bundle",
-            command: "testing asyncapi all",
-            options: &["asyncapi.yaml", "--output", "bundle"],
-            arguments: json!({ "schema": "asyncapi.yaml", "output": "bundle" }),
-            creates: &["bundle"],
         },
     ]
 }

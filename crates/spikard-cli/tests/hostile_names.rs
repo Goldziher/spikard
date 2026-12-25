@@ -1,6 +1,6 @@
 //! Names and text of a specification that would break the generated code if they were copied as they
 //! are. The escaping itself is tested in `spikard-codegen`; these tests show that every front end
-//! uses it. OpenAPI is covered by the back end tests of that crate.
+//! uses it. OpenAPI and AsyncAPI are covered by the back end tests of that crate.
 
 use spikard_cli::codegen::{CodegenEngine, CodegenRequest, CodegenTargetKind, SchemaKind, TargetLanguage};
 use std::path::PathBuf;
@@ -61,26 +61,6 @@ const OPENRPC: &str = r#"{
     }
   ]
 }"#;
-
-const ASYNCAPI: &str = r##"
-asyncapi: 3.0.0
-info: { title: Pings, version: 1.0.0 }
-servers:
-  local: { host: "localhost:8000", protocol: ws }
-channels:
-  pings:
-    address: '/say"hi'
-    messages:
-      ping: { $ref: "#/components/messages/ping" }
-components:
-  messages:
-    ping:
-      payload:
-        type: object
-        required: [class]
-        properties:
-          class: { type: string }
-"##;
 
 fn generate(kind: SchemaKind, file: &str, source: &str, target: impl FnOnce(PathBuf) -> CodegenTargetKind) -> String {
     let dir = tempdir().expect("temp dir");
@@ -190,20 +170,5 @@ fn openrpc_names_are_escaped_in_literals_and_comments() {
         if matches!(language, TargetLanguage::TypeScript | TargetLanguage::Php) {
             assert!(!code.contains("Echo */"), "{language:?} ends the header early:\n{code}");
         }
-    }
-}
-
-#[test]
-fn asyncapi_addresses_are_escaped_in_literals() {
-    for language in [
-        TargetLanguage::Python,
-        TargetLanguage::Ruby,
-        TargetLanguage::Php,
-        TargetLanguage::Elixir,
-    ] {
-        let code = generate(SchemaKind::AsyncApi, "asyncapi.yaml", ASYNCAPI, |output| {
-            CodegenTargetKind::AsyncHandlers { language, output }
-        });
-        assert_contains(language, &code, &[r#""/say\"hi""#]);
     }
 }

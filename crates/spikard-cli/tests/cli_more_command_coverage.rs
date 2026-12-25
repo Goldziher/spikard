@@ -209,10 +209,10 @@ fn cli_testing_asyncapi_fixtures_generates_output() -> Result<()> {
 }
 
 #[test]
-fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
+fn cli_generate_asyncapi_writes_a_project() -> Result<()> {
     let tmp = TempDir::new()?;
     let schema = copy_schema(tmp.path(), "chat-service.asyncapi.yaml");
-    let output = tmp.path().join("handlers.py");
+    let output = tmp.path().join("events");
 
     spikard_cli::cli::run_from([
         "spikard",
@@ -227,8 +227,15 @@ fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
-    assert!(output.exists());
-    assert!(output.metadata()?.len() > 0);
+    for file in [
+        "__init__.py",
+        "models.py",
+        "routes.py",
+        "handlers.py",
+        "test_channels.py",
+    ] {
+        assert!(output.join(file).metadata()?.len() > 0, "{file}");
+    }
     Ok(())
 }
 

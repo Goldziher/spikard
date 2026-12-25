@@ -72,7 +72,7 @@ pub struct GenerateOpenapiRequest {
     pub force: bool,
 }
 
-/// Generate handler scaffolding from an `AsyncAPI` schema.
+/// Generate WebSocket and SSE handlers from an `AsyncAPI` schema, for Rust, Python, TypeScript or Ruby.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -90,9 +90,10 @@ pub struct GenerateAsyncapiHandlersRequest {
     #[arg(long = "lang", short = 'l', value_enum)]
     pub language: Language,
 
-    /// File to write
+    /// Directory to write the models, the routes, a file for your handlers and a test of every channel to.
+    /// Later runs keep the handlers
     #[arg(long, short = 'o')]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/events.py"))]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/events"))]
     pub output: ProjectPath,
 
     /// How models are declared; each value belongs to one language, and without one the language's default applies
@@ -439,92 +440,6 @@ pub struct GenerateAsyncapiFixturesRequest {
     pub force: bool,
 }
 
-/// Generate a test application from an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
-pub struct GenerateAsyncapiTestAppRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
-    pub schema: ProjectPath,
-
-    /// Language to generate code for
-    #[arg(long = "lang", short = 'l', value_enum)]
-    pub language: Language,
-
-    /// File to write
-    #[arg(long, short = 'o')]
-    #[cfg_attr(feature = "mcp", schemars(example = &"tests/app.py"))]
-    pub output: ProjectPath,
-
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
-
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
-}
-
-/// Generate the fixtures and the test applications of every language from an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
-pub struct GenerateAsyncapiBundleRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
-    pub schema: ProjectPath,
-
-    /// Directory to write the fixtures and applications to
-    #[arg(long, short = 'o', default_value_os_t = default_bundle_output())]
-    #[serde(default = "default_bundle_output")]
-    pub output: ProjectPath,
-
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
-
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
-}
-
 fn default_php_dto_output() -> ProjectPath {
     ProjectPath::from("src/Generated")
 }
@@ -535,10 +450,6 @@ fn default_sql_output() -> ProjectPath {
 
 fn default_fixtures_output() -> ProjectPath {
     ProjectPath::from("testing_data")
-}
-
-fn default_bundle_output() -> ProjectPath {
-    ProjectPath::from(".")
 }
 
 fn default_api_title() -> String {
@@ -592,16 +503,21 @@ pub fn generate_openapi(
     finish(workspace, rendered, options)
 }
 
-/// Generate handler scaffolding from an `AsyncAPI` schema.
+/// Generate WebSocket and SSE handlers from an `AsyncAPI` schema.
 ///
 /// # Errors
 ///
-/// Returns an error if the DTO style does not belong to the language, the schema cannot be parsed or the
-/// output cannot be written.
+/// Returns an error if the language has no `AsyncAPI` generator, the DTO style does not belong to the
+/// language, the schema cannot be parsed or the output cannot be written.
 pub fn generate_asyncapi_handlers(
     workspace: &Workspace,
     request: &GenerateAsyncapiHandlersRequest,
 ) -> Result<GenerationResult, OperationError> {
+    if matches!(request.language, Language::Php | Language::Elixir) {
+        return Err(OperationError::UnsupportedAsyncapiLanguage {
+            language: request.language,
+        });
+    }
     let dto = dto_config(request.language, request.dto)?;
     let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
@@ -784,59 +700,6 @@ pub fn generate_asyncapi_fixtures(
         workspace,
         &request,
         "Failed to generate fixtures from AsyncAPI schema",
-        options,
-    )
-}
-
-/// Generate a test application from an `AsyncAPI` schema.
-///
-/// # Errors
-///
-/// Returns an error if the schema cannot be parsed or the output cannot be written.
-pub fn generate_asyncapi_test_app(
-    workspace: &Workspace,
-    request: &GenerateAsyncapiTestAppRequest,
-) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.schema)?,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncTestApp {
-            language: request.language.into(),
-            output: workspace.resolve(&request.output)?,
-        },
-        dto: None,
-    };
-    generate(
-        workspace,
-        &request,
-        "Failed to generate a test application from AsyncAPI schema",
-        options,
-    )
-}
-
-/// Generate the fixtures and the test applications of every language from an `AsyncAPI` schema.
-///
-/// # Errors
-///
-/// Returns an error if the schema cannot be parsed or the output cannot be written.
-pub fn generate_asyncapi_bundle(
-    workspace: &Workspace,
-    request: &GenerateAsyncapiBundleRequest,
-) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.schema)?,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncAll {
-            output: workspace.resolve(&request.output)?,
-        },
-        dto: None,
-    };
-    generate(
-        workspace,
-        &request,
-        "Failed to generate assets from AsyncAPI schema",
         options,
     )
 }

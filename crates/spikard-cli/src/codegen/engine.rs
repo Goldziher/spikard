@@ -1,10 +1,4 @@
 use super::asyncapi::render_fixtures;
-use super::asyncapi::{Protocol, parse_asyncapi_schema};
-use super::asyncapi::{
-    generate_elixir_handler_app, generate_elixir_test_app, generate_nodejs_handler_app, generate_nodejs_test_app,
-    generate_php_handler_app, generate_php_test_app, generate_python_handler_app, generate_python_test_app,
-    generate_ruby_handler_app, generate_ruby_test_app, generate_rust_handler_app, generate_rust_test_app,
-};
 use super::graphql::generators::GraphQLGenerator;
 use super::graphql::generators::elixir::ElixirGenerator;
 use super::graphql::generators::php::PhpGenerator;
@@ -22,12 +16,14 @@ use super::openrpc::{
 };
 use super::rendered::RenderedFile;
 use super::sql::{SqlCodegenConfig, render_sql};
-use super::{DtoConfig, TargetLanguage, detect_primary_protocol, generate_from_openapi, generate_project_from_openapi};
+use super::{
+    DtoConfig, TargetLanguage, detect_primary_protocol, generate_from_openapi, generate_project_from_asyncapi,
+    generate_project_from_openapi, parse_asyncapi_schema,
+};
 use crate::workspace::Workspace;
 use anyhow::{Context, Result, bail};
-use asyncapiv3::spec::AsyncApiV3Spec;
 use scythe_core::dialect::SqlDialect;
-use spikard_codegen::backend::{Owner, ProjectFile};
+use spikard_codegen::backend::{Owner, Project, ProjectFile};
 use spikard_codegen::frontend::Diagnostic;
 use spikard_codegen::paths::output_path;
 use spikard_codegen::sql::DecimalMode;
@@ -56,12 +52,8 @@ pub enum CodegenTargetKind {
     },
     /// Generate `AsyncAPI` fixtures (SSE/WebSocket)
     AsyncFixtures { output: PathBuf },
-    /// Generate `AsyncAPI` test application for a language
-    AsyncTestApp { language: TargetLanguage, output: PathBuf },
-    /// Generate `AsyncAPI` handler scaffolding for a language
+    /// Generate the application of an `AsyncAPI` document into a directory
     AsyncHandlers { language: TargetLanguage, output: PathBuf },
-    /// Generate fixtures + test applications for all `AsyncAPI` languages
-    AsyncAll { output: PathBuf },
     /// Generate JSON-RPC handler scaffolding for a language
     JsonRpcHandlers { language: TargetLanguage, output: PathBuf },
     /// Generate GraphQL types, resolvers, or schema for a language
@@ -130,7 +122,8 @@ pub enum CodegenOutcome {
 #[derive(Debug, Clone)]
 pub struct Rendered {
     pub artifacts: Artifacts,
-    /// What the schema contains and the artifacts do not. Only the `OpenAPI` generators report it.
+    /// What the schema contains and the artifacts do not. Only the generators for `OpenAPI` and
+    /// `AsyncAPI` applications report it.
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -139,6 +132,18 @@ impl Rendered {
         Self {
             artifacts: Artifacts::Files(files),
             diagnostics: Vec::new(),
+        }
+    }
+
+    fn project(project: Project, directory: &Path, language: TargetLanguage) -> Self {
+        let files = project
+            .files
+            .iter()
+            .map(|file| server_file(directory, language, file))
+            .collect();
+        Self {
+            artifacts: Artifacts::Files(files),
+            diagnostics: project.diagnostics,
         }
     }
 }
@@ -215,15 +220,7 @@ impl CodegenEngine {
                     });
                 };
                 let project = generate_project_from_openapi(&request.schema_path, *language, &dto)?;
-                let files = project
-                    .files
-                    .iter()
-                    .map(|file| server_file(directory, *language, file))
-                    .collect();
-                Ok(Rendered {
-                    artifacts: Artifacts::Files(files),
-                    diagnostics: project.diagnostics,
-                })
+                Ok(Rendered::project(project, directory, *language))
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncFixtures { output }) => {
                 let spec = parse_asyncapi_schema(&request.schema_path)
@@ -231,26 +228,10 @@ impl CodegenEngine {
                 let protocol = detect_primary_protocol(&spec)?;
                 Ok(Rendered::files(render_fixtures(&spec, output, protocol)?))
             }
-            (SchemaKind::AsyncApi, CodegenTargetKind::AsyncTestApp { language, output }) => {
-                let spec = parse_asyncapi_schema(&request.schema_path)
-                    .context("Failed to parse AsyncAPI schema for test app generation")?;
-                let protocol = detect_primary_protocol(&spec)?;
-                let asset = Self::generate_asyncapi_app(&spec, protocol, *language, output)?;
-                Ok(Rendered::files(vec![asset]))
-            }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncHandlers { language, output }) => {
-                let spec = parse_asyncapi_schema(&request.schema_path)
-                    .context("Failed to parse AsyncAPI schema for handler generation")?;
-                let protocol = detect_primary_protocol(&spec)?;
-                let asset = Self::generate_asyncapi_handler(&spec, protocol, *language, output)?;
-                Ok(Rendered::files(vec![asset]))
-            }
-            (SchemaKind::AsyncApi, CodegenTargetKind::AsyncAll { output }) => {
-                let spec = parse_asyncapi_schema(&request.schema_path)
-                    .context("Failed to parse AsyncAPI schema for all-assets generation")?;
-                let protocol = detect_primary_protocol(&spec)?;
-                let assets = Self::generate_asyncapi_bundle(&spec, protocol, output)?;
-                Ok(Rendered::files(assets))
+                let dto = request.dto.clone().unwrap_or_default();
+                let project = generate_project_from_asyncapi(&request.schema_path, *language, &dto)?;
+                Ok(Rendered::project(project, output, *language))
             }
             (SchemaKind::OpenRpc, CodegenTargetKind::JsonRpcHandlers { language, output }) => {
                 let spec = parse_openrpc_schema(&request.schema_path)
@@ -340,75 +321,6 @@ impl CodegenEngine {
                 request.target
             ),
         }
-    }
-
-    fn generate_asyncapi_app(
-        spec: &AsyncApiV3Spec,
-        protocol: Protocol,
-        language: TargetLanguage,
-        output: &Path,
-    ) -> Result<RenderedFile> {
-        let code = match language {
-            TargetLanguage::Python => generate_python_test_app(spec, protocol)?,
-            TargetLanguage::TypeScript => generate_nodejs_test_app(spec, protocol)?,
-            TargetLanguage::Rust => generate_rust_test_app(spec, protocol)?,
-            TargetLanguage::Ruby => generate_ruby_test_app(spec, protocol)?,
-            TargetLanguage::Php => generate_php_test_app(spec, protocol)?,
-            TargetLanguage::Elixir => generate_elixir_test_app(spec, protocol)?,
-        };
-
-        Ok(RenderedFile::generated(
-            output.to_path_buf(),
-            format!("{} AsyncAPI test app", language_name(language)),
-            language,
-            &code,
-        ))
-    }
-
-    fn generate_asyncapi_handler(
-        spec: &AsyncApiV3Spec,
-        protocol: Protocol,
-        language: TargetLanguage,
-        output: &Path,
-    ) -> Result<RenderedFile> {
-        let code = match language {
-            TargetLanguage::Python => generate_python_handler_app(spec, protocol)?,
-            TargetLanguage::TypeScript => generate_nodejs_handler_app(spec, protocol)?,
-            TargetLanguage::Ruby => generate_ruby_handler_app(spec, protocol)?,
-            TargetLanguage::Rust => generate_rust_handler_app(spec, protocol)?,
-            TargetLanguage::Php => generate_php_handler_app(spec, protocol)?,
-            TargetLanguage::Elixir => generate_elixir_handler_app(spec, protocol)?,
-        };
-
-        Ok(RenderedFile::skeleton(
-            output.to_path_buf(),
-            format!("{} AsyncAPI handler", language_name(language)),
-            language,
-            &code,
-        ))
-    }
-
-    fn generate_asyncapi_bundle(spec: &AsyncApiV3Spec, protocol: Protocol, output: &Path) -> Result<Vec<RenderedFile>> {
-        let mut assets = Vec::new();
-
-        let fixtures_dir = output.join("testing_data");
-        assets.extend(render_fixtures(spec, &fixtures_dir, protocol)?);
-
-        let app_dir = output.join("apps");
-        let app_name = format!("{} asyncapi", spec.info.title.to_lowercase());
-        for (language, extension) in [
-            (TargetLanguage::Python, "py"),
-            (TargetLanguage::TypeScript, "ts"),
-            (TargetLanguage::Rust, "rs"),
-            (TargetLanguage::Ruby, "rb"),
-            (TargetLanguage::Php, "php"),
-            (TargetLanguage::Elixir, "ex"),
-        ] {
-            let path = output_path(&app_dir, &app_name, extension);
-            assets.push(Self::generate_asyncapi_app(spec, protocol, language, &path)?);
-        }
-
-        Ok(assets)
     }
 
     fn generate_openrpc_handler(
@@ -575,17 +487,11 @@ impl std::fmt::Debug for CodegenTargetKind {
                 .field("language", language)
                 .finish_non_exhaustive(),
             Self::AsyncFixtures { output } => f.debug_struct("AsyncFixtures").field("output", output).finish(),
-            Self::AsyncTestApp { language, output } => f
-                .debug_struct("AsyncTestApp")
-                .field("language", language)
-                .field("output", output)
-                .finish(),
             Self::AsyncHandlers { language, output } => f
                 .debug_struct("AsyncHandlers")
                 .field("language", language)
                 .field("output", output)
                 .finish(),
-            Self::AsyncAll { output } => f.debug_struct("AsyncAll").field("output", output).finish(),
             Self::JsonRpcHandlers { language, output } => f
                 .debug_struct("JsonRpcHandlers")
                 .field("language", language)
@@ -935,7 +841,7 @@ service UserService {
         let dir = tempdir().unwrap();
         let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../testing_data/schemas/chat-service.asyncapi.yaml");
-        let output_path = dir.path().join("asyncapi.rs");
+        let output_path = dir.path().join("events");
 
         let outcome = CodegenEngine::execute(CodegenRequest {
             schema_path,
@@ -950,12 +856,16 @@ service UserService {
 
         match outcome {
             CodegenOutcome::Files(assets) => {
-                assert_eq!(assets.len(), 1);
-                assert_eq!(assets[0].path, output_path);
-                let contents = fs::read_to_string(&assets[0].path).unwrap();
-                assert!(contents.contains("pub fn register_asyncapi_routes"));
-                assert!(contents.contains("pub fn build_app() -> App"));
-                assert_rust_passes_quality_gates(&contents);
+                let names: Vec<_> = assets.iter().map(|asset| asset.path.clone()).collect();
+                assert_eq!(
+                    names,
+                    ["mod.rs", "models.rs", "routes.rs", "handlers.rs", "tests.rs"].map(|name| output_path.join(name))
+                );
+                let routes = fs::read_to_string(output_path.join("routes.rs")).unwrap();
+                assert!(routes.contains("app.websocket_with_schemas("));
+                QualityValidator::new(TargetLanguage::Rust)
+                    .check_project(&output_path)
+                    .expect("the files fit together");
             }
             other => panic!("expected file output, got {other:?}"),
         }

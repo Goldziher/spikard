@@ -4,10 +4,9 @@ use super::contract::{Parameters, ToolError, output_schema};
 use super::roots;
 use crate::operations::{
     self, AsyncApiValidationSummary, DoctorReport, DoctorRequest, FeatureSummary, FeaturesRequest,
-    GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest,
-    GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
-    GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest,
-    InitResult, OperationError, ValidateAsyncapiRequest,
+    GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
+    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
+    InitProjectRequest, InitResult, OperationError, ValidateAsyncapiRequest,
 };
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
@@ -145,9 +144,9 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate AsyncAPI handler scaffolding.
+    /// Generate WebSocket and SSE handlers from an AsyncAPI schema.
     #[tool(
-        description = "Generate AsyncAPI handler scaffolding for a target language.",
+        description = "Generate models, routes, handlers and a test of every channel from an AsyncAPI schema, for Rust, Python, TypeScript or Ruby.",
         output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate AsyncAPI Handlers",
@@ -285,46 +284,6 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate an AsyncAPI test application.
-    #[tool(
-        description = "Generate a language-specific AsyncAPI test application.",
-        output_schema = output_schema::<GenerationResult>(),
-        annotations(
-            title = "Generate AsyncAPI Test App",
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn generate_asyncapi_test_app(
-        &self,
-        Parameters(request): Parameters<GenerateAsyncapiTestAppRequest>,
-    ) -> Result<Json<GenerationResult>, ToolError> {
-        self.run(move |workspace| operations::generate_asyncapi_test_app(workspace, &request))
-            .await
-    }
-
-    /// Generate the full AsyncAPI fixture and app bundle.
-    #[tool(
-        description = "Generate AsyncAPI fixtures and test apps for all supported languages.",
-        output_schema = output_schema::<GenerationResult>(),
-        annotations(
-            title = "Generate AsyncAPI Bundle",
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn generate_asyncapi_bundle(
-        &self,
-        Parameters(request): Parameters<GenerateAsyncapiBundleRequest>,
-    ) -> Result<Json<GenerationResult>, ToolError> {
-        self.run(move |workspace| operations::generate_asyncapi_bundle(workspace, &request))
-            .await
-    }
-
     /// Validate an AsyncAPI schema and return the summary.
     #[tool(
         description = "Validate an AsyncAPI schema and return its protocol and channel summary.",
@@ -394,7 +353,7 @@ impl ServerHandler for SpikardMcp {
         let server_info = Implementation::new("spikard-mcp", env!("CARGO_PKG_VERSION"))
             .with_title("Spikard MCP Server")
             .with_description(
-                "Codegen-first MCP server for project scaffolding, schema validation, and test-app generation.",
+                "Codegen-first MCP server for project scaffolding, schema validation, and fixture generation.",
             )
             .with_website_url("https://goldziher.github.io/spikard/");
 

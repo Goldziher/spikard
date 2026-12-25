@@ -52,7 +52,7 @@ Generate code from a contract or schema:
 spikard generate openapi openapi.yaml --lang python --output ./src/api
 
 # AsyncAPI
-spikard generate asyncapi asyncapi.yaml --lang typescript --output ./src/handlers.ts
+spikard generate asyncapi asyncapi.yaml --lang rust --output ./src/events
 
 # JSON-RPC from OpenRPC
 spikard generate jsonrpc rpc-spec.json --lang ruby --output ./lib/generated.rb
@@ -92,8 +92,6 @@ Every `generate` and `testing asyncapi` command also takes one of these options,
 
 ```bash
 spikard testing asyncapi fixtures chat.asyncapi.yaml --output ./testing_data
-spikard testing asyncapi test-app chat.asyncapi.yaml --lang elixir --output ./e2e/elixir
-spikard testing asyncapi all chat.asyncapi.yaml --output ./generated
 ```
 
 ## Validation

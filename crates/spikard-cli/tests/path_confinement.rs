@@ -44,10 +44,6 @@ fn path_parameters() -> Vec<(&'static str, &'static str, Spelling)> {
         ("generate_sql", "output", Option("--output")),
         ("generate_asyncapi_fixtures", "schema", Positional),
         ("generate_asyncapi_fixtures", "output", Option("--output")),
-        ("generate_asyncapi_test_app", "schema", Positional),
-        ("generate_asyncapi_test_app", "output", Option("--output")),
-        ("generate_asyncapi_bundle", "schema", Positional),
-        ("generate_asyncapi_bundle", "output", Option("--output")),
         ("validate_asyncapi", "schema", Positional),
         ("doctor", "directory", Option("--dir")),
     ]

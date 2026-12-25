@@ -118,12 +118,16 @@ fn runs() -> Vec<Vec<String>> {
         } else {
             "generate openapi reference_3_1.yaml"
         };
+        if !matches!(language, "php" | "elixir") {
+            for specification in ["chat-service", "events-stream"] {
+                add(format!(
+                    "generate asyncapi {specification}.asyncapi.yaml --lang {language} \
+                     --output asyncapi/{specification}/{language}"
+                ));
+            }
+        }
         for (command, output) in [
             (openapi, format!("openapi/{language}")),
-            (
-                "generate asyncapi chat-service.asyncapi.yaml",
-                format!("asyncapi/{language}/handlers.{extension}"),
-            ),
             (
                 "generate jsonrpc user-api.openrpc.json",
                 format!("openrpc/{language}/handlers.{extension}"),
@@ -145,7 +149,7 @@ fn runs() -> Vec<Vec<String>> {
     add("generate php-dto --output php-dto".to_owned());
     for specification in ["chat-service", "events-stream"] {
         add(format!(
-            "testing asyncapi all {specification}.asyncapi.yaml --output bundle/{specification}"
+            "testing asyncapi fixtures {specification}.asyncapi.yaml --output fixtures/{specification}"
         ));
     }
     runs

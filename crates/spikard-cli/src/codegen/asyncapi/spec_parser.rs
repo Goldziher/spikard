@@ -1,7 +1,7 @@
 //! `AsyncAPI` v3 specification parsing and extraction.
 //!
-//! This module handles parsing `AsyncAPI` v3 specs and extracting structured data
-//! for code generation, including channels, messages, operations, and metadata.
+//! The fixtures and the validation use it. Code is generated from the document that the front end of
+//! `spikard-codegen` reads.
 
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::{AsyncApiSpec, AsyncApiV3Spec};
@@ -23,16 +23,6 @@ pub struct MessageDefinition {
 pub struct MessageOperationMetadata {
     pub name: String,
     pub action: String,
-    pub replies: Vec<String>,
-}
-
-/// Channel operation metadata from `AsyncAPI` spec
-#[derive(Debug, Clone)]
-#[allow(dead_code)]
-pub struct ChannelOperation {
-    pub name: String,
-    pub action: String,
-    pub messages: Vec<String>,
     pub replies: Vec<String>,
 }
 
@@ -160,7 +150,7 @@ fn process_channel_messages(
 ///
 /// `asyncapiv3` parses every map of the document into a `HashMap`, whose order differs between
 /// two runs, so every loop that affects generated files goes through this function.
-pub(super) fn by_name<T>(map: &HashMap<String, T>) -> BTreeMap<&String, &T> {
+fn by_name<T>(map: &HashMap<String, T>) -> BTreeMap<&String, &T> {
     map.iter().collect()
 }
 
@@ -520,15 +510,6 @@ fn resolve_schema_tree(document: &Value, schema: &Value, remaining_depth: usize)
     }
 }
 
-/// Resolve channel reference to channel path
-#[must_use]
-pub fn resolve_channel_from_ref(reference: &str) -> Option<String> {
-    let raw = reference.strip_prefix("#/channels/")?;
-    let decoded = raw.split('/').map(decode_pointer_segment).collect::<Vec<_>>().join("/");
-    let normalized = decoded.trim_start_matches('/').to_string();
-    Some(format!("/{normalized}"))
-}
-
 /// Resolve message reference to message name
 #[must_use]
 pub fn resolve_message_from_ref(reference: &str) -> Option<String> {
@@ -641,54 +622,6 @@ pub fn collect_message_operations(
                 }
             }
         }
-    }
-
-    map
-}
-
-/// Collect channel operations from spec
-#[must_use]
-pub fn collect_channel_operations(spec: &AsyncApiV3Spec) -> BTreeMap<String, Vec<ChannelOperation>> {
-    use asyncapiv3::spec::common::Either;
-
-    let mut map: BTreeMap<String, Vec<ChannelOperation>> = BTreeMap::new();
-
-    for (op_name, operation_ref) in by_name(&spec.operations) {
-        let operation = match operation_ref {
-            Either::Right(op) => op,
-            Either::Left(_) => continue,
-        };
-
-        let Some(channel_path) = resolve_channel_from_ref(&operation.channel.reference) else {
-            continue;
-        };
-
-        let messages = operation
-            .messages
-            .as_ref()
-            .map(|refs| {
-                refs.iter()
-                    .filter_map(|reference| resolve_message_from_ref(&reference.reference))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-
-        let replies = if let Some(Either::Right(reply)) = &operation.reply {
-            reply
-                .messages
-                .iter()
-                .filter_map(|reference| resolve_message_from_ref(&reference.reference))
-                .collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
-
-        map.entry(channel_path.clone()).or_default().push(ChannelOperation {
-            name: op_name.clone(),
-            action: operation_action_name(&operation.action).to_string(),
-            messages,
-            replies,
-        });
     }
 
     map

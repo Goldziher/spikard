@@ -12,10 +12,10 @@ use crate::mcp::{ListenAddress, McpServerError, NonLoopbackHost};
 use crate::operations::Transport;
 use crate::operations::{
     self, AsyncApiValidationSummary, DoctorRequest, ErrorCode, ErrorDocument, ErrorReport, ExitStatus, FeatureSummary,
-    FeaturesRequest, FileReport, GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest,
-    GenerateAsyncapiHandlersRequest, GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
-    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
-    InitProjectRequest, InitResult, LanguageSupport, OperationError, ValidateAsyncapiRequest,
+    FeaturesRequest, FileReport, GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest,
+    GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest, GeneratePhpDtoRequest,
+    GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest, InitResult, LanguageSupport,
+    OperationError, ValidateAsyncapiRequest,
 };
 use crate::output::{emit, emit_error, install_diagnostics};
 use crate::workspace::{Workspace, WorkspaceError};
@@ -131,7 +131,7 @@ fn parse_host(host: &str) -> Result<IpAddr, &'static str> {
 enum GenerateCommand {
     /// Generate REST handlers from `OpenAPI` schemas
     Openapi(GenerateOpenapiRequest),
-    /// Generate `AsyncAPI` handler scaffolding (SSE/WebSocket)
+    /// Generate WebSocket and SSE handlers from an `AsyncAPI` schema (Rust, Python, TypeScript, Ruby)
     Asyncapi(GenerateAsyncapiHandlersRequest),
     /// Generate JSON-RPC 2.0 handlers from `OpenRPC` schemas
     Jsonrpc(GenerateJsonrpcRequest),
@@ -147,7 +147,7 @@ enum GenerateCommand {
 
 #[derive(Subcommand, Debug)]
 enum TestingCommand {
-    /// AsyncAPI-specific fixture + harness generators
+    /// AsyncAPI-specific fixture generators
     Asyncapi {
         #[command(subcommand)]
         target: AsyncapiTestingTarget,
@@ -158,10 +158,6 @@ enum TestingCommand {
 enum AsyncapiTestingTarget {
     /// Generate test fixtures from message schemas
     Fixtures(GenerateAsyncapiFixturesRequest),
-    /// Generate test application for a specific language
-    TestApp(GenerateAsyncapiTestAppRequest),
-    /// Generate everything (fixtures + test apps for all languages)
-    All(GenerateAsyncapiBundleRequest),
 }
 
 /// Why a command failed.
@@ -457,14 +453,6 @@ fn generate_test_assets(
         AsyncapiTestingTarget::Fixtures(request) => {
             tracing::info!(schema = %request.schema, "generating AsyncAPI fixtures");
             operations::generate_asyncapi_fixtures(workspace, request)
-        }
-        AsyncapiTestingTarget::TestApp(request) => {
-            tracing::info!(schema = %request.schema, language = %request.language, "generating AsyncAPI test app");
-            operations::generate_asyncapi_test_app(workspace, request)
-        }
-        AsyncapiTestingTarget::All(request) => {
-            tracing::info!(schema = %request.schema, "generating AsyncAPI fixtures and test apps");
-            operations::generate_asyncapi_bundle(workspace, request)
         }
     }
 }

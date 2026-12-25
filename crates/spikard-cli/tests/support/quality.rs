@@ -560,8 +560,11 @@ impl QualityValidator {
                 self.run_tool_in_dir("uv", &["run", "--project", &root, "pyrefly", "check"], workdir, "")
             }
             TargetLanguage::TypeScript => {
-                let project =
-                    self.write_temp_typescript_project("import \"./api/handlers.js\";\nimport \"./api/client.js\";\n")?;
+                let imports = ["handlers", "client"]
+                    .into_iter()
+                    .filter(|name| directory.join(format!("{name}.ts")).exists());
+                let entry: String = imports.map(|name| format!("import \"./api/{name}.js\";\n")).collect();
+                let project = self.write_temp_typescript_project(&entry)?;
                 copy_files(directory, &project.workdir.path().join("api"))?;
                 let config = project.config_path.to_string_lossy();
                 self.run_tool_in_dir(
@@ -597,9 +600,15 @@ impl QualityValidator {
                 fs::write(workdir.path().join("dry-struct.rb"), "")?;
                 fs::write(workdir.path().join("spikard.rb"), RUBY_SPIKARD_STUB)?;
                 let libraries = workdir.path().to_string_lossy();
+                let mut arguments = vec!["-I", &*libraries, "-r", "./handlers.rb"];
+                // The project of an AsyncAPI document has no client.
+                if directory.join("client.rb").exists() {
+                    arguments.extend(["-r", "./client.rb"]);
+                }
+                arguments.extend(["-e", ""]);
                 self.run_tool_in_dir_with_env(
                     "ruby",
-                    &["-I", &libraries, "-r", "./handlers.rb", "-r", "./client.rb", "-e", ""],
+                    &arguments,
                     directory,
                     // `todo-api.openapi.yaml` has this scheme.
                     &[("BEARER_AUTH_JWT_SECRET", "not-a-secret".as_ref())],
@@ -1379,7 +1388,7 @@ const RUBY_SPIKARD_STUB: &str = r"module Spikard
   end
 
   class App
-    %i[get post put patch delete head options trace].each do |name|
+    %i[get post put patch delete head options trace websocket sse].each do |name|
       define_method(name) { |*, **| nil }
     end
   end

@@ -71,14 +71,12 @@ The OpenAPI output for TypeScript is the exception: the missing names are types 
 
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Python     | AsyncAPI                  | `Spikard`, `websocket` and `sse` from `spikard`                                                                 |
+| Python     | AsyncAPI                  | `WebSocket` and `SseContext`, `App.websocket` and `App.sse`, and `from_app`, `websocket` and `sse` of `TestClient` |
 | Python     | OpenRPC                   | `Spikard` from `spikard`. Only the example block at the end of the file uses it, so the module itself imports   |
 | TypeScript | OpenAPI                   | `TypedRequest` and `TypedResponse`, which the type declarations of `@spikard/node` do not export                |
-| TypeScript | AsyncAPI                  | The package `spikard`, with `RouteMetadata`, `SpikardApp` and `StreamingResponse`                               |
-| Ruby       | AsyncAPI                  | `Spikard::WebSocketHandler` and `Spikard::SseEventProducer`                                                     |
-| PHP        | AsyncAPI                  | `Spikard\App` and the interfaces in `Spikard\Handlers`                                                          |
+| TypeScript | AsyncAPI                  | `WebSocketConnection` and `SseContext`, `App.websocket` and `App.sse`, and `fromApp`, `websocket` and `sse` of `TestClient` |
+| Ruby       | AsyncAPI                  | `App#websocket` and `App#sse`, and `from_app`, `websocket` and `sse` of `TestClient`                            |
 | Elixir     | OpenAPI, OpenRPC, GraphQL | `Spikard.Router`                                                                                                |
-| Elixir     | AsyncAPI                  | `Spikard.WebSocket` and `Spikard.Sse.Producer`                                                                  |
 | Elixir     | Protobuf                  | `Spikard.Grpc`                                                                                                  |
 
 Changing the import line is not enough. Copy the generated models into your own module, and write the handlers against the API that the package exports, as [the integration example](#integration-example) does.
@@ -307,12 +305,24 @@ if __name__ == "__main__":
 
 ## AsyncAPI Code Generation
 
-Generate handlers for WebSocket and Server-Sent Events (SSE) from AsyncAPI 3.0 specs.
+Generate handlers for WebSocket and Server-Sent Events (SSE) from AsyncAPI 3.0 specs, for Rust, Python, TypeScript and
+Ruby. PHP and Elixir have no AsyncAPI generator.
+
+`--output` is a directory. It gets the models, the routes, a file for your handlers and a test of every channel. Later
+runs replace everything except the handlers. A test connects to your application and exchanges one message, so where
+the application sends one, it fails until you implement the handler of its channel.
+
+The protocol of a server decides how its channels are served: `ws` and `wss` are WebSocket, `http` and `https` are SSE.
+Any other protocol fails with an error that names the channel.
+
+Only the Rust output runs today. The Python, TypeScript and Ruby packages have no WebSocket or SSE routes, so
+`spikard generate` warns about their output. See
+[Generated code that does not run](#generated-code-that-does-not-run).
 
 ### WebSocket Example
 
 ```bash
-spikard generate asyncapi chat-service.asyncapi.yaml --lang python --output ./generated/chat_handlers.py
+spikard generate asyncapi chat-service.asyncapi.yaml --lang rust --output ./src/chat
 ```
 
 **Schema: `chat-service.asyncapi.yaml`**
@@ -322,6 +332,11 @@ asyncapi: 3.0.0
 info:
   title: Chat Service
   version: 1.0.0
+
+servers:
+  production:
+    host: chat.example.com
+    protocol: wss
 
 channels:
   chat:
@@ -355,17 +370,26 @@ channels:
               format: date-time
 ```
 
-The Python package has no WebSocket handler API, so the generated Python skeleton does not run. Example
-pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)).
+A channel without operations carries its messages in both directions. The generated `Handlers` trait has one method for
+the channel, which gets a message of a client and returns the answer:
+
+```rust
+fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Send;
+```
+
+The runtime checks messages in both directions against the schemas. A Rust handler sees neither the parameters of the
+address nor the request. No code is generated for a channel that has security requirements or on which the application
+only sends over WebSocket; a warning says so.
 
 ### Server-Sent Events Example
 
 ```bash
-spikard generate asyncapi events-stream.asyncapi.yaml --lang typescript --output ./src/handlers/events.ts
+spikard generate asyncapi events-stream.asyncapi.yaml --lang rust --output ./src/events
 ```
 
-The generated TypeScript skeleton does not run, because `@spikard/node` exports no streaming response. Use the
-[Rust SSE API](../playbooks/streaming.md) to serve events.
+Each method of `Handlers` returns the next event of its channel, or `None` to end the stream. All clients of a channel
+share the source, so a client gets the events that no other client got. See the
+[Rust SSE API](../playbooks/streaming.md).
 
 ## GraphQL Code Generation
 
@@ -824,8 +848,8 @@ spikard generate openapi api.yaml --lang python --dto dataclass --output ./src/a
 # Generate TypeScript types only from GraphQL
 spikard generate graphql schema.graphql --lang typescript --target types --output ./src/graphql/types.ts
 
-# Generate Ruby AsyncAPI handlers
-spikard generate asyncapi events.yaml --lang ruby --output ./lib/events.rb
+# Generate a Rust module from AsyncAPI
+spikard generate asyncapi events.yaml --lang rust --output ./src/events
 
 # Generate Rust protobuf code
 spikard generate protobuf api.proto --lang rust --output ./src/generated/api.rs

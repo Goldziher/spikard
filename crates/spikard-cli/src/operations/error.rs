@@ -15,6 +15,10 @@ pub enum OperationError {
     #[error("DTO '{dto}' is not supported for {language}")]
     UnsupportedDto { dto: DtoStyle, language: Language },
 
+    /// Handlers for channels were requested for a language that has no generator for them
+    #[error("AsyncAPI handlers exist for rust, python, typescript and ruby, not for {language}")]
+    UnsupportedAsyncapiLanguage { language: Language },
+
     /// RBS signatures were requested for a language other than Ruby
     #[error("GraphQL target 'rbs' exists for Ruby only, not for {language}")]
     RbsWithoutRuby { language: Language },
@@ -307,6 +311,7 @@ impl OperationError {
     pub fn code(&self) -> ErrorCode {
         match self {
             Self::UnsupportedDto { .. }
+            | Self::UnsupportedAsyncapiLanguage { .. }
             | Self::RbsWithoutRuby { .. }
             | Self::MissingValue { .. }
             | Self::ExclusiveOptions { .. }

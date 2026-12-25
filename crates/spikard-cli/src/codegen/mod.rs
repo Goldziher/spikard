@@ -17,11 +17,7 @@ mod schema_index;
 pub mod sql;
 pub mod ts_schema;
 
-pub use asyncapi::{
-    Protocol, detect_primary_protocol, generate_nodejs_handler_app, generate_nodejs_test_app, generate_php_handler_app,
-    generate_python_handler_app, generate_python_test_app, generate_ruby_handler_app, generate_ruby_test_app,
-    generate_rust_handler_app, parse_asyncapi_schema,
-};
+pub use asyncapi::{Protocol, detect_primary_protocol, generate_project_from_asyncapi, parse_asyncapi_schema};
 pub use base::OpenApiGenerator;
 pub use elixir::ElixirGenerator;
 pub use engine::{
