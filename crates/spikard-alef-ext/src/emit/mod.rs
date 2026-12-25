@@ -12,6 +12,7 @@ pub mod jni;
 pub mod kotlin;
 pub mod magnus;
 pub mod napi;
+pub mod panics;
 pub mod php;
 pub mod pyo3;
 pub mod rewrite;

@@ -186,6 +186,8 @@ impl Extension for HttpExtension {
     /// For Elixir, make the native app read the server configuration; see
     /// [`emit::rustler::transform`].
     ///
+    /// For Node, PHP, Ruby and Elixir, replace the panics in the Rust sources; see [`emit::panics`].
+    ///
     /// For the C ABI, compile this extension's service glue, drop unused declarations and add the function
     /// that creates a string; see [`emit::ffi::transform`] and [`emit::ffi_string`].
     ///
@@ -226,9 +228,19 @@ impl Extension for HttpExtension {
                 emit::go_native::use_release_archives(files, self.loaded_config()?)?;
             }
             Language::Python => emit::pyo3::transform(api, files)?,
-            Language::Ruby => emit::magnus::transform(api, files)?,
-            Language::Php => emit::php::transform(files)?,
-            Language::Elixir => emit::rustler::transform(api, files)?,
+            Language::Node => emit::panics::remove_from_node(files)?,
+            Language::Ruby => {
+                emit::magnus::transform(api, files)?;
+                emit::panics::remove_from_ruby(files)?;
+            }
+            Language::Php => {
+                emit::php::transform(files)?;
+                emit::panics::remove_from_php(files)?;
+            }
+            Language::Elixir => {
+                emit::rustler::transform(api, files)?;
+                emit::panics::remove_from_elixir(files)?;
+            }
             Language::Jni => emit::jni::check_no_handles(files)?,
             _ => {}
         }

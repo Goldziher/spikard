@@ -521,7 +521,7 @@ owner_type = "App"
 constructor = "new"
 configurators = ["config"]
 skip_languages = ["wasm", "kotlin_android"]
-host_app_inner_accessor = "self.inner.lock().expect(\"app mutex poisoned\")"
+host_app_inner_accessor = "self.inner.lock().map_err(|error| napi::Error::from_reason(error.to_string()))?"
 
 # NOTE: websocket/sse registrations are temporarily omitted. Their contracts
 [[crates.services.registrations]]
