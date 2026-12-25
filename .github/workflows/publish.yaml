@@ -1396,7 +1396,8 @@ jobs:
   swift-artifactbundle:
     name: Get the Swift artifact bundle
     # ~keep Package.swift at the tag names the checksum of the bundle, so publish-prepare.yaml builds it before the tag
-    # ~keep exists and this job downloads that file. A rehearsal before the checksum is pinned builds one instead.
+    # ~keep exists and this job downloads that file. A rehearsal builds one instead when no checksum is
+    # ~keep pinned, or when the version is already tagged and the pinned bundle belongs to that release.
     needs: prepare
     runs-on: macos-26
     timeout-minutes: 90
@@ -1414,8 +1415,8 @@ jobs:
       - name: Read the pinned checksum
         id: pin
         env:
-          REQUIRE: ${{ github.event_name == 'push' && '--require-pin' || '' }}
-        run: python3 scripts/ci/release/swift_bundle.py status --version "$VERSION" ${REQUIRE:+"$REQUIRE"}
+          MODE: ${{ github.event_name == 'push' && '--require-pin' || '--rehearsal' }}
+        run: python3 scripts/ci/release/swift_bundle.py status --version "$VERSION" "$MODE"
       - name: Download the bundle that publish-prepare.yaml built
         if: steps.pin.outputs.pinned == 'true'
         env:
