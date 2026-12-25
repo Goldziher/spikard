@@ -716,7 +716,7 @@ class VersionSyncTests(unittest.TestCase):
     """`mise run version:sync` ends with an error when a step fails."""
 
     def sync(self, failing: str) -> tuple[int, str, list[str]]:
-        """Run the task with a `cargo` that fails when its arguments contain a text. Returns its cargo calls."""
+        """Run the task with a `cargo` and a `mise` that fail when their arguments contain a text. Returns their calls."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repository"
             tools = Path(directory) / "tools"
@@ -729,11 +729,11 @@ class VersionSyncTests(unittest.TestCase):
                 subprocess.run(command, check=True)
             log = Path(directory) / "log"
             log.touch()
-            cargo = f"""#!/bin/sh
+            tool = f"""#!/bin/sh
 echo "$*" >> '{log}'
-case "$*" in *"$FAILING"*) echo "cargo failed" >&2; exit 101;; esac
+case "$*" in *"$FAILING"*) echo "tool failed" >&2; exit 101;; esac
 """
-            for name, script in (("cargo", cargo), ("python3", "#!/bin/sh\n")):
+            for name, script in (("cargo", tool), ("mise", tool), ("python3", "#!/bin/sh\n")):
                 (tools / name).write_text(script, encoding="utf-8")
                 (tools / name).chmod(0o755)
             environment = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "FAILING": failing}
@@ -756,6 +756,7 @@ case "$*" in *"$FAILING"*) echo "cargo failed" >&2; exit 101;; esac
         steps = (
             "sync-versions",
             "all --clean",
+            "run alef:replace",
             "build -p spikard-ffi",
             "build --manifest-path packages/dart",
             "update --manifest-path Cargo.toml",
@@ -764,7 +765,7 @@ case "$*" in *"$FAILING"*) echo "cargo failed" >&2; exit 101;; esac
         for step in steps:
             code, output, calls = self.sync(step)
             assert code == 101, step
-            assert "cargo failed" in output
+            assert "tool failed" in output
             assert step in calls[-1]
 
 
