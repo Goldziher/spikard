@@ -20,7 +20,6 @@ Spikard is experimental and pre-1.0: the examples follow the current source, not
 
 These examples do not work with the current source. They wait for changes to the packages:
 
-- `php/`: all. The package has no class `Spikard\App`; its `App` is global and has no `registerRoute`.
 - `go/` and `csharp/`: all. They use handler types, such as `Request`, that the packages do not have.
 - `java/`: the tests. The programs use the existing API, but the tests need `Server`, `App.config` and `App.start`, which
   the package does not have. The tests do not compile, so no Java program is tested.

@@ -15,6 +15,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 ### Breaking
 
 - Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers`, `shutdown_timeout` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#server-configuration-in-bindings))
+- PHP: the application class is `Spikard\App`, which Composer loads from the library in `packages/php`. The global class `App`, the directory `packages/php/spikard` and the extension class `Spikard\Php\App` are gone. The methods `registerGraphqlRoute` and `registerGraphqlSdlRoute` of that class have no replacement; their routes were never served. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#php-application-class))
 - Dependency injection is always compiled in the Rust crates, and the Cargo feature `di` of `spikard`, `spikard-core` and `spikard-http` is gone. `build_router_with_handlers` always takes three arguments, and `spikard_core::RequestData::raw_body` is always `Option<Bytes>`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#dependency-injection-feature))
 - Removed the Cargo features `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`), which gated no code. GraphQL subscriptions are not supported. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#empty-features))
 - `ServerConfigBuilder::build` returns `Result<ServerConfig, ConfigError>`. `provide_value`, `provide_factory` and `provide` no longer panic on a duplicate key; `build` returns the first registration error. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#fallible-configuration-builder))
@@ -39,6 +40,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `--format json` prints the document that the matching MCP tool returns, and `--dry-run` prints the planned writes.
 - The default features of `spikard-cli` include the HTTP transport of the MCP server.
 - PHP: `App::config(ServerConfig $config)` sets the server configuration. PHP serves one request at a time, so `workers` must be 1.
+- PHP: `Spikard\App` has the methods `connect`, `trace` and `registerRoute`. A handler of `registerRoute` gets the whole request.
 - `Server::run_with_route_count` reports the number of routes in the startup event.
 
 ### Changed

@@ -1,8 +1,5 @@
 # Error handling
 
-> [!WARNING]
-> This program does not work with the current source. See [PHP examples](../README.md).
-
 The handlers answer a failure with RFC 9457 problem details and the matching status.
 
 Run it from the repository root, after the [setup](../README.md#setup):

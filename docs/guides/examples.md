@@ -5,7 +5,6 @@ test there. The programs in the list below do not work with the current packages
 for the topic yet; the README of its language in that directory gives the reason.
 
 !!! warning "Some programs do not work with the current packages"
-    - PHP: every program. The package has no class `Spikard\App`; its `App` is global and has no `registerRoute`.
     - Go and C#: every program. They use handler types, such as `Request`, that the packages do not have.
     - Java: the test on this page. It needs `Server`, `App.config` and `App.start`, which the package does not have. The
       programs use the existing API, but their tests do not compile.

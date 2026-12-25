@@ -19,10 +19,6 @@ has longer programs, also for Elixir, Go, Java and C#.
 
 === "PHP"
 
-    !!! warning "This program does not run yet"
-        The package has no class `Spikard\App`: `App` is global and Composer does not load it. Use the PHP program in
-        [Deployment](../guides/deployment.md#local-run-options) instead.
-
     --8<-- "snippets/php/hello-world/app.md"
 
 === "Rust"
@@ -57,9 +53,8 @@ has longer programs, also for Elixir, Go, Java and C#.
 === "PHP"
 
     Install the PHP package and build the `spikard_php` extension from the source (see [Installation](installation.md)):
-    in the published extension up to and including 0.18, `run()` fails. Save the PHP program in
-    [Deployment](../guides/deployment.md#local-run-options) as `public/app.php`, because it loads
-    `../vendor/autoload.php`. Then run:
+    in the published extension up to and including 0.18, `run()` fails. Save the program as `public/app.php`,
+    because it loads `../vendor/autoload.php`. Then run:
 
     ```bash
     php -d extension=spikard_php public/app.php
@@ -83,15 +78,15 @@ curl http://127.0.0.1:8000/hello/Ada
 { "message": "Hello, Ada!" }
 ```
 
-The PHP program in Deployment has the fixed path `/health`, because a handler registered with `get` receives no request
+The PHP program has the fixed path `/hello`, because a handler registered with `get` receives no request
 ([#231](https://github.com/Goldziher/spikard/issues/231)):
 
 ```bash
-curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8000/hello
 ```
 
 ```json
-{ "status": "ok" }
+{ "message": "Hello, World!" }
 ```
 
 ## Next steps
