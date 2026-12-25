@@ -600,7 +600,8 @@ class VersionPinTests(unittest.TestCase):
         """Check a copy of the files after the edits. Returns the exit code, the output and the files."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            files = (*version_pins.PATTERNS, "Cargo.toml", "CHANGELOG.md")
+            pins = {name for name, _ in version_pins.preview_pins(ROOT)}
+            files = sorted({*version_pins.PATTERNS, *pins, "alef.toml", "platforms.toml", "Cargo.toml", "CHANGELOG.md"})
             for file in files:
                 (root / file).parent.mkdir(parents=True, exist_ok=True)
                 before = (ROOT / file).read_text(encoding="utf-8")
@@ -615,14 +616,15 @@ class VersionPinTests(unittest.TestCase):
         """The committed files pass, and every file has a pin."""
         code, output, _ = self.check({})
         assert code == 0, output
-        compared = re.search(r"compared (\d+) version pins in 3 files", output)
+        compared = re.search(r"compared (\d+) version pins in (\d+) files", output)
         assert compared
-        assert int(compared[1]) >= len(version_pins.PATTERNS)
+        assert int(compared[1]) >= int(compared[2]) > len(version_pins.PATTERNS)
 
     def test_a_stale_pin_in_any_file_fails(self) -> None:
         """Each pin of each file is changed on its own."""
         changed = 0
-        for file, pattern in version_pins.PATTERNS.items():
+        places = [*version_pins.PATTERNS.items(), *version_pins.preview_pins(ROOT)]
+        for file, pattern in places:
             for pin in pattern.finditer((ROOT / file).read_text(encoding="utf-8")):
                 start, end = pin.span("version")
                 old = "0.1.0" if pin["version"].count(".") > 1 else "0.1"
@@ -631,7 +633,7 @@ class VersionPinTests(unittest.TestCase):
                 assert f"{file}:" in output
                 assert f"{old} must be" in output
                 changed += 1
-        assert changed >= len(version_pins.PATTERNS)
+        assert changed >= len(places)
 
     def test_an_older_release_in_an_unknown_form_fails(self) -> None:
         """A pin the patterns do not know is found by its number; `--write` leaves it alone."""
@@ -663,6 +665,31 @@ class VersionPinTests(unittest.TestCase):
             changed = [line for line in files[file].splitlines() if line not in before]
             assert changed
             assert all("9.8" in line for line in changed), changed
+
+    def test_a_preview_crate_stays_below_1_0_and_every_requirement_follows(self) -> None:
+        """Cargo refuses a path dependency whose requirement does not match the manifest of the crate."""
+        current = changelog.workspace_version(ROOT)
+
+        def bump(text: str) -> str:
+            return text.replace(f'version = "{current}"', 'version = "1.2.3"', 1)
+
+        code, output, files = self.check({"Cargo.toml": bump}, "--write")
+        assert code == 0, output
+        assert re.search(r'^version = "0\.102\.3"$', files["crates/spikard-graphql/Cargo.toml"], re.MULTILINE)
+        workspace = tomllib.loads(files["Cargo.toml"])["workspace"]
+        assert workspace["package"]["version"] == "1.2.3"
+        assert workspace["dependencies"]["spikard-graphql"]["version"] == "0.102.3"
+        assert workspace["dependencies"]["spikard-core"]["version"] == current
+        required = {
+            name: tomllib.loads(text)["dependencies"]["spikard-graphql"]["version"]
+            for name, text in files.items()
+            if name.endswith("/Cargo.toml") and name != "crates/spikard-graphql/Cargo.toml"
+        }
+        assert {"crates/spikard-ffi/Cargo.toml", "packages/ruby/ext/spikard_rb/native/Cargo.toml"} <= required.keys()
+        assert set(required.values()) == {"0.102.3"}
+        command = ["git", "-C", str(ROOT), "grep", "-lE", r"^spikard-graphql = .*version = ", "--", "*Cargo.toml"]
+        listed = subprocess.run(command, capture_output=True, text=True, check=True).stdout.split()
+        assert set(listed) == {*required, "Cargo.toml"}
 
     def test_only_spikard_pins_are_recognised(self) -> None:
         """Other numbers near the name are not pins."""

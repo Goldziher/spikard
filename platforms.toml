@@ -231,6 +231,7 @@ assets = ["spikard-cli-{version}-{triple}.{archive}"]
 # ---- Registries --------------------------------------------------------------------------------
 # One entry for each place a release is published to. test_job: the job in test-published-packages.yaml that
 # installs from it.
+# preview: the packages that stay below 1.0 (ADR 0037). From 1.0.0, release 1.2.3 publishes them as 0.102.3.
 # stage: when publish.yaml publishes it.
 #   "registry": first, and verified before anything else is published.
 #   "release-assets": second. Its package downloads files from the GitHub release, so it is published right before it.
@@ -281,6 +282,7 @@ packages = [
   "spikard-graphql",
   "spikard-http",
 ]
+preview = ["spikard-graphql"]
 test_job = "test-rust"
 
 [registries.hex]

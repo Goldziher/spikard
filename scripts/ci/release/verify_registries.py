@@ -144,7 +144,8 @@ def check_crates(get: Fetch, registry: platforms.Registry, version: str, _: plat
     for crate in registry.packages:
         body = get(f"https://index.crates.io/{crate[:2]}/{crate[2:4]}/{crate}") or b""
         entries = [json.loads(line) for line in body.splitlines()]
-        items.append(Item(f"{crate} {version}", any(e["vers"] == version and not e["yanked"] for e in entries)))
+        wanted = registry.version_of(crate, version)
+        items.append(Item(f"{crate} {wanted}", any(e["vers"] == wanted and not e["yanked"] for e in entries)))
     return items
 
 

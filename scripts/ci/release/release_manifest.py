@@ -74,7 +74,10 @@ def registry_files(matrix: platforms.Matrix, version: str) -> dict[str, list[str
             f"spikard-{gem}.gem",
             *(f"spikard-{gem}-{target.names['gem']}.gem" for target in bindings["ruby"].targets),
         ],
-        "crates": [f"{crate}-{version}.crate" for crate in registries["crates"].packages],
+        "crates": [
+            f"{crate}-{registries['crates'].version_of(crate, version)}.crate"
+            for crate in registries["crates"].packages
+        ],
         "hex": [f"{registries['hex'].packages[0]}-{published['elixir']}.tar"],
         "nuget": [
             f"{nuget}.{csharp}.nupkg",

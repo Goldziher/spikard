@@ -190,6 +190,33 @@ class TierVersionTests(unittest.TestCase):
         assert "crates/spikard-core/Cargo.toml does not inherit" in output
         assert self.run_script("write", "zig")[0] == 1
 
+    def test_a_preview_crate_has_a_version_below_1_0(self) -> None:
+        """It never inherits the workspace version, which the check finds before 1.0.0 too."""
+        manifest = "crates/spikard-graphql/Cargo.toml"
+        self.edit(manifest, lambda text: text.replace(f'\nversion = "{WORKSPACE}"', "\nversion.workspace = true"))
+        code, output = self.run_script("check")
+        assert code == 1
+        assert f"{manifest} is a preview crate and must have the version {WORKSPACE} of its own" in output
+        crates = platforms.load(self.root).registries["crates"]
+        assert crates.version_of("spikard-graphql", "1.0.0") == "0.100.0"
+        assert crates.version_of("spikard", "1.0.0") == "1.0.0"
+        for version, expected in (
+            ("0.18.0", "0.18.0"),
+            ("0.19.0-rc.1", "0.19.0-rc.1"),
+            ("1.0.0-rc.1", "0.100.0-rc.1"),
+            ("1.2.3", "0.102.3"),
+            ("2.0.0", "0.200.0"),
+        ):
+            assert platforms.preview_version(version) == expected
+        for version, message in (("1.100.0", "the minor number must be below 100"), ("1.2", "must look like 1.2.3")):
+            try:
+                accepted = platforms.preview_version(version)
+            except platforms.PlatformError as error:
+                accepted = str(error)
+            assert message in accepted
+        files = release_manifest.package_files(platforms.load(ROOT), "1.0.0")
+        assert {"spikard-1.0.0.crate", "spikard-graphql-0.100.0.crate"} <= set(files)
+
     def test_a_binding_without_a_manifest_cannot_be_written(self) -> None:
         """The reason is part of the message."""
         code, output = self.run_script("write", "php")

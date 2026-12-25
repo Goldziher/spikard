@@ -21,6 +21,7 @@ TIERS = (TIER_1, 2, 3)
 TIER_TABLE = "alef.toml"
 # The keys of `bindings` that differ from the languages of alef.toml. ~keep
 LANGUAGE_KEYS = {"node": "typescript", "c-ffi": "ffi"}
+PREVIEW_MINORS = 100
 PRERELEASE_LETTERS = {"alpha": "a", "beta": "b", "rc": "rc"}
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(?:alpha|beta|rc)\.(0|[1-9]\d*))?")
 
@@ -60,6 +61,11 @@ class Registry(NamedTuple):
     binding: str | None
     assets: tuple[str, ...]
     test_job: str | None
+    preview: tuple[str, ...] = ()
+
+    def version_of(self, package: str, version: str) -> str:
+        """The version of a package in the release of a workspace version."""
+        return preview_version(version) if package in self.preview else version
 
 
 class Matrix(NamedTuple):
@@ -132,6 +138,8 @@ def load(root: Path = ROOT) -> Matrix:
             raise PlatformError(f"registry {key} names an unknown binding: {binding}")
         if entry["stage"] not in STAGES:
             raise PlatformError(f"registry {key} has an unknown stage: {entry['stage']}")
+        if unknown := sorted(set(entry.get("preview", [])) - set(entry["packages"])):
+            raise PlatformError(f"registry {key} has preview packages it does not publish: {', '.join(unknown)}")
         registries[key] = Registry(
             key,
             entry["kind"],
@@ -140,6 +148,7 @@ def load(root: Path = ROOT) -> Matrix:
             binding,
             tuple(entry.get("assets", [])),
             entry.get("test_job"),
+            tuple(entry.get("preview", [])),
         )
     if not (targets and bindings and registries):
         raise PlatformError("platforms.toml lists no targets, bindings or registries")
@@ -151,6 +160,22 @@ def split_prerelease(version: str) -> tuple[str, str, str]:
     release, _, prerelease = version.partition("-")
     label, _, number = prerelease.partition(".")
     return release, label, number
+
+
+def preview_version(version: str) -> str:
+    """The version of a preview crate, which stays below 1.0: 0.18.0 is 0.18.0, and 1.2.3 is 0.102.3.
+
+    The number grows with every release, and a new minor release is a breaking one for Cargo, which a preview may be.
+    """
+    match = VERSION.fullmatch(version)
+    if not match:
+        raise PlatformError(f"the version must look like 1.2.3 or 1.2.3-rc.4, not {version}")
+    major, minor = int(match[1]), int(match[2])
+    if not major:
+        return version
+    if minor >= PREVIEW_MINORS:
+        raise PlatformError(f"{version} has no preview version: the minor number must be below {PREVIEW_MINORS}")
+    return f"0.{major * PREVIEW_MINORS + minor}.{match[3]}{match[4] or ''}"
 
 
 def pypi_version(version: str) -> str:

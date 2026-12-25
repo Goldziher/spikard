@@ -387,7 +387,8 @@ class ReleasePlanTests(unittest.TestCase):
             lines = dict(line.split("=", 1) for line in output.splitlines())
             versions = json.loads(lines.pop("versions"))
             tags = {"npm_tag": "next", "npm_tag_wasm": "next"}
-            assert lines == {"version": VERSION, "tag": f"v{VERSION}", **tags, "prerelease": "true"}
+            crate = {"preview_version": platforms.preview_version(VERSION)}
+            assert lines == {"version": VERSION, "tag": f"v{VERSION}", **crate, **tags, "prerelease": "true"}
             assert versions == dict.fromkeys(tier_versions.LANGUAGES, VERSION)
 
     def test_a_rehearsal_needs_no_tag(self) -> None:
