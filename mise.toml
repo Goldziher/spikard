@@ -76,11 +76,6 @@ run = [{ task = "rust:test" }]
 description = "Run all test suites (Rust core + bindings)"
 run = [{ task = "test" }, "alef test"]
 
-[tasks."test:cov"]
-description = "Run all tests with coverage"
-alias = ["test:ci", "cov:all"]
-run = [{ task = "rust:test:ci" }, "alef test --coverage"]
-
 [tasks.check]
 description = "Run all checks (format + lint + docs consistency, no modifications)"
 run = [
@@ -109,7 +104,7 @@ description = "Remove build artifacts across all languages"
 run = [
   "cargo clean",
   "alef clean",
-  "rm -rf coverage.lcov dist/ .alef/",
+  "rm -rf rust-coverage.lcov dist/ .alef/",
   "rm -rf .pytest_cache/ .ruff_cache/",
   'find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true',
   'find . -type f -name "*.pyc" -delete 2>/dev/null || true',
@@ -351,9 +346,19 @@ cargo test --locked --workspace --release {{vars.alef_excludes}}
 
 [tasks."rust:test:ci"]
 description = "Run Rust tests in CI mode"
-alias = "cov:rust"
 env = { CARGO_TERM_COLOR = "always" }
 run = 'RUST_BACKTRACE="${RUST_BACKTRACE:-1}" mise run rust:test'
+
+[tasks."rust:coverage"]
+description = "Test the core Rust crates and report their line coverage (writes rust-coverage.lcov)"
+# ~keep The interpreter setup is the one of rust:test, for the same reason.
+env = { UV_PYTHON_PREFERENCE = "only-system" }
+run = """
+rustup component add llvm-tools
+export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
+export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
+python3 scripts/ci/python/rust_coverage.py rust-coverage.lcov
+"""
 
 [tasks."rust:check:msrv"]
 description = "Check the published crates build on the declared rust-version (1.99)"
@@ -722,6 +727,7 @@ description = "Check the workflow policies, and the release workflows and packag
 run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",

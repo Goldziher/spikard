@@ -60,6 +60,8 @@ jobs:
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"
               - "scripts/ci/python/ci_ok.py"
+              - "scripts/ci/python/rust_coverage.py"
+              - ".codecov.yml"
               - ".github/workflows/ci-rust.yaml"
             deny:
               - "**/Cargo.toml"
@@ -92,6 +94,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-26]
         suite: [lint, test]
+        # ~keep The coverage leg needs every toolchain of the test leg, because it runs the same tests of the core crates.
+        include:
+          - os: ubuntu-latest
+            suite: coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -102,13 +108,13 @@ jobs:
           show-initial: "false"
           show-final: "true"
 
-      # ~keep Only the test suite needs a mise-managed language here (Ruby); the lint suite runs
+      # ~keep Only the test and coverage suites need a mise-managed language here (Ruby); the lint suite runs
       # ~keep cargo alone, so it sets mise up without installing any tool.
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          install: ${{ matrix.suite == 'test' && 'true' || 'false' }}
-          tools: ruby
+          install: ${{ matrix.suite != 'lint' && 'true' || 'false' }}
+          tools: ruby ${{ matrix.suite == 'coverage' && 'github:taiki-e/cargo-llvm-cov' || '' }}
 
       - name: Setup Python
         uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -126,25 +132,25 @@ jobs:
       # core-crate tests exercise binding-adjacent codegen); clippy/fmt/check
       # are pure Rust and skip them for a faster lint job.
       - name: Setup Node workspace
-        if: matrix.suite == 'test'
+        if: matrix.suite != 'lint'
         uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Setup PHP
-        if: matrix.suite == 'test'
+        if: matrix.suite != 'lint'
         uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: "8.4"
           tools: phpstan
 
       - name: Setup Elixir
-        if: matrix.suite == 'test'
+        if: matrix.suite != 'lint'
         uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           elixir-version: "1.18"
           otp-version: "27"
 
       - name: Install Ruby binding dependencies
-        if: matrix.suite == 'test'
+        if: matrix.suite != 'lint'
         working-directory: packages/ruby
         run: bundle install
 
@@ -153,7 +159,7 @@ jobs:
       # install in CI. Only needed by the test suite, which runs those tests.
       # ~keep mise.toml pins poly, so alef verify and lint format with the same release locally.
       - name: Install poly
-        if: matrix.suite == 'test'
+        if: matrix.suite != 'lint'
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: github:polylint/polylint
@@ -169,6 +175,21 @@ jobs:
       - name: Run Rust tests
         if: matrix.suite == 'test'
         run: mise run rust:test:ci
+
+      - name: Measure the coverage of the core crates
+        if: matrix.suite == 'coverage'
+        run: mise run rust:coverage
+
+      # ~keep Pull requests from forks and Dependabot get no secret. Codecov accepts a fork's report without a token.
+      # ~keep Everywhere else a failed upload fails the job: without a report Codecov checks no threshold.
+      - name: Upload the coverage report to Codecov
+        if: matrix.suite == 'coverage'
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          files: rust-coverage.lcov
+          disable_search: "true"
+          fail_ci_if_error: ${{ !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' }}
+          token: ${{ secrets.CODECOV_TOKEN }}
 
   # ~keep The workspace declares rust-version 1.99 and the published-package test builds spikard
   # ~keep on 1.99, so a newer-Rust construct must fail here, before release.
