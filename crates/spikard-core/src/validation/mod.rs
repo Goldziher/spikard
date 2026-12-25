@@ -3,16 +3,89 @@
 pub mod error_mapper;
 
 use jsonschema::Validator;
-use serde_json::Value;
+use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use self::error_mapper::{ErrorCondition, ErrorMapper};
+
+/// The parts of a schema that lead to a `{"type": "string", "format": "binary"}` field.
+///
+/// Files uploaded via multipart are objects like
+/// `{"filename": "...", "size": N, "content": "...", "content_type": "..."}`, which such a field would
+/// reject, so its content is validated in place of the object.
+#[derive(Clone)]
+enum BinaryFields {
+    File,
+    Items(Box<Self>),
+    Properties(Vec<(String, Self)>),
+}
+
+impl BinaryFields {
+    /// Returns `None` if the schema has no binary field below its `properties` and `items`.
+    fn find(schema: &Value) -> Option<Self> {
+        match schema.get("type")?.as_str()? {
+            "string" => (schema.get("format")?.as_str()? == "binary").then_some(Self::File),
+            "array" => Some(Self::Items(Box::new(Self::find(schema.get("items")?)?))),
+            "object" => {
+                let fields: Vec<_> = schema
+                    .get("properties")?
+                    .as_object()?
+                    .iter()
+                    .filter_map(|(name, property)| Some((name.clone(), Self::find(property)?)))
+                    .collect();
+                (!fields.is_empty()).then_some(Self::Properties(fields))
+            }
+            _ => None,
+        }
+    }
+
+    /// Returns `data` with each file object replaced by its content, or `None` if it holds no file object.
+    fn replace_files(&self, data: &Value) -> Option<Value> {
+        match self {
+            Self::File => {
+                let file = data.as_object()?;
+                let content = file.get("content")?;
+                ["filename", "size", "content_type"]
+                    .iter()
+                    .all(|key| file.contains_key(*key))
+                    .then(|| content.clone())
+            }
+            Self::Items(items) => {
+                let data = data.as_array()?;
+                let replaced: Vec<Option<Value>> = data.iter().map(|item| items.replace_files(item)).collect();
+                replaced.iter().any(Option::is_some).then(|| {
+                    data.iter()
+                        .zip(replaced)
+                        .map(|(item, new)| new.unwrap_or_else(|| item.clone()))
+                        .collect()
+                })
+            }
+            Self::Properties(fields) => {
+                let data = data.as_object()?;
+                let mut replaced: Map<String, Value> = fields
+                    .iter()
+                    .filter_map(|(name, field)| Some((name.clone(), field.replace_files(data.get(name)?)?)))
+                    .collect();
+                if replaced.is_empty() {
+                    return None;
+                }
+                let object = data
+                    .iter()
+                    .map(|(key, value)| (key.clone(), replaced.remove(key).unwrap_or_else(|| value.clone())))
+                    .collect();
+                Some(Value::Object(object))
+            }
+        }
+    }
+}
 
 /// Schema validator that compiles and validates JSON Schema
 #[derive(Clone)]
 pub struct SchemaValidator {
     compiled: Arc<Validator>,
     schema: Value,
+    binary_fields: Option<BinaryFields>,
 }
 
 impl std::fmt::Debug for SchemaValidator {
@@ -42,6 +115,7 @@ impl SchemaValidator {
 
         Ok(Self {
             compiled: Arc::new(compiled),
+            binary_fields: BinaryFields::find(&schema),
             schema,
         })
     }
@@ -52,86 +126,41 @@ impl SchemaValidator {
         &self.schema
     }
 
-    /// Pre-process data to convert file objects to strings for format: `binary` validation
-    ///
-    /// Files uploaded via multipart are converted to objects like:
-    /// `{"filename": "...", "size": N, "content": "...", "content_type": "..."}`
-    ///
-    /// But schemas define them as: `{"type": "string", "format": "binary"}`
-    ///
-    /// This method recursively processes the data and converts file objects to their content strings
-    /// so that validation passes, while preserving the original structure for handlers to use.
-    fn preprocess_binary_fields(&self, data: &Value) -> Value {
-        self.preprocess_value_with_schema(data, &self.schema)
-    }
-
-    #[allow(clippy::only_used_in_recursion, clippy::self_only_used_in_recursion)]
-    fn preprocess_value_with_schema(&self, data: &Value, schema: &Value) -> Value {
-        if let Some(schema_obj) = schema.as_object() {
-            let is_string_type = schema_obj.get("type").and_then(|t| t.as_str()) == Some("string");
-            let is_binary_format = schema_obj.get("format").and_then(|f| f.as_str()) == Some("binary");
-
-            if is_string_type && is_binary_format {
-                if let Some(data_obj) = data.as_object()
-                    && data_obj.contains_key("filename")
-                    && data_obj.contains_key("content")
-                    && data_obj.contains_key("size")
-                    && data_obj.contains_key("content_type")
-                {
-                    return data_obj.get("content").unwrap_or(&Value::Null).clone();
-                }
-                return data.clone();
-            }
-
-            if schema_obj.get("type").and_then(|t| t.as_str()) == Some("array")
-                && let Some(items_schema) = schema_obj.get("items")
-                && let Some(data_array) = data.as_array()
-            {
-                let processed_array: Vec<Value> = data_array
-                    .iter()
-                    .map(|item| self.preprocess_value_with_schema(item, items_schema))
-                    .collect();
-                return Value::Array(processed_array);
-            }
-
-            if schema_obj.get("type").and_then(|t| t.as_str()) == Some("object")
-                && let Some(properties) = schema_obj.get("properties").and_then(|p| p.as_object())
-                && let Some(data_obj) = data.as_object()
-            {
-                let mut processed_obj = serde_json::Map::new();
-                for (key, value) in data_obj {
-                    if let Some(prop_schema) = properties.get(key) {
-                        processed_obj.insert(key.clone(), self.preprocess_value_with_schema(value, prop_schema));
-                    } else {
-                        processed_obj.insert(key.clone(), value.clone());
-                    }
-                }
-                return Value::Object(processed_obj);
-            }
-        }
-
-        data.clone()
+    /// The value to validate in place of `data`: a copy only if `data` holds an uploaded file.
+    fn preprocess_binary_fields<'data>(&self, data: &'data Value) -> Cow<'data, Value> {
+        self.binary_fields
+            .as_ref()
+            .and_then(|fields| fields.replace_files(data))
+            .map_or(Cow::Borrowed(data), Cow::Owned)
     }
 
     /// Validate JSON data against the schema
     ///
     /// # Errors
     /// Returns a `ValidationError` if the data does not conform to the schema.
+    pub fn validate(&self, data: &Value) -> Result<(), ValidationError> {
+        let processed_data = self.preprocess_binary_fields(data);
+
+        if self.compiled.is_valid(&processed_data) {
+            return Ok(());
+        }
+
+        let errors = self.collect_errors(data, &processed_data);
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(ValidationError { errors })
+        }
+    }
+
+    /// Describe every violation in `processed_data`; `data` is the value before preprocessing.
     ///
     /// # Too Many Lines
     /// This function is complex due to error mapping logic.
     #[allow(clippy::option_if_let_else, clippy::uninlined_format_args, clippy::too_many_lines)]
-    pub fn validate(&self, data: &Value) -> Result<(), ValidationError> {
-        let processed_data = self.preprocess_binary_fields(data);
-
-        let validation_errors: Vec<_> = self.compiled.iter_errors(&processed_data).collect();
-
-        if validation_errors.is_empty() {
-            return Ok(());
-        }
-
-        let errors: Vec<ValidationErrorDetail> = validation_errors
-            .into_iter()
+    fn collect_errors(&self, data: &Value, processed_data: &Value) -> Vec<ValidationErrorDetail> {
+        self.compiled
+            .iter_errors(processed_data)
             .map(|err| {
                 let instance_path = err.instance_path().to_string();
                 let schema_path_str = err.schema_path().as_str();
@@ -250,9 +279,7 @@ impl SchemaValidator {
                     ctx,
                 }
             })
-            .collect();
-
-        Err(ValidationError { errors })
+            .collect()
     }
 
     /// Validate and parse JSON bytes
@@ -438,5 +465,143 @@ mod tests {
         assert!(result.is_err(), "Should have validation errors");
         let err = result.unwrap_err();
         assert_eq!(err.errors.len(), 2, "Should have 2 errors: {:?}", err.errors);
+    }
+
+    /// How file objects were replaced before `BinaryFields`: by rebuilding the whole instance.
+    fn rebuild_with_file_contents(data: &Value, schema: &Value) -> Value {
+        match (schema["type"].as_str(), data) {
+            (Some("string"), Value::Object(file))
+                if schema["format"] == "binary"
+                    && ["filename", "content", "size", "content_type"]
+                        .iter()
+                        .all(|key| file.contains_key(*key)) =>
+            {
+                file["content"].clone()
+            }
+            (Some("array"), Value::Array(items)) if schema.get("items").is_some() => items
+                .iter()
+                .map(|item| rebuild_with_file_contents(item, &schema["items"]))
+                .collect(),
+            (Some("object"), Value::Object(object)) if schema["properties"].is_object() => Value::Object(
+                object
+                    .iter()
+                    .map(|(key, value)| {
+                        let value = schema["properties"]
+                            .get(key)
+                            .map_or_else(|| value.clone(), |property| rebuild_with_file_contents(value, property));
+                        (key.clone(), value)
+                    })
+                    .collect(),
+            ),
+            _ => data.clone(),
+        }
+    }
+
+    /// Asserts that `validate` reports what collecting every error of the rebuilt instance does, byte for
+    /// byte, and returns the number of errors.
+    fn assert_same_errors(schema: &Value, data: &Value) -> usize {
+        let validator = SchemaValidator::new(schema.clone()).unwrap();
+        let expected = validator.collect_errors(data, &rebuild_with_file_contents(data, schema));
+        let actual = validator.validate(data).map_or_else(|error| error.errors, |()| vec![]);
+
+        assert_eq!(
+            serde_json::to_string(&actual).unwrap(),
+            serde_json::to_string(&expected).unwrap(),
+            "schema {schema}, instance {data}"
+        );
+        actual.len()
+    }
+
+    fn upload_schema() -> Value {
+        json!({
+            "type": "object",
+            "required": ["file", "title"],
+            "additionalProperties": false,
+            "properties": {
+                "title": { "type": "string" },
+                "file": { "type": "string", "format": "binary", "maxLength": 5 },
+                "files": {
+                    "type": "array",
+                    "maxItems": 2,
+                    "items": { "type": "string", "format": "binary" }
+                },
+                "nested": {
+                    "type": "object",
+                    "properties": { "inner": { "type": "string", "format": "binary" } }
+                }
+            }
+        })
+    }
+
+    fn upload(content: &str) -> Value {
+        json!({
+            "filename": "a.txt",
+            "size": content.len(),
+            "content": content,
+            "content_type": "text/plain"
+        })
+    }
+
+    #[test]
+    fn errors_of_schemas_with_binary_fields_are_unchanged() {
+        let schema = upload_schema();
+        let valid = json!({
+            "title": "a",
+            "file": upload("hello"),
+            "files": ["plain", upload("b")],
+            "nested": { "inner": upload("c"), "other": upload("d") }
+        });
+        assert_eq!(assert_same_errors(&schema, &valid), 0);
+
+        for invalid in [
+            json!({ "title": "a", "file": upload("too long") }),
+            json!({ "file": upload("hello") }),
+            json!({ "title": 1, "zeta": upload("x"), "file": upload("too long"), "alpha": 1 }),
+            json!({ "title": "a", "file": { "filename": "a.txt", "content": "no size" } }),
+            json!({ "title": "a", "file": upload("hello"), "files": [upload("a"), 2, upload("c")] }),
+            json!({ "title": "a", "file": upload("hello"), "nested": { "inner": 1 } }),
+            json!({ "title": "a", "file": upload("hello"), "nested": [upload("a")] }),
+            json!([upload("hello")]),
+        ] {
+            assert_ne!(assert_same_errors(&schema, &invalid), 0, "accepted {invalid}");
+        }
+    }
+
+    #[test]
+    fn errors_of_the_validation_fixtures_are_unchanged() {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/validation_errors");
+        let mut rejected = 0;
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            let fixture: Value = serde_json::from_str(&text).unwrap();
+            let schema = &fixture["handler"]["body_schema"];
+            // The fixture with a malformed body has it as text; it fails before validation. ~keep
+            let body = &fixture["request"]["body"];
+            if schema.is_object() && body.is_object() {
+                assert_ne!(assert_same_errors(schema, body), 0, "accepted {}", fixture["name"]);
+                rejected += 1;
+            }
+        }
+        assert_eq!(rejected, 10, "body fixtures in testing_data/validation_errors");
+    }
+
+    #[test]
+    fn an_instance_without_uploaded_files_is_borrowed() {
+        let without_binary = SchemaValidator::new(json!({
+            "type": "object",
+            "properties": { "file": { "type": "string" }, "tags": { "type": "array", "items": { "type": "string" } } }
+        }))
+        .unwrap();
+        assert!(without_binary.binary_fields.is_none());
+
+        let data = json!({ "file": upload("hello"), "tags": ["a"] });
+        assert!(matches!(
+            without_binary.preprocess_binary_fields(&data),
+            Cow::Borrowed(_)
+        ));
+
+        let with_binary = SchemaValidator::new(upload_schema()).unwrap();
+        let data = json!({ "title": "a", "file": "hello", "files": ["b"], "nested": { "inner": "c" } });
+        assert!(matches!(with_binary.preprocess_binary_fields(&data), Cow::Borrowed(_)));
     }
 }
