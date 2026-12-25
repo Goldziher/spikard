@@ -52,11 +52,11 @@ public final class Server implements AutoCloseable {
     /**
      * Stops accepting connections and waits for the requests in flight.
      *
-     * <p>Does nothing if the server has been stopped before.
+     * <p>Does nothing if the server has been stopped before or has ended by itself.
      *
      * @param timeout how long to wait for the requests in flight
-     * @throws IllegalStateException if a request is still in flight at the end of the timeout. The
-     *     server drops it and cannot be used any more.
+     * @throws IllegalStateException if a request is still in flight at the end of the timeout or if the
+     *     stop fails. The server drops the request and cannot be used any more.
      */
     public synchronized void stop(final Duration timeout) {
         Objects.requireNonNull(timeout, "timeout must not be null");
