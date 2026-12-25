@@ -149,6 +149,10 @@ curl http://localhost:8080/health
 The examples on this page do not serve API docs or limit requests. `/docs`, `/redoc` and `/openapi.json` exist only when
 `openapi` is set in ServerConfig with `enabled` set to `true`, and `429` responses need `rate_limit`.
 
+The `/docs` and `/redoc` pages load Swagger UI and ReDoc from `unpkg.com`, so the browser needs access to that host. Each
+file has a pinned version and an integrity hash, and the browser refuses a file that does not match. The ReDoc page also
+requests a logo image from `cdn.redoc.ly`; the page works if that request is blocked.
+
 `/asyncapi.json` exists only when `asyncapi` is set with `enabled` set to `true`. `POST /asyncapi/parse` and
 `POST /asyncapi/validate` also need `enable_dev_endpoints`. They are development tools that parse a spec, and compile a
 schema, sent by the caller, so leave them off in production.

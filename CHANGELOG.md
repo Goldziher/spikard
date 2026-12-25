@@ -59,6 +59,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A response without a content type gets the one of its body: `text/plain; charset=utf-8` or `application/json`.
 - **Breaking:** the settings of `ServerConfig` apply to every route: also to static files, the OpenAPI and AsyncAPI documents, `/docs`, `/redoc`, JSON-RPC, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. This covers authentication, the rate limit, the timeout, compression and request IDs. To serve such a route without credentials, set `jwt_auth` or `api_key_auth` per route instead of on the server.
 - **Breaking:** a route with a static response applies its own authentication, authorization, rate limit, CORS, request ID, timeout, compression, schema and lifecycle hooks.
+- **Breaking:** `RateLimitConfig` counts `requests` per `period_ms` (default 100 per 1000 ms). `per_second` and `ip_based` are gone: use `requests`, and `key` with `client_address` (the default) or `global`. `burst` is optional and defaults to `requests`. `max_keys` caps the tracked client addresses, 100,000 by default; new addresses beyond the cap share one bucket. Unknown fields and unusable values are rejected.
+- `ServerConfig.trusted_proxies` lists the reverse proxies whose `X-Forwarded-For` header names the client for rate limiting. It is empty by default, and then the header is ignored.
+- **Breaking:** every JSON Schema, including those for WebSocket messages, SSE events and AsyncAPI payloads, is compiled by `SchemaValidator` with the same limits. Patterns run in linear time, so a `pattern` with lookaround or backreferences is refused when the schema is compiled. `$ref` resolves inside the document only, a schema is at most 1 MiB, and it is read as JSON Schema 2020-12 with `format` checked.
+- **Breaking:** `POST /asyncapi/parse` and `POST /asyncapi/validate` are served only when `AsyncApiConfig::enable_dev_endpoints` is set; `enabled` alone serves `GET /asyncapi.json`.
+- Request bodies are validated without being copied, unless they hold an uploaded file.
+- **Breaking:** static file serving answers 404 for a path with a segment that starts with a dot, such as `.env` or `.git/config`, and for a symlink whose target is outside the configured directory. Set `allow_well_known` or `allow_external_symlinks` on `StaticFilesConfig` to opt out of a rule.
+- **Breaking:** the server does not start when a static files directory does not exist, or when its `route_prefix` is `/` or does not start with `/`.
+- **Breaking (Python):** `StaticFilesConfig` is a frozen dataclass instead of the native class, like the other configuration types. It has no `to_json` method.
+- `StaticFilesConfig` implements `Default` in Rust, so its constructor arguments are optional in the bindings, `directory` and `route_prefix` included. The server refuses to start until both are set.
+- The Swagger UI and ReDoc pages load exact asset versions with integrity hashes, both from `unpkg.com`; ReDoc no longer comes from `cdn.redoc.ly`. If a Content-Security-Policy applies to the pages, allow scripts and styles from `unpkg.com`. The ReDoc page also requests a logo image from `cdn.redoc.ly` and works when that request is blocked.
+- **Breaking:** multipart uploads are limited by `ServerConfig::multipart`, or by the `multipart` setting of a route: at most 100 parts, 10 MiB per file, 1 MiB per text field and a filename of 255 bytes by default. A filename over its limit answers 400, any other excess 413. The whole body must fit in the body limit. A body is parsed as multipart only when its `Content-Type` is `multipart/form-data`.
+- **Breaking:** `ServerConfig::max_body_size` and the body limit of a route apply to every route that reads a body, whatever its content type and schema. The limit of a route replaces the one of the server.
+- Every response carries `X-Content-Type-Options: nosniff`; it overwrites another value that a handler sets.
+- With request IDs on, an inbound `x-request-id` is kept only if it is 1 to 128 characters of `A-Z a-z 0-9 . _ -` and is sent once. Any other value is replaced by a generated UUID. `ServerConfig::enable_request_id` now also covers static file, documentation and JSON-RPC routes.
+- **Breaking:** a WebSocket route closes the connection with code 1009 for a frame over 64 KiB or a message over 1 MiB, and answers a handshake with 403 `origin_not_allowed` when the `Origin` header is not the origin of the server. A handshake without an `Origin` header is accepted. `WebSocketState::with_config` changes the limits and the allowed origins.
+- WebSocket and SSE routes answer 503 `too_many_connections` with `Retry-After` when 10,000 connections are open. `WebSocketConfig::max_connections` and `SseConfig::max_connections` change the number.
 
 ### Added
 
@@ -69,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `HttpResponse`, with JSON, text, bytes, byte streams and Server-Sent Events as bodies.
 - `RequestContext::claims` returns the claims of a verified token.
 - JWT verification with the RS, PS and ES algorithms and EdDSA, from a PEM public key or a JWKS URL. Keys from a JWKS are cached, and are fetched again for an unknown `kid` with a lower bound on the time between fetches. The JWKS source needs the Cargo feature `jwks`: on by default in `spikard`, off by default in `spikard-http`.
+- `ServerConfig::security_headers` sets `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive of `Content-Security-Policy`. All are off by default, and an invalid value stops the server from being built.
 
 ### Fixed
 
@@ -90,6 +107,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A JWT whose `aud` is a single string is accepted.
 - API keys are compared as SHA-256 digests in constant time, and are hashed once instead of per request.
 - Every configured API key header is marked as sensitive, on the server and on single routes, so a trace that records headers does not show the key.
+- `RateLimitConfig.per_second` was applied as the number of seconds between two requests, so the default allowed one request per 100 seconds after the burst. Limits now follow the configured rate, and idle client addresses are removed from memory.
+- The `loc` and `ctx.unexpected_field` of a validation error name a property exactly, also when its name contains `/`, `~` or a quote.
+- The Swagger UI and ReDoc pages escape the configured spec path and title.
 
 ### Removed
 
