@@ -14,6 +14,15 @@ abstract class FixtureTestCase extends TestCase
 {
     private const int TIMEOUT_SECONDS = 30;
 
+    /** Headers whose value is a comma-separated list without an order. */
+    private const array LIST_HEADERS = [
+        'access-control-allow-headers',
+        'access-control-allow-methods',
+        'access-control-expose-headers',
+        'connection',
+        'vary',
+    ];
+
     private static ?stdClass $fixtures = null;
 
     private string $baseUrl = '';
@@ -114,15 +123,35 @@ abstract class FixtureTestCase extends TestCase
             return;
         }
         self::assertNotSame([], $values, "{$name} is absent");
+        $actual = implode(', ', $values);
+        if (strcasecmp($name, 'content-type') === 0 && !str_contains($expected, ';')) {
+            // The fixture names a media type only. The server may add a parameter such as the charset.
+            $actual = rtrim(explode(';', $actual, 2)[0]);
+        }
         match ($expected) {
             '<<present>>' => null,
             '<<uuid>>' => self::assertMatchesRegularExpression(
                 '/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iD',
-                implode(', ', $values),
+                $actual,
                 "{$name} is not a UUID",
             ),
-            default => self::assertStringContainsString($expected, implode(', ', $values), $name),
+            default => self::assertSame(self::comparable($name, $expected), self::comparable($name, $actual), $name),
         };
+    }
+
+    /** The tokens of a list header in one order, or the value of any other header as it is. */
+    private static function comparable(string $name, string $value): string
+    {
+        $name = strtolower($name);
+        if (!in_array($name, self::LIST_HEADERS, true)) {
+            return $value;
+        }
+        // Only the methods are case-sensitive.
+        $list = $name === 'access-control-allow-methods' ? $value : strtolower($value);
+        $tokens = array_unique(array_map(trim(...), explode(',', $list)));
+        sort($tokens, SORT_STRING);
+
+        return implode(', ', $tokens);
     }
 
     private static function checkBody(string $text, stdClass $fixture): void
