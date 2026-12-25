@@ -5,13 +5,15 @@ usage: check_release_flow.py [repository-root]
 For every publish*.yaml:
 1. The workflow level grants nothing (`permissions: {}`), and every job declares its own `permissions`.
 2. No script moves a tag or forces a push.
-3. A job that uses a secret or publishes with an identity token runs in the `release` environment.
+3. A job that uses a secret, publishes with an identity token, or can write to the repository or start another workflow
+   runs in the `release` environment.
 
 For publish.yaml:
 4. It starts on a pushed tag and as a rehearsal, never on a published release.
 5. Every job that can change something outside the run is skipped in a rehearsal, and whenever any job before the gate
    fails. This is evaluated by failing each of those jobs in turn.
-6. A publish job reads only artifacts the gate examined, and every artifact lives long enough for a re-run.
+6. A publish job reads only artifacts the gate examined, and every artifact lives long enough for a re-run. No other
+   action uploads a `release-*` artifact, because its retention cannot be read here.
 7. The GitHub release waits for the verification of every registry before it.
 
 Prints what was examined, and exits 1 when a rule is broken or when nothing was examined.
@@ -34,6 +36,7 @@ ENVIRONMENT = "release"
 PUSH_ONLY = "${{ github.event_name == 'push' }}"
 EVENTS = {"push", "workflow_dispatch"}
 RETENTION_DAYS = 30
+RELEASE_ARTIFACT = "release-"
 GATED_ARTIFACTS = re.compile(r"release-|github-release$|homebrew-bottle-json-")
 STATUS_FUNCTION = re.compile(r"\b(?:always|cancelled|failure)\(\)")
 MOVED_REF = re.compile(r"tag -f|push .* -f|--force\b|--force-with-lease|git tag -d|push .*--delete")
@@ -102,8 +105,8 @@ def check_permissions(path: str, workflow: dict) -> list[str]:
     for name, job in workflow["jobs"].items():
         if not isinstance(job.get("permissions"), dict):
             errors.append(f"{path}: job {name} declares no permissions")
-        elif uses_credentials(job) and job.get("environment") != ENVIRONMENT:
-            errors.append(f"{path}: job {name} uses credentials outside the {ENVIRONMENT} environment")
+        elif changes_something(job) and job.get("environment") != ENVIRONMENT:
+            errors.append(f"{path}: job {name} can publish or write outside the {ENVIRONMENT} environment")
     return errors
 
 
@@ -180,6 +183,8 @@ def check_artifacts(path: str, jobs: Jobs) -> tuple[int, list[str]]:
                     errors.append(
                         f"{path}: job {name} publishes {artifact or 'artifacts'} that the gate did not examine"
                     )
+            elif hidden := [value for value in map(str, inputs.values()) if value.startswith(RELEASE_ARTIFACT)]:
+                errors.append(f"{path}: job {name} lets {action} upload {hidden[0]}; use actions/upload-artifact")
     return steps, errors
 
 
