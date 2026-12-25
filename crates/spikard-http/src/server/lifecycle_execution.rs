@@ -1,103 +1,93 @@
-//! Lifecycle hooks execution logic
+//! Runs the lifecycle hooks around a handler that validates its own request.
 
 use crate::LifecycleHooks;
-use crate::error::Error;
-use crate::handler_trait::Handler;
-use crate::lifecycle::HookResult;
+use crate::error::{Error, FailureInfo};
+use crate::handler_trait::{Handler, RequestData};
+use crate::lifecycle::{HookOutcome, run_error_hooks, run_request_hooks, run_response_hooks};
 use crate::response::into_axum;
 use axum::body::Body;
 use axum::response::Response;
+use spikard_core::HttpResponse;
 use std::sync::Arc;
-
-/// The hooks report a failure as text without the name of the hook, so the error names the phase.
-fn hook_error(phase: &str, message: String) -> Error {
-    Error::Hook {
-        name: phase.to_string(),
-        source: message.into(),
-    }
-}
-
-/// Render `error` and pass the response through the `on_error` hooks.
-async fn answer_with_error(hooks: &LifecycleHooks, error: Error) -> Result<Response, Error> {
-    hooks
-        .execute_on_error(error.into_axum())
-        .await
-        .map_err(|message| hook_error("on_error", message))
-}
 
 /// Execute a handler with lifecycle hooks
 ///
-/// This wraps the handler execution with lifecycle hooks at appropriate points:
-/// 1. preValidation hooks (before handler, which does validation)
-/// 2. preHandler hooks (after validation, before handler)
-/// 3. Handler execution
-/// 4. onResponse hooks (after successful handler execution)
-/// 5. onError hooks (if handler or any hook fails)
+/// The order is `on_request`, `pre_validation`, `pre_handler`, the handler, `on_response`. A hook that answers skips
+/// to `on_response`. A failure of any of them runs `on_error` on the problem response.
 ///
-/// The handler sees the headers and the extensions as the hooks leave them. A method, URI or body that a hook
-/// replaces does not reach it.
+/// The hooks see every header. The handler sees them, as the hooks leave them, only if it reads headers.
 ///
 /// # Errors
 ///
-/// Returns [`Error::Hook`] when an `onResponse` or an `onError` hook fails.
+/// Returns the error of the handler when there are no hooks. With hooks, a failure is already rendered.
 pub async fn execute_with_lifecycle_hooks(
     req: axum::http::Request<Body>,
-    mut request_data: crate::handler_trait::RequestData,
+    mut request_data: RequestData,
     handler: Arc<dyn Handler>,
     hooks: Option<Arc<LifecycleHooks>>,
 ) -> Result<Response, Error> {
-    let Some(hooks) = hooks else {
+    let Some(hooks) = hooks.filter(|hooks| !hooks.is_empty()) else {
         return handler.call(request_data).await.map(into_axum);
-    };
-
-    if hooks.is_empty() {
-        return handler.call(request_data).await.map(into_axum);
-    }
-
-    let req = match hooks.execute_on_request(req).await {
-        Ok(HookResult::Continue(r)) => r,
-        Ok(HookResult::ShortCircuit(response)) => return Ok(response),
-        Err(message) => return answer_with_error(&hooks, hook_error("on_request", message)).await,
-    };
-
-    let req = match hooks.execute_pre_validation(req).await {
-        Ok(HookResult::Continue(r)) => r,
-        Ok(HookResult::ShortCircuit(response)) => return Ok(response),
-        Err(message) => return answer_with_error(&hooks, hook_error("pre_validation", message)).await,
-    };
-
-    let req = match hooks.execute_pre_handler(req).await {
-        Ok(HookResult::Continue(r)) => r,
-        Ok(HookResult::ShortCircuit(response)) => return Ok(response),
-        Err(message) => return answer_with_error(&hooks, hook_error("pre_handler", message)).await,
     };
 
     let (parts, _body) = req.into_parts();
-    if handler.capabilities().headers {
-        *request_data.headers_mut() = parts.headers;
-    }
+    let handler_headers = (!handler.capabilities().headers).then(|| request_data.headers().clone());
+    *request_data.headers_mut() = parts.headers;
     *request_data.extensions_mut() = parts.extensions;
 
-    let response = match handler.call(request_data).await {
-        Ok(response) => into_axum(response),
-        Err(error) => return answer_with_error(&hooks, error).await,
-    };
+    let mut seen = request_data.clone();
+    match run_phases(request_data, handler.as_ref(), handler_headers, &hooks, &mut seen).await {
+        Ok(response) => Ok(into_axum(response)),
+        Err(error) => {
+            error.log_failure();
+            let response = run_error_hooks(hooks.on_error_hooks(), &error, error.to_response(), &seen).await;
+            let mut response = into_axum(response);
+            response.extensions_mut().insert(FailureInfo(Arc::new(error)));
+            Ok(response)
+        }
+    }
+}
 
-    hooks
-        .execute_on_response(response)
-        .await
-        .map_err(|message| hook_error("on_response", message))
+/// `seen` follows the request, so that the `on_error` hooks receive it as the last hook left it.
+async fn run_phases(
+    mut request: RequestData,
+    handler: &dyn Handler,
+    handler_headers: Option<axum::http::HeaderMap>,
+    hooks: &LifecycleHooks,
+    seen: &mut RequestData,
+) -> Result<HttpResponse, Error> {
+    let phases = [
+        hooks.on_request_hooks(),
+        hooks.pre_validation_hooks(),
+        hooks.pre_handler_hooks(),
+    ];
+    for phase in phases {
+        match run_request_hooks(phase, request).await? {
+            HookOutcome::Continue(next) => {
+                *seen = next.clone();
+                request = next;
+            }
+            HookOutcome::Respond(response) => {
+                return run_response_hooks(hooks.on_response_hooks(), response, seen).await;
+            }
+        }
+    }
+
+    if let Some(headers) = handler_headers {
+        *request.headers_mut() = headers;
+    }
+    let response = handler.call(request).await?;
+    run_response_hooks(hooks.on_response_hooks(), response, seen).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::handler_trait::HandlerCapabilities;
-    use crate::lifecycle::{request_hook, response_hook};
+    use crate::lifecycle::{HookError, error_hook, request_hook, response_hook};
     use axum::body::Bytes;
     use axum::http::{Method, Request, StatusCode, Uri};
     use http_body_util::BodyExt;
-    use spikard_core::{HttpResponse, RequestData};
 
     struct OkHandler;
 
@@ -127,21 +117,26 @@ mod tests {
         }
     }
 
-    /// The phase and the cause of a hook failure, which the client does not receive.
-    fn assert_hook_error(error: Error, phase: &str, cause: &str) {
-        let problem = error.to_problem();
-        assert_eq!(problem.status, 500);
-        assert_eq!(problem.code, "internal_server_error");
-        let body = problem.to_json().expect("a problem serializes");
-        assert!(!body.contains(cause), "{body}");
-
-        match error {
+    /// The hook and the cause of a failure, which the client does not receive.
+    async fn assert_hook_failure(response: Response, hook: &str, cause: &str) {
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let FailureInfo(error) = response
+            .extensions()
+            .get::<FailureInfo>()
+            .expect("a failed request keeps its error")
+            .clone();
+        match error.as_ref() {
             Error::Hook { name, source } => {
-                assert_eq!(name, phase);
+                assert_eq!(name, hook);
                 assert_eq!(source.to_string(), cause);
             }
             other => panic!("expected a hook error, got {other:?}"),
         }
+
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let problem: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(problem["code"], "internal_server_error");
+        assert!(!problem.to_string().contains(cause), "{problem}");
     }
 
     fn empty_request_data() -> crate::handler_trait::RequestData {
@@ -175,11 +170,11 @@ mod tests {
     #[tokio::test]
     async fn a_header_that_a_hook_sets_reaches_a_handler_that_reads_headers() {
         for (reads_headers, expected) in [(true, "from-hook"), (false, "absent")] {
-            let mut hooks = crate::LifecycleHooks::new();
+            let mut hooks = LifecycleHooks::new();
             hooks.add_on_request(request_hook("set-header", |mut req| async move {
                 req.headers_mut()
                     .insert("x-hook", axum::http::HeaderValue::from_static("from-hook"));
-                Ok(HookResult::Continue(req))
+                Ok(HookOutcome::Continue(req))
             }));
             let handler = HeaderEchoHandler {
                 capabilities: HandlerCapabilities::builder().headers(reads_headers).build(),
@@ -197,50 +192,61 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pre_validation_error_with_failing_on_error_hook_returns_the_on_error_failure() {
-        let mut hooks = crate::LifecycleHooks::new();
-        hooks.add_pre_validation(request_hook("boom", |_req| async move { Err("boom".to_string()) }));
-        hooks.add_on_error(response_hook("fail-on-error", |_resp| async move {
-            Err("on-error-marker".to_string())
+    async fn a_failing_on_error_hook_keeps_the_problem_of_the_first_failure() {
+        let mut hooks = LifecycleHooks::new();
+        hooks.add_pre_validation(request_hook("first", |_req| async { Err(HookError::new("boom")) }));
+        hooks.add_on_error(error_hook("fail-on-error", |_code, _resp| async {
+            Err(HookError::new("on-error-marker"))
         }));
 
         let req = Request::builder().uri("/").body(Body::empty()).unwrap();
-        let error = execute_with_lifecycle_hooks(req, empty_request_data(), Arc::new(OkHandler), Some(Arc::new(hooks)))
-            .await
-            .unwrap_err();
+        let response =
+            execute_with_lifecycle_hooks(req, empty_request_data(), Arc::new(OkHandler), Some(Arc::new(hooks)))
+                .await
+                .unwrap();
 
-        assert_hook_error(error, "on_error", "on-error-marker");
+        assert_hook_failure(response, "first", "boom").await;
     }
 
     #[tokio::test]
-    async fn handler_error_with_failing_on_error_hook_returns_a_hook_error() {
-        let mut hooks = crate::LifecycleHooks::new();
-        hooks.add_on_error(response_hook("fail-on-error", |_resp| async move {
-            Err("boom".to_string())
+    async fn a_failing_on_error_hook_keeps_the_problem_of_the_handler() {
+        let mut hooks = LifecycleHooks::new();
+        hooks.add_on_error(error_hook("fail-on-error", |_code, _resp| async {
+            Err(HookError::new("boom"))
         }));
 
         let req = Request::builder().uri("/").body(Body::empty()).unwrap();
-        let error =
+        let response =
             execute_with_lifecycle_hooks(req, empty_request_data(), Arc::new(ErrHandler), Some(Arc::new(hooks)))
                 .await
-                .unwrap_err();
+                .unwrap();
 
-        assert_hook_error(error, "on_error", "boom");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let problem: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(problem["detail"], "bad");
     }
 
     #[tokio::test]
-    async fn failing_on_response_hook_returns_a_hook_error() {
-        let mut hooks = crate::LifecycleHooks::new();
-        hooks.add_on_response(response_hook("fail-on-response", |_resp| async move {
-            Err("boom".to_string())
+    async fn a_failing_on_response_hook_runs_on_error() {
+        let mut hooks = LifecycleHooks::new();
+        hooks.add_on_response(response_hook("fail-on-response", |_resp| async {
+            Err(HookError::new("boom"))
+        }));
+        hooks.add_on_error(error_hook("mark", |_code, mut resp| async move {
+            resp.headers_mut()
+                .insert("x-on-error", axum::http::HeaderValue::from_static("ran"));
+            Ok(resp)
         }));
 
         let req = Request::builder().uri("/").body(Body::empty()).unwrap();
-        let error = execute_with_lifecycle_hooks(req, empty_request_data(), Arc::new(OkHandler), Some(Arc::new(hooks)))
-            .await
-            .unwrap_err();
+        let response =
+            execute_with_lifecycle_hooks(req, empty_request_data(), Arc::new(OkHandler), Some(Arc::new(hooks)))
+                .await
+                .unwrap();
 
-        assert_hook_error(error, "on_response", "boom");
+        assert_eq!(response.headers()["x-on-error"], "ran");
+        assert_hook_failure(response, "fail-on-response", "boom").await;
     }
 
     #[tokio::test]
@@ -248,22 +254,19 @@ mod tests {
         type AddHook = fn(&mut LifecycleHooks);
         let phases: [AddHook; 3] = [
             |hooks| {
-                hooks.add_on_request(request_hook(
-                    "boom",
-                    |_req| async move { Err("hook-marker".to_string()) },
-                ))
+                hooks.add_on_request(request_hook("boom", |_req| async move {
+                    Err(HookError::new("hook-marker"))
+                }))
             },
             |hooks| {
-                hooks.add_pre_validation(request_hook(
-                    "boom",
-                    |_req| async move { Err("hook-marker".to_string()) },
-                ))
+                hooks.add_pre_validation(request_hook("boom", |_req| async move {
+                    Err(HookError::new("hook-marker"))
+                }))
             },
             |hooks| {
-                hooks.add_pre_handler(request_hook(
-                    "boom",
-                    |_req| async move { Err("hook-marker".to_string()) },
-                ))
+                hooks.add_pre_handler(request_hook("boom", |_req| async move {
+                    Err(HookError::new("hook-marker"))
+                }))
             },
         ];
 
@@ -290,13 +293,10 @@ mod tests {
 
     #[tokio::test]
     async fn pre_validation_short_circuit_skips_handler_and_returns_response() {
-        let mut hooks = crate::LifecycleHooks::new();
+        let mut hooks = LifecycleHooks::new();
         hooks.add_pre_validation(request_hook("short-circuit", |_req| async move {
-            Ok(HookResult::ShortCircuit(
-                Response::builder()
-                    .status(StatusCode::UNAUTHORIZED)
-                    .body(Body::from("nope"))
-                    .unwrap(),
+            Ok(HookOutcome::Respond(
+                HttpResponse::text("nope").with_status(StatusCode::UNAUTHORIZED),
             ))
         }));
 

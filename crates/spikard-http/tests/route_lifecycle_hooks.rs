@@ -10,8 +10,8 @@ mod problems;
 use axum::http::{HeaderValue, StatusCode};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HookResult, HttpResponse, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
-    RequestData, Route, ServerConfig, response_hook,
+    Handler, HandlerResult, HttpResponse, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig, RequestData, Route,
+    ServerConfig, response_hook,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -31,7 +31,7 @@ fn registered_hooks() -> Arc<LifecycleHooks> {
     let hook = response_hook(HOOK_NAME, |mut resp| async move {
         resp.headers_mut()
             .insert("x-response-hook", HeaderValue::from_static("yes"));
-        Ok(HookResult::Continue(resp))
+        Ok(resp)
     });
     Arc::new(LifecycleHooks::builder().on_response(hook).build())
 }

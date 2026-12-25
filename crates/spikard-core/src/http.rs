@@ -554,7 +554,7 @@ pub struct LifecycleHookRef {
 
 /// Per-route selection of registered lifecycle hooks.
 ///
-/// `ServerConfig.lifecycle_hooks` holds `Arc<dyn LifecycleHook>` function pointers and is marked
+/// `ServerConfig.lifecycle_hooks` holds trait objects such as `Arc<dyn RequestHook>` and is marked
 /// `#[serde(skip)]` / `#[alef(skip)]` because closures cannot be serialized or cross the FFI
 /// boundary. A per-route field with that same shape would be invisible to alef, and therefore
 /// invisible to every binding — defeating the purpose of exposing it here. This descriptor

@@ -1,9 +1,8 @@
 ```rust
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::IntoResponse;
+use axum::http::HeaderValue;
 use serde_json::json;
 use spikard::{
-    App, HookResult, HttpResponse, LifecycleHookRef, LifecycleHooksConfig, ProblemDetails, RequestContext, get,
+    App, HookOutcome, HttpResponse, LifecycleHookRef, LifecycleHooksConfig, ProblemDetails, RequestContext, get,
     request_hook, response_hook,
 };
 
@@ -21,22 +20,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     app.on_request(request_hook("require-tenant", |request| async move {
         if request.headers().contains_key("x-tenant") {
-            return Ok(HookResult::Continue(request));
+            return Ok(HookOutcome::Continue(request));
         }
-        let problem = ProblemDetails::bad_request("The x-tenant header is required")
-            .to_json()
-            .map_err(|error| error.to_string())?;
-        let headers = [(header::CONTENT_TYPE, "application/problem+json")];
-        Ok(HookResult::ShortCircuit(
-            (StatusCode::BAD_REQUEST, headers, problem).into_response(),
-        ))
+        Err(ProblemDetails::bad_request("The x-tenant header is required").into())
     }));
 
     app.on_response(response_hook("add-region", |mut response| async move {
         response
             .headers_mut()
             .insert("x-region", HeaderValue::from_static("eu-north"));
-        Ok(HookResult::Continue(response))
+        Ok(response)
     }));
 
     // A hook runs only on the routes that name it.

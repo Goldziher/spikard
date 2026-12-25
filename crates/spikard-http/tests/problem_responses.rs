@@ -12,10 +12,10 @@ use spikard_core::di::{Dependency, DependencyContainer, DependencyError, Resolve
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
-    HandlerResult, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
-    Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
-    SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook,
-    websocket_handler,
+    HandlerResult, HookError, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHookRef, LifecycleHooks,
+    LifecycleHooksConfig, Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey,
+    RequestData, Route, SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState,
+    request_hook, response_hook, websocket_handler,
 };
 use std::any::Any;
 use std::future::Future;
@@ -531,12 +531,14 @@ fn unrouted_requests() -> Vec<Case> {
 
 /// A route that runs one hook, which fails with a cause, in the given phase.
 fn failing_hook(phase: fn(&mut LifecycleHooksConfig) -> &mut Vec<LifecycleHookRef>) -> Router {
-    let request = || request_hook("failing", |_request| async { Err(HIDDEN.to_string()) });
+    let request = || request_hook("failing", |_request| async { Err(HookError::new(HIDDEN)) });
     let hooks = LifecycleHooks::builder()
         .on_request(request())
         .pre_validation(request())
         .pre_handler(request())
-        .on_response(response_hook("failing", |_response| async { Err(HIDDEN.to_string()) }))
+        .on_response(response_hook("failing", |_response| async {
+            Err(HookError::new(HIDDEN))
+        }))
         .build();
 
     let mut selected = LifecycleHooksConfig::default();

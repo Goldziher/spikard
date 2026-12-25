@@ -34,7 +34,8 @@ pub use di::{
 pub use host_exception::HostException;
 pub use http::{CompressionConfig, CorsConfig, Method, MultipartConfig, RateLimitConfig, RateLimitKey, RouteMetadata};
 pub use lifecycle::{
-    HookResult, LifecycleHook, LifecycleHookPhase, LifecycleHooks, LifecycleHooksBuilder, request_hook, response_hook,
+    ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, LifecycleHookPhase, LifecycleHooks,
+    LifecycleHooksBuilder, RequestHook, ResponseHook, error_hook, request_hook, response_hook,
 };
 pub use parameters::ParameterValidator;
 pub use problem::{ProblemDetails, ProblemFieldError};

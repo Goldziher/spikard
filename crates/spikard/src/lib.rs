@@ -39,12 +39,15 @@ use spikard_http::server::{Server, build_router_with_attached_routers};
 pub use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
     CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
-    JwtConfig, JwtKeySource, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder,
-    LifecycleHooksConfig, Method, MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig,
-    Response, Route, RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
+    JwtConfig, JwtKeySource, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
+    MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig, Response, Route, RouteMetadata,
+    SecretString, ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
     handler_trait::HandlerResult,
-    lifecycle::{HookResult, request_hook, response_hook},
+    lifecycle::{
+        ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, RequestHook, ResponseHook, error_hook,
+        request_hook, response_hook,
+    },
     sse::SseEventProducer,
     websocket::WebSocketHandler,
 };
@@ -152,64 +155,38 @@ impl App {
         self
     }
 
-    /// Register an `on_request` lifecycle hook (runs before validation and handler dispatch).
-    pub fn on_request(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
+    /// Register an `on_request` hook, which runs before authentication.
+    pub fn on_request(&mut self, hook: Arc<dyn RequestHook>) -> &mut Self {
         self.ensure_lifecycle_hooks().add_on_request(hook);
         self
     }
 
-    /// Register a `pre_validation` lifecycle hook (runs after `on_request`, before validation).
-    pub fn pre_validation(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
+    /// Register a `pre_validation` hook, which runs after the body has been read and before validation.
+    pub fn pre_validation(&mut self, hook: Arc<dyn RequestHook>) -> &mut Self {
         self.ensure_lifecycle_hooks().add_pre_validation(hook);
         self
     }
 
-    /// Register a `pre_handler` lifecycle hook (runs after validation, before the handler).
-    pub fn pre_handler(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
+    /// Register a `pre_handler` hook, which runs after validation and before the handler.
+    pub fn pre_handler(&mut self, hook: Arc<dyn RequestHook>) -> &mut Self {
         self.ensure_lifecycle_hooks().add_pre_handler(hook);
         self
     }
 
-    /// Register an `on_response` lifecycle hook (runs after a successful handler response).
-    pub fn on_response(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
+    /// Register an `on_response` hook, which runs after the handler or a hook that answered.
+    pub fn on_response(&mut self, hook: Arc<dyn ResponseHook>) -> &mut Self {
         self.ensure_lifecycle_hooks().add_on_response(hook);
         self
     }
 
-    /// Register an `on_error` lifecycle hook (runs when the handler returns an error).
-    pub fn on_error(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
+    /// Register an `on_error` hook, which runs when a request fails.
+    pub fn on_error(&mut self, hook: Arc<dyn ErrorHook>) -> &mut Self {
         self.ensure_lifecycle_hooks().add_on_error(hook);
         self
     }
 
-    /// Retrieve a mutable reference to the `LifecycleHooks`, creating it if absent.
-    /// Registration always happens before `run()`, so the Arc is never shared here.
     fn ensure_lifecycle_hooks(&mut self) -> &mut LifecycleHooks {
-        if self.config.lifecycle_hooks.is_none() {
-            self.config.lifecycle_hooks = Some(Arc::new(LifecycleHooks::new()));
-        }
-        if Arc::get_mut(self.config.lifecycle_hooks.as_mut().unwrap()).is_some() {
-            return Arc::get_mut(self.config.lifecycle_hooks.as_mut().unwrap()).unwrap();
-        }
-        let hooks = Arc::try_unwrap(self.config.lifecycle_hooks.take().unwrap())
-            .unwrap_or_else(|_| panic!("lifecycle_hooks Arc is shared during App construction"));
-        self.config.lifecycle_hooks = Some(Arc::new(hooks));
-        Arc::get_mut(self.config.lifecycle_hooks.as_mut().unwrap()).unwrap()
+        Arc::make_mut(self.config.lifecycle_hooks.get_or_insert_default())
     }
 
     /// Register a route using the provided builder and handler function.

@@ -10,7 +10,8 @@ use axum::http::{HeaderValue, Method, Response, StatusCode};
 use spikard_core::di::DependencyError;
 use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
 use spikard_core::{
-    BodyError, HostException, LifecycleHookPhase, ProblemCode, ProblemDetails, ProblemFieldError, ValidationError,
+    BodyError, HostException, HttpResponse, LifecycleHookPhase, ProblemCode, ProblemDetails, ProblemFieldError,
+    ResponseBody, ValidationError,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -295,21 +296,31 @@ impl Error {
         );
     }
 
-    /// Render the error as a problem response and keep it in the extensions as [`FailureInfo`].
-    pub(crate) fn into_axum(self) -> Response<Body> {
-        let status = self.status();
-        self.log_failure();
+    /// The internal detail of the failure, for a hook. The client never receives it.
+    ///
+    /// It is `None` when the problem document already says everything.
+    pub(crate) fn cause(&self) -> Option<&(dyn std::error::Error + Send + Sync + 'static)> {
+        match self {
+            Self::Hook { source, .. } | Self::Internal { source, .. } | Self::CallFailed { source, .. } => {
+                Some(source.as_ref())
+            }
+            Self::Dependency(source) => Some(source),
+            Self::Unauthorized { .. } | Self::ResponseValidation { .. } | Self::Panic { .. } => Some(self),
+            _ => None,
+        }
+    }
 
+    /// Render the error as a problem response.
+    pub(crate) fn to_response(&self) -> HttpResponse {
         let body = self.to_problem().to_json().unwrap_or_else(|error| {
             tracing::error!(%error, "failed to serialize a problem document");
             FALLBACK_PROBLEM.to_string()
         });
 
-        let mut response = Response::new(Body::from(body));
-        *response.status_mut() = status;
+        let mut response = HttpResponse::new(self.status()).with_body(ResponseBody::Bytes(body.into()));
         let headers = response.headers_mut();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static(CONTENT_TYPE_PROBLEM_JSON));
-        match &self {
+        match self {
             Self::Unauthorized { challenge, .. } => {
                 headers.insert(WWW_AUTHENTICATE, challenge.clone());
             }
@@ -328,6 +339,13 @@ impl Error {
             }
             _ => {}
         }
+        response
+    }
+
+    /// Render the error as a problem response and keep it in the extensions as [`FailureInfo`].
+    pub(crate) fn into_axum(self) -> Response<Body> {
+        self.log_failure();
+        let mut response = crate::response::into_axum(self.to_response());
         response.extensions_mut().insert(FailureInfo(Arc::new(self)));
         response
     }

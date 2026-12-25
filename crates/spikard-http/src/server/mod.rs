@@ -507,6 +507,7 @@ fn resolve_route_lifecycle_hooks(
     registered: Option<&crate::LifecycleHooks>,
 ) -> Result<crate::LifecycleHooks, String> {
     use crate::LifecycleHookPhase;
+    use crate::lifecycle::find_hook;
 
     let mut resolved = crate::LifecycleHooks::default();
 
@@ -534,19 +535,29 @@ fn resolve_route_lifecycle_hooks(
         ordered.sort_by_key(|hook_ref| hook_ref.order.unwrap_or(u32::MAX));
 
         for hook_ref in ordered {
-            let hook = registered.find_in_phase(phase, &hook_ref.name).ok_or_else(|| {
+            let name = hook_ref.name.as_str();
+            let unknown = || {
                 format!(
-                    "route '{route_path}': references lifecycle hook '{}' ({phase:?}), but no hook with that name is registered for that phase",
-                    hook_ref.name
+                    "route '{route_path}': references lifecycle hook '{name}' ({phase:?}), but no hook with that name is registered for that phase"
                 )
-            })?;
+            };
 
             match phase {
-                LifecycleHookPhase::OnRequest => resolved.add_on_request(hook),
-                LifecycleHookPhase::PreValidation => resolved.add_pre_validation(hook),
-                LifecycleHookPhase::PreHandler => resolved.add_pre_handler(hook),
-                LifecycleHookPhase::OnResponse => resolved.add_on_response(hook),
-                LifecycleHookPhase::OnError => resolved.add_on_error(hook),
+                LifecycleHookPhase::OnRequest => resolved.add_on_request(
+                    find_hook(registered.on_request_hooks(), |hook| hook.name(), name).ok_or_else(unknown)?,
+                ),
+                LifecycleHookPhase::PreValidation => resolved.add_pre_validation(
+                    find_hook(registered.pre_validation_hooks(), |hook| hook.name(), name).ok_or_else(unknown)?,
+                ),
+                LifecycleHookPhase::PreHandler => resolved.add_pre_handler(
+                    find_hook(registered.pre_handler_hooks(), |hook| hook.name(), name).ok_or_else(unknown)?,
+                ),
+                LifecycleHookPhase::OnResponse => resolved.add_on_response(
+                    find_hook(registered.on_response_hooks(), |hook| hook.name(), name).ok_or_else(unknown)?,
+                ),
+                LifecycleHookPhase::OnError => resolved.add_on_error(
+                    find_hook(registered.on_error_hooks(), |hook| hook.name(), name).ok_or_else(unknown)?,
+                ),
             }
         }
     }

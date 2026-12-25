@@ -69,7 +69,8 @@ pub use handler_trait::{
 };
 pub use jsonrpc::JsonRpcConfig;
 pub use lifecycle::{
-    HookResult, LifecycleHook, LifecycleHookPhase, LifecycleHooks, LifecycleHooksBuilder, request_hook, response_hook,
+    ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, LifecycleHookPhase, LifecycleHooks,
+    LifecycleHooksBuilder, RequestHook, ResponseHook, error_hook, request_hook, response_hook,
 };
 pub use openapi::{ContactInfo, LicenseInfo, OpenApiConfig, SecuritySchemeInfo, ServerInfo};
 pub use response::Response;
