@@ -157,8 +157,7 @@ fn is_empty_schema(schema: &Value) -> bool {
 impl Route {
     /// Create a route from metadata, using schema registry for deduplication
     ///
-    /// Auto-generates parameter schema from type hints in the path if no explicit schema provided.
-    /// Type hints like `/items/{id:uuid}` generate appropriate JSON Schema validation.
+    /// Every placeholder of the path has a schema: that of its type hint, as in `/items/{id:uuid}`, or a string.
     /// Explicit `parameter_schema` overrides auto-generated schemas.
     ///
     /// # Errors

@@ -68,8 +68,8 @@ pub(super) struct FlattenedBody {
 /// Map `arguments` to a request. Absent arguments are an empty object.
 ///
 /// Returns every argument that no HTTP request can express. An array without items is absent from the request, because a
-/// query string cannot hold it. A missing value, a bound, a format and the content of the
-/// body are left to the validators of the route.
+/// query string cannot hold it. A missing value, a bound, a format and the content of the body are left to the
+/// validators of the route.
 pub(super) fn map(plan: &InputPlan, arguments: Option<Value>) -> Result<ToolRequest, Vec<ProblemFieldError>> {
     let mut mapping = Mapping {
         request: ToolRequest {

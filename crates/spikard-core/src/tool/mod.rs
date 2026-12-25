@@ -245,8 +245,8 @@ impl RouteTool {
     /// # Errors
     ///
     /// Returns one entry for each argument that no HTTP request can express: arguments that are not an object, an
-    /// unknown part or parameter, a value of the wrong JSON type, or a header value with a control character. The
-    /// validators of the route check everything else.
+    /// unknown part or parameter, a value of the wrong JSON type, an empty path parameter, or a header value with a
+    /// character other than printable ASCII, a space or a tab. The validators of the route check everything else.
     pub fn map_arguments(&self, arguments: Option<Value>) -> Result<ToolRequest, Vec<ProblemFieldError>> {
         arguments::map(&self.plan, arguments)
     }
