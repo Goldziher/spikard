@@ -47,6 +47,8 @@ route_families! {
     JsonRpc,
     /// An OpenAPI, AsyncAPI or OpenRPC document, or a page that shows one
     Documentation,
+    /// The liveness or the readiness endpoint, which every client reaches without credentials
+    Health,
     /// A directory of static files
     StaticFiles,
     /// A stream of server-sent events

@@ -121,6 +121,11 @@ impl AppResources {
         *self.state.borrow()
     }
 
+    /// Follows [`state`](Self::state) without keeping the resources alive.
+    pub(crate) fn watch_state(&self) -> watch::Receiver<ServerState> {
+        self.state.subscribe()
+    }
+
     pub(crate) fn set_state(&self, state: ServerState) {
         self.state.send_replace(state);
     }

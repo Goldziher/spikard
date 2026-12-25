@@ -65,13 +65,13 @@ pub use spikard_http::{
 pub use spikard_http::{
     BodyError, ByteSender, ByteStream, Claims, ConnectionClosed, EventSender, EventStream, HandlerCapabilities,
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
-    SameSite, SetCookie, StreamError, TrySendError,
+    SameSite, SetCookie, StreamError, TraceContext, TrySendError,
 };
 pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
+#[cfg(not(target_arch = "wasm32"))]
+pub use spikard_http::{HealthConfig, ReadinessCheck, ServerHandle, ServerState};
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
-#[cfg(not(target_arch = "wasm32"))]
-pub use spikard_http::{ServerHandle, ServerState};
 
 pub use upload::UploadFile;
 

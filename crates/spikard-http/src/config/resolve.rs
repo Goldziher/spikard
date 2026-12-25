@@ -8,6 +8,8 @@ const DEFAULT_HEADER_READ_TIMEOUT_MS: u64 = 10_000;
 const DEFAULT_RESPONSE_HEADERS_TIMEOUT_MS: u64 = 30_000;
 const DEFAULT_STREAM_IDLE_TIMEOUT_MS: u64 = 60_000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS: u64 = 30_000;
+/// With a readiness endpoint, which a load balancer has to see before the server stops accepting
+const DEFAULT_STOP_ACCEPT_WINDOW_MS: u64 = 1_000;
 
 // ~keep hyper adds a timeout to the current instant and panics when the sum does not fit, so a longer one is cut to a
 // year.
@@ -29,6 +31,14 @@ pub(crate) struct ServerLimits {
 impl ServerConfig {
     /// The limits in effect. Every reader of a limit takes it from here.
     pub(crate) fn limits(&self) -> ServerLimits {
+        #[cfg(not(target_arch = "wasm32"))]
+        let default_window = if self.health.is_some() {
+            DEFAULT_STOP_ACCEPT_WINDOW_MS
+        } else {
+            0
+        };
+        #[cfg(target_arch = "wasm32")]
+        let default_window = 0;
         ServerLimits {
             max_body_size: limit(self.max_body_size, DEFAULT_MAX_BODY_SIZE),
             header_read_timeout: timeout(self.header_read_timeout_ms, DEFAULT_HEADER_READ_TIMEOUT_MS),
@@ -36,7 +46,7 @@ impl ServerConfig {
             stream_idle_timeout: timeout(self.stream_idle_timeout_ms, DEFAULT_STREAM_IDLE_TIMEOUT_MS),
             max_connections: self.max_connections.filter(|connections| *connections != 0),
             shutdown_timeout: timeout(self.shutdown_timeout_ms, DEFAULT_SHUTDOWN_TIMEOUT_MS),
-            stop_accept_window: duration(self.stop_accept_window_ms.unwrap_or(0)),
+            stop_accept_window: duration(self.stop_accept_window_ms.unwrap_or(default_window)),
         }
     }
 }
@@ -113,6 +123,22 @@ mod tests {
                 stop_accept_window: Duration::ZERO,
             }
         );
+    }
+
+    #[test]
+    fn a_readiness_endpoint_has_time_to_be_noticed() {
+        let window = |stop_accept_window_ms| {
+            let config = ServerConfig {
+                health: Some(crate::HealthConfig::default()),
+                stop_accept_window_ms,
+                ..ServerConfig::default()
+            };
+            config.limits().stop_accept_window
+        };
+
+        assert_eq!(window(None), Duration::from_secs(1));
+        assert_eq!(window(Some(0)), Duration::ZERO);
+        assert_eq!(window(Some(50)), Duration::from_millis(50));
     }
 
     #[test]

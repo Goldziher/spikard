@@ -80,7 +80,7 @@ where
         };
         let in_request = context
             .event_scope(event)
-            .is_some_and(|mut scope| scope.any(|span| span.name() == "http.request"));
+            .is_some_and(|mut scope| scope.any(|span| span.name() == "http.server.request"));
         self.0.lock().unwrap_or_else(PoisonError::into_inner).push(Mismatch {
             level: *event.metadata().level(),
             code: fields.code,

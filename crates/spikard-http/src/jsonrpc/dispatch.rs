@@ -273,6 +273,7 @@ fn request_for(runtime: &RouteRuntime, carrier: &RequestData) -> RequestData {
         .cookies(carrier.cookies().clone())
         .query(carrier.query().clone(), carrier.raw_query().clone())
         .route(Arc::clone(&runtime.template))
+        .trace_context(carrier.trace_context().clone())
         .extensions(carrier.extensions().clone());
     if let Some(id) = carrier.request_id() {
         builder = builder.request_id(id);

@@ -331,6 +331,17 @@ impl Error {
         );
     }
 
+    /// The value of the span field `error.type`: the type of the host exception, or the code of the problem.
+    pub(crate) fn error_type(&self) -> &str {
+        match self {
+            Self::Internal {
+                host_exception: Some(type_name),
+                ..
+            } => type_name,
+            _ => self.code().as_str(),
+        }
+    }
+
     /// The internal detail of the failure, for a hook. The client never receives it.
     ///
     /// It is `None` when the problem document already says everything.

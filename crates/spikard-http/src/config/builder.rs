@@ -5,7 +5,7 @@ use crate::{
     ApiKeyConfig, CompressionConfig, ConfigError, JwtConfig, LifecycleHooks, MultipartConfig, RateLimitConfig,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{BackgroundTaskConfig, SecurityHeadersConfig, SseConfig, WebSocketConfig};
+use crate::{BackgroundTaskConfig, HealthConfig, SecurityHeadersConfig, SseConfig, WebSocketConfig};
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, FactoryDependency, ValueDependency};
 use std::time::Duration;
 
@@ -76,10 +76,17 @@ impl ServerConfigBuilder {
         self
     }
 
-    /// Enable or disable per-request HTTP tracing (tower-http `TraceLayer`)
+    /// Set the liveness and readiness endpoints; `None` turns them off
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn enable_http_trace(mut self, enable: bool) -> Self {
-        self.config.enable_http_trace = enable;
+    pub fn health(mut self, health: Option<HealthConfig>) -> Self {
+        self.config.health = health;
+        self
+    }
+
+    /// Set the request headers that the span of a request shows; see [`ServerConfig::recorded_headers`]
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn recorded_headers(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.config.recorded_headers = names.into_iter().map(Into::into).collect();
         self
     }
 

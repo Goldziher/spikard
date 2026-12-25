@@ -74,7 +74,6 @@ tokio = { version = "1", features = ["full"] }
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"] }
 tower = "0.5"
 tower-http = { version = "0.7.1", features = [
-    "trace",
     "request-id",
     "compression-gzip",
     "compression-br",

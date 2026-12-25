@@ -3,6 +3,7 @@
 use super::{FailureReport, LayerState, RequestIdCell, Step};
 use crate::error::{Error, FailureInfo};
 use crate::server::request_id::set_request_id;
+use crate::telemetry::span::RequestSpan;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::Extensions;
@@ -15,11 +16,10 @@ use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, OnceLock};
 use tower::ServiceExt;
 use tower_http::catch_panic::CatchPanic;
-use tracing::Span;
 
 /// The place where step 2 leaves the span of the request, so that a panic is logged inside it.
-#[derive(Debug, Clone, Default)]
-pub(super) struct RequestSpanCell(pub(super) Arc<OnceLock<Span>>);
+#[derive(Clone, Default)]
+pub(super) struct RequestSpanCell(pub(super) Arc<OnceLock<RequestSpan>>);
 
 /// Answer a panic of any later step with [`Error::Panic`](crate::Error::Panic).
 ///
@@ -41,7 +41,16 @@ pub(crate) async fn catch_panic(State(state): State<LayerState>, mut request: Re
     // ~keep The policy of the route is not selected yet. This setting is the same for every route.
     let expose_details = state.policies.default_policy().expose_error_details;
     let respond = move |payload: Box<dyn Any + Send + 'static>| {
-        panic_response(payload.as_ref(), Some(&id), Some(&report), Some(&span), expose_details)
+        let error = Error::from_panic(payload.as_ref());
+        // ~keep Step 2 is gone, so its span is not the current one and nothing has recorded the response.
+        let Some(span) = span.0.get() else {
+            error.log_failure();
+            return panic_response(error, Some(&id), Some(&report), expose_details);
+        };
+        span.span().in_scope(|| error.log_failure());
+        let response = panic_response(error, Some(&id), Some(&report), expose_details);
+        span.finish(&response);
+        response
     };
     match CatchPanic::custom(next, respond).oneshot(request).await {
         Ok(response) => response.map(Body::new),
@@ -59,30 +68,22 @@ pub(super) async fn catch_panic_for_hooks(
 ) -> Response {
     match AssertUnwindSafe(steps).catch_unwind().await {
         Ok(response) => response,
-        Err(payload) => panic_response(
-            payload.as_ref(),
-            extensions.get(),
-            extensions.get(),
-            extensions.get(),
-            false,
-        ),
+        Err(payload) => {
+            let error = Error::from_panic(payload.as_ref());
+            error.log_failure();
+            panic_response(error, extensions.get(), extensions.get(), false)
+        }
     }
 }
 
 /// The problem of a panic. The step that returns it can be outside step 2, so the request ID is added here. When request
 /// IDs are off, only the header has the ID of the failure.
 fn panic_response(
-    payload: &(dyn Any + Send),
+    error: Error,
     id: Option<&RequestIdCell>,
     report: Option<&FailureReport>,
-    span: Option<&RequestSpanCell>,
     expose_details: bool,
 ) -> Response {
-    let error = Error::from_panic(payload);
-    let span = span.and_then(|cell| cell.0.get()).cloned().unwrap_or_else(Span::none);
-    span.record("http.response.status_code", error.status().as_u16());
-    span.in_scope(|| error.log_failure());
-
     let id = id.and_then(|cell| cell.0.get());
     let mut problem = error.to_client_problem(expose_details);
     if let Some(id) = id {
@@ -142,6 +143,7 @@ pub(super) mod test_support {
             policies: Arc::new(PolicyTable::new(&RouteTable::default(), policy(config, route))),
             trusted_proxies: Arc::new(TrustedProxies::from_config("trusted_proxies", &[]).expect("no proxies")),
             resources: Arc::new(AppResources::start(&background).expect("nothing to start")),
+            telemetry: Arc::default(),
             probe: StepProbe::new(Arc::clone(&steps)),
         };
         (state, steps)

@@ -2,6 +2,7 @@
 
 use crate::claims::Claims;
 use crate::di::ResolvedDependencies;
+use crate::trace_context::TraceContext;
 use bytes::Bytes;
 use http::header::{AsHeaderName, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, TRANSFER_ENCODING};
 use http::{Extensions, HeaderMap, HeaderName, HeaderValue, Method, Uri};
@@ -64,6 +65,8 @@ pub struct RequestData {
     json: JsonCache,
     claims: Option<Arc<Claims>>,
     request_id: Option<Arc<str>>,
+    /// Set on first use when the server did not set it. Shared, so that clones agree on it
+    trace_context: Arc<OnceLock<TraceContext>>,
     remote_addr: Option<SocketAddr>,
     dependencies: Option<Arc<ResolvedDependencies>>,
     extensions: Extensions,
@@ -126,6 +129,7 @@ impl RequestData {
                 json: Arc::default(),
                 claims: None,
                 request_id: None,
+                trace_context: Arc::default(),
                 remote_addr: None,
                 dependencies: None,
                 extensions: Extensions::new(),
@@ -313,6 +317,14 @@ impl RequestData {
         self.request_id.as_deref()
     }
 
+    /// The trace that the request belongs to
+    ///
+    /// Clones of a request share it. A request that did not pass the server starts a trace of its own.
+    #[must_use]
+    pub fn trace_context(&self) -> &TraceContext {
+        self.trace_context.get_or_init(TraceContext::new_root)
+    }
+
     /// The address of the peer that opened the connection
     #[must_use]
     pub const fn remote_addr(&self) -> Option<SocketAddr> {
@@ -386,6 +398,10 @@ impl RequestData {
 
     pub fn set_request_id(&mut self, id: impl Into<Arc<str>>) {
         self.request_id = Some(id.into());
+    }
+
+    pub fn set_trace_context(&mut self, context: TraceContext) {
+        self.trace_context = Arc::new(OnceLock::from(context));
     }
 
     pub const fn set_remote_addr(&mut self, addr: SocketAddr) {
@@ -491,6 +507,13 @@ impl RequestDataBuilder {
     #[must_use]
     pub fn request_id(mut self, id: impl Into<Arc<str>>) -> Self {
         self.data.set_request_id(id);
+        self
+    }
+
+    /// Set the trace that the request belongs to.
+    #[must_use]
+    pub fn trace_context(mut self, context: TraceContext) -> Self {
+        self.data.set_trace_context(context);
         self
     }
 

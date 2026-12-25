@@ -25,7 +25,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use tower::util::MapResponseLayer;
 use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
-use tower_http::trace::TraceLayer;
 
 /// What the stack needs besides the routes.
 pub(crate) struct Stack {
@@ -35,8 +34,6 @@ pub(crate) struct Stack {
     pub(crate) security_headers: SecurityHeaders,
     #[cfg(feature = "unstable-grpc")]
     pub(crate) grpc: Option<GrpcServices>,
-    /// `ServerConfig::enable_http_trace`
-    pub(crate) http_trace: bool,
 }
 
 impl Stack {
@@ -64,7 +61,6 @@ impl Stack {
             security_headers,
             #[cfg(feature = "unstable-grpc")]
             grpc,
-            http_trace,
         } = self;
 
         #[cfg(feature = "unstable-grpc")]
@@ -79,14 +75,10 @@ impl Stack {
             .layer(from_fn_with_state(state.clone(), rate_limit::enforce))
             .layer(from_fn_with_state(state.clone(), body_limit::enforce))
             .layer(from_fn_with_state(state.clone(), timeout::enforce))
-            .layer(from_fn_with_state(state.clone(), cors::apply));
-        if http_trace {
-            router = router.layer(TraceLayer::new_for_http());
-        }
-        router = router
+            .layer(from_fn_with_state(state.clone(), cors::apply))
             .layer(from_fn_with_state(state.clone(), request_id::identify))
-            .layer(from_fn_with_state(state.clone(), select_policy));
-        router = router.layer(from_fn_with_state(state, shield::catch_panic));
+            .layer(from_fn_with_state(state.clone(), select_policy))
+            .layer(from_fn_with_state(state, shield::catch_panic));
         // ~keep Outside step 1, so that the client gets a gRPC status for a panic too.
         #[cfg(feature = "unstable-grpc")]
         if has_grpc {

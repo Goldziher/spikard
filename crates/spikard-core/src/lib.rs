@@ -21,6 +21,7 @@ pub mod schema_registry;
 pub mod secret;
 pub mod security;
 mod sse_event;
+mod trace_context;
 pub mod type_hints;
 pub mod validation;
 
@@ -49,4 +50,5 @@ pub use schema_registry::SchemaRegistry;
 pub use secret::SecretString;
 pub use security::{ApiKeyConfig, JwtAlgorithm, JwtConfig, JwtKeySource};
 pub use sse_event::{InvalidSseField, SseEvent};
+pub use trace_context::TraceContext;
 pub use validation::{SchemaValidator, ValidationError, ValidationErrorDetail};

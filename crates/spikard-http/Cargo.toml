@@ -42,6 +42,7 @@ governor = { version = "0.10", default-features = false, features = ["std"] }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
 jiff = "1.1"
+metrics = "0.25"
 tokio = { workspace = true, features = ["full"] }
 tokio-stream = "0.1"
 tokio-util = { version = "0.7", features = ["rt"] }
@@ -122,6 +123,8 @@ tracing-subscriber.workspace = true
 # A client that sees the frames of the connection, for the HTTP/2 settings of gRPC
 h2 = "0.4"
 tokio = { workspace = true, features = ["test-util"] }
+# The library itself has no use for the feature `trace`; a test checks that such a layer of an application is safe
+tower-http = { workspace = true, features = ["trace"] }
 
 [[test]]
 name = "grpc_server_integration"

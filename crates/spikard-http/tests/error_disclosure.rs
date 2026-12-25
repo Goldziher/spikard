@@ -89,7 +89,11 @@ fn logged_request_id(marker: &str) -> String {
         .filter(|event| event.level == Level::ERROR && event.fields.values().any(|value| value.contains(marker)))
         .collect();
     assert_eq!(events.len(), 1, "{marker}: {events:?}");
-    events[0].span_fields.get("request_id").expect("a request ID").clone()
+    events[0]
+        .span_fields
+        .get("http.request.id")
+        .expect("a request ID")
+        .clone()
 }
 
 /// The problem of a failed request with the ID `req-1`.

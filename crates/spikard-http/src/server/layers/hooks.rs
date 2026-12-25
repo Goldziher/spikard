@@ -10,7 +10,7 @@ use crate::lifecycle::{
 use crate::query_parser::{parse_query_pairs_to_json, parse_query_string};
 use crate::response::into_axum;
 use crate::server::request_extraction::extract_cookies;
-use crate::{ByteStream, HttpResponse, RequestData, ResponseBody, StreamError};
+use crate::{ByteStream, HttpResponse, RequestData, ResponseBody, StreamError, TraceContext};
 use axum::body::{Body, HttpBody, to_bytes};
 use axum::extract::rejection::RawPathParamsRejection;
 use axum::extract::{ConnectInfo, FromRequestParts, MatchedPath, RawPathParams, Request, State};
@@ -141,6 +141,9 @@ fn request_data(parts: &Parts, path_params: HashMap<String, String>) -> RequestD
     }
     if let Some(id) = parts.extensions.get::<RequestIdCell>().and_then(|cell| cell.0.get()) {
         builder = builder.request_id(Arc::clone(id));
+    }
+    if let Some(trace) = parts.extensions.get::<TraceContext>() {
+        builder = builder.trace_context(trace.clone());
     }
     builder.build()
 }
@@ -306,6 +309,7 @@ mod tests {
             policies: Arc::new(PolicyTable::new(&table, resolver.default_policy())),
             trusted_proxies: Arc::default(),
             resources: Arc::new(AppResources::start(&config.background_tasks).expect("no background tasks")),
+            telemetry: Arc::default(),
             probe: super::super::StepProbe::default(),
         };
 

@@ -3,7 +3,7 @@
 use super::idle::{WriteLimit, WriteStall};
 #[cfg(feature = "unstable-grpc")]
 use super::response_progress;
-use super::shutdown::{Outcome, ServerDrain, ServerHandle, ServerState, Shutdown, StopSignals};
+use super::shutdown::{Outcome, ServerDrain, ServerHandle, ServerState, ServingState, Shutdown, StopSignals};
 use crate::config::ServerLimits;
 use crate::error::ServerError;
 #[cfg(feature = "unstable-grpc")]
@@ -181,6 +181,7 @@ impl Listening {
                 http2,
             },
             stream_idle_timeout: limits.stream_idle_timeout,
+            state: ServingState::new(&resources),
         };
         // ~keep An upgraded socket is in a task of its own, which goes on when this future is dropped.
         let _disconnect_on_drop = connections.disconnect.clone().drop_guard();
@@ -253,6 +254,8 @@ struct Connections {
     protocol: Protocol,
     /// How long a write may wait. Step 4 replaces it with the limit of the route, for an HTTP/2 connection per request
     stream_idle_timeout: Option<Duration>,
+    /// What the readiness endpoint reads
+    state: ServingState,
 }
 
 /// How the server speaks to a client.
@@ -322,6 +325,7 @@ impl Connections {
                     abort: self.abort.clone(),
                     handlers: self.handlers.clone(),
                 },
+                self.state.clone(),
             ));
         }
     }
@@ -359,6 +363,7 @@ async fn serve_connection(
     protocol: Protocol,
     finish: CancellationToken,
     drain: ServerDrain,
+    state: ServingState,
 ) {
     let abort = drain.abort.clone();
     let write_limit = socket.write_stall.limit.clone();
@@ -394,7 +399,7 @@ async fn serve_connection(
     #[cfg(feature = "unstable-grpc")]
     if let Some((settings, tasks)) = http2 {
         let service = service_fn(move |request: Request<Incoming>| {
-            response_progress::answer(router.clone(), with_connection(request, peer, &drain))
+            response_progress::answer(router.clone(), with_connection(request, peer, &drain, &state))
         });
         let connection = http2_builder(settings, tasks).serve_connection(TokioIo::new(socket), service);
         drive(connection, http2::Connection::graceful_shutdown, peer, &finish, &abort).await;
@@ -402,7 +407,7 @@ async fn serve_connection(
     }
 
     let service = ServiceExt::<Request<Body>>::map_request(router, move |request: Request<Incoming>| {
-        let mut request = with_connection(request, peer, &drain);
+        let mut request = with_connection(request, peer, &drain, &state);
         request.extensions_mut().insert(write_limit.clone());
         request
     });
@@ -425,11 +430,17 @@ async fn serve_connection(
 }
 
 /// The request as the router takes it, with what the steps need to know about its connection.
-fn with_connection(request: Request<Incoming>, peer: SocketAddr, drain: &ServerDrain) -> Request<Body> {
+fn with_connection(
+    request: Request<Incoming>,
+    peer: SocketAddr,
+    drain: &ServerDrain,
+    state: &ServingState,
+) -> Request<Body> {
     let mut request = request.map(Body::new);
     let extensions = request.extensions_mut();
     extensions.insert(ConnectInfo(peer));
     extensions.insert(drain.clone());
+    extensions.insert(state.clone());
     request
 }
 

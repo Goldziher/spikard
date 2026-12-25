@@ -7,9 +7,9 @@ use crate::grpc::{
 };
 use crate::lifecycle::{HookError, HookOutcome, request_hook, response_hook};
 use crate::{
-    ApiKeyConfig, Error, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, LifecycleHooks,
-    OpenApiConfig, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata,
-    RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
+    ApiKeyConfig, Error, Handler, HandlerResult, HealthConfig, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo,
+    LifecycleHooks, OpenApiConfig, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
+    RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
     StaticResponseHandler, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use axum::Router as AxumRouter;
@@ -102,6 +102,7 @@ fn application(config: ServerConfig, files: &Path) -> AxumRouter {
             ..OpenApiConfig::default()
         }),
         jsonrpc: Some(JsonRpcConfig::default()),
+        health: Some(HealthConfig::default()),
         static_files: vec![StaticFilesConfig {
             directory: files.to_string_lossy().into_owned(),
             route_prefix: "/static".to_string(),
@@ -154,6 +155,7 @@ fn request(family: RouteFamily) -> Request<Body> {
             .header(CONTENT_TYPE, "application/json")
             .body(Body::from(r#"{"jsonrpc":"2.0","method":"user.read","id":"call-1"}"#)),
         RouteFamily::Documentation => get("/openapi.json"),
+        RouteFamily::Health => get("/livez"),
         RouteFamily::StaticFiles => get("/static/hello.txt"),
         RouteFamily::ServerSentEvents => get("/events"),
         RouteFamily::WebSocket => Request::get("/socket")
@@ -185,6 +187,7 @@ fn answer(family: RouteFamily) -> (StatusCode, &'static str) {
         RouteFamily::StaticResponse => (StatusCode::OK, "from the static response"),
         RouteFamily::JsonRpc => (StatusCode::OK, r#""result":"from the user handler""#),
         RouteFamily::Documentation => (StatusCode::OK, "from the document"),
+        RouteFamily::Health => (StatusCode::OK, r#""status":"ok""#),
         RouteFamily::StaticFiles => (StatusCode::OK, "from the file"),
         RouteFamily::ServerSentEvents => (StatusCode::OK, "from the event stream"),
         RouteFamily::WebSocket => (StatusCode::UPGRADE_REQUIRED, "Upgrade Required"),
@@ -290,6 +293,7 @@ async fn an_accepted_request_reaches_the_endpoint_of_its_family() {
     assert_eq!(markers.len(), covered.len());
 }
 
+/// The health endpoints are the exception: an orchestrator that asks them has no credentials.
 #[tokio::test]
 async fn every_family_needs_the_credentials_of_the_server() {
     let files = files();
@@ -298,7 +302,11 @@ async fn every_family_needs_the_credentials_of_the_server() {
     for family in families() {
         let response = send(&router, request(family)).await;
 
-        assert_problem(family, response, StatusCode::UNAUTHORIZED, "unauthorized").await;
+        if family == RouteFamily::Health {
+            assert_answer(family, response).await;
+        } else {
+            assert_problem(family, response, StatusCode::UNAUTHORIZED, "unauthorized").await;
+        }
         covered.insert(family);
     }
     assert_complete(&covered);

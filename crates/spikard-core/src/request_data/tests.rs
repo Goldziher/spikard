@@ -218,6 +218,20 @@ fn clones_share_the_parsed_json() {
 }
 
 #[test]
+fn clones_share_the_trace_context() {
+    let request = RequestData::default();
+    let clone = request.clone();
+
+    assert_eq!(clone.trace_context(), request.trace_context());
+
+    let context = TraceContext::new_root();
+    let request = RequestData::builder(Method::GET, Uri::from_static("/"))
+        .trace_context(context.clone())
+        .build();
+    assert_eq!(request.trace_context(), &context);
+}
+
+#[test]
 fn replacing_the_body_leaves_an_earlier_clone_unchanged() {
     let mut request = post("text/plain", b"old");
     request

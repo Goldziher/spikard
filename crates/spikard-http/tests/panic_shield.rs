@@ -201,7 +201,7 @@ async fn a_panic_in_any_step_is_a_500_problem_and_the_server_goes_on() {
         let id = parts.headers["x-request-id"].to_str().expect("ASCII");
         let lines = logged(text);
         assert_eq!(lines.len(), 1, "{lines:?}");
-        assert!(lines[0].contains(&format!("request_id=\"{id}\"")), "{}", lines[0]);
+        assert!(lines[0].contains(&format!("http.request.id=\"{id}\"")), "{}", lines[0]);
 
         let next = router.clone().oneshot(get("/ok")).await.expect("response");
         assert_eq!(next.status(), StatusCode::OK, "after {text}");
@@ -230,7 +230,7 @@ async fn a_panic_in_a_json_rpc_method_ends_its_call_only() {
     let id = parts.headers["x-request-id"].to_str().expect("ASCII");
     let lines = logged(IN_RPC_METHOD);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].contains(&format!("request_id=\"{id}\"")), "{}", lines[0]);
+    assert!(lines[0].contains(&format!("http.request.id=\"{id}\"")), "{}", lines[0]);
 }
 
 /// Echoes a message, but panics when it is the word "panic".

@@ -52,6 +52,7 @@ pub(super) mod test_support {
             policies: Arc::new(PolicyTable::new(&RouteTable::default(), resolver.default_policy())),
             trusted_proxies: Arc::new(TrustedProxies::from_config("trusted_proxies", &[]).expect("an empty list")),
             resources: Arc::new(AppResources::start(&config.background_tasks).expect("no background tasks")),
+            telemetry: Arc::default(),
             probe: StepProbe::default(),
         }
     }

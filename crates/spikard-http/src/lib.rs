@@ -15,7 +15,7 @@
 //!   services. This is a preview: it can change in any release. It has no effect when the target is
 //!   `wasm32`.
 //!
-//! The server, SSE, WebSocket, background task and testing modules are left out only when the
+//! The server, health, telemetry, SSE, WebSocket, background task and testing modules are left out only when the
 //! target is `wasm32`.
 
 pub mod asyncapi;
@@ -31,6 +31,8 @@ pub mod error;
 #[cfg(all(feature = "unstable-grpc", not(target_arch = "wasm32")))]
 pub mod grpc;
 pub mod handler_trait;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod health;
 pub mod jsonrpc;
 pub mod lifecycle;
 pub(crate) mod middleware;
@@ -47,6 +49,8 @@ pub mod server;
 mod service;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sse;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod telemetry;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod testing;
 #[cfg(not(target_arch = "wasm32"))]
@@ -75,6 +79,8 @@ pub use handler_trait::{
     Handler, HandlerCapabilities, HandlerCapabilitiesBuilder, HandlerResult, RequestData, StaticResponse,
     StaticResponseHandler, ValidatedParams,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use health::{HealthConfig, ReadinessCheck};
 pub use jsonrpc::JsonRpcConfig;
 pub use lifecycle::{
     ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, LifecycleHookPhase, LifecycleHooks,
@@ -100,7 +106,7 @@ pub use spikard_core::{
 };
 pub use spikard_core::{
     BodyError, ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie,
-    InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TrySendError,
+    InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TraceContext, TrySendError,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use sse::{SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory, SseRoute};

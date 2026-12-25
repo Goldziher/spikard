@@ -13,7 +13,7 @@ pub(crate) use resolve::ServerLimits;
 
 use crate::{ApiKeyConfig, CompressionConfig, JwtConfig, LifecycleHooks, MultipartConfig, RateLimitConfig, middleware};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{BackgroundTaskConfig, SecurityHeadersConfig, SseConfig, WebSocketConfig};
+use crate::{BackgroundTaskConfig, HealthConfig, SecurityHeadersConfig, SseConfig, WebSocketConfig, telemetry};
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
 use tokio::runtime::Runtime;
@@ -159,9 +159,11 @@ pub struct ServerConfig {
     /// Milliseconds from the stop of the server to its end (default: 30000). Requests, streams and background tasks that
     /// are still running after that are aborted. 0 turns the limit off
     pub shutdown_timeout_ms: Option<u64>,
-    /// Milliseconds for which the server still accepts connections after it was stopped (default: 0)
+    /// Milliseconds for which the server still accepts connections after it was stopped (default: 1000 with `health`, and
+    /// 0 without it)
     ///
-    /// It gives a load balancer the time to notice. The time is part of `shutdown_timeout_ms`.
+    /// It gives a load balancer the time to notice, from the readiness endpoint if there is one. The time is part of
+    /// `shutdown_timeout_ms`.
     pub stop_accept_window_ms: Option<u64>,
     /// Stop the server on SIGINT and SIGTERM (default: true). Turn it off when the application handles signals itself
     pub handle_signals: bool,
@@ -178,9 +180,18 @@ pub struct ServerConfig {
     /// Background task executor configuration
     #[cfg(not(target_arch = "wasm32"))]
     pub background_tasks: BackgroundTaskConfig,
-    /// Enable per-request HTTP tracing (tower-http `TraceLayer`)
+    /// Liveness and readiness endpoints (default: none)
+    ///
+    /// A client reaches them without credentials, as if `public_routes` listed their paths.
     #[cfg(not(target_arch = "wasm32"))]
-    pub enable_http_trace: bool,
+    pub health: Option<HealthConfig>,
+    /// Names of the request headers that the span of a request shows (default: `accept`, `content-length`,
+    /// `content-type`, `host` and `user-agent`). An empty list shows none
+    ///
+    /// The names of `authorization`, `proxy-authorization`, `cookie`, `set-cookie` and of a header that carries an API key
+    /// are errors.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub recorded_headers: Vec<String>,
     /// Send the cause of a failure of the server to the client (default: false)
     ///
     /// The cause can hold file paths, queries or other internal data. The server logs a warning when this is on.
@@ -236,7 +247,9 @@ impl Default for ServerConfig {
             #[cfg(not(target_arch = "wasm32"))]
             background_tasks: BackgroundTaskConfig::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            enable_http_trace: false,
+            health: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            recorded_headers: telemetry::redact::DEFAULT_RECORDED_HEADERS.map(String::from).to_vec(),
             expose_error_details: false,
             development: false,
             response_validation: ResponseValidationMode::Off,
