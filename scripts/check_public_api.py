@@ -62,7 +62,7 @@ ALLOWED_CRATES = frozenset(
     }
 )
 RULES = ("foreign-path", "string-error", "doc-hidden", "feature-superset", "untracked-crate")
-ENFORCED = frozenset({"foreign-path"})
+ENFORCED = frozenset({"foreign-path", "feature-superset"})
 
 PUBLIC_API_VERSION = "0.53.0"
 PUBLIC_API_INSTALL = f"cargo install --locked cargo-public-api@{PUBLIC_API_VERSION}"
