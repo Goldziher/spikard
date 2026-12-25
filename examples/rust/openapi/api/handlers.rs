@@ -2,8 +2,7 @@
 // Orders 1.0.0
 
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Json};
-use spikard::{App, AppError, HandlerResult, RequestContext};
+use spikard::{App, AppError, HandlerError, HandlerResult, HttpResponse, RequestContext};
 
 use super::models;
 use super::routes::{Handlers, build_app};
@@ -20,7 +19,8 @@ impl Handlers for ApiHandlers {
             item: order.item,
             total: order.quantity.saturating_mul(UNIT_PRICE),
         };
-        Ok((StatusCode::CREATED, Json(receipt)).into_response())
+        let response = HttpResponse::json_from(&receipt).map_err(HandlerError::internal)?;
+        Ok(response.with_status(StatusCode::CREATED))
     }
 }
 

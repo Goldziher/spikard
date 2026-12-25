@@ -4,9 +4,8 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use axum::body::Body;
-use axum::http::{Response, StatusCode};
-use spikard::{App, AppError, HandlerResult, Method, RequestContext, RouteBuilder};
+use axum::http::StatusCode;
+use spikard::{App, AppError, HandlerError, HandlerResult, Method, RequestContext, RouteBuilder};
 
 use super::models;
 
@@ -32,19 +31,12 @@ impl NotImplemented {
     }
 }
 
-impl From<NotImplemented> for HandlerResult {
+impl From<NotImplemented> for HandlerError {
     fn from(error: NotImplemented) -> Self {
-        let problem = serde_json::json!({
-            "type": "about:blank",
-            "title": "Not Implemented",
-            "status": 501,
-            "detail": format!("{} is not implemented", error.operation),
-        });
-        Response::builder()
-            .status(StatusCode::NOT_IMPLEMENTED)
-            .header("content-type", "application/problem+json")
-            .body(Body::from(problem.to_string()))
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+        let problem = Self::HandlerStatus(StatusCode::NOT_IMPLEMENTED).to_problem();
+        problem
+            .with_detail(format!("{} is not implemented", error.operation))
+            .into()
     }
 }
 
