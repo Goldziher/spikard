@@ -85,12 +85,7 @@ fn serve_dir(config: &StaticFilesConfig) -> Result<ServeDir<DefaultServeDirFallb
             allow_external_symlinks: config.allow_external_symlinks,
         }),
     };
-    let serve_dir = ServeDir::with_backend(root, backend);
-    Ok(if config.index_file {
-        serve_dir.append_index_html_on_directories(true)
-    } else {
-        serve_dir
-    })
+    Ok(ServeDir::with_backend(root, backend).append_index_html_on_directories(config.index_file))
 }
 
 fn cache_control(config: &StaticFilesConfig) -> Result<Option<HeaderValue>, ConfigError> {

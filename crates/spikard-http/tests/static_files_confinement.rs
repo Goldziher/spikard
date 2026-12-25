@@ -70,6 +70,19 @@ async fn assert_hidden(router: &Router, uri: &str) {
     assert_eq!(status, StatusCode::NOT_FOUND, "HEAD {uri}");
 }
 
+#[tokio::test]
+async fn a_directory_has_an_index_only_when_the_setting_is_on() {
+    let directory = directory_with(&["index.html"]);
+    let without_index = router(StaticFilesConfig {
+        index_file: false,
+        ..config(directory.path())
+    });
+
+    assert_served(&router(config(directory.path())), "/static/").await;
+    assert_served(&without_index, "/static/index.html").await;
+    assert_hidden(&without_index, "/static/").await;
+}
+
 fn directory_with(files: &[&str]) -> TempDir {
     let directory = tempfile::tempdir().expect("temp dir");
     for file in files {
