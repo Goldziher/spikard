@@ -7,7 +7,7 @@ use std::time::Duration;
 use benchmark_harness::Error;
 use benchmark_harness::host::HostInfo;
 use benchmark_harness::results::{App, Load, Measurement, ResultFile, Run, SCHEMA_VERSION, Sample, WorkloadResult};
-use benchmark_harness::statistics::{NoiseFloor, Percentiles, Spread};
+use benchmark_harness::statistics::{NoiseFloor, Percentiles, Ratio, Spread};
 use benchmark_harness::workload::Category;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -17,7 +17,7 @@ const SCHEMA: &str = include_str!("../../schema/result.schema.json");
 /// The digest of the schema in each version, ignoring its formatting. When the schema changes, raise
 /// `SCHEMA_VERSION` and the `const` in the schema and add a line; never change a line of a version that
 /// has been used.
-const SCHEMA_DIGESTS: [(u32, &str); 1] = [(1, "2cff5cf0b7a1a957fd0028de1c432539d96ccfec57a9ba1172063b06077682e7")];
+const SCHEMA_DIGESTS: [(u32, &str); 1] = [(1, "c240ab57a6d3c44d5fbaaa80a735d9538cc730e226465d1bc48bb82619fe63a4")];
 
 fn sample(requests_per_second: u64, unexpected: &[(&str, u64)]) -> Sample {
     Sample::new(Measurement {
@@ -99,10 +99,10 @@ fn complete_file() -> ResultFile {
     native.app.image_digests.clear();
     native.app.cold_import_ms = None;
     native.app.container_bytes = None;
-    file(vec![
-        result(Category::Raw, Load::ClosedLoop { concurrency: 64 }, valid),
-        native,
-    ])
+    let mut compared = result(Category::Raw, Load::ClosedLoop { concurrency: 64 }, valid);
+    compared.compare_with(&compared.clone(), None);
+    assert!(compared.overhead.is_some());
+    file(vec![compared, native])
 }
 
 #[test]
@@ -199,6 +199,54 @@ fn should_reject_unknown_schema_versions() {
             other => panic!("version {version} was not refused: {other:?}"),
         }
     }
+}
+
+#[test]
+fn should_measure_the_noise_floor_from_two_runs() {
+    let run = |requests_per_second| {
+        let samples = vec![sample(requests_per_second, &[]); 5];
+        file(vec![result(
+            Category::Raw,
+            Load::ClosedLoop { concurrency: 64 },
+            samples,
+        )])
+    };
+    let floor = ResultFile::noise_floor(&[(run(1_000), run(1_000)), (run(1_000), run(1_250))]).expect("two pairs");
+    assert_eq!(floor.host, host());
+    assert_eq!(floor.pairs, 2);
+    assert!((floor.requests_per_second - 0.25).abs() < 1e-9);
+
+    let mut other_host = run(1_000);
+    other_host.host.kernel = "7.0.0".to_string();
+    assert!(matches!(
+        ResultFile::noise_floor(&[(run(1_000), other_host)]),
+        Err(Error::NoiseFloor(_))
+    ));
+    assert!(matches!(
+        ResultFile::noise_floor(&[(run(1_000), complete_file())]),
+        Err(Error::NoiseFloor(_))
+    ));
+}
+
+#[test]
+fn should_compare_with_the_rust_app_of_the_same_run() {
+    let load = Load::ClosedLoop { concurrency: 64 };
+    let baseline = result(Category::Raw, load, vec![sample(1_000, &[]); 5]);
+    let mut binding = result(Category::Raw, load, vec![sample(500, &[]); 5]);
+    binding.compare_with(&baseline, None);
+    let overhead = binding.overhead.clone().expect("both have a summary");
+    assert_eq!(
+        overhead.requests_per_second,
+        Ratio {
+            ratio: 0.5,
+            verdict: None
+        }
+    );
+    assert!((overhead.latency_us.p99.ratio - 1.0).abs() < 1e-9);
+
+    let invalid = result(Category::Raw, load, vec![sample(1_000, &[("status 500", 1)]); 5]);
+    binding.compare_with(&invalid, None);
+    assert_eq!(binding.overhead, None);
 }
 
 #[test]

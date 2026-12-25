@@ -2,13 +2,13 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::host::HostInfo;
-use crate::statistics::{NoiseFloor, Percentiles, Summary, to_f64};
+use crate::host::{self, HostInfo};
+use crate::statistics::{Comparison, NoiseFloor, Percentiles, Summary, to_f64};
 use crate::workload::Category;
 use crate::{Error, schema};
 
@@ -25,7 +25,7 @@ pub struct ResultFile {
     schema_version: u32,
     pub run: Run,
     pub host: HostInfo,
-    /// `None` until it was measured on this host. Nothing may be compared without it.
+    /// `None` until it was measured on this host. No verdict is given without it.
     pub noise_floor: Option<NoiseFloor>,
     pub results: Vec<WorkloadResult>,
 }
@@ -56,6 +56,8 @@ pub struct WorkloadResult {
     pub samples: Vec<Sample>,
     /// `None` if too few runs were valid.
     pub summary: Option<Summary>,
+    /// Compared with the Rust app from the same run. `None` for that app, and if either has no summary.
+    pub overhead: Option<Comparison>,
 }
 
 /// The app under test.
@@ -118,6 +120,33 @@ pub struct Sample {
     pub peak_memory_bytes: u64,
 }
 
+impl Run {
+    /// This run, with the link to its workflow run if it is one of GitHub Actions.
+    ///
+    /// # Errors
+    /// As for [`host::commit`], or if the clock is wrong.
+    pub fn current(repository: &Path) -> Result<Self, Error> {
+        let started_at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|error| Error::Host(format!("its clock is wrong: {error}")))?
+            .as_secs();
+        let variable = |name| std::env::var(name).ok();
+        let workflow = variable("GITHUB_SERVER_URL")
+            .zip(variable("GITHUB_REPOSITORY"))
+            .zip(variable("GITHUB_RUN_ID"));
+        Ok(Self {
+            id: workflow.as_ref().map_or_else(
+                || format!("local-{started_at}"),
+                |(_, run)| format!("github-{run}-{started_at}"),
+            ),
+            started_at,
+            spikard_sha: host::commit(repository)?,
+            suite_sha: None,
+            url: workflow.map(|((server, repository), run)| format!("{server}/{repository}/actions/runs/{run}")),
+        })
+    }
+}
+
 impl Sample {
     /// Judge a run. A single unexpected response makes it invalid.
     #[must_use]
@@ -152,7 +181,17 @@ impl WorkloadResult {
             load,
             samples,
             summary,
+            overhead: None,
         }
+    }
+
+    /// Compare with the result of the Rust app for the same workload and load, from the same run.
+    pub fn compare_with(&mut self, baseline: &Self, noise_floor: Option<&NoiseFloor>) {
+        self.overhead = self
+            .summary
+            .as_ref()
+            .zip(baseline.summary.as_ref())
+            .map(|(app, baseline)| Comparison::new(app, baseline, noise_floor));
     }
 }
 
@@ -201,6 +240,37 @@ impl ResultFile {
             path: path.to_path_buf(),
             source,
         })
+    }
+
+    /// Measure the noise floor from pairs of files that were written by two runs of the same apps on one
+    /// host, with nothing changed in between.
+    ///
+    /// # Errors
+    /// If the runs were on different hosts, or a result of one has no counterpart or no summary.
+    pub fn noise_floor(pairs: &[(Self, Self)]) -> Result<NoiseFloor, Error> {
+        let Some((latest, _)) = pairs.last() else {
+            return Err(Error::NoiseFloor("there is no pair of files"));
+        };
+        let mut summaries = Vec::new();
+        for (first, second) in pairs {
+            if first.host != latest.host || second.host != latest.host {
+                return Err(Error::NoiseFloor("the files are from different hosts"));
+            }
+            if first.results.len() != second.results.len() {
+                return Err(Error::NoiseFloor("two files of a pair have different results"));
+            }
+            for result in &first.results {
+                let counterpart = second.results.iter().find(|other| {
+                    other.workload == result.workload
+                        && other.load == result.load
+                        && other.app.language == result.app.language
+                });
+                let counterpart = counterpart.ok_or(Error::NoiseFloor("two files of a pair have different results"))?;
+                let pair = result.summary.clone().zip(counterpart.summary.clone());
+                summaries.push(pair.ok_or(Error::NoiseFloor("a result has no summary"))?);
+            }
+        }
+        NoiseFloor::measure(latest.run.id.clone(), latest.host.clone(), &summaries)
     }
 
     /// The results by category. A table shows the results of one category only.

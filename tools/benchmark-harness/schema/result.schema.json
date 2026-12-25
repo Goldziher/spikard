@@ -26,7 +26,7 @@
     },
     "host": { "$ref": "#/$defs/host" },
     "noise_floor": {
-      "description": "The largest relative differences between two sets of runs of the same app on this host. A difference that is not larger is a tie. Null until it was measured; nothing may be compared then.",
+      "description": "The largest relative differences between two sets of runs of the same app on this host. A difference that is not larger is a tie. Null until it was measured; every verdict is null then.",
       "oneOf": [
         { "type": "null" },
         {
@@ -79,9 +79,13 @@
         "summary": {
           "description": "The valid runs taken together, or null if there were fewer than five.",
           "oneOf": [{ "$ref": "#/$defs/summary" }, { "type": "null" }]
+        },
+        "overhead": {
+          "description": "The app compared with the Rust app from the same run on the same host. Null for the Rust app itself, and if either has no summary.",
+          "oneOf": [{ "$ref": "#/$defs/comparison" }, { "type": "null" }]
         }
       },
-      "required": ["workload", "category", "app", "load", "samples", "summary"],
+      "required": ["workload", "category", "app", "load", "samples", "summary", "overhead"],
       "additionalProperties": false
     },
     "app": {
@@ -206,6 +210,41 @@
         "max": { "type": "number", "minimum": 0 }
       },
       "required": ["median", "min", "max"],
+      "additionalProperties": false
+    },
+    "ratio": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "description": "The median divided by that of the baseline.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "verdict": {
+          "description": "Whether the difference is larger than the noise floor. Null if there is no noise floor.",
+          "enum": ["tie", "higher", "lower", null]
+        }
+      },
+      "required": ["ratio", "verdict"],
+      "additionalProperties": false
+    },
+    "comparison": {
+      "type": "object",
+      "properties": {
+        "requests_per_second": { "$ref": "#/$defs/ratio" },
+        "latency_us": {
+          "type": "object",
+          "properties": {
+            "p50": { "$ref": "#/$defs/ratio" },
+            "p90": { "$ref": "#/$defs/ratio" },
+            "p99": { "$ref": "#/$defs/ratio" },
+            "p99_9": { "$ref": "#/$defs/ratio" }
+          },
+          "required": ["p50", "p90", "p99", "p99_9"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["requests_per_second", "latency_us"],
       "additionalProperties": false
     },
     "positive_spread": {
