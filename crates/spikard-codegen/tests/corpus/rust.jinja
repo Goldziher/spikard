@@ -1,0 +1,31 @@
+{% for text in comments %}
+{{ text | comment }}
+{% endfor %}
+{% for type in types %}
+{{ type.docs | docstring }}
+{% if type.is_enum %}
+pub enum {{ type.name }} {
+{% for member in type.members %}
+    #[member(name = {{ member.wire | string_literal }})]
+    {{ member.name }},
+{% endfor %}
+}
+{% else %}
+pub struct {{ type.name }} {
+{% for member in type.members %}
+    {{ member.docs | docstring(4) }}
+{% for example in member.examples %}
+    {{ example | comment(4) }}
+{% endfor %}
+    #[member(name = {{ member.wire | string_literal }}{% if member.default is not none %}, default = {{ member.default | string_literal }}{% endif %})]
+    pub {{ member.name }}: String,
+{% endfor %}
+}
+{% endif %}
+{% endfor %}
+{% for operation in operations %}
+{{ operation.docs | docstring }}
+pub fn {{ operation.name }}({% for parameter in operation.parameters %}{{ parameter.name }}: String, {% endfor %}) -> Vec<&'static str> {
+    [{% for parameter in operation.parameters %}{{ parameter.wire | string_literal }}, {% endfor %}{{ operation.path | string_literal }}]
+}
+{% endfor %}
