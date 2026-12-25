@@ -337,10 +337,13 @@ description = "Run all Rust tests"
 # first python on PATH. uv takes the python first on PATH (mise.toml's, or the one a CI job set up),
 # not a newer uv-managed one: spikard-cli's quality gates run python3 from PATH under that
 # PYTHONHOME, and a version mismatch fails them at interpreter start.
+# Those gates also run cargo on a generated project in a new temporary directory. Without a common target directory
+# each run compiles spikard and all its dependencies again, which was half of the time the tests took in CI.
 env = { UV_PYTHON_PREFERENCE = "only-system" }
 run = """
 export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
 export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
 cargo test --locked --workspace --release {{vars.alef_excludes}}
 """
 
@@ -351,14 +354,27 @@ run = 'RUST_BACKTRACE="${RUST_BACKTRACE:-1}" mise run rust:test'
 
 [tasks."rust:coverage"]
 description = "Test the core Rust crates and report their line coverage (writes rust-coverage.lcov)"
-# ~keep The interpreter setup is the one of rust:test, for the same reason.
+# ~keep The interpreter setup and the target directory are those of rust:test, for the same reasons.
 env = { UV_PYTHON_PREFERENCE = "only-system" }
 run = """
 rustup component add llvm-tools
 export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
 export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
 python3 scripts/ci/python/rust_coverage.py rust-coverage.lcov
 """
+
+[tasks."rust:test:uncovered"]
+description = "Run the Rust tests that rust:coverage leaves out: the doctests, and all tests of the other crates"
+# ~keep Together with rust:coverage this runs every test of rust:test. test_rust_coverage.py compares the crate lists.
+run = [
+  """\
+  cargo test --locked --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
+    --exclude spikard-codegen --exclude spikard-core --exclude spikard-graphql --exclude spikard-http""",
+  """\
+  cargo test --locked --doc --package spikard --package spikard-cli --package spikard-codegen \
+    --package spikard-core --package spikard-graphql --package spikard-http""",
+]
 
 [tasks."rust:check:msrv"]
 description = "Check the published crates build on the declared rust-version (1.99)"
