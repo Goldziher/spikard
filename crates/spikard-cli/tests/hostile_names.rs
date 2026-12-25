@@ -139,11 +139,15 @@ fn protobuf_names_that_are_reserved_words_are_valid_identifiers() {
         (TargetLanguage::Python, &["class Option(_message.Message):"]),
         (
             TargetLanguage::TypeScript,
-            &["export interface Record_ {", "option: Option"],
+            &["export interface Record_ {", "option?: Option | null;"],
         ),
         (
             TargetLanguage::Rust,
-            &["pub struct Option_ {", "pub r#type: String", "Option_"],
+            &[
+                "pub struct Option_ {",
+                "pub r#type: String",
+                "pub option: Option<Option_>,",
+            ],
         ),
         (TargetLanguage::Ruby, &["class Option", "end_"]),
         (

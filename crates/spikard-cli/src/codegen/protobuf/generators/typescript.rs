@@ -4,7 +4,7 @@
 //! Generated code uses async/await patterns with protobufjs library for runtime type support.
 
 use super::ProtobufGenerator;
-use super::base::map_proto_type_to_language;
+use super::base::{has_presence, map_proto_type_to_language, service_message_types};
 use crate::codegen::protobuf::schema::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
 use spikard_codegen::escape::{IdentifierKind, typescript};
@@ -55,7 +55,14 @@ impl ProtobufGenerator for TypeScriptProtobufGenerator {
         code.push_str("// Any manual changes will be overwritten on the next generation.\n");
         code.push('\n');
 
-        code.push_str("import * as $protobuf from \"protobufjs\";\n\n");
+        code.push_str("import * as $protobuf from \"protobufjs\";\n");
+        let types = service_message_types(schema, type_identifier);
+        if !types.is_empty() {
+            let names = types.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+            code.push_str("// Write the `messages` output to `messages.ts` next to this file.\n");
+            code.push_str(&format!("import type {{ {names} }} from \"./messages.js\";\n"));
+        }
+        code.push('\n');
 
         if let Some(package) = &schema.package {
             code.push_str(&format!(
@@ -137,7 +144,7 @@ impl TypeScriptProtobufGenerator {
                 }
 
                 let field_name = typescript::identifier(&field.name, IdentifierKind::Variable);
-                let is_optional = field.label == FieldLabel::Optional;
+                let is_optional = has_presence(field);
                 let is_repeated = field.label == FieldLabel::Repeated;
 
                 let field_type = map_proto_type_to_language(&field.field_type, "typescript", is_optional, is_repeated);
@@ -616,5 +623,77 @@ mod tests {
 
         assert!(code.contains("firstName: string"));
         assert!(code.contains("lastName: string"));
+    }
+
+    #[test]
+    fn a_message_field_can_be_absent() {
+        let field = |name: &str, field_type: ProtoType, label: FieldLabel| FieldDef {
+            name: name.to_string(),
+            number: 1,
+            field_type,
+            label,
+            oneof: None,
+            description: None,
+        };
+        let address = || ProtoType::Message("example.Address".to_string());
+        let message = MessageDef {
+            name: "Person".to_string(),
+            fields: vec![
+                field("address", address(), FieldLabel::None),
+                field("others", address(), FieldLabel::Repeated),
+            ],
+            description: None,
+        };
+
+        let code = TypeScriptProtobufGenerator.generate_message_interface(&message);
+
+        assert!(code.contains("  address?: Address | null;\n"), "{code}");
+        assert!(code.contains("  others: Address[];\n"), "{code}");
+    }
+
+    #[test]
+    fn the_services_output_imports_its_messages() {
+        use crate::codegen::protobuf::schema::{MethodDef, ServiceDef};
+
+        let method = |input: &str, output: &str| MethodDef {
+            name: format!("{input}_{output}"),
+            input_type: format!("example.{input}"),
+            output_type: output.to_string(),
+            input_streaming: false,
+            output_streaming: false,
+            description: None,
+        };
+        let schema = |methods: Vec<MethodDef>| ProtobufSchema {
+            package: None,
+            messages: std::collections::BTreeMap::new(),
+            services: std::collections::BTreeMap::from([(
+                "Greeter".to_string(),
+                ServiceDef {
+                    name: "Greeter".to_string(),
+                    full_name: "example.Greeter".to_string(),
+                    methods,
+                    description: None,
+                },
+            )]),
+            enums: std::collections::BTreeMap::new(),
+            imports: vec![],
+            syntax: "proto3".to_string(),
+            description: None,
+        };
+        let import = "\nimport type { Hello, Reply } from \"./messages.js\";\n";
+        let greeter = schema(vec![method("Hello", "Reply"), method("Reply", "Hello")]);
+
+        let services = TypeScriptProtobufGenerator
+            .generate_services(&greeter)
+            .expect("services");
+        assert!(services.contains(import), "{services}");
+        let complete = TypeScriptProtobufGenerator
+            .generate_complete(&greeter)
+            .expect("complete");
+        assert!(!complete.contains("./messages.js"), "{complete}");
+        let empty = TypeScriptProtobufGenerator
+            .generate_services(&schema(vec![]))
+            .expect("services");
+        assert!(!empty.contains("./messages.js"), "{empty}");
     }
 }
