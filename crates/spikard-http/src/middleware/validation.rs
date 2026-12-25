@@ -1,10 +1,9 @@
 //! JSON schema validation middleware
 
-use axum::http::HeaderValue;
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use serde_json::json;
-use spikard_core::problem::{CONTENT_TYPE_PROBLEM_JSON, ProblemDetails};
+use axum::http::{HeaderMap, HeaderValue};
+use spikard_core::ProblemCode;
+
+use crate::error::Error;
 
 fn trim_ascii_whitespace(bytes: &[u8]) -> &[u8] {
     let mut start = 0usize;
@@ -189,8 +188,7 @@ fn json_charset_value(content_type: &HeaderValue) -> Option<&[u8]> {
 /// For non-gRPC routes that happen to receive a gRPC content-type, the body
 /// passes through as raw bytes — exactly the same treatment as any other
 /// non-JSON, non-form content-type that reaches a non-gRPC route.
-#[allow(clippy::result_large_err)]
-pub fn validate_json_content_type(headers: &HeaderMap) -> Result<(), Response> {
+pub fn validate_json_content_type(headers: &HeaderMap) -> Result<(), Error> {
     if let Some(content_type_header) = headers.get(axum::http::header::CONTENT_TYPE) {
         if content_type_header.to_str().is_err() {
             return Ok(());
@@ -202,47 +200,22 @@ pub fn validate_json_content_type(headers: &HeaderMap) -> Result<(), Response> {
         let is_grpc = is_grpc_token(token);
 
         if !is_json && !is_form && !is_grpc {
-            let problem = ProblemDetails::new(
-                "https://goldziher.github.io/spikard/errors/unsupported-media-type",
-                "Unsupported Media Type",
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            )
-            .with_detail("Unsupported media type");
-            let body = problem.to_json().unwrap_or_else(|_| "{}".to_string());
-            return Err((
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                [(axum::http::header::CONTENT_TYPE, CONTENT_TYPE_PROBLEM_JSON)],
-                body,
-            )
-                .into_response());
+            return Err(Error::UnsupportedMediaType {
+                content_type: content_type_header.to_str().ok().map(str::to_string),
+            });
         }
     }
     Ok(())
 }
 
 /// Validate Content-Length header matches actual body size
-#[allow(clippy::result_large_err, clippy::collapsible_if)]
-pub fn validate_content_length(headers: &HeaderMap, actual_size: usize) -> Result<(), Response> {
+pub fn validate_content_length(headers: &HeaderMap, actual_size: usize) -> Result<(), Error> {
     if let Some(content_length_header) = headers.get(axum::http::header::CONTENT_LENGTH) {
         let Some(declared_length) = parse_ascii_usize(content_length_header.as_bytes()) else {
             return Ok(());
         };
         if declared_length != actual_size {
-            let problem = ProblemDetails::new(
-                "https://goldziher.github.io/spikard/errors/content-length-mismatch",
-                "Content-Length header mismatch",
-                StatusCode::BAD_REQUEST,
-            )
-            .with_detail("Content-Length header does not match actual body size");
-            let body = problem.to_json().unwrap_or_else(|_| {
-                json!({"error": "Content-Length header does not match actual body size"}).to_string()
-            });
-            return Err((
-                StatusCode::BAD_REQUEST,
-                [(axum::http::header::CONTENT_TYPE, CONTENT_TYPE_PROBLEM_JSON)],
-                body,
-            )
-                .into_response());
+            return Err(Error::ContentLengthMismatch);
         }
     }
     Ok(())
@@ -263,34 +236,30 @@ fn parse_ascii_usize(bytes: &[u8]) -> Option<usize> {
 }
 
 /// Validate Content-Type header and related requirements
-#[allow(clippy::result_large_err)]
-pub fn validate_content_type_headers(headers: &HeaderMap, _declared_body_size: usize) -> Result<(), Response> {
+pub fn validate_content_type_headers(headers: &HeaderMap, _declared_body_size: usize) -> Result<(), Error> {
     validate_content_type_headers_and_classify(headers, _declared_body_size).map(|_| ())
 }
 
 /// Validate Content-Type and return its classification (if present).
-#[allow(clippy::result_large_err)]
 pub fn validate_content_type_headers_and_classify(
     headers: &HeaderMap,
     _declared_body_size: usize,
-) -> Result<Option<ContentTypeKind>, Response> {
+) -> Result<Option<ContentTypeKind>, Error> {
     let Some(content_type) = headers.get(axum::http::header::CONTENT_TYPE) else {
         return Ok(None);
     };
 
     if !content_type.as_bytes().is_ascii() && content_type.to_str().is_err() {
-        let error_body = json!({
-            "error": "Invalid Content-Type header"
+        return Err(Error::BadRequest {
+            detail: "Invalid Content-Type header".to_string(),
         });
-        return Err((StatusCode::BAD_REQUEST, axum::Json(error_body)).into_response());
     }
 
     let token = token_before_semicolon(content_type.as_bytes());
     if !is_valid_content_type_token(token) {
-        let error_body = json!({
-            "error": "Invalid Content-Type header"
+        return Err(Error::BadRequest {
+            detail: "Invalid Content-Type header".to_string(),
         });
-        return Err((StatusCode::BAD_REQUEST, axum::Json(error_body)).into_response());
     }
 
     let is_json = is_json_like_token(token);
@@ -298,10 +267,9 @@ pub fn validate_content_type_headers_and_classify(
     let is_form = is_form_urlencoded_token(token);
 
     if is_multipart && !multipart_has_boundary(content_type) {
-        let error_body = json!({
-            "error": "multipart/form-data requires 'boundary' parameter"
+        return Err(Error::BadRequest {
+            detail: "multipart/form-data requires 'boundary' parameter".to_string(),
         });
-        return Err((StatusCode::BAD_REQUEST, axum::Json(error_body)).into_response());
     }
 
     if is_json
@@ -310,23 +278,13 @@ pub fn validate_content_type_headers_and_classify(
         && !charset.eq_ignore_ascii_case(b"utf8")
     {
         let charset_str = String::from_utf8_lossy(charset);
-        let problem = ProblemDetails::new(
-            "https://goldziher.github.io/spikard/errors/unsupported-charset",
-            "Unsupported Charset",
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-        )
-        .with_detail(format!(
-            "Unsupported charset '{}' for JSON. Only UTF-8 is supported.",
-            charset_str
-        ));
-
-        let body = problem.to_json().unwrap_or_else(|_| "{}".to_string());
-        return Err((
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            [(axum::http::header::CONTENT_TYPE, CONTENT_TYPE_PROBLEM_JSON)],
-            body,
-        )
-            .into_response());
+        return Err(Error::Rejected {
+            code: ProblemCode::UnsupportedCharset,
+            detail: Some(format!(
+                "Unsupported charset '{charset_str}' for JSON. Only UTF-8 is supported."
+            )),
+            retry_after: None,
+        });
     }
 
     let kind = if is_json {
@@ -345,7 +303,7 @@ pub fn validate_content_type_headers_and_classify(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::HeaderValue;
+    use axum::http::StatusCode;
 
     #[test]
     fn validate_content_length_accepts_matching_sizes() {
@@ -361,13 +319,23 @@ mod tests {
         headers.insert(axum::http::header::CONTENT_LENGTH, HeaderValue::from_static("10"));
 
         let err = validate_content_length(&headers, 4).expect_err("expected mismatch");
-        assert_eq!(err.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(
-            err.headers()
-                .get(axum::http::header::CONTENT_TYPE)
-                .and_then(|value| value.to_str().ok()),
-            Some(CONTENT_TYPE_PROBLEM_JSON)
-        );
+        assert_eq!(err.code(), ProblemCode::ContentLengthMismatch);
+    }
+
+    #[test]
+    fn a_content_type_without_a_subtype_is_a_bad_request() {
+        for content_type in ["json", "/json", "application/", "application /json"] {
+            let mut headers = HeaderMap::new();
+            headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+
+            let error = validate_content_type_headers(&headers, 0).expect_err("the header is malformed");
+
+            assert_eq!(error.code(), ProblemCode::BadRequest, "{content_type}");
+            assert_eq!(
+                error.to_problem().detail.as_deref(),
+                Some("Invalid Content-Type header")
+            );
+        }
     }
 
     #[test]

@@ -1,7 +1,12 @@
 //! Multipart form-data parsing
 
 use axum::extract::Multipart;
+use axum::extract::multipart::MultipartError;
+use axum::http::StatusCode;
 use serde_json::json;
+use spikard_core::ProblemCode;
+
+use crate::error::Error;
 
 /// Build the JSON object that represents one uploaded file.
 ///
@@ -36,15 +41,22 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
 /// - Mixed files and data → combined in single JSON object
 /// - Files that are not valid UTF-8 → base64 content plus `"content_encoding": "base64"`
 /// - Multiple values with same field name → aggregated into arrays
-pub async fn parse_multipart_to_json(
-    mut multipart: Multipart,
-) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+///
+/// # Errors
+///
+/// Returns an error when the body is malformed, has a field without a name or is larger than its limit.
+pub async fn parse_multipart_to_json(mut multipart: Multipart) -> Result<serde_json::Value, Error> {
     use rustc_hash::FxHashMap;
 
     let mut field_values: FxHashMap<String, Vec<serde_json::Value>> = FxHashMap::default();
 
-    while let Some(field) = multipart.next_field().await? {
-        let name = field.name().ok_or("Field missing name")?.to_string();
+    while let Some(field) = multipart.next_field().await.map_err(rejected_body)? {
+        let name = field
+            .name()
+            .ok_or_else(|| Error::MalformedBody {
+                detail: "Invalid multipart body: a field has no name".to_string(),
+            })?
+            .to_string();
 
         let field_value = if let Some(filename) = field.file_name() {
             let filename = filename.to_string();
@@ -53,10 +65,10 @@ pub async fn parse_multipart_to_json(
                 .map(|ct| ct.to_string())
                 .unwrap_or_else(|| "application/octet-stream".to_string());
 
-            let bytes = field.bytes().await?;
+            let bytes = field.bytes().await.map_err(rejected_body)?;
             file_part_to_json(&filename, &content_type, &bytes)
         } else {
-            let value = field.text().await?;
+            let value = field.text().await.map_err(rejected_body)?;
 
             if (value.starts_with('[') && value.ends_with(']')) || (value.starts_with('{') && value.ends_with('}')) {
                 if let Ok(parsed_json) = serde_json::from_str::<serde_json::Value>(&value) {
@@ -85,6 +97,19 @@ pub async fn parse_multipart_to_json(
         .collect();
 
     Ok(json!(result))
+}
+
+fn rejected_body(error: MultipartError) -> Error {
+    if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        return Error::Rejected {
+            code: ProblemCode::PayloadTooLarge,
+            detail: Some("The multipart body is larger than the limit".to_string()),
+            retry_after: None,
+        };
+    }
+    Error::MalformedBody {
+        detail: format!("Invalid multipart body: {}", error.body_text()),
+    }
 }
 
 #[cfg(test)]
