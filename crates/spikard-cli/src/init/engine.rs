@@ -4,10 +4,16 @@
 //! initialization workflow: request validation, scaffolder selection,
 //! file creation, and user guidance generation.
 
+use super::scaffolder::ScaffoldedFile;
 use crate::codegen::{RenderedFile, TargetLanguage};
+use crate::coordinates;
+use crate::workspace::PROJECT_FILE;
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 use thiserror::Error;
+
+/// Example schema of a new project.
+const SCHEMA_FILE: &str = "api/openapi.yaml";
 
 /// Errors that can occur during project initialization.
 ///
@@ -105,6 +111,59 @@ pub struct InitPlan {
     pub files: Vec<RenderedFile>,
     /// Next steps to guide the user
     pub next_steps: Vec<String>,
+}
+
+/// The project file and the schema that it refers to, which every language gets.
+fn project_files(project_name: &str, language: TargetLanguage) -> [ScaffoldedFile; 2] {
+    let lang = match language {
+        TargetLanguage::Python => coordinates::PYTHON.id,
+        TargetLanguage::TypeScript => coordinates::TYPESCRIPT.id,
+        TargetLanguage::Rust => coordinates::RUST.id,
+        TargetLanguage::Ruby => coordinates::RUBY.id,
+        TargetLanguage::Php => coordinates::PHP.id,
+        TargetLanguage::Elixir => coordinates::ELIXIR.id,
+    };
+    let project_file = format!(
+        r#"# What `spikard generate` generates. Relative paths start at the directory of this file.
+
+[generate]
+lang = "{lang}"
+out = "generated"
+
+[[generate.openapi]]
+schema = "{SCHEMA_FILE}"
+"#
+    );
+    let schema = format!(
+        r##"openapi: 3.0.3
+info:
+  title: "{project_name}"
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        "200":
+          description: The service is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+"##
+    );
+    [
+        ScaffoldedFile::new(PROJECT_FILE.into(), project_file),
+        ScaffoldedFile::new(SCHEMA_FILE.into(), schema),
+    ]
 }
 
 /// Orchestrates the project initialization workflow.
@@ -222,6 +281,7 @@ impl InitEngine {
             .scaffold(&request.project_dir, &request.project_name)
             .context("Failed to scaffold project files")?
             .into_iter()
+            .chain(project_files(&request.project_name, request.language))
             .map(|file| {
                 RenderedFile::scaffolded(
                     request.project_dir.join(&file.path),
@@ -230,10 +290,9 @@ impl InitEngine {
                 )
             })
             .collect();
-        Ok(InitPlan {
-            files,
-            next_steps: scaffolder.next_steps(&request.project_name),
-        })
+        let mut next_steps = scaffolder.next_steps(&request.project_name);
+        next_steps.push("spikard generate".to_string());
+        Ok(InitPlan { files, next_steps })
     }
 
     /// Get the appropriate scaffolder for a language
