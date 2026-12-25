@@ -5,7 +5,7 @@
 
 **One web toolkit, every language.**
 
-Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings that alef generates from it. It is for teams that write services in more than one language, and that want an API contract (OpenAPI, AsyncAPI, GraphQL SDL, OpenRPC or Protobuf) to come before the handlers. Choose it to get the same Rust routing, validation and middleware in each language that has a server, and one command-line tool that writes types and handler stubs from the contract, for you or for a coding agent over MCP.
+Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings that alef generates from it. It is for teams that write services in more than one language, and that want an API contract (OpenAPI, AsyncAPI, GraphQL SDL, OpenRPC or Protobuf) to come before the handlers. Its goal is the same Rust routing, validation and middleware in every language that has a server (the [features page](https://goldziher.github.io/spikard/features/) shows what each binding has today), with one command-line tool that writes types and handler stubs from the contract, for you or for a coding agent over MCP.
 
 **Rust core** · Python · TypeScript · Ruby · PHP · Elixir · Go · Java · C# · Kotlin · Dart · Swift · Zig · WASM · C FFI
 
@@ -33,7 +33,7 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 | Tier from 1.0.0 | Bindings | Promise |
 | --- | --- | --- |
 | 1: stable | Python, TypeScript/Node, Ruby | Semantic versioning |
-| 2: preview | PHP, Elixir, Go, Java, Kotlin, C#, C FFI | May break in any release |
+| 2: preview | PHP, Elixir, Go, Java, Kotlin, C#, C FFI | May break in any release; the [C ABI rules](https://goldziher.github.io/spikard/concepts/versioning/#c-abi) still apply |
 | 3: experimental | Swift, Dart, Zig, WebAssembly, Kotlin-Android | None |
 
 No tier is in force before 1.0.0. See [Versioning and stability](https://goldziher.github.io/spikard/concepts/versioning/#binding-tiers).
@@ -49,7 +49,7 @@ No tier is in force before 1.0.0. See [Versioning and stability](https://goldzih
 | **Tower middleware** | Compression, rate limiting, timeouts, request IDs, JWT/API-key auth, and static file serving. |
 | **Lifecycle hooks** | `on_request`, `pre_validation`, `pre_handler`, `on_response` and `on_error`, in the Rust crates only today. |
 | **WebSocket & SSE** | WebSocket and Server-Sent Events, in the Rust crates only today. |
-| **Fixture-driven testing** | Shared JSON fixtures drive tests across language bindings for behavioral consistency. |
+| **Fixture-driven testing** | The generated e2e suites share JSON fixtures, but [not all of them exercise the real binding yet](https://github.com/Goldziher/spikard/issues/212). |
 | **CLI & MCP server** | Initialize projects, generate code, validate schemas, and integrate with MCP-compatible tools. |
 
 The [features page](https://goldziher.github.io/spikard/features/) links each feature to its test or example, and the
@@ -228,7 +228,8 @@ Run `mise tasks ls` for the full task catalog.
   Tier 3 bindings will publish it as a pre-release. See
   [Versioning and stability](https://goldziher.github.io/spikard/concepts/versioning/) for the tiers.
 - The [roadmap](https://goldziher.github.io/spikard/roadmap/) lists what 1.0.0 will contain and what comes after it.
-- E2E coverage is fixture-driven and shared across supported language targets.
+- The generated e2e suites share one set of fixtures, but not all of them exercise the real binding yet
+  ([#212](https://github.com/Goldziher/spikard/issues/212)).
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on modifying generated bindings.
 
 </details>

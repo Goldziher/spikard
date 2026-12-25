@@ -1,6 +1,6 @@
 # Spikard Documentation
 
-Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings that alef generates from it. It is for teams that write services in more than one language, and that want an API contract (OpenAPI, AsyncAPI, GraphQL SDL, OpenRPC or Protobuf) to come before the handlers. Choose it to get the same Rust routing, validation and middleware in each language that has a server, and one command-line tool that writes types and handler stubs from the contract, for you or for a coding agent over MCP.
+Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings that alef generates from it. It is for teams that write services in more than one language, and that want an API contract (OpenAPI, AsyncAPI, GraphQL SDL, OpenRPC or Protobuf) to come before the handlers. Its goal is the same Rust routing, validation and middleware in every language that has a server (the [features page](features.md) shows what each binding has today), with one command-line tool that writes types and handler stubs from the contract, for you or for a coding agent over MCP.
 
 !!! warning "Experimental"
 
@@ -14,7 +14,7 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 | Tier from 1.0.0 | Bindings | Promise |
 | --- | --- | --- |
 | 1: stable | Python, TypeScript/Node, Ruby | Semantic versioning |
-| 2: preview | PHP, Elixir, Go, Java, Kotlin, C#, C FFI | May break in any release |
+| 2: preview | PHP, Elixir, Go, Java, Kotlin, C#, C FFI | May break in any release; the [C ABI rules](concepts/versioning.md#c-abi) still apply |
 | 3: experimental | Swift, Dart, Zig, WebAssembly, Kotlin-Android | None |
 
 No tier is in force before 1.0.0. See [Versioning and stability](concepts/versioning.md#binding-tiers).
