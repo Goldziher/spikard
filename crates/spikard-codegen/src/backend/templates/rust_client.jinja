@@ -23,7 +23,7 @@ use std::fmt;
 use std::future::Future;
 
 use axum::body::Bytes;
-use axum::http::header::{ACCEPT, CONTENT_TYPE, COOKIE};
+use axum::http::header::{ {%- if "accept" in client.uses %}ACCEPT, {% endif %}CONTENT_TYPE, COOKIE};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, Uri};
 use serde::Serialize;
 use serde::de::DeserializeOwned;

@@ -826,6 +826,9 @@ impl<'a> Builder<'a, '_> {
         let ty = self.expression(schema, Site::operation(&media_type.pointer));
         let is_struct = body.required && !ty.nullable && self.is_object(&schema.ty);
         self.uses.insert("body");
+        if ty.kind != "named" {
+            self.uses.insert("inline_body");
+        }
         if !is_struct {
             self.uses.insert("other_body");
         }

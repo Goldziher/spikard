@@ -15,8 +15,8 @@ use crate::ir::{
     Schema,
 };
 
-/// Functions of the client and the tests in Rust and TypeScript that are not operations.
-const RESERVED_FUNCTIONS: [&str; 6] = ["connect", "constructor", "new", "sample", "with_header", "with_query"];
+/// Functions of a Rust client and its tests that are not operations.
+const RUST_FUNCTIONS: [&str; 6] = ["connect", "new", "sample", "send", "with_header", "with_query"];
 
 /// Names that the annotations and the bodies of the methods of a Python client use. A method or a
 /// parameter with one of these would hide it.
@@ -40,6 +40,7 @@ pub(super) struct ClientView {
     /// - `inline_schemas`: an answer is checked against a schema that is written in place
     /// - `path`: a path has a parameter
     /// - `tests`, `inputs`, `samples`: there is a test, one with an input and one with a value
+    /// - `accept`: a request has an `Accept` header
     /// - `bodies`: a request has a body
     /// - `credentials`: there is a test with credentials
     /// - `answers`: an answer has a body in JSON
@@ -193,7 +194,9 @@ impl<'a> Builder<'a, '_> {
         match self.profile.language {
             Language::Python => &PYTHON_NAMES,
             Language::Ruby => &RUBY_METHODS,
-            _ => &RESERVED_FUNCTIONS,
+            Language::Rust => &RUST_FUNCTIONS,
+            // The private members have names of their own, and `constructor` is a reserved word.
+            _ => &[],
         }
     }
 
@@ -424,6 +427,9 @@ impl ClientView {
             }
             if call.path.iter().any(|segment| segment.name.is_some()) {
                 self.uses.insert("path");
+            }
+            if call.accept.is_some() {
+                self.uses.insert("accept");
             }
             if call.is_tested {
                 self.uses.insert("tests");

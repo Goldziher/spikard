@@ -71,6 +71,7 @@ export type {{ call.response_name }} =
 
 /** Calls the operations of the API. */
 export class Client {
+{% if client.operations %}
   readonly #baseUrl: string;
   readonly #options: ClientOptions;
 
@@ -79,6 +80,10 @@ export class Client {
     this.#baseUrl = baseUrl.replace(/\/+$/, "");
     this.#options = options;
   }
+{% else %}
+  // The document has no operation that a client can call.
+  constructor(_baseUrl: string, _options: ClientOptions = {}) {}
+{% endif %}
 {% for call in client.operations %}
 
 {% if call.docs is not none %}
@@ -120,6 +125,7 @@ export class Client {
 {% endif %}
   }
 {% endfor %}
+{% if client.operations %}
 
   async #send(call: Call): Promise<Answer> {
     const { headers = {}, query = {}, fetch = globalThis.fetch } = this.#options;
@@ -150,7 +156,9 @@ export class Client {
       throw cause instanceof ClientError ? cause : new ClientError("the request failed", undefined, cause);
     }
   }
+{% endif %}
 }
+{% if client.operations %}
 
 type Pairs = ReadonlyArray<readonly [name: string, value: unknown]>;
 
@@ -165,11 +173,13 @@ interface Call {
   contentType?: string;
   body?: unknown;
 }
+{% endif %}
 
 interface Answer {
   status: number;
   body: Uint8Array;
 }
+{% if client.operations %}
 
 /** The parameters as text: none for a value that is missing, and one for every item of an array. */
 function texts(parameters: Pairs = []): Array<[name: string, value: string]> {
@@ -197,6 +207,7 @@ function cookie(name: string, value: string): string {
   }
   return `${name}=${value}`;
 }
+{% endif %}
 {% if "inline_schemas" in client.uses or "model_schemas" in client.uses %}
 
 function decode<T>(answer: Answer, schema: { parse(value: unknown): T }): T {

@@ -303,18 +303,25 @@ fn names_of_the_document_do_not_clash_with_those_of_the_client() {
         },
         "put": operation("connect"),
         "delete": operation("perform"),
-        "patch": operation("models")
+        "patch": operation("models"),
+        "options": operation("send")
     } });
     let rust = project(Backend::Rust, &paths, &json!({}));
     for line in [
         "pub async fn new2(",
         "pub async fn connect2(",
+        "pub async fn send2(",
         "    pub body2: String,\n    pub body: String,\n",
     ] {
         assert_contains(file(&rust, "client"), line);
     }
     let typescript = project(Backend::TypeScript, &paths, &json!({}));
-    for line in ["async constructor_(", "  body2: string;\n  body: string;\n"] {
+    for line in [
+        "async constructor_(",
+        "async send(",
+        "async #send(",
+        "  body2: string;\n  body: string;\n",
+    ] {
         assert_contains(file(&typescript, "client"), line);
     }
     let python = project(MSGSPEC, &paths, &json!({}));
@@ -610,4 +617,48 @@ fn a_python_client_decodes_a_union_with_the_function_of_the_models() {
             "type=models.Pet, dec_hook=models.decode_union)",
         );
     }
+}
+
+/// The compiler refuses an unused import and an unused private member where the lints of the user do.
+#[test]
+fn a_client_declares_only_what_it_uses() {
+    let without_content = project(
+        Backend::Rust,
+        &json!({ "/notes": { "get": operation("listNotes") } }),
+        &json!({}),
+    );
+    assert!(!file(&without_content, "client").contains("ACCEPT"));
+    let mut get = operation("listNotes");
+    get["responses"] = json!({ "200": { "description": "All", "content": { "text/plain": {} } } });
+    let with_content = project(Backend::Rust, &json!({ "/notes": { "get": get } }), &json!({}));
+    assert_contains(
+        file(&with_content, "client"),
+        "use axum::http::header::{ACCEPT, CONTENT_TYPE, COOKIE};",
+    );
+
+    let empty = project(Backend::TypeScript, &json!({}), &json!({}));
+    let client = file(&empty, "client");
+    assert_contains(client, "constructor(_baseUrl: string, _options: ClientOptions = {}) {}");
+    for name in ["#", "interface Call", "Pairs", "function "] {
+        assert!(!client.contains(name), "`{name}` is in\n{client}");
+    }
+}
+
+#[test]
+fn typescript_routes_import_zod_only_for_a_schema_of_their_own() {
+    let import = "import { z } from \"zod\";";
+    let routes = |schema: &Value| {
+        let mut post = operation("addNote");
+        post["requestBody"] = json!({ "required": true, "content": { "application/json": { "schema": schema } } });
+        let schemas = json!({ "Note": { "type": "object", "properties": { "text": { "type": "string" } } } });
+        let project = project(Backend::TypeScript, &json!({ "/notes": { "post": post } }), &schemas);
+        file(&project, "routes").to_owned()
+    };
+    let named = routes(&json!({ "$ref": "#/components/schemas/Note" }));
+    assert!(!named.contains(import), "{named}");
+    assert_contains(&named, "body: models.NoteSchema,");
+    assert_contains(
+        &routes(&json!({ "type": "array", "items": { "type": "string" } })),
+        import,
+    );
 }

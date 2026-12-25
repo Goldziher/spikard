@@ -48,7 +48,7 @@ Promise<TypedResponse{% if operation.response is not none %}<{{ type(operation.r
 {% if part in ["sketch", "routes"] %}
 import { App{% if credentials | selectattr("kind", "eq", "jwt") %}, type JwtAuthConfig{% endif %}{% if operations %}, type TypedRequest, type TypedResponse{% endif %} } from "@spikard/node";
 {% endif %}
-{% if part == "models" and types or part in ["sketch", "routes"] and (part == "sketch" and types or uses | select("in", ["body", "path", "query"])) %}
+{% if part == "models" and types or part == "sketch" and types or part in ["sketch", "routes"] and uses | select("in", ["inline_body", "path", "query"]) %}
 import { z } from "zod";
 {% endif %}
 {% if part == "routes" and "named" in uses %}
