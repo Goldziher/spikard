@@ -10,12 +10,14 @@ use crate::codegen::graphql::spec_parser::{
 };
 use anyhow::{Result, anyhow, bail};
 use graphql_parser::schema::{Definition, TypeDefinition, Value, parse_schema};
+use heck::ToShoutySnakeCase;
 use spikard_codegen::escape::{IdentifierKind, Language, Scope, php};
 use std::collections::{BTreeMap, BTreeSet};
 
 const BUILT_IN_SCALARS: [&str; 5] = ["String", "Int", "Float", "Boolean", "ID"];
-/// The directives of the GraphQL specification, which webonyx/graphql-php brings along.
-const BUILT_IN_DIRECTIVES: [&str; 5] = ["skip", "include", "deprecated", "specifiedBy", "oneOf"];
+/// The directives that every version of webonyx/graphql-php brings along. `specifiedBy` and `oneOf`
+/// are not among them.
+const BUILT_IN_DIRECTIVES: [&str; 3] = ["skip", "include", "deprecated"];
 /// The type of an object of which `PHPDoc` cannot say more.
 const ANY_OBJECT: &str = "array<string, mixed>";
 
@@ -121,13 +123,31 @@ fn ensure_declared(schema: &GraphQLSchema) -> Result<()> {
                 .flat_map(|definition| &definition.input_fields)
                 .map(|field| &field.type_name),
         )
-        .chain(types.flat_map(|definition| &definition.possible_types));
+        .chain(types.flat_map(|definition| definition.possible_types.iter().chain(&definition.interfaces)));
     for name in names {
         if !is_declared(name) {
             bail!("The GraphQL schema uses the type `{name}` and does not declare it");
         }
     }
     Ok(())
+}
+
+/// The interfaces that the type `name` implements. A root type is not among the types of the schema,
+/// so only the interface tells.
+fn interfaces_setting(name: &str, schema: &GraphQLSchema, classes: &Classes) -> Option<Setting> {
+    let declared = schema.types.get(name).map(|definition| &definition.interfaces);
+    let interfaces: Vec<_> = declared_types(schema)
+        .filter(|(_, other)| other.kind == TypeKind::Interface)
+        .filter(|(interface, definition)| {
+            definition.possible_types.iter().any(|object| object == name)
+                || declared.is_some_and(|declared| declared.contains(interface))
+        })
+        .map(|(interface, _)| classes.instance(interface))
+        .collect();
+    (!interfaces.is_empty()).then(|| Setting {
+        key: "interfaces",
+        value: array(&interfaces, true),
+    })
 }
 
 /// The method of the resolver class for each of `fields`. PHP ignores the case of a method name.
@@ -405,22 +425,13 @@ impl PhpGenerator {
         let base = match definition.kind {
             TypeKind::Object => {
                 settings.push(self.fields_setting(&definition.fields, classes)?);
-                let interfaces: Vec<_> = declared_types(schema)
-                    .filter(|(_, other)| other.kind == TypeKind::Interface)
-                    .filter(|(_, interface)| interface.possible_types.iter().any(|object| object == name))
-                    .map(|(interface, _)| classes.instance(interface))
-                    .collect();
-                if !interfaces.is_empty() {
-                    settings.push(Setting {
-                        key: "interfaces",
-                        value: array(&interfaces, true),
-                    });
-                }
+                settings.extend(interfaces_setting(name, schema, classes));
                 "ObjectType"
             }
             TypeKind::Interface => {
                 comment.push_str("\n *\n * The key `__typename` of a resolved value names its object type.");
                 settings.push(self.fields_setting(&definition.fields, classes)?);
+                settings.extend(interfaces_setting(name, schema, classes));
                 "InterfaceType"
             }
             TypeKind::Union => {
@@ -480,7 +491,13 @@ impl PhpGenerator {
         Ok(type_class(&comment, &classes.class(name), base, "", &settings))
     }
 
-    fn root_class(&self, name: &str, fields: &[GraphQLField], classes: &Classes) -> Result<String> {
+    fn root_class(
+        &self,
+        name: &str,
+        fields: &[GraphQLField],
+        schema: &GraphQLSchema,
+        classes: &Classes,
+    ) -> Result<String> {
         let entries = fields
             .iter()
             .zip(resolver_methods(fields))
@@ -491,6 +508,7 @@ impl PhpGenerator {
             key: "fields",
             value: array(&entries, true),
         });
+        settings.extend(interfaces_setting(name, schema, classes));
         Ok(type_class(
             &format!("{name} type"),
             &classes.class(name),
@@ -734,7 +752,7 @@ impl GraphQLGenerator for PhpGenerator {
         }
         for (name, fields) in root_types(schema) {
             if !fields.is_empty() {
-                code.push_str(&self.root_class(name, fields, &classes)?);
+                code.push_str(&self.root_class(name, fields, schema, &classes)?);
             }
         }
         code.push_str(&self.registry(&classes));
@@ -780,21 +798,24 @@ impl GraphQLGenerator for PhpGenerator {
             let locations: Vec<_> = directive
                 .locations
                 .iter()
-                .map(|location| format!("'{}'", php::identifier(location, IdentifierKind::Constant)))
+                // The parser calls a location `FieldDefinition` or `FIELD_DEFINITION`, as its source does.
+                .map(|location| php::string_literal(&location.to_shouty_snake_case()).to_string())
                 .collect();
             entries.push(format!("'locations' => [{}]", locations.join(", ")));
             entries.push(self.arguments_config(&directive.arguments, &classes)?);
             directives.push(format!(
-                "new \\GraphQL\\Type\\Definition\\Directive([{}])",
+                "'{}' => new \\GraphQL\\Type\\Definition\\Directive([{}])",
+                directive.name,
                 entries.join(", ")
             ));
         }
         if !directives.is_empty() {
-            directives.insert(
-                0,
-                "...array_values(\\GraphQL\\GraphQL::getStandardDirectives())".to_owned(),
-            );
-            settings.push_str(&format!("            'directives' => {},\n", array(&directives, false)));
+            // By name, so that a declared directive replaces one that a later version of the library has.
+            directives.insert(0, "...\\GraphQL\\GraphQL::getStandardDirectives()".to_owned());
+            settings.push_str(&format!(
+                "            'directives' => array_values({}),\n",
+                array(&directives, false)
+            ));
         }
 
         let mut code = file_header("GraphQL");
