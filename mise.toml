@@ -966,7 +966,14 @@ run = ["mix deps.get", "mix test"]
 [tasks."test-apps:go"]
 description = "Run Go published package test app"
 dir = "test_apps/go"
-run = ["go mod download", "go build -o cmd/harness/harness ./cmd/harness/", "go test ./..."]
+# ~keep The module has no native library. Its cmd/setup downloads it and writes the linker flags into the harness, the only
+# ~keep package that imports the module. Not -print-env: Go keeps the quotes it prints around the path.
+run = [
+  "go mod download",
+  "go run github.com/Goldziher/spikard/packages/go/cmd/setup -dir cmd/harness",
+  "go build -o cmd/harness/harness ./cmd/harness/",
+  "go test ./...",
+]
 
 [tasks."test-apps:java"]
 description = "Run Java published package test app"

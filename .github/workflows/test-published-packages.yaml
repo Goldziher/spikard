@@ -256,25 +256,32 @@ jobs:
         with:
           php-version: ${{ matrix.php-version }}
 
-      - name: Update composer.json version
-        working-directory: test_apps/php
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          cache-key-prefix: test-published-php-${{ matrix.os }}
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+
+      # ~keep Composer does not install a package of type php-ext; PIE does. The suite checks the version it loads.
+      - name: Install the extension
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).php }}
         run: |
-          jq ".require[\"goldziher/spikard\"] = \"$VERSION\"" composer.json > composer.json.tmp
-          mv composer.json.tmp composer.json
+          python3 scripts/ci/release/pin_test_app.py php "$VERSION"
+          bash test_apps/php/install.sh "$VERSION"
 
-      - name: Update composer.lock
+      # ~keep composer.lock holds PHPUnit 13, which PHP 8.3 cannot run.
+      - name: Resolve the dependencies for this PHP
         working-directory: test_apps/php
-        run: composer update goldziher/spikard --no-interaction
-
-      - name: Install dependencies
-        working-directory: test_apps/php
-        run: composer install --no-interaction
+        run: composer update --no-interaction
 
       - name: Run tests
-        working-directory: test_apps/php
-        run: composer test
+        run: mise run test-apps:php
 
   test-rust:
     name: Test Rust crate (${{ matrix.os }}, Rust ${{ matrix.rust-version }})
