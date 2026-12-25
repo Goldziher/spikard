@@ -462,7 +462,8 @@
           "data": null,
           "errors": [
             {
-              "message": "Query is too complex."
+              "message": "Query is too complex.",
+              "extensions": { "code": "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED" }
             }
           ]
         }
@@ -519,13 +520,164 @@
           "data": null,
           "errors": [
             {
-              "message": "Query is nested too deep."
+              "message": "Query is nested too deep.",
+              "extensions": { "code": "GRAPHQL_DEPTH_LIMIT_EXCEEDED" }
             }
           ]
         }
       }
     },
     "tags": ["graphql_operations", "depth", "limit", "error"]
+  },
+  {
+    "id": "graphql_ops_default_depth_limit",
+    "description": "Tests that a query nested past the default depth limit of 15 is rejected when the route sets no limit",
+    "category": "graphql_operations",
+    "docs": {
+      "topic": "graphql_operations",
+      "stem": "graphql_ops_default_depth_limit"
+    },
+    "http": {
+      "handler": {
+        "route": "/graphql",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string" }
+          },
+          "required": ["query"]
+        },
+        "middleware": {
+          "graphql": {
+            "enabled": true,
+            "schema": "type Query { node: Node } type Node { child: Node name: String }",
+            "response_data": { "node": null }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "headers": { "Content-Type": "application/json" },
+        "body": {
+          "query": "{ node { child { child { child { child { child { child { child { child { child { child { child { child { child { child { name } } } } } } } } } } } } } } } }"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "data": null,
+          "errors": [
+            {
+              "message": "Query is nested too deep.",
+              "extensions": { "code": "GRAPHQL_DEPTH_LIMIT_EXCEEDED" }
+            }
+          ]
+        }
+      }
+    },
+    "tags": ["graphql_operations", "depth", "limit", "default", "error"]
+  },
+  {
+    "id": "graphql_ops_default_complexity_limit",
+    "description": "Tests that a query over the default complexity limit of 1000 is rejected when the route sets no limit",
+    "category": "graphql_operations",
+    "docs": {
+      "topic": "graphql_operations",
+      "stem": "graphql_ops_default_complexity_limit"
+    },
+    "http": {
+      "handler": {
+        "route": "/graphql",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string" }
+          },
+          "required": ["query"]
+        },
+        "middleware": {
+          "graphql": {
+            "enabled": true,
+            "schema": "type Query { hello: String! }",
+            "response_data": { "hello": "world" }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "headers": { "Content-Type": "application/json" },
+        "body": {
+          "query": "{ ...A ...A ...A ...A ...A ...A ...A ...A ...A ...A ...A } fragment A on Query { ...B ...B ...B ...B ...B ...B ...B ...B ...B ...B } fragment B on Query { hello hello hello hello hello hello hello hello hello hello }"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "data": null,
+          "errors": [
+            {
+              "message": "Query is too complex.",
+              "extensions": { "code": "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED" }
+            }
+          ]
+        }
+      }
+    },
+    "tags": ["graphql_operations", "complexity", "limit", "default", "error"]
+  },
+  {
+    "id": "graphql_ops_default_introspection_disabled",
+    "description": "Tests that an introspection query is rejected when the route does not enable introspection",
+    "category": "graphql_operations",
+    "docs": {
+      "topic": "graphql_operations",
+      "stem": "graphql_ops_default_introspection_disabled"
+    },
+    "http": {
+      "handler": {
+        "route": "/graphql",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string" }
+          },
+          "required": ["query"]
+        },
+        "middleware": {
+          "graphql": {
+            "enabled": true,
+            "schema": "type Query { hello: String! }",
+            "response_data": { "hello": "world" }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "headers": { "Content-Type": "application/json" },
+        "body": {
+          "query": "{ __schema { queryType { name } } }"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "data": null,
+          "errors": [
+            {
+              "message": "Unknown field \"__schema\" on type \"Query\".",
+              "locations": [{ "line": 1, "column": 3 }]
+            }
+          ]
+        }
+      }
+    },
+    "tags": ["graphql_operations", "introspection", "__schema", "default", "error"]
   },
   {
     "id": "graphql_field_level_error_partial_data",

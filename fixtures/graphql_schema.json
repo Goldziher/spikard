@@ -281,7 +281,12 @@
         "body": {
           "errors": [
             {
-              "message": "GraphQL introspection is disabled"
+              "message": "GraphQL introspection is disabled",
+              "extensions": {
+                "code": "GRAPHQL_INTROSPECTION_DISABLED",
+                "status": 200,
+                "type": "https://goldziher.github.io/spikard/errors/introspection-disabled"
+              }
             }
           ]
         }
@@ -339,7 +344,12 @@
         "body": {
           "errors": [
             {
-              "message": "Query complexity limit exceeded"
+              "message": "Query complexity limit exceeded",
+              "extensions": {
+                "code": "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED",
+                "status": 200,
+                "type": "https://goldziher.github.io/spikard/errors/complexity-limit-exceeded"
+              }
             }
           ]
         }
@@ -397,7 +407,12 @@
         "body": {
           "errors": [
             {
-              "message": "Query depth limit exceeded"
+              "message": "Query depth limit exceeded",
+              "extensions": {
+                "code": "GRAPHQL_DEPTH_LIMIT_EXCEEDED",
+                "status": 200,
+                "type": "https://goldziher.github.io/spikard/errors/depth-limit-exceeded"
+              }
             }
           ]
         }

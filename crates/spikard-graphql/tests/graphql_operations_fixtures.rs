@@ -12,17 +12,17 @@ use spikard_http::{Method, Route, ServerConfig};
 
 const WILDCARD: &str = "<<present>>";
 
-/// Schema configuration of a fixture.
-///
-/// Fixtures without an `introspection` key allow introspection. Limits a fixture leaves out keep
-/// the defaults.
+/// Schema configuration of a fixture. Settings a fixture leaves out keep the defaults.
 fn schema_config(graphql: &Value) -> DynamicSchemaConfig {
-    let mut config = json!({
-        "introspection_enabled": graphql.get("introspection").cloned().unwrap_or(json!(true)),
-    });
-    for key in ["max_complexity", "max_depth", "field_errors"] {
+    let mut config = json!({});
+    for (key, setting) in [
+        ("introspection", "introspection_enabled"),
+        ("max_complexity", "max_complexity"),
+        ("max_depth", "max_depth"),
+        ("field_errors", "field_errors"),
+    ] {
         if let Some(value) = graphql.get(key) {
-            config[key] = value.clone();
+            config[setting] = value.clone();
         }
     }
     serde_json::from_value(config).expect("fixture graphql settings are valid")
@@ -50,7 +50,7 @@ fn client_for(id: &str, handler: &Value) -> TestClient {
     TestClient::from_router(router).expect("test client builds")
 }
 
-/// Drop what a fixture does not specify: errors matched by the wildcard, and error codes.
+/// Replace the errors that a fixture matches with the wildcard, so the comparison skips them.
 fn normalize_errors(id: &str, expected: &Value, actual: &mut Value) {
     let actual = actual.get_mut("errors").and_then(Value::as_array_mut);
     let (Some(expected), Some(actual)) = (expected["errors"].as_array(), actual) else {
@@ -61,10 +61,6 @@ fn normalize_errors(id: &str, expected: &Value, actual: &mut Value) {
             let message = actual["message"].as_str().unwrap_or_default();
             assert!(!message.is_empty(), "{id}: error has no message");
             *actual = expected.clone();
-        } else if expected.get("extensions").is_none()
-            && let Some(extensions) = actual.as_object_mut().and_then(|error| error.remove("extensions"))
-        {
-            assert!(extensions["code"].is_string(), "{id}: extensions without a code");
         }
     }
 }

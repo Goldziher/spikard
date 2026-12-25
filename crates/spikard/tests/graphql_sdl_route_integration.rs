@@ -238,7 +238,10 @@ async fn test_graphql_ops_complexity_limit_exceeded() {
         body,
         json!({
             "data": null,
-            "errors": [{"message": "Query is too complex."}]
+            "errors": [{
+                "message": "Query is too complex.",
+                "extensions": {"code": "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED"}
+            }]
         })
     );
 }
@@ -258,7 +261,94 @@ async fn test_graphql_ops_depth_limit_exceeded() {
         body,
         json!({
             "data": null,
-            "errors": [{"message": "Query is nested too deep."}]
+            "errors": [{
+                "message": "Query is nested too deep.",
+                "extensions": {"code": "GRAPHQL_DEPTH_LIMIT_EXCEEDED"}
+            }]
+        })
+    );
+}
+
+/// `graphql_ops_default_depth_limit`
+#[tokio::test]
+async fn test_graphql_ops_default_depth_limit() {
+    let query = format!("{{ node {}{{ name {}", "{ child ".repeat(14), "} ".repeat(16));
+
+    let body = post_graphql(
+        "type Query { node: Node } type Node { child: Node name: String }",
+        json!({}),
+        &DynamicSchemaConfig::default(),
+        &query,
+        None,
+        None,
+    )
+    .await;
+
+    assert_eq!(
+        body,
+        json!({
+            "data": null,
+            "errors": [{
+                "message": "Query is nested too deep.",
+                "extensions": {"code": "GRAPHQL_DEPTH_LIMIT_EXCEEDED"}
+            }]
+        })
+    );
+}
+
+/// `graphql_ops_default_complexity_limit`
+#[tokio::test]
+async fn test_graphql_ops_default_complexity_limit() {
+    let query = format!(
+        "{{ {}}} fragment A on Query {{ {}}} fragment B on Query {{ {}}}",
+        "...A ".repeat(11),
+        "...B ".repeat(10),
+        "hello ".repeat(10)
+    );
+
+    let body = post_graphql(
+        "type Query { hello: String! }",
+        json!({"hello": "world"}),
+        &DynamicSchemaConfig::default(),
+        &query,
+        None,
+        None,
+    )
+    .await;
+
+    assert_eq!(
+        body,
+        json!({
+            "data": null,
+            "errors": [{
+                "message": "Query is too complex.",
+                "extensions": {"code": "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED"}
+            }]
+        })
+    );
+}
+
+/// `graphql_ops_default_introspection_disabled`
+#[tokio::test]
+async fn test_graphql_ops_default_introspection_disabled() {
+    let body = post_graphql(
+        "type Query { hello: String! }",
+        json!({"hello": "world"}),
+        &DynamicSchemaConfig::default(),
+        "{ __schema { queryType { name } } }",
+        None,
+        None,
+    )
+    .await;
+
+    assert_eq!(
+        body,
+        json!({
+            "data": null,
+            "errors": [{
+                "message": "Unknown field \"__schema\" on type \"Query\".",
+                "locations": [{"line": 1, "column": 3}]
+            }]
         })
     );
 }
