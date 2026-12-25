@@ -47,6 +47,38 @@ impl Dependency for WaitingDependency {
     }
 }
 
+/// Registers a cleanup task that records its span before and after it waits.
+struct CleanedUpDependency {
+    names: SpanNames,
+}
+
+impl Dependency for CleanedUpDependency {
+    fn resolve(
+        &self,
+        _request: &Request<()>,
+        _request_data: &spikard_core::RequestData,
+        resolved: &ResolvedDependencies,
+    ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
+        let names = Arc::clone(&self.names);
+        resolved.add_cleanup_task(Box::new(move || {
+            Box::pin(async move {
+                names.lock().expect("names").push(current_span_name());
+                tokio::task::yield_now().await;
+                names.lock().expect("names").push(current_span_name());
+            })
+        }));
+        Box::pin(async { Ok(Arc::new(()) as Arc<dyn Any + Send + Sync>) })
+    }
+
+    fn key(&self) -> &'static str {
+        "cleaned_up"
+    }
+
+    fn depends_on(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
 fn request_data() -> RequestData {
     RequestData {
         path_params: Arc::new(HashMap::new()),
@@ -89,4 +121,37 @@ async fn a_waiting_resolution_leaves_its_span() {
     assert!(result.is_ok());
     assert_eq!(*names.lock().expect("names"), [Some("resolve_dependencies")]);
     assert_eq!(other, None);
+}
+
+#[tokio::test]
+async fn a_waiting_cleanup_leaves_its_span() {
+    let _subscriber = tracing::subscriber::set_default(tracing_subscriber::registry());
+    let names = SpanNames::default();
+    let mut container = DependencyContainer::new();
+    container
+        .register(
+            "cleaned_up".to_string(),
+            Arc::new(CleanedUpDependency {
+                names: Arc::clone(&names),
+            }),
+        )
+        .expect("register");
+    let handler = DependencyInjectingHandler::new(
+        Arc::new(SuccessHandler),
+        Arc::new(container),
+        vec!["cleaned_up".to_string()],
+    );
+
+    let request = Request::builder().body(Body::empty()).expect("request");
+    let (result, (recorded, other)) = tokio::join!(handler.call(request, request_data()), async {
+        while names.lock().expect("names").is_empty() {
+            tokio::task::yield_now().await;
+        }
+        (names.lock().expect("names").len(), current_span_name())
+    });
+
+    assert!(result.is_ok());
+    assert_eq!(recorded, 1, "the cleanup was not waiting");
+    assert_eq!(other, None);
+    assert_eq!(*names.lock().expect("names"), [Some("cleanup_dependencies"); 2]);
 }
