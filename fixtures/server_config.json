@@ -470,38 +470,38 @@
     "tags": ["server_config", "shutdown_timeout"]
   },
   {
-    "id": "server_enable_http_trace_logging",
-    "description": "Tests server with HTTP trace logging enabled",
+    "id": "server_recorded_headers_setting",
+    "description": "Tests server with a list of the request headers that a span shows",
     "category": "server_config",
     "docs": {
       "topic": "server_config",
-      "stem": "server_enable_http_trace_logging"
+      "stem": "server_recorded_headers_setting"
     },
     "features": ["server_config"],
     "behaviour": {
       "kind": "fixed",
       "status": 200,
       "body": {
-        "trace_enabled": true
+        "recorded_headers": ["user-agent"]
       }
     },
     "http": {
       "handler": {
-        "route": "/trace",
+        "route": "/recorded-headers",
         "method": "GET"
       },
       "request": {
         "method": "GET",
-        "path": "/trace"
+        "path": "/recorded-headers"
       },
       "expected_response": {
         "status_code": 200,
         "body": {
-          "trace_enabled": true
+          "recorded_headers": ["user-agent"]
         }
       }
     },
-    "tags": ["server_config", "trace_logging"]
+    "tags": ["server_config", "recorded_headers"]
   },
   {
     "id": "server_openapi_integration",

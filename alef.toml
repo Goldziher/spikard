@@ -268,6 +268,7 @@ sources = [
   "crates/spikard-http/src/lib.rs",
   "crates/spikard-http/src/config/mod.rs",
   "crates/spikard-http/src/handler_trait.rs",
+  "crates/spikard-http/src/health.rs",
   "crates/spikard-http/src/response.rs",
   "crates/spikard-http/src/auth/mod.rs",
   "crates/spikard-http/src/background.rs",
@@ -376,6 +377,7 @@ exclude_types = [
   "BackgroundTaskConfig",
   "FrameOptions",
   "GraphQLSubscriptionSnapshot",
+  "HealthConfig",
   "HstsConfig",
   "ReferrerPolicy",
   "ResponseSnapshot",
@@ -405,7 +407,7 @@ serde_bytes = "0.11"
 tower = "0.5"
 
 [crates.wasm.exclude_fields]
-ServerConfig = ["background_tasks", "enable_http_trace", "security_headers", "websocket", "sse"]
+ServerConfig = ["background_tasks", "health", "recorded_headers", "security_headers", "websocket", "sse"]
 
 [crates.ffi]
 prefix = "spikard"
@@ -621,6 +623,7 @@ methods = [
   "ResponseSnapshot.graphql_data",
   "ResponseSnapshot.graphql_errors",
   "TestingSseEvent.as_json",
+  "App.readiness_check",
   "App.route",
   "App.websocket",
   "App.websocket_route",
@@ -705,6 +708,7 @@ types = [
   "ServerHandle",
   "ServerState",
   "RouterBuilder",
+  "ReadinessCheck",
   "Step",
   "ErrorContext",
   "ErrorHook",
@@ -729,6 +733,7 @@ types = [
   "SetCookie",
   "SseEvent",
   "StreamError",
+  "TraceContext",
   "TrySendError",
 ]
 functions = [
