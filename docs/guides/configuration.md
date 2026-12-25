@@ -77,8 +77,8 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 
 ## Rate Limits
 
-No rate limit applies until you set `rate_limit`, in ServerConfig for the whole server or on one route. A request over
-the limit gets a `429` problem document with a `Retry-After` header.
+No rate limit applies until you set `rate_limit`, in ServerConfig for all routes registered with a handler, or on one
+route. A request over the limit gets a `429` problem document with a `Retry-After` header.
 
 | Field | Meaning | Default |
 | --- | --- | --- |

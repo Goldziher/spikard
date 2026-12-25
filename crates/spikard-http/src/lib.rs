@@ -131,7 +131,7 @@ pub struct ServerConfig {
     pub request_timeout: Option<u64>,
     /// Enable compression middleware
     pub compression: Option<CompressionConfig>,
-    /// Rate limit for the whole server. Off unless it is set.
+    /// Rate limit shared by the routes registered with a handler. Off unless it is set.
     pub rate_limit: Option<RateLimitConfig>,
     /// Addresses of the reverse proxies in front of the server, each an IP address or a CIDR block
     /// such as `10.0.0.0/8`. When a listed proxy sends a request, the rate limiter takes the client
