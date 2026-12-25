@@ -431,9 +431,10 @@ impl DynamicGraphQLHandler {
     /// is missing the required `query` field. Errors arising from executing the GraphQL document
     /// itself are reported inside the returned JSON's `errors` array rather than as an `Err`.
     pub async fn handle(&self, raw_body: &[u8]) -> Result<JsonValue, GraphQLError> {
-        let payload: crate::handler::GraphQLRequestPayload = serde_json::from_slice(raw_body)
-            .map_err(|e| GraphQLError::RequestHandlingError(format!("Failed to parse GraphQL request: {e}")))?;
+        self.execute(crate::handler::parse_payload(raw_body)?).await
+    }
 
+    async fn execute(&self, payload: crate::handler::GraphQLRequestPayload) -> Result<JsonValue, GraphQLError> {
         execute_dynamic(
             &self.schema,
             &payload.query,
@@ -452,29 +453,8 @@ impl spikard_http::handler_trait::Handler for DynamicGraphQLHandler {
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = spikard_http::handler_trait::HandlerResult> + Send + '_>>
     {
         Box::pin(async move {
-            let body_bytes = request_data.raw_body.as_ref().map_or_else(
-                || serde_json::to_vec(&request_data.body).unwrap_or_default(),
-                |raw_body| raw_body.to_vec(),
-            );
-
-            let result = self.handle(&body_bytes).await;
-            let (status, body) = match result {
-                Ok(graphql_response) => (axum::http::StatusCode::OK, graphql_response),
-                Err(error) => (
-                    axum::http::StatusCode::from_u16(error.status_code())
-                        .unwrap_or(axum::http::StatusCode::INTERNAL_SERVER_ERROR),
-                    error.to_graphql_response(),
-                ),
-            };
-
-            let body_bytes = serde_json::to_vec(&body)
-                .unwrap_or_else(|_| b"{\"errors\":[{\"message\":\"Internal server error\"}]}".to_vec());
-
-            axum::http::Response::builder()
-                .status(status)
-                .header("content-type", "application/json")
-                .body(axum::body::Body::from(body_bytes))
-                .map_err(spikard_http::Error::internal)
+            let payload = crate::handler::parse_payload(&crate::handler::body_bytes(&request_data))?;
+            crate::handler::respond(self.execute(payload).await)
         })
     }
 
@@ -500,6 +480,40 @@ mod tests {
         DynamicSchemaConfig {
             introspection_enabled: true,
             ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn test_handler_ends_a_request_without_a_query_with_an_error() {
+        use spikard_http::handler_trait::Handler;
+        use std::collections::HashMap;
+        use std::sync::Arc;
+
+        let schema = build_dynamic_schema("type Query { hello: String! }", json!({"hello": "world"}), &config())
+            .expect("schema should build");
+        let handler = DynamicGraphQLHandler::new(schema);
+
+        for (body, status) in [("{", 400), ("{}", 422), (r#"{"query":"{ hello }"}"#, 200)] {
+            let request_data = spikard_http::RequestData {
+                path_params: Arc::new(HashMap::new()),
+                query_params: Arc::new(json!({})),
+                validated_params: None,
+                raw_query_params: Arc::new(HashMap::new()),
+                body: Arc::new(JsonValue::Null),
+                raw_body: Some(bytes::Bytes::from_static(body.as_bytes())),
+                headers: Arc::new(HashMap::new()),
+                cookies: Arc::new(HashMap::new()),
+                method: "POST".to_string(),
+                path: "/graphql".to_string(),
+                dependencies: None,
+            };
+            let request = axum::http::Request::new(axum::body::Body::empty());
+
+            let actual = match handler.call(request, request_data).await {
+                Ok(response) => response.status(),
+                Err(error) => error.status(),
+            };
+            assert_eq!(actual.as_u16(), status, "{body}");
         }
     }
 
