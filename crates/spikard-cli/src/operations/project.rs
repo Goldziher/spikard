@@ -318,15 +318,15 @@ fn generated_outputs(language: Language) -> Vec<InputSupport> {
     if language == Language::Ruby {
         graphql.push(TypeSignatures);
     }
-    let asyncapi = if matches!(language, Language::Php | Language::Elixir) {
-        vec![Fixtures]
+    let (asyncapi, openrpc) = if matches!(language, Language::Php | Language::Elixir) {
+        (vec![Fixtures], vec![Handlers])
     } else {
-        vec![Types, Handlers, Fixtures]
+        (vec![Types, Handlers, Fixtures], vec![Types, Handlers])
     };
     [
         (SpecInput::Openapi, vec![Types, Handlers]),
         (SpecInput::Asyncapi, asyncapi),
-        (SpecInput::Openrpc, vec![Handlers]),
+        (SpecInput::Openrpc, openrpc),
         (SpecInput::Graphql, graphql),
         (SpecInput::Protobuf, vec![Messages, Services]),
         (SpecInput::Sql, vec![Routes, OpenapiSpec, Sidecar]),

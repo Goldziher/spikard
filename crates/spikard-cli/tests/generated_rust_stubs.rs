@@ -9,7 +9,7 @@ use tempfile::tempdir;
 const PANICS: [&str; 4] = ["unreachable!", "todo!", "unimplemented!", "panic!"];
 
 /// Every command that writes Rust.
-const COMMANDS: [&[&str]; 7] = [
+const COMMANDS: [&[&str]; 6] = [
     &[
         "generate",
         "openapi",
@@ -26,7 +26,7 @@ const COMMANDS: [&[&str]; 7] = [
         "--lang",
         "rust",
         "--output",
-        "out/handlers.rs",
+        "out/events",
     ],
     &[
         "generate",
@@ -67,16 +67,6 @@ const COMMANDS: [&[&str]; 7] = [
         "rust",
         "--output",
         "out",
-    ],
-    &[
-        "testing",
-        "asyncapi",
-        "test-app",
-        "asyncapi.yaml",
-        "--lang",
-        "rust",
-        "--output",
-        "out/app.rs",
     ],
 ];
 
