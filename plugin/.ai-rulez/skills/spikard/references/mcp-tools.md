@@ -47,7 +47,7 @@ Params:
 
 - `schema`
 - `language`: optional
-- `output`: optional, default `handlers.<ext>` in the server's working directory
+- `output`: optional, a directory, default `rpc` in the project root
 
 ## `generate_graphql`
 
@@ -91,7 +91,7 @@ Returns a structured summary with title, version, primary protocol, and channel 
 
 ## `generate_sql`
 
-Generate route metadata and an OpenAPI 3.1 document from annotated SQL. It writes no handler code.
+Preview. Write route metadata, an OpenAPI 3.1 document and a language sidecar for annotated SQL, as JSON. It writes no handler code: pass the OpenAPI document to `generate_openapi` for handler skeletons.
 
 Required parameters: `queries` (annotated SQL file or directory), `schema` (nonempty array of DDL paths), `lang` (nonempty array of target languages).
 Optional: `dialect` (`postgresql`, `mysql`, `sqlite`, `mssql`, `oracle`, `snowflake`; default `postgresql`), `output` (default `generated`), `decimal_mode` (`string-pattern` or `number`), `strict`, `no_openapi`, `api_title`, `api_version`.

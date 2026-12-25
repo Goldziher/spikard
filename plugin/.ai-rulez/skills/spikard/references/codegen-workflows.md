@@ -27,10 +27,10 @@ spikard testing asyncapi fixtures testing_data/schemas/chat-service.asyncapi.yam
 
 ## OpenRPC / JSON-RPC
 
-JSON-RPC 2.0 handlers from an OpenRPC 1.3 document.
+Models, a dispatcher and handlers for JSON-RPC 2.0 from an OpenRPC 1.3 document. `--output` names a directory, as for OpenAPI. PHP and Elixir are previews without typed params.
 
 ```bash
-spikard generate jsonrpc testing_data/openrpc_schemas/calculator.json --lang python --output handlers.py
+spikard generate jsonrpc testing_data/openrpc_schemas/calculator.json --lang python --output src/rpc
 ```
 
 ## GraphQL
@@ -68,7 +68,7 @@ Request and response helper classes for a PHP project.
 spikard generate php-dto --output src/Generated
 ```
 
-## SQL-to-HTTP
+## SQL-to-HTTP (preview)
 
 Name each query and give it a route with `-- @http`, then supply the schema DDL.
 
@@ -86,4 +86,4 @@ EOF
 spikard generate sql queries --schema schema.sql --lang python --output generated
 ```
 
-The output is route metadata and an OpenAPI 3.1 document. It contains no handler code: you write the handler and the database access. Pass `--dialect` when the SQL is not PostgreSQL, and `--strict` to reject types that would otherwise become any-JSON.
+This writes `handlers.json`, `openapi.json` and `spikard-sql.json`, and no handler. For handler skeletons, pass `openapi.json` to `spikard generate openapi`. You write the database access. Pass `--dialect` when the SQL is not PostgreSQL, and `--strict` to reject types that would otherwise become any-JSON.
