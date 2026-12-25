@@ -414,7 +414,7 @@ fn is_used(declaration: &str, pointees: &BTreeSet<String>) -> Result<bool> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::{
         BUILD, CBINDGEN, ERROR_CODES, LIB, LOCAL_LINTS, MANIFEST, NEUTRAL_RUNTIME_COMMENT, RUNTIME_COMMENT,
         RUNTIME_CONSTANT, UNCHECKED_UNSAFE, assign_error_codes, check_unsafe_code, drop_unused_declarations,
@@ -575,7 +575,7 @@ mod tests {
     }
 
     /// [`surface`] with the configurator that the template exports.
-    fn service_surface() -> ApiSurface {
+    pub(in crate::emit) fn service_surface() -> ApiSurface {
         let mut api = surface();
         api.services[0].configurators.push(MethodDef {
             name: "config".to_owned(),

@@ -39,6 +39,13 @@ user_owned = [
   # alef writes it only when absent, so it could never carry a hash line and was reported
   # stale on every run forever.
   "rust-toolchain.toml",
+  # Files without code that keep alef from writing its service wrappers. crates/spikard-alef-ext renders
+  # the compiled ones beside them: service_configured.rs, server.go, AppService.cs and
+  # AppNativeMethods.cs. Nothing that is compiled is frozen here. ~keep
+  "crates/spikard-ffi/src/service.rs",
+  "packages/go/service.go",
+  "packages/csharp/src/Spikard/App.cs",
+  "packages/csharp/src/Spikard/ServiceNativeMethods.cs",
   # HandlerResult.kt, Request.kt and RequestData.kt were declared here on the grounds that
   # each was "referenced by five e2e/kotlin_android tests". That stopped being true, and
   # nothing caught it, because `user_owned` is exactly the declaration that stops alef

@@ -15,6 +15,7 @@ pub mod pyo3;
 pub mod rewrite;
 pub mod rustler;
 pub mod service_api;
+pub mod service_callers;
 pub mod swift;
 pub mod zig;
 

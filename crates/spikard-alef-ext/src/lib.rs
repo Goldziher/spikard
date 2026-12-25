@@ -188,7 +188,8 @@ impl Extension for HttpExtension {
     /// [`emit::ffi::transform`].
     ///
     /// For the C ABI and the bindings that load it, add the ABI version and the check of it; see
-    /// [`emit::abi`].
+    /// [`emit::abi`]. For Go and C#, pass the destructor of a handler context to it; see
+    /// [`emit::service_callers`].
     ///
     /// The JNI route makes no change.
     ///
@@ -205,6 +206,7 @@ impl Extension for HttpExtension {
         _env: &TemplateEnv,
     ) -> Result<()> {
         emit::abi::transform(language, files)?;
+        emit::service_callers::transform(api, language, files)?;
         match language {
             Language::Ffi => emit::ffi::transform(api, files)?,
             Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,

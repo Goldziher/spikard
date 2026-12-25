@@ -3,8 +3,9 @@
 //! alef writes `service.rs` in a later stage that calls no extension hook
 //! (`generate_service_api_impl` in alef 1.0.3), so a rewrite of that file is not possible. `lib.rs`
 //! does pass through `transform_emitted_files`. This module renders the same service glue, adds it
-//! under another file name, and points the `service` module in `lib.rs` at it. alef still writes its
-//! own `service.rs`, but no crate compiles it.
+//! under another file name, and points the `service` module in `lib.rs` at it. No crate compiles
+//! alef's own `service.rs`. For the C ABI crate a hand-owned file without code takes its place, see
+//! [`super::service_callers`].
 
 use super::rewrite::replace_exactly;
 use alef::cli::registry::try_get_backend;
