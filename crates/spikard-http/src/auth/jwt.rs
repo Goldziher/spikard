@@ -265,6 +265,22 @@ mod tests {
         );
     }
 
+    /// A fixture has a fixed expiry time, so it cannot show that the leeway accepts a token.
+    #[tokio::test]
+    async fn the_leeway_applies_to_the_expiry_and_not_before_times() {
+        let now = get_current_timestamp();
+        for claims in [
+            json!({"sub": "user-1", "exp": now - 30}),
+            json!({"sub": "user-1", "exp": now + 600, "nbf": now + 30}),
+        ] {
+            assert!(verify(&config(), &claims).await.is_err(), "{claims}");
+            assert!(
+                verify(&config().with_leeway_secs(300), &claims).await.is_ok(),
+                "{claims}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn an_audience_is_not_checked_when_none_is_configured() {
         let claims = json!({"sub": "user-1", "aud": "api", "exp": get_current_timestamp() + 60});
