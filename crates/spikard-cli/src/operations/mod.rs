@@ -11,6 +11,7 @@
 
 mod error;
 mod generate;
+mod locate;
 mod options;
 mod plan;
 mod project;
@@ -18,6 +19,7 @@ mod project_file;
 #[cfg(feature = "mcp")]
 pub mod schemas;
 mod spec;
+mod validate;
 
 pub use error::{ErrorCode, ErrorDocument, ErrorLocation, ErrorReport, ExitStatus, OperationError, sources};
 pub use generate::{
@@ -28,12 +30,14 @@ pub use generate::{
     generate_graphql, generate_jsonrpc, generate_openapi, generate_php_dto, generate_project, generate_protobuf,
     generate_sql,
 };
+pub use locate::SpecLocation;
 pub use options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SpecInput, SqlDialect, Transport};
 pub use plan::{FileAction, FileReport, GenerationResult};
 pub use project::{
     AsyncApiValidationSummary, FeatureSummary, FeaturesRequest, GeneratedOutput, InitProjectRequest, InitResult,
     InputSupport, LanguageSupport, ValidateAsyncapiRequest, doctor, features, init_project, validate_asyncapi,
 };
+pub use validate::{Severity, SpecDiagnostic, ValidateRequest, ValidationResult, validate};
 
 pub use crate::doctor::{DoctorReport, DoctorRequest};
 
@@ -54,7 +58,7 @@ impl Operation {
     }
 }
 
-/// Every operation. A CLI command exists if and only if the MCP tool does.
+/// Every operation. A CLI command exists if and only if the MCP tool does, except for hidden aliases.
 pub const OPERATIONS: [Operation; 15] = [
     Operation::new("init", "init_project", "init"),
     Operation::new("generate", "generate_project", "generation"),
@@ -68,7 +72,7 @@ pub const OPERATIONS: [Operation; 15] = [
     Operation::new("testing asyncapi fixtures", "generate_asyncapi_fixtures", "generation"),
     Operation::new("testing asyncapi test-app", "generate_asyncapi_test_app", "generation"),
     Operation::new("testing asyncapi all", "generate_asyncapi_bundle", "generation"),
-    Operation::new("validate-asyncapi", "validate_asyncapi", "asyncapi-validation"),
+    Operation::new("validate", "validate", "validation"),
     Operation::new("doctor", "doctor", "doctor"),
     Operation::new("features", "get_features", "features"),
 ];

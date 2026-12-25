@@ -74,17 +74,10 @@ pub struct InitProjectRequest {
     pub force: bool,
 }
 
-/// Validate an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
+/// Validate an `AsyncAPI` schema. [`ValidateRequest`](super::ValidateRequest) replaces it.
+#[derive(Debug, Clone, Args)]
 pub struct ValidateAsyncapiRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
     pub schema: ProjectPath,
 }
 
@@ -345,15 +338,16 @@ pub fn validate_asyncapi(
     request: &ValidateAsyncapiRequest,
 ) -> Result<AsyncApiValidationSummary, OperationError> {
     let path = plan::input(workspace, &request.schema)?;
-    summarize_asyncapi(&path).map_err(|error| OperationError::InvalidInput { path, error })
+    let text = spec::read(&path)?;
+    summarize_asyncapi(&path, &text).map_err(|error| OperationError::InvalidInput { path, error })
 }
 
-fn summarize_asyncapi(path: &Path) -> anyhow::Result<AsyncApiValidationSummary> {
+fn summarize_asyncapi(path: &Path, text: &str) -> anyhow::Result<AsyncApiValidationSummary> {
     let spec = parse_asyncapi_schema(path).context("Failed to parse AsyncAPI schema")?;
     let protocol = detect_primary_protocol(&spec)?;
 
     Ok(AsyncApiValidationSummary {
-        spec_version: "3.0.0".to_string(),
+        spec_version: spec::version(SpecInput::Asyncapi, text).unwrap_or_default(),
         title: spec.info.title,
         api_version: spec.info.version,
         primary_protocol: format!("{protocol:?}"),

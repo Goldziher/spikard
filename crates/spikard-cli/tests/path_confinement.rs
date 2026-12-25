@@ -19,12 +19,14 @@ use tempfile::{TempDir, tempdir};
 /// How the command line spells a parameter: the first argument, or the value of an option.
 enum Spelling {
     Positional,
+    /// The second argument, after one that is not a path
+    Second,
     Option(&'static str),
 }
 
 /// Every path parameter of every tool.
 fn path_parameters() -> Vec<(&'static str, &'static str, Spelling)> {
-    use Spelling::{Option, Positional};
+    use Spelling::{Option, Positional, Second};
     vec![
         ("init_project", "directory", Option("--dir")),
         ("init_project", "from", Option("--from")),
@@ -49,7 +51,9 @@ fn path_parameters() -> Vec<(&'static str, &'static str, Spelling)> {
         ("generate_asyncapi_test_app", "out", Option("--out")),
         ("generate_asyncapi_bundle", "schema", Positional),
         ("generate_asyncapi_bundle", "out", Option("--out")),
-        ("validate_asyncapi", "schema", Positional),
+        ("validate", "spec", Second),
+        ("validate", "schema", Option("--schema")),
+        ("validate", "include", Option("--include")),
         ("doctor", "directory", Option("--dir")),
     ]
 }
@@ -94,6 +98,7 @@ fn command_line(case: &Case, spelling: &Spelling, path: &str) -> Vec<String> {
     let mut options: Vec<String> = case.options.iter().map(ToString::to_string).collect();
     match spelling {
         Spelling::Positional => options[0] = path.to_string(),
+        Spelling::Second => options[1] = path.to_string(),
         Spelling::Option(option) => {
             if let Some(index) = options.iter().position(|value| value == option) {
                 options[index + 1] = path.to_string();
@@ -124,7 +129,11 @@ fn every_path_parameter_is_confined_to_the_root() {
             let context = format!("{tool} {parameter}={path}");
 
             let mut arguments = case.arguments.clone();
-            arguments[parameter] = if valid.is_array() { json!([path]) } else { json!(path) };
+            arguments[parameter] = if valid.is_array() || parameter == "include" {
+                json!([path])
+            } else {
+                json!(path)
+            };
             let error = server.call_tool_error(tool, &arguments);
             assert_eq!(error["code"], "path_outside_root", "MCP: {context}: {error}");
 

@@ -245,10 +245,10 @@ pub fn generation_cases() -> Vec<Case> {
 pub fn report_cases() -> Vec<Case> {
     vec![
         Case {
-            tool: "validate_asyncapi",
-            command: "validate-asyncapi",
-            options: &["asyncapi.yaml"],
-            arguments: json!({ "schema": "asyncapi.yaml" }),
+            tool: "validate",
+            command: "validate",
+            options: &["sql", "queries.sql", "--schema", "tables.sql"],
+            arguments: json!({ "kind": "sql", "spec": "queries.sql", "schema": ["tables.sql"] }),
             creates: &[],
         },
         Case {
