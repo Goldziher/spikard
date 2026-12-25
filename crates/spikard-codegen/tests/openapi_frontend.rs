@@ -810,3 +810,35 @@ fn strict_turns_every_diagnostic_into_one_error() {
     assert_eq!(diagnostics, expected);
     assert_eq!(diagnostics.len(), 6);
 }
+
+/// `expected_openapi.json` is what `spikard generate sql` writes for the documented example.
+#[test]
+fn the_document_of_generate_sql_is_fully_supported() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/sql_handlers/expected_openapi.json");
+    let text = fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    let parsed = openapi::parse(&text)
+        .map(|parsed| parsed.supported_by(&JSON_ONLY))
+        .and_then(Parsed::strict)
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    let mut ids: Vec<_> = parsed
+        .api
+        .operations
+        .iter()
+        .map(|operation| operation.id.as_str())
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["CreateUser", "GetUser", "ListUsersByStatus"]);
+    for row in [
+        "GetUserResponse200",
+        "ListUsersByStatusResponse200Item",
+        "CreateUserRequest",
+    ] {
+        assert_eq!(
+            field(&parsed, row, "name").schema,
+            nullable(Type::String { format: None }),
+            "{row}"
+        );
+        assert!(!field(&parsed, row, "email").schema.facets.nullable, "{row}");
+    }
+}
