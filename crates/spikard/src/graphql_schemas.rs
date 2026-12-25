@@ -161,44 +161,6 @@ impl BuiltinGraphQLSchema {
     }
 }
 
-/// Apply shared [`spikard_graphql::SchemaConfig`] knobs (introspection/complexity/depth)
-/// to an async-graphql `SchemaBuilder`.
-pub fn apply_schema_config<Q, M, S>(
-    builder: async_graphql::SchemaBuilder<Q, M, S>,
-    config: &spikard_graphql::SchemaConfig,
-) -> async_graphql::SchemaBuilder<Q, M, S>
-where
-    Q: async_graphql::ObjectType + 'static,
-    M: async_graphql::ObjectType + 'static,
-    S: async_graphql::SubscriptionType + 'static,
-{
-    let mut builder = builder.disable_introspection_only_when(!config.introspection_enabled);
-    if let Some(limit) = config.complexity_limit {
-        builder = builder.limit_complexity(limit);
-    }
-    if let Some(limit) = config.depth_limit {
-        builder = builder.limit_depth(limit);
-    }
-    builder
-}
-
-/// Small extension trait to make introspection toggling read naturally at the call site.
-trait DisableIntrospectionOnlyWhen {
-    #[must_use]
-    fn disable_introspection_only_when(self, disable: bool) -> Self;
-}
-
-impl<Q, M, S> DisableIntrospectionOnlyWhen for async_graphql::SchemaBuilder<Q, M, S>
-where
-    Q: async_graphql::ObjectType + 'static,
-    M: async_graphql::ObjectType + 'static,
-    S: async_graphql::SubscriptionType + 'static,
-{
-    fn disable_introspection_only_when(self, disable: bool) -> Self {
-        if disable { self.disable_introspection() } else { self }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

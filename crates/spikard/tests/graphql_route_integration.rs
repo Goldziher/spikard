@@ -88,7 +88,14 @@ async fn test_introspection_disabled_rejects_schema_query() {
         body,
         serde_json::json!({
             "errors": [
-                { "message": "GraphQL introspection is disabled" }
+                {
+                    "message": "GraphQL introspection is disabled",
+                    "extensions": {
+                        "code": "GRAPHQL_INTROSPECTION_DISABLED",
+                        "status": 200,
+                        "type": "https://goldziher.github.io/spikard/errors/introspection-disabled"
+                    }
+                }
             ]
         })
     );
@@ -108,10 +115,54 @@ async fn test_depth_limit_exceeded_rejects_deep_query() {
         body,
         serde_json::json!({
             "errors": [
-                { "message": "Query depth limit exceeded" }
+                {
+                    "message": "Query depth limit exceeded",
+                    "extensions": {
+                        "code": "GRAPHQL_DEPTH_LIMIT_EXCEEDED",
+                        "status": 200,
+                        "type": "https://goldziher.github.io/spikard/errors/depth-limit-exceeded"
+                    }
+                }
             ]
         })
     );
+}
+
+/// A depth limit above async-graphql's own recursion cap of 32 takes effect for every built-in schema.
+#[tokio::test]
+async fn test_raised_depth_limit_admits_queries_past_the_default_recursion_cap() {
+    let mut config = SchemaConfig::development();
+    config.set_depth_limit(40);
+    // The nested `ofType` chain is the only recursive type the built-in schemas have.
+    let query = |depth: usize| {
+        let nested = depth - 2;
+        format!(
+            r#"{{ __type(name: "Query") {}{{ name {}}}"#,
+            "{ ofType ".repeat(nested),
+            "} ".repeat(nested + 1)
+        )
+    };
+
+    for schema_type in ["query_only", "query_mutation", "full"] {
+        let app = || {
+            let mut app = App::new();
+            app.register_graphql_route("/graphql", Method::Post, schema_type, &config)
+                .expect("register graphql route");
+            app
+        };
+
+        let body = post_graphql(app(), &query(40)).await;
+        assert_eq!(
+            body,
+            serde_json::json!({"data": {"__type": {"ofType": null}}}),
+            "{schema_type}"
+        );
+        let body = post_graphql(app(), &query(41)).await;
+        assert_eq!(
+            body["errors"][0]["extensions"]["code"], "GRAPHQL_DEPTH_LIMIT_EXCEEDED",
+            "{schema_type}: {body}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -132,7 +183,14 @@ async fn test_complexity_limit_exceeded_rejects_expensive_query() {
         body,
         serde_json::json!({
             "errors": [
-                { "message": "Query complexity limit exceeded" }
+                {
+                    "message": "Query complexity limit exceeded",
+                    "extensions": {
+                        "code": "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED",
+                        "status": 200,
+                        "type": "https://goldziher.github.io/spikard/errors/complexity-limit-exceeded"
+                    }
+                }
             ]
         })
     );

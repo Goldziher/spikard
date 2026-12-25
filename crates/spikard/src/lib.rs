@@ -251,7 +251,6 @@ impl App {
     ) -> std::result::Result<&mut Self, AppError> {
         use graphql_schemas::{
             BuiltinGraphQLSchema, FullQueryRoot, MutationRoot, QueryMutationQueryRoot, QueryOnlyRoot,
-            apply_schema_config,
         };
         use spikard_graphql::{GraphQLExecutor, GraphQLHandler};
 
@@ -276,10 +275,8 @@ impl App {
                     async_graphql::EmptyMutation,
                     async_graphql::EmptySubscription,
                 );
-                let schema = apply_schema_config(builder, config).finish();
-                Arc::new(GraphQLHandler::new(Arc::new(GraphQLExecutor::with_introspection(
-                    schema,
-                    config.introspection_enabled,
+                Arc::new(GraphQLHandler::new(Arc::new(GraphQLExecutor::with_config(
+                    builder, config,
                 ))))
             }
             BuiltinGraphQLSchema::QueryMutation => {
@@ -288,19 +285,15 @@ impl App {
                     MutationRoot,
                     async_graphql::EmptySubscription,
                 );
-                let schema = apply_schema_config(builder, config).finish();
-                Arc::new(GraphQLHandler::new(Arc::new(GraphQLExecutor::with_introspection(
-                    schema,
-                    config.introspection_enabled,
+                Arc::new(GraphQLHandler::new(Arc::new(GraphQLExecutor::with_config(
+                    builder, config,
                 ))))
             }
             BuiltinGraphQLSchema::Full => {
                 let builder =
                     async_graphql::Schema::build(FullQueryRoot, MutationRoot, async_graphql::EmptySubscription);
-                let schema = apply_schema_config(builder, config).finish();
-                Arc::new(GraphQLHandler::new(Arc::new(GraphQLExecutor::with_introspection(
-                    schema,
-                    config.introspection_enabled,
+                Arc::new(GraphQLHandler::new(Arc::new(GraphQLExecutor::with_config(
+                    builder, config,
                 ))))
             }
         };
