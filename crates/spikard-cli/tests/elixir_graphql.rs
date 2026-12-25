@@ -27,8 +27,8 @@ fn graphql_fields_without_arguments_have_no_argument_names() {
     assert_contains(
         &code,
         &[
-            "args = normalize_args(arguments, [])",
-            "args = normalize_args(arguments, [\"id\", \"name\"])",
+            "{:ok, args} <- normalize_args(arguments, [])",
+            "{:ok, args} <- normalize_args(arguments, [\"id\", \"name\"])",
         ],
     );
     assert!(!code.contains("[[]]"), "{code}");
@@ -91,6 +91,9 @@ end
 refused = [
   {"{ nobody { health } }", nil, "Unable to resolve query root field"},
   {"mutation { health }", nil, "Unable to resolve mutation root field"},
+  {"subscription { health }", nil, "Unable to resolve subscription root field"},
+  {"query Q($x: ID) { user(ident: $x) }", nil, "The root field has no argument \"ident\""},
+  {"query Q($x: ID) { health(id: $x) }", nil, "The root field has no argument \"id\""},
   {"{ health user }", nil, "more than one root field"},
   {"{ health { user } user }", nil, "more than one root field"},
   {"{ ...F } fragment F on Query { health }", nil, "a fragment at the root"},
@@ -112,6 +115,22 @@ end
 
 IO.puts("#{length(answered)} answered, #{length(refused)} refused")
 "##;
+
+/// An atom that no loaded code has makes `String.to_existing_atom/1` raise. The run below cannot show
+/// that, because compiling the source creates the atoms in the same VM.
+#[test]
+fn graphql_keywords_become_literal_atoms() {
+    let code = generate_elixir_graphql(GRAPHQL, "schema").expect("generation should succeed");
+    assert!(!code.contains("to_existing_atom"), "{code}");
+    for kind in ["query", "mutation", "subscription"] {
+        assert_contains(
+            &code,
+            &[&format!(
+                "defp parse_operation([\"{kind}\" | header], selection), do: operation(:{kind}, header, selection)"
+            )],
+        );
+    }
+}
 
 #[test]
 fn graphql_runs_the_root_field_of_the_document() {
@@ -135,5 +154,5 @@ fn graphql_runs_the_root_field_of_the_document() {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("9 answered, 13 refused"), "{stdout}");
+    assert!(stdout.contains("9 answered, 16 refused"), "{stdout}");
 }
