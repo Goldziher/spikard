@@ -383,10 +383,6 @@ mod tests {
         assert_eq!(error_detail.ctx, Some(json!({"max_length": 10})));
 
         let json_output = serde_json::to_value(&err.errors).unwrap();
-        println!(
-            "Serialized JSON: {}",
-            serde_json::to_string_pretty(&json_output).unwrap()
-        );
 
         let serialized_error = &json_output[0];
         assert!(serialized_error.get("type").is_some());
@@ -438,11 +434,9 @@ mod tests {
         });
 
         let result = validator.validate(&data);
-        eprintln!("Validation result: {result:?}");
 
         assert!(result.is_err(), "Should have validation errors");
         let err = result.unwrap_err();
-        eprintln!("Errors: {:?}", err.errors);
-        assert_eq!(err.errors.len(), 2, "Should have 2 errors");
+        assert_eq!(err.errors.len(), 2, "Should have 2 errors: {:?}", err.errors);
     }
 }
