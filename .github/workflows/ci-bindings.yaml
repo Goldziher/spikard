@@ -89,7 +89,7 @@ jobs:
             command: uv run pytest packages/python/tests/
           - language: node
             os: ubuntu-latest
-            command: pnpm --filter @spikard/node test
+            command: pnpm exec vitest run --root crates/spikard-node tests/generated-security.test.mjs tests/generated-reference.test.mjs
           - language: ruby
             os: ubuntu-latest
             mise-tools: ruby
@@ -163,10 +163,21 @@ jobs:
         if: matrix.language == 'node'
         uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
+      - name: Build Node native module
+        # ~keep index.js, which the package's entry point loads, is written by this command and not committed. The
+        # ~keep package's `build` script passes --no-js and does not write it. Without --dts napi replaces alef's
+        # ~keep index.d.ts.
+        if: matrix.language == 'node'
+        run: pnpm --filter @spikard/node exec napi build --platform --dts index.native.d.ts --release
+
       - name: Install Ruby binding dependencies
         if: matrix.language == 'ruby'
         working-directory: packages/ruby
-        run: bundle install
+        # ~keep The models that `spikard generate` writes need dry-struct. alef writes the Gemfile, so the gem is
+        # ~keep installed beside the bundle.
+        run: |
+          bundle install
+          gem install dry-struct --version '~> 1.6' --no-document
 
       - name: Build Ruby native extension
         # ~keep rspec loads spikard_rb.so through an ABI-versioned search path

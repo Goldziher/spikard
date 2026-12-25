@@ -36,6 +36,7 @@ jobs:
     # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
     outputs:
       rust: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
+      determinism: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.determinism }}
       msrv: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
       deny: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.deny }}
       api: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
@@ -61,6 +62,14 @@ jobs:
               - "package.json"
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-rust.yaml"
+            determinism:
+              - "crates/**"
+              - "testing_data/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
               - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-rust.yaml"
             deny:
@@ -161,7 +170,11 @@ jobs:
       - name: Install Ruby binding dependencies
         if: matrix.suite == 'test'
         working-directory: packages/ruby
-        run: bundle install
+        # ~keep The quality gates of spikard-cli load generated Ruby models, which need dry-struct. alef writes the
+        # ~keep Gemfile, so the gem is installed beside the bundle.
+        run: |
+          bundle install
+          gem install dry-struct --version '~> 1.6' --no-document
 
       # The codegen quality-gate tests (spikard-cli) shell out to `poly lint` to
       # validate generated Python instead of requiring a standalone `ruff`/`uv`
@@ -184,6 +197,30 @@ jobs:
       - name: Run Rust tests
         if: matrix.suite == 'test'
         run: mise run rust:test:ci
+
+  # ~keep Every platform compares its output with the same committed snapshot.
+  determinism:
+    name: Generated code is the same (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.determinism == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          cache-key-prefix: rust-determinism-${{ matrix.os }}
+          use-sccache: "true"
+
+      - name: Compare the generated code with the snapshot
+        run: cargo test --locked -p spikard-cli --test determinism
 
   # ~keep The workspace declares rust-version 1.99 and the published-package test builds spikard
   # ~keep on 1.99, so a newer-Rust construct must fail here, before release.
@@ -306,7 +343,7 @@ jobs:
   ci-ok:
     name: ci-ok (rust)
     if: always()
-    needs: [changes, rust, msrv, deny, api, semver]
+    needs: [changes, rust, determinism, msrv, deny, api, semver]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
