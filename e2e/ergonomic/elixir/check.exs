@@ -4,16 +4,21 @@
 #
 # - the server listens on the configured port, not on the default port 8000;
 # - `enable_request_id` adds an `x-request-id` response header;
+# - an option set to nil uses the core default, at the top level (`host`) and in a nested struct
+#   (`api_key_auth.header_name`);
+# - nulls inside the AsyncAPI document are kept;
 # - an option with the wrong type raises an error that names the option.
 #
 # Exit 0 = pass. Run from e2e/elixir, which has the dependencies:
 #     mix run ../ergonomic/elixir/check.exs
 
 defmodule ErgonomicConfigCheck do
-  alias Spikard.{App, ServerConfig}
+  alias Spikard.{ApiKeyConfig, App, AsyncApiConfig, ServerConfig}
 
   @attempts 60
   @retry_ms 250
+  @api_key "ergonomic-check-key"
+  @asyncapi_spec %{"info" => %{"x-unset" => nil}}
 
   def main do
     if System.get_env("SPIKARD_SERVER_PORT") do
@@ -43,7 +48,15 @@ defmodule ErgonomicConfigCheck do
 
   defp check_running_server do
     port = free_port()
-    config = %ServerConfig{port: port, enable_request_id: true}
+
+    # `host` and `header_name` are not optional in the core, so sending null for them is an error.
+    config = %ServerConfig{
+      host: nil,
+      port: port,
+      enable_request_id: true,
+      api_key_auth: %ApiKeyConfig{keys: [@api_key], header_name: nil},
+      asyncapi: %AsyncApiConfig{enabled: true, spec: Jason.encode!(@asyncapi_spec)}
+    }
 
     spawn(fn ->
       App.new()
@@ -54,7 +67,8 @@ defmodule ErgonomicConfigCheck do
       |> App.run()
     end)
 
-    response = get("http://127.0.0.1:#{port}/ping", @attempts)
+    base_url = "http://127.0.0.1:#{port}"
+    response = get(base_url <> "/ping", [{"x-api-key", @api_key}], @attempts)
 
     unless response.status == 200 do
       raise "expected status 200, got #{response.status}"
@@ -62,6 +76,18 @@ defmodule ErgonomicConfigCheck do
 
     unless match?([_request_id], Req.Response.get_header(response, "x-request-id")) do
       raise "enable_request_id had no effect: #{inspect(response.headers)}"
+    end
+
+    unauthenticated = get(base_url <> "/ping", [], @attempts)
+
+    unless unauthenticated.status == 401 do
+      raise "expected status 401 without an API key, got #{unauthenticated.status}"
+    end
+
+    document = get(base_url <> "/asyncapi.json", [{"x-api-key", @api_key}], @attempts)
+
+    unless document.body == @asyncapi_spec do
+      raise "the AsyncAPI document changed: #{inspect(document.body)}"
     end
   end
 
@@ -72,16 +98,16 @@ defmodule ErgonomicConfigCheck do
     port
   end
 
-  defp get(url, 0), do: raise("no server answered at #{url}")
+  defp get(url, _headers, 0), do: raise("no server answered at #{url}")
 
-  defp get(url, attempts) do
-    case Req.get(url, retry: false) do
+  defp get(url, headers, attempts) do
+    case Req.get(url, headers: headers, retry: false) do
       {:ok, response} ->
         response
 
       {:error, _reason} ->
         Process.sleep(@retry_ms)
-        get(url, attempts - 1)
+        get(url, headers, attempts - 1)
     end
   end
 end
