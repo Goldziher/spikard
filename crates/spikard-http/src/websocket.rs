@@ -2,18 +2,22 @@
 //!
 //! Provides WebSocket connection handling with message validation and routing.
 
-use crate::error::Error;
+use crate::error::{ConfigError, Error};
+use crate::server::connection_limit::{ConnectionLimit, ConnectionPermit};
+use crate::server::origin::OriginPolicy;
 use axum::{
     extract::{
         State,
-        ws::{Message, WebSocket, WebSocketUpgrade, rejection::WebSocketUpgradeRejection},
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code, rejection::WebSocketUpgradeRejection},
     },
-    http::{Method, StatusCode},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, Method, StatusCode, Uri},
+    response::Response,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use spikard_core::SchemaValidator;
+use spikard_core::{CorsConfig, SchemaValidator};
 use std::sync::Arc;
+use std::time::Duration;
 use tracing::{debug, error, trace, warn};
 
 /// WebSocket message handler trait
@@ -82,6 +86,67 @@ pub trait WebSocketHandler: Send + Sync {
     }
 }
 
+const DEFAULT_MAX_FRAME_SIZE: u32 = 64 * 1024;
+const DEFAULT_MAX_MESSAGE_SIZE: u32 = 1024 * 1024;
+
+/// How long a connection stays open after the server refused a message for its size.
+///
+/// The rest of the message may still be on its way. If the socket is closed before it is read, the operating
+/// system resets the connection and the client can lose the close frame. ~keep
+const CLOSE_LINGER: Duration = Duration::from_secs(1);
+
+/// Limits of a WebSocket route.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[cfg_attr(alef, alef(skip))]
+pub struct WebSocketConfig {
+    /// Largest frame from a client in bytes; a larger one closes the connection with code 1009. `None` is 64 KiB,
+    /// `Some(0)` is no limit.
+    pub max_frame_size: Option<u32>,
+    /// Largest message from a client in bytes; a larger one closes the connection with code 1009. `None` is 1 MiB,
+    /// `Some(0)` is no limit.
+    pub max_message_size: Option<u32>,
+    /// Most connections that are open at the same time; one more gets 503. `None` is 10,000, `Some(0)` is no limit.
+    pub max_connections: Option<u32>,
+    /// Origins of the pages that may connect, for example `https://app.example.com`; `*` accepts every page. Any
+    /// other page gets 403. `None` is the CORS policy, or the same origin if there is none. A client that sends no
+    /// `Origin` header, which is any client but a browser, is always accepted.
+    pub allowed_origins: Option<Vec<String>>,
+}
+
+/// What a handshake and the messages of a connection have to meet.
+#[derive(Debug)]
+struct Admission {
+    origins: OriginPolicy,
+    connections: ConnectionLimit,
+    max_frame_size: usize,
+    max_message_size: usize,
+}
+
+impl Admission {
+    fn new(config: &WebSocketConfig, origins: OriginPolicy) -> Self {
+        Self {
+            origins,
+            connections: ConnectionLimit::new(config.max_connections),
+            max_frame_size: size_limit(config.max_frame_size, DEFAULT_MAX_FRAME_SIZE),
+            max_message_size: size_limit(config.max_message_size, DEFAULT_MAX_MESSAGE_SIZE),
+        }
+    }
+}
+
+impl Default for Admission {
+    fn default() -> Self {
+        Self::new(&WebSocketConfig::default(), OriginPolicy::SameOrigin)
+    }
+}
+
+fn size_limit(configured: Option<u32>, default: u32) -> usize {
+    match configured.unwrap_or(default) {
+        0 => usize::MAX,
+        limit => usize::try_from(limit).unwrap_or(usize::MAX),
+    }
+}
+
 /// WebSocket state shared across connections
 ///
 /// Contains the message handler and optional JSON schemas for validating
@@ -96,6 +161,8 @@ pub struct WebSocketState<H: WebSocketHandler> {
     message_schema: Option<Arc<SchemaValidator>>,
     /// Optional JSON Schema for validating outgoing responses
     response_schema: Option<Arc<SchemaValidator>>,
+    /// The limits and the open connections
+    admission: Arc<Admission>,
 }
 
 impl<H: WebSocketHandler> std::fmt::Debug for WebSocketState<H> {
@@ -114,6 +181,7 @@ impl<H: WebSocketHandler> Clone for WebSocketState<H> {
             handler_factory: Arc::clone(&self.handler_factory),
             message_schema: self.message_schema.clone(),
             response_schema: self.response_schema.clone(),
+            admission: Arc::clone(&self.admission),
         }
     }
 }
@@ -142,6 +210,7 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
             handler,
             message_schema: None,
             response_schema: None,
+            admission: Arc::default(),
         }
     }
 
@@ -209,6 +278,7 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
             handler,
             message_schema: message_validator,
             response_schema: response_validator,
+            admission: Arc::default(),
         })
     }
 
@@ -252,7 +322,21 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
             handler,
             message_schema: message_validator,
             response_schema: response_validator,
+            admission: Arc::default(),
         })
+    }
+
+    /// Replace the limits. `cors` is the CORS policy of the route, for the check of the `Origin` header.
+    ///
+    /// The state counts the connections from zero again, so call this before the route is registered.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if an allowed origin is not an origin.
+    pub fn with_config(mut self, config: &WebSocketConfig, cors: Option<&CorsConfig>) -> Result<Self, ConfigError> {
+        let origins = OriginPolicy::resolve("websocket.allowed_origins", config.allowed_origins.as_deref(), cors)?;
+        self.admission = Arc::new(Admission::new(config, origins));
+        Ok(self)
     }
 
     /// Invoke the connection hook for testing.
@@ -295,8 +379,9 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
 /// * `State(state)` - Application state containing the handler and optional schemas
 ///
 /// # Returns
-/// An Axum response that upgrades the connection to WebSocket, or a problem document when the request is
-/// not a valid handshake
+/// An Axum response that upgrades the connection to WebSocket, or a problem document: when the request is not a
+/// valid handshake, 403 if the `Origin` header is not allowed, or 503 if the route already has the maximum number of
+/// connections
 ///
 /// # Example
 ///
@@ -311,11 +396,26 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
 pub async fn websocket_handler<H: WebSocketHandler + 'static>(
     ws: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
     State(state): State<WebSocketState<H>>,
-) -> impl IntoResponse {
-    match ws {
-        Ok(ws) => ws.on_upgrade(move |socket| handle_socket(socket, state)),
-        Err(rejection) => refuse_handshake(&rejection),
-    }
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let ws = match ws {
+        Ok(ws) => ws,
+        Err(rejection) => return refuse_handshake(&rejection),
+    };
+    let admission = &state.admission;
+    // A proxy in front of the server may end TLS, so the scheme that the client used is not known here. ~keep
+    let permit = match admission
+        .origins
+        .check(&uri, &headers, None)
+        .and_then(|()| admission.connections.try_acquire())
+    {
+        Ok(permit) => permit,
+        Err(error) => return error.into_axum(),
+    };
+    ws.max_frame_size(admission.max_frame_size)
+        .max_message_size(admission.max_message_size)
+        .on_upgrade(move |socket| handle_socket(socket, state, permit))
 }
 
 /// The response to a request that is not a valid handshake.
@@ -381,6 +481,12 @@ fn trace_frame_sent(kind: &'static str, size: usize) {
 
 const UTF8_ERROR: &str = "UTF-8 encoding error";
 
+/// Start of the text of the error for a frame or a message over its limit.
+///
+/// The text is compared because axum and this crate use different versions of `tungstenite`, so the error cannot be
+/// downcast. ~keep
+const SIZE_ERROR: &str = "Space limit exceeded";
+
 /// The text of a socket error, without the detail of a UTF-8 error.
 ///
 /// That detail can include a few bytes of the frame (a character cut off at the end of a
@@ -403,8 +509,25 @@ async fn send_text(socket: &mut WebSocket, text: String) -> Result<(), axum::Err
     Ok(())
 }
 
-/// Handle an individual WebSocket connection
-async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSocketState<H>) {
+/// Tell the client with code 1009 that its message is too big.
+async fn close_too_big(socket: &mut WebSocket) {
+    let close = Message::Close(Some(CloseFrame {
+        code: close_code::SIZE,
+        reason: "message too big".into(),
+    }));
+    match tokio::time::timeout(CLOSE_LINGER, socket.send(close)).await {
+        Ok(Ok(())) => tokio::time::sleep(CLOSE_LINGER).await,
+        Ok(Err(e)) => debug!(error = loggable_socket_error(&e), "Failed to send close frame"),
+        Err(_) => debug!("The client did not read the close frame in time"),
+    }
+}
+
+/// Handle an individual WebSocket connection. The permit counts the connection until this returns.
+async fn handle_socket<H: WebSocketHandler>(
+    mut socket: WebSocket,
+    state: WebSocketState<H>,
+    _permit: ConnectionPermit,
+) {
     debug!("WebSocket client connected");
 
     let handler = match (state.handler_factory)() {
@@ -494,7 +617,13 @@ async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSoc
                 break;
             }
             Err(e) => {
-                error!(error = loggable_socket_error(&e), "WebSocket error");
+                let error = loggable_socket_error(&e);
+                if error.starts_with(SIZE_ERROR) {
+                    warn!(error, "WebSocket message over the size limit");
+                    close_too_big(&mut socket).await;
+                } else {
+                    error!(error, "WebSocket error");
+                }
                 break;
             }
         }

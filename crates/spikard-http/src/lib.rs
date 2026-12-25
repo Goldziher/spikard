@@ -91,11 +91,11 @@ pub use spikard_core::{
     InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TrySendError,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use sse::{SseEvent, SseEventProducer, SseState, sse_handler};
+pub use sse::{SseConfig, SseEvent, SseEventProducer, SseState, sse_handler};
 #[cfg(not(target_arch = "wasm32"))]
 pub use testing::{ResponseSnapshot, SnapshotError, snapshot_response};
 #[cfg(not(target_arch = "wasm32"))]
-pub use websocket::{WebSocketHandler, WebSocketState, websocket_handler};
+pub use websocket::{WebSocketConfig, WebSocketHandler, WebSocketState, websocket_handler};
 
 /// Reexport from spikard_core for convenience
 pub use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
