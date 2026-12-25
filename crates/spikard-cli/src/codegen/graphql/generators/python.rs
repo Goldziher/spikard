@@ -372,7 +372,7 @@ impl GraphQLGenerator for PythonGenerator {
                 code.push('\n');
             } else {
                 code.push_str("    ");
-                code.push_str(line);
+                code.push_str(&line.replace('\\', "\\\\").replace("\"\"\"", "\\\"\\\"\\\""));
                 code.push('\n');
             }
         }

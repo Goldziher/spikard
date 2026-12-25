@@ -4,6 +4,7 @@
 //! and introspection JSON formats, extracting structured data for code generation including
 //! types, fields, arguments, directives, and their relationships.
 
+use crate::codegen::common::{EscapeContext, escape_json_string};
 use anyhow::{Context, Result, anyhow};
 use graphql_parser::schema::{Document, ObjectType, TypeDefinition, parse_schema};
 use serde::{Deserialize, Serialize};
@@ -769,7 +770,7 @@ fn format_default_value(value: &graphql_parser::schema::Value<String>) -> String
         Value::Int(i) => i.as_i64().map_or_else(|| format!("{i:?}"), |num| format!("{num}")),
         Value::Float(f) => format!("{f}"),
         Value::String(s) => {
-            format!("\"{}\"", s.replace('"', "\\\""))
+            format!("\"{}\"", escape_json_string(s, EscapeContext::Rust))
         }
         Value::Boolean(b) => format!("{b}"),
         Value::Null => "null".to_string(),

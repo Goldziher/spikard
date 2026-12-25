@@ -664,7 +664,12 @@ impl GraphQLGenerator for RubyGenerator {
         code.push_str("end\n\n");
 
         code.push_str("# GraphQL Schema Definition Language (SDL)\n");
-        code.push_str("SCHEMA_SDL = <<~SDL\n");
+        // A line of a description could equal the terminator.
+        let mut terminator = String::from("SDL");
+        while sdl.lines().any(|line| line.trim() == terminator) {
+            terminator.push('_');
+        }
+        code.push_str(&format!("SCHEMA_SDL = <<~'{terminator}'\n"));
         for line in sdl.lines() {
             if line.is_empty() {
                 code.push('\n');
@@ -674,7 +679,8 @@ impl GraphQLGenerator for RubyGenerator {
             code.push_str(line.trim_end());
             code.push('\n');
         }
-        code.push_str("SDL\n");
+        code.push_str(&terminator);
+        code.push('\n');
 
         Ok(code)
     }

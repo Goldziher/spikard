@@ -5,6 +5,7 @@
 //! includes comprehensive error handling, and respects async/await patterns.
 
 use super::GraphQLGenerator;
+use crate::codegen::common::comment_text;
 use crate::codegen::graphql::spec_parser::{GraphQLSchema, GraphQLType, TypeKind};
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
@@ -205,7 +206,7 @@ impl RustGenerator {
     fn gen_scalar_type(&self, type_def: &GraphQLType) -> String {
         format!(
             "/// Custom scalar type: {}\npub type {} = String;\n",
-            type_def.description.as_deref().unwrap_or(""),
+            comment_text(type_def.description.as_deref().unwrap_or("")),
             type_def.name
         )
     }

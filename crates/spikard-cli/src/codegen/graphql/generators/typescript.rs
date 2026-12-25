@@ -180,7 +180,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                         }
 
                         if let Some(reason) = &field.deprecation_reason {
-                            code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                            code.push_str(&format!("  /** @deprecated {} */\n", comment_text(reason)));
                         }
 
                         let field_type = self.map_type_with_schema(
@@ -250,7 +250,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
 
                         if value.is_deprecated {
                             if let Some(reason) = &value.deprecation_reason {
-                                code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                                code.push_str(&format!("  /** @deprecated {} */\n", comment_text(reason)));
                             } else {
                                 code.push_str("  /** @deprecated */\n");
                             }
@@ -308,7 +308,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                         }
 
                         if let Some(reason) = &field.deprecation_reason {
-                            code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                            code.push_str(&format!("  /** @deprecated {} */\n", comment_text(reason)));
                         }
 
                         let field_type = self.map_type_with_schema(
@@ -342,7 +342,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                 }
 
                 if let Some(reason) = &field.deprecation_reason {
-                    code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                    code.push_str(&format!("  /** @deprecated {} */\n", comment_text(reason)));
                 }
 
                 let field_type = self.map_type_with_schema(
@@ -373,7 +373,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                 }
 
                 if let Some(reason) = &field.deprecation_reason {
-                    code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                    code.push_str(&format!("  /** @deprecated {} */\n", comment_text(reason)));
                 }
 
                 let field_type = self.map_type_with_schema(
