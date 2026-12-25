@@ -126,7 +126,7 @@
   },
   {
     "id": "ws_on_connect_fires",
-    "description": "Tests that on_connect lifecycle callback is invoked when a WebSocket connection opens",
+    "description": "Tests that the open callback is invoked once when a WebSocket connection opens",
     "category": "websocket",
     "docs": {
       "topic": "websocket",
@@ -159,7 +159,7 @@
   },
   {
     "id": "ws_on_disconnect_fires",
-    "description": "Tests that on_disconnect lifecycle callback is invoked after the connection closes",
+    "description": "Tests that the close callback is invoked once after the connection closes",
     "category": "websocket",
     "docs": {
       "topic": "websocket",
@@ -368,7 +368,7 @@
   },
   {
     "id": "ws_invalid_json_error_response",
-    "description": "Tests that sending non-JSON text receives a problem document",
+    "description": "Tests that non-JSON text on a route for JSON receives a problem document",
     "category": "websocket",
     "docs": {
       "topic": "websocket",
@@ -376,8 +376,9 @@
     },
     "websocket": {
       "handler": {
-        "route": "/ws/echo",
-        "behavior": "echo"
+        "route": "/ws/json",
+        "behavior": "echo",
+        "message_format": "json"
       },
       "session": {
         "messages": [
@@ -403,7 +404,7 @@
   },
   {
     "id": "ws_handler_no_response",
-    "description": "Tests that when a handler returns None, no response frame is sent to the client",
+    "description": "Tests that when a handler sends nothing, no frame is sent to the client",
     "category": "websocket",
     "docs": {
       "topic": "websocket",
@@ -426,6 +427,168 @@
       }
     },
     "tags": ["websocket", "no_response", "fire_and_forget"]
+  },
+  {
+    "id": "ws_server_push_on_open",
+    "description": "Tests that a handler sends messages when the connection opens, before the client sends one",
+    "category": "websocket",
+    "docs": {
+      "topic": "websocket",
+      "stem": "ws_server_push_on_open"
+    },
+    "websocket": {
+      "handler": {
+        "route": "/ws/push",
+        "behavior": "push_on_open"
+      },
+      "session": {
+        "messages": [
+          {
+            "direction": "receive",
+            "payload": { "count": 1 }
+          },
+          {
+            "direction": "receive",
+            "payload": { "count": 2 }
+          },
+          {
+            "direction": "receive",
+            "payload": { "count": 3 }
+          }
+        ],
+        "close_code": 1000
+      }
+    },
+    "tags": ["websocket", "push", "on_open"]
+  },
+  {
+    "id": "ws_binary_transform",
+    "description": "Tests that a handler gets a binary frame unchanged and answers with its bytes in reverse, so an echo outside the handler cannot pass",
+    "category": "websocket",
+    "docs": {
+      "topic": "websocket",
+      "stem": "ws_binary_transform"
+    },
+    "websocket": {
+      "handler": {
+        "route": "/ws/binary",
+        "behavior": "binary_reverse"
+      },
+      "session": {
+        "messages": [
+          {
+            "direction": "send",
+            "frame_type": "binary",
+            "payload_base64": "AP+AQA=="
+          },
+          {
+            "direction": "receive",
+            "frame_type": "binary",
+            "payload_base64": "QID/AA=="
+          }
+        ],
+        "close_code": 1000
+      }
+    },
+    "tags": ["websocket", "binary", "frames"]
+  },
+  {
+    "id": "ws_raw_text_reaches_handler",
+    "description": "Tests that text that is not JSON reaches the handler of a route without a message format",
+    "category": "websocket",
+    "docs": {
+      "topic": "websocket",
+      "stem": "ws_raw_text_reaches_handler"
+    },
+    "websocket": {
+      "handler": {
+        "route": "/ws/echo",
+        "behavior": "echo"
+      },
+      "session": {
+        "messages": [
+          {
+            "direction": "send",
+            "raw_text": "this is not valid json {"
+          },
+          {
+            "direction": "receive",
+            "raw_text": "this is not valid json {"
+          }
+        ],
+        "close_code": 1000
+      }
+    },
+    "tags": ["websocket", "text", "raw"]
+  },
+  {
+    "id": "ws_server_close_4001",
+    "description": "Tests that the close code and the reason of the handler reach the client after the queued message",
+    "category": "websocket",
+    "docs": {
+      "topic": "websocket",
+      "stem": "ws_server_close_4001"
+    },
+    "websocket": {
+      "handler": {
+        "route": "/ws/close",
+        "behavior": "close_4001"
+      },
+      "session": {
+        "messages": [
+          {
+            "direction": "send",
+            "payload": {
+              "type": "go"
+            }
+          },
+          {
+            "direction": "receive",
+            "payload": {
+              "type": "last"
+            }
+          },
+          {
+            "direction": "receive",
+            "frame_type": "close",
+            "close_code": 4001,
+            "close_reason": "not subscribed"
+          }
+        ],
+        "close_code": 4001
+      }
+    },
+    "tags": ["websocket", "close", "4001"]
+  },
+  {
+    "id": "ws_client_close_code",
+    "description": "Tests that the handler learns the close code and the reason of the client once",
+    "category": "websocket",
+    "docs": {
+      "topic": "websocket",
+      "stem": "ws_client_close_code"
+    },
+    "websocket": {
+      "handler": {
+        "route": "/ws/close",
+        "behavior": "track_close"
+      },
+      "session": {
+        "messages": [
+          {
+            "direction": "send",
+            "frame_type": "close",
+            "close_code": 4002,
+            "close_reason": "done"
+          }
+        ],
+        "close_code": 4002
+      },
+      "expected": {
+        "close_reasons": [{ "code": 4002, "reason": "done" }]
+      }
+    },
+    "tags": ["websocket", "close", "4002"]
   },
   {
     "id": "negative_control_websocket",
