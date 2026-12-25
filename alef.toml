@@ -137,24 +137,12 @@ text_replacements = [
   { path = "test_apps/java/src/test/java/dev/spikard/e2e/*Test.java", search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);', replace = 'String baseUrl = sutUrl;' },
   { path = "e2e/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
   { path = "test_apps/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
+  # alef puts every URL of a reference page in angle brackets, also inside code, where they become part of the value. The
+  # pattern also matches a URL without brackets, so that a corrected page does not count as a rule without effect. ~keep
+  { path = "docs/reference/api-*.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
+  { path = "docs/reference/types.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
+  { path = "docs/reference/configuration.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
 ]
-
-# alef puts every URL of a reference page in angle brackets, also inside code, where they become part of the value. The
-# pattern also matches a URL without brackets, so that a corrected page does not count as a rule without effect. ~keep
-[[workspace.sync.text_replacements]]
-path = "docs/reference/api-*.md"
-search = '"<?(https?://[^>\s"]+)>?"'
-replace = '"$1"'
-
-[[workspace.sync.text_replacements]]
-path = "docs/reference/types.md"
-search = '"<?(https?://[^>\s"]+)>?"'
-replace = '"$1"'
-
-[[workspace.sync.text_replacements]]
-path = "docs/reference/configuration.md"
-search = '"<?(https?://[^>\s"]+)>?"'
-replace = '"$1"'
 
 [workspace.opaque_types]
 RequestData = "spikard_core::request_data::RequestData"
