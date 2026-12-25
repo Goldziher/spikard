@@ -54,18 +54,25 @@ defmodule Spikard.AppRequestsTest do
     assert %{"tag" => nil, "source" => nil, "session" => nil} = Jason.decode!(body)
   end
 
-  test "a handler receives the parsed body and its bytes", %{url: url} do
-    order = ~s({"sku": "a-1", "quantity": 2})
+  for method <- [:post, :delete] do
+    test "a #{method} handler receives the parsed body and its bytes", %{url: url} do
+      order = ~s({"sku": "a-1", "quantity": 2})
 
-    assert {200, _headers, body} = post(url <> "/orders", order)
-    assert Jason.decode!(body) == %{"body" => %{"sku" => "a-1", "quantity" => 2}, "raw_body" => order}
+      assert {200, _headers, body} = send_json(unquote(method), url <> "/orders", order)
+      assert Jason.decode!(body) == %{"body" => %{"sku" => "a-1", "quantity" => 2}, "raw_body" => order}
+    end
+
+    test "the core rejects a #{method} body that the schema of the route excludes", %{url: url} do
+      for order <- [~s({"sku": "a-1"}), ~s({"sku": "a-1", "quantity": "two"})] do
+        assert {422, _headers, body} = send_json(unquote(method), url <> "/orders", order)
+        assert error_locations(body) == [["body", "quantity"]]
+      end
+    end
   end
 
-  test "the core rejects a body that the schema of the route excludes", %{url: url} do
-    for order <- [~s({"sku": "a-1"}), ~s({"sku": "a-1", "quantity": "two"})] do
-      assert {422, _headers, body} = post(url <> "/orders", order)
-      assert error_locations(body) == [["body", "quantity"]]
-    end
+  test "the middleware of a route applies to that route", %{url: url} do
+    assert {200, _headers, _body} = send_json(:put, url <> "/limited", ~s({"a": 1}))
+    assert {413, _headers, _body} = send_json(:put, url <> "/limited", ~s({"a": "more than 16 bytes"}))
   end
 
   test "the core checks the parameters against the schema of the route", %{url: url} do
@@ -100,7 +107,7 @@ defmodule Spikard.AppRequestsTest do
     request(:get, {to_charlist(url), headers})
   end
 
-  defp post(url, body), do: request(:post, {to_charlist(url), [], ~c"application/json", body})
+  defp send_json(method, url, body), do: request(method, {to_charlist(url), [], ~c"application/json", body})
 
   defp request(method, request) do
     {:ok, {{_version, status, _reason}, headers, body}} = :httpc.request(method, request, [timeout: 5_000], body_format: :binary)

@@ -1,30 +1,85 @@
 defmodule Spikard.AppTest do
   use ExUnit.Case, async: true
 
-  alias Spikard.{App, Method, Request, RouteBuilder, ServerConfig}
+  alias Spikard.{
+    ApiKeyAuthConfig,
+    App,
+    AuthorizationConfig,
+    CompressionConfig,
+    CorsConfig,
+    JsonRpcMethodInfo,
+    JwtAuthConfig,
+    RateLimitConfig,
+    Request,
+    ServerConfig
+  }
 
   # Functions with `@doc false`: other modules of the package call them, applications do not.
   @internal %{App => [], Request => [from_native: 1]}
 
   @verbs [:get, :post, :put, :patch, :delete, :head, :options, :connect, :trace]
+  @verbs_with_body [:post, :put, :patch, :delete]
+
+  # The public API. A change here is a change of the API and belongs in the changelog.
+  @app_functions [
+    __struct__: 0,
+    __struct__: 1,
+    config: 2,
+    connect: 3,
+    connect: 4,
+    delete: 3,
+    delete: 4,
+    get: 3,
+    get: 4,
+    head: 3,
+    head: 4,
+    into_router: 1,
+    new: 0,
+    new: 1,
+    options: 3,
+    options: 4,
+    patch: 3,
+    patch: 4,
+    post: 3,
+    post: 4,
+    put: 3,
+    put: 4,
+    route: 4,
+    route: 5,
+    run: 1,
+    trace: 3,
+    trace: 4
+  ]
+
+  test "the functions of Spikard.App are the ones of the snapshot" do
+    assert Enum.sort(App.__info__(:functions)) == @app_functions
+  end
+
+  test "the package has one App module" do
+    apps = Enum.filter(package_modules(), &(&1 |> Module.split() |> List.last() == "App"))
+
+    assert apps == [App]
+  end
 
   for module <- [App, Request] do
     test "every public function of #{inspect(module)} has a spec and a doc" do
-      functions = public_functions(unquote(module))
+      definitions = definitions(unquote(module))
       {:ok, specs} = Code.Typespec.fetch_specs(unquote(module))
+      undocumented = for {name, arity, _defaults, doc} <- definitions, not is_map(doc), do: {name, arity}
 
-      refute functions == []
-      assert functions -- Enum.map(specs, &elem(&1, 0)) == []
-      assert documented_functions(unquote(module)) == functions -- @internal[unquote(module)]
+      # A function with default arguments has one definition and one more function for each default.
+      functions = for {name, arity, defaults, _doc} <- definitions, count <- (arity - defaults)..arity, do: {name, count}
+
+      refute definitions == []
+      assert Enum.sort(functions) == public_functions(unquote(module))
+      assert Enum.map(definitions, fn {name, arity, _defaults, _doc} -> {name, arity} end) -- Enum.map(specs, &elem(&1, 0)) == []
+      assert undocumented == @internal[unquote(module)]
     end
   end
 
   test "no exported function is a decorator" do
-    {:ok, modules} = :application.get_key(:spikard, :modules)
-    assert App in modules
-
     decorators =
-      for module <- modules,
+      for module <- package_modules(),
           {name, arity} <- module.module_info(:exports),
           name |> Atom.to_string() |> String.ends_with?("_decorator"),
           do: {module, name, arity}
@@ -44,11 +99,82 @@ defmodule Spikard.AppTest do
     assert App.into_router(app) == :ok
   end
 
-  test "a route builder registers a handler process" do
-    app = App.route(App.new(), RouteBuilder.new(Method.get(), "/items"), self())
+  test "route takes the method as its second argument and accepts a process as the handler" do
+    app = Enum.reduce(@verbs, App.new(), &App.route(&2, &1, "/#{&1}", self()))
 
-    assert [{"route", {_ref}, pid}] = app.registrations
-    assert pid == self()
+    assert length(app.registrations) == length(@verbs)
+    assert Enum.all?(app.registrations, &match?({"route", {_ref}, pid} when pid == self(), &1))
+    assert App.into_router(app) == :ok
+  end
+
+  test "an unknown method is an error" do
+    for method <- [:fetch, "GET", nil] do
+      assert_raise ArgumentError, ~r/unknown HTTP method/, fn -> App.route(App.new(), method, "/items", self()) end
+    end
+  end
+
+  test "the methods with a body accept a declared body, as a map or as JSON text" do
+    for verb <- @verbs_with_body, schema <- [%{"type" => "object"}, ~s({"type": "object"})] do
+      app = apply(App, verb, [App.new(), "/items", self(), [body: schema]])
+      assert App.into_router(app) == :ok
+    end
+  end
+
+  test "a declared body is an error on the other methods" do
+    for verb <- @verbs -- @verbs_with_body, option <- [:body, :files] do
+      message = "#{inspect(verb)} /items cannot declare #{inspect(option)}: the method does not accept a body"
+      register = fn -> apply(App, verb, [App.new(), "/items", self(), [{option, %{"type" => "object"}}]]) end
+
+      assert_raise ArgumentError, message, register
+      assert %App{} = apply(App, verb, [App.new(), "/items", self(), [{option, nil}]])
+    end
+  end
+
+  test "every option of a route is accepted" do
+    schema = %{"type" => "object", "properties" => %{}}
+
+    middleware = [
+      api_key_auth: %ApiKeyAuthConfig{keys: ["key"]},
+      authorization: %AuthorizationConfig{required_roles: ["admin"]},
+      body_limit: 1_024,
+      compression: %CompressionConfig{},
+      cors: %CorsConfig{},
+      jwt_auth: %JwtAuthConfig{secret: "secret"},
+      openrpc_spec: %{"name" => "items.create"},
+      rate_limit: %RateLimitConfig{},
+      request_id: true,
+      request_timeout: 5
+    ]
+
+    options = [
+      body: schema,
+      params: schema,
+      response: schema,
+      handler_name: "create_item",
+      jsonrpc_method: %JsonRpcMethodInfo{method_name: "items.create"}
+    ]
+
+    for middleware <- [middleware, Map.new(middleware)] do
+      app = App.post(App.new(), "/items", self(), [{:middleware, middleware} | options])
+      assert [{"route", {ref}, _pid}] = app.registrations
+      assert is_reference(ref)
+    end
+  end
+
+  test "an unknown option is an error that names it" do
+    assert_raise ArgumentError, ~r/:bodyy/, fn -> App.post(App.new(), "/items", self(), bodyy: %{}) end
+    assert_raise ArgumentError, ~r/:cross/, fn -> App.post(App.new(), "/items", self(), middleware: [cross: %CorsConfig{}]) end
+    assert_raise ArgumentError, ~r/:port/, fn -> App.new(port: 80) end
+  end
+
+  test "JSON text that does not parse is an error" do
+    assert_raise ArgumentError, fn -> App.post(App.new(), "/items", self(), body: "{") end
+  end
+
+  test "new takes the configuration" do
+    config = %ServerConfig{port: 9_000}
+
+    assert App.new(config: config) == App.config(App.new(), config)
   end
 
   test "an invalid option raises an error that names it" do
@@ -57,15 +183,19 @@ defmodule Spikard.AppTest do
     assert_raise ErlangError, ~r/port/, fn -> App.into_router(app) end
   end
 
-  defp documented_functions(module) do
+  defp package_modules do
+    {:ok, modules} = :application.get_key(:spikard, :modules)
+    assert App in modules
+    modules
+  end
+
+  # The name, the arity, the number of default arguments and the doc of each function definition.
+  defp definitions(module) do
     {:docs_v1, _, :elixir, _, _, _, docs} = Code.fetch_docs(module)
 
-    docs
-    |> Enum.flat_map(fn
-      {{:function, name, arity}, _, _, doc, _} when is_map(doc) -> [{name, arity}]
-      _entry -> []
-    end)
-    |> Enum.sort()
+    for {{:function, name, arity}, _, _, doc, metadata} <- docs, name != :__struct__ do
+      {name, arity, Map.get(metadata, :defaults, 0), doc}
+    end
   end
 
   defp public_functions(module) do

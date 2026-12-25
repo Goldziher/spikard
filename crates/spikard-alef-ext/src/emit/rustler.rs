@@ -108,10 +108,13 @@ pub fn wire_nif_source_lint_scope(files: &mut [GeneratedFile]) {
 /// The Rust service glue this extension rewrites; see [`take_over`].
 const NIF_SERVICE: &str = "packages/elixir/native/spikard_nif/src/service_configured.rs";
 
-/// The verb functions of `Spikard.App`. `Spikard.Method` has a function of the same name for each.
+/// The verb functions of `Spikard.App`, which are also the methods that `Spikard.App.route/5` takes.
 const VERBS: &[&str] = &[
     "get", "post", "put", "patch", "delete", "head", "options", "connect", "trace",
 ];
+
+/// The members of [`VERBS`] whose routes can declare a request body.
+const VERBS_WITH_BODY: &[&str] = &["post", "put", "patch", "delete"];
 
 const APP_TEMPLATE: &str = include_str!("../templates/rustler/app.ex.jinja");
 const REQUEST_TEMPLATE: &str = include_str!("../templates/rustler/request.ex.jinja");
@@ -199,7 +202,10 @@ fn emit_app() -> Result<Vec<GeneratedFile>> {
     .into_iter()
     .map(|(path, template)| {
         let content = env
-            .render_str(template, context! { verbs => VERBS })
+            .render_str(
+                template,
+                context! { verbs => VERBS, verbs_with_body => VERBS_WITH_BODY },
+            )
             .with_context(|| format!("failed to render {path}"))?;
         Ok(GeneratedFile {
             path: PathBuf::from(path),
@@ -295,7 +301,9 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
 
 #[cfg(test)]
 mod tests {
-    use super::{NIF_SERVICE, VERBS, apply_config, emit_app, rewrite_mix_project, wire_nif_source_lint_scope};
+    use super::{
+        NIF_SERVICE, VERBS, VERBS_WITH_BODY, apply_config, emit_app, rewrite_mix_project, wire_nif_source_lint_scope,
+    };
     use crate::emit::service_api::{SERVICE_FILE, crate_config, render_named};
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
@@ -445,6 +453,38 @@ mod tests {
             1
         );
         assert_eq!(module.matches("    |> drop_unset()\n").count(), 1);
+    }
+
+    #[test]
+    fn every_verb_takes_the_path_the_handler_and_the_options() {
+        let module = app_module();
+        for verb in VERBS {
+            let definition = format!(
+                "  def {verb}(app, path, handler, opts \\\\ []), do: route(app, :{verb}, path, handler, opts)\n"
+            );
+            assert_eq!(module.matches(&definition).count(), 1, "{verb}");
+        }
+        let definition =
+            "  def route(%__MODULE__{} = app, method, path, handler, opts \\\\ []) when is_binary(path) do\n";
+        assert_eq!(module.matches(definition).count(), 1);
+    }
+
+    #[test]
+    fn the_methods_with_a_body_are_a_part_of_the_verbs() {
+        assert!(VERBS_WITH_BODY.iter().all(|verb| VERBS.contains(verb)));
+        let module = app_module();
+        assert_eq!(
+            module
+                .matches("  @methods_with_body [:post, :put, :patch, :delete]\n")
+                .count(),
+            1
+        );
+        assert_eq!(
+            module
+                .matches("  Only POST, PUT, PATCH, DELETE accept `body` and `files`.\n")
+                .count(),
+            1
+        );
     }
 
     #[test]

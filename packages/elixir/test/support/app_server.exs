@@ -1,7 +1,7 @@
 # The application that test/spikard/app_requests_test.exs starts and sends requests to. The argument
 # is the port.
 
-alias Spikard.{App, Method, Request, Response, RouteBuilder, ServerConfig}
+alias Spikard.{App, Request, Response, ServerConfig}
 
 [port] = System.argv()
 {:ok, _started} = Application.ensure_all_started(:jason)
@@ -25,18 +25,9 @@ parameters_schema = %{
   "required" => ["id", "limit", "x_request_source", "session"]
 }
 
-orders =
-  Method.post()
-  |> RouteBuilder.new("/orders")
-  |> RouteBuilder.request_schema_json(Jason.encode!(order_schema))
+echo_body = fn request -> json.(%{body: request.body, raw_body: request.raw_body}) end
 
-checked =
-  Method.get()
-  |> RouteBuilder.new("/checked/{id}")
-  |> RouteBuilder.params_schema_json(Jason.encode!(parameters_schema))
-
-App.new()
-|> App.config(%ServerConfig{port: String.to_integer(port)})
+App.new(config: %ServerConfig{port: String.to_integer(port)})
 |> App.get("/items/{id}", fn request ->
   json.(%{
     id: Request.path_param(request, "id"),
@@ -47,8 +38,10 @@ App.new()
     path: request.path
   })
 end)
-|> App.route(orders, fn request -> json.(%{body: request.body, raw_body: request.raw_body}) end)
-|> App.route(checked, fn _request -> json.("accepted") end)
+|> App.post("/orders", echo_body, body: order_schema)
+|> App.delete("/orders", echo_body, body: order_schema)
+|> App.get("/checked/{id}", fn _request -> json.("accepted") end, params: parameters_schema)
+|> App.route(:put, "/limited", echo_body, middleware: [body_limit: 16])
 |> App.get("/response", fn _request ->
   %Response{status_code: 201, content: ~s({"created": true}), headers: %{"x-kind" => "response"}}
 end)

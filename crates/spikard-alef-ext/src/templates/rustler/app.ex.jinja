@@ -6,10 +6,44 @@ defmodule Spikard.App do
       |> Spikard.App.get("/items/{id}", fn request ->
         %Spikard.Response{content: Jason.encode!(%{"id" => Spikard.Request.path_param(request, "id")})}
       end)
+      |> Spikard.App.post("/items", &create_item/1, body: item_schema, middleware: [body_limit: 1_024])
       |> Spikard.App.run()
+
+  Every function that registers a route takes the path, the handler and the options, in that order.
   """
 
-  alias Spikard.{Method, Native, Request, RouteBuilder, ServerConfig}
+  alias Spikard.{
+    ApiKeyAuthConfig,
+    AuthorizationConfig,
+    CompressionConfig,
+    CorsConfig,
+    JsonRpcMethodInfo,
+    JwtAuthConfig,
+    Method,
+    Native,
+    RateLimitConfig,
+    Request,
+    RouteBuilder,
+    ServerConfig
+  }
+
+  @methods [{% for verb in verbs %}:{{ verb }}{% if not loop.last %}, {% endif %}{% endfor %}]
+  @methods_with_body [{% for verb in verbs_with_body %}:{{ verb }}{% if not loop.last %}, {% endif %}{% endfor %}]
+
+  @route_options [:body, :files, :handler_name, :jsonrpc_method, :middleware, :params, :response]
+
+  @middleware_options [
+    :api_key_auth,
+    :authorization,
+    :body_limit,
+    :compression,
+    :cors,
+    :jwt_auth,
+    :openrpc_spec,
+    :rate_limit,
+    :request_id,
+    :request_timeout
+  ]
 
   defstruct registrations: [], config: nil
 
@@ -34,13 +68,59 @@ defmodule Spikard.App do
   """
   @type handler :: (Request.t() -> response()) | pid()
 
+  @typedoc "A JSON document: a map, or its JSON text."
+  @type json :: map() | String.t()
+
+  @typedoc """
+  An option of a route. An option set to `nil` counts as absent.
+
+  - `body`: the JSON Schema of the request body
+  - `files`: the file parameters of a multipart body
+  - `params`: the JSON Schema of the path, query, header and cookie parameters; the `source` of each
+    property is `path`, `query`, `header` or `cookie`
+  - `response`: the JSON Schema of the response body
+  - `handler_name`: the name of the handler in the metadata of the route
+  - `jsonrpc_method`: the JSON-RPC method that the route answers
+  - `middleware`: the middleware of the route
+
+  Only {% for verb in verbs_with_body %}{{ verb | upper }}{% if not loop.last %}, {% endif %}{% endfor %} accept `body` and `files`.
+  """
+  @type option ::
+          {:body, json() | nil}
+          | {:files, json() | nil}
+          | {:params, json() | nil}
+          | {:response, json() | nil}
+          | {:handler_name, String.t() | nil}
+          | {:jsonrpc_method, JsonRpcMethodInfo.t() | nil}
+          | {:middleware, [middleware_option()] | %{optional(atom()) => term()} | nil}
+
+  @typedoc """
+  The configuration of one middleware of a route. An option set to `nil` counts as absent.
+
+  `body_limit` is in bytes and `request_timeout` in seconds. `openrpc_spec` is the OpenRPC document of
+  the JSON-RPC method.
+  """
+  @type middleware_option ::
+          {:api_key_auth, ApiKeyAuthConfig.t() | nil}
+          | {:authorization, AuthorizationConfig.t() | json() | nil}
+          | {:body_limit, non_neg_integer() | nil}
+          | {:compression, CompressionConfig.t() | json() | nil}
+          | {:cors, CorsConfig.t() | json() | nil}
+          | {:jwt_auth, JwtAuthConfig.t() | nil}
+          | {:openrpc_spec, json() | nil}
+          | {:rate_limit, RateLimitConfig.t() | json() | nil}
+          | {:request_id, boolean() | nil}
+          | {:request_timeout, non_neg_integer() | nil}
+
   @typep registration :: {String.t(), {reference()}, pid()}
 
   @doc """
-  Create an application with the default server configuration.
+  Create an application. The option `config` is the server configuration, as in `config/2`.
+
+  Raises `ArgumentError` when `opts` has another option.
   """
-  @spec new() :: t()
-  def new, do: %__MODULE__{}
+  @spec new(config: config()) :: t()
+  def new(opts \\ []), do: struct!(__MODULE__, Keyword.validate!(opts, [:config]))
 
   @doc """
   Set the server configuration.
@@ -49,19 +129,24 @@ defmodule Spikard.App do
   def config(%__MODULE__{} = app, config), do: %__MODULE__{app | config: config}
 
   @doc """
-  Register a handler for a route builder.
+  Register a handler for requests to `path` with any HTTP method, for example `:get`.
+
+  See `t:option/0` for the options. Raises `ArgumentError` when the method or an option is unknown,
+  when an option has an invalid value, or when the method does not accept the body that `body` or
+  `files` declares.
   """
-  @spec route(t(), RouteBuilder.t(), handler()) :: t()
-  def route(%__MODULE__{} = app, %RouteBuilder{ref: ref}, handler) do
+  @spec route(t(), Method.t(), String.t(), handler(), [option()]) :: t()
+  def route(%__MODULE__{} = app, method, path, handler, opts \\ []) when is_binary(path) do
+    %RouteBuilder{ref: ref} = build_route(method, path, opts)
     %__MODULE__{app | registrations: [{"route", {ref}, handler_pid(handler)} | app.registrations]}
   end
 {% for verb in verbs %}
 
   @doc """
-  Register a handler for {{ verb | upper }} requests to `path`.
+  Register a handler for {{ verb | upper }} requests to `path`. The options and errors are those of `route/5`.
   """
-  @spec {{ verb }}(t(), String.t(), handler()) :: t()
-  def {{ verb }}(app, path, handler), do: route(app, RouteBuilder.new(Method.{{ verb }}(), path), handler)
+  @spec {{ verb }}(t(), String.t(), handler(), [option()]) :: t()
+  def {{ verb }}(app, path, handler, opts \\ []), do: route(app, :{{ verb }}, path, handler, opts)
 {% endfor %}
 
   @doc """
@@ -83,6 +168,54 @@ defmodule Spikard.App do
   """
   @spec into_router(t()) :: :ok | :error | {:error, term()}
   def into_router(%__MODULE__{} = app), do: Native.app_into_router(native_arguments(app))
+
+  defp build_route(method, path, opts) do
+    if method not in @methods do
+      raise ArgumentError, "unknown HTTP method #{inspect(method)}, expected one of #{inspect(@methods)}"
+    end
+
+    opts = opts |> Keyword.validate!(@route_options) |> drop_absent()
+    check_body!(method, path, opts)
+
+    Enum.reduce(opts, RouteBuilder.new(method, path), &put_option/2)
+  end
+
+  defp check_body!(method, path, opts) do
+    for name <- [:body, :files], Keyword.has_key?(opts, name), method not in @methods_with_body do
+      raise ArgumentError, "#{inspect(method)} #{path} cannot declare #{inspect(name)}: the method does not accept a body"
+    end
+  end
+
+  defp put_option({:body, schema}, builder), do: RouteBuilder.request_schema_json(builder, to_json(schema))
+  defp put_option({:files, files}, builder), do: RouteBuilder.file_params_json(builder, to_json(files))
+  defp put_option({:params, schema}, builder), do: RouteBuilder.params_schema_json(builder, to_json(schema))
+  defp put_option({:response, schema}, builder), do: RouteBuilder.response_schema_json(builder, to_json(schema))
+  defp put_option({:handler_name, name}, builder), do: RouteBuilder.handler_name(builder, name)
+  defp put_option({:jsonrpc_method, info}, builder), do: RouteBuilder.jsonrpc_method(builder, info)
+
+  defp put_option({:middleware, middleware}, builder) do
+    middleware
+    |> Keyword.new()
+    |> Keyword.validate!(@middleware_options)
+    |> drop_absent()
+    |> Enum.reduce(builder, &put_middleware/2)
+  end
+
+  defp put_middleware({:api_key_auth, config}, builder), do: RouteBuilder.api_key_auth(builder, config)
+  defp put_middleware({:authorization, config}, builder), do: RouteBuilder.authorization(builder, config)
+  defp put_middleware({:body_limit, bytes}, builder), do: RouteBuilder.body_limit(builder, bytes)
+  defp put_middleware({:compression, config}, builder), do: RouteBuilder.compression(builder, config)
+  defp put_middleware({:cors, config}, builder), do: RouteBuilder.cors(builder, config)
+  defp put_middleware({:jwt_auth, config}, builder), do: RouteBuilder.jwt_auth(builder, config)
+  defp put_middleware({:openrpc_spec, spec}, builder), do: RouteBuilder.openrpc_spec(builder, to_json(spec))
+  defp put_middleware({:rate_limit, config}, builder), do: RouteBuilder.rate_limit(builder, config)
+  defp put_middleware({:request_id, enabled}, builder), do: RouteBuilder.request_id(builder, enabled)
+  defp put_middleware({:request_timeout, seconds}, builder), do: RouteBuilder.request_timeout(builder, seconds)
+
+  defp drop_absent(opts), do: Enum.reject(opts, fn {_name, value} -> is_nil(value) end)
+
+  defp to_json(text) when is_binary(text), do: text
+  defp to_json(document), do: Jason.encode!(document)
 
   defp handler_pid(handler) when is_pid(handler), do: handler
 
