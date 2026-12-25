@@ -803,12 +803,13 @@ e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run python -- uv 
 [crates.test.node]
 precondition = "command -v pnpm >/dev/null 2>&1"
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && pnpm install && pnpm --filter @spikard/node exec napi build --platform --release"
-command = ":"
+command = "pnpm --filter @spikard/node run test"
 e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run node -- pnpm --filter @spikard/node-e2e-typescript exec vitest run --config vitest.config.ts --reporter dot --reporter junit --outputFile.junit=@REPORTS@/node.xml"
 
 [crates.test.ruby]
 precondition = "command -v bundle >/dev/null 2>&1"
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cd packages/ruby && bundle install --quiet && bundle exec rake compile"
+command = "cd packages/ruby && bundle exec rspec"
 e2e = "cd e2e/ruby && bundle install --quiet && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run ruby -- bundle exec rspec --format progress --format json --out @REPORTS@/rspec.json"
 
 [crates.test.php]
@@ -819,11 +820,13 @@ precondition = "command -v php >/dev/null 2>&1"
 # build step in the matrix produces it. Without this the harness looks for a cdylib nothing
 # emits and fails with "no spikard_php PHP extension build found". ~keep
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
+command = "cd packages/php && composer install --no-interaction --quiet && php vendor/bin/phpunit tests"
 e2e = "cd e2e/php && composer install --no-interaction --quiet && composer install --working-dir=../../packages/php --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && echo 'contract-php: runs against the mock server, not the spikard binding' && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run php -- php run_tests.php --log-junit @REPORTS@/php.xml"
 
 [crates.test.elixir]
 precondition = "command -v mix >/dev/null 2>&1"
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+command = "cd packages/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix test"
 e2e = "cd e2e/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix deps.compile && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run elixir -- mix test && MIX_ENV=test RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix run ../ergonomic/elixir/check.exs"
 
 [crates.test.go]

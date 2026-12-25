@@ -176,7 +176,7 @@ Most of the files in this repository are generated. An edit to one is lost at th
 
 If the fix belongs in alef's own templates, change it in [alef](https://github.com/xberg-io/alef) first. Spikard adopts it with the next `alef_version`.
 
-Hand-written: the core crates (`spikard`, `spikard-core`, `spikard-http`, `spikard-graphql`, `spikard-codegen`, `spikard-cli`), the alef extension crates, `fixtures/`, `testing_data/`, `docs/` outside the generated reference, and tests such as `packages/python/tests/test_client_surface.py`.
+Hand-written: the core crates (`spikard`, `spikard-core`, `spikard-http`, `spikard-graphql`, `spikard-codegen`, `spikard-cli`), the alef extension crates, `fixtures/`, `testing_data/`, `docs/` outside the generated reference, and tests such as `packages/python/tests/test_app.py`.
 
 ## Architecture
 
