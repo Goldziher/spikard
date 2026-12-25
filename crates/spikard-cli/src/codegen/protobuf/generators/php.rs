@@ -5,9 +5,10 @@
 //! with the google/protobuf library.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier, to_camel_case};
+use super::base::map_proto_type_to_language;
 use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
+use spikard_codegen::escape::{IdentifierKind, php};
 
 /// PHP Protobuf code generator
 #[derive(Default, Debug, Clone, Copy)]
@@ -120,7 +121,12 @@ impl ProtobufGenerator for PhpProtobufGenerator {
 }
 
 fn php_namespace(package: Option<&str>) -> String {
-    package.unwrap_or("Protobuf").replace('.', "\\")
+    package
+        .unwrap_or("Protobuf")
+        .split('.')
+        .map(type_identifier)
+        .collect::<Vec<_>>()
+        .join("\\")
 }
 
 impl PhpProtobufGenerator {
@@ -139,11 +145,11 @@ impl PhpProtobufGenerator {
     fn generate_message_class(&self, message: &MessageDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {} extends Message\n", message.name));
+        code.push_str(&format!("class {} extends Message\n", type_identifier(&message.name)));
         code.push_str("{\n");
 
         if let Some(desc) = &message.description {
-            code.push_str(&format!("    /**\n     * {}\n     */\n", escape_string(desc, "php")));
+            code.push_str(&format!("    {}\n", php::docstring(desc, 4)));
         } else {
             code.push_str("    /**\n     * Generated protocol buffer message.\n     */\n");
         }
@@ -153,10 +159,10 @@ impl PhpProtobufGenerator {
         } else {
             for field in &message.fields {
                 if let Some(desc) = &field.description {
-                    code.push_str(&format!("    /**\n     * {}\n     */\n", escape_string(desc, "php")));
+                    code.push_str(&format!("    {}\n", php::docstring(desc, 4)));
                 }
 
-                let field_name = sanitize_identifier(&field.name, "php");
+                let field_name = php::identifier(&field.name, IdentifierKind::Variable);
                 let is_optional = field.label == FieldLabel::Optional;
                 let is_repeated = field.label == FieldLabel::Repeated;
 
@@ -194,11 +200,11 @@ impl PhpProtobufGenerator {
     fn generate_enum_class(&self, enum_def: &crate::codegen::protobuf::spec_parser::EnumDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {} extends Message\n", enum_def.name));
+        code.push_str(&format!("class {} extends Message\n", type_identifier(&enum_def.name)));
         code.push_str("{\n");
 
         if let Some(desc) = &enum_def.description {
-            code.push_str(&format!("    /**\n     * {}\n     */\n", escape_string(desc, "php")));
+            code.push_str(&format!("    {}\n", php::docstring(desc, 4)));
         } else {
             code.push_str("    /**\n     * Protobuf enum type.\n     */\n");
         }
@@ -208,11 +214,11 @@ impl PhpProtobufGenerator {
         } else {
             for value in &enum_def.values {
                 if let Some(desc) = &value.description {
-                    code.push_str(&format!("    /** {} */\n", escape_string(desc, "php")));
+                    code.push_str(&format!("    {}\n", php::docstring(desc, 4)));
                 }
                 code.push_str(&format!(
                     "    const {} = {};\n",
-                    value.name.to_uppercase(),
+                    php::identifier(&value.name, IdentifierKind::Constant),
                     value.number
                 ));
             }
@@ -227,21 +233,14 @@ impl PhpProtobufGenerator {
     fn generate_service_class(&self, service: &ServiceDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {}\n", service.name));
+        code.push_str(&format!("class {}\n", type_identifier(&service.name)));
         code.push_str("{\n");
 
+        let mut summary = format!("Server handler interface for {}.", service.name);
         if let Some(desc) = &service.description {
-            code.push_str(&format!(
-                "    /**\n     * Server handler interface for {}.\n     * {}\n     */\n",
-                service.name,
-                escape_string(desc, "php")
-            ));
-        } else {
-            code.push_str(&format!(
-                "    /**\n     * Server handler interface for {}.\n     */\n",
-                service.name
-            ));
+            summary.push_str(&format!("\n{desc}"));
         }
+        code.push_str(&format!("    {}\n", php::docstring(&summary, 4)));
 
         if service.methods.is_empty() {
             code.push_str("}\n");
@@ -250,15 +249,13 @@ impl PhpProtobufGenerator {
                 code.push('\n');
 
                 if let Some(desc) = &method.description {
-                    code.push_str(&format!("    /**\n     * {}\n", escape_string(desc, "php")));
-                } else {
-                    code.push_str("    /**\n");
+                    code.push_str(&format!("    {}\n", php::comment(desc, 4)));
                 }
+                code.push_str("    /**\n");
 
-                let sanitized_name = sanitize_identifier(&method.name, "php");
-                let method_name = to_camel_case(&sanitized_name);
-                let request_type = &method.input_type;
-                let response_type = &method.output_type;
+                let method_name = php::identifier(&method.name, IdentifierKind::Function);
+                let request_type = type_identifier(&method.input_type);
+                let response_type = type_identifier(&method.output_type);
 
                 code.push_str(&format!("     * @param {request_type} $request\n"));
                 code.push_str(&format!("     * @return {response_type}\n"));
@@ -278,6 +275,12 @@ impl PhpProtobufGenerator {
 
         code
     }
+}
+
+/// The name of a declared type. A qualified reference names its last segment.
+fn type_identifier(name: &str) -> String {
+    let local = name.rsplit('.').next().unwrap_or(name);
+    php::identifier(local, IdentifierKind::Type).to_string()
 }
 
 #[cfg(test)]
