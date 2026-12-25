@@ -39,6 +39,7 @@ jobs:
       pull-requests: read
     # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
     outputs:
+      native: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       audit: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.audit }}
     steps:
@@ -68,6 +69,7 @@ jobs:
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"
               - "scripts/ci/python/ci_ok.py"
+              - "scripts/ci/python/native_build.py"
               - "scripts/ci/python/package_tests.py"
               - ".github/workflows/ci-bindings.yaml"
             audit:
@@ -81,6 +83,45 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-bindings.yaml"
 
+  # ~keep The C library and the mock server of the E2E suites contain the core. Twelve Linux legs need the second one
+  # ~keep and five of them the first, so one job compiles both. The runner is the older of the two images the legs use,
+  # ~keep because a program does not start on a glibc older than the one it was linked with.
+  native:
+    name: Build the shared native code
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          cache-key-prefix: bindings-native
+          use-sccache: "true"
+
+      - name: Build the C library and the mock server
+        run: python3 scripts/ci/python/native_build.py ffi mock-server
+
+      # ~keep upload-artifact fails only when none of the paths exists.
+      - name: Check that every file was built
+        env:
+          SPIKARD_PREBUILT: "1"
+        run: python3 scripts/ci/python/native_build.py ffi mock-server
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bindings-native
+          path: |
+            target/release/libspikard_ffi.so
+            target/release/libspikard_ffi.a
+            e2e/rust/target/release/mock-server
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
   # ~keep One job per language, because the package tests and the generated E2E suites need the same toolchain and the
   # ~keep same native library. The E2E suites run as committed: `alef verify` in ci-validate.yaml renders them again and
   # ~keep fails when they are stale, so no leg builds the generator.
@@ -89,7 +130,7 @@ jobs:
   # ~keep scaffolds. `check` is a lint or compile check that no other workflow does.
   bindings:
     name: ${{ matrix.language }}
-    needs: changes
+    needs: [changes, native]
     if: needs.changes.outputs.bindings == 'true'
     runs-on: ${{ matrix.os }}
     # ~keep The limit does not bound the wait for a macOS runner.
@@ -270,9 +311,18 @@ jobs:
         if: matrix.language == 'wasm'
         uses: xberg-io/actions/setup-wasm-pack@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
+      # ~keep The Rust suite is the only one on Linux that uses neither. The files land where cargo would write them.
+      - name: Download the shared native code
+        if: runner.os == 'Linux' && matrix.language != 'rust'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bindings-native
+          path: .
+
+      # ~keep Swift is the only leg on macOS, so nothing is compiled twice there.
       - name: Build shared FFI
-        if: contains(fromJSON('["go","java","csharp","kotlin","swift","zig"]'), matrix.language)
-        run: cargo build --locked --release -p spikard-ffi
+        if: matrix.language == 'swift'
+        run: python3 scripts/ci/python/native_build.py ffi
 
       - name: Bundle the native library in the Go package
         if: matrix.language == 'go'
@@ -323,6 +373,8 @@ jobs:
       # ~keep A failed package build or package test does not hide the result of this step.
       - name: Run generated E2E suites
         if: ${{ success() || steps.build-package.outcome == 'failure' || steps.package-tests.outcome == 'failure' }}
+        env:
+          SPIKARD_PREBUILT: ${{ runner.os == 'Linux' && '1' || '' }}
         run: mise run ${{ matrix.language }}:e2e
 
   audit:
@@ -351,7 +403,7 @@ jobs:
   ci-ok:
     name: ci-ok (bindings)
     if: always()
-    needs: [changes, bindings, audit]
+    needs: [changes, native, bindings, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

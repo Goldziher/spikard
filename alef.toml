@@ -734,19 +734,19 @@ e2e = "cargo test --manifest-path e2e/rust/Cargo.toml --workspace"
 
 [crates.test.python]
 precondition = "command -v uv >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py mock-server"
 command = "uv run pytest packages/python/tests/"
 e2e = "uv run pytest e2e/python/"
 
 [crates.test.node]
 precondition = "command -v pnpm >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && pnpm install && pnpm --filter @spikard/node exec napi build --platform --release"
+before = "python3 scripts/ci/python/native_build.py mock-server && pnpm install && pnpm --filter @spikard/node exec napi build --platform --release"
 command = ":"
 e2e = "pnpm --filter @spikard/node-e2e-typescript exec vitest run --config vitest.config.ts --reporter dot"
 
 [crates.test.ruby]
 precondition = "command -v bundle >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cd packages/ruby && bundle install --quiet && bundle exec rake compile"
+before = "python3 scripts/ci/python/native_build.py mock-server && cd packages/ruby && bundle install --quiet && bundle exec rake compile"
 e2e = "cd e2e/ruby && bundle install --quiet && bundle exec rspec"
 
 [crates.test.php]
@@ -756,12 +756,12 @@ precondition = "command -v php >/dev/null 2>&1"
 # dragged into) and its whole crate body sits behind `--features extension-module`, so no other
 # build step in the matrix produces it. Without this the harness looks for a cdylib nothing
 # emits and fails with "no spikard_php PHP extension build found". ~keep
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
+before = "python3 scripts/ci/python/native_build.py mock-server && cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
 e2e = "cd e2e/php && composer install --no-interaction --quiet && php run_tests.php"
 
 [crates.test.elixir]
 precondition = "command -v mix >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py mock-server"
 e2e = "cd e2e/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix deps.compile && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix test"
 
 [crates.test.go]
@@ -772,24 +772,24 @@ precondition = "command -v go >/dev/null 2>&1"
 # ci-e2e.yaml, which meant `alef test --e2e --lang go` could never pass locally and CI was the
 # only place the suite ran at all. A suite whose setup lives in the CI workflow rather than in
 # its own `before` hook is a suite nobody can reproduce. ~keep
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cd e2e/go && go build -o cmd/harness/harness ./cmd/harness/"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server && cd e2e/go && go build -o cmd/harness/harness ./cmd/harness/"
 e2e = "cd e2e/go && go test ./... -count=1"
 
 [crates.test.java]
 precondition = "command -v mvn >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && mvn -f packages/java/pom.xml package -DskipTests -q"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server && mvn -f packages/java/pom.xml package -DskipTests -q"
 command = ":"
 e2e = "cd e2e/java && mvn test -q"
 
 [crates.test.csharp]
 precondition = "command -v dotnet >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server"
 command = ":"
 e2e = "dotnet test e2e/csharp -p:NuGetAudit=false"
 
 [crates.test.kotlin]
 precondition = "command -v gradle >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server"
 command = "cd packages/kotlin && gradle test --no-daemon"
 e2e = "rm -f /tmp/alef_kotlin_ms.log; (tail -f /dev/null | e2e/rust/target/release/mock-server fixtures) >/tmp/alef_kotlin_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 200); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_kotlin_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; echo \"MOCK_SERVER_URL=$U\"; if [ -z \"$U\" ]; then echo '--- mock-server log ---'; cat /tmp/alef_kotlin_ms.log; kill $MS 2>/dev/null || true; exit 1; fi; cd e2e/kotlin && SUT_URL=\"$U\" gradle test --no-daemon; RC=$?; if [ $RC -ne 0 ]; then echo '--- mock-server log ---'; cat /tmp/alef_kotlin_ms.log; fi; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
@@ -801,7 +801,7 @@ e2e = "rm -f /tmp/alef_kotlin_android_ms.log; (tail -f /dev/null | e2e/rust/targ
 
 [crates.test.dart]
 precondition = "command -v dart >/dev/null 2>&1"
-before = "cargo build --release --manifest-path packages/dart/rust/Cargo.toml && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "cargo build --release --manifest-path packages/dart/rust/Cargo.toml && python3 scripts/ci/python/native_build.py mock-server"
 command = ":"
 e2e = "cd e2e/dart && mkdir -p rust/target/release && DART_LIB_EXT=so; case \"$(uname)\" in Darwin) DART_LIB_EXT=dylib;; MINGW*|MSYS*|CYGWIN*) DART_LIB_EXT=dll;; esac; cp \"../../packages/dart/rust/target/release/libspikard_dart.$DART_LIB_EXT\" rust/target/release/ && export FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR=\"$PWD/rust/target/release\" && dart pub get && rm -f /tmp/alef_dart_ms.log; (tail -f /dev/null | ../rust/target/release/mock-server ../../fixtures) >/tmp/alef_dart_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 100); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_dart_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; MOCK_SERVER_URL=\"$U\" dart test; RC=$?; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
@@ -816,13 +816,13 @@ e2e = "cd e2e/swift_e2e && CLANG_MODULE_CACHE_PATH=.build/clang-module-cache swi
 
 [crates.test.zig]
 precondition = "command -v zig >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "python3 scripts/ci/python/native_build.py ffi mock-server"
 command = ":"
 e2e = "cd e2e/zig && rm -f /tmp/alef_zig_ms.log; (tail -f /dev/null | ../rust/target/release/mock-server ../../fixtures) >/tmp/alef_zig_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 200); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_zig_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; echo \"MOCK_SERVER_URL=$U\"; if [ -z \"$U\" ]; then echo '--- mock-server log ---'; cat /tmp/alef_zig_ms.log; kill $MS 2>/dev/null || true; exit 1; fi; MOCK_SERVER_URL=\"$U\" zig build test --summary all; RC=$?; if [ $RC -ne 0 ]; then echo '--- mock-server log ---'; cat /tmp/alef_zig_ms.log; fi; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
 [crates.test.wasm]
 precondition = "command -v wasm-pack >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && wasm-pack build crates/spikard-wasm --release --target bundler && cd e2e/wasm && pnpm install"
+before = "python3 scripts/ci/python/native_build.py mock-server && wasm-pack build crates/spikard-wasm --release --target bundler && cd e2e/wasm && pnpm install"
 e2e = "cd e2e/wasm && pnpm vitest run"
 
 [crates.publish]
