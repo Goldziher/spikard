@@ -69,6 +69,8 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 - `max_body_size` – limit for a request body in bytes. A larger one answers 413
 - `header_read_timeout_ms` – how long a client may take to send the headers of a request. Then the connection closes
 - `response_headers_timeout_ms` – how long a request may take until its response starts. Then it answers 408
+- `stream_idle_timeout_ms` – how long a response stream, an SSE stream or a WebSocket connection may stay silent. Then
+  it closes. Keep-alive comments, pings and pongs do not count
 - `max_connections` – how many connections may be open at the same time. Further ones wait
 - `shutdown_timeout_ms` – how long a stop waits for open requests and background tasks. Then it aborts them. See
   [Stopping a server](../concepts/runtime.md#stopping-a-server)
@@ -77,6 +79,8 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 - `handle_signals` – whether SIGINT and SIGTERM stop the server (default: on). A second signal aborts the open requests.
   A server started with `App::start` in Rust ignores this setting: stop it with its handle
 - `expose_error_details` – whether a 5xx answer says what failed (default: off). Turn it on only for development
+- `response_validation` – what happens to a JSON response that does not match the response schema of its route: `Off`
+  (default), `Log` or `Enforce`. See [Response validation](../concepts/validation.md#response-validation)
 
 A limit that you do not set has its default, and `0` turns it off:
 
@@ -85,6 +89,7 @@ A limit that you do not set has its default, and `0` turns it off:
 | `max_body_size` | 1 MiB |
 | `header_read_timeout_ms` | 10,000 |
 | `response_headers_timeout_ms` | 30,000 |
+| `stream_idle_timeout_ms` | 60,000 |
 | `shutdown_timeout_ms` | 30,000 |
 | `max_connections` | no limit |
 | `stop_accept_window_ms` | 0 |
@@ -111,11 +116,14 @@ Spikard parses a body as multipart only when its `Content-Type` is `multipart/fo
 - Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
 - With request IDs on, a client can send its own `x-request-id` of 1 to 128 letters, digits, `.`, `_` or `-`. Any other
   value is replaced by a generated UUID
+- With request IDs off, only the response to a failure of the server has an `x-request-id`. The ID is new, and the log
+  has the cause of the failure under it
 - Every response has `X-Content-Type-Options: nosniff`. In Rust, `ServerConfig::security_headers` also sets
   `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive; all four are off
   by default. A route that you merge into the router that `App::into_router()` returns gets them only when
   `Server::run_with_config` serves that router; `App::merge_axum_router` adds it with the headers
-- Compression is configurable in ServerConfig or per route; CORS is configurable per route only
+- Compression is configurable in ServerConfig or per route; CORS is configurable per route only. The server does
+  not start with a policy that allows the origin `*` together with credentials; list the origins instead
 - The settings of ServerConfig apply to every route: also to static files, `/docs`, `/redoc`, `/openapi.json`,
   `/asyncapi.json`, `/rpc`, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. With `jwt_auth` or
   `api_key_auth` set there, each of them needs credentials. To keep a route open, list it in

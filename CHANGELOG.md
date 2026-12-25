@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `JwtConfig.key`, a `JwtKeySource`, replaces `secret` and `public_key`. In JSON it is an object with a `type`: `secret`, `public_key_pem` or `jwks`.
   - `JwtConfig.algorithm` is a `JwtAlgorithm`, `audience` is a list, and `leeway_secs` replaces `leeway`.
   - `ApiKeyConfig.header_name` is optional and defaults to `X-API-Key`.
+- **Breaking:** the server is not built with a route whose CORS policy allows the origin `*` together with credentials, nor with a route that has `authorization` when no `jwt_auth` applies to it. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) says what to change.
 - **Breaking:** an authentication setting that cannot work stops the server at startup: a key source that cannot verify the configured algorithm, an HMAC secret shorter than 32 bytes, an empty audience or issuer, no API key, an empty API key, an invalid header name or an empty query parameter name.
 - **Breaking:** a token must have an `aud` claim when `JwtConfig.audience` is set, and an `iss` claim when `issuer` is set. With an empty `audience` the claim is not checked, so a token that names an audience is accepted.
 - **Breaking:** API keys are read from the header only. A key in the query string (`api_key`, `apiKey` or `key`) is no longer accepted. To accept one, set `ApiKeyConfig.query_parameter` to the name of the parameter; access logs, proxy logs and traces record the URL and the key in it.
@@ -49,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `GraphQLExecutor::execute` takes a `GraphQLRequestPayload` and a `GraphQLRequestContext`. `DynamicGraphQLHandler::handle` is removed; use `execute_dynamic`.
 - **Breaking:** GraphQL requests that fail before execution answer with an RFC 9457 problem document instead of a GraphQL `errors` array: 400 for malformed JSON or a malformed URL, 422 for a request of the wrong shape, 405, 413, 415 and 500, without the internal cause. There is no switch for the old format.
 - **Breaking:** a GraphQL POST request must have a JSON content type, and `variables` must be an object or `null`.
-- The size of a GraphQL request body is limited by `ServerConfig::max_body_size` instead of a fixed 1 MiB; `None` means no limit.
+- The size of a GraphQL request body is limited by `ServerConfig::max_body_size` instead of a fixed 1 MiB.
 - GraphQL depth, complexity and introspection rejections carry `extensions.code`: `GRAPHQL_DEPTH_LIMIT_EXCEEDED`, `GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED` and `GRAPHQL_INTROSPECTION_DISABLED`. SDL schemas report disabled introspection as an unknown field, without a code.
 - **Breaking (Rust):** `Handler::call` takes one argument, the `RequestData`, and `HandlerResult` holds a `spikard::HttpResponse` instead of an axum response. The fields of `RequestData` and `SseEvent` are read through accessors. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) shows each change.
 - **Breaking (Rust):** `Handler::capabilities()` replaces `prefers_raw_json_body`, `prefers_parameter_extraction`, `wants_headers`, `wants_cookies`, `wants_request_extensions` and `static_response`.
@@ -92,6 +93,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `content_length_mismatch` stands for a body that does not have its declared length, also when the client closes the connection early.
 - `max_body_size` applies to a whole gRPC request, and `GrpcConfig::enabled` set to `false` turns gRPC off.
 - A response that is a failure is not compressed.
+- **Breaking:** `ServerConfig` has new limits. `None` is the default of a limit, and 0 turns it off. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) lists the old and the new fields.
+  - `header_read_timeout_ms` (10 seconds) closes a connection without a complete request head.
+  - `response_headers_timeout_ms` (30 seconds) replaces `request_timeout`, which had no default.
+  - `stream_idle_timeout_ms` (60 seconds) closes a response stream, an SSE stream or a WebSocket connection that stays silent. Only events, body chunks and text or binary messages count; keep-alive comments, pings and pongs do not.
+  - `shutdown_timeout_ms` (30 seconds) replaces `shutdown_timeout`, and `handle_signals` replaces `graceful_shutdown`.
+  - `max_body_size` defaults to 1 MiB instead of 10 MiB, and `None` is that default instead of no limit.
+- **Breaking:** a `request_timeout` of 0 on a route turns the limit off. Before, every request to the route got 408.
+- **Breaking:** the server binds `ServerConfig::port` and no longer reads the port from the environment variable `SPIKARD_SERVER_PORT`.
+- With request IDs off, the response to a failure of the server has a generated `x-request-id`, and the span of the request in the log has the same ID. A failed JSON-RPC call counts as a failure, although it answers 200. Other responses still have no ID.
+- The error of `App::run` includes the cause, such as an address that is in use.
 
 ### Added
 
@@ -106,6 +117,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RequestContext::claims` returns the claims of a verified token.
 - JWT verification with the RS, PS and ES algorithms and EdDSA, from a PEM public key or a JWKS URL. Keys from a JWKS are cached, and are fetched again for an unknown `kid` with a lower bound on the time between fetches. The JWKS source needs the Cargo feature `jwks`: on by default in `spikard`, off by default in `spikard-http`.
 - `ServerConfig::security_headers` sets `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive of `Content-Security-Policy`. All are off by default, and an invalid value stops the server from being built.
+- `App::start` and `Server::start` start the server and return a `ServerHandle` with the bound address, the state, `stop`, `wait` and `shutdown`.
+- `ServerConfig::max_connections` limits the open connections, and `ServerConfig::stop_accept_window_ms` keeps the listener open for a time after a stop. Both are off by default.
+- `RouteBuilder::stream_idle_timeout_ms` sets the idle timeout of one route.
+- `ServerConfig::response_validation` checks JSON responses with a 2xx status against the response schema of their route. `Off` is the default, `Log` logs a mismatch and sends the response, and `Enforce` answers with a 500 `response_validation_failed` problem. Streams are not checked.
+- `ServerConfig::expose_error_details` sends the cause of a 5xx to the client. It is off by default, and the server logs a warning when it is on.
+- `ServerConfig::development()` returns settings for local development, and `ServerConfig::validate()` checks a configuration without starting a server.
+- Java: `AppConfigurator.configure` sets the server configuration of an `App`.
 
 ### Fixed
 
@@ -114,7 +132,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
 - `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
 - WebSocket message content and close reasons no longer reach the logs.
-- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers`, `shutdown_timeout` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults.
+- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults.
 - PHP: `App::run()` starts the server; the native function it calls was missing. The new `App::config(ServerConfig $config)` sets the server configuration. PHP serves one request at a time, so `workers` must be 1.
 - `UploadFile` keeps its `content` when it is deserialized; it was always empty. Content marked `content_encoding: "base64"` is decoded. `content` is still left out of serialized output.
 - Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
@@ -131,9 +149,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `loc` and `ctx.unexpected_field` of a validation error name a property exactly, also when its name contains `/`, `~` or a quote.
 - The Swagger UI and ReDoc pages escape the configured spec path and title.
 - A response of a route with CORS keeps the `Vary` header that the handler sets.
-- A request body that takes longer than one second to arrive is no longer refused. `request_timeout` now covers the arrival of the body, and a body that stalls past it answers 408. Without `request_timeout` there is no time limit, so set one.
+- A request body that takes longer than one second to arrive is no longer refused. `response_headers_timeout_ms` covers the arrival of the body, and a body that stalls past it answers 408.
 - Headers that an `on_request` hook changes reach authentication, the later steps and the handler.
 - `App::config` keeps the hooks that were registered before it. They run after those of the configuration.
+- A stop finishes the requests in progress and the queued background tasks, and ends within `shutdown_timeout_ms`. An open event stream no longer keeps the server running.
+- A stop with background tasks enabled no longer waits a second when no task is queued, and the results of finished background tasks no longer stay in memory until the server ends.
+- `CompressionConfig.quality` sets the quality of the compressed responses, on the server and per route. Before, each encoding used its default level. A quality over 11, or over 9 when only gzip is on, is an error when the server is built.
 
 ### Removed
 
@@ -147,6 +168,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
 - **Breaking (Rust):** `HandlerResponse` and `RequestContext::request()`. Use `HttpResponse` and `RequestContext::data()`.
 - `SseEvent` from every binding. No binding could register a Server-Sent Events route with it; `TestingSseEvent` stays.
+- **Breaking:** `GraphQLRouteConfig::enable_playground` and `is_playground_enabled`. The setting had no effect.
 
 ## [0.18.0] - 2026-12-24
 

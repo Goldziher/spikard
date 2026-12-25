@@ -162,7 +162,8 @@ The table shows the defaults of this version next to the defaults planned for 1.
 | Bind address | `127.0.0.1` | The same | [`host`](../reference/configuration.md#serverconfig) |
 | TLS | None; use a proxy | The same | None |
 | Request body limit | 1 MiB, also after decompression | The same | [`max_body_size`](../reference/configuration.md#serverconfig) |
-| Request timeout | 10 s for the request headers, 30 s to the response headers | The same, with an idle timeout for streams ([#280](https://github.com/Goldziher/spikard/issues/280)) | [`header_read_timeout_ms`, `response_headers_timeout_ms`](../reference/configuration.md#serverconfig) |
+| Request timeout | 10 s for the request headers, 30 s to the response headers | The same | [`header_read_timeout_ms`, `response_headers_timeout_ms`](../reference/configuration.md#serverconfig) |
+| Stream idle timeout | 60 s without an event, a chunk or a message | The same | [`stream_idle_timeout_ms`](../reference/configuration.md#serverconfig) |
 | Rate limit | Off | Off | [`rate_limit`](../reference/configuration.md#ratelimitconfig) |
 | CORS | Off | Off | [`cors` on a route](../reference/configuration.md#corsconfig) |
 | API documentation pages | Off | Off | [`openapi`](../reference/configuration.md#openapiconfig) |

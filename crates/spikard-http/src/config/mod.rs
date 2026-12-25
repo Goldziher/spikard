@@ -100,7 +100,10 @@ pub struct ServerConfig {
     /// Number of Tokio runtime worker threads used by binding-managed server runtimes
     pub workers: usize,
 
-    /// Enable request ID generation and propagation
+    /// Enable request ID generation and propagation (default: false)
+    ///
+    /// When it is off, only the response to a failure of the server has an `x-request-id`, a new one that is also in the
+    /// log.
     pub enable_request_id: bool,
     /// Maximum request body size in bytes (default: 1048576, 1 MiB). A larger body answers 413. 0 turns the limit off
     pub max_body_size: Option<usize>,

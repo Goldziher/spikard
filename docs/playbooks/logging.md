@@ -77,5 +77,7 @@ trace logs on for the whole server.
 ## Tips
 
 - Responses carry the request ID in the `x-request-id` header.
+- When request IDs are off, a response to a failure of the server still has an `x-request-id`. Search the log for it to
+  find the cause.
 - A client can send its own ID of 1 to 128 letters, digits, `.`, `_` or `-`. Any other value is replaced by a new UUID.
 - Put the request ID in error bodies and log lines, so that one ID finds both.

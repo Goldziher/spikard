@@ -9,7 +9,7 @@ Each request passes through the same steps in the same order. The source of the 
 1. **Panic shield**. A panic in a later step becomes a `500` problem.
 2. **Request ID**.
 3. **CORS**. A preflight request ends here. Every later rejection has the CORS headers of its route.
-4. **Timeout**. It limits the time until the response headers, not the length of a stream.
+4. **Timeout**. It limits the time until the response headers, and then the time that a stream may stay silent. The length of a stream has no limit.
 5. **Body limit**.
 6. **Rate limit**.
 7. **`on_request` hooks**.
@@ -18,7 +18,7 @@ Each request passes through the same steps in the same order. The source of the 
 10. **Body read**. The content type decides how the body is parsed.
 11. **Validation**. The `pre_validation` hooks run first, then the validation of the body and the parameters, then the `pre_handler` hooks.
 12. **Handler**. Its dependencies are resolved first.
-13. **Response**. The `on_response` hooks run. The response is not checked against the response schema of the route yet.
+13. **Response**. The response is checked against the response schema of the route if you [turn that on](validation.md#response-validation), then the `on_response` hooks run.
 
 A step that rejects a request ends it: the later steps do not run. The `on_error` hooks run when a step from 7 on fails.
 
@@ -44,6 +44,8 @@ A route can set these options. The Python, Ruby and PHP `App` classes accept the
 The option names follow each language: `rate_limit` in Python, Ruby and Rust, `rateLimit` in PHP. See [Middleware](../guides/middleware.md) for examples.
 
 Middleware does not pass values to a handler in the bindings. A handler receives the request data that its language defines, as [Requests & Responses](../guides/requests.md) shows.
+
+A route with `authorization` needs a `jwt_auth`, its own or the one of the server, because the authorization reads the claims of the token. Without one, the server does not start.
 
 ### Public routes
 
