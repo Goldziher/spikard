@@ -315,7 +315,8 @@
         "method": "GET",
         "path": "/secure",
         "headers": {
-          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoyNjI2NzgzOTQ2fQ.test"
+          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoyNjI2NzgzOTQ2fQ.ukkwEGgAqNyWdL-4WiHsVJdOfVvWIffEVjNDtY5s0b0",
+          "X-API-Key": "sk_test_123456"
         }
       },
       "expected_response": {
