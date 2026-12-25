@@ -39,6 +39,10 @@ go get {{ package_name }}@latest
 
 ## Quick example
 
+{% if snippets.quickstart %}
+{{ snippets.quickstart | include_snippet(language) }}
+
+{% else %}
 ```go
 package main
 
@@ -68,6 +72,7 @@ func main() {
 }
 ```
 
+{% endif %}
 Build:
 
 ```bash

@@ -77,7 +77,8 @@
 {{ snippets.hello_route | include_snippet(language) }}
 
 {% else %}
-See the [spikard repository]({{ repository }}) for usage examples and guides.
+This package has no tested example yet. The [support matrix]({{ docs_url }}/reference/support-matrix/) shows what it
+exports and which tests it passes.
 
 {% endif %}
 

@@ -42,7 +42,7 @@ pip install spikard
 
 ## Quick example
 
-{{ 'quickstart_routes.md' | include_snippet('python') }}
+{{ snippets.quickstart | include_snippet(language) }}
 
 ## Async/await support
 
