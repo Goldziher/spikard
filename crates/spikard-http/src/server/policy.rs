@@ -3,6 +3,7 @@
 //! The pipeline has one stack of layers for the whole server. A layer reads its setting from the [`RoutePolicy`] of
 //! the matched route, so a setting of a route replaces the one of the server and never adds to it.
 
+use super::layers::compression;
 use super::route_table::{RouteFamily, RouteTable};
 use crate::auth::ApiKeyVerifier;
 use crate::auth::jwt::JwtVerifier;
@@ -179,6 +180,7 @@ impl PolicyResolver {
             policy.api_key = Some(Arc::new(ApiKeyVerifier::new(&field("api_key_auth"), config)?));
         }
         if let Some(config) = &route.compression {
+            compression::check(&field("compression"), config)?;
             policy.compression = Some(Arc::new(config.clone()));
         }
         Ok(Arc::new(policy))

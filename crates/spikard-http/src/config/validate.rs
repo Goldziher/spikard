@@ -6,7 +6,7 @@ use crate::auth::jwt::JwtVerifier;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::rate_limiter::RateLimiter;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::server::{client_address::TrustedProxies, security_headers::SecurityHeaders};
+use crate::server::{client_address::TrustedProxies, layers::compression, security_headers::SecurityHeaders};
 use crate::{ConfigError, Route};
 
 impl ServerConfig {
@@ -23,6 +23,9 @@ impl ServerConfig {
         {
             SecurityHeaders::try_from(&self.security_headers)?;
             TrustedProxies::from_config("trusted_proxies", &self.trusted_proxies)?;
+            if let Some(config) = &self.compression {
+                compression::check("compression", config)?;
+            }
             if let Some(config) = &self.rate_limit {
                 RateLimiter::from_config("rate_limit", config)?;
             }
@@ -112,7 +115,10 @@ impl ServerConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ApiKeyConfig, AuthorizationConfig, CorsConfig, JwtConfig, RateLimitConfig, SecurityHeadersConfig};
+    use crate::{
+        ApiKeyConfig, AuthorizationConfig, CompressionConfig, CorsConfig, JwtConfig, RateLimitConfig,
+        SecurityHeadersConfig,
+    };
 
     const SECRET: &str = "a-test-secret-that-has-32-bytes!";
 
@@ -140,6 +146,16 @@ mod tests {
                 "trusted_proxies",
                 ServerConfig {
                     trusted_proxies: vec!["proxy".to_string()],
+                    ..ServerConfig::default()
+                },
+            ),
+            (
+                "compression",
+                ServerConfig {
+                    compression: Some(CompressionConfig {
+                        quality: 12,
+                        ..CompressionConfig::default()
+                    }),
                     ..ServerConfig::default()
                 },
             ),
