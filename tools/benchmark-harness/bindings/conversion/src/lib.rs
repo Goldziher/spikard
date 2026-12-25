@@ -10,13 +10,10 @@
 //! To add a binding, build an extension that passes its handler bridge to [`run`] and [`Pair::prepare`], as
 //! the crates `binding-conversion-python` and `binding-conversion-node` next to this one do.
 
-use axum::body::to_bytes;
-use axum::http::{HeaderValue, StatusCode};
-use bytes::Bytes;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
 use criterion::{BenchmarkId, Criterion};
 use serde_json::{Value, json};
-use spikard::{Body, Handler, HandlerResult, Request, RequestData, Response};
-use std::collections::HashMap;
+use spikard::{Handler, HandlerError, HandlerResult, HttpResponse, RequestData, ResponseBody};
 use std::fmt;
 use std::future::Future;
 use std::path::PathBuf;
@@ -41,10 +38,18 @@ pub enum Error {
     Handler { status: StatusCode, message: String },
     #[error("the handler task did not finish: {0}")]
     Task(#[from] tokio::task::JoinError),
-    #[error("the response body could not be read: {0}")]
-    Body(#[from] axum::Error),
     #[error("the handler of case {case} answered with the wrong {what}")]
     WrongResponse { case: Case, what: &'static str },
+}
+
+impl Error {
+    /// The message is the cause, which the text of a [`HandlerError`] leaves out.
+    fn from_handler(error: &HandlerError) -> Self {
+        Self::Handler {
+            status: error.status(),
+            message: std::error::Error::source(error).map_or_else(|| error.to_string(), ToString::to_string),
+        }
+    }
 }
 
 /// The size of a request.
@@ -80,23 +85,17 @@ impl Case {
     }
 
     fn request(self) -> RequestData {
-        let body = self.body();
-        let headers = (0..self.headers)
-            .map(|index| (format!("x-bench-{index}"), format!("value-{index}")))
+        let headers: HeaderMap = (0..self.headers)
+            .map(|index| {
+                let name = HeaderName::try_from(format!("x-bench-{index}")).expect("a valid header name");
+                let value = HeaderValue::try_from(format!("value-{index}")).expect("a valid header value");
+                (name, value)
+            })
             .collect();
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(Value::Null),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            raw_body: Some(Bytes::from(body.to_string())),
-            body: Arc::new(body),
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/conversion".to_string(),
-            dependencies: None,
-        }
+        RequestData::builder(Method::POST, Uri::from_static("/conversion"))
+            .headers(headers)
+            .json(self.body())
+            .build()
     }
 }
 
@@ -124,16 +123,11 @@ impl FromStr for Case {
 struct DirectHandler;
 
 impl Handler for DirectHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let length = request_data.raw_body.as_ref().map_or(0, Bytes::len);
-            let mut response = Response::with_status(Some((*request_data.body).clone()), 200);
-            response.set_header(BODY_LENGTH_HEADER.to_string(), length.to_string());
-            spikard::handler_result_from_response(Ok(response))
+            let length = HeaderValue::from(request.body().len());
+            Ok(HttpResponse::json(request.json()?.clone())
+                .with_header(HeaderName::from_static(BODY_LENGTH_HEADER), length))
         })
     }
 }
@@ -154,13 +148,13 @@ impl Conversion {
         }
     }
 
-    async fn respond(&self) -> Result<axum::response::Response, Error> {
+    async fn respond(&self) -> Result<HttpResponse, Error> {
         let handler = Arc::clone(&self.handler);
         let request = self.request.clone();
         // On a worker thread, where the server calls handlers too.
-        tokio::spawn(async move { handler.call(Request::new(Body::empty()), request).await })
+        tokio::spawn(async move { handler.call(request).await })
             .await?
-            .map_err(|(status, message)| Error::Handler { status, message })
+            .map_err(|error| Error::from_handler(&error))
     }
 
     /// Calls the handler once, on a worker of the current runtime.
@@ -179,12 +173,17 @@ impl Conversion {
         if response.status() != StatusCode::OK {
             return Err(wrong("status"));
         }
-        let expected = self.request.raw_body.as_ref().map_or(0, Bytes::len).to_string();
+        let expected = self.request.body().len().to_string();
         if response.headers().get(BODY_LENGTH_HEADER).map(HeaderValue::as_bytes) != Some(expected.as_bytes()) {
             return Err(wrong("body length"));
         }
-        let body = to_bytes(response.into_body(), usize::MAX).await?;
-        if serde_json::from_slice::<Value>(&body).ok().as_ref() != Some(&*self.request.body) {
+        let body = match response.into_parts().2 {
+            ResponseBody::Json(value) => Some(value),
+            ResponseBody::Bytes(bytes) => serde_json::from_slice(&bytes).ok(),
+            ResponseBody::Text(text) => serde_json::from_str(&text).ok(),
+            _ => None,
+        };
+        if body.is_none() || body.as_ref() != self.request.json().ok() {
             return Err(wrong("body"));
         }
         Ok(())
@@ -274,30 +273,23 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bytes::Bytes;
 
     /// Answers like the direct handler, after `change` has damaged what it was given.
     struct ChangedHandler(fn(&mut RequestData));
 
     impl Handler for ChangedHandler {
-        fn call(
-            &self,
-            request: Request<Body>,
-            mut request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-            (self.0)(&mut request_data);
-            Box::pin(async move { DirectHandler.call(request, request_data).await })
+        fn call(&self, mut request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            (self.0)(&mut request);
+            Box::pin(async move { DirectHandler.call(request).await })
         }
     }
 
     struct FailingHandler;
 
     impl Handler for FailingHandler {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            _request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-            Box::pin(async { Err((StatusCode::INTERNAL_SERVER_ERROR, "no".to_string())) })
+        fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(async { Err(HandlerError::internal("no")) })
         }
     }
 
@@ -305,13 +297,13 @@ mod tests {
     fn should_prepare_requests_of_the_size_the_case_names() {
         for case in CASES {
             let request = case.request();
-            let length = request.raw_body.as_ref().map_or(0, Bytes::len);
+            let length = request.body().len();
             let wanted = case.body_kb * KB;
             assert!(
                 (wanted..wanted + wanted / 5).contains(&length),
                 "{case} has {length} bytes"
             );
-            assert_eq!(request.headers.len(), case.headers);
+            assert_eq!(request.headers().len(), case.headers);
         }
     }
 
@@ -333,7 +325,7 @@ mod tests {
 
     #[tokio::test]
     async fn should_reject_a_handler_that_saw_a_shorter_body() {
-        let handler = ChangedHandler(|data| data.raw_body = Some(Bytes::from_static(b"{}")));
+        let handler = ChangedHandler(|data| data.mark_body_read(Bytes::from_static(b"{}")));
         let error = Conversion::new(CASES[0], Arc::new(handler)).check().await;
         assert!(
             matches!(
@@ -349,7 +341,7 @@ mod tests {
 
     #[tokio::test]
     async fn should_reject_a_handler_that_returns_another_body() {
-        let handler = ChangedHandler(|data| data.body = Arc::new(Value::Null));
+        let handler = ChangedHandler(|data| data.set_parsed_body(Value::Null));
         let error = Conversion::new(CASES[0], Arc::new(handler)).check().await;
         assert!(
             matches!(error, Err(Error::WrongResponse { what: "body", .. })),
