@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spikard benchmark workloads",
+  "description": "The routes a benchmark app serves and the requests the harness sends to them. A string may hold placeholders. In a request or an expected response, ${n} is the number of the request, ${uuid} a UUID derived from it, and any other name is declared in variables. In a handler, ${query.NAME}, ${params.NAME}, ${body.PATH} and ${raw_body.size} are parts of the request; ${params} and ${body} are the whole objects. A string that is only a placeholder takes the type of its value.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "routes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/route" } },
+    "workloads": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/workload" } }
+  },
+  "required": ["version", "routes", "workloads"],
+  "additionalProperties": false,
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "route": {
+      "description": "One endpoint. The fields other than id and handler have the names and meaning of RouteMetadata in spikard-core. A static response cannot be declared: the server would answer without calling the handler.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "method": { "enum": ["GET", "POST"] },
+        "path": { "type": "string", "pattern": "^/" },
+        "parameter_schema": { "type": "object", "required": ["properties"] },
+        "request_schema": { "type": "object", "required": ["properties"] },
+        "request_id": {
+          "type": "object",
+          "properties": { "enabled": { "const": true } },
+          "required": ["enabled"],
+          "additionalProperties": false
+        },
+        "jwt_auth": {
+          "type": "object",
+          "properties": { "secret": { "type": "string", "minLength": 32 }, "algorithm": { "const": "HS256" } },
+          "required": ["secret", "algorithm"],
+          "additionalProperties": false
+        },
+        "compression": {
+          "type": "object",
+          "properties": {
+            "gzip": { "type": "boolean" },
+            "brotli": { "type": "boolean" },
+            "min_size": { "type": "integer", "minimum": 0 },
+            "quality": { "type": "integer", "minimum": 0, "maximum": 11 }
+          },
+          "required": ["gzip", "brotli", "min_size", "quality"],
+          "additionalProperties": false
+        },
+        "handler": {
+          "description": "What the handler does: wait without blocking a thread, then respond with status 200.",
+          "type": "object",
+          "properties": {
+            "wait_ms": { "type": "integer", "minimum": 1 },
+            "respond": {
+              "type": "object",
+              "properties": { "text": { "type": "string" }, "json": true },
+              "minProperties": 1,
+              "maxProperties": 1,
+              "additionalProperties": false
+            }
+          },
+          "required": ["respond"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "method", "path", "handler"],
+      "additionalProperties": false
+    },
+    "workload": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "description": { "type": "string", "minLength": 1 },
+        "route": { "$ref": "#/$defs/id" },
+        "category": {
+          "description": "validated if the route checks its input against a schema or a typed path, otherwise raw. Results of the two are never in one table.",
+          "enum": ["raw", "validated"]
+        },
+        "connections": {
+          "description": "The numbers of concurrent connections the workload is run at.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 1 }
+        },
+        "variables": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$", "not": { "enum": ["n", "uuid"] } },
+          "additionalProperties": { "$ref": "#/$defs/variable" }
+        },
+        "request": { "$ref": "#/$defs/request" },
+        "response": { "allOf": [{ "$ref": "#/$defs/response" }, { "required": ["status", "headers", "body"] }] },
+        "checks": {
+          "description": "Requests sent once before the load to show that the route does its work. They are not part of the load.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "request": { "$ref": "#/$defs/request" },
+              "response": { "$ref": "#/$defs/response" }
+            },
+            "required": ["name", "request", "response"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["id", "description", "route", "category", "connections", "request", "response"],
+      "additionalProperties": false
+    },
+    "variable": {
+      "description": "A value generated for each request from its number.",
+      "oneOf": [
+        {
+          "description": "An array of order items whose JSON is at least min_bytes long.",
+          "type": "object",
+          "properties": { "type": { "const": "items" }, "min_bytes": { "type": "integer", "minimum": 1 } },
+          "required": ["type", "min_bytes"],
+          "additionalProperties": false
+        },
+        {
+          "description": "Binary data that starts with the request number as eight big-endian bytes.",
+          "type": "object",
+          "properties": { "type": { "const": "bytes" }, "length": { "type": "integer", "minimum": 8 } },
+          "required": ["type", "length"],
+          "additionalProperties": false
+        },
+        {
+          "description": "A token signed with the secret of the route's jwt_auth.",
+          "type": "object",
+          "properties": { "type": { "const": "jwt" } },
+          "required": ["type"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "request": {
+      "description": "The method is that of the route. The body sets the content type.",
+      "type": "object",
+      "properties": {
+        "target": { "description": "Path and query, percent-encoded.", "type": "string", "pattern": "^/" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "body": {
+          "type": "object",
+          "properties": {
+            "json": true,
+            "form": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" } },
+            "multipart": {
+              "type": "object",
+              "properties": {
+                "fields": { "type": "object", "additionalProperties": { "type": "string" } },
+                "file": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string" },
+                    "filename": { "type": "string" },
+                    "content_type": { "type": "string" },
+                    "content": { "description": "The name of a bytes variable.", "type": "string" }
+                  },
+                  "required": ["name", "filename", "content_type", "content"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["fields", "file"],
+              "additionalProperties": false
+            },
+            "bytes": { "description": "The name of a bytes variable.", "type": "string" }
+          },
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false
+        }
+      },
+      "required": ["target"],
+      "additionalProperties": false
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "status": { "type": "integer", "minimum": 200, "maximum": 599 },
+        "headers": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z0-9-]+$" },
+          "additionalProperties": {
+            "type": "object",
+            "properties": { "equals": { "type": "string" }, "starts_with": { "type": "string" } },
+            "minProperties": 1,
+            "maxProperties": 1,
+            "additionalProperties": false
+          }
+        },
+        "body": {
+          "description": "The exact text, the exact JSON value, or a JSON Schema for the value.",
+          "type": "object",
+          "properties": { "text": { "type": "string" }, "json": true, "schema": { "type": "object" } },
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false
+        }
+      },
+      "required": ["status"],
+      "additionalProperties": false
+    }
+  }
+}
