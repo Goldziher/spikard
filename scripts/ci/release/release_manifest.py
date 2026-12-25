@@ -55,29 +55,42 @@ def npm_file(package: str, version: str) -> str:
     return f"{package.removeprefix('@').replace('/', '-')}-{version}.tgz"
 
 
-def package_files(matrix: platforms.Matrix, version: str) -> list[str]:
-    """The files that go to a registry other than the GitHub release."""
+def registry_files(matrix: platforms.Matrix, version: str) -> dict[str, list[str]]:
+    """The files each registry of platforms.toml is published from, without the shared files of the GitHub release."""
     bindings, registries = matrix.bindings, matrix.registries
     pypi, gem = platforms.pypi_version(version), platforms.gem_version(version)
     nuget = registries["nuget"].packages[0]
     published = tier_versions.published_versions(version)
     csharp = published["csharp"]
-    return [
-        f"spikard-{pypi}.tar.gz",
-        *(f"spikard-{pypi}-*-{target.names['wheel']}.whl" for target in bindings["python"].targets),
-        *(npm_file(name, version) for name in npm_names(matrix)),
-        *(npm_file(name, published["wasm"]) for name in registries["npm-wasm"].packages),
-        f"spikard-{gem}.gem",
-        *(f"spikard-{gem}-{target.names['gem']}.gem" for target in bindings["ruby"].targets),
-        *(f"{crate}-{version}.crate" for crate in registries["crates"].packages),
-        f"{registries['hex'].packages[0]}-{published['elixir']}.tar",
-        f"{nuget}.{csharp}.nupkg",
-        *(f"{nuget}.runtime.{target.names['nuget']}.{csharp}.nupkg" for target in bindings["csharp"].targets),
-        *(f"{t.names['native']}/{library('spikard_ffi', t)}" for t in bindings["java"].targets),
-        *(f"{abi}/libspikard_jni.so" for abi in ANDROID_ABIS),
-        f"{DART_ARTIFACT}pubspec.yaml",
-        *(f"lib/src/native/{t.names['dart']}/{library('spikard_dart', t)}" for t in bindings["dart"].targets),
-    ]
+    return {
+        "pypi": [
+            f"spikard-{pypi}.tar.gz",
+            *(f"spikard-{pypi}-*-{target.names['wheel']}.whl" for target in bindings["python"].targets),
+        ],
+        "npm": [npm_file(name, version) for name in npm_names(matrix)],
+        "npm-wasm": [npm_file(name, published["wasm"]) for name in registries["npm-wasm"].packages],
+        "rubygems": [
+            f"spikard-{gem}.gem",
+            *(f"spikard-{gem}-{target.names['gem']}.gem" for target in bindings["ruby"].targets),
+        ],
+        "crates": [f"{crate}-{version}.crate" for crate in registries["crates"].packages],
+        "hex": [f"{registries['hex'].packages[0]}-{published['elixir']}.tar"],
+        "nuget": [
+            f"{nuget}.{csharp}.nupkg",
+            *(f"{nuget}.runtime.{target.names['nuget']}.{csharp}.nupkg" for target in bindings["csharp"].targets),
+        ],
+        "maven-java": [f"{t.names['native']}/{library('spikard_ffi', t)}" for t in bindings["java"].targets],
+        "maven-android": [f"{abi}/libspikard_jni.so" for abi in ANDROID_ABIS],
+        "pub": [
+            f"{DART_ARTIFACT}pubspec.yaml",
+            *(f"lib/src/native/{t.names['dart']}/{library('spikard_dart', t)}" for t in bindings["dart"].targets),
+        ],
+    }
+
+
+def package_files(matrix: platforms.Matrix, version: str) -> list[str]:
+    """The files that go to a registry other than the GitHub release."""
+    return [name for names in registry_files(matrix, version).values() for name in names]
 
 
 def release_assets(matrix: platforms.Matrix, version: str) -> list[str]:

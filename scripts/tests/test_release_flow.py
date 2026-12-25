@@ -69,7 +69,7 @@ class ReleaseFlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / ".github/workflows"
             target.mkdir(parents=True)
-            for source in WORKFLOWS.glob("publish*.yaml"):
+            for source in (*WORKFLOWS.glob("publish*.yaml"), WORKFLOWS / check_release_flow.REHEARSAL):
                 shutil.copy(source, target)
             before = (target / file).read_text(encoding="utf-8")
             after = edit(before)
@@ -200,6 +200,24 @@ class ReleaseFlowTests(unittest.TestCase):
         old = "          pattern: release-gems-*\n          path: dist/gems"
         self.assert_rejects(old, old.replace("release-gems", "gems"), "publishes gems-* that the gate did not examine")
         self.assert_rejects("retention-days: 30", "retention-days: 7", "keeps an artifact for less than 30 days")
+
+    def test_a_rehearsal_that_could_publish_fails(self) -> None:
+        """No secret, environment, extra permission or called workflow."""
+        permissions = "    permissions:\n      actions: read\n      contents: read\n"
+        build = "    permissions:\n      actions: write\n"
+        for old, new, message in (
+            ("${{ github.token }}", "${{ secrets.NPM_TOKEN }}", "names a secret"),
+            (permissions, f"{permissions}      id-token: write\n", "can write id-token"),
+            (permissions, f"{permissions}      packages: write\n", "can write packages"),
+            (permissions, "", "declares no permissions"),
+            (build, f"    environment: release\n{build}", "job build has `environment`"),
+            ("permissions: {}", "permissions:\n  contents: write", "must have `permissions: {}`"),
+            ("  schedule:\n", "  push:\n", "must start on schedule and workflow_dispatch only"),
+            ("      - install-zig\n", "", "the report does not wait for install-zig"),
+            ("  install-go:\n", "  other:\n", "has no job install-go"),
+        ):
+            with self.subTest(message=message):
+                self.assert_rejects(old, new, message, check_release_flow.REHEARSAL)
 
     def test_an_empty_directory_fails(self) -> None:
         """A moved workflow is not a pass."""

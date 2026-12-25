@@ -750,6 +750,7 @@ run = [
   "python3 scripts/ci/release/tier_versions.py check",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_zig_package.py",
   "python3 scripts/ci/release/zig_package.py placeholders",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rehearsal.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",

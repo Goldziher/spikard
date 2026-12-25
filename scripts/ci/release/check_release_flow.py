@@ -16,6 +16,11 @@ For publish.yaml:
    action uploads a `release-*` artifact, because its retention cannot be read here.
 7. The GitHub release waits for the verification of every registry before it.
 
+For release-rehearsal.yaml:
+8. It cannot publish. No job names a secret or an environment, calls another workflow, or holds a write permission other
+   than the two in REHEARSAL_WRITES. It runs on a schedule and by hand, every job of rehearsal.REHEARSALS exists, and
+   the report waits for every other job.
+
 Prints what was examined, and exits 1 when a rule is broken or when nothing was examined.
 """
 
@@ -26,6 +31,7 @@ import sys
 from pathlib import Path
 
 import platforms
+import rehearsal
 import yaml
 
 PUBLISH = "publish.yaml"
@@ -35,6 +41,11 @@ VERIFY_JOBS = ("verify-registries", "verify-release-dependent")
 ENVIRONMENT = "release"
 PUSH_ONLY = "${{ github.event_name == 'push' }}"
 EVENTS = {"push", "workflow_dispatch"}
+REHEARSAL = "release-rehearsal.yaml"
+REHEARSAL_EVENTS = {"schedule", "workflow_dispatch"}
+# `actions` starts publish.yaml by hand, which never publishes; `issues` reports a failure. ~keep
+REHEARSAL_WRITES = {("build", "actions"), ("report", "issues")}
+ANY_SECRET = re.compile(r"\bsecrets\b")
 RETENTION_DAYS = 30
 RELEASE_ARTIFACT = "release-"
 GATED_ARTIFACTS = re.compile(r"release-|github-release$|homebrew-bottle-json-")
@@ -188,6 +199,36 @@ def check_artifacts(path: str, jobs: Jobs) -> tuple[int, list[str]]:
     return steps, errors
 
 
+def check_rehearsal(root: Path) -> tuple[int, list[str]]:
+    """Rule 8; the number of jobs comes first."""
+    path = f".github/workflows/{REHEARSAL}"
+    if not (root / path).is_file():
+        return 0, [f"{path} does not exist"]
+    workflow = yaml.safe_load((root / path).read_text(encoding="utf-8"))
+    jobs = workflow["jobs"]
+    errors = []
+    if workflow.get("permissions") != {}:
+        errors.append(f"{path}: the workflow level must have `permissions: {{}}`")
+    # YAML 1.1 reads the bare key `on` as the boolean True. ~keep
+    if set(workflow.get("on", workflow.get(True))) != REHEARSAL_EVENTS:
+        errors.append(f"{path}: must start on {' and '.join(sorted(REHEARSAL_EVENTS))} only")
+    if ANY_SECRET.search(str(workflow)):
+        errors.append(f"{path}: names a secret")
+    for name, job in jobs.items():
+        errors += [f"{path}: job {name} has `{key}`" for key in ("environment", "uses") if key in job]
+        permissions = job.get("permissions")
+        if not isinstance(permissions, dict):
+            errors.append(f"{path}: job {name} declares no permissions")
+            continue
+        writes = {(name, scope) for scope, access in permissions.items() if access == "write"}
+        errors += [f"{path}: job {name} can write {scope}" for _, scope in sorted(writes - REHEARSAL_WRITES)]
+    wanted = {entry.job for entry in rehearsal.REHEARSALS.values() if entry.job}
+    errors += [f"{path}: has no job {name}" for name in sorted(wanted - jobs.keys())]
+    ignored = jobs.keys() - {"report"} - set(needs_of(jobs.get("report", {})))
+    errors += [f"{path}: the report does not wait for {name}" for name in sorted(ignored)]
+    return len(jobs), errors
+
+
 def main(argv: list[str]) -> int:
     """Check every publish workflow and print what was examined."""
     root = Path(argv[1]) if len(argv) > 1 else platforms.ROOT
@@ -205,9 +246,11 @@ def main(argv: list[str]) -> int:
             errors += problems
             artifact_steps, problems = check_artifacts(path, workflow["jobs"])
             errors += problems
+    rehearsal_jobs, problems = check_rehearsal(root)
+    errors += problems
     print(
         f"examined {job_count} jobs in {len(files)} publish workflows, simulated {failures} failing jobs, "
-        f"checked {artifact_steps} artifact steps, found {len(errors)} errors"
+        f"checked {artifact_steps} artifact steps and {rehearsal_jobs} rehearsal jobs, found {len(errors)} errors"
     )
     if not (job_count and failures and artifact_steps):
         errors.append(f"nothing to examine in {root}/.github/workflows/{PUBLISH}")
