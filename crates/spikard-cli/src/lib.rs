@@ -31,6 +31,9 @@ pub mod operations;
 mod output;
 pub mod workspace;
 
+/// Environment variable that holds the bearer token of the HTTP transport of the MCP server.
+pub(crate) const MCP_TOKEN_VARIABLE: &str = "SPIKARD_MCP_TOKEN";
+
 // The quality gates need the language toolchains of this repository. They are test support shared
 // with the integration tests, which name this crate `spikard_cli`.
 #[cfg(test)]
