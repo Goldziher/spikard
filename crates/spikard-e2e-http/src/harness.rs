@@ -177,7 +177,7 @@ fn payload(id: &str, handler: &HttpHandler, params: Option<Value>, behaviour: &B
     Value::Object(map)
 }
 
-/// Settings that `App::register_graphql_sdl_route` in the core takes.
+/// Settings of a route that is built from an SDL document and its data.
 const SDL_ROUTE_SETTINGS: [&str; 7] = [
     "enabled",
     "schema",

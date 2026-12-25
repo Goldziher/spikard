@@ -44,8 +44,8 @@ cookies = 26
 cors = 11
 di = 19
 edge_cases = 20
-graphql_operations = 16
-graphql_schema = 18
+graphql_operations = 17
+graphql_schema = 17
 grpc = 14
 headers = 34
 http_methods = 12
@@ -159,6 +159,60 @@ languages = [
 how = "omitted"
 reason = "alef does not generate a WebSocket session from the fixture."
 
+# --- Features that no binding has ---
+
+[[skip]]
+category = "graphql_operations"
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+]
+how = "omitted"
+reason = "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed). For zig, one placeholder test stands for the category; see `[[extra]]`."
+
+[[skip]]
+category = "graphql_operations"
+languages = ["wasm"]
+how = "skipped"
+reason = "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed). alef emits one skipped test per fixture when a whole category is excluded."
+
+[[skip]]
+category = "graphql_schema"
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+]
+how = "omitted"
+reason = "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed). For zig, one placeholder test stands for the category; see `[[extra]]`."
+
+[[skip]]
+category = "graphql_schema"
+languages = ["wasm"]
+how = "skipped"
+reason = "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed). alef emits one skipped test per fixture when a whole category is excluded."
+
 # --- Exchanges that a suite's HTTP client cannot make ---
 
 [[skip]]
@@ -232,10 +286,10 @@ tests = ["test_stub_declares_only_members_present_at_runtime", "test_public_data
 reason = "alef checks the type stubs of the package in test_stub_conformance.py."
 
 # The zig suite was once reported to have 395 tests where other languages had about 558. It had 559:
-# 164 of them were indented, and the count matched `test "` only at the start of a line. The one real
-# difference is this placeholder.
+# 164 of them were indented, and the count matched `test "` only at the start of a line. The only real
+# differences are these placeholders.
 [[extra]]
 language = "zig"
-tests = ["asyncapi skipped for zig"]
+tests = ["asyncapi skipped for zig", "graphql_operations skipped for zig", "graphql_schema skipped for zig"]
 skipped = true
 reason = "alef emits one skipped test for a category in which every fixture is excluded."

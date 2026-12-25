@@ -23,6 +23,8 @@ pub mod capability;
 #[allow(dead_code)]
 pub mod driver;
 pub mod error;
+#[cfg(test)]
+mod graphql_fixtures;
 pub mod harness;
 #[allow(dead_code)]
 pub mod lang;

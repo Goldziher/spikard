@@ -8,12 +8,12 @@ use serde_json::{Value, json};
 use spikard_graphql::{DynamicGraphQLHandler, DynamicSchemaConfig, build_dynamic_schema};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::testing::TestClient;
-use spikard_http::{Method, Route, ServerConfig};
+use spikard_http::{Route, ServerConfig};
 
 const WILDCARD: &str = "<<present>>";
 
 /// Number of cases in the fixture file. Change it together with the file.
-const EXPECTED_CASES: usize = 16;
+const EXPECTED_CASES: usize = 17;
 
 /// Schema configuration of a fixture. Settings a fixture leaves out keep the defaults.
 fn schema_config(graphql: &Value) -> DynamicSchemaConfig {
@@ -39,7 +39,10 @@ fn client_for(id: &str, handler: &Value) -> TestClient {
     let schema = build_dynamic_schema(sdl, graphql["response_data"].clone(), &schema_config(graphql))
         .unwrap_or_else(|error| panic!("{id}: {error}"));
     let route = Route {
-        method: Method::Post,
+        method: handler["method"]
+            .as_str()
+            .and_then(|method| method.parse().ok())
+            .expect("route method"),
         path: handler["route"].as_str().expect("route path").to_string(),
         handler_name: id.to_string(),
         ..Default::default()
@@ -79,13 +82,19 @@ async fn every_graphql_operations_fixture_passes() {
         let id = fixture["id"].as_str().expect("fixture id");
         let (request, expected) = (&fixture["http"]["request"], &fixture["http"]["expected_response"]);
 
+        let method = HttpMethod::from_bytes(request["method"].as_str().expect("request method").as_bytes())
+            .expect("request method is an HTTP method");
+        let (payload, headers) = request.get("body").map_or_else(Default::default, |body| {
+            let content_type = ("content-type".to_string(), "application/json".to_string());
+            (body.to_string(), vec![content_type])
+        });
         let response = client_for(id, &fixture["http"]["handler"])
             .request_raw(
-                HttpMethod::POST,
+                method,
                 request["path"].as_str().expect("request path"),
-                request["body"].to_string().into(),
+                payload.into(),
                 None,
-                Some(vec![("content-type".to_string(), "application/json".to_string())]),
+                Some(headers),
             )
             .await
             .unwrap_or_else(|error| panic!("{id}: {error}"));
