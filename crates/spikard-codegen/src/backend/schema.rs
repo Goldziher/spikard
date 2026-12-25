@@ -33,36 +33,91 @@ pub(super) fn limits(constraints: &Constraints) -> Map<String, Value> {
     }
 }
 
-/// `schema` with every reference replaced by its target. A reference back to a type that contains it
-/// accepts any value.
-pub(super) fn inline(api: &Api, schema: &Schema) -> Map<String, Value> {
-    Inliner {
-        api,
-        active: Vec::new(),
-    }
-    .schema(schema)
+/// How many references one schema replaces. Types that refer to each other several times would
+/// otherwise make the schema grow exponentially with their number.
+const MAX_REFERENCES: usize = 2_000;
+
+/// A schema without references.
+pub(super) struct Inlined {
+    pub(super) schema: Map<String, Value>,
+    /// Whether [`MAX_REFERENCES`] was enough. The references beyond it accept any value.
+    pub(super) complete: bool,
 }
 
-/// The schema of `definition`, with every reference replaced as in [`inline`].
-pub(super) fn component(api: &Api, definition: &TypeDef) -> Map<String, Value> {
-    Inliner {
-        api,
-        active: Vec::new(),
+/// The schema of a parameter, with every reference replaced by its target. A reference back to a type
+/// that contains it accepts any value.
+///
+/// It never mentions null: a parameter arrives as text, which has no null, and the runtime converts
+/// the text to the one `type` that the schema names.
+pub(super) fn inline(api: &Api, schema: &Schema) -> Inlined {
+    let mut inliner = Inliner::new(api, false);
+    let schema = inliner.schema(schema);
+    inliner.finish(schema)
+}
+
+/// The schema of the JSON values of `definition`, with every reference replaced as in [`inline`].
+pub(super) fn component(api: &Api, definition: &TypeDef) -> Inlined {
+    let mut inliner = Inliner::new(api, true);
+    let schema = inliner.named(&definition.name);
+    inliner.finish(schema)
+}
+
+/// `members`, or null.
+fn or_null(members: Map<String, Value>) -> Map<String, Value> {
+    let nothing = json!({ "type": "null" });
+    let accepts_null = members.is_empty()
+        || members
+            .get("anyOf")
+            .and_then(Value::as_array)
+            .is_some_and(|variants| variants.contains(&nothing));
+    if accepts_null {
+        return members;
     }
-    .named(&definition.name)
+    Map::from_iter([("anyOf".to_owned(), json!([members, nothing]))])
 }
 
 struct Inliner<'a> {
     api: &'a Api,
+    /// Whether a nullable schema accepts null.
+    nulls: bool,
     /// The types that are being replaced.
     active: Vec<&'a str>,
+    /// How many references can still be replaced.
+    left: usize,
+    complete: bool,
 }
 
 impl<'a> Inliner<'a> {
+    const fn new(api: &'a Api, nulls: bool) -> Self {
+        Self {
+            api,
+            nulls,
+            active: Vec::new(),
+            left: MAX_REFERENCES,
+            complete: true,
+        }
+    }
+
+    fn finish(self, schema: Map<String, Value>) -> Inlined {
+        Inlined {
+            schema,
+            complete: self.complete,
+        }
+    }
+
     fn schema(&mut self, schema: &'a Schema) -> Map<String, Value> {
         let mut members = self.of_type(&schema.ty);
+        // Beside the `anyOf` of a nullable component they apply as well, because null has no limits.
         members.extend(limits(&schema.facets.constraints));
-        members
+        self.nullable(members, schema.facets.nullable)
+    }
+
+    fn nullable(&self, members: Map<String, Value>, nullable: bool) -> Map<String, Value> {
+        if nullable && self.nulls {
+            or_null(members)
+        } else {
+            members
+        }
     }
 
     fn of_type(&mut self, ty: &'a Type) -> Map<String, Value> {
@@ -98,11 +153,16 @@ impl<'a> Inliner<'a> {
         let Some(definition) = api.types.get(name).filter(|_| !self.active.contains(&name)) else {
             return Map::new();
         };
+        let Some(left) = self.left.checked_sub(1) else {
+            self.complete = false;
+            return Map::new();
+        };
+        self.left = left;
         self.active.push(name);
         let mut members = self.definition(definition);
         self.active.pop();
         members.extend(limits(&definition.facets.constraints));
-        members
+        self.nullable(members, definition.facets.nullable)
     }
 
     fn definition(&mut self, definition: &'a TypeDef) -> Map<String, Value> {
@@ -183,7 +243,7 @@ impl<'a> Inliner<'a> {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::inline;
+    use super::{component, inline};
     use crate::frontend::openapi;
 
     /// The first parameter of a document whose components are `schemas`.
@@ -198,7 +258,20 @@ mod tests {
             "components": { "schemas": schemas }
         });
         let api = openapi::parse(&document.to_string()).expect("a valid document").api;
-        Value::Object(inline(&api, &api.operations[0].parameters[0].schema))
+        Value::Object(inline(&api, &api.operations[0].parameters[0].schema).schema)
+    }
+
+    /// The schema of the component `name`, and whether it is complete.
+    fn schema_of(name: &str, schemas: &Value) -> (Value, bool) {
+        let document = json!({
+            "openapi": "3.1.0",
+            "info": { "title": "Components", "version": "1" },
+            "paths": {},
+            "components": { "schemas": schemas }
+        });
+        let api = openapi::parse(&document.to_string()).expect("a valid document").api;
+        let inlined = component(&api, &api.types[name]);
+        (Value::Object(inlined.schema), inlined.complete)
     }
 
     #[test]
@@ -234,5 +307,63 @@ mod tests {
             ),
             json!({ "type": "object", "properties": { "next": {} }, "required": [] })
         );
+    }
+
+    #[test]
+    fn a_nullable_field_or_component_accepts_null() {
+        let schemas = json!({
+            "Holder": { "type": "object", "required": ["note", "slug", "slugs", "state"], "properties": {
+                "note": { "type": ["string", "null"], "maxLength": 3 },
+                "slug": { "$ref": "#/components/schemas/Slug" },
+                "slugs": { "type": "array", "items": { "type": ["integer", "null"] } },
+                "state": { "oneOf": [{ "$ref": "#/components/schemas/State" }, { "type": "null" }] }
+            } },
+            "Slug": { "type": ["object", "null"], "properties": { "text": { "type": "string" } } },
+            "State": { "enum": ["on", "off"] }
+        });
+        let (holder, complete) = schema_of("Holder", &schemas);
+        assert!(complete);
+        let slug = json!({ "anyOf": [
+            { "type": "object", "properties": { "text": { "type": "string" } }, "required": [] },
+            { "type": "null" }
+        ] });
+        assert_eq!(
+            holder["properties"],
+            json!({
+                "note": { "anyOf": [{ "type": "string", "maxLength": 3 }, { "type": "null" }] },
+                "slug": slug,
+                "slugs": { "type": "array", "items": { "anyOf": [{ "type": "integer" }, { "type": "null" }] } },
+                "state": { "anyOf": [{ "type": "string", "enum": ["on", "off"] }, { "type": "null" }] }
+            })
+        );
+        assert_eq!(schema_of("Slug", &schemas).0, slug);
+    }
+
+    /// The runtime reads `type` to convert the text of a parameter.
+    #[test]
+    fn a_nullable_parameter_keeps_its_type() {
+        assert_eq!(
+            parameter(&json!({ "type": ["integer", "null"], "minimum": 1 }), &json!({})),
+            json!({ "type": "integer", "minimum": 1 })
+        );
+    }
+
+    #[test]
+    fn types_that_refer_to_each_other_have_a_schema_of_limited_size() {
+        const TYPES: usize = 24;
+        let schemas: serde_json::Map<String, Value> = (0..TYPES)
+            .map(|own| {
+                let properties: serde_json::Map<String, Value> = (0..TYPES)
+                    .filter(|other| *other != own)
+                    .map(|other| {
+                        let reference = json!({ "$ref": format!("#/components/schemas/T{other}") });
+                        (format!("t{other}"), reference)
+                    })
+                    .collect();
+                (format!("T{own}"), json!({ "type": "object", "properties": properties }))
+            })
+            .collect();
+        let (_, complete) = schema_of("T0", &Value::Object(schemas));
+        assert!(!complete);
     }
 }

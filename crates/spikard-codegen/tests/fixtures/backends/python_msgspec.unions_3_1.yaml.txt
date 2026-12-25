@@ -79,6 +79,7 @@ class Email(msgspec.Struct, kw_only=True, omit_defaults=True):
 
 class Phone(msgspec.Struct, kw_only=True, omit_defaults=True):
     number: str
+    extension: str | None = None
 
 
 class Adoption(msgspec.Struct, kw_only=True, omit_defaults=True):
@@ -114,7 +115,7 @@ if TYPE_CHECKING:
 else:
     Contact = _union(
         "Contact", None,
-        "{\"anyOf\":[{\"properties\":{\"address\":{\"type\":\"string\"}},\"required\":[\"address\"],\"type\":\"object\"},{\"properties\":{\"number\":{\"type\":\"string\"}},\"required\":[\"number\"],\"type\":\"object\"}]}",
+        "{\"anyOf\":[{\"properties\":{\"address\":{\"type\":\"string\"}},\"required\":[\"address\"],\"type\":\"object\"},{\"properties\":{\"extension\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"number\":{\"type\":\"string\"}},\"required\":[\"number\"],\"type\":\"object\"}]}",
         (Email, ()),
         (Phone, ()),
     )

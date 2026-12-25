@@ -371,6 +371,26 @@ fn recursive_types_are_declared_in_a_valid_order() {
     }
 }
 
+/// Every union refers to all the others, so the number of paths between them grows factorially.
+#[test]
+fn unions_that_refer_to_each_other_are_generated_in_bounded_time() {
+    let names: Vec<String> = (0..24).map(|index| format!("Union{index}")).collect();
+    let schemas: serde_json::Map<String, Value> = names
+        .iter()
+        .map(|name| {
+            let others = names.iter().filter(|other| *other != name);
+            let mut variants = vec![json!({ "type": "string" }), json!({ "type": "integer" })];
+            variants.extend(others.map(|other| json!({ "$ref": format!("#/components/schemas/{other}") })));
+            (name.clone(), json!({ "anyOf": variants }))
+        })
+        .collect();
+    let source = document(&json!({}), &Value::Object(schemas));
+    for backend in Backend::ALL {
+        let generated = generate(backend, &source);
+        assert!(generated.code.contains("Union23"), "{backend:?}");
+    }
+}
+
 #[test]
 fn the_routes_answer_with_the_documented_status() {
     let source = document(

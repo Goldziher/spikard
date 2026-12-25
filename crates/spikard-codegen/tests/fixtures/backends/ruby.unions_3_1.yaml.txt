@@ -43,6 +43,7 @@ end
 
 class Phone < Dry::Struct
   attribute :number, Types::String
+  attribute? :extension, Types::String.optional
 end
 
 Contact = Email | Phone
