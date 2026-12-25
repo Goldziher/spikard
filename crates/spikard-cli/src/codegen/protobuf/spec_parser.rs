@@ -4,6 +4,7 @@
 //! and extracting structured data for code generation, including messages, services,
 //! enums, and field definitions.
 
+use crate::workspace::Workspace;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -196,8 +197,22 @@ pub fn parse_proto_schema(path: &Path) -> Result<ProtobufSchema> {
 ///
 /// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_proto_schema_with_includes(path: &Path, include_paths: &[PathBuf]) -> Result<ProtobufSchema> {
+    parse_proto_schema_in_workspace(path, include_paths, None)
+}
+
+/// Parse a Protobuf schema and its imports, and refuse an import outside the root of `workspace`.
+///
+/// # Errors
+///
+/// Returns an error if the schema or an import cannot be read, is not valid, uses an unsupported
+/// construct or leaves the workspace.
+pub fn parse_proto_schema_in_workspace(
+    path: &Path,
+    include_paths: &[PathBuf],
+    workspace: Option<&Workspace>,
+) -> Result<ProtobufSchema> {
     let mut visited = HashSet::new();
-    parse_proto_schema_recursive(path, include_paths, &mut visited)
+    parse_proto_schema_recursive(path, include_paths, workspace, &mut visited)
 }
 
 /// Parse a Protobuf schema from a string
@@ -239,6 +254,7 @@ pub fn parse_proto_schema_string(content: &str) -> Result<ProtobufSchema> {
 fn parse_proto_schema_recursive(
     path: &Path,
     include_paths: &[PathBuf],
+    workspace: Option<&Workspace>,
     visited: &mut HashSet<PathBuf>,
 ) -> Result<ProtobufSchema> {
     let visit_key = canonical_or_original(path);
@@ -259,26 +275,40 @@ fn parse_proto_schema_recursive(
         .with_context(|| format!("Failed to parse proto schema from {}", path.display()))?;
 
     for import in schema.imports.clone() {
-        let Some(import_path) = resolve_import_path(path, &import, include_paths) else {
+        let Some(import_path) = resolve_import_path(path, &import, include_paths, workspace)? else {
             continue;
         };
-        let imported_schema = parse_proto_schema_recursive(&import_path, include_paths, visited)?;
+        let imported_schema = parse_proto_schema_recursive(&import_path, include_paths, workspace, visited)?;
         merge_schema(&mut schema, imported_schema)?;
     }
 
     Ok(schema)
 }
 
-fn resolve_import_path(path: &Path, import: &str, include_paths: &[PathBuf]) -> Option<PathBuf> {
-    let mut relative_candidates = path
+fn resolve_import_path(
+    path: &Path,
+    import: &str,
+    include_paths: &[PathBuf],
+    workspace: Option<&Workspace>,
+) -> Result<Option<PathBuf>> {
+    let candidates = path
         .parent()
         .into_iter()
         .map(|parent| parent.join(import))
         .chain(include_paths.iter().map(|include| include.join(import)));
 
-    relative_candidates
-        .find(|candidate| candidate.is_file())
-        .map(|candidate| canonical_or_original(&candidate))
+    for candidate in candidates {
+        let candidate = match workspace {
+            Some(workspace) => workspace
+                .confine(&candidate)
+                .with_context(|| format!("Refused the import \"{import}\" of {}", path.display()))?,
+            None => candidate,
+        };
+        if candidate.is_file() {
+            return Ok(Some(canonical_or_original(&candidate)));
+        }
+    }
+    Ok(None)
 }
 
 fn canonical_or_original(path: &Path) -> PathBuf {

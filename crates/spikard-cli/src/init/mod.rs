@@ -44,7 +44,7 @@ pub mod scaffolder;
 pub mod typescript;
 
 pub use elixir::ElixirScaffolder;
-pub use engine::{InitEngine, InitError, InitRequest, InitResponse};
+pub use engine::{InitEngine, InitError, InitPlan, InitRequest, InitResponse};
 pub use php::PhpScaffolder;
 pub use python::PythonScaffolder;
 pub use ruby::RubyScaffolder;

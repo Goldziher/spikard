@@ -29,6 +29,7 @@ pub mod init;
 pub mod mcp;
 pub mod operations;
 mod output;
+pub mod workspace;
 
 // The quality gates need the language toolchains of this repository. They are test support shared
 // with the integration tests, which name this crate `spikard_cli`.
