@@ -233,18 +233,13 @@ Find the language tools of a project, run its type checks, linters and builds, a
 | `directory` | path | `"."` | Root of the project to check |
 | `languages` | list of `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` | `[]` | Language to check (default: every language with a manifest in the project). Repeat for multiple. |
 
-#### `generate_asyncapi_fixtures`
+#### `explain_error`
 
-Generate AsyncAPI test fixtures used by Spikard's codegen-first testing flows. Not read-only.
+Explain an error code that a Spikard tool or command returned: what it means, how to fix it, and the exit code of the CLI. Read-only.
 
 | Parameter | Type or values | Default | Description |
 |---|---|---|---|
-| `check` | boolean | `false` | Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4, if a run would change a file. |
-| `diff` | boolean | `false` | Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing |
-| `dry_run` | boolean | `false` | Report what would be written and write nothing |
-| `force` | boolean | `false` | Replace existing files that Spikard did not generate, and handler skeletons that exist |
-| `output` | path | `"testing_data"` | Directory to write the fixtures to |
-| `schema` | path | required | Path to the `AsyncAPI` schema file (JSON or YAML) |
+| `code` | `usage_error`, `path_outside_root`, `path_unresolvable`, `no_project_root`, `input_not_found`, `invalid_input`, `stale_output`, `write_conflict`, `internal_error` | required | The `code` of an error report |
 
 #### `generate_asyncapi_handlers`
 
@@ -257,8 +252,8 @@ Generate models, routes, handlers and a test of every channel from an AsyncAPI s
 | `dry_run` | boolean | `false` | Report what would be written and write nothing |
 | `dto` | `dataclass`, `msgspec`, `zod`, `dry-schema`, `serde`, `readonly-class` |  | How models are declared; each value belongs to one language, and without one the language's default applies |
 | `force` | boolean | `false` | Replace existing files that Spikard did not generate, and handler skeletons that exist |
-| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` | required | Language to generate code for |
-| `output` | path | required | Directory to write the models, the routes, a file for your handlers and a test of every channel to. Later runs keep the handlers |
+| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` |  | Language to generate code for. Required unless `generate.lang` in spikard.toml names one |
+| `out` | path |  | Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else `generated` |
 | `schema` | path | required | Path to the `AsyncAPI` schema file (JSON or YAML) |
 
 #### `generate_graphql`
@@ -271,9 +266,10 @@ Generate GraphQL types, resolvers, or schema definitions for a target language. 
 | `diff` | boolean | `false` | Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing |
 | `dry_run` | boolean | `false` | Report what would be written and write nothing |
 | `force` | boolean | `false` | Replace existing files that Spikard did not generate, and handler skeletons that exist |
-| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` | `"python"` | Language to generate code for |
-| `output` | path |  | File to write (default: `generated.<extension of the language>` in the project root) |
+| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` |  | Language to generate code for. Required unless `generate.lang` in spikard.toml names one |
+| `out` | path |  | Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else `generated` |
 | `schema` | path | required | Path to the GraphQL schema file (.graphql, .gql, or .json for introspection) |
+| `stdout` | boolean | `false` | Return the code instead of writing it to a file; the CLI prints it. Not together with a directory |
 | `target` | `all`, `types`, `resolvers`, `schema`, `rbs` | `"all"` | Part of the schema to generate code for; `rbs` exists for Ruby only |
 
 #### `generate_jsonrpc`
@@ -286,8 +282,8 @@ Generate JSON-RPC handlers from an OpenRPC schema. Not read-only.
 | `diff` | boolean | `false` | Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing |
 | `dry_run` | boolean | `false` | Report what would be written and write nothing |
 | `force` | boolean | `false` | Replace existing files that Spikard did not generate, and handler skeletons that exist |
-| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` | `"python"` | Language to generate code for |
-| `output` | path |  | Directory to write the models, the dispatcher and a file for your handlers to (default: `rpc` in the project root). Later runs keep the handlers |
+| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` |  | Language to generate code for. Required unless `generate.lang` in spikard.toml names one |
+| `out` | path |  | Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else `generated` |
 | `schema` | path | required | Path to the `OpenRPC` schema file (JSON or YAML) |
 
 #### `generate_openapi`
@@ -301,14 +297,15 @@ Generate Spikard server handlers from an OpenAPI schema. Not read-only.
 | `dry_run` | boolean | `false` | Report what would be written and write nothing |
 | `dto` | `dataclass`, `msgspec`, `zod`, `dry-schema`, `serde`, `readonly-class` |  | How models are declared; each value belongs to one language, and without one the language's default applies |
 | `force` | boolean | `false` | Replace existing files that Spikard did not generate, and handler skeletons that exist |
-| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` | `"python"` | Language to generate code for |
-| `output` | path |  | Directory to write the models, the routes and a file for your handlers to. Later runs keep the handlers. Without it the code is returned as one text instead (the CLI prints it) |
+| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` |  | Language to generate code for. Required unless `generate.lang` in spikard.toml names one |
+| `out` | path |  | Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else `generated` |
 | `schema` | path | required | Path to the `OpenAPI` schema file (JSON or YAML) |
+| `stdout` | boolean | `false` | Return the models, the routes and the handlers as one text instead of writing them to files; the CLI prints it. Not together with a directory |
 | `strict` | boolean | `false` | Fail if the schema has a construct that the code does not carry, instead of returning a warning |
 
-#### `generate_php_dto`
+#### `generate_project`
 
-Generate the PHP DTO classes used for Spikard integrations. Not read-only.
+Generate everything that the spikard.toml of the project lists. Prefer this to the other generate tools if the project has a spikard.toml with targets. Not read-only.
 
 | Parameter | Type or values | Default | Description |
 |---|---|---|---|
@@ -316,7 +313,6 @@ Generate the PHP DTO classes used for Spikard integrations. Not read-only.
 | `diff` | boolean | `false` | Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing |
 | `dry_run` | boolean | `false` | Report what would be written and write nothing |
 | `force` | boolean | `false` | Replace existing files that Spikard did not generate, and handler skeletons that exist |
-| `output` | path | `"src/Generated"` | Directory to write the DTO classes to |
 
 #### `generate_protobuf`
 
@@ -329,9 +325,10 @@ Generate Protobuf messages and gRPC services for a target language. Not read-onl
 | `dry_run` | boolean | `false` | Report what would be written and write nothing |
 | `force` | boolean | `false` | Replace existing files that Spikard did not generate, and handler skeletons that exist |
 | `include` | list of path | `[]` | Additional directory used to resolve imported .proto files. Repeat for multiple. |
-| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` | `"python"` | Language to generate code for |
-| `output` | path | required | File to write |
+| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` |  | Language to generate code for. Required unless `generate.lang` in spikard.toml names one |
+| `out` | path |  | Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else `generated` |
 | `schema` | path | required | Path to the .proto schema file |
+| `stdout` | boolean | `false` | Return the code instead of writing it to a file; the CLI prints it. Not together with a directory |
 | `target` | `all`, `messages`, `services` | `"all"` | Part of the schema to generate code for |
 
 #### `generate_sql`
@@ -348,9 +345,9 @@ Preview: write route metadata, an OpenAPI 3.1 document and a language sidecar fo
 | `diff` | boolean | `false` | Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing |
 | `dry_run` | boolean | `false` | Report what would be written and write nothing |
 | `force` | boolean | `false` | Replace existing files that Spikard did not generate, and handler skeletons that exist |
-| `lang` | list of `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` | required | Language to write sidecar entries for. Repeat for multiple; at least one is required. |
+| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` |  | Language to generate code for. Required unless `generate.lang` in spikard.toml names one |
 | `no_openapi` | boolean | `false` | Do not write the `OpenAPI` 3.1 spec |
-| `output` | path | `"generated"` | Output directory, created if missing |
+| `out` | path |  | Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else `generated` |
 | `queries` | path | required | Directory or single file with `.sql` queries annotated with `-- @http <METHOD> <PATH>` etc. |
 | `schema` | list of path | required | Path to schema DDL, a file or a directory. Repeat for multiple; at least one is required. |
 | `strict` | boolean | `false` | Fail on unrecognised neutral types instead of falling back to any JSON |
@@ -370,16 +367,23 @@ Initialize a new Spikard project in the requested language and return the create
 | `directory` | path | `"."` | Directory in which the project directory is created |
 | `dry_run` | boolean | `false` | Report what would be written and write nothing |
 | `force` | boolean | `false` | Replace files that exist in the project directory |
+| `from` | path |  | Schema to make the project from: `OpenAPI`, `AsyncAPI`, `OpenRPC`, GraphQL or Protobuf. It is copied to `api/` unless it is in the project directory, and its code is generated in the same run |
+| `here` | boolean | `false` | Create the project in the directory itself, such as a cloned repository, not in a new one named after the project |
 | `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` | `"python"` | Language of the project |
 | `name` | string | required | Name of the project to create |
 
-#### `validate_asyncapi`
+#### `validate`
 
-Validate an AsyncAPI schema and return its protocol and channel summary. Read-only.
+Check whether code can be generated from an OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf or SQL schema. Returns `valid` and diagnostics with their locations, and writes nothing. Read-only.
 
 | Parameter | Type or values | Default | Description |
 |---|---|---|---|
-| `schema` | path | required | Path to the `AsyncAPI` schema file (JSON or YAML) |
+| `dialect` | `postgresql`, `mysql`, `sqlite`, `mssql`, `oracle`, `snowflake` |  | SQL dialect of the DDL and the queries. For `sql` only (default: `postgresql`) |
+| `include` | list of path | `[]` | Additional directory used to resolve imported .proto files. For `protobuf` only |
+| `kind` | `openapi`, `asyncapi`, `openrpc`, `graphql`, `protobuf`, `sql` | required | Kind of the schema |
+| `language` | `python`, `typescript`, `rust`, `ruby`, `php`, `elixir` |  | Check the generator of this language only (default: those of every language that has one for the kind) |
+| `schema` | list of path | `[]` | Path to schema DDL, a file or a directory. For `sql` only, where at least one is required |
+| `spec` | path | required | Path to the schema file; for `sql`, to a file or directory with annotated queries |
 
 <!-- end generated: mcp-tools -->
 
@@ -394,7 +398,7 @@ Validate an AsyncAPI schema and return its protocol and channel summary. Read-on
 | `path_unresolvable` | 2 | A path cannot be followed, for example because of a dangling symbolic link. |
 | `no_project_root` | 2 | There is no project root, or it is not a readable directory. |
 | `input_not_found` | 3 | A file or directory to read does not exist. |
-| `invalid_input` | 3 | A schema cannot be parsed, or code cannot be generated from it. |
+| `invalid_input` | 3 | A schema or spikard.toml is not valid, or code cannot be generated from it. |
 | `stale_output` | 4 | `check` found files that a run would change. Nothing was written. |
 | `write_conflict` | 5 | Files that Spikard did not generate would be overwritten. They stay as they are. |
 | `internal_error` | 1 | The operation failed for a reason other than the request, such as a failed write. |

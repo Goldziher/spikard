@@ -36,7 +36,6 @@
       "type": "string",
       "enum": [
         "handlers",
-        "fixtures",
         "types",
         "resolvers",
         "schema",

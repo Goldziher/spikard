@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ErrorExplanation",
+  "description": "What an error code means and what to do about it.",
+  "type": "object",
+  "properties": {
+    "code": {
+      "description": "The explained code",
+      "$ref": "#/$defs/ErrorCode"
+    },
+    "exit_code": {
+      "description": "Exit code of the CLI for a failure of this kind",
+      "type": "integer",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0
+    },
+    "explanation": {
+      "description": "When it occurs, and what the failed call left behind",
+      "type": "string"
+    },
+    "fixes": {
+      "description": "Suggested fixes; the `hint` of the error report says which one applies, if it is not null",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "meaning": {
+      "description": "What the code means",
+      "type": "string"
+    }
+  },
+  "required": [
+    "code",
+    "exit_code",
+    "meaning",
+    "explanation",
+    "fixes"
+  ],
+  "$defs": {
+    "ErrorCode": {
+      "description": "Kind of a failure. The names are part of the output format and do not change.",
+      "type": "string",
+      "enum": [
+        "usage_error",
+        "path_outside_root",
+        "path_unresolvable",
+        "no_project_root",
+        "input_not_found",
+        "invalid_input",
+        "stale_output",
+        "write_conflict",
+        "internal_error"
+      ]
+    }
+  }
+}
