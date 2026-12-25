@@ -4,6 +4,7 @@
 //! in linear time, references never leave the document, and the document has a maximum size.
 
 use jsonschema::{Draft, PatternOptions, Validator};
+use serde::Serialize;
 use serde_json::Value;
 use std::io;
 
@@ -33,7 +34,7 @@ pub(super) fn compile(schema: &Value, max_bytes: usize) -> Result<Validator, Sch
 }
 
 /// The length of `value` as compact JSON, or `None` if it is over `max_bytes`. Stops at the limit.
-pub(super) fn json_len_within(value: &Value, max_bytes: usize) -> Option<usize> {
+pub(super) fn json_len_within<T: Serialize + ?Sized>(value: &T, max_bytes: usize) -> Option<usize> {
     let mut budget = ByteBudget { remaining: max_bytes };
     serde_json::to_writer(&mut budget, value).ok()?;
     Some(max_bytes - budget.remaining)
