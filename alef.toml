@@ -848,7 +848,7 @@ e2e = "cd e2e/java && python3 ../../crates/spikard-e2e-http/scripts/suite_counts
 [crates.test.csharp]
 precondition = "command -v dotnet >/dev/null 2>&1"
 before = "cargo build --release -p spikard-ffi"
-command = ":"
+command = "dotnet test packages/csharp/tests/Spikard.Tests -p:NuGetAudit=false"
 e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run csharp -- dotnet test e2e/csharp -p:NuGetAudit=false --logger trx --results-directory @REPORTS@"
 
 [crates.test.kotlin]
