@@ -119,7 +119,42 @@ What the code enforces depends on the language:
 
 - **Python**: `dataclass` models do not enforce limits such as `minLength`. Use `--dto msgspec` for that. The command reports the difference.
 - **TypeScript**: the Node.js runtime does not check path and query parameters against the generated schemas.
-- **PHP and Elixir**: these generators are previews. They have an OpenAPI 3.0 model of their own, so they can miss the additions of 3.1. The command reports the methods and bodies they leave out, but not every schema construct.
+- **PHP and Elixir**: these generators are previews. They have an OpenAPI 3.0 model of their own, so they can miss the additions of 3.1. The command reports the methods and bodies they leave out, but not every schema construct. A union accepts any value, and no credentials are checked; the command reports both.
+
+### Unions
+
+`oneOf` and `anyOf` become a typed union in Rust, Python, TypeScript and Ruby. A variant `null` makes the type nullable instead.
+
+- With a `discriminator`, the value of its property selects the variant. The command reports a discriminator that cannot do that, for example because a variant does not require the property.
+- Without one, the first variant that accepts the value is used. `oneOf` does not check that only one variant matches.
+- **Python**: `msgspec` cannot tell some unions apart. The generated `decode_union` does it, and the routes register it with `spikard.register_decoder`.
+
+### Security
+
+The generated routes check the `security` of each operation, or that of the document when the operation has none. `security: []` makes an operation public. This holds for Rust, Python, TypeScript and Ruby.
+
+| Scheme                                          | Check                                                                                  |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `http` with `bearer`, no `bearerFormat` or `JWT` | The runtime verifies the JWT. Roles in the requirement have to be in its `roles` claim |
+| `apiKey` in a header                            | The runtime compares the header with the accepted keys                                 |
+| Any other                                       | A function in your handlers                                                            |
+
+A request without the credentials gets the status 401, and one without the roles gets 403.
+
+Your handlers file reads the secrets from environment variables, named after the scheme. The application does not start when one is not set. For the schemes `bearerAuth` and `apiKey` they are:
+
+- `BEARER_AUTH_JWT_SECRET`: the secret for HS256. Edit the handlers file to use another algorithm, an audience or an issuer.
+- `API_KEY_KEYS`: the accepted keys, separated by commas
+
+The runtime does not check OAuth 2.0, OpenID Connect, mutual TLS, HTTP Basic, another bearer format, or an API key in the query or a cookie. For each such scheme the command prints a warning, and your handlers file gets a function such as `authorize_oauth`. It returns 200 to let the request in, 401 or 403, and it answers 401 until you write it. The runtime validates the request before it calls the function, so an invalid request can get the status 422 without credentials.
+
+The command also reports these:
+
+- Several alternatives in `security`: the runtime accepts one of them, the first that it can check itself.
+- Optional credentials, written as an empty alternative `{}`: they are not checked.
+- **Python**: a credential that the runtime cannot pass to the function, such as a client certificate.
+
+**Ruby**: the function gets `nil` in place of the request from a version of the gem that does not pass the request to a handler.
 
 ### Basic Usage
 
