@@ -172,7 +172,8 @@ pub struct InvalidRequest {
 impl JsonRpcRequest {
     /// Read a request object.
     ///
-    /// An `id` of null is an identifier, so only a request without the member is a notification.
+    /// An `id` of null is an identifier, so only a request without the member is a notification. `params` of null are the
+    /// same as none, because clients send them for a method without parameters.
     pub fn parse(value: Value) -> Result<Self, InvalidRequest> {
         let Value::Object(mut members) = value else {
             return Err(InvalidRequest {
@@ -185,12 +186,15 @@ impl JsonRpcRequest {
             Some(_) => (None, Some("`id` must be a string, a number or null")),
             None => (None, None),
         };
-        let method = reason.map_or_else(|| method_of(&mut members), |reason| Err(reason.to_string()));
-        match method {
-            Ok(method) => Ok(Self {
+        let call = reason.map_or_else(
+            || method_of(&mut members).and_then(|method| Ok((method, params_of(&mut members)?))),
+            |reason| Err(reason.to_string()),
+        );
+        match call {
+            Ok((method, params)) => Ok(Self {
                 jsonrpc: "2.0".to_string(),
                 method,
-                params: members.remove("params"),
+                params,
                 id,
             }),
             Err(reason) => Err(InvalidRequest {
@@ -211,6 +215,15 @@ fn method_of(members: &mut Map<String, Value>) -> Result<String, String> {
     };
     validate_method_name(&method)?;
     Ok(method)
+}
+
+/// The parameters in the members of a request.
+fn params_of(members: &mut Map<String, Value>) -> Result<Option<Value>, String> {
+    match members.remove("params") {
+        None | Some(Value::Null) => Ok(None),
+        Some(params @ (Value::Array(_) | Value::Object(_))) => Ok(Some(params)),
+        Some(_) => Err("`params` must be an array or an object".to_string()),
+    }
 }
 
 #[cfg(test)]
@@ -552,6 +565,13 @@ mod tests {
     }
 
     #[test]
+    fn params_of_null_are_the_same_as_none() {
+        let request = JsonRpcRequest::parse(json!({"jsonrpc": "2.0", "method": "a", "params": null, "id": 1})).unwrap();
+
+        assert_eq!(request.params, None);
+    }
+
+    #[test]
     fn an_invalid_request_keeps_its_id_if_that_is_valid() {
         for (value, reason, id) in [
             (json!(1), "must be an object", json!(null)),
@@ -569,6 +589,16 @@ mod tests {
                 json!(3),
             ),
             (json!({"jsonrpc": "2.0", "method": "a", "id": [1]}), "`id`", json!(null)),
+            (
+                json!({"jsonrpc": "2.0", "method": "a", "params": 5, "id": 4}),
+                "`params`",
+                json!(4),
+            ),
+            (
+                json!({"jsonrpc": "2.0", "method": "a", "params": true}),
+                "`params`",
+                json!(null),
+            ),
         ] {
             let error = JsonRpcRequest::parse(value.clone()).unwrap_err();
 

@@ -272,6 +272,66 @@ fn openrpc_lists_exactly_the_table_methods() {
     );
 }
 
+#[test]
+fn openrpc_has_the_schemas_of_the_route_when_the_method_has_none() {
+    let validator = |schema: Value| Some(Arc::new(SchemaValidator::new(schema).unwrap()));
+    let of_the_route = || Route {
+        request_validator: validator(json!({
+            "type": "object",
+            "properties": {"amount": {"type": "integer"}},
+            "required": ["amount"]
+        })),
+        response_validator: validator(json!({"type": "boolean"})),
+        ..route("/a", "a")
+    };
+    let of_the_method = Route {
+        path: "/b".to_string(),
+        jsonrpc_method: Some(JsonRpcMethodInfo {
+            params_schema: Some(json!({"type": "array"})),
+            result_schema: Some(json!({"type": "string"})),
+            ..method("b")
+        }),
+        ..of_the_route()
+    };
+
+    let document = build(vec![of_the_route(), of_the_method])
+        .unwrap()
+        .openrpc_document(&ServerConfig::default())
+        .unwrap();
+
+    let methods = &document["methods"];
+    assert_eq!(
+        methods[0]["params"],
+        json!([{"name": "amount", "required": true, "schema": {"type": "integer"}}])
+    );
+    assert_eq!(methods[0]["result"]["schema"], json!({"type": "boolean"}));
+    assert_eq!(methods[1]["params"][0]["schema"], json!({"type": "array"}));
+    assert_eq!(methods[1]["result"]["schema"], json!({"type": "string"}));
+}
+
+#[tokio::test]
+async fn params_that_are_not_an_array_or_an_object_are_an_invalid_request() {
+    let setup = Setup::default();
+    let calls = Arc::clone(&setup.handler.calls);
+    let dispatcher = setup.build();
+
+    for params in [json!(5), json!("text"), json!(true)] {
+        let body = call("pay", params, 7);
+        let single = answer(&dispatcher, &RequestData::default(), &body).await;
+        let batch = answer(&dispatcher, &RequestData::default(), &json!([body])).await;
+
+        for answer in [&single, &batch[0]] {
+            let problem = assert_error(answer, error_codes::INVALID_REQUEST, ProblemCode::JsonrpcInvalidRequest);
+            assert_eq!(
+                problem.detail.as_deref(),
+                Some("`params` must be an array or an object")
+            );
+            assert_eq!(answer["id"], 7);
+        }
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
 #[tokio::test]
 async fn a_notification_gets_no_answer_even_if_it_fails() {
     let setup = Setup::default();
@@ -658,6 +718,38 @@ async fn the_error_hooks_run_for_each_call_that_fails() {
 }
 
 #[tokio::test]
+async fn a_panic_in_an_error_hook_does_not_end_the_batch() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&runs);
+    let panics = error_hook("panics", move |_code, response| {
+        let counted = Arc::clone(&counted);
+        async move {
+            assert!(counted.fetch_add(1, Ordering::SeqCst) > 0, "secret-marker");
+            Ok(response)
+        }
+    });
+    let setup = Setup {
+        policy: RoutePolicy {
+            hooks: Arc::new(LifecycleHooks::builder().on_error(panics).build()),
+            ..policy()
+        },
+        ..Setup::default()
+    };
+    let batch = json!([call("pay", json!({"do": "fail"}), 1), call("pay", json!([2]), 2)]);
+
+    let answers = answer(&setup.build(), &RequestData::default(), &batch).await;
+
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    assert_error(
+        &answers[0],
+        error_codes::INTERNAL_ERROR,
+        ProblemCode::InternalServerError,
+    );
+    assert!(!answers.to_string().contains("secret-marker"));
+    assert_eq!(answers[1], json!({"jsonrpc": "2.0", "result": [2], "id": 2}));
+}
+
+#[tokio::test]
 async fn the_rate_limit_of_the_route_counts_each_item_of_a_batch() {
     let config = RateLimitConfig {
         requests: 1,
@@ -692,35 +784,3 @@ async fn a_failure_of_the_server_is_reported_to_the_carrier() {
         assert_eq!(format!("{report:?}").contains("true"), reported, "{report:?}");
     }
 }
-#[tokio::test]
-async fn a_panic_in_an_error_hook_does_not_end_the_batch() {
-    let runs = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&runs);
-    let panics = error_hook("panics", move |_code, response| {
-        let counted = Arc::clone(&counted);
-        async move {
-            assert!(counted.fetch_add(1, Ordering::SeqCst) > 0, "secret-marker");
-            Ok(response)
-        }
-    });
-    let setup = Setup {
-        policy: RoutePolicy {
-            hooks: Arc::new(LifecycleHooks::builder().on_error(panics).build()),
-            ..policy()
-        },
-        ..Setup::default()
-    };
-    let batch = json!([call("pay", json!({"do": "fail"}), 1), call("pay", json!([2]), 2)]);
-
-    let answers = answer(&setup.build(), &RequestData::default(), &batch).await;
-
-    assert_eq!(runs.load(Ordering::SeqCst), 1);
-    assert_error(
-        &answers[0],
-        error_codes::INTERNAL_ERROR,
-        ProblemCode::InternalServerError,
-    );
-    assert!(!answers.to_string().contains("secret-marker"));
-    assert_eq!(answers[1], json!({"jsonrpc": "2.0", "result": [2], "id": 2}));
-}
-

@@ -1,9 +1,10 @@
 //! OpenRPC 1.3.2 document of the JSON-RPC methods in the route table.
 
-use crate::{JsonRpcMethodInfo, Route};
+use crate::{JsonRpcMethodInfo, Route, SchemaValidator};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 #[derive(Debug, Serialize)]
 struct OpenRpcSpec {
@@ -141,8 +142,7 @@ pub fn generate_openrpc_spec<'a>(
         openrpc: "1.3.2",
         info,
         methods: routes
-            .filter_map(|route| route.jsonrpc_method.as_ref())
-            .map(describe)
+            .filter_map(|route| route.jsonrpc_method.as_ref().map(|info| describe(route, info)))
             .collect(),
         servers,
         components: OpenRpcComponents::default(),
@@ -187,17 +187,26 @@ fn join_server_url(base: &str, endpoint_path: &str) -> String {
     }
 }
 
-fn describe(info: &JsonRpcMethodInfo) -> OpenRpcMethod {
+/// Describe a method. A schema that it does not have is the one of its route, which the server checks then.
+fn describe(route: &Route, info: &JsonRpcMethodInfo) -> OpenRpcMethod {
     let any = Value::Object(serde_json::Map::new());
+    let schema_of = |own: Option<&Value>, validator: Option<&Arc<SchemaValidator>>| {
+        own.or_else(|| validator.map(|validator| validator.schema()))
+            .unwrap_or(&any)
+            .clone()
+    };
     OpenRpcMethod {
         name: info.method_name.clone(),
         summary: info.description.clone(),
         description: info.description.clone(),
-        params: extract_params_from_schema(info.params_schema.as_ref().unwrap_or(&any)),
+        params: extract_params_from_schema(&schema_of(
+            info.params_schema.as_ref(),
+            route.request_validator.as_ref(),
+        )),
         result: OpenRpcResult {
             name: "result".to_string(),
             description: info.description.clone(),
-            schema: info.result_schema.clone().unwrap_or(any),
+            schema: schema_of(info.result_schema.as_ref(), route.response_validator.as_ref()),
         },
         tags: info
             .tags
