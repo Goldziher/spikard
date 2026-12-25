@@ -132,3 +132,42 @@ fn a_pattern_that_matches_no_route_does_not_build() {
         );
     }
 }
+
+/// The server adds `/orders/` for the route `/orders`, but the attached route is the one that answers there.
+#[tokio::test]
+async fn an_attached_route_keeps_its_path_and_the_credentials_of_the_server() {
+    let config = ServerConfig {
+        api_key_auth: Some(ApiKeyConfig::from_keys([SERVER_KEY])),
+        public_routes: vec!["/orders".to_string()],
+        ..ServerConfig::default()
+    };
+    let metadata = get_route("/orders");
+    let route = Route::from_metadata(metadata.clone(), &SchemaRegistry::new()).expect("route");
+    let mut builder = RouterBuilder::new(config);
+    builder.route(route, metadata, Arc::new(Ok200)).expect("a valid path");
+    builder.attach(axum::Router::new().route("/orders/", axum::routing::get(|| async { StatusCode::ACCEPTED })));
+    let router = checked(builder.build().expect("no conflict").into_router());
+
+    assert_eq!(status_of(&router, "/orders", None).await, StatusCode::OK);
+    assert_eq!(status_of(&router, "/orders/", None).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        status_of(&router, "/orders/", Some(SERVER_KEY)).await,
+        StatusCode::ACCEPTED
+    );
+}
+
+#[test]
+fn an_attached_route_that_the_application_has_already_is_an_error() {
+    let metadata = get_route("/orders");
+    let route = Route::from_metadata(metadata.clone(), &SchemaRegistry::new()).expect("route");
+    let mut builder = RouterBuilder::new(ServerConfig::default());
+    builder.route(route, metadata, Arc::new(Ok200)).expect("a valid path");
+    builder.attach(axum::Router::new().route("/orders", axum::routing::get(|| async { "attached" })));
+
+    let error = builder.build().err().expect("two routes for one method and path");
+
+    assert!(
+        matches!(&error, BuildError::InvalidRoute { method, path, .. } if method == "GET" && path == "/orders"),
+        "{error}"
+    );
+}

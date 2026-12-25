@@ -122,6 +122,8 @@ impl RouterBuilder {
     /// Add the routes of an axum router. Its fallback is not used.
     ///
     /// The settings of the server apply to these routes. They cannot be public, because their paths are not known.
+    /// [`build`](Self::build) checks that they do not conflict with another route. A route here wins over the path with
+    /// a trailing slash that the server adds for a handler route.
     pub fn attach(&mut self, router: AxumRouter) -> &mut Self {
         self.attached.push(router);
         self
@@ -147,7 +149,7 @@ impl RouterBuilder {
     ///
     /// Phase one puts every route in a `RouteTable`: the handler routes, the connections, the attached routers, the
     /// static files, the API documents and their pages, and the JSON-RPC endpoint. A `PolicyResolver` gives each one
-    /// its policy. Then it adds the paths with a trailing slash and checks `ServerConfig::public_routes`. Phase two
+    /// its policy. Then it checks the attached routers, adds the paths with a trailing slash and checks `ServerConfig::public_routes`. Phase two
     /// hands the table to `Stack::assemble`.
     ///
     /// # Errors
@@ -367,7 +369,8 @@ impl<'a> RouteCollector<'a> {
                 "Registered route"
             );
         }
-        self.table.add_trailing_slash_routes();
+        let attached = self.table.check_attached()?;
+        self.table.add_trailing_slash_routes(&attached);
         self.policies.check_public_routes()?;
         let policies = PolicyTable::new(&self.table, self.policies.default_policy());
         Ok((self.table, policies))

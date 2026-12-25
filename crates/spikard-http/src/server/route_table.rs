@@ -6,12 +6,13 @@
 
 use super::pipeline::RouteRuntime;
 use super::policy::RoutePolicy;
-use crate::error::BuildError;
+use crate::error::{BuildError, Error};
 use axum::Router as AxumRouter;
 use axum::http::Method;
-use axum::routing::MethodRouter;
+use axum::routing::{MethodFilter, MethodRouter, any, on};
 use spikard_core::type_hints::strip_type_hints;
 use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 /// `matchit` panics on a template with 26 named parameters.
@@ -21,6 +22,10 @@ macro_rules! route_families {
     ($($(#[$doc:meta])* $family:ident),+ $(,)?) => {
         /// What registered a route.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[cfg_attr(
+            not(test),
+            allow(dead_code, reason = "only a test names the families that have no entry in the table")
+        )]
         pub(crate) enum RouteFamily {
             $($(#[$doc])* $family,)+
         }
@@ -130,10 +135,41 @@ impl RouteTable {
         Ok(self.push(route, shape))
     }
 
+    /// Check that no attached router has a route that conflicts with one of another router or of the table.
+    ///
+    /// Returns the attached routers as one router, for [`add_trailing_slash_routes`](Self::add_trailing_slash_routes).
+    ///
+    /// # Errors
+    ///
+    /// [`BuildError::InvalidRoute`] with the reason that axum gives. The method and the path are `*` for a conflict
+    /// between two attached routers.
+    pub(crate) fn check_attached(&self) -> Result<AxumRouter, BuildError> {
+        let mut attached = AxumRouter::new();
+        for router in &self.attached {
+            attached = merge(attached, router.clone().reset_fallback()).map_err(|reason| BuildError::InvalidRoute {
+                method: method_label(None),
+                path: "*".to_string(),
+                reason: format!("two attached routers conflict: {reason}"),
+            })?;
+        }
+        if !self.attached.is_empty() {
+            for entry in &self.entries {
+                let route = placeholder(&entry.template, entry.method.as_ref(), &entry.endpoint);
+                merge(attached.clone(), route).map_err(|reason| BuildError::InvalidRoute {
+                    method: method_label(entry.method.as_ref()),
+                    path: entry.template.to_string(),
+                    reason: format!("it conflicts with an attached router: {reason}"),
+                })?;
+            }
+        }
+        Ok(attached)
+    }
+
     /// Serve each handler route at its path with a trailing slash too, unless that path is a route of its own.
     ///
-    /// Call this after the last [`insert`](Self::insert), so that a route of the application wins.
-    pub(crate) fn add_trailing_slash_routes(&mut self) {
+    /// Call this after the last [`insert`](Self::insert), so that a route of the application wins. `attached` is the
+    /// result of [`check_attached`](Self::check_attached); its routes win too.
+    pub(crate) fn add_trailing_slash_routes(&mut self, attached: &AxumRouter) {
         let twins: Vec<NewRoute> = self
             .entries
             .iter()
@@ -150,6 +186,10 @@ impl RouteTable {
             })
             .collect();
         for twin in twins {
+            let route = placeholder(&twin.template, twin.method.as_ref(), &twin.endpoint);
+            if !self.attached.is_empty() && merge(attached.clone(), route).is_err() {
+                continue;
+            }
             // An error means that the application has a route at this path, and that one stays. ~keep
             let _ = self.insert(twin);
         }
@@ -230,6 +270,29 @@ impl RouteTable {
         });
         id
     }
+}
+
+/// A router with one route that conflicts with the same routes as the one that phase two builds.
+fn placeholder(template: &str, method: Option<&Method>, endpoint: &Endpoint) -> AxumRouter {
+    let service = match endpoint {
+        Endpoint::Upgrade(service) | Endpoint::Service(service) => service.clone(),
+        Endpoint::Handler(_) => match method.and_then(|method| MethodFilter::try_from(method.clone()).ok()) {
+            Some(filter) => on(filter, || async {}),
+            None => any(|| async {}),
+        },
+    };
+    AxumRouter::new().route(template, service)
+}
+
+/// Merge two routers. Axum cannot list the routes of a router and panics on a conflict, so the message of the panic
+/// is the only way to learn about one.
+fn merge(router: AxumRouter, other: AxumRouter) -> Result<AxumRouter, String> {
+    catch_unwind(AssertUnwindSafe(|| router.merge(other))).map_err(|payload| {
+        match Error::from_panic(payload.as_ref()) {
+            Error::Panic { message } => message,
+            error => error.to_string(),
+        }
+    })
 }
 
 /// The template of a path that the application registered: without type hints and with a leading `/`.
@@ -493,7 +556,7 @@ mod tests {
             table.insert(route).expect("a new route");
         }
 
-        table.add_trailing_slash_routes();
+        table.add_trailing_slash_routes(&AxumRouter::new());
 
         assert_eq!(templates(&table), ["/", "/items", "/files/{*path}", "/docs", "/items/"]);
     }
@@ -509,7 +572,7 @@ mod tests {
             table.insert(route).expect("a new route");
         }
 
-        table.add_trailing_slash_routes();
+        table.add_trailing_slash_routes(&AxumRouter::new());
 
         let with_slash: Vec<_> = table
             .iter()
@@ -517,6 +580,66 @@ mod tests {
             .map(|entry| entry.method.clone())
             .collect();
         assert_eq!(with_slash, [Some(Method::GET), Some(Method::POST)]);
+    }
+
+    fn attached(template: &str) -> AxumRouter {
+        AxumRouter::new().route(template, axum::routing::get(|| async { "attached" }))
+    }
+
+    #[test]
+    fn an_attached_route_that_conflicts_is_an_error() {
+        let cases = [
+            (handler(Method::GET, "/items"), "/items", true),
+            (service(Some(Method::GET), "/files/{*path}"), "/files/{*rest}", true),
+            (handler(Method::GET, "/items/{id}"), "/items/{name}", true),
+            (handler(Method::POST, "/items"), "/items", false),
+            (handler(Method::GET, "/items"), "/{*path}", false),
+        ];
+        for (route, template, conflicts) in cases {
+            let path = route.template.clone();
+            let mut table = RouteTable::default();
+            table.insert(route).expect("a new route");
+            table.attach(attached(template).fallback(|| async { "attached" }));
+
+            match table.check_attached() {
+                Ok(_) => assert!(!conflicts, "{path} and {template}"),
+                Err(BuildError::InvalidRoute { path: found, .. }) => assert!(conflicts && found == path, "{path}"),
+                Err(error) => panic!("{path} and {template}: {error}"),
+            }
+        }
+    }
+
+    #[test]
+    fn two_attached_routers_that_conflict_are_an_error() {
+        let mut table = RouteTable::default();
+        table.attach(attached("/items"));
+        table.attach(attached("/items"));
+
+        let error = table.check_attached().expect_err("a conflict");
+
+        assert!(
+            matches!(&error, BuildError::InvalidRoute { reason, .. } if reason.contains("/items")),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_attached_route_wins_over_a_generated_trailing_slash_route() {
+        let mut table = RouteTable::default();
+        for route in [handler(Method::GET, "/items"), handler(Method::POST, "/items")] {
+            table.insert(route).expect("a new route");
+        }
+        table.attach(attached("/items/"));
+
+        let attached = table.check_attached().expect("no conflict yet");
+        table.add_trailing_slash_routes(&attached);
+
+        let with_slash: Vec<_> = table
+            .iter()
+            .filter(|entry| entry.template.as_ref() == "/items/")
+            .map(|entry| entry.method.clone())
+            .collect();
+        assert_eq!(with_slash, [Some(Method::POST)]);
     }
 
     #[test]
