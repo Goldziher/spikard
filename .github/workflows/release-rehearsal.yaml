@@ -422,9 +422,6 @@ jobs:
       - name: Write the version the package publishes
         run: python3 scripts/ci/release/tier_versions.py write kotlin
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
@@ -474,9 +471,6 @@ jobs:
       - name: Write the version the package publishes
         run: python3 scripts/ci/release/tier_versions.py write kotlin_android
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
@@ -642,7 +636,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: python=3.14
+          tools: python
       - uses: ./.github/actions/staged-packages
         with:
           run-id: ${{ needs.build.outputs.run_id }}

@@ -122,9 +122,6 @@ jobs:
       - name: Setup Gradle
         if: matrix.name == 'java-kotlin'
         uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.5.1"
 
       - name: Setup Swift
         if: matrix.name == 'swift'

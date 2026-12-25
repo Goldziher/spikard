@@ -51,7 +51,6 @@ jobs:
       - name: Setup Python
         uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          python-version: "3.14"
           install-command: "uv sync --all-extras --all-packages --group dev --group docs --no-install-project --no-install-workspace"
 
       - name: Setup Rust

@@ -103,7 +103,6 @@ jobs:
           cache-key-prefix: publish-python-${{ matrix.target }}
       - uses: xberg-io/actions/build-python-wheels@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          python-version: "3.14"
           package-dir: packages/python
           manylinux-x86_64-image: manylinux2014
           manylinux-aarch64-image: manylinux2014
@@ -172,7 +171,7 @@ jobs:
           toolchain: "1.101.0"
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: python=3.14
+          tools: python
       - uses: xberg-io/actions/build-python-sdist@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           package-dir: packages/python
@@ -1089,9 +1088,6 @@ jobs:
         with:
           toolchain: "1.101.0"
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
       - name: Build
         run: |
           # ~keep A Gradle test that loads spikard_ffi finds it in target/release.
@@ -1234,7 +1230,6 @@ jobs:
         with:
           working-directory: packages/zig
           tag: ${{ needs.prepare.outputs.tag }}
-          zig-version: "0.17.0"
           package-name: spikard-zig
           multi-platform-ffi-dir: ffi-artifacts
           module-name: spikard
@@ -1411,7 +1406,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: python=3.14
+          tools: python
       - name: Read the pinned checksum
         id: pin
         env:
@@ -1511,7 +1506,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: python=3.14
+          tools: python
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
@@ -1681,7 +1676,7 @@ jobs:
       # ~keep No checkout here, so no mise.toml: the version is mise.toml's Ruby, spelled out.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: ruby=3.4.12
+          tools: ruby=4.0.10
       # ~keep Trusted publishing (OIDC) needs a recent RubyGems; the runner's bundled
       # ~keep version can be too old for configure-rubygems-credentials.
       - name: Update RubyGems for OIDC trusted publishing
@@ -1750,9 +1745,6 @@ jobs:
       - name: Write the version the package publishes
         run: python3 scripts/ci/release/tier_versions.py write kotlin
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
       # ~keep The project applies the vanniktech plugin, whose default task also releases the Central deployment.
       - uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         env:
