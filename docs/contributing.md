@@ -32,8 +32,8 @@ This installs Rust, Python, Node, and Ruby dependencies plus pre-commit hooks.
 
 The docs build fails on code and values that somebody typed into a page.
 
-- **Code blocks** are regions of the programs in `examples/`. The region `hello_route` of a Python example becomes
-  `docs/snippets/python/hello_route.md`, which a page or a README template includes. Shell, configuration and output
+- **Code blocks** are regions of the programs in `examples/`. The region `app` in `examples/python/hello-world/`
+  becomes `docs/snippets/python/hello-world/app.md`, which a page or a README template includes. Shell, configuration and output
   blocks need no region, and neither does a dependency line whose fence has the title of a manifest, such as
   `title="mix.exs"`.
 - **Values** are variables in double braces: `version`, `version_minor`, and `package`, `minimum`, `runtimes` or `tier`
@@ -44,7 +44,7 @@ The docs build fails on code and values that somebody typed into a page.
 A comment line opens a region and another closes it, in the comment syntax of the file:
 
 ```text
-# region: hello_route
+# region: app
 ...
 # endregion
 ```

@@ -6,8 +6,8 @@ A region is the code between `region: <name>` and `endregion`, each alone in a c
     ...
     # endregion
 
-The region `hello_route` of a file in `examples/python/` becomes `docs/snippets/python/hello_route.md`. Regions may
-nest. A name is unique within its language.
+The region `hello_route` of a file in `examples/python/hello-world/` becomes
+`docs/snippets/python/hello-world/hello_route.md`. Regions may nest. A name is unique within its example directory.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ TITLE_RE = re.compile(r"""title=["']([^"']+)["']""")
 class Region:
     """One marked part of an example file."""
 
-    language: str
+    directory: str
     name: str
     source: str
     fence: str
@@ -84,7 +84,7 @@ class Region:
     @property
     def snippet(self) -> str:
         """The repository path of the snippet file the region is written to."""
-        return f"{SNIPPETS}/{self.language}/{self.name}.md"
+        return f"{SNIPPETS}/{self.directory}/{self.name}.md"
 
     @property
     def markdown(self) -> str:
@@ -123,7 +123,7 @@ def example_files(root: Path) -> list[Path]:
     return found
 
 
-def parse_regions(source: str, language: str, fence: str | None, text: str) -> tuple[list[Region], list[str]]:
+def parse_regions(source: str, directory: str, fence: str | None, text: str) -> tuple[list[Region], list[str]]:
     """Read the regions of one file, and report each marker that is wrong."""
     regions, problems = [], []
     active: list[tuple[str, int, list[str]]] = []
@@ -141,7 +141,7 @@ def parse_regions(source: str, language: str, fence: str | None, text: str) -> t
             if not code.strip():
                 problems.append(f"{source}:{start}: region {name} is empty")
             elif fence is not None:
-                regions.append(Region(language, name, source, fence, code))
+                regions.append(Region(directory, name, source, fence, code))
         elif NEAR_MARKER_RE.match(line):
             problems.append(f"{source}:{number}: not a valid region marker: {line.strip()}")
         else:
@@ -163,7 +163,8 @@ def read_regions(root: Path) -> tuple[list[Region], int, list[str]]:
         except UnicodeDecodeError:
             continue
         read += 1
-        found, wrong = parse_regions(source, path.relative_to(root).parts[1], FENCES.get(path.suffix), text)
+        directory = "/".join(path.relative_to(root / EXAMPLES).parts[:-1][:2])
+        found, wrong = parse_regions(source, directory, FENCES.get(path.suffix), text)
         problems += wrong
         for region in found:
             if region.snippet in regions:

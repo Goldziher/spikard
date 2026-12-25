@@ -35,7 +35,7 @@ SNIPPETS = "docs/snippets"
 VARIABLE_RE = re.compile(r"(?<!\$)\{\{\s*([\w.]+)\s*\}\}")
 UNRESOLVED_RE = re.compile(r"(?<!\$)\{\{.*?\}\}|\{%.*?%\}")
 INCLUDE_RE = re.compile(r"\{% include '([^']+)' %\}")
-SNIPPET_RE = re.compile(r"""\{\{\s*'([\w-]+\.md)'\s*\|\s*include_snippet\('(\w+)'\)\s*\}\}""")
+SNIPPET_RE = re.compile(r"""\{\{\s*'([\w/-]+\.md)'\s*\|\s*include_snippet\('(\w+)'\)\s*\}\}""")
 
 # Variable name of each registry entry, and of one package where a registry has several. ~keep
 PACKAGES = {

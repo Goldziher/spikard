@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/ci/python/docs_build.py"
 APP = "examples/python/hello/app.py"
-SNIPPET = "docs/snippets/python/hello_route.md"
+SNIPPET = "docs/snippets/python/hello/hello_route.md"
 GUIDE = "docs/guides/routing.md"
 INSTALL = "docs/getting-started/installation.md"
 UNSOURCED = "scripts/ci/python/docs_unsourced_blocks.txt"
@@ -81,7 +81,7 @@ class DocsBuildTests(unittest.TestCase):
         self.write(
             "alef.toml",
             '[[crates]]\n[crates.readme.languages.python]\ntemplate = "python.md"\npackage_name = "spikard"\n'
-            'snippets = { hello_route = "hello_route.md" }\n',
+            'snippets = { hello_route = "hello/hello_route.md" }\n',
         )
         self.write("templates/readme/partials/badges.html.jinja", "<badge>\n")
         self.write(
@@ -92,14 +92,14 @@ class DocsBuildTests(unittest.TestCase):
         self.write(
             "templates/readme/root.md",
             "{% include 'partials/badges.html.jinja' %}\n`{{ package.go }}`\n\n"
-            "{{ 'hello_route.md' | include_snippet('python') }}\n",
+            "{{ 'hello/hello_route.md' | include_snippet('python') }}\n",
         )
         self.write(
             APP,
             '"""Module."""\n\n\ndef main():\n    # region: hello_route\n    app = App()\n\n    app.run()\n'
             "    # endregion\n    return app\n",
         )
-        self.write(GUIDE, '=== "Python"\n\n    --8<-- "snippets/python/hello_route.md"\n\n```bash\nls\n```\n')
+        self.write(GUIDE, '=== "Python"\n\n    --8<-- "snippets/python/hello/hello_route.md"\n\n```bash\nls\n```\n')
         self.write(
             INSTALL,
             'Requires Python {{ minimum.python }}.\n\n```toml\nspikard = "{{ version }}"\n```\n\n{{ tier.1 }}\n',
@@ -191,9 +191,9 @@ class DocsBuildTests(unittest.TestCase):
         self.append(APP, "\n# region: unused\nprint()\n# endregion\n")
         status, output = self.run_docs("check")
         assert status == 1, output
-        assert "region unused has no docs/snippets/python/unused.md" in output
+        assert "region unused has no docs/snippets/python/hello/unused.md" in output
         assert self.run_docs("render")[0] == 0
-        self.assert_reported("docs/snippets/python/unused.md: no page includes this snippet")
+        self.assert_reported("docs/snippets/python/hello/unused.md: no page includes this snippet")
 
     def test_changed_region_fails_until_rendered(self) -> None:
         """A snippet that differs from its region is reported, and `render` corrects it."""
@@ -211,11 +211,11 @@ class DocsBuildTests(unittest.TestCase):
     def test_removed_region_leaves_a_hand_written_snippet(self) -> None:
         """A snippet without its region is a hand-written block."""
         self.write("examples/python/hello/other.py", "# region: other\nprint()\n# endregion\n")
-        self.append(GUIDE, '\n--8<-- "snippets/python/other.md"\n')
+        self.append(GUIDE, '\n--8<-- "snippets/python/hello/other.md"\n')
         assert self.run_docs("render")[0] == 0
         assert self.run_docs("check")[0] == 0
         self.write("examples/python/hello/other.py", "print()\n")
-        self.assert_reported("docs/snippets/python/other.md:1: python block is not a region")
+        self.assert_reported("docs/snippets/python/hello/other.md:1: python block is not a region")
 
     def test_wrong_markers_fail(self) -> None:
         """A marker with a mistake is an error, not a comment."""
@@ -234,15 +234,22 @@ class DocsBuildTests(unittest.TestCase):
                 assert status == 1, output
                 assert message in output, output
 
+    def test_examples_can_reuse_a_name(self) -> None:
+        """Each example directory has its own names."""
+        self.write("examples/python/auth/app.py", "# region: hello_route\nauth()\n# endregion\n")
+        assert self.run_docs("render")[0] == 0
+        assert self.read("docs/snippets/python/auth/hello_route.md") == "```python\nauth()\n```\n"
+        assert "app = App()" in self.read(SNIPPET)
+
     def test_marker_syntax_of_each_language(self) -> None:
         """Every comment style works, regions nest, and a marker can protect itself from the formatter."""
-        self.write("examples/rust/a.rs", "// region: outer ~keep\nlet a = 1;\n// region: inner\nlet b = 2;\n"
+        self.write("examples/rust/nested/tests/a.rs", "// region: outer ~keep\nlet a = 1;\n// region: inner\nlet b = 2;\n"
                    "// endregion\n// endregion ~keep\n")  # fmt: skip
         self.write("examples/sql/a.sql", "-- region: query\nSELECT 1;\n-- endregion\n")
         self.write("examples/java/pom.xml", "<!-- region: dependency -->\n<a/>\n<!-- endregion -->\n")
         assert self.run_docs("render")[0] == 0
-        assert self.read("docs/snippets/rust/outer.md") == "```rust\nlet a = 1;\nlet b = 2;\n```\n"
-        assert self.read("docs/snippets/rust/inner.md") == "```rust\nlet b = 2;\n```\n"
+        assert self.read("docs/snippets/rust/nested/outer.md") == "```rust\nlet a = 1;\nlet b = 2;\n```\n"
+        assert self.read("docs/snippets/rust/nested/inner.md") == "```rust\nlet b = 2;\n```\n"
         assert self.read("docs/snippets/sql/query.md") == "```sql\nSELECT 1;\n```\n"
         assert self.read("docs/snippets/java/dependency.md") == "```xml\n<a/>\n```\n"
 
