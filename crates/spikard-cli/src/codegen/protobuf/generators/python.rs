@@ -190,7 +190,7 @@ impl PythonProtobufGenerator {
                 let is_repeated = field.label == FieldLabel::Repeated;
                 let field_type = map_proto_type_to_language(&field.field_type, "python", is_optional, is_repeated);
                 let field_type = Self::normalize_optional_type(field_type);
-                let constructor_type = if is_repeated || has_no_literal_default(&field.field_type) {
+                let constructor_type = if is_repeated || (!is_optional && has_no_literal_default(&field.field_type)) {
                     format!("{field_type} | None")
                 } else {
                     field_type.clone()
@@ -1065,6 +1065,39 @@ mod tests {
         let code = generator.generate_message_class(&message);
 
         assert!(code.contains("email: str | None"));
+    }
+
+    #[test]
+    fn a_parameter_of_a_declared_type_is_a_union_with_none_once() {
+        let field = |name: &str, field_type: ProtoType, label: FieldLabel| FieldDef {
+            name: name.to_string(),
+            number: 1,
+            field_type,
+            label,
+            oneof: None,
+            description: None,
+        };
+        let address = || ProtoType::Message("Address".to_string());
+        let message = MessageDef {
+            name: "User".to_string(),
+            fields: vec![
+                field("home", address(), FieldLabel::None),
+                field("work", address(), FieldLabel::Optional),
+                field("status", ProtoType::Enum("Status".to_string()), FieldLabel::Optional),
+            ],
+            description: None,
+        };
+
+        let code = PythonProtobufGenerator.generate_message_class(&message);
+
+        for parameter in [
+            "home: Address | None = None",
+            "work: Address | None = None",
+            "status: Status | None = None",
+        ] {
+            assert!(code.contains(parameter), "{parameter}:\n{code}");
+        }
+        assert!(!code.contains("None | None"), "{code}");
     }
 
     #[test]
