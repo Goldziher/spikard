@@ -1,6 +1,6 @@
 # Middleware
 
-Middleware handles behavior that many routes share, such as auth, rate limits, and request IDs. In Python, Ruby and PHP, turn on the built-in middleware with [per-route options](../concepts/middleware.md#per-route-options). In Rust, you can also write your own.
+Middleware handles behavior that many routes share, such as auth, rate limits, and request IDs. In Python, Ruby, PHP and Go, turn on the built-in middleware with [per-route options](../concepts/middleware.md#per-route-options). Go passes them as functions, such as `WithRateLimit`, after the handler of a `TypedApp` route. In Rust, you can also write your own.
 
 ## Add middleware
 

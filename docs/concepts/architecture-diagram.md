@@ -21,7 +21,7 @@ graph TD
       RB["Ruby<br/>Magnus"]
       PH["PHP<br/>ext-php-rs"]
       E["Elixir<br/>Rustler"]
-      F["Go, Java, C#, Zig<br/>C ABI"]
+      F["Go, Java, Kotlin, C#, Zig<br/>C ABI"]
       O["Dart, Swift<br/>their own bridge crates"]
     end
   end
@@ -32,5 +32,7 @@ graph TD
   M -. "401, 403, 408, 413, 429" .-> A
   V -. "400, 422" .-> A
 ```
+
+Kotlin runs on the Java package. A C program calls the same C ABI directly, through the `spikard-ffi` library.
 
 WebAssembly and Kotlin for Android are not in the diagram, because their packages have no server.

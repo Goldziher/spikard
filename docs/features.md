@@ -62,10 +62,10 @@ These bindings start a server and register routes with JSON handlers:
 - Go: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/go/cmd/harness/main.go), [reference](reference/api-go.md)
 - Java: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/java/src/test/java/dev/spikard/e2e/HarnessMain.java), [reference](reference/api-java.md)
 
-Some of them have an example of a second feature:
+Some of them also have one of these features, with an example or a description in a guide:
 
 - Validation of JSON bodies against a declared type, in Python, TypeScript/Node, Ruby and PHP: [guide](guides/validation.md)
-- Per-route middleware options, in Python, Ruby and PHP: [guide](guides/middleware.md)
+- Per-route middleware options, in Python, Ruby, PHP and Go: [guide](guides/middleware.md)
 
 C# and Kotlin have an `App` class, but no test or example starts a server with it:
 
