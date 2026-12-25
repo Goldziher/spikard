@@ -1,0 +1,36 @@
+{
+  "name": "@spikard/cli",
+  "version": "0.0.0",
+  "description": "Command-line interface and MCP server of the Spikard web toolkit",
+  "keywords": [
+    "asyncapi",
+    "cli",
+    "code-generation",
+    "http",
+    "mcp",
+    "openapi"
+  ],
+  "homepage": "https://goldziher.github.io/spikard/",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Goldziher/spikard.git",
+    "directory": "crates/spikard-cli/npm"
+  },
+  "type": "module",
+  "bin": {
+    "spikard": "lib/spikard.js"
+  },
+  "files": [
+    "lib"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@spikard/cli-darwin-arm64": "0.0.0",
+    "@spikard/cli-linux-arm64-gnu": "0.0.0",
+    "@spikard/cli-linux-x64-gnu": "0.0.0",
+    "@spikard/cli-win32-x64-msvc": "0.0.0"
+  }
+}
