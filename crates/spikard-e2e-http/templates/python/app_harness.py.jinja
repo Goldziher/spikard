@@ -32,7 +32,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from {{ import_name }} import (
-    ApiKeyAuthConfig,
+    ApiKeyConfig,
     {{ app_class }},
     AuthorizationConfig,
     Body,
@@ -40,7 +40,7 @@ from {{ import_name }} import (
     Cookie,
     CorsConfig,
     Header,
-    JwtAuthConfig,
+    JwtConfig,
     Path,
     Query,
     RateLimitConfig,
@@ -55,8 +55,8 @@ _CONFIG_CLASSES = {
     "cors": CorsConfig,
     "compression": CompressionConfig,
     "rate_limit": RateLimitConfig,
-    "jwt_auth": JwtAuthConfig,
-    "api_key_auth": ApiKeyAuthConfig,
+    "jwt_auth": JwtConfig,
+    "api_key_auth": ApiKeyConfig,
     "authorization": AuthorizationConfig,
 }
 

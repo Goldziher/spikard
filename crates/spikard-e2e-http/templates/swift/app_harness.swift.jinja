@@ -122,10 +122,10 @@ func build(_ route: Route) throws -> RustBridge.RouteBuilder {
         builder = RustBridge.routeBuilderRateLimit(builder, try RustBridge.rateLimitConfigFromJson(json))
     }
     if let json = middleware.jwt_auth {
-        builder = RustBridge.routeBuilderJwtAuth(builder, try RustBridge.jwtAuthConfigFromJson(json))
+        builder = RustBridge.routeBuilderJwtAuth(builder, try RustBridge.jwtConfigFromJson(json))
     }
     if let json = middleware.api_key_auth {
-        builder = RustBridge.routeBuilderApiKeyAuth(builder, try RustBridge.apiKeyAuthConfigFromJson(json))
+        builder = RustBridge.routeBuilderApiKeyAuth(builder, try RustBridge.apiKeyConfigFromJson(json))
     }
     if let json = middleware.authorization {
         builder = RustBridge.routeBuilderAuthorization(builder, try RustBridge.authorizationConfigFromJson(json))

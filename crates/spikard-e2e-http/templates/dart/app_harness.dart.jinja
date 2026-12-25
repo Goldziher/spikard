@@ -87,9 +87,9 @@ Future<RouteBuilder> _configure(RouteBuilder builder, String name, dynamic value
     case 'rate_limit':
       return builder.rateLimit(rateLimit: await createRateLimitConfigFromJson(json: value as String));
     case 'jwt_auth':
-      return builder.jwtAuth(config: await createJwtAuthConfigFromJson(json: value as String));
+      return builder.jwtAuth(config: await createJwtConfigFromJson(json: value as String));
     case 'api_key_auth':
-      return builder.apiKeyAuth(config: await createApiKeyAuthConfigFromJson(json: value as String));
+      return builder.apiKeyAuth(config: await createApiKeyConfigFromJson(json: value as String));
     case 'authorization':
       return builder.authorization(config: await createAuthorizationConfigFromJson(json: value as String));
     case 'body_limit':

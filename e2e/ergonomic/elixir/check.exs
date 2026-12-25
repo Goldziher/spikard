@@ -49,7 +49,7 @@ defmodule ErgonomicConfigCheck do
   defp check_running_server do
     port = free_port()
 
-    # `host` and `header_name` are not optional in the core, so sending null for them is an error.
+    # `host` is not optional in the core, so sending null for it is an error.
     config = %ServerConfig{
       host: nil,
       port: port,

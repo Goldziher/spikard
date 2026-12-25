@@ -133,8 +133,8 @@ public class HarnessMain {
             case "cors" -> builder.cors(config(value, CorsConfig.class));
             case "compression" -> builder.compression(config(value, CompressionConfig.class));
             case "rate_limit" -> builder.rateLimit(config(value, RateLimitConfig.class));
-            case "jwt_auth" -> builder.jwtAuth(config(value, JwtAuthConfig.class));
-            case "api_key_auth" -> builder.apiKeyAuth(config(value, ApiKeyAuthConfig.class));
+            case "jwt_auth" -> builder.jwtAuth(config(value, JwtConfig.class));
+            case "api_key_auth" -> builder.apiKeyAuth(config(value, ApiKeyConfig.class));
             case "authorization" -> builder.authorization(config(value, AuthorizationConfig.class));
             case "body_limit" -> builder.bodyLimit(value.asLong());
             case "request_timeout" -> builder.requestTimeout(value.asLong());
