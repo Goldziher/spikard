@@ -13,6 +13,7 @@ pub use escaping::{
     EscapeContext, comment_text, escape_double_quotes, escape_for_docstring, escape_graphql_sdl_description,
     escape_graphql_string, escape_json_string, escape_quotes, escape_template_literal,
 };
+pub(crate) use identifier_sanitization::operation_function_name;
 pub use identifier_sanitization::{
     TargetLanguage, sanitize_identifier, sanitize_identifier_camel_case, sanitize_identifier_pascal_case,
     sanitize_identifier_snake_case,

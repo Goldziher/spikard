@@ -75,7 +75,7 @@ use serde::{{Deserialize, Serialize}};
 use spikard::{{{}}};
 
 ",
-            self.spec.openapi,
+            comment_text(&self.spec.openapi),
             comment_text(&self.spec.info.title),
             imports.join(", ")
         )

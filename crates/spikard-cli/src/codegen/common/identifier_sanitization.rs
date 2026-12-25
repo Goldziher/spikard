@@ -28,6 +28,8 @@
 //! );
 //! ```
 
+use heck::ToSnakeCase;
+
 /// Target programming language for identifier sanitization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetLanguage {
@@ -529,9 +531,31 @@ pub fn sanitize_identifier_pascal_case(name: &str, language: TargetLanguage) -> 
         .collect()
 }
 
+/// The `snake_case` name of the function that handles an operation, from its id or else its route.
+pub(crate) fn operation_function_name(
+    operation_id: Option<&str>,
+    method: &str,
+    path: &str,
+    language: TargetLanguage,
+) -> String {
+    let name = operation_id.map_or_else(|| format!("{method}_{path}").to_snake_case(), str::to_snake_case);
+    sanitize_identifier(&name, language)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_operation_function_name_is_an_identifier() {
+        let name = |id, path| operation_function_name(id, "get", path, TargetLanguage::TypeScript);
+        assert_eq!(name(None, "/users/{id}"), "get_users_id");
+        assert_eq!(name(None, "/user-profiles"), "get_user_profiles");
+        assert_eq!(name(None, "/a/*/b.json"), "get_a_b_json");
+        assert_eq!(name(None, "/"), "_get");
+        assert_eq!(name(Some("getUser"), "/"), "get_user");
+        assert_eq!(name(Some("delete"), "/"), "_delete");
+    }
 
     #[test]
     fn test_python_reserved_keywords() {

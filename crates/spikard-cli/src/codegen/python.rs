@@ -1,6 +1,6 @@
 //! Python code generation from `OpenAPI` schemas
 
-use super::common::{EscapeContext, comment_text, escape_for_docstring};
+use super::common::{EscapeContext, TargetLanguage, comment_text, escape_for_docstring, operation_function_name};
 use super::schema_index::reference_name;
 use super::{PythonDtoStyle, SchemaRegistry};
 use anyhow::{Result, bail};
@@ -81,7 +81,7 @@ impl PythonGenerator {
 
 from dataclasses import dataclass
 ",
-                    self.spec.openapi,
+                    comment_text(&self.spec.openapi),
                     comment_text(&self.spec.info.title),
                 ));
             }
@@ -94,7 +94,7 @@ from dataclasses import dataclass
 
 import msgspec
 ",
-                    self.spec.openapi,
+                    comment_text(&self.spec.openapi),
                     comment_text(&self.spec.info.title),
                 ));
             }
@@ -1050,16 +1050,8 @@ import msgspec
     fn generate_route_handler(&self, path: &str, method: &str, operation: &Operation) -> Result<String> {
         let mut output = String::new();
 
-        let func_name = operation.operation_id.as_ref().map_or_else(
-            || {
-                format!(
-                    "{}_{}",
-                    method,
-                    path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
-                )
-            },
-            |id| id.to_snake_case(),
-        );
+        let func_name =
+            operation_function_name(operation.operation_id.as_deref(), method, path, TargetLanguage::Python);
 
         let mut path_params = Vec::new();
         let mut query_params = Vec::new();

@@ -215,3 +215,47 @@ fn a_description_stays_inside_its_comment() {
     }));
     position(&output, "/** Any /files/* /meta or none */");
 }
+
+fn generate_paths(paths: &serde_json::Value) -> String {
+    let spec: openapiv3::OpenAPI = serde_json::from_value(serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": paths
+    }))
+    .expect("Failed to create spec");
+    TypeScriptGenerator::new(spec, NodeDtoStyle::Zod)
+        .generate()
+        .expect("Failed to generate TypeScript")
+}
+
+#[test]
+fn a_summary_and_a_wildcard_path_stay_inside_the_comment_of_their_handler() {
+    let output = generate_paths(&serde_json::json!({
+        "/a/*/b": { "get": { "summary": "All */ of\nit", "responses": {} } }
+    }));
+    position(
+        &output,
+        "/**\n * All * / of it\n * Route: GET /a/* /b\n */\nexport function get_a_b(_request: Request)",
+    );
+    position(&output, "route(\"/a/*/b\", { methods: [\"GET\"] })(get_a_b);");
+}
+
+#[test]
+fn handler_names_and_inline_property_names_are_valid() {
+    let output = generate_paths(&serde_json::json!({
+        "/user-profiles": {
+            "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": {
+                "type": "object",
+                "required": ["user-id"],
+                "properties": { "name": { "type": "string" }, "user-id": { "type": "string" } }
+            } } } } } },
+            "delete": { "operationId": "delete", "responses": {} }
+        }
+    }));
+    position(
+        &output,
+        "export function get_user_profiles(_request: Request): { name?: string; \"user-id\": string } {",
+    );
+    position(&output, "export function _delete(_request: Request)");
+    position(&output, "{ methods: [\"DELETE\"] })(_delete);");
+}

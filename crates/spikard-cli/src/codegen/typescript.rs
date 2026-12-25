@@ -1,8 +1,9 @@
 //! TypeScript code generation from `OpenAPI` schemas
 
 use super::NodeDtoStyle;
-use super::common::comment_text;
+use super::common::{TargetLanguage, comment_text, operation_function_name};
 use super::schema_index::reference_name;
+use super::ts_schema::property_key;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
@@ -55,7 +56,7 @@ import type {{ Body, Path, Query, Request }} from "spikard";
 import {{ z }} from "zod";
 
 "#,
-                self.spec.openapi,
+                comment_text(&self.spec.openapi),
                 comment_text(&self.spec.info.title)
             ),
         }
@@ -105,7 +106,7 @@ import {{ z }} from "zod";
 
                 for (prop_name, prop_schema_ref) in &obj.properties {
                     let is_required = obj.required.contains(prop_name);
-                    let field_name = prop_name.to_snake_case();
+                    let field_name = property_key(&prop_name.to_snake_case());
 
                     let zod_type = match prop_schema_ref {
                         ReferenceOr::Item(prop_schema) => Self::schema_to_zod_type(prop_schema, !is_required),
@@ -258,7 +259,7 @@ import {{ z }} from "zod";
                     let mut fields = String::from("z.object({\n");
                     for (prop_name, prop_schema_ref) in &obj.properties {
                         let is_required = obj.required.contains(prop_name);
-                        let field_name = prop_name.to_snake_case();
+                        let field_name = property_key(&prop_name.to_snake_case());
                         let zod_type = match prop_schema_ref {
                             ReferenceOr::Item(prop_schema) => Self::schema_to_zod_type(prop_schema, !is_required),
                             ReferenceOr::Reference { reference } => {
@@ -365,7 +366,7 @@ import {{ z }} from "zod";
                                     ref_name.to_pascal_case()
                                 }
                             };
-                            format!("{prop_name}{optional_marker}: {prop_type}")
+                            format!("{}{optional_marker}: {prop_type}", property_key(prop_name))
                         })
                         .collect::<Vec<_>>()
                         .join("; ");
@@ -442,22 +443,18 @@ import {{ z }} from "zod";
         let mut output = String::new();
 
         if let Some(summary) = &operation.summary {
-            output.push_str(&format!("/**\n * {summary}\n"));
+            output.push_str(&format!("/**\n * {}\n", comment_text(summary)));
         } else {
             output.push_str("/**\n");
         }
-        output.push_str(&format!(" * Route: {} {}\n", method.to_uppercase(), path));
+        output.push_str(&format!(" * Route: {} {}\n", method.to_uppercase(), comment_text(path)));
         output.push_str(" */\n");
 
-        let func_name = operation.operation_id.as_ref().map_or_else(
-            || {
-                format!(
-                    "{}_{}",
-                    method,
-                    path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
-                )
-            },
-            |id| id.to_snake_case(),
+        let func_name = operation_function_name(
+            operation.operation_id.as_deref(),
+            method,
+            path,
+            TargetLanguage::TypeScript,
         );
 
         let mut path_params = Vec::new();

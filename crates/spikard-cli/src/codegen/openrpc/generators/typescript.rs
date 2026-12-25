@@ -8,6 +8,7 @@ use crate::codegen::common::comment_text;
 use crate::codegen::openrpc::spec_parser::{
     OpenRpcSpec, extract_methods, get_method_params_class_name, get_result_class_name,
 };
+use crate::codegen::ts_schema::property_key;
 
 use super::OpenRpcGenerator;
 
@@ -279,20 +280,6 @@ fn method_params_to_zod(params: &[crate::codegen::openrpc::spec_parser::OpenRpcP
     lines
 }
 
-/// `name` as the key of an object literal, quoted unless it is an identifier.
-fn property_key(name: &str) -> String {
-    let is_identifier = !name.starts_with(|first: char| first.is_ascii_digit())
-        && !name.is_empty()
-        && name
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '_');
-    if is_identifier {
-        name.to_owned()
-    } else {
-        string_literal(name).to_string()
-    }
-}
-
 fn object_schema_to_zod(schema: &Value) -> String {
     let Some(properties) = schema.get("properties").and_then(Value::as_object) else {
         return "z.record(z.string(), z.unknown())".to_string();
@@ -328,17 +315,4 @@ fn pascal_case(input: &str) -> String {
             }
         })
         .collect::<String>()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::property_key;
-
-    #[test]
-    fn a_property_key_is_quoted_unless_it_is_an_identifier() {
-        assert_eq!(property_key("user_id"), "user_id");
-        assert_eq!(property_key("user-id"), "\"user-id\"");
-        assert_eq!(property_key("2fa"), "\"2fa\"");
-        assert_eq!(property_key(""), "\"\"");
-    }
 }

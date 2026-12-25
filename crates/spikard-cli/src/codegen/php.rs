@@ -1442,7 +1442,7 @@ impl PhpGenerator {
 ",
             comment_text(&self.spec.info.title),
             comment_text(&self.spec.info.version),
-            self.spec.openapi
+            comment_text(&self.spec.openapi)
         )
     }
 }
