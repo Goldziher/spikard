@@ -173,7 +173,7 @@ fn declared_type_name(proto_type: &ProtoType, language: &str) -> String {
 
 /// Whether the value of a singular field can be absent. A message field always has presence in
 /// Protobuf, also without a label.
-pub(crate) fn has_presence(field: &FieldDef) -> bool {
+pub(crate) const fn has_presence(field: &FieldDef) -> bool {
     match field.label {
         FieldLabel::Optional => true,
         FieldLabel::Repeated => false,

@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 const BUILT_IN_SCALARS: [&str; 5] = ["String", "Int", "Float", "Boolean", "ID"];
 
 pub(super) struct Layout<'a> {
-    schema: &'a GraphQLSchema,
+    pub(super) schema: &'a GraphQLSchema,
     /// The owner and the name of each field whose type has a `Box` around it.
     boxed: BTreeSet<(&'a str, &'a str)>,
 }
