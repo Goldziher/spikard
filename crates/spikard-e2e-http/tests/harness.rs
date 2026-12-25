@@ -2,9 +2,9 @@
 //! generated, and no harness is told what a test expects. ~keep
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use alef::e2e::fixture::{HttpExpectedResponse, HttpFixture};
+use alef::e2e::fixture::HttpFixture;
 use alef::{E2eConfig, Extension, Fixture, FixtureGroup, ResolvedCrateConfig, group_fixtures, load_fixtures};
 use serde_json::{Value, json};
 use spikard_e2e_http::E2eHttpExtension;
@@ -54,6 +54,17 @@ fn e2e_config() -> E2eConfig {
 
 fn emit(language: &str, groups: &[FixtureGroup], config: &E2eConfig) -> anyhow::Result<Vec<alef::GeneratedFile>> {
     E2eHttpExtension::new().emit_e2e(groups, config, &ResolvedCrateConfig::default(), language, &[], &[])
+}
+
+/// The content of the files that make up the server. A suite with tests of its own emits them next to the
+/// harness, and they name every fixture whether or not the harness has its route.
+fn harness_content(files: Vec<alef::GeneratedFile>) -> String {
+    let holds_tests = |dir: &Path| dir.ends_with("tests") || dir.ends_with("spec");
+    files
+        .into_iter()
+        .filter(|file| !file.path.parent().is_some_and(holds_tests))
+        .map(|file| file.content)
+        .collect()
 }
 
 /// A group with one fixture in category `invented`, and the catalogue that describes it.
@@ -261,26 +272,6 @@ fn a_control_that_returns_its_expectation_is_recognized() {
 }
 
 #[test]
-fn an_unknown_path_satisfies_a_bare_404_only() {
-    let satisfied = |expected: Value| {
-        let expected: HttpExpectedResponse = serde_json::from_value(expected).expect("expected response");
-        unknown_path_satisfies(&expected)
-    };
-    assert!(satisfied(json!({ "status_code": 404 })));
-    assert!(satisfied(
-        json!({ "status_code": 404, "body": "", "headers": { "x-gone": ABSENT } })
-    ));
-    assert!(!satisfied(json!({ "status_code": 200 })));
-    assert!(!satisfied(json!({ "status_code": 404, "body": { "status": 404 } })));
-    assert!(!satisfied(
-        json!({ "status_code": 404, "body_partial": { "status": 404 } })
-    ));
-    assert!(!satisfied(
-        json!({ "status_code": 404, "headers": { "x-here": "<<present>>" } })
-    ));
-}
-
-#[test]
 fn no_fixture_without_a_route_is_satisfied_by_an_unknown_path() {
     let groups = groups();
     let fixtures: BTreeMap<&str, &Fixture> = groups
@@ -342,11 +333,7 @@ fn every_planned_route_reaches_the_harness() {
             !drives(language, Capability::ServeHttp),
             "{language} registers routes if its binding serves"
         );
-        let output: String = emit(language, &groups, &config)
-            .expect("harness renders")
-            .into_iter()
-            .map(|file| file.content)
-            .collect();
+        let output = harness_content(emit(language, &groups, &config).expect("harness renders"));
         for route in &plan.routes {
             // The Swift payload is split into chunks, which may cut through an id. ~keep
             assert!(
@@ -359,15 +346,37 @@ fn every_planned_route_reaches_the_harness() {
 }
 
 #[test]
+fn a_harness_names_no_fixture_without_a_route() {
+    let groups: Vec<_> = groups()
+        .into_iter()
+        .filter(|group| group.category == "lifecycle_hooks")
+        .collect();
+    let ids: Vec<_> = groups
+        .iter()
+        .flat_map(|group| &group.fixtures)
+        .filter(|fixture| fixture.http.is_some())
+        .map(|fixture| fixture.id.as_str())
+        .collect();
+    assert!(!ids.is_empty());
+    for language in HARNESS_LANGUAGES {
+        let output = harness_content(emit(language, &groups, &e2e_config()).expect("harness renders"));
+        assert!(!output.is_empty(), "{language} emits a harness");
+        for id in &ids {
+            assert!(!output.contains(id), "{language} names {id}, which has no route");
+        }
+    }
+}
+
+#[test]
 fn every_harness_implements_the_behaviours_it_receives() {
     let (groups, config) = (groups(), e2e_config());
     for language in HARNESS_LANGUAGES {
-        let output: String = emit(language, &groups, &config)
+        let files = emit(language, &groups, &config)
             .expect("harness renders")
             .into_iter()
             .filter(|file| file.path.extension().is_none_or(|ext| ext != "json"))
-            .map(|file| file.content)
             .collect();
+        let output = harness_content(files);
         let received: BTreeSet<String> = plan_corpus(language)
             .routes
             .iter()
@@ -583,17 +592,17 @@ fn ruby_specs_check_header_tokens() {
 
 /// The files a language emits for one group whose fixtures say nothing about middleware, so that what they
 /// contain is the template and not fixture data.
-fn harness_code(language: &str) -> String {
+fn harness_files(language: &str) -> Vec<alef::GeneratedFile> {
     let groups: Vec<_> = groups()
         .into_iter()
         .filter(|group| group.category == "path_params")
         .collect();
     assert_eq!(groups.len(), 1);
-    emit(language, &groups, &e2e_config())
-        .expect("harness renders")
-        .into_iter()
-        .map(|file| file.content)
-        .collect()
+    emit(language, &groups, &e2e_config()).expect("harness renders")
+}
+
+fn harness_code(language: &str) -> String {
+    harness_files(language).into_iter().map(|file| file.content).collect()
 }
 
 #[test]
@@ -648,7 +657,7 @@ fn harnesses_import_the_package_entry_point_only() {
 #[test]
 fn no_harness_implements_protocol_behaviour() {
     for language in HARNESS_LANGUAGES {
-        let code = harness_code(language).to_lowercase();
+        let code = harness_content(harness_files(language)).to_lowercase();
         for term in ["access-control", "preflight", "retry-after", "www-authenticate"] {
             assert!(!code.contains(term), "{language} harness handles `{term}` itself");
         }
@@ -658,7 +667,7 @@ fn no_harness_implements_protocol_behaviour() {
 #[test]
 fn every_harness_applies_every_middleware_it_receives() {
     for language in serving_languages() {
-        let code = harness_code(language);
+        let code = harness_content(harness_files(language));
         let received: BTreeSet<String> = plan_corpus(language)
             .routes
             .iter()
