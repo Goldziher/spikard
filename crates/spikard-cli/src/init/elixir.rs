@@ -1,6 +1,7 @@
 //! Elixir project scaffolder for Spikard applications.
 
 use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ impl ElixirScaffolder {
     fn generate_mix_exs(&self, project_name: &str) -> String {
         let app_name = Self::app_name(project_name);
         let module_name = Self::module_name(project_name);
-        let version = env!("CARGO_PKG_VERSION");
+        let spikard = coordinates::ELIXIR.package;
 
         format!(
             r#"defmodule {module_name}.MixProject do
@@ -44,7 +45,7 @@ impl ElixirScaffolder {
 
   defp deps do
     [
-      {{:spikard, "~> {version}"}},
+      {{:{spikard}, "~> {PACKAGE_VERSION}"}},
       {{:jason, "~> 1.4"}}
     ]
   end

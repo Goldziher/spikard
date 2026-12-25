@@ -78,6 +78,7 @@ tracing.workspace = true
 assert_cmd = "2.2"
 predicates = "3.1"
 tempfile = "3.27"
+toml = "1.2"
 
 [lints]
 workspace = true
