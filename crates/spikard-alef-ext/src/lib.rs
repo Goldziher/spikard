@@ -172,7 +172,8 @@ impl Extension for HttpExtension {
     /// without editing alef or duplicating its templates.
     ///
     /// Also removes the `FromHandle` decoders alef emits in `binding.go` for types the Go
-    /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`].
+    /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`]. Makes `lastError` return the
+    /// type of the core error; see [`emit::go_errors`].
     ///
     /// Also points the Go native-library installer and link flags at the archives a release publishes;
     /// see [`emit::go_native::use_release_archives`].
@@ -226,6 +227,7 @@ impl Extension for HttpExtension {
                 emit::go::add_generated_headers(files);
                 emit::go::drop_orphaned_handle_decoders(files);
                 emit::go_native::use_release_archives(files, self.loaded_config()?)?;
+                emit::go_errors::transform(api, files)?;
             }
             Language::Python => emit::pyo3::transform(api, files)?,
             Language::Node => emit::panics::remove_from_node(files)?,

@@ -42,6 +42,9 @@ go get {{ package_name }}@latest
 
 {{ snippets.quickstart | include_snippet(language) }}
 
+`ctx` ends when the client disconnects. An `HTTPError` answers with an RFC 9457 problem. Any other error,
+and a panic, answers 500 without the error text.
+
 Install the native library as described below, then run `go build`.
 
 ## Native library
@@ -115,7 +118,7 @@ go build -v
 | **Specs** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · JSON-RPC 2.0 |
 | **Middleware** | Via FFI bridge to Rust middleware stack (compression, rate limiting, auth) |
 | **Native library** | Prebuilt shared library through `cmd/setup`, or a static library built from source |
-| **Error handling** | Consistent ProblemDetails JSON across all bindings |
+| **Error handling** | `HTTPError` answers with RFC 9457 problem details; `errors.As` finds `AppError`, `SchemaError` and `GraphQLError` |
 | **Testing** | Shared fixture suite drives behavior across all language bindings |
 
 ## Troubleshooting

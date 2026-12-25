@@ -2,7 +2,6 @@ package spikard
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,13 +21,9 @@ const (
 	localhost   = "127.0.0.1"
 )
 
-func respondWith(content string) HandlerFunc {
-	return func([]byte) ([]byte, error) {
-		return json.Marshal(map[string]any{
-			"status_code": http.StatusOK,
-			"content":     content,
-			"headers":     map[string]string{},
-		})
+func respondWith(content string) Handler {
+	return func(context.Context, *Request) (*Response, error) {
+		return JSON(http.StatusOK, content)
 	}
 }
 
@@ -94,7 +89,7 @@ func portOf(t *testing.T, addr net.Addr) uint16 {
 
 func TestShutdownReturnsAfterServingOnAFreePort(t *testing.T) {
 	app := newTestApp(t, 0)
-	if err := app.Get(respondWith("hello"), "/hello"); err != nil {
+	if err := app.Get("/hello", respondWith("hello")); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
 	server := startTestServer(t, app)
@@ -150,7 +145,7 @@ func TestStartedAppIsClosed(t *testing.T) {
 		}
 	}()
 
-	if err := app.Get(respondWith("late"), "/late"); !errors.Is(err, ErrAppClosed) {
+	if err := app.Get("/late", respondWith("late")); !errors.Is(err, ErrAppClosed) {
 		t.Errorf("Get after Start returns %v, want ErrAppClosed", err)
 	}
 	if _, err := app.Start(t.Context()); !errors.Is(err, ErrAppClosed) {
@@ -175,11 +170,11 @@ func TestStartWithACancelledContext(t *testing.T) {
 func TestShutdownWaitsForTheRequestInFlight(t *testing.T) {
 	app := newTestApp(t, 0)
 	entered, release := make(chan struct{}), make(chan struct{})
-	if err := app.Get(func(request []byte) ([]byte, error) {
+	if err := app.Get("/slow", func(ctx context.Context, req *Request) (*Response, error) {
 		close(entered)
 		<-release
-		return respondWith("finished")(request)
-	}, "/slow"); err != nil {
+		return respondWith("finished")(ctx, req)
+	}); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
 	server := startTestServer(t, app)
@@ -215,11 +210,11 @@ func TestShutdownWaitsForTheRequestInFlight(t *testing.T) {
 func TestShutdownEndsAtTheDeadline(t *testing.T) {
 	app := newTestApp(t, 0)
 	entered, release := make(chan struct{}), make(chan struct{})
-	if err := app.Get(func(request []byte) ([]byte, error) {
+	if err := app.Get("/stuck", func(ctx context.Context, req *Request) (*Response, error) {
 		close(entered)
 		<-release
-		return respondWith("late")(request)
-	}, "/stuck"); err != nil {
+		return respondWith("late")(ctx, req)
+	}); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
 	server := startTestServer(t, app)
@@ -247,7 +242,7 @@ func TestShutdownEndsAtTheDeadline(t *testing.T) {
 func TestRunEndsWhenTheContextIsCancelled(t *testing.T) {
 	port := freePort(t)
 	app := newTestApp(t, port)
-	if err := app.Get(respondWith("running"), "/"); err != nil {
+	if err := app.Get("/", respondWith("running")); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -297,10 +292,10 @@ func TestRunReturnsTheBindError(t *testing.T) {
 
 func TestFailedRegistrationReturnsAnError(t *testing.T) {
 	app := newTestApp(t, 0)
-	if err := app.Get(nil, "/"); err == nil {
+	if err := app.Get("/", nil); err == nil {
 		t.Error("Get accepts a nil handler")
 	}
-	if err := app.RegisterRoute(respondWith(""), nil); err == nil {
+	if err := app.RegisterRoute(nil, respondWith("")); err == nil {
 		t.Error("RegisterRoute accepts a nil builder")
 	}
 	builder, err := RouteBuilderNew(MethodGet, "/")
@@ -308,18 +303,18 @@ func TestFailedRegistrationReturnsAnError(t *testing.T) {
 		t.Fatalf("RouteBuilderNew: %v", err)
 	}
 	builder.Free()
-	if err := app.RegisterRoute(respondWith(""), builder); err == nil {
+	if err := app.RegisterRoute(builder, respondWith("")); err == nil {
 		t.Error("RegisterRoute accepts a freed builder")
 	}
 }
 
 // trackedHandler returns a handler that counts down live when the garbage collector finds it
 // unreachable, which it can be only after its cgo.Handle is deleted.
-func trackedHandler(live *atomic.Int64) HandlerFunc {
+func trackedHandler(live *atomic.Int64) Handler {
 	marker := new([16]byte)
 	live.Add(1)
 	runtime.AddCleanup(marker, func(count *atomic.Int64) { count.Add(-1) }, live)
-	return func([]byte) ([]byte, error) { return marker[:], nil }
+	return func(context.Context, *Request) (*Response, error) { return nil, errors.New(string(marker[:])) }
 }
 
 func waitForRelease(t *testing.T, live *atomic.Int64) {
@@ -345,7 +340,7 @@ func TestHandlersAreReleased(t *testing.T) {
 			var live atomic.Int64
 			app := newTestApp(t, 0)
 			for i := range 100 {
-				if err := app.Get(trackedHandler(&live), fmt.Sprintf("/%d", i)); err != nil {
+				if err := app.Get(fmt.Sprintf("/%d", i), trackedHandler(&live)); err != nil {
 					t.Fatalf("Get: %v", err)
 				}
 			}
@@ -390,7 +385,7 @@ func TestRegisteringRoutesFreesTheirPaths(t *testing.T) {
 		}
 		defer app.Close()
 		for i := range routes {
-			if err := app.Get(handler, fmt.Sprintf("/%d/%s", i, padding)); err != nil {
+			if err := app.Get(fmt.Sprintf("/%d/%s", i, padding), handler); err != nil {
 				t.Fatalf("Get: %v", err)
 			}
 		}

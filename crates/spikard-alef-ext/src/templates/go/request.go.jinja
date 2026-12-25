@@ -1,0 +1,192 @@
+package spikard
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"net/url"
+)
+
+// Handler answers one request.
+//
+// ctx ends when the client disconnects, when the request times out and when the handler returns. An
+// error that wraps an *HTTPError answers with that problem. Any other error, and a panic, answers
+// with a 500 problem that does not carry the error text. A nil Response without an error answers
+// 204.
+type Handler func(ctx context.Context, req *Request) (*Response, error)
+
+// Request is one HTTP request. It owns its data, so a handler may keep it. The maps and slices it
+// returns are shared: do not modify them.
+type Request struct {
+	method          string
+	path            string
+	route           string
+	rawQuery        string
+	id              string
+	header          http.Header
+	pathParams      map[string]string
+	validatedParams json.RawMessage
+	body            []byte
+	bodyJSON        json.RawMessage
+}
+
+// Method returns the HTTP method in upper case.
+func (r *Request) Method() string { return r.method }
+
+// Path returns the path of the URL, without the query.
+func (r *Request) Path() string { return r.path }
+
+// Route returns the path template that matched, such as /users/{id}.
+func (r *Request) Route() string { return r.route }
+
+// ID returns the request ID, or an empty string if request IDs are off.
+func (r *Request) ID() string { return r.id }
+
+// PathParam returns a path parameter as it was matched, or an empty string if the route has none
+// with this name.
+func (r *Request) PathParam(name string) string { return r.pathParams[name] }
+
+// PathParams returns every path parameter as it was matched.
+func (r *Request) PathParams() map[string]string { return r.pathParams }
+
+// Query parses the query and returns its values. It drops malformed pairs, as net/url does.
+func (r *Request) Query() url.Values {
+	values, _ := url.ParseQuery(r.rawQuery)
+	return values
+}
+
+// Header returns the request headers. Get does not depend on the case of the name.
+func (r *Request) Header() http.Header { return r.header }
+
+// Cookie returns the cookie with this name, or http.ErrNoCookie.
+func (r *Request) Cookie(name string) (*http.Cookie, error) {
+	return (&http.Request{Header: r.header}).Cookie(name)
+}
+
+// Cookies returns every cookie of the request.
+func (r *Request) Cookies() []*http.Cookie {
+	return (&http.Request{Header: r.header}).Cookies()
+}
+
+// Body returns the bytes of the body as the client sent them.
+func (r *Request) Body() []byte { return r.body }
+
+// BodyJSON returns the body as JSON: the body itself if it is JSON, and the parsed fields of a form
+// or a multipart body. It is empty for any other body.
+func (r *Request) BodyJSON() json.RawMessage { return r.bodyJSON }
+
+// ValidatedParams returns the declared parameters after validation and coercion, as a JSON object.
+// It is empty if the route has no parameter schema.
+func (r *Request) ValidatedParams() json.RawMessage { return r.validatedParams }
+
+// DecodeBody decodes the JSON, form or multipart body of a request into a T.
+//
+// The error is an *HTTPError, so a handler can return it: 400 if the body is missing or is not JSON,
+// and 422 if it does not fit T.
+func DecodeBody[T any](req *Request) (T, error) {
+	var value T
+	if err := decodeBody(req, &value); err != nil {
+		return value, err
+	}
+	return value, nil
+}
+
+func decodeBody(req *Request, target any) error {
+	if len(req.bodyJSON) == 0 {
+		return NewHTTPError(http.StatusBadRequest, "The request has no JSON or form body")
+	}
+	err := json.Unmarshal(req.bodyJSON, target)
+	if err == nil {
+		return nil
+	}
+	if _, ok := errors.AsType[*json.SyntaxError](err); ok {
+		return &HTTPError{Status: http.StatusBadRequest, Detail: "The request body is not valid JSON", cause: err}
+	}
+	detail := "The request body does not have the expected shape"
+	if mismatch, ok := errors.AsType[*json.UnmarshalTypeError](err); ok && mismatch.Field != "" {
+		detail = fmt.Sprintf("The field %q does not have the expected type", mismatch.Field)
+	}
+	return &HTTPError{Status: http.StatusUnprocessableEntity, Detail: detail, cause: err}
+}
+
+// JSON returns a response with value encoded as JSON.
+func JSON(status int, value any) (*Response, error) {
+	if status < http.StatusOK || status > maxStatus {
+		return nil, fmt.Errorf("status %d is not between %d and %d", status, http.StatusOK, maxStatus)
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil, fmt.Errorf("encode response: %w", err)
+	}
+	content := json.RawMessage(encoded)
+	return &Response{Content: &content, StatusCode: uint16(status)}, nil
+}
+
+const maxStatus = 599
+
+// HTTPError makes a handler answer with an RFC 9457 problem. Return it, or an error that wraps it.
+type HTTPError struct {
+	// Status is the HTTP status, from 400 to 599. Any other value answers 500.
+	Status int
+	// Detail explains this occurrence. The client receives it.
+	Detail string
+	// Extensions are further members of the problem. They cannot replace a standard member.
+	Extensions map[string]any
+
+	cause error
+}
+
+// NewHTTPError returns an error that answers with a problem of this status. The client receives
+// detail.
+func NewHTTPError(status int, detail string) *HTTPError {
+	return &HTTPError{Status: status, Detail: detail}
+}
+
+// Error returns the status and the detail.
+func (e *HTTPError) Error() string {
+	if e.Detail == "" {
+		return fmt.Sprintf("HTTP %d", e.Status)
+	}
+	return fmt.Sprintf("HTTP %d: %s", e.Status, e.Detail)
+}
+
+// Unwrap returns the error that DecodeBody met, or nil.
+func (e *HTTPError) Unwrap() error { return e.cause }
+
+// problemKind is the registered problem of a status.
+type problemKind struct{ code, typeURI, title string }
+
+var problemKinds = map[int]problemKind{
+{% for problem in problems %}
+	{{ problem.status }}: {"{{ problem.code }}", "{{ problem.type_uri }}", "{{ problem.title }}"},
+{% endfor %}
+}
+
+func (e *HTTPError) response() (*Response, error) {
+	if e.Status < http.StatusBadRequest || e.Status > maxStatus {
+		return nil, fmt.Errorf("status %d of an HTTPError is not between %d and %d", e.Status, http.StatusBadRequest, maxStatus)
+	}
+	kind, registered := problemKinds[e.Status]
+	if !registered {
+		kind = problemKind{"about_blank", "about:blank", http.StatusText(e.Status)}
+	}
+	problem := map[string]any{}
+	maps.Copy(problem, e.Extensions)
+	problem["type"] = kind.typeURI
+	problem["title"] = kind.title
+	problem["status"] = e.Status
+	problem["code"] = kind.code
+	delete(problem, "detail")
+	if e.Detail != "" {
+		problem["detail"] = e.Detail
+	}
+	response, err := JSON(e.Status, problem)
+	if err != nil {
+		return nil, err
+	}
+	response.Headers = map[string]string{"content-type": "{{ problem_content_type }}"}
+	return response, nil
+}

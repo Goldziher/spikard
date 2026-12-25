@@ -56,7 +56,8 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
         .unwrap_or_default()
 }
 
-/// Emit the ergonomic Go `app.go`, the low-level `server.go` and the native archive list `cmd/setup` reads.
+/// Emit the ergonomic Go `app.go`, the low-level `server.go` and `request.go`, and the native archive list
+/// that `cmd/setup` reads.
 ///
 /// # Errors
 ///
