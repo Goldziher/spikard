@@ -17,13 +17,8 @@ use axum::{
 };
 use bytes::Bytes;
 use spikard_core::ProblemCode;
-use std::time::Duration;
-use tokio::time::timeout;
 
 use crate::error::Error;
-
-/// How long the validating middleware waits for the request body.
-const BODY_READ_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Route information for middleware validation
 #[derive(Debug, Clone, Default)]
@@ -83,10 +78,11 @@ pub(crate) struct PreParsedJson(pub serde_json::Value);
 /// A rejected request gets an RFC 9457 problem document:
 /// - `400 Bad Request` - Malformed `Content-Type`, JSON, form or multipart body, a body that cannot be
 ///   read, or a `Content-Length` that does not match the body
-/// - `408 Request Timeout` - A body without `Content-Length` did not arrive in time
 /// - `413 Payload Too Large` - The body is larger than the body limit, or than one of the multipart limits
 /// - `415 Unsupported Media Type` - The route does not accept the content type or the character set
 /// - `500 Internal Server Error` - Failed to serialize transformed body
+///
+/// It waits for the body without a time limit. The request timeout covers the arrival of the body.
 ///
 /// # Examples
 ///
@@ -170,26 +166,13 @@ async fn read_body(headers: &HeaderMap, body: Body, limit: Option<usize>) -> Res
     let declared_length = declared_length(headers);
     check_declared_length(declared_length, limit)?;
 
-    let read = axum::body::to_bytes(body, declared_length.or(limit).unwrap_or(usize::MAX));
-    let bytes = match timeout(BODY_READ_TIMEOUT, read).await {
-        Ok(Ok(bytes)) => bytes,
-        Ok(Err(error)) if is_length_limit(&error) => {
-            return Err(if declared_length.is_some() {
-                Error::ContentLengthMismatch
-            } else {
-                body_too_large(limit)
-            });
-        }
-        Ok(Err(_)) => return Err(unreadable_body()),
-        // ~keep A client that declares more bytes than it sends leaves the read waiting, so a timeout with a
-        // declared length is the mismatch.
-        Err(_) if declared_length.is_some() => return Err(Error::ContentLengthMismatch),
-        Err(_) => {
-            return Err(Error::Timeout {
-                after: BODY_READ_TIMEOUT,
-            });
-        }
-    };
+    let bytes = axum::body::to_bytes(body, declared_length.or(limit).unwrap_or(usize::MAX))
+        .await
+        .map_err(|error| match declared_length {
+            Some(_) if is_length_limit(&error) || ended_early(&error) => Error::ContentLengthMismatch,
+            None if is_length_limit(&error) => body_too_large(limit),
+            _ => unreadable_body(),
+        })?;
 
     validation::validate_content_length(headers, bytes.len())?;
     Ok(bytes)
@@ -204,24 +187,28 @@ pub(crate) async fn read_within_limit(
     limit: Option<usize>,
     unreadable: impl FnOnce(axum::Error) -> Error,
 ) -> Result<Bytes, Error> {
-    check_declared_length(declared_length(headers), limit)?;
+    let declared_length = declared_length(headers);
+    check_declared_length(declared_length, limit)?;
     axum::body::to_bytes(body, limit.unwrap_or(usize::MAX))
         .await
         .map_err(|error| {
             if is_length_limit(&error) {
                 body_too_large(limit)
+            } else if declared_length.is_some() && ended_early(&error) {
+                Error::ContentLengthMismatch
             } else {
                 unreadable(error)
             }
         })
 }
 
-fn declared_length(headers: &HeaderMap) -> Option<usize> {
+/// The value of the `Content-Length` header.
+pub(crate) fn declared_length(headers: &HeaderMap) -> Option<usize> {
     headers.get(header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
 }
 
 /// Refuse a request that announces more bytes than the limit, before its body is read.
-fn check_declared_length(declared_length: Option<usize>, limit: Option<usize>) -> Result<(), Error> {
+pub(crate) fn check_declared_length(declared_length: Option<usize>, limit: Option<usize>) -> Result<(), Error> {
     match (declared_length, limit) {
         (Some(declared), Some(limit)) if declared > limit => Err(Error::PayloadTooLarge { limit }),
         _ => Ok(()),
@@ -248,14 +235,18 @@ fn unreadable_body() -> Error {
 
 /// Whether reading a body failed because it is longer than a limit, here or in an outer layer.
 fn is_length_limit(error: &axum::Error) -> bool {
-    let mut source = std::error::Error::source(error);
-    while let Some(cause) = source {
-        if cause.is::<http_body_util::LengthLimitError>() {
-            return true;
-        }
-        source = cause.source();
-    }
-    false
+    causes(error).any(|cause| cause.is::<http_body_util::LengthLimitError>())
+}
+
+/// Whether reading a body failed because the client stopped sending before the end of the body.
+fn ended_early(error: &axum::Error) -> bool {
+    causes(error)
+        .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .any(|cause| cause.kind() == std::io::ErrorKind::UnexpectedEof)
+}
+
+fn causes(error: &axum::Error) -> impl Iterator<Item = &(dyn std::error::Error + 'static)> {
+    std::iter::successors(std::error::Error::source(error), |&cause| cause.source())
 }
 
 /// Convert a multipart body to its JSON bytes and the value that they hold.
@@ -358,6 +349,7 @@ mod tests {
         use serde_json::Value;
         use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
         use std::convert::Infallible;
+        use std::time::Duration;
         use tower::ServiceExt;
 
         const BODY_LIMIT: usize = 8;
@@ -415,6 +407,14 @@ mod tests {
             Body::from_stream(futures::stream::once(async {
                 Err::<Bytes, _>(std::io::Error::other("secret-marker"))
             }))
+        }
+
+        /// What hyper reports when the client closes the connection before the body is complete.
+        fn truncated_body() -> Body {
+            Body::from_stream(futures::stream::iter([
+                Ok(Bytes::from_static(b"{}")),
+                Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)),
+            ]))
         }
 
         fn stalled_body() -> Body {
@@ -632,18 +632,34 @@ mod tests {
             }
         }
 
-        #[tokio::test]
-        async fn a_body_that_stalls_is_a_timeout_or_a_length_mismatch() {
-            let undeclared = post(&[("content-type", "application/json")], stalled_body());
-            let detail = rejection_detail(validating_app(true), undeclared, ProblemCode::RequestTimeout).await;
-            assert_eq!(detail, "The request did not complete within the time limit");
+        #[tokio::test(start_paused = true)]
+        async fn the_middleware_leaves_the_time_limit_to_the_request_timeout() {
+            const JSON: (&str, &str) = ("content-type", "application/json");
+            const HOUR: Duration = Duration::from_secs(3600);
+            let cases: [&[(&str, &str)]; 2] = [&[JSON], &[JSON, ("content-length", "100")]];
 
-            let declared = post(
-                &[("content-type", "application/json"), ("content-length", "100")],
-                stalled_body(),
-            );
-            let detail = rejection_detail(validating_app(true), declared, ProblemCode::ContentLengthMismatch).await;
-            assert_eq!(detail, "Content-Length header does not match actual body size");
+            for headers in cases {
+                let response = send(validating_app(true), post(headers, stalled_body()));
+                let answered = tokio::time::timeout(HOUR, response).await.is_ok();
+
+                assert!(!answered, "{headers:?}");
+            }
+        }
+
+        #[tokio::test]
+        async fn a_body_that_ends_early_does_not_match_its_declared_length() {
+            const JSON: (&str, &str) = ("content-type", "application/json");
+            const LENGTH: (&str, &str) = ("content-length", "8");
+
+            for app in [validating_app(true), limited_app()] {
+                let declared = post(&[JSON, LENGTH], truncated_body());
+                let detail = rejection_detail(app.clone(), declared, ProblemCode::ContentLengthMismatch).await;
+                assert_eq!(detail, "Content-Length header does not match actual body size");
+
+                let undeclared = post(&[JSON], truncated_body());
+                let detail = rejection_detail(app, undeclared, ProblemCode::BadRequest).await;
+                assert_eq!(detail, "Failed to read request body");
+            }
         }
 
         #[tokio::test]
