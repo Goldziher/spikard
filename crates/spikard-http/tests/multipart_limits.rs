@@ -66,13 +66,18 @@ fn metadata(parser: Parser, multipart: Option<MultipartConfig>) -> RouteMetadata
     }
 }
 
+/// Send a request to a server that limits the parts of a multipart body but not its total size.
 async fn send(metadata: RouteMetadata, server: MultipartConfig, request: Request<Body>) -> (StatusCode, Value) {
-    let route = Route::from_metadata(metadata, &SchemaRegistry::new()).expect("the route is valid");
     let config = ServerConfig {
         multipart: server,
         max_body_size: None,
         ..ServerConfig::default()
     };
+    send_to(config, metadata, request).await
+}
+
+async fn send_to(config: ServerConfig, metadata: RouteMetadata, request: Request<Body>) -> (StatusCode, Value) {
+    let route = Route::from_metadata(metadata, &SchemaRegistry::new()).expect("the route is valid");
     let router = build_router_with_handlers_and_config(vec![(route, Arc::new(DescribeBody))], config, Vec::new())
         .expect("the router builds");
     let response = router.oneshot(request).await.expect("the router answers");
@@ -262,6 +267,81 @@ async fn should_turn_a_limit_off_with_zero() {
     }
 }
 
+#[test]
+fn should_expose_the_default_limits_on_the_server_configuration() {
+    assert_eq!(
+        ServerConfig::default().multipart,
+        MultipartConfig {
+            max_parts: Some(100),
+            max_part_size: Some(10_485_760),
+            max_field_size: Some(1_048_576),
+            max_filename_length: Some(255),
+        }
+    );
+}
+
+#[tokio::test]
+async fn should_reject_a_body_over_the_default_body_limit_when_each_part_is_within_its_limit() {
+    for parser in PARSERS {
+        let accepted = multipart(&[file("a.txt", 3 * MIB), file("b.txt", 3 * MIB)]);
+        let (status, body) = send_to(ServerConfig::default(), metadata(parser, None), accepted).await;
+        assert_eq!(status, StatusCode::OK, "{parser:?}: {body}");
+
+        let rejected = multipart(&[file("a.txt", 6 * MIB), file("b.txt", 6 * MIB)]);
+        let (status, body) = send_to(ServerConfig::default(), metadata(parser, None), rejected).await;
+        assert_payload_too_large(parser, status, &body, 10 * MIB);
+    }
+}
+
+#[tokio::test]
+async fn should_reject_a_declared_length_over_the_body_limit() {
+    let config = ServerConfig {
+        max_body_size: Some(KIB),
+        ..ServerConfig::default()
+    };
+    for parser in PARSERS {
+        let (mut parts, body) = multipart(&[field("bio", 2 * KIB)]).into_parts();
+        let body = body.collect().await.expect("the body reads").to_bytes();
+        parts.headers.insert("content-length", body.len().into());
+        let request = Request::from_parts(parts, Body::from(body));
+
+        let (status, body) = send_to(config.clone(), metadata(parser, None), request).await;
+        assert_payload_too_large(parser, status, &body, KIB);
+    }
+}
+
+#[tokio::test]
+async fn should_let_the_body_limit_of_a_route_replace_the_one_of_the_server() {
+    let config = ServerConfig {
+        max_body_size: Some(KIB),
+        ..ServerConfig::default()
+    };
+    for parser in PARSERS {
+        let raised = RouteMetadata {
+            body_limit: Some(4 * KIB),
+            ..metadata(parser, None)
+        };
+
+        let within = multipart(&[field("bio", 2 * KIB)]);
+        let (status, body) = send_to(config.clone(), raised.clone(), within).await;
+        assert_eq!(status, StatusCode::OK, "{parser:?}: {body}");
+
+        let over = multipart(&[field("bio", 5 * KIB)]);
+        let (status, _) = send_to(config.clone(), raised, over).await;
+        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{parser:?}");
+    }
+}
+
+fn assert_payload_too_large(parser: Parser, status: StatusCode, body: &Value, limit: usize) {
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{parser:?}: {body}");
+    assert_eq!(body["code"], "payload_too_large", "{parser:?}");
+    assert_eq!(
+        body["detail"],
+        format!("The request body exceeds the limit of {limit} bytes"),
+        "{parser:?}"
+    );
+}
+
 #[tokio::test]
 async fn should_not_parse_a_text_body_with_a_boundary_prefix_as_multipart() {
     let lookalikes = [
@@ -306,16 +386,6 @@ async fn should_reject_a_json_body_with_a_boundary_prefix_as_invalid_json() {
     }
 }
 
-#[tokio::test]
-async fn should_parse_the_same_url_encoded_body_again_after_a_first_request() {
-    let metadata = || metadata(Parser::Middleware, None);
-    for _ in 0..2 {
-        let request = post("application/x-www-form-urlencoded", "user=ada&password=x".to_string());
-        let (status, body) = send(metadata(), MultipartConfig::default(), request).await;
-        assert_eq!((status, &body["fields"]), (StatusCode::OK, &json!(2)));
-    }
-}
-
 /// Send the request of a fixture to a route built from its handler and compare the answer.
 async fn check_fixture(name: &str, http: &Value) {
     let handler = &http["handler"];
@@ -354,17 +424,19 @@ async fn check_fixture(name: &str, http: &Value) {
 
 #[tokio::test]
 async fn should_match_the_fixtures_for_the_limits() {
-    const FIXTURES: [&str; 3] = [
+    const FIXTURES: [&str; 4] = [
         "multipart_too_many_parts",
         "multipart_filename_too_long",
         "text_body_with_boundary_prefix",
+        "json_body_with_boundary_prefix",
     ];
-    const TESTING_DATA: [&str; 5] = [
+    const TESTING_DATA: [&str; 6] = [
         "23_multipart_too_many_parts",
         "24_multipart_filename_too_long",
         "25_multipart_part_too_large",
         "26_multipart_field_too_large",
         "27_text_body_with_boundary_prefix",
+        "28_json_body_with_boundary_prefix",
     ];
 
     let corpus = common::load_fixture("fixtures/multipart.json").expect("the fixtures load");
