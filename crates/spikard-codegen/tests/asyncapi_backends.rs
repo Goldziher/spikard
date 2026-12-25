@@ -787,7 +787,7 @@ fn an_event_has_the_name_that_its_message_declares() {
         "{routes}"
     );
     assert!(
-        routes.contains("TicksMessage::End(_) => SseEvent::new(data),"),
+        routes.contains("TicksMessage::End(_) => Some(SseEvent::new(data)),"),
         "{routes}"
     );
 }
