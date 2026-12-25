@@ -131,7 +131,7 @@ class CheckPlatformsTests(unittest.TestCase):
 
     def test_a_nightly_toolchain_fails(self) -> None:
         """No publish workflow may name nightly."""
-        nightly = in_job("build-php", lambda job: job.replace('toolchain: "1.99.1"', "toolchain: nightly"))
+        nightly = in_job("build-php", lambda job: job.replace('toolchain: "1.101.0"', "toolchain: nightly"))
         self.assert_rejects(check_platforms.PUBLISH, nightly, "a nightly toolchain is used on line")
 
     def test_package_metadata_that_misses_a_target_fails(self) -> None:
