@@ -125,6 +125,9 @@
                 },
                 "header_name": {
                   "type": "string"
+                },
+                "query_parameter": {
+                  "type": "string"
                 }
               }
             }

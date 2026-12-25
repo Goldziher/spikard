@@ -271,9 +271,9 @@ async fn api_key_auth_layer_accepts_valid_key_from_header() {
 }
 
 #[tokio::test]
-async fn api_key_auth_layer_accepts_valid_key_from_query_param() {
+async fn api_key_auth_layer_accepts_valid_key_from_enabled_query_param() {
     let config = ServerConfig {
-        api_key_auth: Some(ApiKeyConfig::from_keys(["k1"])),
+        api_key_auth: Some(ApiKeyConfig::from_keys(["k1"]).with_query_parameter("api_key")),
         ..Default::default()
     };
 

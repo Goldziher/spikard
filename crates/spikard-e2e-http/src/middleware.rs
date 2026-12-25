@@ -34,7 +34,7 @@ const fn spec(name: &'static str, settings: &'static [&'static str]) -> Middlewa
 
 /// Every middleware a fixture can configure.
 pub const MIDDLEWARE: [MiddlewareSpec; 15] = [
-    spec("api_key_auth", &["keys", "header_name"]),
+    spec("api_key_auth", &["keys", "header_name", "query_parameter"]),
     spec(
         "authorization",
         &[

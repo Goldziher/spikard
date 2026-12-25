@@ -52,7 +52,7 @@ pub use asyncapi::{
     AsyncApiConfig, ParseResult, ParsedChannel, ParsedMessage, ParsedOperation, ValidateRequest, ValidationResponse,
     parse_asyncapi_value, validate_message,
 };
-pub use auth::{Claims, api_key_auth_middleware, authorization_middleware};
+pub use auth::{ApiKeyVerifier, Claims, api_key_auth_middleware, authorization_middleware};
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig};
 pub use di_handler::DependencyInjectingHandler;

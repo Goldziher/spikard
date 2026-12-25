@@ -215,7 +215,8 @@
           "type": ["object", "null"],
           "properties": {
             "keys": {},
-            "header_name": {}
+            "header_name": {},
+            "query_parameter": {}
           },
           "additionalProperties": false
         },

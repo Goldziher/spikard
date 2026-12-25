@@ -287,6 +287,13 @@ pub struct ApiKeyConfig {
     pub keys: Vec<SecretString>,
     /// Header that carries the key, `X-API-Key` when unset
     pub header_name: Option<String>,
+    /// Query parameter that can also carry the key, for a client that cannot send a header.
+    /// The header wins when a request has both. Unset means the query is never read.
+    ///
+    /// A key in a URL is written to access logs, proxy logs, browser history and traces, including the
+    /// `uri` field of this server's own HTTP trace. Set this only when every place that records the URL
+    /// can be trusted with the key
+    pub query_parameter: Option<String>,
 }
 
 impl<'de> Deserialize<'de> for ApiKeyConfig {
@@ -298,10 +305,19 @@ impl<'de> Deserialize<'de> for ApiKeyConfig {
             #[serde(deserialize_with = "deserialize_keys")]
             keys: Vec<SecretString>,
             header_name: Option<String>,
+            query_parameter: Option<String>,
         }
 
-        let Fields { keys, header_name } = Fields::deserialize(deserializer)?;
-        Ok(Self { keys, header_name })
+        let Fields {
+            keys,
+            header_name,
+            query_parameter,
+        } = Fields::deserialize(deserializer)?;
+        Ok(Self {
+            keys,
+            header_name,
+            query_parameter,
+        })
     }
 }
 
@@ -333,6 +349,14 @@ impl ApiKeyConfig {
     #[must_use]
     pub fn with_header_name(mut self, header_name: impl Into<String>) -> Self {
         self.header_name = Some(header_name.into());
+        self
+    }
+
+    /// Also accept the key from this query parameter. See [`ApiKeyConfig::query_parameter`] for the risk.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn with_query_parameter(mut self, query_parameter: impl Into<String>) -> Self {
+        self.query_parameter = Some(query_parameter.into());
         self
     }
 
@@ -369,7 +393,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_value(ApiKeyConfig::from_keys([MARKER])).unwrap(),
-            json!({ "header_name": null })
+            json!({ "header_name": null, "query_parameter": null })
         );
     }
 
@@ -455,6 +479,10 @@ mod tests {
         let keys: Vec<&str> = config.keys.iter().map(SecretString::expose_secret).collect();
         assert_eq!(keys, ["k1", "k2"]);
         assert_eq!(config.effective_header_name(), "X-API-Key");
+        assert_eq!(config.query_parameter, None);
         assert_eq!(config.with_header_name("X-Key").effective_header_name(), "X-Key");
+
+        let config: ApiKeyConfig = serde_json::from_value(json!({ "query_parameter": "token" })).unwrap();
+        assert_eq!(config.query_parameter.as_deref(), Some("token"));
     }
 }

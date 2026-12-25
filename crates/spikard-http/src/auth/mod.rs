@@ -2,21 +2,17 @@
 //!
 //! This module provides tower middleware for authenticating requests using:
 //! - JWT tokens (via the Authorization header)
-//! - API keys (via custom headers)
+//! - API keys (via a header or, when a setting names one, a query parameter)
 
-use axum::{
-    body::Body,
-    extract::Request,
-    http::{HeaderMap, HeaderValue, Uri},
-    middleware::Next,
-    response::Response,
-};
-use std::collections::HashSet;
+use axum::{body::Body, extract::Request, http::HeaderValue, middleware::Next, response::Response};
 
-use crate::{ApiKeyConfig, Error, SecretString};
+use crate::Error;
 
+pub(crate) use api_key::credential_headers;
+pub use api_key::{ApiKeyVerifier, api_key_auth_middleware};
 pub use spikard_core::Claims;
 
+mod api_key;
 #[cfg(all(feature = "jwks", not(target_arch = "wasm32")))]
 mod jwks;
 pub(crate) mod jwt;
@@ -42,43 +38,6 @@ fn forbidden(detail: &str) -> Response {
         detail: detail.to_string(),
     }
     .into_axum()
-}
-
-/// API Key authentication middleware
-///
-/// Validates API keys from a custom header (default: X-API-Key) or query parameter.
-/// Checks header first, then query parameter as fallback.
-/// On success, the request proceeds to the next handler.
-/// On failure, returns 401 Unauthorized with RFC 9457 Problem Details.
-///
-/// Coverage: Tested via integration tests (`auth_integration.rs`)
-///
-/// # Errors
-/// Returns an error response when the API key is missing or invalid.
-#[cfg(not(tarpaulin_include))]
-#[allow(clippy::result_large_err)]
-pub async fn api_key_auth_middleware(
-    config: ApiKeyConfig,
-    headers: HeaderMap,
-    request: Request<Body>,
-    next: Next,
-) -> Result<Response, Response> {
-    let valid_keys: HashSet<&str> = config.keys.iter().map(SecretString::expose_secret).collect();
-    let header_name = config.effective_header_name();
-
-    let uri = request.uri().clone();
-
-    let api_key_from_header = headers.get(header_name).and_then(|v| v.to_str().ok());
-
-    let api_key = api_key_from_header.map_or_else(|| extract_api_key_from_query(&uri), Some);
-
-    let api_key = api_key.ok_or_else(|| unauthorized(API_KEY_CHALLENGE, "the request has no API key"))?;
-
-    if !valid_keys.contains(api_key) {
-        return Err(unauthorized(API_KEY_CHALLENGE, "the API key is unknown"));
-    }
-
-    Ok(next.run(request).await)
 }
 
 /// Authorization middleware enforcing per-route role/scope/permission requirements.
@@ -148,23 +107,6 @@ fn satisfies_authorization(config: &crate::AuthorizationConfig, claims: &Claims)
     }
 }
 
-/// Extract API key from query parameters
-///
-/// Checks for common API key parameter names: api_key, apiKey, key
-fn extract_api_key_from_query(uri: &Uri) -> Option<&str> {
-    let query = uri.query()?;
-
-    for param in query.split('&') {
-        if let Some((key, value)) = param.split_once('=')
-            && (key == "api_key" || key == "apiKey" || key == "key")
-        {
-            return Some(value);
-        }
-    }
-
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,47 +121,5 @@ mod tests {
         let json = serde_json::to_string(&claims).unwrap();
         assert!(json.contains("user123"));
         assert!(json.contains("1234567890"));
-    }
-
-    #[test]
-    fn test_extract_api_key_from_query_api_key() {
-        let uri: axum::http::Uri = "/api/endpoint?api_key=secret123".parse().unwrap();
-        let result = extract_api_key_from_query(&uri);
-        assert_eq!(result, Some("secret123"));
-    }
-
-    #[test]
-    fn test_extract_api_key_from_query_api_key_camel_case() {
-        let uri: axum::http::Uri = "/api/endpoint?apiKey=mykey456".parse().unwrap();
-        let result = extract_api_key_from_query(&uri);
-        assert_eq!(result, Some("mykey456"));
-    }
-
-    #[test]
-    fn test_extract_api_key_from_query_key() {
-        let uri: axum::http::Uri = "/api/endpoint?key=testkey789".parse().unwrap();
-        let result = extract_api_key_from_query(&uri);
-        assert_eq!(result, Some("testkey789"));
-    }
-
-    #[test]
-    fn test_extract_api_key_from_query_no_key() {
-        let uri: axum::http::Uri = "/api/endpoint?foo=bar&baz=qux".parse().unwrap();
-        let result = extract_api_key_from_query(&uri);
-        assert_eq!(result, None);
-    }
-
-    #[test]
-    fn test_extract_api_key_from_query_empty_string() {
-        let uri: axum::http::Uri = "/api/endpoint".parse().unwrap();
-        let result = extract_api_key_from_query(&uri);
-        assert_eq!(result, None);
-    }
-
-    #[test]
-    fn test_extract_api_key_from_query_multiple_params() {
-        let uri: axum::http::Uri = "/api/endpoint?foo=bar&api_key=found&baz=qux".parse().unwrap();
-        let result = extract_api_key_from_query(&uri);
-        assert_eq!(result, Some("found"));
     }
 }

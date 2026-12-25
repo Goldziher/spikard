@@ -212,8 +212,11 @@ fn a_setting_that_accepts_nobody_is_rejected_in_both_scopes() {
     }
 
     let no_keys: ApiKeyConfig = serde_json::from_value(json!({ "keys": [] })).expect("config parses");
-    for app in both_scopes("/data", None, Some(&no_keys)) {
+    for (field, app) in ["server.api_key_auth.keys: ", "routes[GET /data].api_key_auth.keys: "]
+        .iter()
+        .zip(both_scopes("/data", None, Some(&no_keys)))
+    {
         let error = app.expect_err("the router is not built");
-        assert!(error.contains("empty `keys` list"), "{error}");
+        assert!(error.starts_with(&format!("{field}the list is empty; ")), "{error}");
     }
 }

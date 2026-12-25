@@ -6,7 +6,9 @@
 //! - JWT claim validation (audience, issuer, not-before)
 //! - JWT format validation (Bearer prefix, token structure)
 //! - API key authentication (valid, invalid, missing)
-//! - API key query parameter fallback
+//! - API key in a query parameter, off by default
+//!
+//! `api_key_verification.rs` has the other API key tests.
 //!
 //! The fixtures of testing_data/auth/ run against a server with the authentication that they
 //! describe. A rejection does not tell the client which check failed; the server logs the reason.
@@ -15,19 +17,17 @@ mod common;
 #[path = "common/log_capture.rs"]
 mod log_capture;
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use axum::middleware::{self, Next};
-use axum::response::IntoResponse;
+use axum::Router;
+use axum::http::StatusCode;
+use axum::middleware;
 use axum::routing::get;
-use axum::{Router, extract::State};
 use log_capture::CapturedLogs;
 use serde_json::{Value, json};
-use spikard_http::auth::{Claims, api_key_auth_middleware};
+use spikard_http::auth::{ApiKeyVerifier, Claims, api_key_auth_middleware};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, JwtConfig, Method, ProblemCode, ProblemDetails, RequestData, Route,
-    ServerConfig,
+    ApiKeyConfig, Handler, HandlerResult, HttpResponse, JwtConfig, Method, ProblemCode, ProblemDetails, RequestData,
+    Route, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -117,11 +117,12 @@ async fn rejected_credentials_answer_with_the_problem_of_the_fixture() {
         ("03_jwt_expired_token", "Bearer"),
         ("04_jwt_invalid_signature", "Bearer"),
         ("05_jwt_invalid_audience", "Bearer"),
-        ("07_api_key_invalid", ""),
-        ("08_api_key_missing", ""),
+        ("07_api_key_invalid", "ApiKey"),
+        ("08_api_key_missing", "ApiKey"),
         ("09_jwt_invalid_issuer", "Bearer"),
         ("10_jwt_not_before_future", "Bearer"),
         ("13_jwt_malformed_token", "Bearer"),
+        ("14_api_key_query_parameter", "ApiKey"),
         ("17_bearer_token_without_prefix", "Bearer"),
     ] {
         let fixture = load_fixture(&format!("testing_data/auth/{name}.json")).expect("Failed to load fixture");
@@ -146,10 +147,10 @@ async fn accepted_credentials_reach_the_handler() {
         "01_jwt_valid_token",
         "06_api_key_valid",
         "12_jwt_multiple_audiences",
-        "14_api_key_query_parameter",
         "15_api_key_custom_header_name",
         "16_api_key_rotation_old_key",
         "18_multiple_auth_schemes",
+        "19_api_key_query_parameter_opt_in",
     ] {
         let fixture = load_fixture(&format!("testing_data/auth/{name}.json")).expect("Failed to load fixture");
 
@@ -389,37 +390,29 @@ async fn a_wrong_issuer_is_rejected_without_naming_the_expected_one() {
     assert!(!response.text().contains("issuer"), "{body}");
 }
 
-/// Behavioral test: api_key_auth_middleware accepts query param fallback
-#[tokio::test]
-async fn test_api_key_auth_middleware_query_fallback() {
-    let config = spikard_http::ApiKeyConfig::from_keys(["top-secret"]);
-
-    let config_state = config.clone();
-
-    async fn api_key_layer(
-        State(cfg): State<spikard_http::ApiKeyConfig>,
-        req: Request<Body>,
-        next: Next,
-    ) -> impl IntoResponse {
-        let headers = req.headers().clone();
-        api_key_auth_middleware(cfg, headers, req, next).await
-    }
-
+/// Send `?api_key=top-secret` through `api_key_auth_middleware` and return the status
+async fn status_of_request_with_query_key(config: ApiKeyConfig) -> StatusCode {
+    let verifier = Arc::new(ApiKeyVerifier::new("server.api_key_auth", &config).expect("a valid configuration"));
     let app = Router::new()
-        .route(
-            "/data",
-            get(|| async {
-                let mut response = axum::response::Response::new(Body::empty());
-                *response.status_mut() = StatusCode::NO_CONTENT;
-                response
-            }),
-        )
-        .layer(middleware::from_fn_with_state(config_state, api_key_layer));
+        .route("/data", get(|| async { StatusCode::NO_CONTENT }))
+        .layer(middleware::from_fn_with_state(verifier, api_key_auth_middleware));
 
     let server = common::problems::server(app);
-    let response = server.get("/data?api_key=top-secret").await;
+    server.get("/data?api_key=top-secret").await.status_code()
+}
 
-    assert_eq!(response.status_code(), StatusCode::NO_CONTENT);
+/// Behavioral test: api_key_auth_middleware reads the query only when it is enabled
+#[tokio::test]
+async fn test_api_key_auth_middleware_reads_query_only_when_enabled() {
+    let config = ApiKeyConfig::from_keys(["top-secret"]);
+    assert_eq!(
+        status_of_request_with_query_key(config.clone()).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        status_of_request_with_query_key(config.with_query_parameter("api_key")).await,
+        StatusCode::NO_CONTENT
+    );
 }
 
 /// Test 2: Valid API key allows access
@@ -451,37 +444,6 @@ async fn test_api_key_valid_allows_access() {
 
     let body = parse_json_body(&response).unwrap();
     assert_eq!(body["message"], "Access granted");
-}
-
-/// Test 3: API key in query parameter allows access
-///
-/// Fixture: 14_api_key_query_parameter.json
-/// Expected: 200 OK with handler response (query parameter fallback)
-#[tokio::test]
-async fn test_api_key_query_parameter_allows_access() {
-    let fixture = load_fixture("testing_data/auth/14_api_key_query_parameter.json").expect("Failed to load fixture");
-
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
-    let expected_status = fixture["expected_response"]["status_code"].as_u64().unwrap();
-
-    let handler = HandlerBuilder::new()
-        .status(200)
-        .json_body(json!({"message": "Access granted", "data": "sensitive information"}))
-        .build();
-
-    let request_data = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path(req_path)
-        .query_param("api_key", "sk_test_123456")
-        .build();
-
-    let response = handler.call(request_data).await.unwrap();
-    assert_eq!(response.status().as_u16() as u64, expected_status);
-
-    if expected_status == 200 {
-        let body = parse_json_body(&response).unwrap();
-        assert_eq!(body["message"], "Access granted");
-    }
 }
 
 /// Answers every request that authentication lets through.
@@ -547,11 +509,14 @@ fn test_api_key_missing_fixture_structure() {
 
 #[test]
 fn test_api_key_query_parameter_fixture_structure() {
-    let fixture = load_fixture("testing_data/auth/14_api_key_query_parameter.json").expect("Failed to load fixture");
+    let default = load_fixture("testing_data/auth/14_api_key_query_parameter.json").expect("Failed to load fixture");
+    let opt_in =
+        load_fixture("testing_data/auth/19_api_key_query_parameter_opt_in.json").expect("Failed to load fixture");
 
-    let path = fixture["request"]["path"].as_str().unwrap();
-    assert!(path.contains("api_key="));
-    assert_eq!(fixture["expected_response"]["status_code"], 200);
+    assert!(default["request"]["path"].as_str().unwrap().contains("api_key="));
+    assert_eq!(default["request"], opt_in["request"]);
+    assert_eq!(default["expected_response"]["status_code"], 401);
+    assert_eq!(opt_in["expected_response"]["status_code"], 200);
 }
 
 /// Verify auth errors follow RFC 9457 Problem Details format
@@ -621,6 +586,7 @@ fn test_api_key_fixtures_consistent_error_types() {
     let fixtures = vec![
         "testing_data/auth/07_api_key_invalid.json",
         "testing_data/auth/08_api_key_missing.json",
+        "testing_data/auth/14_api_key_query_parameter.json",
     ];
 
     for fixture_path in fixtures {
