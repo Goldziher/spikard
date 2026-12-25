@@ -505,33 +505,7 @@ Expected batched resolution order:
 
 ### Fixture-Driven Tests
 
-All fixtures are loaded by `packages/python/tests/test_all_fixtures.py`:
-
-```python
-@pytest.mark.parametrize("fixture_file", glob("testing_data/di/*.json"))
-def test_di_fixture(fixture_file, fixture_app):
-    """Test DI fixture with auto-generated handler"""
-    fixture = load_fixture(fixture_file)
-
-    # Create app with dependencies from fixture
-    app = create_app_with_dependencies(fixture)
-
-    # Make request
-    response = app.test_client().request(
-        method=fixture["request"]["method"],
-        path=fixture["request"]["path"],
-        # ...
-    )
-
-    # Assert response
-    assert response.status_code == fixture["expected_response"]["status_code"]
-    assert response.json() == fixture["expected_response"]["body"]
-
-    # If background cleanup, poll state endpoint
-    if "background" in fixture:
-        state = poll_state(fixture["background"]["state_path"])
-        assert state == fixture["background"]["expected_state"]
-```
+No test suite reads this directory. The suites under `e2e/<lang>/` are generated from `fixtures/di.json`; `mise run fixtures:parity` reports where the two trees differ.
 
 ### Multi-Request Tests
 
@@ -602,7 +576,6 @@ The test generator will create language-specific implementations that satisfy th
 - **Implementation Plan**: `/IMPLEMENTATION_PLAN.md` - Full DI roadmap
 - **ADR-0008**: `/docs/adr/0008-dependency-injection.md` - Design decisions
 - **Master Schema**: `/testing_data/00-FIXTURE-SCHEMA.json` - Fixture schema
-- **Python Tests**: `/packages/python/tests/test_di.py` - Integration tests
 
 ## Contributing
 
