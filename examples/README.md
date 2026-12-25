@@ -1,7 +1,7 @@
 # Examples
 
-Runnable applications, one directory per language and topic. CI starts every example and checks its responses. The SQL
-example has no server: a test of the CLI generates its route.
+Applications, one directory per language and topic. Each has tests that start it and check its responses. The SQL example
+has no server.
 
 - [Rust](rust/README.md)
 - [Python](python/README.md)
@@ -15,6 +15,14 @@ example has no server: a test of the CLI generates its route.
 - [SQL](sql/get-user/README.md)
 
 Spikard is experimental and pre-1.0: the examples follow the current source, not the latest release.
+
+These examples do not work with the current source. They wait for changes to the packages:
+
+- `php/`: all. The package has no class `Spikard\App`; its `App` is global and has no `registerRoute`.
+- `go/` and `csharp/`: all. They use handler types, such as `Request`, that the packages do not have.
+- `elixir/hello-world`, `elixir/error-handling` and the handler test of `elixir/testing`. `Spikard.Request` is named
+  `Spikard.Conn`.
+- `typescript/auth`. The `App` of the package has no authentication options yet. The type check of `typescript/` also fails, because the types of the package reject `app.get(path, handler)`.
 
 ## Test the examples
 

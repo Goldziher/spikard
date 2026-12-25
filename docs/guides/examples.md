@@ -4,6 +4,14 @@ Each program on this page is a file in [`examples/`](https://github.com/Goldzihe
 starts it and checks its responses. A binding without a tab has no example for the topic yet; the README of its language
 in that directory gives the reason.
 
+!!! warning "Some programs do not work with the current packages"
+    - PHP: every program. The package has no class `Spikard\App`; its `App` is global and has no `registerRoute`.
+    - Go and C#: every program. They use handler types, such as `Request`, that the packages do not have.
+    - Elixir: the programs that read a path parameter, and the handler test. `Spikard.Request` is named `Spikard.Conn`.
+    - TypeScript: the authentication program. The `App` of the package has no authentication options yet, so do not use
+      this program. The types of the package also reject the call `app.get(path, handler)`, which works at
+      run time.
+
 ## Validate a request body
 
 Each route declares what it accepts. A body that does not match gets a `422` response with problem details, and the
