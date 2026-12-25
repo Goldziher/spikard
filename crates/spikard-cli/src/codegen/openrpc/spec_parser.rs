@@ -8,6 +8,7 @@ use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
@@ -184,7 +185,7 @@ pub fn parse_openrpc_schema(path: &Path) -> Result<OpenRpcSpec> {
     let content =
         fs::read_to_string(path).with_context(|| format!("Failed to read OpenRPC file: {}", path.display()))?;
 
-    let spec: OpenRpcSpec = if path.extension().and_then(|s| s.to_str()) == Some("json") {
+    let spec: OpenRpcSpec = if path.extension().and_then(OsStr::to_str) == Some("json") {
         serde_json::from_str(&content)
             .with_context(|| format!("Failed to parse OpenRPC JSON from {}", path.display()))?
     } else {

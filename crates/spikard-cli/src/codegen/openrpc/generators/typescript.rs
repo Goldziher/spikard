@@ -295,7 +295,7 @@ fn object_schema_to_zod(schema: &Value) -> String {
         if !required_fields.iter().any(|required| required == field_name) {
             field_zod.push_str(".optional()");
         }
-        lines.push_str(&format!("  {}: {field_zod},\n", field_name));
+        lines.push_str(&format!("  {field_name}: {field_zod},\n"));
     }
 
     lines.push_str("})");

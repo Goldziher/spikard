@@ -236,7 +236,7 @@ fn generate_named_schema(type_name: &str, schema: &Value) -> String {
             let is_required = required.iter().any(|required_name| required_name == field_name);
             let field_type = schema_to_rust_type(type_name, field_name, field_schema, is_required);
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{}\")]\n", field_name));
+                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
             }
             if !is_required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");

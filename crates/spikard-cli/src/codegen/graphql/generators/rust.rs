@@ -19,8 +19,6 @@ pub struct RustGenerator {
     include_serde: bool,
     /// Include Debug derives
     include_debug: bool,
-    /// Use Result<T> return types for resolvers
-    use_result_types: bool,
 }
 
 impl RustGenerator {
@@ -30,7 +28,6 @@ impl RustGenerator {
         Self {
             include_serde: true,
             include_debug: true,
-            use_result_types: true,
         }
     }
 
@@ -47,14 +44,6 @@ impl RustGenerator {
     #[must_use]
     pub const fn without_debug(mut self) -> Self {
         self.include_debug = false;
-        self
-    }
-
-    /// Builder method to use bare types instead of Result
-    #[allow(dead_code)]
-    #[must_use]
-    pub const fn with_bare_types(mut self) -> Self {
-        self.use_result_types = false;
         self
     }
 
@@ -357,18 +346,11 @@ impl RustGenerator {
                 }
 
                 let return_type = self.map_type(&field.type_name, field.is_nullable, field.is_list);
-                if self.use_result_types {
-                    code.push_str(&format!(") -> async_graphql::Result<{return_type}> {{\n"));
-                    code.push_str(&format!(
-                        "        Err(async_graphql::Error::new(\"Implement query resolver for {}\"))\n",
-                        field.name
-                    ));
-                } else {
-                    code.push_str(&format!(") -> {return_type} {{\n"));
-                    code.push_str(
-                        "        unreachable!(\"Enable result-based resolver stubs for safe scaffolding\")\n",
-                    );
-                }
+                code.push_str(&format!(") -> async_graphql::Result<{return_type}> {{\n"));
+                code.push_str(&format!(
+                    "        Err(async_graphql::Error::new(\"Implement query resolver for {}\"))\n",
+                    field.name
+                ));
                 code.push_str("    }\n");
             }
         }
@@ -395,18 +377,11 @@ impl RustGenerator {
                 }
 
                 let return_type = self.map_type(&field.type_name, field.is_nullable, field.is_list);
-                if self.use_result_types {
-                    code.push_str(&format!(") -> async_graphql::Result<{return_type}> {{\n"));
-                    code.push_str(&format!(
-                        "        Err(async_graphql::Error::new(\"Implement mutation resolver for {}\"))\n",
-                        field.name
-                    ));
-                } else {
-                    code.push_str(&format!(") -> {return_type} {{\n"));
-                    code.push_str(
-                        "        unreachable!(\"Enable result-based resolver stubs for safe scaffolding\")\n",
-                    );
-                }
+                code.push_str(&format!(") -> async_graphql::Result<{return_type}> {{\n"));
+                code.push_str(&format!(
+                    "        Err(async_graphql::Error::new(\"Implement mutation resolver for {}\"))\n",
+                    field.name
+                ));
                 code.push_str("    }\n");
             }
 
@@ -438,10 +413,9 @@ impl RustGenerator {
 
                 let item_type = self.map_type_with_list_item_nullability(&field.type_name, false, false, false);
                 code.push_str(&format!(
-                    ") -> impl futures_util::stream::Stream<Item = {}> {{\n",
-                    item_type
+                    ") -> impl futures_util::stream::Stream<Item = {item_type}> {{\n"
                 ));
-                code.push_str(&format!("        futures_util::stream::empty::<{}>()\n", item_type));
+                code.push_str(&format!("        futures_util::stream::empty::<{item_type}>()\n"));
                 code.push_str("    }\n");
             }
             code.push_str("}\n\n");
@@ -645,9 +619,8 @@ mod tests {
 
     #[test]
     fn test_generator_builder_methods() {
-        let generator = RustGenerator::new().without_serde().without_debug().with_bare_types();
+        let generator = RustGenerator::new().without_serde().without_debug();
         assert!(!generator.include_serde);
         assert!(!generator.include_debug);
-        assert!(!generator.use_result_types);
     }
 }

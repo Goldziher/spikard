@@ -9,6 +9,7 @@ use graphql_parser::schema::{Document, ObjectType, TypeDefinition, parse_schema}
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
@@ -295,7 +296,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
                     is_nullable: is_nullable_type(&arg.value_type),
                     is_list: is_list_type(&arg.value_type),
                     list_item_nullable: extract_list_item_nullability(&arg.value_type),
-                    default_value: arg.default_value.as_ref().map(|v| format_default_value(v)),
+                    default_value: arg.default_value.as_ref().map(format_default_value),
                     description: arg.description.clone(),
                 })
                 .collect();
@@ -429,7 +430,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
                             is_nullable: is_nullable_type(&f.value_type),
                             is_list: is_list_type(&f.value_type),
                             list_item_nullable: extract_list_item_nullability(&f.value_type),
-                            default_value: f.default_value.as_ref().map(|v| format_default_value(v)),
+                            default_value: f.default_value.as_ref().map(format_default_value),
                             description: f.description.clone(),
                         })
                         .collect();
@@ -511,7 +512,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
 ///
 /// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_graphql_schema(path: &Path) -> Result<GraphQLSchema> {
-    let ext = path.extension().and_then(|s| s.to_str()).map(str::to_lowercase);
+    let ext = path.extension().and_then(OsStr::to_str).map(str::to_lowercase);
 
     match ext.as_deref() {
         Some("json") => {
@@ -642,8 +643,7 @@ fn parse_graphql_introspection_value(_value: &Value) -> Result<GraphQLSchema> {
             schema.subscriptions = gql_type.fields;
         } else if schema.types.insert(name.clone(), gql_type).is_some() {
             return Err(anyhow!(
-                "Duplicate type definition: '{}' is defined more than once in the schema",
-                name
+                "Duplicate type definition: '{name}' is defined more than once in the schema"
             ));
         }
     }
@@ -778,7 +778,7 @@ fn format_default_value(value: &graphql_parser::schema::Value<String>) -> String
         Value::Null => "null".to_string(),
         Value::Enum(e) => e.clone(),
         Value::List(items) => {
-            let formatted: Vec<String> = items.iter().map(|v| format_default_value(v)).collect();
+            let formatted: Vec<String> = items.iter().map(format_default_value).collect();
             format!("[{}]", formatted.join(", "))
         }
         Value::Object(fields) => {
@@ -825,7 +825,7 @@ fn extract_fields_from_object(obj: &ObjectType<String>) -> Vec<GraphQLField> {
                     is_nullable: is_nullable_type(&arg.value_type),
                     is_list: is_list_type(&arg.value_type),
                     list_item_nullable: extract_list_item_nullability(&arg.value_type),
-                    default_value: arg.default_value.as_ref().map(|v| format_default_value(v)),
+                    default_value: arg.default_value.as_ref().map(format_default_value),
                     description: arg.description.clone(),
                 })
                 .collect(),
@@ -855,7 +855,7 @@ fn extract_fields_from_interface(interface: &graphql_parser::schema::InterfaceTy
                     is_nullable: is_nullable_type(&arg.value_type),
                     is_list: is_list_type(&arg.value_type),
                     list_item_nullable: extract_list_item_nullability(&arg.value_type),
-                    default_value: arg.default_value.as_ref().map(|v| format_default_value(v)),
+                    default_value: arg.default_value.as_ref().map(format_default_value),
                     description: arg.description.clone(),
                 })
                 .collect(),

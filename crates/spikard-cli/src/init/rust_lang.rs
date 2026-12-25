@@ -53,7 +53,7 @@ impl ProjectScaffolder for RustScaffolder {
 
     fn next_steps(&self, project_name: &str) -> Vec<String> {
         vec![
-            format!("cd {}", project_name),
+            format!("cd {project_name}"),
             "cargo test".to_string(),
             "cargo run".to_string(),
         ]

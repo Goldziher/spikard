@@ -21,6 +21,11 @@ impl TypeScriptGenerator {
         Self { spec, dto }
     }
 
+    /// Render the TypeScript server module of the schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the schema uses a construct that has no TypeScript counterpart.
     pub fn generate(&self) -> Result<String> {
         let mut output = String::new();
 

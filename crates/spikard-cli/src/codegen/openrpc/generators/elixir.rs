@@ -311,10 +311,7 @@ fn schema_to_typespec(spec: &OpenRpcSpec, schema: &Value, nullable: bool, ref_pr
 
     let base = if let Some(reference_name) = schema_ref_name(schema) {
         let type_name = component_type_name(reference_name);
-        match ref_prefix {
-            Some(prefix) => format!("{prefix}.{type_name}()"),
-            None => format!("{type_name}()"),
-        }
+        ref_prefix.map_or_else(|| format!("{type_name}()"), |prefix| format!("{prefix}.{type_name}()"))
     } else if let Some(enum_values) = resolved.get("enum").and_then(Value::as_array) {
         if enum_values.is_empty() {
             "String.t()".to_string()
@@ -333,10 +330,10 @@ fn schema_to_typespec(spec: &OpenRpcSpec, schema: &Value, nullable: bool, ref_pr
             Some("number") => "float()".to_string(),
             Some("boolean") => "boolean()".to_string(),
             Some("array") => {
-                let item_type = resolved
-                    .get("items")
-                    .map(|item| schema_to_typespec(spec, item, false, ref_prefix))
-                    .unwrap_or_else(|| "term()".to_string());
+                let item_type = resolved.get("items").map_or_else(
+                    || "term()".to_string(),
+                    |item| schema_to_typespec(spec, item, false, ref_prefix),
+                );
                 format!("[{item_type}]")
             }
             Some("object") => object_typespec(spec, resolved, ref_prefix),

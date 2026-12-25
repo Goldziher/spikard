@@ -139,7 +139,7 @@ Process.sleep(:infinity)
     }
 
     fn generate_gitignore(&self) -> String {
-        r#"/_build/
+        r"/_build/
 /deps/
 /cover/
 /.elixir_ls/
@@ -147,7 +147,7 @@ Process.sleep(:infinity)
 erl_crash.dump
 *.ez
 .DS_Store
-"#
+"
         .to_string()
     }
 }
@@ -168,7 +168,7 @@ impl ProjectScaffolder for ElixirScaffolder {
                 self.generate_router(project_name),
             ),
             ScaffoldedFile::new(
-                PathBuf::from(format!("test/{}_test.exs", app_name)),
+                PathBuf::from(format!("test/{app_name}_test.exs")),
                 self.generate_test(project_name),
             ),
             ScaffoldedFile::new(PathBuf::from("test/test_helper.exs"), "ExUnit.start()\n".to_string()),
@@ -179,7 +179,7 @@ impl ProjectScaffolder for ElixirScaffolder {
 
     fn next_steps(&self, project_name: &str) -> Vec<String> {
         vec![
-            format!("cd {}", project_name),
+            format!("cd {project_name}"),
             "mix deps.get".to_string(),
             "mix test".to_string(),
             "mix run --no-halt run.exs".to_string(),

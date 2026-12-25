@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use asyncapiv3::spec::{AsyncApiSpec, AsyncApiV3Spec};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
@@ -46,7 +47,7 @@ pub fn parse_asyncapi_schema(path: &Path) -> Result<AsyncApiV3Spec> {
     let content =
         fs::read_to_string(path).with_context(|| format!("Failed to read AsyncAPI file: {}", path.display()))?;
 
-    let spec: AsyncApiSpec = if path.extension().and_then(|s| s.to_str()) == Some("json") {
+    let spec: AsyncApiSpec = if path.extension().and_then(OsStr::to_str) == Some("json") {
         serde_json::from_str(&content)
             .with_context(|| format!("Failed to parse AsyncAPI JSON from {}", path.display()))?
     } else {
@@ -160,9 +161,8 @@ fn build_message_definition(
     message_name: &str,
     spec_doc: &Value,
 ) -> Result<Option<MessageDefinition>> {
-    let schema = match extract_schema_from_message(message, message_name, spec_doc)? {
-        Some(schema) => schema,
-        None => return Ok(None),
+    let Some(schema) = extract_schema_from_message(message, message_name, spec_doc)? else {
+        return Ok(None);
     };
     let schema = resolve_schema_tree(spec_doc, &schema, 32);
 
@@ -251,14 +251,14 @@ fn extract_schema_from_message(
 pub fn generate_example_from_schema(schema: &Value) -> Result<Vec<Value>> {
     let mut examples = Vec::new();
 
-    if let Some(schema_examples) = schema.get("examples").and_then(|e| e.as_array()) {
+    if let Some(schema_examples) = schema.get("examples").and_then(Value::as_array) {
         examples.extend(schema_examples.clone());
     }
 
     if examples.is_empty()
         && schema
             .get("type")
-            .and_then(|value| value.as_str())
+            .and_then(Value::as_str)
             .is_some_and(|ty| ty.eq_ignore_ascii_case("array"))
     {
         if let Some(items) = schema.get("items") {
@@ -284,17 +284,17 @@ pub fn generate_example_from_schema(schema: &Value) -> Result<Vec<Value>> {
     }
 
     if examples.is_empty()
-        && let Some(obj) = schema.get("properties").and_then(|p| p.as_object())
+        && let Some(obj) = schema.get("properties").and_then(Value::as_object)
     {
         let mut example = serde_json::Map::new();
 
         for (prop_name, prop_schema) in obj {
             let example_value = if let Some(const_val) = prop_schema.get("const") {
                 const_val.clone()
-            } else if let Some(type_str) = prop_schema.get("type").and_then(|t| t.as_str()) {
+            } else if let Some(type_str) = prop_schema.get("type").and_then(Value::as_str) {
                 match type_str {
                     "string" => {
-                        if let Some(format) = prop_schema.get("format").and_then(|f| f.as_str()) {
+                        if let Some(format) = prop_schema.get("format").and_then(Value::as_str) {
                             match format {
                                 "date-time" => Value::String("2024-01-15T10:30:00Z".to_string()),
                                 "date" => Value::String("2024-01-15".to_string()),
@@ -616,7 +616,7 @@ pub fn collect_message_operations(
         if let Some(message_refs) = &operation.messages {
             for reference in message_refs {
                 if let Some(name) = resolve_message_from_ref(&reference.reference) {
-                    let resolved_name = aliases.get(&name).cloned().unwrap_or(name.clone());
+                    let resolved_name = aliases.get(&name).cloned().unwrap_or_else(|| name.clone());
                     map.entry(resolved_name).or_default().push(MessageOperationMetadata {
                         name: op_name.clone(),
                         action: operation_action_name(&operation.action).to_string(),
@@ -643,9 +643,8 @@ pub fn collect_channel_operations(spec: &AsyncApiV3Spec) -> HashMap<String, Vec<
             Either::Left(_) => continue,
         };
 
-        let channel_path = match resolve_channel_from_ref(&operation.channel.reference) {
-            Some(path) => path,
-            None => continue,
+        let Some(channel_path) = resolve_channel_from_ref(&operation.channel.reference) else {
+            continue;
         };
 
         let messages = operation

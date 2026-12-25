@@ -82,8 +82,7 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
             if protocol == "websocket" { "WebSocket" } else { "SSE" }
         ));
         code.push_str(&format!(
-            "    Enum.each(AsyncApiFixtures.{}_fixtures(), &print_fixture/1)\n",
-            protocol
+            "    Enum.each(AsyncApiFixtures.{protocol}_fixtures(), &print_fixture/1)\n"
         ));
         code.push_str("    :ok\n");
         code.push_str("  end\n\n");
@@ -365,8 +364,7 @@ fn generate_sse_handler(channel: &ChannelInfo) -> String {
         .message_definitions
         .iter()
         .find(|message| message.schema.is_some())
-        .map(|message| message.name.clone())
-        .unwrap_or_else(|| channel.name.clone());
+        .map_or_else(|| channel.name.clone(), |message| message.name.clone());
     let mut code = String::new();
     code.push_str(&format!("defmodule {producer_module} do\n"));
     code.push_str("  @moduledoc false\n");
@@ -457,7 +455,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
             .collect::<Vec<_>>()
             .join(", "),
     );
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("  @type t :: %__MODULE__{\n");
     for (index, (field_name, field_schema)) in fields.iter().enumerate() {
         let suffix = if index + 1 == fields.len() { "" } else { "," };
@@ -569,10 +567,10 @@ fn schema_to_elixir_type(module_name: &str, field_name: &str, schema: &Value, re
             Some("number") => "float()".to_string(),
             Some("boolean") => "boolean()".to_string(),
             Some("array") => {
-                let item_type = schema
-                    .get("items")
-                    .map(|items| schema_to_array_item_type(module_name, field_name, items))
-                    .unwrap_or_else(|| "term()".to_string());
+                let item_type = schema.get("items").map_or_else(
+                    || "term()".to_string(),
+                    |items| schema_to_array_item_type(module_name, field_name, items),
+                );
                 format!("[{item_type}]")
             }
             Some("object") => {
@@ -664,10 +662,10 @@ fn schema_from_map_expr(module_name: &str, field_name: &str, schema: &Value, req
             }
         }
         Some("array") => {
-            let coercer = schema
-                .get("items")
-                .map(|items| array_item_coercer_expr(module_name, field_name, items))
-                .unwrap_or_else(|| "&Function.identity/1".to_string());
+            let coercer = schema.get("items").map_or_else(
+                || "&Function.identity/1".to_string(),
+                |items| array_item_coercer_expr(module_name, field_name, items),
+            );
             format!("{accessor}(payload, \"{key}\", fn value -> Assertions.coerce_list(value, {coercer}) end)")
         }
         _ => format!("{accessor}(payload, \"{key}\", fn value -> {{:ok, value}} end)"),

@@ -81,7 +81,7 @@ fn object_to_typescript(schema: &Value) -> String {
     let mut fields = Vec::new();
     let required = required_set(schema);
 
-    if let Some(props) = schema.get("properties").and_then(|v| v.as_object()) {
+    if let Some(props) = schema.get("properties").and_then(Value::as_object) {
         for (name, subschema) in props {
             let optional = !required.contains(name);
             let ts_type = schema_to_typescript(subschema, optional);
@@ -154,7 +154,7 @@ fn object_to_zod(schema: &Value) -> String {
     let mut fields = Vec::new();
     let required = required_set(schema);
 
-    if let Some(props) = schema.get("properties").and_then(|v| v.as_object()) {
+    if let Some(props) = schema.get("properties").and_then(Value::as_object) {
         for (name, subschema) in props {
             let optional = !required.contains(name);
             let expr = schema_to_zod(subschema, optional);
@@ -172,7 +172,7 @@ fn object_to_zod(schema: &Value) -> String {
 fn detect_type(schema: &Value) -> Option<&str> {
     match schema.get("type") {
         Some(Value::String(single)) => Some(single.as_str()),
-        Some(Value::Array(types)) => types.iter().filter_map(|value| value.as_str()).find(|ty| *ty != "null"),
+        Some(Value::Array(types)) => types.iter().filter_map(Value::as_str).find(|ty| *ty != "null"),
         _ => {
             if schema.get("properties").is_some() {
                 Some("object")
@@ -188,7 +188,7 @@ fn detect_type(schema: &Value) -> Option<&str> {
 fn required_set(schema: &Value) -> std::collections::HashSet<String> {
     schema
         .get("required")
-        .and_then(|v| v.as_array())
+        .and_then(Value::as_array)
         .map(|values| {
             values
                 .iter()

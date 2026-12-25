@@ -242,9 +242,10 @@ fn default_value(schema: &ProtobufSchema, field: &FieldDef) -> String {
                 .enums
                 .get(name)
                 .and_then(|enum_def| enum_def.values.first())
-                .map_or("nil".to_string(), |value| {
-                    format!(":{}", value.name.to_ascii_lowercase())
-                }),
+                .map_or_else(
+                    || "nil".to_string(),
+                    |value| format!(":{}", value.name.to_ascii_lowercase()),
+                ),
             ProtoType::Message(_) => "nil".to_string(),
         },
     }

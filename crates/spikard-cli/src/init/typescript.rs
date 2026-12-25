@@ -65,7 +65,7 @@ impl ProjectScaffolder for TypeScriptScaffolder {
     fn next_steps(&self, project_name: &str) -> Vec<String> {
         let kebab_name = project_name.replace('_', "-").to_lowercase();
         vec![
-            format!("cd {}", kebab_name),
+            format!("cd {kebab_name}"),
             "pnpm install".to_string(),
             "pnpm dev".to_string(),
         ]

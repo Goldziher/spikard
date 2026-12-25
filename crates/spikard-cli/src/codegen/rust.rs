@@ -29,6 +29,11 @@ impl RustGenerator {
         Self { spec, style }
     }
 
+    /// Render the Rust server module of the schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the schema uses a construct that has no Rust counterpart.
     pub fn generate(&self) -> Result<String> {
         let mut output = String::new();
         match self.style {
@@ -114,9 +119,7 @@ use spikard::{{{}}};
                         output.push_str(&self.generate_model_struct(name, schema)?);
                         output.push('\n');
                     }
-                    ReferenceOr::Reference { .. } => {
-                        continue;
-                    }
+                    ReferenceOr::Reference { .. } => {}
                 }
             }
         }
@@ -579,10 +582,10 @@ use spikard::{{{}}};
 
         let mut builder = format!("{builder_fn}(\"{escaped_path}\")");
         builder.push_str(&format!(".handler_name(\"{handler_name}\")"));
-        if let Some(ref req_ty) = request_type {
+        if let Some(req_ty) = &request_type {
             builder.push_str(&format!(".request_body::<{req_ty}>()"));
         }
-        if let Some(ref resp_ty) = response_type {
+        if let Some(resp_ty) = &response_type {
             builder.push_str(&format!(".response_body::<{resp_ty}>()"));
         }
         registrations.push_str(&format!("    app.route({builder}, {handler_name})?;\n"));

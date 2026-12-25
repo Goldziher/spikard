@@ -30,6 +30,11 @@ impl PythonGenerator {
         Self { spec, dto, registry }
     }
 
+    /// Render the Python server module of the schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the schema uses a construct that has no Python counterpart.
     pub fn generate(&self) -> Result<String> {
         let mut output = String::new();
 

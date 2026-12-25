@@ -76,12 +76,12 @@ fn render_types(schema: &GraphQLSchema) -> String {
         match type_def.kind {
             TypeKind::Scalar => {
                 code.push_str(&format!(
-                    r#"defmodule {root}.Scalars.{module_name} do
+                    r"defmodule {root}.Scalars.{module_name} do
   @moduledoc false
   @type t :: String.t()
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -98,12 +98,12 @@ end
                 };
 
                 code.push_str(&format!(
-                    r#"defmodule {root}.Enums.{module_name} do
+                    r"defmodule {root}.Enums.{module_name} do
   @moduledoc false
   @type t :: {union}
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -120,12 +120,12 @@ end
                 };
 
                 code.push_str(&format!(
-                    r#"defmodule {root}.Unions.{module_name} do
+                    r"defmodule {root}.Unions.{module_name} do
   @moduledoc false
   @type t :: {union}
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -154,12 +154,12 @@ end
                 };
 
                 code.push_str(&format!(
-                    r#"defmodule {root}.Types.{module_name} do
+                    r"defmodule {root}.Types.{module_name} do
   @moduledoc false
   @type t :: {body}
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -193,12 +193,12 @@ end
                 };
 
                 code.push_str(&format!(
-                    r#"defmodule {root}.Inputs.{module_name} do
+                    r"defmodule {root}.Inputs.{module_name} do
   @moduledoc false
   @type t :: {body}
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -768,13 +768,11 @@ fn placeholder_scalar_or_object(
                 TypeKind::Enum => type_def
                     .enum_values
                     .first()
-                    .map_or(":unknown".to_string(), |value| format!(":{}", value.name)),
-                TypeKind::Union => type_def
-                    .possible_types
-                    .first()
-                    .map_or("%{}".to_string(), |possible_type| {
-                        placeholder_scalar_or_object(schema, possible_type, indent_level, visited)
-                    }),
+                    .map_or_else(|| ":unknown".to_string(), |value| format!(":{}", value.name)),
+                TypeKind::Union => type_def.possible_types.first().map_or_else(
+                    || "%{}".to_string(),
+                    |possible_type| placeholder_scalar_or_object(schema, possible_type, indent_level, visited),
+                ),
                 TypeKind::Object | TypeKind::Interface => {
                     if !visited.insert(custom.to_string()) {
                         return "%{}".to_string();
