@@ -4,9 +4,9 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 
 !!! warning "Experimental"
 
-    Spikard is experimental and pre-1.0. APIs change between releases and not every binding is at the
-    same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted
-    at this stage: [open an issue](https://github.com/Goldziher/spikard/issues) if something is
+    Spikard is experimental and pre-1.0. APIs change between releases and [the bindings differ in
+    what they support](reference/support-matrix.md), so it is not yet recommended for production.
+    Feedback is genuinely wanted at this stage: [open an issue](https://github.com/Goldziher/spikard/issues) if something is
     wrong, awkward, or missing.
 
 ## Binding tiers
@@ -48,7 +48,7 @@ No tier is in force before 1.0.0. See [Versioning and stability](concepts/versio
 - **[Comparison](comparison.md)** – Spikard next to FastAPI, Hono, Rails and Axum.
 - **[Guides](guides/routing.md)** – Routing, requests/responses, middleware, validation, dependency injection, deployment.
 - **[Concepts](concepts/architecture.md)** – Architecture, runtime model, validation, middleware, streaming internals.
-- **[Reference](reference/feature-parity.md)** – Cross-language feature parity, types, and configuration surface.
+- **[Reference](reference/support-matrix.md)** – Support matrix of the bindings, types, and configuration surface.
 - **[CLI](cli/usage.md)** – Scaffolding projects and running the code generators with `spikard-cli`.
 - **[Security policy](https://github.com/Goldziher/spikard/blob/main/SECURITY.md)** – Supported versions and how to report a vulnerability.
 - **[ADRs](adr-index.md)** – Design history and rationale behind the runtime.

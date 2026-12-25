@@ -147,12 +147,12 @@ gem '{{ package_name }}'
 
 ### System Requirements
 
+The [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) lists the platforms of each binding.
+
 {% if language == "python" %}
 - **Python {{ facts.minimum.python }}+** required
-- Prebuilt packages: see [platform support](https://goldziher.github.io/spikard/reference/platform-support/)
 {% elif language == "typescript" %}
 - **Node.js {{ facts.minimum.node }}+** required (NAPI-RS native bindings)
-- Prebuilt packages: see [platform support](https://goldziher.github.io/spikard/reference/platform-support/)
 {% elif language == "go" %}
 - **Go {{ facts.minimum.go }}+** required; needs `spikard-ffi` static library at link time
 {% elif language == "java" %}
@@ -174,7 +174,7 @@ gem '{{ package_name }}'
 {% elif language == "gleam" %}
 - **Gleam 1.0+** and **Erlang/OTP 25+** required
 {% elif language == "swift" %}
-- **Swift {{ facts.minimum.swift }}+** / macOS {{ facts.minimum.macos }}+ or Linux required
+- **Swift {{ facts.minimum.swift }}+** required
 {% elif language == "zig" %}
 - **Zig {{ facts.minimum.zig }}+** required; needs `spikard-ffi` static library at link time
 {% elif language == "ffi" %}

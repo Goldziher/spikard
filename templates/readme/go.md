@@ -27,7 +27,7 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via CG
 - **Go module over Rust core** — Route definitions, request extraction, validation, and middleware through Go structs and errors
 - **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, JSON-RPC 2.0 — shared Rust implementation across all bindings
 - **Static-link workflow** — Build against `spikard-ffi` and ship a self-contained binary, no runtime library needed
-- **Cross-binding parity** — Behavior matches Python, Node.js, Ruby, PHP, Elixir, Java, .NET, Kotlin, Dart, Swift, Zig, WASM, Rust, and C FFI packages
+- **Shared fixtures** — The [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 
 ## Installation
 

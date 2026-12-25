@@ -35,7 +35,7 @@ every binding works ([#212](https://github.com/Goldziher/spikard/issues/212)).
 | --- | --- | --- |
 | Fixes for the private security advisories from the December 2026 audit | In progress | [#136](https://github.com/Goldziher/spikard/issues/136) |
 | Green, required CI on `main`, and a release pipeline that verifies every artifact before it publishes any | In progress | [#279](https://github.com/Goldziher/spikard/issues/279) |
-| Correction of false claims in the README, docs, parity matrix and agent files | In progress | [#374](https://github.com/Goldziher/spikard/issues/374) |
+| Correction of false claims in the README, docs and agent files | In progress | [#374](https://github.com/Goldziher/spikard/issues/374) |
 | E2E suites that exercise the real binding, and labels on the suites that do not | In progress | [#212](https://github.com/Goldziher/spikard/issues/212) |
 
 ## Planned for 1.0.0
@@ -79,7 +79,7 @@ test.
 | No open issue has both `priority: p0` and the `v1.0.0` milestone, and no draft advisory from the December 2026 audit is unresolved | In progress | [#132](https://github.com/Goldziher/spikard/issues/132), [#136](https://github.com/Goldziher/spikard/issues/136) |
 | Required status checks protect `main`, and they are green | In progress | [#279](https://github.com/Goldziher/spikard/issues/279) |
 | Every Tier 1 binding passes the real-binding e2e suite for every fixture category in its feature set | Planned | [#212](https://github.com/Goldziher/spikard/issues/212), [#213](https://github.com/Goldziher/spikard/issues/213) |
-| The feature parity matrix is generated from binding exports and test results, not written by hand | Planned | [#230](https://github.com/Goldziher/spikard/issues/230) |
+| The [support matrix](reference/support-matrix.md) is generated from binding exports and test results, not written by hand | In progress | [#230](https://github.com/Goldziher/spikard/issues/230) |
 | Every code block on the docs site and in package READMEs comes from an example that CI compiled and ran | Planned | [#374](https://github.com/Goldziher/spikard/issues/374) |
 | `cargo semver-checks` and the per-binding API snapshots are in CI | Planned | [#147](https://github.com/Goldziher/spikard/issues/147) |
 | A release candidate was published to every registry from one workflow run, with attestations, and the published-package tests installed it from the registries | Planned | [#279](https://github.com/Goldziher/spikard/issues/279) |

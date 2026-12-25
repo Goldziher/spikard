@@ -34,7 +34,7 @@
 
 ## Reference
 
-- [Feature Parity](https://goldziher.github.io/spikard/reference/feature-parity/): Support matrix for WebSocket, SSE, gRPC, GraphQL, auth across all bindings.
+- [Support Matrix](https://goldziher.github.io/spikard/reference/support-matrix/): Tier, oldest runtime, platforms, install channel, exported features and test results of each binding.
 - [Types](https://goldziher.github.io/spikard/reference/types/): Core request/response types, ServerConfig, exception hierarchy.
 - [Configuration](https://goldziher.github.io/spikard/reference/configuration/): All ServerConfig fields with type, default, and override scope.
 - [Errors](https://goldziher.github.io/spikard/reference/errors/): Exception types, error codes, ProblemDetails format.
@@ -48,18 +48,18 @@
 ## Installation snippets
 
 - **Rust**: `cargo add {{ package.rust }}` (Rust ≥ {{ minimum.rust }})
-- **Python**: `pip install {{ package.python }}` (Python ≥ {{ minimum.python }})
-- **TypeScript**: `pnpm add {{ package.node }}` (Node ≥ {{ minimum.node }})
-- **Ruby**: `gem install {{ package.ruby }}` (Ruby ≥ {{ minimum.ruby }})
-- **PHP**: `composer require {{ package.php }}` (PHP ≥ {{ minimum.php }})
-- **Elixir**: `{:{{ package.elixir }}, "~> {{ version_minor }}"}` in mix.exs (Elixir ≥ {{ minimum.elixir }})
-- **Go**: `go get {{ package.go }}` (Go ≥ {{ minimum.go }})
-- **Java**: Maven artifact `{{ package.java }}:{{ version }}` (Java ≥ {{ minimum.java }})
-- **C#**: `dotnet add package {{ package.csharp }}` (.NET ≥ {{ minimum.csharp }})
-- **Kotlin**: `implementation("{{ package.kotlin }}:{{ version }}")` (built with Kotlin {{ minimum.kotlin }} for JVM {{ minimum.kotlin_jvm }})
-- **Dart**: `dart pub add {{ package.dart }}` (Dart ≥ {{ minimum.dart }})
-- **Swift**: `.package(url: "https://github.com/Goldziher/spikard.git", from: "{{ version }}")` in Package.swift (Swift ≥ {{ minimum.swift }})
-- **Zig**: `zig fetch --save=spikard https://github.com/Goldziher/spikard/archive/v{{ version }}.tar.gz` (Zig ≥ {{ minimum.zig }})
+- **Python**: `pip install {{ package.python }}`
+- **TypeScript**: `pnpm add {{ package.node }}`
+- **Ruby**: `gem install {{ package.ruby }}`
+- **PHP**: `composer require {{ package.php }}`
+- **Elixir**: `{:{{ package.elixir }}, "~> {{ version_minor }}"}` in mix.exs
+- **Go**: `go get {{ package.go }}`
+- **Java**: Maven artifact `{{ package.java }}:{{ version }}`
+- **C#**: `dotnet add package {{ package.csharp }}`
+- **Kotlin**: `implementation("{{ package.kotlin }}:{{ version }}")`
+- **Dart**: `dart pub add {{ package.dart }}`
+- **Swift**: `.package(url: "https://github.com/Goldziher/spikard.git", from: "{{ version }}")` in Package.swift
+- **Zig**: `zig fetch --save=spikard https://github.com/Goldziher/spikard/archive/v{{ version }}.tar.gz`
 - **C**: {{ package.c }} header + shared library from releases
 - **WASM**: `pnpm add {{ package.wasm }}`
 

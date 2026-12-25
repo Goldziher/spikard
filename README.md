@@ -78,8 +78,9 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 ---
 
 > [!IMPORTANT]
-> **spikard is experimental and pre-1.0.** APIs change between releases, and not every binding is at
-> the same level of maturity. It is not yet recommended for production.
+> **spikard is experimental and pre-1.0.** APIs change between releases, and the bindings
+> [differ in what they support](https://goldziher.github.io/spikard/reference/support-matrix/). It is not yet
+> recommended for production.
 >
 > That is also the invitation: this is the point where feedback actually shapes the design. If you try
 > it and something is wrong, awkward, or missing, please

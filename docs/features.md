@@ -4,8 +4,8 @@ This page lists what works today. Every item links to a test, an example or a re
 [roadmap](roadmap.md) holds planned work, and [Versioning and stability](concepts/versioning.md) states what a
 version promises.
 
-A support matrix generated from test results will replace the lists on this page
-([#230](https://github.com/Goldziher/spikard/issues/230)). Until then, the lists are written by hand.
+The lists are written by hand. The [support matrix](reference/support-matrix.md) is generated: it shows what each binding
+exports and which fixtures its test suite passes.
 
 ## Rust HTTP runtime
 

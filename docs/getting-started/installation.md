@@ -1,7 +1,8 @@
 # Installation
 
-Spikard ships a Rust core plus 14 language bindings. Install only what you need; every binding shares the same runtime behavior.
-[Platform support](../reference/platform-support.md) lists the prebuilt packages for each operating system, CPU and language version.
+Spikard ships a Rust core plus 14 language bindings. Install only what you need.
+The [support matrix](../reference/support-matrix.md) shows the tier, oldest runtime version and platforms of each binding,
+and the fixtures its test suite passes.
 
 ## Install by binding
 
@@ -11,15 +12,11 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     pip install {{ package.python }}
     ```
 
-    Requires Python ≥ {{ minimum.python }}. Wheels ship for CPython {{ runtimes.python }}.
-
 === "TypeScript / Node"
 
     ```bash
     pnpm add {{ package.node }}
     ```
-
-    Requires Node ≥ {{ minimum.node }}. The package has prebuilt binaries.
 
 === "Ruby"
 
@@ -27,7 +24,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     gem install {{ package.ruby }}
     ```
 
-    Requires Ruby ≥ {{ minimum.ruby }}. Precompiled gems available; source builds require Rust.
+    A platform without a precompiled gem builds the extension from source, which requires Rust.
 
 === "PHP"
 
@@ -35,7 +32,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     composer require {{ package.php }}
     ```
 
-    Requires PHP ≥ {{ minimum.php }}. For CI or non-interactive Composer runs:
+    For CI or non-interactive Composer runs:
 
     ```bash
     composer config allow-plugins.{{ package.php }} true
@@ -50,15 +47,13 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     {:{{ package.elixir }}, "~> {{ version_minor }}"}
     ```
 
-    Requires Elixir ≥ {{ minimum.elixir }}. Precompiled NIFs available; source builds require Rust.
+    A platform without a precompiled NIF builds it from source, which requires Rust.
 
 === "Go"
 
     ```bash
     go get {{ package.go }}
     ```
-
-    Requires Go ≥ {{ minimum.go }}.
 
 === "Java"
 
@@ -72,15 +67,11 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     </dependency>
     ```
 
-    Requires Java ≥ {{ minimum.java }}.
-
 === "C#"
 
     ```bash
     dotnet add package {{ package.csharp }}
     ```
-
-    Requires .NET ≥ {{ minimum.csharp }}.
 
 === "Kotlin"
 
@@ -89,8 +80,6 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     ```kotlin title="build.gradle.kts"
     implementation("{{ package.kotlin }}:{{ version }}")
     ```
-
-    Built with Kotlin {{ minimum.kotlin }} for JVM {{ minimum.kotlin_jvm }}.
 
 === "Dart"
 
@@ -101,8 +90,6 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
       {{ package.dart }}: ^{{ version }}
     ```
 
-    Requires Dart ≥ {{ minimum.dart }}.
-
 === "Swift"
 
     Add to `Package.swift`:
@@ -111,8 +98,6 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     .package(url: "https://github.com/Goldziher/spikard.git", from: "{{ version }}")
     ```
 
-    Requires Swift ≥ {{ minimum.swift }}. On macOS, it requires macOS {{ minimum.macos }} or later.
-
 === "Zig"
 
     Add to your `build.zig.zon`. `zig fetch` downloads the release and writes its URL and hash:
@@ -120,8 +105,6 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     ```bash
     zig fetch --save=spikard https://github.com/Goldziher/spikard/releases/download/v{{ version }}/spikard-zig-v{{ version }}.tar.gz
     ```
-
-    Requires Zig ≥ {{ minimum.zig }}.
 
 === "C"
 

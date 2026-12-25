@@ -38,7 +38,7 @@
 pip install spikard
 ```
 
-**System requirements:** Python {{ facts.minimum.python }}+. [Platform support]({{ docs_url }}/reference/platform-support/) lists the prebuilt wheels.
+**System requirements:** Python {{ facts.minimum.python }}+. The [support matrix]({{ docs_url }}/reference/support-matrix/) lists the platforms and test results.
 
 ## Quick example
 

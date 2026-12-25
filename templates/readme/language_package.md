@@ -1,4 +1,3 @@
-{% import 'partials/facts.md.jinja' as facts %}
 <!-- markdownlint-disable MD033 MD041 -->
 <div align="center">
 
@@ -32,27 +31,27 @@
 {% elif language == "rust" %}
 - **Canonical Rust implementation** — the core HTTP server used by all other bindings
 {% elif language == "ruby" %}
-- **Magnus-backed native extension** — Ruby {{ facts.minimum.ruby }}+ with native performance for routing and validation
+- **Magnus-backed native extension** — routing and validation run in the Rust core
 {% elif language == "php" %}
-- **PHP {{ facts.minimum.php }}+ extension** — native ext-php-rs bindings for the shared HTTP core
+- **PHP extension** — native ext-php-rs bindings for the shared HTTP core
 {% elif language == "elixir" %}
-- **OTP-integrated Rustler bindings** — Elixir {{ facts.minimum.elixir }}+ for distributed systems
+- **OTP-integrated Rustler bindings** — NIFs over the shared HTTP core
 {% elif language == "ffi" %}
 - **C ABI** — shared and static library surface for custom hosts
 {% elif language == "go" %}
 - **CGO-backed Go module** — statically-linked library for self-contained binaries
 {% elif language == "java" %}
-- **JVM binding** — Panama FFM / JNI for Java {{ facts.minimum.java }}+ applications
+- **JVM binding** — Panama FFM over the C FFI
 {% elif language == "csharp" %}
-- **.NET async API** — P/Invoke bindings with async/await for .NET {{ facts.minimum.csharp }}+
+- **.NET async API** — P/Invoke bindings with async/await
 {% elif language == "kotlin" %}
-- **Kotlin coroutines** — JVM binding built with Kotlin {{ facts.minimum.kotlin }}, data classes and suspend functions
+- **Kotlin coroutines** — JVM binding with data classes and suspend functions
 {% elif language == "dart" %}
-- **Flutter-compatible FFI** — Dart {{ facts.minimum.dart }}+ with Future and Stream APIs
+- **Flutter-compatible FFI** — Future and Stream APIs
 {% elif language == "wasm" %}
-- **Browser and server WASM** — wasm-bindgen for browsers, Node.js {{ facts.minimum.node }}+, and Deno 1.0+
+- **Browser and server WASM** — wasm-bindgen for browsers, Node.js and Deno
 {% elif language == "swift" %}
-- **SwiftPM package** — Swift {{ facts.minimum.swift }}+ with swift-bridge for macOS {{ facts.minimum.macos }}+ and Linux
+- **SwiftPM package** — swift-bridge over the shared HTTP core
 {% elif language == "zig" %}
 - **Zig wrapper** — explicit memory management over the C FFI
 {% else %}
@@ -61,7 +60,7 @@
 
 - **Type-safe routing** — HTTP definitions with path, query, body, and header validation across all bindings
 - **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and JSON-RPC 2.0 support
-- **Cross-language parity** — same DTOs, fixtures, and error model prevent runtime drift
+- **Shared fixtures** — the [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 - **Tower middleware** — compression, rate limiting, timeouts, auth (JWT/API key), static files
 - **Lifecycle hooks** — `onRequest`, `preValidation`, `preHandler`, `onResponse`, `onError`
 
