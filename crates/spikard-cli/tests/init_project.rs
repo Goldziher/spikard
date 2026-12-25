@@ -129,6 +129,28 @@ fn conflicts_are_listed_and_nothing_is_written_without_force() {
     assert_ne!(read_tree(&work)[Path::new("AGENTS.md")], b"Mine.\n");
 }
 
+#[test]
+fn here_is_the_working_directory_also_inside_another_project() {
+    let (_directory, parent) = directory();
+    init(&parent, &["parent", "--here"], 0);
+    let before = read_tree(&parent);
+    let services = parent.join("services");
+    let cases: [(&str, &[&str]); 3] = [("first", &[]), ("second", &["--dir", "."]), ("third", &["--force"])];
+    for (name, extra) in cases {
+        let work = services.join(name);
+        std::fs::create_dir_all(&work).expect("create directory");
+
+        let result = init(&work, &[&[name, "--here"][..], extra].concat(), 0);
+
+        assert!(work.join("spikard.toml").is_file(), "{name}");
+        assert_eq!(actions(&work, &result)["spikard.toml"], "create", "{name}");
+        assert_eq!(result["next_steps"][0], "uv sync", "{name}");
+    }
+    let mut after = read_tree(&parent);
+    after.retain(|path, _| !path.starts_with("services"));
+    assert!(after == before, "the project around the new ones changed");
+}
+
 /// The directory cannot take the last files, which is known only once the first ones are there.
 #[cfg(target_os = "linux")]
 #[test]

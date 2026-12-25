@@ -79,6 +79,13 @@ pub struct InitProjectRequest {
     pub force: bool,
 }
 
+impl InitProjectRequest {
+    /// Whether the project root itself becomes the project, not a directory below it.
+    pub(crate) fn targets_root(&self) -> bool {
+        self.here && self.directory == default_directory()
+    }
+}
+
 /// Validate an `AsyncAPI` schema. [`ValidateRequest`](super::ValidateRequest) replaces it.
 #[derive(Debug, Clone, Args)]
 pub struct ValidateAsyncapiRequest {

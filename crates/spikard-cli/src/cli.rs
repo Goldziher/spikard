@@ -54,7 +54,7 @@ struct Cli {
 
     /// Project root: relative paths start here, and paths outside are refused (default: the closest
     /// directory with a spikard.toml, else the working directory; `mcp` asks the client instead of using the
-    /// working directory)
+    /// working directory, and `init --here` without `--dir` always uses the working directory)
     #[arg(long, global = true, value_name = "DIRECTORY")]
     root: Option<PathBuf>,
 
@@ -372,7 +372,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             tracing::info!(name = request.name, language = %request.language, directory = %request.directory, "creating project");
             print_result(
                 format,
-                &operations::init_project(&workspace(root)?, &request)?,
+                &operations::init_project(&init_workspace(root, &request)?, &request)?,
                 init_text,
             )
         }
@@ -420,6 +420,15 @@ pub(crate) fn workspace(root: Option<&Path>) -> Result<Workspace, WorkspaceError
         Err(WorkspaceError::NoProjectRoot { .. }) => Workspace::at(&current),
         result => result,
     }
+}
+
+/// Project root of `init`. A project that is created here starts here. The root of a project around the working
+/// directory would send its files, with `--force` over existing ones, to that other project.
+fn init_workspace(root: Option<&Path>, request: &InitProjectRequest) -> Result<Workspace, WorkspaceError> {
+    if root.is_none() && request.targets_root() {
+        return Workspace::at(&current_directory()?);
+    }
+    workspace(root)
 }
 
 fn current_directory() -> Result<PathBuf, WorkspaceError> {
