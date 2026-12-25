@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 from eval_tasks import EvalError, Task
@@ -20,6 +21,7 @@ HTTP_TOO_MANY_REQUESTS = 429
 HTTP_SERVER_ERROR = 500
 # The types of an error that a stream reports after it started with status 200. ~keep
 TRANSIENT_TYPES = frozenset({"api_error", "overloaded_error", "rate_limit_error", "timeout_error"})
+CUT_OFF = "the response ended before it was complete"
 USAGE = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 # What a response without a complete answer counts as. Any other stop reason has no answer either. ~keep
 WITHOUT_ANSWER = {
@@ -125,16 +127,22 @@ def ask(client: Any, model: str, context: str, task: Task) -> dict[str, Any]:
         raise EvalError(f"the Claude API rejected the request: {reason}") from error
     except anthropic.APIConnectionError as error:
         return {"outcome": "error", "reason": f"{type(error).__name__}: {error.message}"}
+    except AssertionError:
+        # The SDK asserts that the stream had a message, and a stream can end before that. ~keep
+        return {"outcome": "error", "reason": CUT_OFF}
 
-    # An alias such as claude-haiku-4-5 is served as the same name with a date. ~keep
-    if message.model != model and not message.model.startswith(f"{model}-"):
+    # An alias such as claude-haiku-4-5 is served as the same name with a date. Any other suffix is another model:
+    # claude-opus-5-6 is not claude-opus-5. ~keep
+    if not re.fullmatch(re.escape(model) + r"(-\d{8})?", message.model):
         raise EvalError(f"asked for the model {model}, but {message.model} answered")
+    if message.stop_reason is None:
+        return {"outcome": "error", "reason": CUT_OFF}
     sample: dict[str, Any] = {
         "model": message.model,
         "stop_reason": message.stop_reason,
         "usage": {name: getattr(message.usage, name) or 0 for name in USAGE},
     }
     if message.stop_reason != "end_turn":
-        return {**sample, "outcome": WITHOUT_ANSWER.get(message.stop_reason or "", "invalid")}
+        return {**sample, "outcome": WITHOUT_ANSWER.get(message.stop_reason, "invalid")}
     files = parse_files("".join(block.text for block in message.content if block.type == "text"), task)
     return {**sample, "outcome": "invalid"} if files is None else {**sample, "outcome": "answered", "files": files}

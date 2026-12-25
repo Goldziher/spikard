@@ -117,15 +117,18 @@ def check_samples(saved: Mapping[str, Any], tasks: Sequence[Task], context: str)
 
 
 def in_context(root: Path, task: Task, context: str) -> bool:
-    """Whether the documentation has the program of the example itself, so that copying it is enough."""
+    """Whether the documentation has every file of the example program itself, so that copying it is enough."""
 
     def squeeze(text: str) -> str:
         return "\n".join(line.strip() for line in text.splitlines() if line.strip())
 
-    text = eval_tasks.reference_files(root, task)[task.files[0]]
-    regions, _ = docs_regions.parse_regions(task.files[0], task.topic, task.language, text)
-    program = max((region.code for region in regions), key=len, default=text)
-    return squeeze(program) in squeeze(context)
+    def main_part(name: str, text: str) -> str:
+        regions, _ = docs_regions.parse_regions(name, task.topic, task.language, text)
+        return max((region.code for region in regions), key=len, default=text)
+
+    documentation = squeeze(context)
+    files = eval_tasks.reference_files(root, task)
+    return all(squeeze(main_part(name, text)) in documentation for name, text in files.items())
 
 
 def grade(root: Path, tasks: Sequence[Task], saved: Mapping[str, Any], context: str) -> dict[str, Any]:

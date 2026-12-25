@@ -2,7 +2,7 @@ name: Agent Evaluation
 
 # ~keep Measures whether a model that reads only llms-full.txt can write a working service, for each Tier 1 language.
 # ~keep scripts/evals/README.md explains the result. Only a maintainer starts it: it needs a key and costs money.
-# ~keep The job that has the key runs no code of the model, and the job that runs this code has no secret.
+# ~keep The job that has the key runs no code of the model, and the job that runs this code gets no repository secret.
 
 on:
   workflow_dispatch:
@@ -158,25 +158,28 @@ jobs:
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          install: ${{ matrix.language == 'ruby' && 'true' || 'false' }}
-          tools: ${{ matrix.language == 'ruby' && 'ruby' || '' }}
+          install: ${{ matrix.language != 'typescript' && 'true' || 'false' }}
+          tools: ${{ matrix.language == 'python' && 'python=3.14 uv' || matrix.language == 'ruby' && 'ruby' || '' }}
 
+      # ~keep Not setup-python-env: it always saves .venv and the uv cache after the last step, under a shared key.
       - name: Setup Python
         if: matrix.language == 'python'
-        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          python-version: "3.14"
+        run: |
+          uv python pin 3.14
+          uv sync --all-extras --all-packages --group dev --no-install-project --no-install-workspace
 
       - name: Setup Node workspace
         if: matrix.language == 'typescript'
         uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
-      # ~keep The cache has a key of its own, so that code of the model cannot change what another workflow restores.
+      # ~keep This job runs code that a model wrote. A cache is saved after the last step, so that code could change what a
+      # ~keep later run restores. sccache would also export the cache token of the job to every later step.
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
-          cache-key-prefix: agent-eval-${{ matrix.language }}
+          disable-cache: "true"
+          use-sccache: "false"
 
       # ~keep Builds the package and shows that the examples pass before the programs of the model replace them.
       - name: Build the package and test the examples

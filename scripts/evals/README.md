@@ -27,8 +27,8 @@ The program that the model writes runs on your machine with your rights. The tes
 secret, but this is no sandbox. Use a machine that has nothing to lose, or the workflow.
 
 The workflow **Agent Evaluation** starts only by hand and reads the key from the repository secret `ANTHROPIC_API_KEY`. The
-job with the key does not run the programs, and the job that runs them has no secret. It uploads one file per language,
-`agent-eval-LANGUAGE.json`.
+job with the key does not run the programs. The job that runs them gets no repository secret, and it saves no cache
+after it ran them. It uploads one file per language, `agent-eval-LANGUAGE.json`.
 
 ## Read the result
 
@@ -44,10 +44,10 @@ job with the key does not run the programs, and the job that runs them has no se
 | 2 | There is no result: the key is missing, a request failed, or an example does not pass its own tests |
 
 - **An attempt passes** when every test of the example passes. A refused, truncated or malformed answer is an attempt that
-  did not pass. A failed request is not an attempt, and then the run has no pass rate.
+  did not pass. A request that failed, or lost its connection, is not an attempt, and then the run has no pass rate.
 - **The threshold** in `tasks.toml` is a policy that was chosen before any run. Change it in a pull request that says why.
 - **A topic can be easy to copy.** The guides and `llms-full.txt` contain programs from the same examples. The last column of
-  the result says whether the file has the program of a topic word for word. For such a topic, a pass shows that the model
+  the result says whether the file has the whole program of a topic word for word. For such a topic, a pass shows that the model
   found the program, not that the text explains the API.
 - **Small numbers.** With three attempts per topic, one attempt changes the pass rate of a language by several points.
   Compare two releases only with the same model, effort and tasks, which the result file records.

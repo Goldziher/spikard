@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -94,12 +95,17 @@ class FakeClient:
 
     @contextlib.contextmanager
     def stream(self, **request):
-        """Take the arguments of the SDK method and keep them."""
+        """Take the arguments of the SDK method and keep them. As in the SDK, a stream without a message asserts."""
         self.requests.append(request)
         reply = self.reply(request)
         if isinstance(reply, Exception):
             raise reply
-        yield SimpleNamespace(get_final_message=lambda: reply)
+
+        def get_final_message():
+            assert reply is not None
+            return reply
+
+        yield SimpleNamespace(get_final_message=get_final_message)
 
 
 def message(text, stop_reason="end_turn", model=eval_model.DEFAULT_MODEL):
@@ -281,6 +287,18 @@ class RequestTests(EvalCase):
         assert status == agent_eval.EXIT_NO_RESULT
         assert "claude-other answered" in output
 
+    def test_a_model_whose_name_starts_with_the_requested_one_is_no_result(self):
+        """A model whose name starts with the requested one is no result."""
+        for served in ("claude-opus-5-6", "claude-opus-5-20260101-fast", "claude-opus-50"):
+            with self.subTest(served=served):
+                options = ("--repetitions", "1", "--model", "claude-opus-5")
+                status, output = self.evaluate(
+                    lambda request, model=served: message(docs_help(request).content[1].text, model=model),
+                    options=options,
+                )
+                assert status == agent_eval.EXIT_NO_RESULT
+                assert f"asked for the model claude-opus-5, but {served} answered" in output
+
     def test_a_dated_name_of_an_alias_is_the_requested_model(self):
         """A dated name of an alias is the requested model."""
         dated = f"{eval_model.DEFAULT_MODEL}-20260101"
@@ -347,6 +365,20 @@ class ResultTests(EvalCase):
                 assert self.report()["meets_threshold"] is False
                 assert self.evaluate(reply, command="generate")[0] == agent_eval.EXIT_NO_RESULT
 
+    def test_a_response_that_ends_too_early_is_no_attempt(self):
+        """A response that ends too early is no attempt."""
+        for name, cut in (("no message", None), ("no stop reason", message('{"files": [', stop_reason=None))):
+
+            def reply(request, cut=cut):
+                return cut if len(self.client.requests) == 1 else docs_help(request)
+
+            with self.subTest(name):
+                status, output = self.evaluate(reply)
+                assert status == agent_eval.EXIT_NO_RESULT
+                assert "9 tasks attempted, 9 passed (no pass rate); 1 error" in output
+                first = self.report()["attempts"][0]
+                assert (first["outcome"], first["reason"]) == ("error", eval_model.CUT_OFF)
+
     def test_a_rejected_request_stops_at_once(self):
         """A rejected request stops at once."""
         for code, name in ((401, "authentication_error"), (404, "not_found_error"), (400, "invalid_request_error")):
@@ -370,6 +402,16 @@ class ResultTests(EvalCase):
         self.write("llms-full.txt", f"{DOCS}\n    print('ok')\n")
         self.evaluate(lambda _: program(WORKS))
         assert self.report()["program_in_context"]["auth"] is True
+
+    def test_a_program_is_marked_only_when_the_documentation_has_every_file(self):
+        """A program is marked only when the documentation has every file."""
+        app, handlers = "start(add)\n", "export const add = 1\n"
+        self.write("examples/typescript/testing/app.ts", f"// region: app\n{app}// endregion\n")
+        self.write("examples/typescript/testing/handlers.ts", f"// region: handlers\n{handlers}// endregion\n")
+        task = eval_tasks.Task("typescript", "testing", ("app.ts", "handlers.ts"), "", 2)
+        for context, expected in ((app, False), (handlers, False), (f"{handlers}\nText.\n\n{app}", True)):
+            with self.subTest(context=context):
+                assert agent_eval.in_context(self.root, task, context) is expected
 
     def test_an_empty_or_missing_context_is_no_result(self):
         """An empty or missing context is no result."""
@@ -427,17 +469,43 @@ class RepositoryTests(unittest.TestCase):
                 for task in tasks:
                     assert all(f"`{name}`" in task.prompt for name in task.files)
 
-    def test_only_the_generate_job_gets_the_key_and_no_pull_request_starts_the_workflow(self):
-        """Only the generate job gets the key and no pull request starts the workflow."""
+    def test_no_pull_request_starts_the_workflow(self):
+        """No pull request starts the workflow."""
         text = WORKFLOW.read_text(encoding="utf-8")
         triggers = text[text.index("\non:") : text.index("\npermissions:")]
         assert "workflow_dispatch:" in triggers
         for trigger in ("pull_request", "push", "schedule", "workflow_run"):
             assert trigger not in triggers
-        jobs = {name: text.index(f"\n  {name}:\n") for name in ("docs", "generate", "grade")}
-        assert sorted(jobs, key=jobs.get) == ["docs", "generate", "grade"]
-        assert "secrets." in text[jobs["generate"] : jobs["grade"]]
-        assert "secrets." not in text[jobs["grade"] :]
+
+    def workflow_jobs(self):
+        """The text before the jobs, and the text of each job."""
+        before, _, text = WORKFLOW.read_text(encoding="utf-8").partition("\njobs:\n")
+        parts = re.split(r"^  (\w+):\n", text, flags=re.MULTILINE)
+        jobs = dict(zip(parts[1::2], parts[2::2], strict=True))
+        assert list(jobs) == ["docs", "generate", "grade"]
+        return before, jobs
+
+    def test_the_job_that_runs_the_programs_gets_no_secret(self):
+        """The job that runs the programs gets no secret, and the two others give the key to one step each."""
+        before, jobs = self.workflow_jobs()
+        key = re.compile(r"^          ANTHROPIC_API_KEY: \$\{\{ secrets\.ANTHROPIC_API_KEY \}\}$", re.MULTILINE)
+        assert not re.search(r"\bsecrets\b", before + jobs["grade"])
+        for name, step in (("docs", "Require the API key"), ("generate", "Ask the model")):
+            with self.subTest(job=name):
+                steps = [part for part in jobs[name].split("\n      - ") if re.search(r"\bsecrets\b", part)]
+                assert len(steps) == 1
+                assert steps[0].startswith(f"name: {step}\n")
+                assert len(key.findall(steps[0])) == len(re.findall(r"\bsecrets\b", steps[0])) == 1
+        assert jobs["docs"].index("secrets.") < jobs["docs"].index("actions/checkout@")
+
+    def test_the_job_that_runs_the_programs_saves_no_cache_after_them(self):
+        """The job that runs the programs saves no cache after them, and exports no cache token."""
+        grade = self.workflow_jobs()[1]["grade"]
+        rust = next(part for part in grade.split("\n      - ") if "/setup-rust@" in part)
+        assert 'disable-cache: "true"' in rust
+        assert 'use-sccache: "false"' in rust
+        for action in ("/setup-python-env@", "actions/cache", "sccache-action@"):
+            assert action not in grade
 
 
 if __name__ == "__main__":
