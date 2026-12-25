@@ -478,6 +478,10 @@ impl OperationError {
                 );
             }
             Self::OptionOfAnotherKind { .. } => "Leave the option out, or name the kind that it belongs to.",
+            Self::UnsupportedAsyncapiLanguage { .. } => {
+                "Generate the handlers for one of the languages in the message."
+            }
+            Self::ExclusiveOptions { .. } => "Leave one of the two options out.",
             Self::StdoutAndDirectory => "Use either `stdout` or `out`.",
             Self::StdoutNeedsOneFile { .. } => {
                 "Leave `stdout` out to write the files to a directory, or request a smaller part with `target`."
