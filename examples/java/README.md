@@ -37,5 +37,5 @@ A response needs `status_code` and `headers`, which may be empty.
 | WebSocket | A Tier 1 feature, and handlers can be written only in Rust | [#238](https://github.com/Goldziher/spikard/issues/238) |
 | Authentication | Outside the set of quickstarts for this binding | None |
 | Validation | `RouteBuilder.requestSchemaJson(Object)` fails with a `SpikardRsException` for a JSON text and for a map: it passes the object to the C library without converting it | Not filed yet |
-| Rejected route | `App.get` and the other registration methods return a number other than 0 instead of an exception | Not filed yet |
+| Rejected route | `App.get` and the other registration methods return a number other than 0 instead of an exception | [#254](https://github.com/Goldziher/spikard/issues/254) |
 | Agent tool server | A Tier 1 feature that no package has yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |
