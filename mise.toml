@@ -388,7 +388,7 @@ description = "Check the published crates build on the declared rust-version (1.
 # before release rather than after.
 run = """\
   cargo +1.99 check --locked --all-features -p spikard -p spikard-cli -p spikard-codegen \
-  -p spikard-core -p spikard-graphql -p spikard-http"""
+  -p spikard-core -p spikard-ffi -p spikard-graphql -p spikard-http"""
 
 [tasks."rust:test:quick"]
 description = "Run fast Rust tests (unit tests only)"
