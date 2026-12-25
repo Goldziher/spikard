@@ -746,6 +746,8 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_tier_versions.py",
+  "python3 scripts/ci/release/tier_versions.py check",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",

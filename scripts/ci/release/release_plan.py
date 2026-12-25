@@ -6,8 +6,9 @@ A tag push is refused unless the tag is `v` plus the version in Cargo.toml, its 
 check in REQUIRED_CHECKS succeeded on that commit. A check that is still running is waited for. Any other event is a
 rehearsal: it builds the version in Cargo.toml and publishes nothing. Both need release notes: see changelog.py.
 
-Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA and GH_TOKEN. Writes `version`, `tag`, `npm_tag` and
-`prerelease` to GITHUB_OUTPUT.
+Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA and GH_TOKEN. Writes `version`, `tag`, `npm_tag`,
+`npm_tag_wasm`, `prerelease` and `versions` to GITHUB_OUTPUT. `versions` is a JSON object with the version each binding
+publishes: see tier_versions.py.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 
 import changelog
 import platforms
+import tier_versions
 import verify_registries
 
 REQUIRED_CHECKS = ("ci-ok (bindings)", "ci-ok (rust)", "ci-ok (validate)")
@@ -47,14 +49,21 @@ def workspace_version(root: Path) -> str:
     return version
 
 
-def outputs(version: str) -> dict[str, str]:
+def npm_tag(version: str) -> str:
+    """The npm dist-tag of a version."""
+    return "next" if "-" in version else "latest"
+
+
+def outputs(version: str, root: Path = platforms.ROOT) -> dict[str, str]:
     """What the jobs need to know about the version."""
-    prerelease = "-" in version
+    versions = tier_versions.published_versions(version, root)
     return {
         "version": version,
         "tag": f"v{version}",
-        "npm_tag": "next" if prerelease else "latest",
-        "prerelease": str(prerelease).lower(),
+        "npm_tag": npm_tag(version),
+        "npm_tag_wasm": npm_tag(versions["wasm"]),
+        "prerelease": str("-" in version).lower(),
+        "versions": json.dumps(versions),
     }
 
 
@@ -137,10 +146,10 @@ def main(argv: list[str]) -> int:
         print(f"release notes of {version}: {len(notes.splitlines())} lines")
         if release:
             check_tag(arguments.root, version, arguments.wait_minutes * 60)
-    except (PlanError, changelog.ChangelogError, verify_registries.RegistryError) as error:
+        plan = outputs(version, arguments.root)
+    except (PlanError, tier_versions.TierError, changelog.ChangelogError, verify_registries.RegistryError) as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
-    plan = outputs(version)
     print(f"{'release' if release else 'rehearsal, nothing is published'}: {json.dumps(plan)}")
     for name, value in plan.items():
         verify_registries.write_output(name, value)

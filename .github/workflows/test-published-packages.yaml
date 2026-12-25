@@ -65,6 +65,8 @@ jobs:
     outputs:
       version: ${{ steps.plan.outputs.version }}
       registries: ${{ steps.plan.outputs.registries }}
+      # ~keep A JSON object: the version each binding publishes, which depends on its tier (tier_versions.py).
+      versions: ${{ steps.plan.outputs.versions }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -337,7 +339,7 @@ jobs:
       - name: Update mix.exs dependency version
         shell: bash
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).elixir }}
         run: python3 scripts/ci/release/pin_test_app.py elixir "$VERSION"
 
       - name: Install dependencies
@@ -378,7 +380,7 @@ jobs:
       - name: Update go.mod dependency version
         working-directory: test_apps/go
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).go }}
         run: |
           go get "github.com/Goldziher/spikard/packages/go@v$VERSION"
           go mod tidy
@@ -416,7 +418,7 @@ jobs:
         working-directory: test_apps/wasm
         shell: bash
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).wasm }}
         run: |
           jq ".devDependencies[\"@spikard/node-wasm\"] = \"$VERSION\"" package.json > package.json.tmp
           mv package.json.tmp package.json
@@ -488,7 +490,7 @@ jobs:
       - name: Update pom.xml dependency version
         shell: bash
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).java }}
         run: python3 scripts/ci/release/pin_test_app.py java "$VERSION"
 
       - name: Run tests
@@ -529,7 +531,7 @@ jobs:
       - name: Update csproj dependency version
         shell: bash
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).csharp }}
         run: python3 scripts/ci/release/pin_test_app.py csharp "$VERSION"
 
       - name: Run tests
@@ -569,7 +571,7 @@ jobs:
       - name: Update build.gradle.kts dependency version
         shell: bash
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).kotlin }}
         run: python3 scripts/ci/release/pin_test_app.py kotlin "$VERSION"
 
       - name: Build mock server
@@ -608,7 +610,7 @@ jobs:
       - name: Update build.gradle.kts dependency version
         shell: bash
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).kotlin_android }}
         run: python3 scripts/ci/release/pin_test_app.py kotlin_android "$VERSION"
 
       - name: Build mock server
@@ -652,7 +654,7 @@ jobs:
       - name: Update pubspec.yaml dependency version
         shell: bash
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).dart }}
         run: python3 scripts/ci/release/pin_test_app.py dart "$VERSION"
 
       - name: Run tests

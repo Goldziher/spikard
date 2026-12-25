@@ -183,7 +183,7 @@ class CheckWorkflowsTests(unittest.TestCase):
         """Zero aggregates is one error per required workflow."""
         result = run_check_files({name: without_aggregate(text) for name, text in required_workflows().items()})
         assert result.returncode == 1
-        assert "and 0 ci-ok jobs in 4 files, found 4 errors" in result.stdout
+        assert "and 0 ci-ok jobs in 3 files, found 3 errors" in result.stdout
 
 
 def without_aggregate(text: str) -> str:

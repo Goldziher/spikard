@@ -391,21 +391,21 @@ class VerifyRegistriesTests(unittest.TestCase):
         for stage in platforms.STAGES:
             with tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "output"
-                arguments = ("--version=1.2.3", "--plan", f"--stage={stage}")
+                arguments = ("--version=0.9.0", "--plan", f"--stage={stage}")
                 assert run("verify_registries.py", *arguments, GITHUB_OUTPUT=str(output)).returncode == 0
                 lines = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
             assert json.loads(lines["registries"])
             found += json.loads(lines["registries"])
         assert sorted(found) == sorted(MATRIX.registries)
-        assert run("verify_registries.py", "--version=1.2.3", "--plan", "--stage=registry,none").returncode == 1
+        assert run("verify_registries.py", "--version=0.9.0", "--plan", "--stage=registry,none").returncode == 1
 
     def test_the_plan_lists_every_registry(self) -> None:
         """The workflow matrix is the registry table."""
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "output"
-            assert run("verify_registries.py", "--version=1.2.3", "--plan", GITHUB_OUTPUT=str(output)).returncode == 0
+            assert run("verify_registries.py", "--version=0.9.0", "--plan", GITHUB_OUTPUT=str(output)).returncode == 0
             lines = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
-        assert (lines["version"], json.loads(lines["registries"])) == ("1.2.3", list(MATRIX.registries))
+        assert (lines["version"], json.loads(lines["registries"])) == ("0.9.0", list(MATRIX.registries))
 
 
 class ReleaseReportTests(unittest.TestCase):

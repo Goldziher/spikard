@@ -3,7 +3,10 @@
 usage: verify_registries.py --version 1.2.3 --plan [--stage registry,release]
        verify_registries.py --version 1.2.3 [--wait-minutes 30] [--stage registry] [registry ...]
 
---plan validates the version and writes `version` and `registries` (a JSON list) to GITHUB_OUTPUT. Otherwise each
+The version is the workspace version. Each registry is asked for the version its binding publishes: see tier_versions.py.
+
+--plan validates the version and writes `version`, `versions` (a JSON object with the version of each binding) and
+`registries` (a JSON list) to GITHUB_OUTPUT. Otherwise each
 registry is polled until it is complete or the wait is over. `<registry>=true` goes to GITHUB_OUTPUT as soon as the
 version itself resolves, so a job that installs from that registry can run even when one platform artifact is
 missing. Exits 1 when anything is missing, and when nothing was examined.
@@ -26,6 +29,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import platforms
+import tier_versions
 
 HTTP_NOT_FOUND = (404, 410)
 REQUEST_SECONDS = 30
@@ -260,7 +264,7 @@ def write_output(name: str, value: str) -> None:
 
 def verify(registry: platforms.Registry, version: str, matrix: platforms.Matrix, wait_seconds: float) -> list[str]:
     """Check one registry, print each item and return what is missing."""
-    print(f"{registry.key}: {', '.join(registry.packages)}")
+    print(f"{registry.key}: {', '.join(registry.packages)} at {version}")
     items = poll(lambda: CHECKS[registry.kind](fetch, registry, version, matrix), wait_seconds)
     if not items:
         return [f"{registry.key}: the registry gave no usable answer"]
@@ -283,6 +287,11 @@ def main(argv: list[str]) -> int:
     if not platforms.VERSION.fullmatch(arguments.version):
         print("::error::the version must look like 1.2.3 or 1.2.3-rc.4", file=sys.stderr)
         return 1
+    try:
+        versions = tier_versions.published_versions(arguments.version)
+    except tier_versions.TierError as error:
+        print(f"::error::{error}", file=sys.stderr)
+        return 1
     matrix = platforms.load()
     names = arguments.registries or list(matrix.registries)
     if unknown := sorted(set(names) - matrix.registries.keys()):
@@ -296,11 +305,13 @@ def main(argv: list[str]) -> int:
     if arguments.plan:
         print(f"version {arguments.version}, {len(names)} registries: {', '.join(names)}")
         write_output("version", arguments.version)
+        write_output("versions", json.dumps(versions))
         write_output("registries", json.dumps(names))
         return 0
     missing = []
     for name in names:
-        missing += verify(matrix.registries[name], arguments.version, matrix, arguments.wait_minutes * 60)
+        wanted = tier_versions.registry_version(name, arguments.version)
+        missing += verify(matrix.registries[name], wanted, matrix, arguments.wait_minutes * 60)
     for problem in missing:
         print(f"::error::{problem}", file=sys.stderr)
     print(f"checked {len(names)} registries for {arguments.version}, {len(missing)} items missing")
