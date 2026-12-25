@@ -1,5 +1,6 @@
 """Verify that the micro benchmark runner notices benchmarks that did not run."""
 
+import argparse
 import importlib.util
 import re
 import sys
@@ -30,6 +31,20 @@ router/method_not_allowed/1000
                         time:   [-1.0000% +0.5000% +2.0000%] (p = 0.40 > 0.05)
                         thrpt:  [-2.0000% -0.5000% +1.0000%]
 """
+
+
+def unknown_features(command: list[str]) -> list[str]:
+    """Return the features a cargo command selects that no crate has. Each must be written as `crate/feature`."""
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("-F", "--features", action="append", default=[])
+    selected = parser.parse_known_args(command)[0].features
+    unknown = []
+    for feature in re.split(r"[ ,]+", ",".join(selected)):
+        crate, _, name = feature.rpartition("/")
+        manifest = ROOT / "crates" / crate / "Cargo.toml"
+        if feature and not (crate and name in tomllib.loads(manifest.read_text(encoding="utf-8")).get("features", {})):
+            unknown.append(feature)
+    return unknown
 
 
 class BenchMicroTests(unittest.TestCase):
@@ -90,16 +105,10 @@ class BenchMicroTests(unittest.TestCase):
 
     def test_should_select_only_features_that_the_crates_have(self) -> None:
         """Cargo refuses an unknown feature, and then nothing is measured."""
-        selected = [
-            feature
-            for option, value in zip(run_micro.CARGO_BENCH, run_micro.CARGO_BENCH[1:], strict=False)
-            if option == "--features"
-            for feature in value.split(",")
-        ]
-        for feature in selected:
-            crate, name = feature.split("/")
-            manifest = tomllib.loads((ROOT / "crates" / crate / "Cargo.toml").read_text(encoding="utf-8"))
-            assert name in manifest.get("features", {}), feature
+        for option in (["--features", "spikard-http/di"], ["--features=spikard-http/di"], ["-F", "spikard-http/di"]):
+            assert unknown_features([*run_micro.CARGO_BENCH, *option]) == ["spikard-http/di"], option
+        assert unknown_features(["cargo", "bench", "-F", "spikard-cli/mcp,spikard-http/di"]) == ["spikard-http/di"]
+        assert unknown_features(run_micro.CARGO_BENCH) == []
 
     def test_should_expect_every_group_of_the_benches(self) -> None:
         """A group that is missing here fails the whole run."""
