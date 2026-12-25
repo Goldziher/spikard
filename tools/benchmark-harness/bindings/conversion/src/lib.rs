@@ -16,6 +16,7 @@ use bytes::Bytes;
 use criterion::{BenchmarkId, Criterion};
 use serde_json::{Value, json};
 use spikard::{Body, Handler, HandlerResult, Request, RequestData, Response};
+use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
 use std::path::PathBuf;
@@ -84,12 +85,17 @@ impl Case {
             .map(|index| (format!("x-bench-{index}"), format!("value-{index}")))
             .collect();
         RequestData {
+            path_params: Arc::new(HashMap::new()),
+            query_params: Arc::new(Value::Null),
+            validated_params: None,
+            raw_query_params: Arc::new(HashMap::new()),
             raw_body: Some(Bytes::from(body.to_string())),
-            body,
+            body: Arc::new(body),
             headers: Arc::new(headers),
+            cookies: Arc::new(HashMap::new()),
             method: "POST".to_string(),
             path: "/conversion".to_string(),
-            ..RequestData::default()
+            dependencies: None,
         }
     }
 }
@@ -112,6 +118,9 @@ impl FromStr for Case {
 }
 
 /// The host function of the benchmark, written in Rust.
+///
+/// Its time includes one copy of the parsed body: the prepared request keeps a reference to it for the next
+/// call, and a response owns its content.
 struct DirectHandler;
 
 impl Handler for DirectHandler {
@@ -122,7 +131,7 @@ impl Handler for DirectHandler {
     ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             let length = request_data.raw_body.as_ref().map_or(0, Bytes::len);
-            let mut response = Response::with_status(Some(request_data.body), 200);
+            let mut response = Response::with_status(Some((*request_data.body).clone()), 200);
             response.set_header(BODY_LENGTH_HEADER.to_string(), length.to_string());
             spikard::handler_result_from_response(Ok(response))
         })
@@ -175,7 +184,7 @@ impl Conversion {
             return Err(wrong("body length"));
         }
         let body = to_bytes(response.into_body(), usize::MAX).await?;
-        if serde_json::from_slice::<Value>(&body).ok().as_ref() != Some(&self.request.body) {
+        if serde_json::from_slice::<Value>(&body).ok().as_ref() != Some(&*self.request.body) {
             return Err(wrong("body"));
         }
         Ok(())
@@ -340,7 +349,7 @@ mod tests {
 
     #[tokio::test]
     async fn should_reject_a_handler_that_returns_another_body() {
-        let handler = ChangedHandler(|data| data.body = Value::Null);
+        let handler = ChangedHandler(|data| data.body = Arc::new(Value::Null));
         let error = Conversion::new(CASES[0], Arc::new(handler)).check().await;
         assert!(
             matches!(error, Err(Error::WrongResponse { what: "body", .. })),
