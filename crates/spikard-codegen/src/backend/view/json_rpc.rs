@@ -26,6 +26,8 @@ pub(in crate::backend) struct RpcView {
     file: Part,
     /// The kinds of expressions in the params and results.
     uses: BTreeSet<&'static str>,
+    /// Whether the models decode a union that the validation library cannot.
+    decodes: bool,
     /// Empty. The imported templates declare them.
     types: Vec<TypeView>,
     operations: Vec<OperationView>,
@@ -66,6 +68,7 @@ impl RpcView {
             part: Part::Routes,
             file: Part::Routes,
             uses: BTreeSet::new(),
+            decodes: false,
             types: Vec::new(),
             operations: Vec::new(),
             methods,
@@ -111,6 +114,7 @@ impl View {
                 .map(|(media_type, schema)| builder.expression(schema, Site::operation(&media_type.pointer)));
         }
         methods.uses = builder.uses;
+        methods.decodes = models.decodes;
         (models, methods)
     }
 

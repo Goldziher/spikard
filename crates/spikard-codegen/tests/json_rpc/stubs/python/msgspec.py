@@ -31,7 +31,7 @@ def field(**_options: Any) -> Any:
     return None
 
 
-def convert(value: dict[str, Any], *, type: Any) -> Any:  # noqa: A002, ARG001
+def convert(value: dict[str, Any], *, type: Any, dec_hook: Any = None) -> Any:  # noqa: A002, ARG001
     return SimpleNamespace(**value)
 
 

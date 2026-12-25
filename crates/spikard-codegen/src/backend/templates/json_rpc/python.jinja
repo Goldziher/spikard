@@ -193,7 +193,7 @@ def _named(params: Any, names: tuple[str, ...], *, by_name: bool, by_position: b
 
 def _convert(value: dict[str, Any], to: type[T]) -> T:
     try:
-        converted: T = msgspec.convert(value, type=to)
+        converted: T = msgspec.convert(value, type=to{% if decodes %}, dec_hook=models.decode_union{% endif %})
     except msgspec.ValidationError as error:
         raise JsonRpcError(INVALID_PARAMS, "Invalid params", str(error)) from error
     return converted
