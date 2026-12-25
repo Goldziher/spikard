@@ -46,7 +46,10 @@ class CheckWorkflowsTests(unittest.TestCase):
         """A full SHA with its version passes, and the counts are printed."""
         result = run_check(workflow())
         assert (result.returncode, result.stderr) == (0, "")
-        assert "examined 1 uses: lines, 3 jobs and 1 ci-ok jobs in 1 files, found 0 errors" in result.stdout
+        assert (
+            "examined 1 uses: lines, 2 run: scripts, 3 jobs and 1 ci-ok jobs in 1 files, found 0 errors"
+            in result.stdout
+        )
 
     def test_rejects_references_that_can_move(self) -> None:
         """Tags, branches, short SHAs and image tags fail with their line number."""
@@ -56,6 +59,16 @@ class CheckWorkflowsTests(unittest.TestCase):
                 result = run_check(workflow(reference))
                 assert result.returncode == 1
                 assert f"sample.yaml:14: {reference} is not pinned" in result.stderr
+
+    def test_rejects_an_input_pasted_into_a_run_script(self) -> None:
+        """A run script with an inputs expression fails; the same value passed through env passes."""
+        for expression in ("${{ inputs.version }}", "${{ github.event.inputs.tag || 'none' }}"):
+            with self.subTest(expression=expression):
+                result = run_check(workflow().replace("run: 'true'", f'run: echo "{expression}"', 1))
+                assert result.returncode == 1
+                assert f"sample.yaml:9: {expression} is pasted into a run script" in result.stderr
+        through_env = workflow().replace("run: 'true'", "run: 'true'\n        env:\n          V: ${{ inputs.v }}", 1)
+        assert run_check(through_env).returncode == 0
 
     def test_rejects_a_sha_without_a_version_comment(self) -> None:
         """Dependabot needs the version comment."""
