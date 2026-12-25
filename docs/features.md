@@ -22,7 +22,8 @@ Rust is the core. 14 language bindings share its runtime:
 - **Go** via cgo
 - **Java** via JNI and Panama FFM
 - **C#** via P/Invoke with .NET async/await support
-- **Kotlin** via JNI with Android support
+- **Kotlin** through coroutine extensions of the Java artifact, plus an Android package with codecs, validation and
+  configuration but no server
 - **Dart** via FFI with Flutter compatibility
 - **Swift** via C FFI with SwiftPM integration
 - **Zig** via C ABI linking

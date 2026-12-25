@@ -147,6 +147,7 @@ impl Extension for HttpExtension {
             // the revive linter on that file in the scaffolded golangci config.
             Language::Go => emit::go::wire_golangci_service_exclusion(files),
             Language::Java => emit::java::drop_preview_features(files)?,
+            Language::Kotlin => emit::kotlin::drop_sample(files),
             Language::Elixir => {
                 emit::rustler::wire_nif_source_lint_scope(files);
                 emit::rustler::compile_lib_only(files)?;
@@ -156,6 +157,9 @@ impl Extension for HttpExtension {
         Ok(())
     }
 
+    /// For Kotlin, drop the bindings alef generates: the package is a hand-written extension of the Java
+    /// artifact, see [`emit::kotlin`].
+    ///
     /// For Kotlin Android, make the value-method mappers write bytes the way Rust reads them; see
     /// [`emit::kotlin::share_value_method_mapper`].
     ///
@@ -195,6 +199,7 @@ impl Extension for HttpExtension {
         _env: &TemplateEnv,
     ) -> Result<()> {
         match language {
+            Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
             Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,
             Language::Go => {
                 emit::go::add_generated_headers(files);

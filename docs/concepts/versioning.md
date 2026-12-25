@@ -67,7 +67,8 @@ Spikard releases new MINOR versions every 4-6 weeks with new features and bindin
 - **Go:** module version in `packages/go/go.mod` and git tag `go/vX.Y.Z`
 - **Java:** artifact version in `packages/java/pom.xml`
 - **C#:** package version in `packages/csharp/Directory.Build.props`
-- **Kotlin / Android:** artifact version in `packages/kotlin/build.gradle.kts`
+- **Kotlin:** artifact version in `packages/kotlin/build.gradle.kts`
+- **Kotlin-Android:** artifact version in `packages/kotlin-android/build.gradle.kts`
 - **Dart:** package version in `packages/dart/pubspec.yaml`
 - **Swift:** package version in `packages/swift/Package.swift`
 - **Zig:** package version in `packages/zig/build.zig.zon`

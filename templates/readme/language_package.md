@@ -43,8 +43,6 @@
 - **JVM binding** — foreign function and memory API, no JNI, for Java 25+ applications
 {% elif language == "csharp" %}
 - **.NET async API** — P/Invoke bindings with async/await for .NET 8.0+
-{% elif language == "kotlin" %}
-- **Kotlin coroutines** — `suspend` route handlers, a route DSL and request helpers on top of the Java artifact `dev.spikard:spikard`
 {% elif language == "dart" %}
 - **Flutter-compatible FFI** — Dart 3.13+ with Future and Stream APIs
 {% elif language == "wasm" %}

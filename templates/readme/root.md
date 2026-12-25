@@ -61,7 +61,7 @@ Each binding ships through its native package manager.
 | Go      | `github.com/Goldziher/spikard`         | `go get github.com/Goldziher/spikard`                |
 | Java    | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Java README](packages/java)      |
 | C#      | `Spikard` on NuGet                     | `dotnet add package Spikard`                         |
-| Kotlin  | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Kotlin README](packages/kotlin)  |
+| Kotlin  | `dev.spikard:spikard-kotlin` on Maven Central | Maven/Gradle — see [Kotlin README](packages/kotlin)  |
 | Dart    | `spikard` on pub.dev                   | `dart pub add spikard`                               |
 | Swift   | `Spikard` via SwiftPM                  | Add to `Package.swift`                               |
 | Zig     | `spikard` via `build.zig.zon`          | Add to build manifest                                |

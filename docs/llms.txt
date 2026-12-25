@@ -55,7 +55,7 @@
 - **Go**: `go get github.com/Goldziher/spikard`
 - **Java**: Maven artifact `dev.spikard:spikard:0.18.0` (Java ≥ 25)
 - **C#**: `dotnet add package Spikard` (.NET 10)
-- **Kotlin**: `implementation("dev.spikard:spikard:0.18.0")` (Kotlin ≥ 1.8)
+- **Kotlin**: `implementation("dev.spikard:spikard-kotlin:0.18.0")` (Java ≥ 25, Kotlin ≥ 2.4)
 - **Dart**: `dart pub add spikard` (Dart ≥ 3.13)
 - **Swift**: `.package(url: "https://github.com/Goldziher/spikard.git", from: "0.18.0")` in Package.swift (Swift ≥ 6.2)
 - **Zig**: Add to build.zig.zon
