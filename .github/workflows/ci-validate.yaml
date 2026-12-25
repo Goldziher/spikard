@@ -62,41 +62,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check toolchain
-        uses: xberg-io/actions/check-toolchain@v1
+        uses: xberg-io/actions/check-toolchain@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       # ~keep Java (checkstyle), Go (golangci-lint) and Ruby (rubocop) feed poly's whole-project
       # ~keep phase below; Python and Node come from their own setup steps.
       - name: Setup mise
-        uses: xberg-io/actions/setup-mise@v1
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: java go ruby
 
       - name: Setup Python
-        uses: xberg-io/actions/setup-python-env@v1
+        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           python-version: "3.14"
 
       - name: Setup Rust
-        uses: xberg-io/actions/setup-rust@v1
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
           cache-key-prefix: validate
           use-sccache: "true"
 
       - name: Setup Node workspace
-        uses: xberg-io/actions/setup-node-workspace@v1
+        uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Install Alef
-        uses: xberg-io/actions/install-alef@v1
+        uses: xberg-io/actions/install-alef@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Validate mise tasks
         run: mise tasks validate
 
       - name: Run actionlint
-        uses: reviewdog/action-actionlint@v1
+        uses: reviewdog/action-actionlint@d45c560fb3782db3d1dfa463ee1922f9ece3efa5 # v1.85.3
         with:
           reporter: github-check
           fail_level: error
@@ -121,14 +121,14 @@ jobs:
 
       # ~keep Dart stays on its setup action (org toolchain policy).
       - name: Setup Dart
-        uses: dart-lang/setup-dart@v1
+        uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
 
       - name: Resolve Dart deps
         working-directory: packages/dart
         run: dart pub get
 
       - name: Setup Elixir
-        uses: xberg-io/actions/setup-elixir@v1
+        uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           elixir-version: "1.18"
           otp-version: "27"
@@ -148,14 +148,14 @@ jobs:
       # committed bytes. Install the pinned clang-format + shfmt (same as reusable-validate.yml)
       # before poly and alef:verify.
       - name: Set up clang-format and shfmt
-        uses: xberg-io/actions/setup-c-cpp-tools@v1
+        uses: xberg-io/actions/setup-c-cpp-tools@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install-cppcheck: "false"
           install-shellcheck: "false"
 
       # ~keep mise.toml pins poly, so alef verify and lint format with the same release locally.
       - name: Install poly
-        uses: xberg-io/actions/setup-mise@v1
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: github:polylint/polylint
 

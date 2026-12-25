@@ -31,3 +31,23 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 0
+
+  # Workflows pin every action to a commit SHA with a version comment; Dependabot moves both.
+  # One grouped pull request a week keeps the pins current without one pull request per action.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Security updates only: limit 0 disables version update pull requests, as for npm above.
+  # "/**/*" includes the crates outside the root workspace, which keep their own lockfiles.
+  - package-ecosystem: "cargo"
+    directories:
+      - "/**/*"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0

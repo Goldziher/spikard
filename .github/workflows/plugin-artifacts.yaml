@@ -24,7 +24,7 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Validate dispatch version and source
@@ -49,7 +49,7 @@ jobs:
               raise SystemExit('plugins-only publication must run from main')
           PYCODE
       - name: Install ai-rulez
-        uses: xberg-io/actions/setup-ai-rulez@v1
+        uses: xberg-io/actions/setup-ai-rulez@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - name: Verify the target release version matches the plugin
         env:
           PLUGIN_RELEASE_TAG: ${{ inputs.tag }}
@@ -57,7 +57,7 @@ jobs:
       - name: Verify public skill exports
         run: python3 scripts/sync_public_skills.py --check
       - name: Package all supported plugin runtimes
-        uses: xberg-io/actions/package-ai-rulez-plugin@v1
+        uses: xberg-io/actions/package-ai-rulez-plugin@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tag: ${{ github.sha }}
           cursor-marketplace: "true"
@@ -78,7 +78,7 @@ jobs:
           (cd dist && sha256sum "$(basename "$bundle")") > "$bundle.sha256"
       - name: Attach verified plugin archive and metadata
         if: ${{ !inputs.plugins-only }}
-        uses: xberg-io/actions/upload-release-assets@v1
+        uses: xberg-io/actions/upload-release-assets@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tag: ${{ inputs.tag }}
           assets: |
@@ -93,16 +93,16 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # ~keep Only the npm registry auth is needed here; the workspace install skips native scripts.
-      - uses: xberg-io/actions/setup-node-workspace@v1
+      - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           ignore-scripts: "true"
           registry-url: "https://registry.npmjs.org/"
       - name: Install ai-rulez
-        uses: xberg-io/actions/setup-ai-rulez@v1
+        uses: xberg-io/actions/setup-ai-rulez@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - name: Verify plugin versions and generated resources before publishing
         env:
           VERSION: ${{ inputs.tag }}
@@ -188,7 +188,7 @@ jobs:
           PYCODE
       - name: Publish verified npm package
         if: steps.npm-version.outputs.published != 'true'
-        uses: xberg-io/actions/publish-npm@v1
+        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           expected-version: ${{ inputs.tag }}
           package-dir: plugin
@@ -205,11 +205,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Install ai-rulez
-        uses: xberg-io/actions/setup-ai-rulez@v1
+        uses: xberg-io/actions/setup-ai-rulez@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - name: Verify plugin versions and generated resources before publishing
         env:
           VERSION: ${{ inputs.tag }}
@@ -218,7 +218,7 @@ jobs:
           python3 scripts/sync_plugin_version.py --expect "${VERSION#v}"
           python3 scripts/sync_public_skills.py --check
           ai-rulez verify --plugin
-      - uses: xberg-io/actions/setup-mise@v1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: python=3.13 uv
       - name: Read the verified Hermes package version
@@ -245,7 +245,7 @@ jobs:
       - name: Build Hermes wheel
         run: uv build --wheel --out-dir dist-hermes plugin/.hermes/package
       - name: Publish verified Hermes wheel
-        uses: xberg-io/actions/publish-pypi@v1
+        uses: xberg-io/actions/publish-pypi@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           expected-version: ${{ steps.wheel-version.outputs.version }}
           packages-dir: dist-hermes

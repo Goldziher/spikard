@@ -92,18 +92,18 @@ jobs:
           - language: wasm
             os: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # ~keep `mise-tools` names the languages each leg installs through mise; a leg without one
       # ~keep sets mise up for the composite setup actions and `mise run` and installs nothing itself.
       - name: Setup mise
-        uses: xberg-io/actions/setup-mise@v1
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: ${{ matrix.mise-tools && 'true' || 'false' }}
           tools: ${{ matrix.mise-tools }}
 
       - name: Setup Rust
-        uses: xberg-io/actions/setup-rust@v1
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
           cache-key-prefix: e2e-${{ matrix.language }}-${{ matrix.os }}
@@ -111,13 +111,13 @@ jobs:
 
       - name: Setup Python
         if: matrix.language == 'python'
-        uses: xberg-io/actions/setup-python-env@v1
+        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           python-version: "3.14"
 
       - name: Setup Node workspace
         if: matrix.language == 'node' || matrix.language == 'wasm'
-        uses: xberg-io/actions/setup-node-workspace@v1
+        uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Install Ruby e2e dependencies
         if: matrix.language == 'ruby'
@@ -126,7 +126,7 @@ jobs:
 
       - name: Setup PHP
         if: matrix.language == 'php'
-        uses: xberg-io/actions/setup-php@v1
+        uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: "8.4"
 
@@ -161,18 +161,18 @@ jobs:
 
       - name: Setup Elixir
         if: matrix.language == 'elixir'
-        uses: xberg-io/actions/setup-elixir@v1
+        uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           elixir-version: "1.18"
           otp-version: "27"
 
       - name: Setup Maven
         if: matrix.language == 'java'
-        uses: xberg-io/actions/setup-maven@v1
+        uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Setup Gradle
         if: matrix.language == 'kotlin'
-        uses: xberg-io/actions/setup-gradle@v1
+        uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           java-version: "25"
           gradle-version: "9.5.1"
@@ -180,22 +180,22 @@ jobs:
       # ~keep dotnet is a mise lock gap; setup-dotnet stays.
       - name: Setup .NET
         if: matrix.language == 'csharp'
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
 
       # ~keep Dart stays on its setup action (org toolchain policy).
       - name: Setup Dart
         if: matrix.language == 'dart'
-        uses: dart-lang/setup-dart@v1
+        uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
 
       - name: Setup Swift
         if: matrix.language == 'swift'
-        uses: xberg-io/actions/setup-swift@v1
+        uses: xberg-io/actions/setup-swift@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Build Swift package
         if: matrix.language == 'swift'
-        uses: xberg-io/actions/build-swift-package@v1
+        uses: xberg-io/actions/build-swift-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           package-dir: packages/swift
           crate-name: spikard-swift
@@ -208,14 +208,14 @@ jobs:
 
       - name: Setup Zig
         if: matrix.language == 'zig'
-        uses: xberg-io/actions/setup-zig@v1
+        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Setup wasm-pack
         if: matrix.language == 'wasm'
-        uses: xberg-io/actions/setup-wasm-pack@v1
+        uses: xberg-io/actions/setup-wasm-pack@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Install Alef
-        uses: xberg-io/actions/install-alef@v1
+        uses: xberg-io/actions/install-alef@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Build and bundle Go native library
         if: matrix.language == 'go'
