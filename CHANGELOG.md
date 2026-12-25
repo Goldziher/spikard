@@ -129,6 +129,9 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The Ruby gem no longer ships `sig/service.rb`, a Ruby file among the signatures.
 - A handler that fails answers the same 500 problem document in every binding. The log shows the exception: `logging` in Python, `error_log` in PHP, `warn` in Ruby.
 - Ruby: `App#run` returns normally after SIGINT or SIGTERM once the open requests have their responses. An exception raised in its thread, for example by `Timeout.timeout`, stops the server at once.
+- `spikard init` writes a server that listens on 127.0.0.1 in every language; the TypeScript one listened on every interface. Set `HOST` to listen on another address, for example `HOST=0.0.0.0` in a container.
+- An error of `spikard generate` and its MCP tools names the place in the schema that `spikard validate` names: a line and a column, or a JSON Pointer in the new field `pointer`.
+- The agent skill `spikard` shows how to build a service in Python, TypeScript, Ruby and Rust: handlers, validation, authentication, configuration, errors and tests. Its programs come from `examples/`. Code generation and the MCP tools are references of the skill.
 
 ### Fixed
 
@@ -182,6 +185,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Node: an error thrown through `@spikard/node` has the properties that `index.d.ts` declares.
 - Elixir: every request runs its handler in a process of its own. Requests to one route run at the same time, and a handler that throws, exits or is killed gives a 500 problem response instead of a request that hangs. A request that times out or whose client goes away ends the process of its handler.
 - Elixir: a running server no longer occupies a dirty scheduler.
+- Internal errors of the CLI carry a hint, and the text of an error about an unreadable schema names the file.
 
 ### Internal
 
