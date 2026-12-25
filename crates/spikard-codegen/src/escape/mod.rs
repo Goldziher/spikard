@@ -46,6 +46,8 @@ use serde::{Serialize, Serializer};
 
 pub use names::Scope;
 
+pub(crate) use names::spell_out;
+
 use names::Naming;
 
 /// A language code is generated for.
