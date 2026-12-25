@@ -1,0 +1,1750 @@
+{
+  "api": {
+    "source": {
+      "format": "openapi",
+      "version": "3.0.3"
+    },
+    "info": {
+      "title": "Complex Nested Data API",
+      "version": "1.0.0",
+      "docs": {
+        "description": "API demonstrating nested objects, arrays, enums, and complex type relationships"
+      }
+    },
+    "servers": [
+      {
+        "url": "https://api.example.com/v1",
+        "description": "Production"
+      }
+    ],
+    "types": {
+      "OrganizationType": {
+        "name": "OrganizationType",
+        "origin": "inline",
+        "pointer": "/components/schemas/Organization/properties/type",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "startup",
+            "enterprise",
+            "nonprofit",
+            "educational",
+            "personal"
+          ]
+        }
+      },
+      "Organization": {
+        "name": "Organization",
+        "origin": "component",
+        "pointer": "/components/schemas/Organization",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "description",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "max_length": 1000
+                }
+              }
+            },
+            {
+              "name": "type",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "OrganizationType"
+              }
+            },
+            {
+              "name": "website",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              }
+            },
+            {
+              "name": "settings",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "OrganizationSettings"
+              }
+            },
+            {
+              "name": "billing",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "BillingInfo",
+                "nullable": true
+              }
+            },
+            {
+              "name": "members",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "Member"
+                }
+              }
+            },
+            {
+              "name": "projects",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "Project"
+                }
+              }
+            },
+            {
+              "name": "createdAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            {
+              "name": "updatedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "OrganizationSettingsVisibility": {
+        "name": "OrganizationSettingsVisibility",
+        "origin": "inline",
+        "pointer": "/components/schemas/OrganizationSettings/properties/visibility",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "public",
+            "private",
+            "internal"
+          ]
+        }
+      },
+      "OrganizationSettingsDefaultRole": {
+        "name": "OrganizationSettingsDefaultRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/OrganizationSettings/properties/defaultRole",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "viewer",
+            "contributor",
+            "maintainer",
+            "admin"
+          ]
+        }
+      },
+      "OrganizationSettingsIntegrations": {
+        "name": "OrganizationSettingsIntegrations",
+        "origin": "inline",
+        "pointer": "/components/schemas/OrganizationSettings/properties/integrations",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "slack",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "SlackIntegration",
+                "nullable": true
+              }
+            },
+            {
+              "name": "github",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "GitHubIntegration",
+                "nullable": true
+              }
+            },
+            {
+              "name": "datadog",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "DatadogIntegration",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "OrganizationSettingsNotifications": {
+        "name": "OrganizationSettingsNotifications",
+        "origin": "inline",
+        "pointer": "/components/schemas/OrganizationSettings/properties/notifications",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "email",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "NotificationSettings"
+              }
+            },
+            {
+              "name": "slack",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "NotificationSettings"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "OrganizationSettings": {
+        "name": "OrganizationSettings",
+        "origin": "component",
+        "pointer": "/components/schemas/OrganizationSettings",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "visibility",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "OrganizationSettingsVisibility"
+              }
+            },
+            {
+              "name": "allowPublicProjects",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            {
+              "name": "twoFactorRequired",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            {
+              "name": "defaultRole",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "OrganizationSettingsDefaultRole"
+              }
+            },
+            {
+              "name": "integrations",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "OrganizationSettingsIntegrations"
+              }
+            },
+            {
+              "name": "notifications",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "OrganizationSettingsNotifications"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "SlackIntegration": {
+        "name": "SlackIntegration",
+        "origin": "component",
+        "pointer": "/components/schemas/SlackIntegration",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "webhookUrl",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            {
+              "name": "channel",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "enabled",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "GitHubIntegration": {
+        "name": "GitHubIntegration",
+        "origin": "component",
+        "pointer": "/components/schemas/GitHubIntegration",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "accessToken",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "repository",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "enabled",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "DatadogIntegration": {
+        "name": "DatadogIntegration",
+        "origin": "component",
+        "pointer": "/components/schemas/DatadogIntegration",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "apiKey",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "appKey",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "enabled",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "NotificationSettings": {
+        "name": "NotificationSettings",
+        "origin": "component",
+        "pointer": "/components/schemas/NotificationSettings",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "enabled",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "onTaskCreated",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "onTaskAssigned",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "onTaskCompleted",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "BillingInfoPlan": {
+        "name": "BillingInfoPlan",
+        "origin": "inline",
+        "pointer": "/components/schemas/BillingInfo/properties/plan",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "free",
+            "starter",
+            "professional",
+            "enterprise"
+          ]
+        }
+      },
+      "BillingInfoStatus": {
+        "name": "BillingInfoStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/BillingInfo/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "trial",
+            "active",
+            "suspended",
+            "canceled"
+          ]
+        }
+      },
+      "BillingInfoPaymentMethod": {
+        "name": "BillingInfoPaymentMethod",
+        "origin": "inline",
+        "pointer": "/components/schemas/BillingInfo/properties/paymentMethod",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "credit_card",
+            "invoice",
+            "paypal"
+          ]
+        }
+      },
+      "BillingInfo": {
+        "name": "BillingInfo",
+        "origin": "component",
+        "pointer": "/components/schemas/BillingInfo",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "plan",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "BillingInfoPlan"
+              }
+            },
+            {
+              "name": "status",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "BillingInfoStatus"
+              }
+            },
+            {
+              "name": "currentPeriodStart",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            {
+              "name": "currentPeriodEnd",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            {
+              "name": "paymentMethod",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "BillingInfoPaymentMethod"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "MemberRole": {
+        "name": "MemberRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/Member/properties/role",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "viewer",
+            "contributor",
+            "maintainer",
+            "admin"
+          ]
+        }
+      },
+      "Member": {
+        "name": "Member",
+        "origin": "component",
+        "pointer": "/components/schemas/Member",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "userId",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "name",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "email",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            {
+              "name": "role",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "MemberRole"
+              }
+            },
+            {
+              "name": "joinedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "ProjectStatus": {
+        "name": "ProjectStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/Project/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "planning",
+            "active",
+            "paused",
+            "archived"
+          ]
+        }
+      },
+      "ProjectVisibility": {
+        "name": "ProjectVisibility",
+        "origin": "inline",
+        "pointer": "/components/schemas/Project/properties/visibility",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "public",
+            "private"
+          ]
+        }
+      },
+      "ProjectMetadata": {
+        "name": "ProjectMetadata",
+        "origin": "inline",
+        "pointer": "/components/schemas/Project/properties/metadata",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "budget",
+              "required": false,
+              "schema": {
+                "type": "number",
+                "format": "double",
+                "nullable": true
+              }
+            },
+            {
+              "name": "estimatedDuration",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "docs": {
+                  "description": "Duration in days"
+                }
+              }
+            },
+            {
+              "name": "customFields",
+              "required": false,
+              "schema": {
+                "type": "map",
+                "values": {
+                  "type": "any"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Project": {
+        "name": "Project",
+        "origin": "component",
+        "pointer": "/components/schemas/Project",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "organizationId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "description",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "status",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "ProjectStatus"
+              }
+            },
+            {
+              "name": "visibility",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "ProjectVisibility"
+              }
+            },
+            {
+              "name": "owner",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Member"
+              }
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "name": "metadata",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "ProjectMetadata"
+              }
+            },
+            {
+              "name": "timeline",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Timeline"
+              }
+            },
+            {
+              "name": "createdAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            {
+              "name": "updatedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Timeline": {
+        "name": "Timeline",
+        "origin": "component",
+        "pointer": "/components/schemas/Timeline",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "startDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              }
+            },
+            {
+              "name": "endDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              }
+            },
+            {
+              "name": "milestones",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "Milestone"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "MilestoneStatus": {
+        "name": "MilestoneStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/Milestone/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "pending",
+            "active",
+            "completed",
+            "overdue"
+          ]
+        }
+      },
+      "Milestone": {
+        "name": "Milestone",
+        "origin": "component",
+        "pointer": "/components/schemas/Milestone",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "description",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "dueDate",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            {
+              "name": "status",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "MilestoneStatus"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "TaskStatus": {
+        "name": "TaskStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/Task/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "todo",
+            "in_progress",
+            "review",
+            "done",
+            "archived"
+          ]
+        }
+      },
+      "TaskPriority": {
+        "name": "TaskPriority",
+        "origin": "inline",
+        "pointer": "/components/schemas/Task/properties/priority",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        }
+      },
+      "TaskMetadata": {
+        "name": "TaskMetadata",
+        "origin": "inline",
+        "pointer": "/components/schemas/Task/properties/metadata",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "estimatedHours",
+              "required": false,
+              "schema": {
+                "type": "number",
+                "nullable": true
+              }
+            },
+            {
+              "name": "actualHours",
+              "required": false,
+              "schema": {
+                "type": "number",
+                "nullable": true
+              }
+            },
+            {
+              "name": "storyPoints",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Task": {
+        "name": "Task",
+        "origin": "component",
+        "pointer": "/components/schemas/Task",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "projectId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "title",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "description",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "status",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "TaskStatus"
+              }
+            },
+            {
+              "name": "priority",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "TaskPriority"
+              }
+            },
+            {
+              "name": "assignee",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Member",
+                "nullable": true
+              }
+            },
+            {
+              "name": "reviewers",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "Member"
+                }
+              }
+            },
+            {
+              "name": "labels",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "name": "dependencies",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            {
+              "name": "subtasks",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "Subtask"
+                }
+              }
+            },
+            {
+              "name": "timeline",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "TaskTimeline",
+                "nullable": true
+              }
+            },
+            {
+              "name": "metadata",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "TaskMetadata"
+              }
+            },
+            {
+              "name": "createdAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            {
+              "name": "updatedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Subtask": {
+        "name": "Subtask",
+        "origin": "component",
+        "pointer": "/components/schemas/Subtask",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "title",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "completed",
+              "required": true,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "completedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "TaskTimeline": {
+        "name": "TaskTimeline",
+        "origin": "component",
+        "pointer": "/components/schemas/TaskTimeline",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "startDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              }
+            },
+            {
+              "name": "dueDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              }
+            },
+            {
+              "name": "completedDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "CreateOrganizationInputType": {
+        "name": "CreateOrganizationInputType",
+        "origin": "inline",
+        "pointer": "/components/schemas/CreateOrganizationInput/properties/type",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "startup",
+            "enterprise",
+            "nonprofit",
+            "educational",
+            "personal"
+          ]
+        }
+      },
+      "CreateOrganizationInput": {
+        "name": "CreateOrganizationInput",
+        "origin": "component",
+        "pointer": "/components/schemas/CreateOrganizationInput",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "description",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "type",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "CreateOrganizationInputType"
+              }
+            },
+            {
+              "name": "website",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "CreateTaskInputPriority": {
+        "name": "CreateTaskInputPriority",
+        "origin": "inline",
+        "pointer": "/components/schemas/CreateTaskInput/properties/priority",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        }
+      },
+      "CreateTaskInput": {
+        "name": "CreateTaskInput",
+        "origin": "component",
+        "pointer": "/components/schemas/CreateTaskInput",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "title",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "description",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "priority",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "CreateTaskInputPriority"
+              }
+            },
+            {
+              "name": "assigneeId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+              }
+            },
+            {
+              "name": "labels",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "name": "dueDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "ListTasksStatus": {
+        "name": "ListTasksStatus",
+        "origin": "inline",
+        "pointer": "/paths/~1projects~1{projectId}~1tasks/get/parameters/1/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "todo",
+            "in_progress",
+            "review",
+            "done",
+            "archived"
+          ]
+        }
+      },
+      "ListTasksPriority": {
+        "name": "ListTasksPriority",
+        "origin": "inline",
+        "pointer": "/paths/~1projects~1{projectId}~1tasks/get/parameters/2/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        }
+      }
+    },
+    "operations": [
+      {
+        "id": "listOrganizations",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/organizations"
+        },
+        "pointer": "/paths/~1organizations/get",
+        "docs": {
+          "summary": "List organizations"
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Success",
+            "content": [
+              {
+                "content_type": "application/json",
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "named",
+                    "name": "Organization"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "createOrganization",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/organizations"
+        },
+        "pointer": "/paths/~1organizations/post",
+        "docs": {
+          "summary": "Create organization"
+        },
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "schema": {
+                "type": "named",
+                "name": "CreateOrganizationInput"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "Created",
+            "content": [
+              {
+                "content_type": "application/json",
+                "schema": {
+                  "type": "named",
+                  "name": "Organization"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "getOrganization",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/organizations/{orgId}"
+        },
+        "pointer": "/paths/~1organizations~1{orgId}/get",
+        "docs": {
+          "summary": "Get organization"
+        },
+        "parameters": [
+          {
+            "name": "orgId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Success",
+            "content": [
+              {
+                "content_type": "application/json",
+                "schema": {
+                  "type": "named",
+                  "name": "Organization"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "listProjects",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/organizations/{orgId}/projects"
+        },
+        "pointer": "/paths/~1organizations~1{orgId}~1projects/get",
+        "docs": {
+          "summary": "List projects"
+        },
+        "parameters": [
+          {
+            "name": "orgId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Success",
+            "content": [
+              {
+                "content_type": "application/json",
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "named",
+                    "name": "Project"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "listTasks",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/projects/{projectId}/tasks"
+        },
+        "pointer": "/paths/~1projects~1{projectId}~1tasks/get",
+        "docs": {
+          "summary": "List tasks"
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          },
+          {
+            "name": "status",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "ListTasksStatus"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            }
+          },
+          {
+            "name": "priority",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "ListTasksPriority"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Success",
+            "content": [
+              {
+                "content_type": "application/json",
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "named",
+                    "name": "Task"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "createTask",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/projects/{projectId}/tasks"
+        },
+        "pointer": "/paths/~1projects~1{projectId}~1tasks/post",
+        "docs": {
+          "summary": "Create task"
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "schema": {
+                "type": "named",
+                "name": "CreateTaskInput"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "Created",
+            "content": [
+              {
+                "content_type": "application/json",
+                "schema": {
+                  "type": "named",
+                  "name": "Task"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Organization/properties/billing",
+      "message": "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/OrganizationSettings/properties/integrations/properties/slack",
+      "message": "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/OrganizationSettings/properties/integrations/properties/github",
+      "message": "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/OrganizationSettings/properties/integrations/properties/datadog",
+      "message": "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Task/properties/assignee",
+      "message": "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Task/properties/timeline",
+      "message": "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1"
+    }
+  ]
+}
