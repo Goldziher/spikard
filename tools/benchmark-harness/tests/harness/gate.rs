@@ -60,6 +60,16 @@ impl LoadGenerator for BreakingLoad {
     }
 }
 
+/// Load under which the app stops, so that it does not answer any more.
+struct StoppingLoad(tokio::task::AbortHandle);
+
+impl LoadGenerator for StoppingLoad {
+    async fn run(&self, _workload: &VerifiedWorkload<'_>, _load: Load) -> Result<Measurement, Error> {
+        self.0.abort();
+        Ok(run_without_errors())
+    }
+}
+
 /// Run a workload against an app with a fault; return the problems and the number of runs.
 async fn problems_with(id: &str, fault: app::Fault) -> (Vec<String>, u64) {
     let suite = WorkloadSuite::bundled().expect("a valid workload file");
@@ -142,6 +152,28 @@ async fn should_invalidate_a_run_after_which_the_body_is_wrong() {
             1
         )])
     );
+}
+
+#[tokio::test]
+async fn should_invalidate_a_run_after_which_there_is_no_response() {
+    let answer = |Query(query): Query<HashMap<String, String>>| async move { format!("Hello, {}", query["n"]) };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+    let address = listener.local_addr().expect("a bound address");
+    let router = axum::Router::new().route("/plain-text", get(answer));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await });
+
+    let suite = WorkloadSuite::bundled().expect("a valid workload file");
+    let case = suite.case("plain-text").expect("plain-text");
+    let samples = measure(case, address, LOAD, 2, &StoppingLoad(server.abort_handle()))
+        .await
+        .expect("a missing response after a run is not an error");
+    assert_eq!(samples.len(), 2);
+    for sample in samples {
+        assert!(!sample.valid);
+        assert_eq!(sample.error_count, 1);
+        let problem = sample.unexpected.keys().next().expect("a problem");
+        assert!(problem.starts_with("after the run: no response: "), "{problem}");
+    }
 }
 
 #[tokio::test]

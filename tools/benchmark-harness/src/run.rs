@@ -91,7 +91,7 @@ pub async fn verify(case: Case<'_>, address: SocketAddr) -> Result<VerifiedWorkl
 /// Verify a workload, run it once to warm the app up and then `runs` times.
 ///
 /// A load generator may not look at the bodies of the responses, so one more response is compared after
-/// each run. If it is wrong, the run is invalid.
+/// each run. If it is wrong or missing, the run is invalid.
 ///
 /// # Errors
 /// As for [`verify`], in which case `generator` is not called, or if a run fails.
@@ -108,10 +108,14 @@ pub async fn measure<G: LoadGenerator + Sync>(
         let mut measurement = generator.run(&workload, load).await?;
         let sequence = workload.first_sequence + measurement.request_count;
         workload.first_sequence = sequence + 1;
-        for difference in probe(case, address, case.request(sequence)?, &case.expected(sequence)?).await? {
+        let problems = match probe(case, address, case.request(sequence)?, &case.expected(sequence)?).await {
+            Err(Error::Connection { message, .. }) => vec![format!("no response: {message}")],
+            result => result?,
+        };
+        for problem in problems {
             *measurement
                 .unexpected
-                .entry(format!("after the run: {difference}"))
+                .entry(format!("after the run: {problem}"))
                 .or_default() += 1;
         }
         let warm_up = run == 0;
