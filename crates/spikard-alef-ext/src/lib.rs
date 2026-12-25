@@ -151,7 +151,7 @@ impl Extension for HttpExtension {
             Language::Kotlin => emit::kotlin::drop_sample(files),
             Language::Elixir => {
                 emit::rustler::wire_nif_source_lint_scope(files);
-                emit::rustler::compile_lib_only(files)?;
+                emit::rustler::rewrite_mix_project(files)?;
             }
             _ => {}
         }
@@ -186,7 +186,7 @@ impl Extension for HttpExtension {
     /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo, and add the server
     /// functions `App.php` calls; see [`emit::php::transform`].
     ///
-    /// For Elixir, also pass the server configuration to the native app; see
+    /// For Elixir, make the native app read the server configuration; see
     /// [`emit::rustler::transform`].
     ///
     /// For the C ABI, compile this extension's service glue, drop unused declarations and add the function

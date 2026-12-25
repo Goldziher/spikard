@@ -1,0 +1,147 @@
+defmodule Spikard.App do
+  @moduledoc """
+  Spikard application builder.
+
+      Spikard.App.new()
+      |> Spikard.App.get("/items/{id}", fn request ->
+        %Spikard.Response{content: Jason.encode!(%{"id" => Spikard.Request.path_param(request, "id")})}
+      end)
+      |> Spikard.App.run()
+  """
+
+  alias Spikard.{Method, Native, Request, RouteBuilder, ServerConfig}
+
+  defstruct registrations: [], config: nil
+
+  @typedoc "An application: its routes and its server configuration."
+  @type t :: %__MODULE__{registrations: [registration()], config: config()}
+
+  @typedoc """
+  The server configuration. An option set to `nil` uses the default of the core, and `nil` in place of
+  the configuration uses every default.
+  """
+  @type config :: ServerConfig.t() | map() | nil
+
+  @typedoc """
+  What a handler returns: a `Spikard.Response`, whose `content` is JSON text, or a map with the keys
+  `status_code`, `content` and `headers`, whose `content` is any term that Jason encodes.
+  """
+  @type response :: Spikard.Response.t() | map()
+
+  @typedoc """
+  A function that answers a request, or a process that answers `{:trait_call, method, request_json,
+  reply_id}` messages with `Spikard.Native.complete_trait_call/2`.
+  """
+  @type handler :: (Request.t() -> response()) | pid()
+
+  @typep registration :: {String.t(), {reference()}, pid()}
+
+  @doc """
+  Create an application with the default server configuration.
+  """
+  @spec new() :: t()
+  def new, do: %__MODULE__{}
+
+  @doc """
+  Set the server configuration.
+  """
+  @spec config(t(), config()) :: t()
+  def config(%__MODULE__{} = app, config), do: %__MODULE__{app | config: config}
+
+  @doc """
+  Register a handler for a route builder.
+  """
+  @spec route(t(), RouteBuilder.t(), handler()) :: t()
+  def route(%__MODULE__{} = app, %RouteBuilder{ref: ref}, handler) do
+    %__MODULE__{app | registrations: [{"route", {ref}, handler_pid(handler)} | app.registrations]}
+  end
+{% for verb in verbs %}
+
+  @doc """
+  Register a handler for {{ verb | upper }} requests to `path`.
+  """
+  @spec {{ verb }}(t(), String.t(), handler()) :: t()
+  def {{ verb }}(app, path, handler), do: route(app, RouteBuilder.new(Method.{{ verb }}(), path), handler)
+{% endfor %}
+
+  @doc """
+  Run the HTTP server until it stops.
+
+  Raises `ErlangError` when an option of the server configuration is invalid; the message names the
+  option. Returns `:error` or `{:error, reason}` when the server cannot start or fails.
+
+  The server emits one `info` event, `server started`, with the bound address, the port and
+  `route_count`. The application installs the `tracing` subscriber; without one the event is discarded.
+  """
+  @spec run(t()) :: :ok | :error | {:error, term()}
+  def run(%__MODULE__{} = app), do: Native.app_run(native_arguments(app))
+
+  @doc """
+  Build the router without starting a server, to check the routes and the server configuration.
+
+  Raises and returns like `run/1`.
+  """
+  @spec into_router(t()) :: :ok | :error | {:error, term()}
+  def into_router(%__MODULE__{} = app), do: Native.app_into_router(native_arguments(app))
+
+  defp handler_pid(handler) when is_pid(handler), do: handler
+
+  defp handler_pid(handler) when is_function(handler, 1) do
+    {:ok, pid} = GenServer.start_link(__MODULE__.HandlerWrapper, handler)
+    pid
+  end
+
+  defp native_arguments(app), do: {app.registrations, encode_config(app.config)}
+
+  # Unset options are left out at every level, so the core supplies their defaults.
+  defp encode_config(nil), do: nil
+
+  defp encode_config(config) do
+    config
+    |> Jason.encode!()
+    |> Jason.decode!()
+    |> drop_unset()
+    |> Jason.encode!()
+  end
+
+  # The AsyncAPI document belongs to the user, so its nulls are kept.
+  defp drop_unset(%{"spec" => spec} = options) do
+    options |> Map.delete("spec") |> drop_unset() |> Map.put("spec", spec)
+  end
+
+  defp drop_unset(%{} = options) do
+    for {name, value} <- options, not is_nil(value), into: %{}, do: {name, drop_unset(value)}
+  end
+
+  defp drop_unset(values) when is_list(values), do: Enum.map(values, &drop_unset/1)
+  defp drop_unset(value), do: value
+
+  defmodule HandlerWrapper do
+    @moduledoc false
+
+    use GenServer
+
+    @impl true
+    def init(handler), do: {:ok, handler}
+
+    @impl true
+    def handle_info({:trait_call, _method, args_json, reply_id}, handler) do
+      # Run outside this process so a handler that re-enters the service does not wait on itself.
+      Task.start(fn -> dispatch(handler, args_json, reply_id) end)
+      {:noreply, handler}
+    end
+
+    defp dispatch(handler, args_json, reply_id) do
+      case Jason.decode(args_json) do
+        {:ok, args} -> Native.complete_trait_call(reply_id, answer(handler, args))
+        {:error, _reason} -> Native.complete_trait_call(reply_id, ~s({"error": "json decode error"}))
+      end
+    end
+
+    defp answer(handler, args) do
+      args |> Request.from_native() |> handler.() |> Jason.encode!()
+    catch
+      _kind, _reason -> ~s({"error": "handler error"})
+    end
+  end
+end

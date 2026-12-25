@@ -212,7 +212,7 @@
       "capability": "validated_params",
       "categories": ["cookies", "edge_cases", "headers", "json_bodies", "path_params", "query_params"],
       "bindings": ["elixir"],
-      "reason": "`Spikard.Conn` does not carry `validated_params`."
+      "reason": "`Spikard.Request` does not carry `validated_params`."
     },
     {
       "capability": "websocket",
