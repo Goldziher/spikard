@@ -97,17 +97,22 @@ fn the_deprecated_output_names_the_file_and_warns() {
 #[test]
 fn the_deprecated_output_is_still_a_directory_where_it_was_one() {
     let (_directory, work) = project();
-    for (args, file) in [
-        (vec!["generate", "php-dto", "-o", "dto"], "dto/Request.php"),
-        (
-            vec!["testing", "asyncapi", "fixtures", "asyncapi.yaml", "-o", "data"],
-            "data/websockets/ping.json",
-        ),
-    ] {
+    let command = [
+        "generate",
+        "sql",
+        "queries.sql",
+        "--schema",
+        "tables.sql",
+        "--lang",
+        "python",
+    ];
+    for flag in ["--output", "-o"] {
+        let mut args = command.to_vec();
+        args.extend([flag, "data", "--force"]);
         let output = run_cli(&work, &args);
         assert!(output.status.success(), "{}", stderr(&output));
         assert_eq!(stderr(&output).matches(DEPRECATION).count(), 1, "{}", stderr(&output));
-        assert!(work.join(file).is_file(), "{file}");
+        assert!(work.join("data/spikard-sql.json").is_file(), "{flag}");
     }
 }
 

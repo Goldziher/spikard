@@ -3,9 +3,8 @@
 use super::contract::{Parameters, ToolError, output_schema};
 use super::roots;
 use crate::operations::{
-    self, DoctorReport, DoctorRequest, FeatureSummary, FeaturesRequest, GenerateAsyncapiBundleRequest,
-    GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest, GenerateAsyncapiTestAppRequest,
-    GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest, GeneratePhpDtoRequest,
+    self, DoctorReport, DoctorRequest, ErrorExplanation, ExplainErrorRequest, FeatureSummary, FeaturesRequest,
+    GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
     GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest,
     InitResult, OperationError, ValidateRequest, ValidationResult,
 };
@@ -245,26 +244,6 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate PHP DTO helper classes.
-    #[tool(
-        description = "Generate the PHP DTO classes used for Spikard integrations.",
-        output_schema = output_schema::<GenerationResult>(),
-        annotations(
-            title = "Generate PHP DTO",
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn generate_php_dto(
-        &self,
-        Parameters(request): Parameters<GeneratePhpDtoRequest>,
-    ) -> Result<Json<GenerationResult>, ToolError> {
-        self.run(move |workspace| operations::generate_php_dto(workspace, &request))
-            .await
-    }
-
     /// Generate routes, an OpenAPI spec, and a language sidecar from annotated SQL.
     #[tool(
         description = "Generate routes, an OpenAPI 3.1 spec, and a language sidecar from annotated SQL queries (via scythe).",
@@ -282,66 +261,6 @@ impl SpikardMcp {
         Parameters(request): Parameters<GenerateSqlRequest>,
     ) -> Result<Json<GenerationResult>, ToolError> {
         self.run(move |workspace| operations::generate_sql(workspace, &request))
-            .await
-    }
-
-    /// Generate AsyncAPI fixtures.
-    #[tool(
-        description = "Generate AsyncAPI test fixtures used by Spikard's codegen-first testing flows.",
-        output_schema = output_schema::<GenerationResult>(),
-        annotations(
-            title = "Generate AsyncAPI Fixtures",
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn generate_asyncapi_fixtures(
-        &self,
-        Parameters(request): Parameters<GenerateAsyncapiFixturesRequest>,
-    ) -> Result<Json<GenerationResult>, ToolError> {
-        self.run(move |workspace| operations::generate_asyncapi_fixtures(workspace, &request))
-            .await
-    }
-
-    /// Generate an AsyncAPI test application.
-    #[tool(
-        description = "Generate a language-specific AsyncAPI test application.",
-        output_schema = output_schema::<GenerationResult>(),
-        annotations(
-            title = "Generate AsyncAPI Test App",
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn generate_asyncapi_test_app(
-        &self,
-        Parameters(request): Parameters<GenerateAsyncapiTestAppRequest>,
-    ) -> Result<Json<GenerationResult>, ToolError> {
-        self.run(move |workspace| operations::generate_asyncapi_test_app(workspace, &request))
-            .await
-    }
-
-    /// Generate the full AsyncAPI fixture and app bundle.
-    #[tool(
-        description = "Generate AsyncAPI fixtures and test apps for all supported languages.",
-        output_schema = output_schema::<GenerationResult>(),
-        annotations(
-            title = "Generate AsyncAPI Bundle",
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn generate_asyncapi_bundle(
-        &self,
-        Parameters(request): Parameters<GenerateAsyncapiBundleRequest>,
-    ) -> Result<Json<GenerationResult>, ToolError> {
-        self.run(move |workspace| operations::generate_asyncapi_bundle(workspace, &request))
             .await
     }
 
@@ -380,6 +299,25 @@ impl SpikardMcp {
         self.run(move |workspace| operations::doctor(workspace, &request)).await
     }
 
+    /// Explain an error code.
+    #[tool(
+        description = "Explain an error code that a Spikard tool or command returned: what it means, how to fix it, and the exit code of the CLI.",
+        output_schema = output_schema::<ErrorExplanation>(),
+        annotations(
+            title = "Explain Error",
+            read_only_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    #[allow(clippy::unused_self, reason = "the tool router calls every tool as a method")]
+    async fn explain_error(
+        &self,
+        Parameters(request): Parameters<ExplainErrorRequest>,
+    ) -> Result<Json<ErrorExplanation>, ToolError> {
+        Ok(Json(operations::explain_error(&request)))
+    }
+
     /// Return the current feature summary.
     #[tool(
         description = "Return the languages, packages, support tiers and generators of this Spikard version.",
@@ -414,14 +352,14 @@ impl ServerHandler for SpikardMcp {
         let server_info = Implementation::new("spikard-mcp", env!("CARGO_PKG_VERSION"))
             .with_title("Spikard MCP Server")
             .with_description(
-                "Codegen-first MCP server for project scaffolding, schema validation, and test-app generation.",
+                "Codegen-first MCP server for project scaffolding, schema validation, and code generation.",
             )
             .with_website_url("https://goldziher.github.io/spikard/");
 
         InitializeResult::new(capabilities)
             .with_server_info(server_info)
             .with_instructions(
-                "Use these tools to scaffold new Spikard projects, generate code from API schemas, validate schemas of every kind, and create fixture-driven test assets.",
+                "Use these tools to scaffold new Spikard projects, generate code from API schemas and validate schemas of every kind. If a call fails, `explain_error` returns the meaning of the error code and how to fix it.",
             )
     }
 }
@@ -565,6 +503,6 @@ mod tests {
                 .collect()
         };
         assert_eq!(with("dry_run"), with("force"));
-        assert_eq!(with("dry_run").len(), 12);
+        assert_eq!(with("dry_run").len(), 8);
     }
 }

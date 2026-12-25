@@ -4,19 +4,20 @@
 
 use super::project_file::ProjectConfig;
 use super::{
-    AsyncApiValidationSummary, DoctorReport, ErrorDocument, FeatureSummary, GenerationResult, InitResult,
-    ValidationResult,
+    AsyncApiValidationSummary, DoctorReport, ErrorDocument, ErrorExplanation, FeatureSummary, GenerationResult,
+    InitResult, ValidationResult,
 };
 use rmcp::schemars::{JsonSchema, Schema, generate::SchemaSettings};
 
 /// Every published schema with its name. [`Operation::schema`](super::Operation::schema) refers to the names;
 /// `error` describes the document of a failure.
 #[must_use]
-pub fn published() -> [(&'static str, Schema); 7] {
+pub fn published() -> [(&'static str, Schema); 8] {
     [
         ("asyncapi-validation", schema_of::<AsyncApiValidationSummary>()),
         ("doctor", schema_of::<DoctorReport>()),
         ("error", schema_of::<ErrorDocument>()),
+        ("explanation", schema_of::<ErrorExplanation>()),
         ("features", schema_of::<FeatureSummary>()),
         ("generation", schema_of::<GenerationResult>()),
         ("init", schema_of::<InitResult>()),

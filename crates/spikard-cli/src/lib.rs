@@ -38,6 +38,8 @@ pub mod init;
 pub mod mcp;
 pub mod operations;
 mod output;
+#[doc(hidden)]
+pub mod repository_tools;
 mod transaction;
 pub mod workspace;
 

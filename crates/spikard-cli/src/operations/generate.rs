@@ -5,8 +5,8 @@ use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTar
 use super::plan::{self, GenerationResult, WriteOptions, input};
 use super::project_file::{ProjectFile, Target};
 use crate::codegen::{
-    CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoGenerator, PhpDtoStyle,
-    PythonDtoStyle, Rendered, RenderedFile, RubyDtoStyle, RustDtoStyle, SchemaKind,
+    CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoStyle, PythonDtoStyle, Rendered,
+    RenderedFile, RubyDtoStyle, RustDtoStyle, SchemaKind,
 };
 use crate::workspace::{ProjectPath, Workspace};
 use anyhow::{Context, anyhow};
@@ -25,8 +25,7 @@ const DEFAULT_OUT: &str = "generated";
     schemars(crate = "rmcp::schemars")
 )]
 pub struct GenerateOptions {
-    /// Language to generate code for. Required unless `generate.lang` in spikard.toml names one; `php-dto`
-    /// needs none and accepts only `php`
+    /// Language to generate code for. Required unless `generate.lang` in spikard.toml names one
     #[arg(long = "lang", short = 'l', value_enum)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<Language>,
@@ -215,20 +214,6 @@ pub struct GenerateProtobufRequest {
     pub options: GenerateOptions,
 }
 
-/// Generate the PHP DTO classes (Request and Response) for Spikard integration.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-pub struct GeneratePhpDtoRequest {
-    #[command(flatten)]
-    #[serde(flatten)]
-    pub options: GenerateOptions,
-}
-
 /// Generate routes, an `OpenAPI` spec and a language sidecar from annotated SQL queries.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -282,105 +267,6 @@ pub struct GenerateSqlRequest {
     pub options: GenerateOptions,
 }
 
-/// Generate test fixtures from the messages of an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-pub struct GenerateAsyncapiFixturesRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
-    pub schema: ProjectPath,
-
-    /// Directory to write the fixtures to, created if missing
-    #[arg(long, value_name = "DIRECTORY", default_value_os_t = default_fixtures_output())]
-    #[serde(default = "default_fixtures_output")]
-    pub out: ProjectPath,
-
-    /// Deprecated spelling of `--out`
-    #[arg(long, short = 'o', hide = true, conflicts_with = "out")]
-    #[serde(skip)]
-    pub output: Option<ProjectPath>,
-
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
-}
-
-/// Generate a test application from an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-pub struct GenerateAsyncapiTestAppRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
-    pub schema: ProjectPath,
-
-    /// Return the code instead of writing it to a file; the CLI prints it. Not together with a directory
-    #[arg(long, conflicts_with_all = ["out", "output"])]
-    #[serde(default)]
-    pub stdout: bool,
-
-    #[command(flatten)]
-    #[serde(flatten)]
-    pub options: GenerateOptions,
-}
-
-/// Generate the fixtures and the test applications of every language from an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-pub struct GenerateAsyncapiBundleRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
-    pub schema: ProjectPath,
-
-    /// Directory to write the fixtures and applications to, created if missing
-    #[arg(long, value_name = "DIRECTORY", default_value_os_t = default_bundle_output())]
-    #[serde(default = "default_bundle_output")]
-    pub out: ProjectPath,
-
-    /// Deprecated spelling of `--out`
-    #[arg(long, short = 'o', hide = true, conflicts_with = "out")]
-    #[serde(skip)]
-    pub output: Option<ProjectPath>,
-
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
-}
-
-fn default_fixtures_output() -> ProjectPath {
-    ProjectPath::from("testing_data")
-}
-
-fn default_bundle_output() -> ProjectPath {
-    ProjectPath::from(".")
-}
-
 pub(super) fn default_api_title() -> String {
     "Generated API".to_string()
 }
@@ -417,7 +303,6 @@ fn render_target(workspace: &Workspace, target: &Target) -> Result<Vec<RenderedF
         Target::Jsonrpc(request) => render_jsonrpc(workspace, request),
         Target::Graphql(request) => render_graphql(workspace, request),
         Target::Protobuf(request) => render_protobuf(workspace, request),
-        Target::PhpDto(request) => render_php_dto(workspace, request),
         Target::Sql(request) => render_sql(workspace, request),
     }
 }
@@ -688,38 +573,6 @@ fn render_protobuf(
     )
 }
 
-/// Generate the PHP DTO classes.
-///
-/// # Errors
-///
-/// Returns an error if another language than PHP is given, or if a class cannot be rendered or written.
-pub fn generate_php_dto(
-    workspace: &Workspace,
-    request: &GeneratePhpDtoRequest,
-) -> Result<GenerationResult, OperationError> {
-    let files = render_php_dto(workspace, request)?;
-    write_files(workspace, files, request.options.write())
-}
-
-fn render_php_dto(workspace: &Workspace, request: &GeneratePhpDtoRequest) -> Result<Vec<RenderedFile>, OperationError> {
-    if let Some(language) = request.options.language
-        && language != Language::Php
-    {
-        return Err(OperationError::PhpOnly { language });
-    }
-    let output = destination(workspace, &request.options)?.directory();
-    let files = PhpDtoGenerator::new()
-        .generate_all()
-        .context("Failed to generate PHP DTOs")?
-        .into_iter()
-        .map(|(filename, code)| {
-            let description = format!("PHP DTO class {filename}");
-            RenderedFile::generated(output.join(filename), description, Language::Php.into(), &code)
-        })
-        .collect();
-    Ok(files)
-}
-
 /// Generate routes, an `OpenAPI` spec and a language sidecar from annotated SQL queries.
 ///
 /// # Errors
@@ -756,80 +609,6 @@ fn render_sql(workspace: &Workspace, request: &GenerateSqlRequest) -> Result<Vec
         },
         "Failed to generate handlers from SQL",
     )
-}
-
-/// Generate test fixtures from the messages of an `AsyncAPI` schema.
-///
-/// # Errors
-///
-/// Returns an error if the schema cannot be parsed or the output cannot be written.
-pub fn generate_asyncapi_fixtures(
-    workspace: &Workspace,
-    request: &GenerateAsyncapiFixturesRequest,
-) -> Result<GenerationResult, OperationError> {
-    let files = render(
-        workspace,
-        &CodegenRequest {
-            schema_path: input(workspace, &request.schema)?,
-            schema_kind: SchemaKind::AsyncApi,
-            target: CodegenTargetKind::AsyncFixtures {
-                output: asset_directory(workspace, &request.out, request.output.as_ref())?,
-            },
-            dto: None,
-        },
-        "Failed to generate fixtures from AsyncAPI schema",
-    )?;
-    write_files(workspace, files, WriteOptions::new(request.dry_run, request.force))
-}
-
-/// Generate a test application from an `AsyncAPI` schema.
-///
-/// # Errors
-///
-/// Returns an error if no language is given, the schema cannot be parsed or the output cannot be written.
-pub fn generate_asyncapi_test_app(
-    workspace: &Workspace,
-    request: &GenerateAsyncapiTestAppRequest,
-) -> Result<GenerationResult, OperationError> {
-    let language = language(workspace, &request.options)?;
-    let files = render(
-        workspace,
-        &CodegenRequest {
-            schema_path: input(workspace, &request.schema)?,
-            schema_kind: SchemaKind::AsyncApi,
-            target: CodegenTargetKind::AsyncTestApp {
-                language: language.into(),
-                output: output_file(workspace, &request.options, "asyncapi_test_app", language)?,
-            },
-            dto: None,
-        },
-        "Failed to generate a test application from AsyncAPI schema",
-    )?;
-    finish_single(workspace, files, request.stdout, &request.options)
-}
-
-/// Generate the fixtures and the test applications of every language from an `AsyncAPI` schema.
-///
-/// # Errors
-///
-/// Returns an error if the schema cannot be parsed or the output cannot be written.
-pub fn generate_asyncapi_bundle(
-    workspace: &Workspace,
-    request: &GenerateAsyncapiBundleRequest,
-) -> Result<GenerationResult, OperationError> {
-    let files = render(
-        workspace,
-        &CodegenRequest {
-            schema_path: input(workspace, &request.schema)?,
-            schema_kind: SchemaKind::AsyncApi,
-            target: CodegenTargetKind::AsyncAll {
-                output: asset_directory(workspace, &request.out, request.output.as_ref())?,
-            },
-            dto: None,
-        },
-        "Failed to generate assets from AsyncAPI schema",
-    )?;
-    write_files(workspace, files, WriteOptions::new(request.dry_run, request.force))
 }
 
 impl GenerateOptions {
@@ -874,7 +653,7 @@ fn destination(workspace: &Workspace, options: &GenerateOptions) -> Result<Desti
     Ok(Destination::Directory(workspace.resolve(&out)?))
 }
 
-fn output_file(
+pub(super) fn output_file(
     workspace: &Workspace,
     options: &GenerateOptions,
     stem: &str,
@@ -883,25 +662,13 @@ fn output_file(
     Ok(destination(workspace, options)?.file(stem, language.file_extension()))
 }
 
-/// Directory of the test assets, which have a default of their own and ignore `spikard.toml`.
-fn asset_directory(
-    workspace: &Workspace,
-    out: &ProjectPath,
-    output: Option<&ProjectPath>,
-) -> Result<PathBuf, OperationError> {
-    if output.is_some() {
-        warn_about_output();
-    }
-    Ok(workspace.resolve(output.unwrap_or(out))?)
-}
-
 fn warn_about_output() {
     tracing::warn!(
         "`--output` and `-o` are deprecated and go away after this minor release: use `--out`, which names a directory"
     );
 }
 
-fn language(workspace: &Workspace, options: &GenerateOptions) -> Result<Language, OperationError> {
+pub(super) fn language(workspace: &Workspace, options: &GenerateOptions) -> Result<Language, OperationError> {
     let language = match options.language {
         Some(language) => Some(language),
         None => ProjectFile::load(workspace)?.and_then(|project| project.language()),
@@ -911,7 +678,7 @@ fn language(workspace: &Workspace, options: &GenerateOptions) -> Result<Language
 
 /// Render the files of `request`. This reads the schema and writes nothing, so every failure is about the
 /// input.
-fn render(
+pub(super) fn render(
     workspace: &Workspace,
     request: &CodegenRequest,
     failure: &'static str,
@@ -931,7 +698,7 @@ fn render(
 }
 
 /// Write the files of a command that usually has one, or return the code of the one file.
-fn finish_single(
+pub(super) fn finish_single(
     workspace: &Workspace,
     files: Vec<RenderedFile>,
     stdout: bool,
@@ -953,7 +720,7 @@ fn finish_single(
     })
 }
 
-fn write_files(
+pub(super) fn write_files(
     workspace: &Workspace,
     files: Vec<RenderedFile>,
     options: WriteOptions,
@@ -1011,11 +778,6 @@ mod tests {
 
     fn schemas() -> Workspace {
         Workspace::at(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas")).expect("schemas")
-    }
-
-    fn php_dto(workspace: &Workspace, options: serde_json::Value) -> Result<GenerationResult, OperationError> {
-        let request = serde_json::from_value(options).expect("request");
-        generate_php_dto(workspace, &request)
     }
 
     /// A project with a small GraphQL schema.
@@ -1095,15 +857,6 @@ mod tests {
         let overridden =
             generate_graphql(&workspace, &graphql(json!({ "language": "rust", "out": "src" }))).expect("generate");
         assert_eq!(paths(overridden), [root.join("src/graphql_schema.rs")]);
-    }
-
-    #[test]
-    fn the_php_classes_exist_for_php_only() {
-        let directory = tempdir().expect("temp dir");
-        let workspace = Workspace::at(directory.path()).expect("root");
-        let error = php_dto(&workspace, json!({ "language": "python" })).expect_err("not PHP");
-        assert!(matches!(error, OperationError::PhpOnly { .. }), "{error}");
-        php_dto(&workspace, json!({ "language": "php" })).expect("PHP");
     }
 
     #[test]
@@ -1197,32 +950,16 @@ mod tests {
     }
 
     #[test]
-    fn php_dto_files_are_reported_in_order() {
-        let directory = tempdir().expect("temp dir");
-        let workspace = Workspace::at(directory.path()).expect("root");
-        let result = php_dto(&workspace, json!({ "out": "dto" })).expect("generate");
-        let paths: Vec<PathBuf> = result.files.into_iter().map(|file| file.path).collect();
-        assert_eq!(
-            paths,
-            [
-                workspace.root().join("dto/Request.php"),
-                workspace.root().join("dto/Response.php")
-            ]
-        );
-        assert!(paths.iter().all(|path| path.is_file()));
-    }
-
-    #[test]
     fn a_dry_run_reports_the_plan_and_writes_nothing() {
-        let directory = tempdir().expect("temp dir");
-        let workspace = Workspace::at(directory.path()).expect("root");
+        let (directory, workspace) = graphql_project();
 
-        let plan = php_dto(&workspace, json!({ "out": "dto", "dry_run": true })).expect("plan");
+        let request = graphql(json!({ "language": "ruby", "out": "code", "dry_run": true }));
+        let plan = generate_graphql(&workspace, &request).expect("plan");
 
         assert!(plan.dry_run);
         assert!(plan.files.iter().all(|file| file.action == FileAction::Create));
         assert_eq!(plan.files.len(), 2);
-        assert!(!directory.path().join("dto").exists());
+        assert!(!directory.path().join("code").exists());
     }
 
     #[test]

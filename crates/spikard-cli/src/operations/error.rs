@@ -3,7 +3,8 @@
 use super::options::{DtoStyle, Language, SpecInput};
 use crate::doctor::DoctorError;
 use crate::workspace::{PROJECT_FILE, WorkspaceError};
-use serde::Serialize;
+use clap::ValueEnum;
+use serde::{Deserialize, Serialize};
 use std::error::Error as StdError;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -37,10 +38,6 @@ pub enum OperationError {
     /// Neither the request nor `spikard.toml` names a language
     #[error("no language to generate code for")]
     MissingLanguage,
-
-    /// The PHP classes were requested for another language
-    #[error("`php-dto` generates PHP only, not {language}")]
-    PhpOnly { language: Language },
 
     /// The code was requested as a result and in a directory at once
     #[error("`stdout` writes no file, so it cannot be used together with an output directory")]
@@ -151,7 +148,8 @@ fn join(paths: &[PathBuf]) -> String {
 }
 
 /// Kind of a failure. The names are part of the output format and do not change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
+#[value(rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(
     feature = "mcp",
@@ -334,7 +332,6 @@ impl OperationError {
             | Self::MissingValue { .. }
             | Self::OptionOfAnotherKind { .. }
             | Self::MissingLanguage
-            | Self::PhpOnly { .. }
             | Self::StdoutAndDirectory
             | Self::StdoutNeedsOneFile { .. }
             | Self::NoProjectFile { .. }
@@ -429,7 +426,6 @@ impl OperationError {
                 ));
             }
             Self::OptionOfAnotherKind { .. } => "Leave the option out, or name the kind that it belongs to.",
-            Self::PhpOnly { .. } => "Leave the language out, or use `php`.",
             Self::StdoutAndDirectory => "Use either `stdout` or `out`.",
             Self::StdoutNeedsOneFile { .. } => {
                 "Leave `stdout` out to write the files to a directory, or request a smaller part with `target`."
@@ -610,7 +606,9 @@ mod tests {
         );
         for code in ErrorCode::ALL {
             assert_eq!(serde_json::to_value(code).expect("serialize"), code.as_str());
+            assert_eq!(ErrorCode::from_str(code.as_str(), false), Ok(code));
         }
+        assert_eq!(ErrorCode::value_variants(), ErrorCode::ALL);
         assert_eq!(ExitStatus::StaleOutput.code(), 4);
         assert_eq!(ExitStatus::ChecksFailed.code(), 6);
     }

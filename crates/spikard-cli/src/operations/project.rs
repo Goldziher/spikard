@@ -204,8 +204,6 @@ pub struct InputSupport {
 )]
 pub enum GeneratedOutput {
     Handlers,
-    Fixtures,
-    TestApp,
     Types,
     Resolvers,
     Schema,
@@ -396,8 +394,7 @@ fn language_support(coordinate: &PackageCoordinate) -> LanguageSupport {
 
 fn generated_outputs(language: Language) -> Vec<InputSupport> {
     use GeneratedOutput::{
-        Fixtures, Handlers, Messages, OpenapiSpec, Resolvers, Routes, Schema, Services, Sidecar, TestApp,
-        TypeSignatures, Types,
+        Handlers, Messages, OpenapiSpec, Resolvers, Routes, Schema, Services, Sidecar, TypeSignatures, Types,
     };
 
     let mut graphql = vec![Types, Resolvers, Schema];
@@ -406,7 +403,7 @@ fn generated_outputs(language: Language) -> Vec<InputSupport> {
     }
     [
         (SpecInput::Openapi, vec![Types, Handlers]),
-        (SpecInput::Asyncapi, vec![Handlers, Fixtures, TestApp]),
+        (SpecInput::Asyncapi, vec![Handlers]),
         (SpecInput::Openrpc, vec![Handlers]),
         (SpecInput::Graphql, graphql),
         (SpecInput::Protobuf, vec![Messages, Services]),
