@@ -37,6 +37,9 @@ impl OriginPolicy {
     /// The policy of a route: `allowed_origins` if it is set, else the origins of `cors`, else the same origin.
     ///
     /// `field` is the path of the setting that holds `allowed_origins`; an error names it.
+    ///
+    /// A browser sends its cookies with every handshake, so a `cors` that combines any origin with credentials is an
+    /// error here as it is for any other route.
     pub(crate) fn resolve(
         field: &str,
         allowed_origins: Option<&[String]>,
@@ -44,7 +47,15 @@ impl OriginPolicy {
     ) -> Result<Self, ConfigError> {
         match (allowed_origins, cors) {
             (Some(origins), _) => Self::listed(field, origins),
-            (None, Some(cors)) => Self::listed("cors.allowed_origins", &cors.allowed_origins),
+            (None, Some(cors)) => {
+                let policy = Self::listed("cors.allowed_origins", &cors.allowed_origins)?;
+                if policy == Self::Any && cors.allow_credentials == Some(true) {
+                    return Err(ConfigError::ForbiddenCorsPolicy {
+                        field: "cors".to_string(),
+                    });
+                }
+                Ok(policy)
+            }
             (None, None) => Ok(Self::SameOrigin),
         }
     }
@@ -398,6 +409,25 @@ mod tests {
 
         assert_eq!(resolve(None, None), OriginPolicy::SameOrigin);
         assert_eq!(resolve(None, Some(&CorsConfig::default())), OriginPolicy::Any);
+    }
+
+    #[test]
+    fn a_cors_policy_with_credentials_needs_a_list() {
+        let resolve = |origins: &[&str]| {
+            let cors = CorsConfig {
+                allowed_origins: strings(origins),
+                allow_credentials: Some(true),
+                ..CorsConfig::default()
+            };
+            OriginPolicy::resolve(FIELD, None, Some(&cors))
+        };
+
+        assert!(resolve(&["https://app.example.com"]).is_ok());
+        let error = resolve(&["https://app.example.com", "*"]).expect_err("any origin with credentials");
+        assert!(
+            matches!(&error, ConfigError::ForbiddenCorsPolicy { field } if field == "cors"),
+            "{error}"
+        );
     }
 
     #[test]
