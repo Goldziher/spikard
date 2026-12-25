@@ -1,0 +1,203 @@
+# Constructs that no document in `testing_data/openapi_schemas` has, so that the snapshots cover the text
+# that the templates write for them.
+openapi: 3.1.0
+info:
+  title: Template branches
+  version: 1.0.0
+paths:
+  /readings/{id}:
+    put:
+      operationId: storeReading
+      summary: Store a reading
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: day
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: ratio
+          in: query
+          required: true
+          schema: { type: number, exclusiveMaximum: 1, multipleOf: 0.25 }
+        - name: verbose
+          in: query
+          required: true
+          schema: { type: boolean }
+        - name: draft
+          in: query
+          required: true
+          example: false
+          schema: { type: boolean }
+        - name: dry
+          in: query
+          schema: { type: boolean }
+        - name: session
+          in: cookie
+          schema: { type: string }
+        - name: theme
+          in: cookie
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reading"
+      responses:
+        "200":
+          description: The stored reading
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reading"
+        "404":
+          description: No such sensor
+          content:
+            text/plain: {}
+        "409":
+          description: It is there already
+        default:
+          description: Refused
+  /readings/{id}/raw:
+    post:
+      operationId: storeRawReading
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 3
+              items: { type: string, maxLength: 8 }
+      responses:
+        default:
+          description: The bytes of the reading
+          content:
+            application/octet-stream: {}
+  /marks:
+    get:
+      operationId: listMarks
+      responses:
+        "200":
+          description: The marks of every kind
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: { type: boolean }
+        4XX:
+          description: Refused
+          content:
+            application/json:
+              schema: {}
+    post:
+      operationId: addMarks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { const: mark }
+      responses:
+        "200":
+          description: How many there are
+          content:
+            application/json:
+              schema: { type: integer }
+    put:
+      operationId: replaceMarks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {}
+      responses:
+        "200":
+          description: Nothing
+          content:
+            application/json:
+              schema: { type: "null" }
+    patch:
+      operationId: resetMarks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: "null" }
+      responses:
+        "401":
+          description: The only documented answer
+components:
+  schemas:
+    Reading:
+      type: object
+      required: [nothing, anything, flag, code, ratio]
+      properties:
+        nothing: { type: "null" }
+        anything: {}
+        flag: { type: boolean }
+        code: { type: string, const: r1, maxLength: 2 }
+        ratio: { type: number, format: float, exclusiveMaximum: 1, multipleOf: 0.25 }
+        tags:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: { type: string }
+        __proto__: { type: string }
+        is_final: { const: true }
+        is_draft: { const: false }
+        tree:
+          $ref: "#/components/schemas/Tree"
+      additionalProperties: { type: integer }
+    # Recursive types, which TypeScript declares apart from their schemas.
+    Tree:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        flag: { type: boolean }
+        nothing: { type: "null" }
+        kind: { const: tree }
+        note: { type: [string, "null"] }
+        marks:
+          type: object
+          additionalProperties: { type: integer }
+        branches:
+          $ref: "#/components/schemas/Forest"
+      additionalProperties: true
+    Forest:
+      type: array
+      items:
+        $ref: "#/components/schemas/Tree"
+    Limits:
+      type: object
+      properties:
+        parent:
+          $ref: "#/components/schemas/Limits"
+      additionalProperties: { type: number }
+    Chain:
+      type: array
+      items:
+        $ref: "#/components/schemas/Chain"
+    Empty:
+      type: object
+      additionalProperties: false
+    Scale: { enum: [0.5, 1.5] }
+    Always: { enum: [true] }
+    Switch: { enum: [true, false] }
+    Mixed: { enum: [text, 1, false] }
+    Structured:
+      enum:
+        - [null, true]
+        - { name: a, size: 2 }
