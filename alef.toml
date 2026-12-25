@@ -257,7 +257,6 @@ sources = [
   "crates/spikard-core/src/lifecycle.rs",
   "crates/spikard-core/src/parameters.rs",
   "crates/spikard-core/src/validation/mod.rs",
-  "crates/spikard-core/src/errors.rs",
   "crates/spikard-core/src/problem.rs",
   "crates/spikard-core/src/secret.rs",
   "crates/spikard-core/src/security.rs",
