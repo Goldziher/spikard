@@ -1,6 +1,6 @@
-//! OpenRPC 1.3.2 specification generation from registered JSON-RPC methods.
+//! OpenRPC 1.3.2 document of the JSON-RPC methods in the route table.
 
-use super::method_registry::{JsonRpcMethodRegistry, MethodMetadata};
+use crate::{JsonRpcMethodInfo, Route};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -64,10 +64,6 @@ struct OpenRpcMethod {
     params: Vec<OpenRpcParam>,
     result: OpenRpcResult,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    errors: Vec<OpenRpcError>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    examples: Vec<OpenRpcExample>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tags: Vec<OpenRpcTag>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     deprecated: bool,
@@ -98,50 +94,17 @@ struct OpenRpcResult {
     schema: Value,
 }
 
-#[derive(Debug, Serialize)]
-struct OpenRpcError {
-    code: i32,
-    message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    data: Option<Value>,
-}
-
-#[derive(Debug, Serialize)]
-struct OpenRpcExample {
-    name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
-    params: Vec<OpenRpcExampleParam>,
-    result: OpenRpcExampleResult,
-}
-
-#[derive(Debug, Serialize)]
-struct OpenRpcExampleParam {
-    name: String,
-    value: Value,
-}
-
-#[derive(Debug, Serialize)]
-struct OpenRpcExampleResult {
-    name: String,
-    value: Value,
-}
-
 #[derive(Debug, Default, Serialize)]
 struct OpenRpcComponents {
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     schemas: HashMap<String, Value>,
 }
 
-pub fn generate_openrpc_spec(
-    registry: &JsonRpcMethodRegistry,
+/// Describe the methods of `routes`, in their order.
+pub fn generate_openrpc_spec<'a>(
+    routes: impl Iterator<Item = &'a Route>,
     server_config: &crate::ServerConfig,
 ) -> Result<Value, String> {
-    let mut methods = registry
-        .list_all()
-        .map_err(|err| format!("Failed to list JSON-RPC methods: {err}"))?;
-    methods.sort_by(|(left, _, _), (right, _, _)| left.cmp(right));
-
     let info = if let Some(openapi) = server_config.openapi.as_ref() {
         OpenRpcInfo {
             title: openapi.title.clone(),
@@ -177,9 +140,9 @@ pub fn generate_openrpc_spec(
     let spec = OpenRpcSpec {
         openrpc: "1.3.2",
         info,
-        methods: methods
-            .into_iter()
-            .map(|(_, _, metadata)| method_to_openrpc_method(metadata))
+        methods: routes
+            .filter_map(|route| route.jsonrpc_method.as_ref())
+            .map(describe)
             .collect(),
         servers,
         components: OpenRpcComponents::default(),
@@ -224,52 +187,27 @@ fn join_server_url(base: &str, endpoint_path: &str) -> String {
     }
 }
 
-fn method_to_openrpc_method(metadata: MethodMetadata) -> OpenRpcMethod {
+fn describe(info: &JsonRpcMethodInfo) -> OpenRpcMethod {
+    let any = Value::Object(serde_json::Map::new());
     OpenRpcMethod {
-        summary: metadata.description.clone(),
-        description: metadata.description.clone(),
-        params: metadata
-            .params_schema
-            .as_ref()
-            .map_or_else(Vec::new, extract_params_from_schema),
+        name: info.method_name.clone(),
+        summary: info.description.clone(),
+        description: info.description.clone(),
+        params: extract_params_from_schema(info.params_schema.as_ref().unwrap_or(&any)),
         result: OpenRpcResult {
             name: "result".to_string(),
-            description: metadata.description.clone(),
-            schema: metadata.result_schema.unwrap_or_else(|| serde_json::json!({})),
+            description: info.description.clone(),
+            schema: info.result_schema.clone().unwrap_or(any),
         },
-        errors: metadata.error_schema.map_or_else(Vec::new, |schema| {
-            vec![OpenRpcError {
-                code: -32000,
-                message: "Application error".to_string(),
-                data: Some(schema),
-            }]
-        }),
-        examples: metadata
-            .examples
-            .into_iter()
-            .map(|example| OpenRpcExample {
-                name: example.name,
-                description: example.description,
-                params: vec![OpenRpcExampleParam {
-                    name: "params".to_string(),
-                    value: example.params,
-                }],
-                result: OpenRpcExampleResult {
-                    name: "result".to_string(),
-                    value: example.result,
-                },
-            })
-            .collect(),
-        tags: metadata
+        tags: info
             .tags
-            .into_iter()
+            .iter()
             .map(|tag| OpenRpcTag {
-                name: tag,
+                name: tag.clone(),
                 description: None,
             })
             .collect(),
-        deprecated: metadata.deprecated,
-        name: metadata.name,
+        deprecated: info.deprecated,
     }
 }
 
