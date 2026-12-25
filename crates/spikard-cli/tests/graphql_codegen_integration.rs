@@ -2844,7 +2844,7 @@ fn php_root_types_and_interfaces_name_their_interfaces() -> Result<()> {
 fn php_refuses_an_interface_that_the_schema_does_not_declare() {
     let schema = "interface Resource implements Node { id: ID! } type Query { resource: Resource }";
     let error = format!("{:#}", generate_php_graphql(schema, "types").expect_err("no `Node`"));
-    assert!(error.contains("`Node`"), "{error}");
+    assert!(error.contains("'Node'"), "{error}");
 }
 
 /// `Enum` was `EnumType`, the name of the imported base class, and `user` and `User` are one name in PHP.

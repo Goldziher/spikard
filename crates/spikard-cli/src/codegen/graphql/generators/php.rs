@@ -10,7 +10,6 @@ use crate::codegen::graphql::spec_parser::{
 };
 use anyhow::{Result, anyhow, bail};
 use graphql_parser::schema::{Definition, TypeDefinition, Value, parse_schema};
-use heck::ToShoutySnakeCase;
 use spikard_codegen::escape::{IdentifierKind, Language, Scope, php};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -798,8 +797,7 @@ impl GraphQLGenerator for PhpGenerator {
             let locations: Vec<_> = directive
                 .locations
                 .iter()
-                // The parser calls a location `FieldDefinition` or `FIELD_DEFINITION`, as its source does.
-                .map(|location| php::string_literal(&location.to_shouty_snake_case()).to_string())
+                .map(|location| php::string_literal(location).to_string())
                 .collect();
             entries.push(format!("'locations' => [{}]", locations.join(", ")));
             entries.push(self.arguments_config(&directive.arguments, &classes)?);
