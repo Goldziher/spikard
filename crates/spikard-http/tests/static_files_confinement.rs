@@ -277,6 +277,15 @@ fn a_prefix_that_axum_would_panic_on_is_rejected_at_startup() {
     }
 }
 
+/// A binding constructor can be called without these two, because the type has a `Default`.
+#[test]
+fn a_missing_prefix_or_directory_is_rejected_at_startup() {
+    let error = try_router(StaticFilesConfig::default()).expect_err("there is no prefix");
+    assert!(error.contains("static_files.route_prefix"), "{error}");
+
+    try_router(config(Path::new(""))).expect_err("there is no directory");
+}
+
 #[test]
 fn the_settings_are_off_when_they_are_absent() {
     let parsed: StaticFilesConfig =
