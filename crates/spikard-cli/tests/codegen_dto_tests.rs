@@ -8,10 +8,11 @@
     reason = "Test file with many GraphQL schemas and test parameters"
 )]
 
-//! Source code from `OpenAPI` documents.
+//! Source code from `OpenAPI` documents, and fixtures from an `AsyncAPI` document.
 //!
 //! `openapi_backends` in `spikard-codegen` compares the whole Rust, Python, TypeScript and Ruby output with
 //! snapshots. The tests here run or check that output, or cover a construct that no committed snapshot has.
+//! They also cover the Elixir preview, which has no snapshots.
 
 #[path = "support/quality.rs"]
 mod quality;
