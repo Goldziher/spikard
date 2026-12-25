@@ -79,6 +79,9 @@ user_owned = [
   # asserted the canonical body, the harness served the frozen one, and the java suite failed one
   # test for months on a disagreement between two copies of the same fixture. If a path under
   # this heading is not a build manifest, it does not belong here. ~keep
+  # The Kotlin package is a hand-written extension module of the Java artifact. alef writes its own
+  # service wrapper to this path in a stage that calls no extension hook. ~keep
+  "packages/kotlin/src/main/kotlin/dev/spikard/App.kt",
   # alef renders exports for the App service here although the service skips Kotlin-Android. No Kotlin
   # class declares them, so the committed file holds only a comment. ~keep
   "crates/spikard-jni/src/service.rs",
@@ -610,7 +613,10 @@ wasm = "crates/spikard-wasm/src/"
 go = "packages/go/"
 java = "packages/java/src/main/java/"
 csharp = "packages/csharp/src/"
-kotlin = "packages/kotlin/src/main/kotlin/dev/spikard/kt/"
+# The path must end in the package directory: alef derives the Gradle project root from it, and
+# `alef sync-versions` updates the build file there. The extension drops what alef generates here,
+# because the package is hand-written. ~keep
+kotlin = "packages/kotlin/src/main/kotlin/dev/spikard/"
 kotlin_android = "packages/kotlin-android/"
 dart = "packages/dart/lib/src/"
 swift = "packages/swift/Sources/Spikard/"
@@ -1133,12 +1139,12 @@ snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.kotlin]
 tier = 2
-template = "language_package.md"
-name = "Spikard"
+template = "kotlin.md"
+name = "Spikard for Kotlin"
 package_name = "dev.spikard:spikard-kotlin"
 badge_url = "https://img.shields.io/badge/Kotlin-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Kotlin/JVM extensions for the Java artifact: suspend route handlers, a route DSL and request helpers."
+description = "Suspend route handlers, a route DSL and request helpers for the Spikard Java artifact. Experimental, pre-1.0."
 package_manager = ["gradle", "maven"]
 snippets = {}
 
