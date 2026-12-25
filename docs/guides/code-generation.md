@@ -390,13 +390,14 @@ The names of parameters do not distinguish addresses: `/rooms/{id}` and `/rooms/
 Each channel without code has its own warning with all the reasons. Security requirements are compared separately for
 receiving and for sending.
 
-Different addresses can also fit the same request, such as `/rooms/{id}` and `/rooms/public`. For Python, TypeScript and
-Ruby, the channels get code as usual. When their security requirements differ, each of them has a warning that names the
-other one, unless neither gets code. A channel without code because an earlier channel has the same address is left out
-of these warnings: the earlier channel stands for it.
+Different addresses can also fit the same request, such as `/rooms/{id}` and `/rooms/public`. In every language, such
+channels get code as usual. When their security requirements differ, each of them has a warning that names the other one,
+unless neither gets code. A channel without code because an earlier channel has the same address is left out of these
+warnings: the earlier channel stands for it.
 
-For Rust, a channel without security requirements gets no code when its address overlaps that of a channel that has them,
-because its handler would also get requests for that channel. Each of the two has a warning that names the other one.
+Rust has one exception: a channel without security requirements gets no code when its address overlaps that of a channel
+that has them, because its handler would also get requests for that channel. Each of the two has a warning that names the
+other one. The other channels with the same address as the refused one get no code either.
 
 ### Server-Sent Events Example
 
