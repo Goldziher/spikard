@@ -122,7 +122,9 @@ struct Case {
     unknown: Option<&'static str>,
 }
 
-fn named(prefix: &str, members: &[Member]) -> Vec<(String, Member)> {
+type NamedMembers = Vec<(String, Member)>;
+
+fn named(prefix: &str, members: &[Member]) -> NamedMembers {
     members
         .iter()
         .enumerate()
@@ -130,7 +132,7 @@ fn named(prefix: &str, members: &[Member]) -> Vec<(String, Member)> {
         .collect()
 }
 
-fn values(members: Vec<(String, Member)>) -> Map<String, Value> {
+fn values(members: NamedMembers) -> Map<String, Value> {
     members
         .into_iter()
         .filter_map(|(name, member)| Some((name, member.value?)))
@@ -139,7 +141,7 @@ fn values(members: Vec<(String, Member)>) -> Map<String, Value> {
 
 impl Case {
     /// `source` keyword, name of the part, and members of each parameter part.
-    fn parts(&self) -> [(&'static str, &'static str, Vec<(String, Member)>); 3] {
+    fn parts(&self) -> [(&'static str, &'static str, NamedMembers); 3] {
         [
             ("path", "path", named("p", &self.path)),
             ("query", "query", named("q", &self.query)),
