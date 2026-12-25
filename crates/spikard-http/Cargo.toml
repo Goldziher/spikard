@@ -119,7 +119,14 @@ tempfile = "3.27"
 tracing-subscriber.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# A client that sees the frames of the connection, for the HTTP/2 settings of gRPC
+h2 = "0.4"
 tokio = { workspace = true, features = ["test-util"] }
+
+[[test]]
+name = "grpc_server_integration"
+path = "tests/grpc_server_integration.rs"
+required-features = ["unstable-grpc"]
 
 [[bench]]
 name = "http_hot_paths"
