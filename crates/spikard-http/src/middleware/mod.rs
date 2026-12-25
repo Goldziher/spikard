@@ -9,8 +9,8 @@ pub mod validation;
 
 use axum::{
     body::Body,
-    extract::Request,
     extract::State,
+    extract::{DefaultBodyLimit, Request},
     http::{HeaderMap, HeaderValue, header},
     middleware::Next,
     response::Response,
@@ -84,7 +84,7 @@ pub(crate) struct PreParsedJson(pub serde_json::Value);
 /// - `400 Bad Request` - Malformed `Content-Type`, JSON, form or multipart body, a body that cannot be
 ///   read, or a `Content-Length` that does not match the body
 /// - `408 Request Timeout` - A body without `Content-Length` did not arrive in time
-/// - `413 Payload Too Large` - The multipart body is larger than its limit
+/// - `413 Payload Too Large` - The body is larger than the body limit, or than one of the multipart limits
 /// - `415 Unsupported Media Type` - The route does not accept the content type or the character set
 /// - `500 Internal Server Error` - Failed to serialize transformed body
 ///
@@ -125,7 +125,7 @@ async fn validate_and_transform(route_info: &RouteInfo, request: Request) -> Res
         validation::validate_json_content_type(&parts.headers)?;
     }
     let content_kind = validation::validate_content_type_headers_and_classify(&parts.headers, 0)?;
-    let body_bytes = read_body(&parts.headers, body).await?;
+    let body_bytes = read_body(&parts.headers, body, route_info.multipart.max_body_size).await?;
 
     let (out_bytes, parsed_json) = match content_kind {
         Some(validation::ContentTypeKind::Multipart) => {
@@ -165,25 +165,19 @@ async fn validate_and_transform(route_info: &RouteInfo, request: Request) -> Res
     Ok(Request::from_parts(parts, Body::empty()))
 }
 
-/// Read the whole body and check it against the `Content-Length` header.
-async fn read_body(headers: &HeaderMap, body: Body) -> Result<Bytes, Error> {
-    let declared_length = headers
-        .get(header::CONTENT_LENGTH)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<usize>().ok());
+/// Read the whole body and check it against the `Content-Length` header and the body limit of the route.
+async fn read_body(headers: &HeaderMap, body: Body, limit: Option<usize>) -> Result<Bytes, Error> {
+    let declared_length = declared_length(headers);
+    check_declared_length(declared_length, limit)?;
 
-    let read = axum::body::to_bytes(body, declared_length.unwrap_or(usize::MAX));
+    let read = axum::body::to_bytes(body, declared_length.or(limit).unwrap_or(usize::MAX));
     let bytes = match timeout(BODY_READ_TIMEOUT, read).await {
         Ok(Ok(bytes)) => bytes,
         Ok(Err(error)) if is_length_limit(&error) => {
             return Err(if declared_length.is_some() {
                 Error::ContentLengthMismatch
             } else {
-                Error::Rejected {
-                    code: ProblemCode::PayloadTooLarge,
-                    detail: Some("The request body is larger than the limit".to_string()),
-                    retry_after: None,
-                }
+                body_too_large(limit)
             });
         }
         Ok(Err(_)) => return Err(unreadable_body()),
@@ -199,6 +193,51 @@ async fn read_body(headers: &HeaderMap, body: Body) -> Result<Bytes, Error> {
 
     validation::validate_content_length(headers, bytes.len())?;
     Ok(bytes)
+}
+
+/// Read a body that may have at most `limit` bytes. `None` means that there is no limit.
+///
+/// `unreadable` makes the error for a body that cannot be read for another reason than its size.
+pub(crate) async fn read_within_limit(
+    headers: &HeaderMap,
+    body: Body,
+    limit: Option<usize>,
+    unreadable: impl FnOnce(axum::Error) -> Error,
+) -> Result<Bytes, Error> {
+    check_declared_length(declared_length(headers), limit)?;
+    axum::body::to_bytes(body, limit.unwrap_or(usize::MAX))
+        .await
+        .map_err(|error| {
+            if is_length_limit(&error) {
+                body_too_large(limit)
+            } else {
+                unreadable(error)
+            }
+        })
+}
+
+fn declared_length(headers: &HeaderMap) -> Option<usize> {
+    headers.get(header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
+}
+
+/// Refuse a request that announces more bytes than the limit, before its body is read.
+fn check_declared_length(declared_length: Option<usize>, limit: Option<usize>) -> Result<(), Error> {
+    match (declared_length, limit) {
+        (Some(declared), Some(limit)) if declared > limit => Err(Error::PayloadTooLarge { limit }),
+        _ => Ok(()),
+    }
+}
+
+/// `limit` is `None` when a limit outside this crate stopped the body.
+fn body_too_large(limit: Option<usize>) -> Error {
+    limit.map_or_else(
+        || Error::Rejected {
+            code: ProblemCode::PayloadTooLarge,
+            detail: Some("The request body is larger than the limit".to_string()),
+            retry_after: None,
+        },
+        |limit| Error::PayloadTooLarge { limit },
+    )
 }
 
 fn unreadable_body() -> Error {
@@ -275,7 +314,8 @@ pub(crate) struct BodyLimitState {
 /// 2. Otherwise (e.g. chunked transfer-encoding with no `Content-Length`), the body
 ///    is buffered up to `max_bytes`. If the actual body exceeds `max_bytes`, the
 ///    same `413` response is returned; otherwise the request is reconstructed with
-///    the buffered body and forwarded to `next`.
+///    the buffered body and forwarded to `next`. The limit replaces the [`DefaultBodyLimit`]
+///    of the server for a handler that reads it, such as the GraphQL handler.
 ///
 /// # Rejections
 ///
@@ -295,23 +335,10 @@ pub(crate) async fn body_limit_middleware(
 
 async fn enforce_body_limit(max_bytes: usize, request: Request) -> Result<Request, Error> {
     let (parts, body) = request.into_parts();
-
-    if let Some(content_length) = parts.headers.get(header::CONTENT_LENGTH)
-        && let Ok(content_length_str) = content_length.to_str()
-        && let Ok(declared_len) = content_length_str.parse::<usize>()
-        && declared_len > max_bytes
-    {
-        return Err(Error::PayloadTooLarge { limit: max_bytes });
-    }
-
-    let body_bytes = axum::body::to_bytes(body, max_bytes).await.map_err(|error| {
-        if is_length_limit(&error) {
-            Error::PayloadTooLarge { limit: max_bytes }
-        } else {
-            unreadable_body()
-        }
-    })?;
-    Ok(Request::from_parts(parts, Body::from(body_bytes)))
+    let body_bytes = read_within_limit(&parts.headers, body, Some(max_bytes), |_| unreadable_body()).await?;
+    let mut request = Request::from_parts(parts, Body::from(body_bytes));
+    DefaultBodyLimit::max(max_bytes).apply(&mut request);
+    Ok(request)
 }
 
 #[cfg(test)]
@@ -617,6 +644,32 @@ mod tests {
             );
             let detail = rejection_detail(validating_app(true), declared, ProblemCode::ContentLengthMismatch).await;
             assert_eq!(detail, "Content-Length header does not match actual body size");
+        }
+
+        #[tokio::test]
+        async fn every_content_type_is_held_to_the_body_limit() {
+            let app = || {
+                let config = spikard_core::MultipartConfig::default();
+                app_with(RouteInfo {
+                    expects_json_body: false,
+                    multipart: multipart::MultipartLimits::resolve(&config, None, Some(BODY_LIMIT)),
+                })
+            };
+
+            for content_type in ["application/json", "application/x-www-form-urlencoded", "text/plain"] {
+                let headers = [("content-type", content_type)];
+                let declared = [("content-type", content_type), ("content-length", "9")];
+                for request in [post(&headers, "123456789"), post(&declared, "123456789")] {
+                    let detail = rejection_detail(app(), request, ProblemCode::PayloadTooLarge).await;
+                    assert_eq!(
+                        detail, "The request body exceeds the limit of 8 bytes",
+                        "{content_type}"
+                    );
+                }
+
+                let (status, _, _) = send(app(), post(&headers, "12345678")).await;
+                assert_eq!(status, StatusCode::OK, "{content_type}");
+            }
         }
 
         #[tokio::test]

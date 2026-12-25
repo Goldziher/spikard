@@ -198,6 +198,7 @@ fn create_method_router(
     hooks: Option<Arc<crate::LifecycleHooks>>,
     include_raw_query_params: bool,
     reads_full_request: bool,
+    max_body_size: Option<usize>,
 ) -> axum::routing::MethodRouter {
     let expects_body = method_expects_body(&method);
     let capabilities = handler.capabilities();
@@ -206,6 +207,7 @@ fn create_method_router(
         include_query_params_json: capabilities.parameters_validated,
         include_headers: capabilities.headers || reads_full_request,
         include_cookies: capabilities.cookies || reads_full_request,
+        max_body_size,
     };
     let reads_claims = capabilities.claims || reads_full_request;
 
@@ -766,6 +768,7 @@ fn build_router_with_handlers_inner(
                             route_hooks.clone(),
                             include_raw_query_params,
                             reads_full_request,
+                            route.body_limit.or(max_body_size),
                         )
                     }
                 }
@@ -780,6 +783,7 @@ fn build_router_with_handlers_inner(
                         route_hooks.clone(),
                         include_raw_query_params,
                         reads_full_request,
+                        route.body_limit.or(max_body_size),
                     )
                 }
             };
