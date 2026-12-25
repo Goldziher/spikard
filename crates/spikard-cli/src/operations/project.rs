@@ -238,7 +238,7 @@ pub fn init_project(workspace: &Workspace, request: &InitProjectRequest) -> Resu
     let options = WriteOptions::new(request.dry_run, request.force);
     let files = plan::run(workspace, plan.files, options)?;
     Ok(InitResult {
-        dry_run: options.dry_run,
+        dry_run: !options.writes(),
         warnings: plan::warnings(&files),
         files,
         next_steps: plan.next_steps,

@@ -22,6 +22,7 @@ use std::path::PathBuf;
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateOpenapiRequest {
     /// Path to the `OpenAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/openapi.yaml"))]
@@ -53,6 +54,17 @@ pub struct GenerateOpenapiRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -67,6 +79,7 @@ pub struct GenerateOpenapiRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateAsyncapiHandlersRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
@@ -91,6 +104,17 @@ pub struct GenerateAsyncapiHandlersRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -105,6 +129,7 @@ pub struct GenerateAsyncapiHandlersRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateJsonrpcRequest {
     /// Path to the `OpenRPC` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/openrpc.json"))]
@@ -126,6 +151,17 @@ pub struct GenerateJsonrpcRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -140,6 +176,7 @@ pub struct GenerateJsonrpcRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateGraphqlRequest {
     /// Path to the GraphQL schema file (.graphql, .gql, or .json for introspection)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/schema.graphql"))]
@@ -166,6 +203,17 @@ pub struct GenerateGraphqlRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -180,6 +228,7 @@ pub struct GenerateGraphqlRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateProtobufRequest {
     /// Path to the .proto schema file
     #[cfg_attr(feature = "mcp", schemars(example = &"proto/service.proto"))]
@@ -211,6 +260,17 @@ pub struct GenerateProtobufRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -225,6 +285,7 @@ pub struct GenerateProtobufRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GeneratePhpDtoRequest {
     /// Directory to write the DTO classes to
     #[arg(long, short = 'o', default_value_os_t = default_php_dto_output())]
@@ -235,6 +296,17 @@ pub struct GeneratePhpDtoRequest {
     #[arg(long)]
     #[serde(default)]
     pub dry_run: bool,
+
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
 
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
@@ -306,6 +378,17 @@ pub struct GenerateSqlRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -320,6 +403,7 @@ pub struct GenerateSqlRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateAsyncapiFixturesRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
@@ -335,6 +419,17 @@ pub struct GenerateAsyncapiFixturesRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -349,6 +444,7 @@ pub struct GenerateAsyncapiFixturesRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateAsyncapiTestAppRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
@@ -368,6 +464,17 @@ pub struct GenerateAsyncapiTestAppRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -382,6 +489,7 @@ pub struct GenerateAsyncapiTestAppRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateAsyncapiBundleRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
@@ -396,6 +504,17 @@ pub struct GenerateAsyncapiBundleRequest {
     #[arg(long)]
     #[serde(default)]
     pub dry_run: bool,
+
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
 
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
@@ -444,7 +563,7 @@ pub fn generate_openapi(
     const FAILURE: &str = "Failed to generate code from OpenAPI schema";
 
     let dto = dto_config(request.language, request.dto)?;
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let strict = request.strict;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
@@ -481,7 +600,7 @@ pub fn generate_asyncapi_handlers(
     request: &GenerateAsyncapiHandlersRequest,
 ) -> Result<GenerationResult, OperationError> {
     let dto = dto_config(request.language, request.dto)?;
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::AsyncApi,
@@ -508,7 +627,7 @@ pub fn generate_jsonrpc(
     workspace: &Workspace,
     request: &GenerateJsonrpcRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::OpenRpc,
@@ -541,7 +660,7 @@ pub fn generate_graphql(
             language: request.language,
         });
     }
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::GraphQL,
@@ -569,7 +688,7 @@ pub fn generate_protobuf(
     workspace: &Workspace,
     request: &GenerateProtobufRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::Protobuf,
@@ -593,6 +712,7 @@ pub fn generate_php_dto(
     workspace: &Workspace,
     request: &GeneratePhpDtoRequest,
 ) -> Result<GenerationResult, OperationError> {
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let output = workspace.resolve(&request.output)?;
     let files = PhpDtoGenerator::new()
         .generate_all()
@@ -603,7 +723,7 @@ pub fn generate_php_dto(
             RenderedFile::generated(output.join(filename), description, Language::Php.into(), &code)
         })
         .collect();
-    write_files(workspace, files, WriteOptions::new(request.dry_run, request.force))
+    plan::generate(workspace, files, options)
 }
 
 /// Generate routes, an `OpenAPI` spec and a language sidecar from annotated SQL queries.
@@ -619,7 +739,7 @@ pub fn generate_sql(workspace: &Workspace, request: &GenerateSqlRequest) -> Resu
     if request.lang.is_empty() {
         return Err(OperationError::MissingValue { option: "lang" });
     }
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.queries)?,
         schema_kind: SchemaKind::Sql,
@@ -648,7 +768,7 @@ pub fn generate_asyncapi_fixtures(
     workspace: &Workspace,
     request: &GenerateAsyncapiFixturesRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::AsyncApi,
@@ -674,7 +794,7 @@ pub fn generate_asyncapi_test_app(
     workspace: &Workspace,
     request: &GenerateAsyncapiTestAppRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::AsyncApi,
@@ -701,7 +821,7 @@ pub fn generate_asyncapi_bundle(
     workspace: &Workspace,
     request: &GenerateAsyncapiBundleRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::AsyncApi,
@@ -744,32 +864,21 @@ fn finish(
     options: WriteOptions,
 ) -> Result<GenerationResult, OperationError> {
     let mut result = match rendered.artifacts {
+        Artifacts::Inline(_) if options.compares() => return Err(OperationError::MissingValue { option: "output" }),
         Artifacts::Inline(code) => GenerationResult {
-            dry_run: options.dry_run,
+            dry_run: !options.writes(),
             files: Vec::new(),
             inline_code: Some(code),
+            up_to_date: None,
+            diff: None,
             warnings: Vec::new(),
         },
-        Artifacts::Files(files) => write_files(workspace, files, options)?,
+        Artifacts::Files(files) => plan::generate(workspace, files, options)?,
     };
     result
         .warnings
         .extend(rendered.diagnostics.iter().map(ToString::to_string));
     Ok(result)
-}
-
-fn write_files(
-    workspace: &Workspace,
-    files: Vec<RenderedFile>,
-    options: WriteOptions,
-) -> Result<GenerationResult, OperationError> {
-    let files = plan::run(workspace, files, options)?;
-    Ok(GenerationResult {
-        dry_run: options.dry_run,
-        warnings: plan::warnings(&files),
-        files,
-        inline_code: None,
-    })
 }
 
 fn output_or_default(

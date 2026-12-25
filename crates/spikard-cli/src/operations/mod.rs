@@ -9,6 +9,7 @@
 //! have to stay in. One that writes files first plans the write: a dry run returns the plan, and a
 //! conflict stops the run before the first write.
 
+mod diff;
 mod error;
 mod generate;
 mod options;
