@@ -2,7 +2,7 @@
 
 use super::options::{DtoStyle, Language};
 use crate::doctor::DoctorError;
-use crate::workspace::WorkspaceError;
+use crate::workspace::{PROJECT_FILE, WorkspaceError};
 use serde::Serialize;
 use std::error::Error as StdError;
 use std::path::{Path, PathBuf};
@@ -22,6 +22,40 @@ pub enum OperationError {
     /// A list that needs a value is empty
     #[error("at least one `{option}` is required")]
     MissingValue { option: &'static str },
+
+    /// Neither the request nor `spikard.toml` names a language
+    #[error("no language to generate code for")]
+    MissingLanguage,
+
+    /// The PHP classes were requested for another language
+    #[error("`php-dto` generates PHP only, not {language}")]
+    PhpOnly { language: Language },
+
+    /// The code was requested as a result and in a directory at once
+    #[error("`stdout` writes no file, so it cannot be used together with an output directory")]
+    StdoutAndDirectory,
+
+    /// The code was requested as a result, and it is not one file
+    #[error("`stdout` returns the code of one file, and this request generates {files}")]
+    StdoutNeedsOneFile { files: usize },
+
+    /// Everything of the project was requested, and no file says what that is
+    #[error("nothing says what to generate: '{root}' holds no {PROJECT_FILE}")]
+    NoProjectFile {
+        /// Project root
+        root: PathBuf,
+    },
+
+    /// The project file cannot be read, or has a key or value that is not valid
+    #[error("{PROJECT_FILE} is not valid: {reason}")]
+    InvalidProjectFile {
+        /// Path of the file
+        path: PathBuf,
+        /// Line and column of the key or value, starting at 1
+        position: Option<(u64, u64)>,
+        /// What is wrong, with the name of the key
+        reason: String,
+    },
 
     /// The arguments of an MCP tool call do not match the input schema of the tool
     #[error("the arguments do not match the input schema of the tool")]
@@ -152,7 +186,7 @@ impl ErrorCode {
             Self::PathUnresolvable => "A path cannot be followed, for example because of a dangling symbolic link.",
             Self::NoProjectRoot => "There is no project root, or it is not a readable directory.",
             Self::InputNotFound => "A file or directory to read does not exist.",
-            Self::InvalidInput => "A schema cannot be parsed, or code cannot be generated from it.",
+            Self::InvalidInput => "A schema or spikard.toml is not valid, or code cannot be generated from it.",
             Self::WriteConflict => "Files that Spikard did not generate would be overwritten. They stay as they are.",
             Self::InternalError => "The operation failed for a reason other than the request, such as a failed write.",
         }
@@ -167,7 +201,7 @@ pub enum ExitStatus {
     InternalError = 1,
     /// The command line is wrong, or names a path outside the project root
     UsageError = 2,
-    /// A schema is missing or not valid
+    /// A schema is missing, or a schema or `spikard.toml` is not valid
     InvalidInput = 3,
     /// The generated files do not match the schema. Reserved for `generate --check`.
     StaleOutput = 4,
@@ -278,6 +312,11 @@ impl OperationError {
             Self::UnsupportedDto { .. }
             | Self::RbsWithoutRuby { .. }
             | Self::MissingValue { .. }
+            | Self::MissingLanguage
+            | Self::PhpOnly { .. }
+            | Self::StdoutAndDirectory
+            | Self::StdoutNeedsOneFile { .. }
+            | Self::NoProjectFile { .. }
             | Self::InvalidArguments(_)
             | Self::InvalidProjectName { .. }
             | Self::OutputIsDirectory { .. }
@@ -289,6 +328,7 @@ impl OperationError {
             Self::InvalidInput { error, .. } => {
                 find::<WorkspaceError>(error).map_or(ErrorCode::InvalidInput, workspace_code)
             }
+            Self::InvalidProjectFile { .. } => ErrorCode::InvalidInput,
             Self::WriteConflict { .. } => ErrorCode::WriteConflict,
             Self::Failed(_) => ErrorCode::InternalError,
         }
@@ -329,6 +369,11 @@ impl OperationError {
                     column: position.map(|(_, column)| column),
                 })
             }
+            Self::InvalidProjectFile { path, position, .. } => Some(ErrorLocation {
+                path: path.clone(),
+                line: position.map(|(line, _)| line),
+                column: position.map(|(_, column)| column),
+            }),
             Self::WriteConflict { paths } => paths.first().map(|path| ErrorLocation::of_path(path)),
             Self::InputNotFound { path, .. }
             | Self::OutputIsDirectory { path }
@@ -354,14 +399,32 @@ impl OperationError {
                 ));
             }
             Self::UnsupportedDto { language, .. } => return Some(dto_hint(*language)),
+            Self::MissingLanguage => {
+                let languages = Language::ALL.map(Language::id).join(", ");
+                return Some(format!(
+                    "Pass --lang (`language` in MCP), or set `lang` below `[generate]` in {PROJECT_FILE}. One of: \
+                     {languages}."
+                ));
+            }
+            Self::PhpOnly { .. } => "Leave the language out, or use `php`.",
+            Self::StdoutAndDirectory => "Use either `stdout` or `out`.",
+            Self::StdoutNeedsOneFile { .. } => {
+                "Leave `stdout` out to write the files to a directory, or request a smaller part with `target`."
+            }
+            Self::NoProjectFile { .. } => {
+                "Name a schema, as in `spikard generate openapi <schema> --lang python`, or create a spikard.toml \
+                 with a `[[generate.openapi]]` table. `spikard init` writes an example."
+            }
+            Self::InvalidProjectFile { .. } => "Correct spikard.toml at the location of the error.",
             Self::InvalidArguments(_) => {
                 "`tools/list` returns the parameters of every tool with their types and allowed values."
             }
             Self::RbsWithoutRuby { .. } => "Use the target `all`, `types`, `resolvers` or `schema`.",
-            Self::OutputIsDirectory { .. } => "Name a file in the directory, or another path.",
+            Self::OutputIsDirectory { .. } => "Name another directory, or move the one that is in the way.",
             Self::DuplicateOutput { .. } => {
-                "Name an output file with the extension of the language. Files that belong to it, such as the \
-                 RBS signatures of Ruby, have the same name with another extension."
+                "Two targets of one kind and language need different `out` directories. A file named with the \
+                 deprecated --output needs the extension of the language, because the RBS signatures of Ruby have \
+                 the same name with another extension."
             }
             Self::InvalidInput { error, .. } if find::<WorkspaceError>(error).is_some() => {
                 "Move the imported file into the project root, or start spikard with another --root."
@@ -519,6 +582,16 @@ mod tests {
         }
         assert_eq!(ExitStatus::StaleOutput.code(), 4);
         assert_eq!(ExitStatus::ChecksFailed.code(), 6);
+    }
+
+    #[test]
+    fn a_missing_language_lists_the_languages() {
+        let report = OperationError::MissingLanguage.report();
+        assert_eq!(report.code, ErrorCode::UsageError);
+        let hint = report.hint.expect("a hint");
+        for language in Language::ALL {
+            assert!(hint.contains(language.id()), "{hint}");
+        }
     }
 
     #[cfg(feature = "mcp")]

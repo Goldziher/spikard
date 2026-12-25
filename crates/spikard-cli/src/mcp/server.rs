@@ -6,8 +6,8 @@ use crate::operations::{
     self, AsyncApiValidationSummary, DoctorReport, DoctorRequest, FeatureSummary, FeaturesRequest,
     GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest,
     GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
-    GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest,
-    InitResult, OperationError, ValidateAsyncapiRequest,
+    GeneratePhpDtoRequest, GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
+    InitProjectRequest, InitResult, OperationError, ValidateAsyncapiRequest,
 };
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
@@ -122,6 +122,26 @@ impl SpikardMcp {
         Parameters(request): Parameters<InitProjectRequest>,
     ) -> Result<Json<InitResult>, ToolError> {
         self.run(move |workspace| operations::init_project(workspace, &request))
+            .await
+    }
+
+    /// Generate everything that the project file lists.
+    #[tool(
+        description = "Generate everything that the spikard.toml of the project lists. Prefer this to the other generate tools if the project has a spikard.toml with targets.",
+        output_schema = output_schema::<GenerationResult>(),
+        annotations(
+            title = "Generate Project",
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn generate_project(
+        &self,
+        Parameters(request): Parameters<GenerateProjectRequest>,
+    ) -> Result<Json<GenerationResult>, ToolError> {
+        self.run(move |workspace| operations::generate_project(workspace, &request))
             .await
     }
 
@@ -483,8 +503,9 @@ mod tests {
 
     #[tokio::test]
     async fn an_invalid_request_is_reported_as_invalid_params() {
-        let request = serde_json::from_value(serde_json::json!({ "schema": "missing.yaml", "dto": "zod" }))
-            .expect("request parses");
+        let request =
+            serde_json::from_value(serde_json::json!({ "schema": "missing.yaml", "language": "python", "dto": "zod" }))
+                .expect("request parses");
         let error = server()
             .generate_openapi(Parameters(request))
             .await
@@ -498,7 +519,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_refused_path_carries_the_structured_error() {
-        let request = serde_json::from_value(serde_json::json!({ "schema": "../../../api.yaml" })).expect("request");
+        let request =
+            serde_json::from_value(serde_json::json!({ "schema": "../../../api.yaml", "language": "python" }))
+                .expect("request");
         let error = server()
             .generate_openapi(Parameters(request))
             .await
@@ -543,6 +566,6 @@ mod tests {
                 .collect()
         };
         assert_eq!(with("dry_run"), with("force"));
-        assert_eq!(with("dry_run").len(), 11);
+        assert_eq!(with("dry_run").len(), 12);
     }
 }

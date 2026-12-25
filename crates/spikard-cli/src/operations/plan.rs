@@ -82,7 +82,7 @@ pub struct GenerationResult {
     pub dry_run: bool,
     /// Every file of the run, sorted by path
     pub files: Vec<FileReport>,
-    /// Generated code, if no output file was requested
+    /// Generated code, if it was requested instead of a file
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inline_code: Option<String>,
     /// What to check although the run succeeded, such as files that were left as they are

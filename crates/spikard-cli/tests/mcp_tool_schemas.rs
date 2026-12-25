@@ -19,15 +19,7 @@ use tempfile::tempdir;
 const UPDATE_SCHEMAS: &str = "SPIKARD_UPDATE_SCHEMAS";
 
 /// Parameters with a closed set of values.
-const CLOSED_SETS: [&str; 7] = [
-    "language",
-    "languages",
-    "lang",
-    "dto",
-    "target",
-    "dialect",
-    "decimal_mode",
-];
+const CLOSED_SETS: [&str; 6] = ["language", "languages", "dto", "target", "dialect", "decimal_mode"];
 
 /// Strings that are neither a path nor one of a closed set.
 const FREE_TEXT: [(&str, &str); 3] = [

@@ -14,12 +14,14 @@ use crate::operations::{
     self, AsyncApiValidationSummary, DoctorRequest, ErrorCode, ErrorDocument, ErrorReport, ExitStatus, FeatureSummary,
     FeaturesRequest, FileReport, GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest,
     GenerateAsyncapiHandlersRequest, GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
-    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
-    InitProjectRequest, InitResult, LanguageSupport, OperationError, ValidateAsyncapiRequest,
+    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest,
+    GenerationResult, InitProjectRequest, InitResult, Language, LanguageSupport, OperationError,
+    ValidateAsyncapiRequest,
 };
 use crate::output::{emit, emit_error, install_diagnostics};
 use crate::workspace::{Workspace, WorkspaceError};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::error::ErrorKind;
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use std::ffi::OsString;
 use std::fmt::{self, Write};
@@ -36,7 +38,7 @@ Exit codes:
   0  success
   1  internal error, such as a failed write
   2  usage error, or a path outside the project root
-  3  invalid input: a schema is missing or not valid
+  3  invalid input: a schema is missing, or a schema or spikard.toml is not valid
   4  stale output (reserved for generate --check)
   5  write conflict: files that spikard did not generate would be overwritten
   6  doctor found a failing check, or could run none
@@ -75,11 +77,8 @@ enum Commands {
     /// Start the Spikard MCP server
     #[cfg(feature = "mcp")]
     Mcp(McpArgs),
-    /// User-facing code generation entrypoints
-    Generate {
-        #[command(subcommand)]
-        target: GenerateCommand,
-    },
+    /// Generate code from schemas; without a subcommand, everything that spikard.toml lists
+    Generate(GenerateArgs),
     /// Test-fixture generation helpers (used by the internal e2e suite)
     Testing {
         #[command(subcommand)]
@@ -96,8 +95,17 @@ enum Commands {
     Features(FeaturesRequest),
 }
 
+#[derive(Args, Debug)]
+struct GenerateArgs {
+    #[command(flatten)]
+    project: GenerateProjectRequest,
+
+    #[command(subcommand)]
+    target: Option<GenerateCommand>,
+}
+
 #[cfg(feature = "mcp")]
-#[derive(clap::Args, Debug)]
+#[derive(Args, Debug)]
 struct McpArgs {
     /// Transport for the MCP server
     #[arg(long, value_enum, default_value_t)]
@@ -382,7 +390,17 @@ fn run(cli: Cli) -> Result<(), CliError> {
         }
         #[cfg(feature = "mcp")]
         Commands::Mcp(args) => serve_mcp(root, &args),
-        Commands::Generate { target } => print_generation(format, &generate(&workspace(root)?, &target)?),
+        Commands::Generate(GenerateArgs { project, target }) => {
+            let result = match target {
+                Some(_) if project.dry_run || project.force => return Err(misplaced_options()),
+                Some(target) => generate(&workspace(root)?, &target)?,
+                None => {
+                    tracing::info!("generating what spikard.toml lists");
+                    operations::generate_project(&workspace(root)?, &project)?
+                }
+            };
+            print_generation(format, &result)
+        }
         Commands::Testing {
             target: TestingCommand::Asyncapi { target },
         } => print_generation(format, &generate_test_assets(&workspace(root)?, &target)?),
@@ -393,6 +411,12 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Commands::Doctor(request) => run_doctor(format, &workspace(root)?, &request),
         Commands::Features(request) => print_result(format, &operations::features(&request), features_text),
     }
+}
+
+/// `spikard generate --force openapi ...` would otherwise run without the option.
+fn misplaced_options() -> CliError {
+    let message = "`--dry-run` and `--force` belong after the subcommand of `generate`";
+    Cli::command().error(ErrorKind::ArgumentConflict, message).into()
 }
 
 /// Project root of a command that a person runs: `--root`, the project around the working directory, or
@@ -418,27 +442,27 @@ fn current_directory() -> Result<PathBuf, WorkspaceError> {
 fn generate(workspace: &Workspace, command: &GenerateCommand) -> Result<GenerationResult, OperationError> {
     match command {
         GenerateCommand::Openapi(request) => {
-            tracing::info!(schema = %request.schema, language = %request.language, "generating OpenAPI handlers");
+            tracing::info!(schema = %request.schema, language = request.options.language.map(Language::id), "generating OpenAPI handlers");
             operations::generate_openapi(workspace, request)
         }
         GenerateCommand::Asyncapi(request) => {
-            tracing::info!(schema = %request.schema, language = %request.language, "generating AsyncAPI handlers");
+            tracing::info!(schema = %request.schema, language = request.options.language.map(Language::id), "generating AsyncAPI handlers");
             operations::generate_asyncapi_handlers(workspace, request)
         }
         GenerateCommand::Jsonrpc(request) => {
-            tracing::info!(schema = %request.schema, language = %request.language, "generating JSON-RPC handlers");
+            tracing::info!(schema = %request.schema, language = request.options.language.map(Language::id), "generating JSON-RPC handlers");
             operations::generate_jsonrpc(workspace, request)
         }
         GenerateCommand::Graphql(request) => {
-            tracing::info!(schema = %request.schema, language = %request.language, "generating GraphQL code");
+            tracing::info!(schema = %request.schema, language = request.options.language.map(Language::id), "generating GraphQL code");
             operations::generate_graphql(workspace, request)
         }
         GenerateCommand::Protobuf(request) => {
-            tracing::info!(schema = %request.schema, language = %request.language, "generating Protobuf code");
+            tracing::info!(schema = %request.schema, language = request.options.language.map(Language::id), "generating Protobuf code");
             operations::generate_protobuf(workspace, request)
         }
         GenerateCommand::PhpDto(request) => {
-            tracing::info!(output = %request.output, "generating PHP DTO classes");
+            tracing::info!("generating PHP DTO classes");
             operations::generate_php_dto(workspace, request)
         }
         GenerateCommand::Sql(request) => {
@@ -458,7 +482,7 @@ fn generate_test_assets(
             operations::generate_asyncapi_fixtures(workspace, request)
         }
         AsyncapiTestingTarget::TestApp(request) => {
-            tracing::info!(schema = %request.schema, language = %request.language, "generating AsyncAPI test app");
+            tracing::info!(schema = %request.schema, language = request.options.language.map(Language::id), "generating AsyncAPI test app");
             operations::generate_asyncapi_test_app(workspace, request)
         }
         AsyncapiTestingTarget::All(request) => {
@@ -699,16 +723,16 @@ fn doctor_text(out: &mut String, report: &DoctorReport) -> fmt::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::CommandFactory;
     use std::collections::BTreeSet;
 
-    /// Collect the commands without subcommands, as space separated paths.
+    /// Collect the commands that run without a further subcommand, as space separated paths.
     fn leaf_commands(command: &clap::Command, parent: &str, leaves: &mut BTreeSet<String>) {
         for subcommand in command.get_subcommands() {
             let path = format!("{parent} {}", subcommand.get_name()).trim_start().to_string();
             if subcommand.has_subcommands() {
                 leaf_commands(subcommand, &path, leaves);
-            } else {
+            }
+            if !subcommand.is_subcommand_required_set() {
                 leaves.insert(path);
             }
         }
@@ -728,6 +752,65 @@ mod tests {
             .map(|operation| operation.command.to_string())
             .collect();
         assert_eq!(commands, operations);
+    }
+
+    /// The `generate` subcommands, as they are after the parser completed them.
+    fn generate_commands() -> Vec<clap::Command> {
+        let mut command = Cli::command();
+        command.build();
+        let generate = command.find_subcommand("generate").expect("the generate command");
+        let commands: Vec<clap::Command> = generate
+            .get_subcommands()
+            .filter(|command| command.get_name() != "help")
+            .cloned()
+            .collect();
+        assert_eq!(commands.len(), 7);
+        commands
+    }
+
+    #[test]
+    fn every_generate_command_has_the_same_lang_and_out() {
+        for option in ["lang", "out", "dry-run", "force"] {
+            let mut meanings = BTreeSet::new();
+            for command in generate_commands() {
+                let name = command.get_name().to_string();
+                let argument = command
+                    .get_arguments()
+                    .find(|argument| argument.get_long() == Some(option))
+                    .unwrap_or_else(|| panic!("{name} has no --{option}"));
+                assert!(!argument.is_hide_set(), "{name} hides --{option}");
+                let help = argument.get_help().expect("the option is described").to_string();
+                meanings.insert(format!(
+                    "{:?} {:?} {:?} {:?} {help}",
+                    argument.get_value_parser().type_id(),
+                    argument.get_num_args(),
+                    argument.get_value_names(),
+                    argument.get_short(),
+                ));
+            }
+            assert_eq!(meanings.len(), 1, "--{option} differs: {meanings:#?}");
+        }
+    }
+
+    #[test]
+    fn the_help_of_every_generate_command_lists_every_language() {
+        let accepted: Vec<String> = Language::value_variants()
+            .iter()
+            .filter_map(ValueEnum::to_possible_value)
+            .map(|value| value.get_name().to_string())
+            .collect();
+        assert_eq!(accepted, Language::ALL.map(|language| language.id().to_string()));
+        let expected = format!("[possible values: {}]", accepted.join(", "));
+
+        for mut command in generate_commands() {
+            for help in [command.render_help(), command.render_long_help()] {
+                let help = help.to_string();
+                let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
+                let (_, lang) = words.split_once("--lang").expect("the help shows --lang");
+                let (lang, _) = lang.split_once("--out").expect("--out follows --lang");
+                assert!(lang.contains(&expected), "{}: {lang}", command.get_name());
+            }
+        }
     }
 
     #[test]

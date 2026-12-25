@@ -85,16 +85,19 @@ fn every_command_reports_a_failure_as_a_document() {
 #[test]
 fn different_failures_have_their_documented_exit_codes() {
     let (_directory, work) = project();
-    std::fs::write(work.join("mine.py"), "mine = True\n").expect("write user file");
+    std::fs::create_dir(work.join("mine")).expect("create directory");
+    std::fs::write(work.join("mine/openapi_handlers.py"), "mine = True\n").expect("write user file");
     std::fs::write(work.join("broken.json"), "{\n  \"openapi\": [}\n").expect("write broken schema");
 
-    let openapi = |schema: &'static str, output: &'static str| {
-        ["generate", "openapi", schema, "--output", output, "--format", "json"]
+    let openapi = |schema: &'static str, out: &'static str| {
+        [
+            "generate", "openapi", schema, "--lang", "python", "--out", out, "--format", "json",
+        ]
     };
-    let refused = failure(&work, &openapi("openapi.yaml", "../api.py"), 2);
+    let refused = failure(&work, &openapi("openapi.yaml", "../code"), 2);
     assert_eq!(refused["code"], "path_outside_root");
 
-    let missing = failure(&work, &openapi("missing.yaml", "api.py"), 3);
+    let missing = failure(&work, &openapi("missing.yaml", "code"), 3);
     assert_eq!(missing["code"], "input_not_found");
     assert!(
         missing["hint"]
@@ -102,12 +105,12 @@ fn different_failures_have_their_documented_exit_codes() {
             .is_some_and(|hint| hint.contains("project root"))
     );
 
-    let broken = failure(&work, &openapi("broken.json", "api.py"), 3);
+    let broken = failure(&work, &openapi("broken.json", "code"), 3);
     assert_eq!(broken["code"], "invalid_input");
     assert_ne!(broken["causes"].as_array().map(Vec::len), Some(0));
     assert_eq!(broken["location"]["line"], 2);
 
-    let conflict = failure(&work, &openapi("openapi.yaml", "mine.py"), 5);
+    let conflict = failure(&work, &openapi("openapi.yaml", "mine"), 5);
     assert_eq!(conflict["code"], "write_conflict");
     assert!(conflict["hint"].as_str().is_some_and(|hint| hint.contains("--force")));
 
@@ -137,7 +140,8 @@ fn diagnostics_go_to_stderr_and_leave_stdout_unchanged() {
         let output = Command::new(env!("CARGO_BIN_EXE_spikard"))
             .current_dir(&work)
             .env("RUST_LOG", level)
-            .args(["generate", "openapi", "openapi.yaml", "--format", "json"])
+            .args(["generate", "openapi", "openapi.yaml", "--lang", "python", "--stdout"])
+            .args(["--format", "json"])
             .output()
             .expect("spikard should start");
         assert!(output.status.success(), "{}", stderr(&output));

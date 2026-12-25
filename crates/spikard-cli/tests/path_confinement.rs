@@ -28,26 +28,26 @@ fn path_parameters() -> Vec<(&'static str, &'static str, Spelling)> {
     vec![
         ("init_project", "directory", Option("--dir")),
         ("generate_openapi", "schema", Positional),
-        ("generate_openapi", "output", Option("--output")),
+        ("generate_openapi", "out", Option("--out")),
         ("generate_asyncapi_handlers", "schema", Positional),
-        ("generate_asyncapi_handlers", "output", Option("--output")),
+        ("generate_asyncapi_handlers", "out", Option("--out")),
         ("generate_jsonrpc", "schema", Positional),
-        ("generate_jsonrpc", "output", Option("--output")),
+        ("generate_jsonrpc", "out", Option("--out")),
         ("generate_graphql", "schema", Positional),
-        ("generate_graphql", "output", Option("--output")),
+        ("generate_graphql", "out", Option("--out")),
         ("generate_protobuf", "schema", Positional),
-        ("generate_protobuf", "output", Option("--output")),
+        ("generate_protobuf", "out", Option("--out")),
         ("generate_protobuf", "include", Option("--include")),
-        ("generate_php_dto", "output", Option("--output")),
+        ("generate_php_dto", "out", Option("--out")),
         ("generate_sql", "queries", Positional),
         ("generate_sql", "schema", Option("--schema")),
-        ("generate_sql", "output", Option("--output")),
+        ("generate_sql", "out", Option("--out")),
         ("generate_asyncapi_fixtures", "schema", Positional),
-        ("generate_asyncapi_fixtures", "output", Option("--output")),
+        ("generate_asyncapi_fixtures", "out", Option("--out")),
         ("generate_asyncapi_test_app", "schema", Positional),
-        ("generate_asyncapi_test_app", "output", Option("--output")),
+        ("generate_asyncapi_test_app", "out", Option("--out")),
         ("generate_asyncapi_bundle", "schema", Positional),
-        ("generate_asyncapi_bundle", "output", Option("--output")),
+        ("generate_asyncapi_bundle", "out", Option("--out")),
         ("validate_asyncapi", "schema", Positional),
         ("doctor", "directory", Option("--dir")),
     ]
@@ -182,15 +182,26 @@ fn relative_paths_start_at_the_project_around_the_working_directory() {
     let below = work.join("src");
     std::fs::create_dir(&below).expect("create directory");
 
-    let output = run_cli(&below, &["generate", "openapi", "openapi.yaml", "--output", "api.py"]);
+    let output = run_cli(
+        &below,
+        &[
+            "generate",
+            "openapi",
+            "openapi.yaml",
+            "--lang",
+            "python",
+            "--out",
+            "code",
+        ],
+    );
 
     assert!(
         output.status.success(),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(work.join("api.py").is_file());
-    assert!(!below.join("api.py").exists());
+    assert!(work.join("code/openapi_handlers.py").is_file());
+    assert!(!below.join("code").exists());
 }
 
 #[test]
@@ -202,12 +213,12 @@ fn the_server_uses_the_root_that_the_client_names() {
 
     server.call_tool(
         "generate_openapi",
-        &json!({ "schema": "openapi.yaml", "output": "api.py" }),
+        &json!({ "schema": "openapi.yaml", "language": "python", "out": "code" }),
     );
-    let error = server.call_tool_error("generate_php_dto", &json!({ "output": elsewhere.path() }));
+    let error = server.call_tool_error("generate_php_dto", &json!({ "out": elsewhere.path() }));
 
     assert_eq!(error["code"], "path_outside_root");
-    assert!(work.join("api.py").is_file());
+    assert!(work.join("code/openapi_handlers.py").is_file());
     server.finish();
 }
 
