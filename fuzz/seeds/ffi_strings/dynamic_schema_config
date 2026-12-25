@@ -1,0 +1,2 @@
+dynamic_schema_config
+{"max_depth": 15, "field_errors": [{"path": "a.b", "message": "m"}]}

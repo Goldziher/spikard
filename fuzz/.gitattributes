@@ -1,0 +1,2 @@
+# Multipart seeds need their CRLF line endings.
+seeds/** -text

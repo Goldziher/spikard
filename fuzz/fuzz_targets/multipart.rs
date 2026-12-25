@@ -1,0 +1,38 @@
+//! Multipart bodies, with the boundary in the header and with the boundary sniffed from the body.
+//!
+//! Input: the boundary, a line feed, then the body.
+
+#![no_main]
+
+use axum::http::{HeaderValue, StatusCode};
+use libfuzzer_sys::{Corpus, fuzz_target};
+use spikard_fuzz::{FORM, PLAIN, planted_bug, post, split_line};
+
+fuzz_target!(|data: &[u8]| -> Corpus {
+    let (boundary, body) = split_line(data);
+    let Ok(content_type) = HeaderValue::from_bytes(&[&b"multipart/form-data; boundary="[..], boundary].concat()) else {
+        return Corpus::Reject;
+    };
+    // Quotes, separators and spaces end a boundary early, so only a plain token must be recognised.
+    let is_token = !boundary.is_empty() && boundary.iter().all(u8::is_ascii_alphanumeric);
+
+    for path in [PLAIN, FORM] {
+        let exchange = post(path, Some(&content_type), body);
+        assert!(
+            matches!(exchange.status, StatusCode::OK | StatusCode::BAD_REQUEST),
+            "{}",
+            exchange.status
+        );
+        if let Some(received) = exchange.received {
+            // An empty body never reaches the parser on the plain route.
+            assert!(
+                !is_token || body.is_empty() || received.body.is_object(),
+                "{:?}",
+                received.body
+            );
+            planted_bug(received.body.to_string().as_bytes());
+        }
+        post(path, None, body);
+    }
+    Corpus::Keep
+});

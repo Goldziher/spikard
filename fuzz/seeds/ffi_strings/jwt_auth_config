@@ -1,0 +1,2 @@
+jwt_auth_config
+{"secret": "s", "algorithm": "HS256", "audience": ["a"]}

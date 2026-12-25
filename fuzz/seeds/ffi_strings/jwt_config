@@ -1,0 +1,2 @@
+jwt_config
+{"secret": "s", "issuer": "i"}

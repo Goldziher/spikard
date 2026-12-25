@@ -1,0 +1,2 @@
+api_key_auth_config
+{"enabled": true, "keys": ["k"], "header_name": "X-API-Key"}

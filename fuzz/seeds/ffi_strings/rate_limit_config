@@ -1,0 +1,2 @@
+rate_limit_config
+{"per_second": 10, "burst": 20}
