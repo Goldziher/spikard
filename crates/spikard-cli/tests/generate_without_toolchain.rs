@@ -1,5 +1,9 @@
 //! `spikard generate` must work where no language toolchain is installed.
 
+#[path = "support/schemas.rs"]
+mod schemas;
+
+use schemas::copy_schema;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::tempdir;
@@ -32,11 +36,13 @@ fn generate_openapi_needs_no_tools_on_path() {
     for schema in &schemas {
         for (language, extension) in LANGUAGES {
             let workdir = tempdir().expect("temp dir");
+            let name = schema.file_name().expect("schema file name");
+            std::fs::copy(schema, workdir.path().join(name)).expect("copy schema");
             let result = Command::new(env!("CARGO_BIN_EXE_spikard"))
                 .current_dir(workdir.path())
                 .env("PATH", empty_path.path())
                 .args(["generate", "openapi"])
-                .arg(schema)
+                .arg(name)
                 .args(["--lang", language, "--output", &format!("generated.{extension}")])
                 .output()
                 .expect("spikard should start");
@@ -73,15 +79,15 @@ fn generate_starts_no_process() {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("make recorder executable");
     }
 
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas");
     let workdir = tempdir().expect("temp dir");
+    let schema = |name: &str| copy_schema(workdir.path(), name);
     let graphql = workdir.path().join("schema.graphql");
     std::fs::write(&graphql, "type Query {\n  hello: String!\n}\n").expect("write schema");
     let inputs = [
-        ("openapi", root.join("todo-api.openapi.yaml")),
-        ("asyncapi", root.join("chat-service.asyncapi.yaml")),
-        ("jsonrpc", root.join("user-api.openrpc.json")),
-        ("protobuf", root.join("user-service.proto")),
+        ("openapi", schema("todo-api.openapi.yaml")),
+        ("asyncapi", schema("chat-service.asyncapi.yaml")),
+        ("jsonrpc", schema("user-api.openrpc.json")),
+        ("protobuf", schema("user-service.proto")),
         ("graphql", graphql),
     ];
 

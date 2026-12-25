@@ -4,17 +4,12 @@
     reason = "Test file for CLI commands"
 )]
 
-use anyhow::Result;
-use std::path::PathBuf;
-use tempfile::TempDir;
+#[path = "support/schemas.rs"]
+mod schemas;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("CARGO_MANIFEST_DIR should be crates/spikard-cli")
-        .to_path_buf()
-}
+use anyhow::Result;
+use schemas::copy_schema;
+use tempfile::TempDir;
 
 #[test]
 fn cli_features_command_runs() -> Result<()> {
@@ -32,6 +27,8 @@ fn cli_init_command_creates_python_project_by_default() -> Result<()> {
         "init",
         project_name,
         "--dir",
+        tmp.path().to_string_lossy().as_ref(),
+        "--root",
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
@@ -143,6 +140,8 @@ fn cli_init_command_creates_expected_project_structures_for_each_binding() -> Re
             lang,
             "--dir",
             tmp.path().to_string_lossy().as_ref(),
+            "--root",
+            tmp.path().to_string_lossy().as_ref(),
         ])?;
 
         let project_dir = tmp.path().join(project_name);
@@ -161,15 +160,22 @@ fn cli_init_command_creates_expected_project_structures_for_each_binding() -> Re
 
 #[test]
 fn cli_validate_asyncapi_command_runs() -> Result<()> {
-    let schema = repo_root().join("testing_data/schemas/chat-service.asyncapi.yaml");
-    spikard_cli::cli::run_from(["spikard", "validate-asyncapi", schema.to_string_lossy().as_ref()])?;
+    let tmp = TempDir::new()?;
+    let schema = copy_schema(tmp.path(), "chat-service.asyncapi.yaml");
+    spikard_cli::cli::run_from([
+        "spikard",
+        "validate-asyncapi",
+        schema.to_string_lossy().as_ref(),
+        "--root",
+        tmp.path().to_string_lossy().as_ref(),
+    ])?;
     Ok(())
 }
 
 #[test]
 fn cli_testing_asyncapi_fixtures_generates_output() -> Result<()> {
-    let schema = repo_root().join("testing_data/schemas/chat-service.asyncapi.yaml");
     let tmp = TempDir::new()?;
+    let schema = copy_schema(tmp.path(), "chat-service.asyncapi.yaml");
     spikard_cli::cli::run_from([
         "spikard",
         "testing",
@@ -177,6 +183,8 @@ fn cli_testing_asyncapi_fixtures_generates_output() -> Result<()> {
         "fixtures",
         schema.to_string_lossy().as_ref(),
         "-o",
+        tmp.path().to_string_lossy().as_ref(),
+        "--root",
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
@@ -202,8 +210,8 @@ fn cli_testing_asyncapi_fixtures_generates_output() -> Result<()> {
 
 #[test]
 fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
-    let schema = repo_root().join("testing_data/schemas/chat-service.asyncapi.yaml");
     let tmp = TempDir::new()?;
+    let schema = copy_schema(tmp.path(), "chat-service.asyncapi.yaml");
     let output = tmp.path().join("handlers.py");
 
     spikard_cli::cli::run_from([
@@ -215,6 +223,8 @@ fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
         "python",
         "-o",
         output.to_string_lossy().as_ref(),
+        "--root",
+        tmp.path().to_string_lossy().as_ref(),
     ])?;
 
     assert!(output.exists());
@@ -224,8 +234,8 @@ fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
 
 #[test]
 fn cli_generate_openapi_writes_file() -> Result<()> {
-    let schema = repo_root().join("testing_data/schemas/todo-api.openapi.yaml");
     let tmp = TempDir::new()?;
+    let schema = copy_schema(tmp.path(), "todo-api.openapi.yaml");
     let output = tmp.path().join("handlers.py");
 
     spikard_cli::cli::run_from([
@@ -237,6 +247,8 @@ fn cli_generate_openapi_writes_file() -> Result<()> {
         "python",
         "-o",
         output.to_string_lossy().as_ref(),
+        "--root",
+        tmp.path().to_string_lossy().as_ref(),
     ])?;
 
     assert!(output.exists());
@@ -246,8 +258,8 @@ fn cli_generate_openapi_writes_file() -> Result<()> {
 
 #[test]
 fn cli_generate_openapi_multi_language_outputs_non_empty_files() -> Result<()> {
-    let schema = repo_root().join("testing_data/schemas/todo-api.openapi.yaml");
     let tmp = TempDir::new()?;
+    let schema = copy_schema(tmp.path(), "todo-api.openapi.yaml");
 
     let cases = [
         ("ruby", "handlers.rb"),
@@ -267,6 +279,8 @@ fn cli_generate_openapi_multi_language_outputs_non_empty_files() -> Result<()> {
             lang,
             "-o",
             output.to_string_lossy().as_ref(),
+            "--root",
+            tmp.path().to_string_lossy().as_ref(),
         ])?;
         assert!(output.exists(), "expected {filename} to exist");
         assert!(output.metadata()?.len() > 0, "expected {filename} to be non-empty");
@@ -277,8 +291,8 @@ fn cli_generate_openapi_multi_language_outputs_non_empty_files() -> Result<()> {
 
 #[test]
 fn cli_generate_jsonrpc_writes_file() -> Result<()> {
-    let schema = repo_root().join("testing_data/schemas/user-api.openrpc.json");
     let tmp = TempDir::new()?;
+    let schema = copy_schema(tmp.path(), "user-api.openrpc.json");
     let output = tmp.path().join("handlers.py");
 
     spikard_cli::cli::run_from([
@@ -290,6 +304,8 @@ fn cli_generate_jsonrpc_writes_file() -> Result<()> {
         "python",
         "-o",
         output.to_string_lossy().as_ref(),
+        "--root",
+        tmp.path().to_string_lossy().as_ref(),
     ])?;
 
     assert!(output.exists());
@@ -305,6 +321,8 @@ fn cli_generate_php_dto_writes_files() -> Result<()> {
         "generate",
         "php-dto",
         "-o",
+        tmp.path().to_string_lossy().as_ref(),
+        "--root",
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
@@ -361,6 +379,8 @@ message UsesShared {
         "-o",
         output.to_string_lossy().as_ref(),
         "--include",
+        tmp.path().to_string_lossy().as_ref(),
+        "--root",
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 

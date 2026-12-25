@@ -6,6 +6,7 @@ use rmcp::{
     service::RunningService,
 };
 use serde_json::json;
+use std::path::Path;
 use std::process::Stdio;
 use tempfile::TempDir;
 use tokio::{
@@ -22,10 +23,12 @@ impl ClientHandler for DummyClientHandler {
     }
 }
 
-async fn spawn_stdio_client() -> anyhow::Result<(RunningService<RoleClient, DummyClientHandler>, tokio::process::Child)>
-{
+async fn spawn_stdio_client(
+    root: &Path,
+) -> anyhow::Result<(RunningService<RoleClient, DummyClientHandler>, tokio::process::Child)> {
     let mut child = TokioCommand::new(assert_cmd::cargo::cargo_bin!("spikard"))
-        .arg("mcp")
+        .args(["mcp", "--root"])
+        .arg(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -82,7 +85,8 @@ fn spikard_mcp_stdio_path_reaches_server_startup() {
 
 #[tokio::test]
 async fn spikard_mcp_stdio_supports_initialize_list_and_call() -> anyhow::Result<()> {
-    let (mut client, mut child) = spawn_stdio_client().await?;
+    let tmp = TempDir::new()?;
+    let (mut client, mut child) = spawn_stdio_client(tmp.path()).await?;
 
     let tools = client.list_all_tools().await?;
     let tool_names = tools.iter().map(|tool| tool.name.as_ref()).collect::<Vec<_>>();
@@ -135,7 +139,7 @@ async fn spikard_mcp_stdio_can_initialize_a_project() -> anyhow::Result<()> {
     let tmp = TempDir::new()?;
     let project_name = "mcp_init_demo";
 
-    let (mut client, mut child) = spawn_stdio_client().await?;
+    let (mut client, mut child) = spawn_stdio_client(tmp.path()).await?;
     let result = client
         .call_tool(
             CallToolRequestParams::new("init_project").with_arguments(
@@ -163,7 +167,7 @@ async fn spikard_mcp_stdio_can_initialize_a_project() -> anyhow::Result<()> {
     assert!(project_dir.join("mix.exs").exists());
     assert!(project_dir.join("lib").join("mcp_init_demo.ex").exists());
     assert!(project_dir.join("test").join("mcp_init_demo_test.exs").exists());
-    assert!(text.contains("\"files_created\""));
+    assert!(text.contains("\"files\""));
     assert!(text.contains("\"next_steps\""));
 
     shutdown_client(&mut client, &mut child).await?;
@@ -174,7 +178,7 @@ async fn spikard_mcp_stdio_can_initialize_a_project() -> anyhow::Result<()> {
 #[allow(clippy::too_many_lines)]
 async fn spikard_mcp_stdio_init_project_creates_expected_structures_for_each_binding() -> anyhow::Result<()> {
     let tmp = TempDir::new()?;
-    let (mut client, mut child) = spawn_stdio_client().await?;
+    let (mut client, mut child) = spawn_stdio_client(tmp.path()).await?;
 
     let cases = [
         (
@@ -286,7 +290,7 @@ async fn spikard_mcp_stdio_init_project_creates_expected_structures_for_each_bin
         let project_dir = tmp.path().join(name);
 
         assert!(project_dir.exists(), "expected {language} project root");
-        assert!(text.contains("\"files_created\""), "expected {language} result payload");
+        assert!(text.contains("\"files\""), "expected {language} result payload");
         assert!(
             text.contains("\"next_steps\""),
             "expected {language} next_steps payload"

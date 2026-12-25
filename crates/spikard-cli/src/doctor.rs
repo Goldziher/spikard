@@ -6,6 +6,7 @@
 //! `spikard` binary was built.
 
 use crate::operations::Language;
+use crate::workspace::ProjectPath;
 use clap::Args;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
@@ -62,7 +63,7 @@ pub struct DoctorRequest {
     /// Root of the project to check
     #[arg(long = "dir", short = 'd', default_value_os_t = default_directory())]
     #[serde(default = "default_directory")]
-    pub directory: PathBuf,
+    pub directory: ProjectPath,
 
     /// Language to check (default: every language with a manifest in the project). Repeat for multiple.
     #[arg(long = "lang", short = 'l', value_enum)]
@@ -70,8 +71,8 @@ pub struct DoctorRequest {
     pub languages: Vec<Language>,
 }
 
-fn default_directory() -> PathBuf {
-    PathBuf::from(".")
+fn default_directory() -> ProjectPath {
+    ProjectPath::from(".")
 }
 
 /// A tool the doctor looked for.
@@ -222,28 +223,34 @@ impl CheckSpec {
 
 /// Inspect a project: find its language tools and run its checks.
 ///
+/// Without `languages`, every language with a manifest in the project is checked.
+///
 /// # Errors
 ///
 /// Returns an error if the project directory does not exist, or if no language was requested and
 /// none is recognised. A missing tool or a failing check is part of the report, not an error.
-pub fn run(request: &DoctorRequest) -> Result<DoctorReport, DoctorError> {
-    run_with_path(request, std::env::var_os("PATH").as_deref())
+pub fn run(project_dir: &Path, languages: &[Language]) -> Result<DoctorReport, DoctorError> {
+    run_with_path(project_dir, languages, std::env::var_os("PATH").as_deref())
 }
 
-fn run_with_path(request: &DoctorRequest, search_path: Option<&OsStr>) -> Result<DoctorReport, DoctorError> {
+fn run_with_path(
+    project_dir: &Path,
+    languages: &[Language],
+    search_path: Option<&OsStr>,
+) -> Result<DoctorReport, DoctorError> {
     // An absolute root keeps project-local tools valid after the working directory changes.
-    let project_dir = std::path::absolute(&request.directory).unwrap_or_else(|_| request.directory.clone());
+    let project_dir = std::path::absolute(project_dir).unwrap_or_else(|_| project_dir.to_path_buf());
     if !project_dir.is_dir() {
         return Err(DoctorError::NotADirectory { path: project_dir });
     }
 
-    let languages = if request.languages.is_empty() {
+    let languages = if languages.is_empty() {
         Language::ALL
             .into_iter()
             .filter(|language| project_dir.join(manifest_file(*language)).is_file())
             .collect()
     } else {
-        request.languages.clone()
+        languages.to_vec()
     };
     if languages.is_empty() {
         return Err(DoctorError::NoLanguageDetected { path: project_dir });
@@ -423,13 +430,6 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
 
-    fn request(project_dir: &Path) -> DoctorRequest {
-        DoctorRequest {
-            directory: project_dir.to_path_buf(),
-            languages: Vec::new(),
-        }
-    }
-
     #[cfg(unix)]
     fn write_tool(path: &Path, script: &str) {
         use std::os::unix::fs::PermissionsExt;
@@ -457,7 +457,7 @@ mod tests {
         let project = tempdir().expect("temp dir");
         fs::write(project.path().join("mix.exs"), "").expect("write manifest");
 
-        let report = run_with_path(&request(project.path()), None).expect("doctor should report");
+        let report = run_with_path(project.path(), &[], None).expect("doctor should report");
 
         assert_eq!(report.languages.len(), 1);
         assert_eq!(report.languages[0].language, Language::Elixir);
@@ -469,14 +469,14 @@ mod tests {
     #[test]
     fn rejects_a_directory_without_a_manifest() {
         let project = tempdir().expect("temp dir");
-        let error = run_with_path(&request(project.path()), None).expect_err("no language to check");
+        let error = run_with_path(project.path(), &[], None).expect_err("no language to check");
         assert!(matches!(error, DoctorError::NoLanguageDetected { .. }));
     }
 
     #[test]
     fn rejects_a_missing_directory() {
         let project = tempdir().expect("temp dir");
-        let error = run_with_path(&request(&project.path().join("missing")), None).expect_err("missing directory");
+        let error = run_with_path(&project.path().join("missing"), &[], None).expect_err("missing directory");
         assert!(matches!(error, DoctorError::NotADirectory { .. }));
     }
 
@@ -491,8 +491,7 @@ mod tests {
         write_tool(&local_tool, "test -f tsconfig.json");
         write_tool(&global.path().join("tsc"), "exit 1");
 
-        let report =
-            run_with_path(&request(project.path()), Some(global.path().as_os_str())).expect("doctor should report");
+        let report = run_with_path(project.path(), &[], Some(global.path().as_os_str())).expect("doctor should report");
 
         let typescript = &report.languages[0];
         let tsc = typescript
@@ -513,8 +512,7 @@ mod tests {
         fs::write(project.path().join("Cargo.toml"), "").expect("write manifest");
         write_tool(&global.path().join("cargo"), "echo broken >&2; exit 1");
 
-        let report =
-            run_with_path(&request(project.path()), Some(global.path().as_os_str())).expect("doctor should report");
+        let report = run_with_path(project.path(), &[], Some(global.path().as_os_str())).expect("doctor should report");
 
         assert_eq!(report.checks_run(), 2);
         assert_eq!(report.checks_failed(), 2);

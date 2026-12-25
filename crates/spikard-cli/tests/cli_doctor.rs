@@ -18,7 +18,7 @@ fn doctor_reports_missing_tools_and_fails_when_no_check_ran() {
         .current_dir(project.path())
         .arg("doctor")
         .assert()
-        .failure()
+        .code(6)
         .stdout(predicate::str::contains("cargo (not found)"))
         .stdout(predicate::str::contains(
             "cargo check --all-targets (not run: cargo was not found)",
@@ -32,7 +32,7 @@ fn doctor_rejects_a_directory_without_a_manifest() {
     let project = tempdir().expect("temp dir");
 
     spikard()
-        .args(["doctor", "--dir"])
+        .args(["doctor", "--root"])
         .arg(project.path())
         .assert()
         .failure()
@@ -55,10 +55,10 @@ fn doctor_runs_the_tools_of_the_project() {
 
     spikard()
         .env("PATH", "")
-        .args(["doctor", "--dir"])
+        .args(["doctor", "--root"])
         .arg(project.path())
         .assert()
         .success()
-        .stdout(predicate::str::contains("✓ tsc --noEmit"))
+        .stdout(predicate::str::contains("[passed] tsc --noEmit"))
         .stdout(predicate::str::contains("1 checks ran, 0 failed"));
 }

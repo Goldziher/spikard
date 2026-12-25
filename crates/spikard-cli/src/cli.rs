@@ -5,39 +5,53 @@
 
 use crate::doctor::{CheckOutcome, DoctorReport};
 #[cfg(feature = "mcp")]
+use crate::mcp::McpServerError;
+#[cfg(feature = "mcp")]
 use crate::operations::Transport;
 use crate::operations::{
-    self, AsyncApiValidationSummary, CodegenOutcome, DoctorRequest, FeatureSummary, FeaturesRequest,
-    GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest,
-    GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
-    GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, InitProjectRequest, InitResponse,
-    LanguageSupport, ValidateAsyncapiRequest,
+    self, AsyncApiValidationSummary, DoctorRequest, ErrorCode, ErrorDocument, ErrorReport, ExitStatus, FeatureSummary,
+    FeaturesRequest, FileAction, FileReport, GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest,
+    GenerateAsyncapiHandlersRequest, GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
+    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
+    InitProjectRequest, InitResult, LanguageSupport, OperationError, ValidateAsyncapiRequest,
 };
-use crate::output::{Stream, emit};
-use anyhow::{Context, Result, bail};
+use crate::output::{emit, emit_error, install_diagnostics};
+use crate::workspace::{Workspace, WorkspaceError};
 use clap::{Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use std::ffi::OsString;
-use std::fmt::Display;
+use std::fmt::{self, Write};
+use std::io;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use thiserror::Error;
 
-/// Write one formatted line to stdout.
-macro_rules! outln {
-    () => {
-        emit(Stream::Stdout, "")
-    };
-    ($($arg:tt)*) => {
-        emit(Stream::Stdout, format_args!($($arg)*))
-    };
-}
+/// Shown below `spikard --help`. The numbers are those of [`ExitStatus`].
+const EXIT_CODES: &str = "\
+Exit codes:
+  0  success
+  1  internal error, such as a failed write
+  2  usage error, or a path outside the project root
+  3  invalid input: a schema is missing or not valid
+  4  stale output (reserved for generate --check)
+  5  write conflict: files that spikard did not generate would be overwritten
+  6  doctor found a failing check, or could run none
+
+Diagnostics go to stderr. RUST_LOG sets their level.";
 
 /// Spikard - High-performance HTTP framework with Rust core
 #[derive(Parser, Debug)]
-#[command(author, version, about, long_about = None)]
+#[command(author, version, about, long_about = None, after_help = EXIT_CODES)]
 struct Cli {
     /// How to print the result: text for people, or the JSON document that the MCP tool returns
     #[arg(long, global = true, value_enum, default_value_t)]
     format: OutputFormat,
+
+    /// Project root: relative paths start here, and paths outside are refused (default: the closest
+    /// directory with a spikard.toml, else the working directory; `mcp` asks the client instead of using the
+    /// working directory)
+    #[arg(long, global = true, value_name = "DIRECTORY")]
+    root: Option<PathBuf>,
 
     #[command(subcommand)]
     command: Commands,
@@ -131,25 +145,130 @@ enum AsyncapiTestingTarget {
     All(GenerateAsyncapiBundleRequest),
 }
 
-/// Run the command line given by the process arguments and report errors on stderr.
-#[must_use]
-pub fn main() -> ExitCode {
-    match run_from_env() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            emit(Stream::Stderr, format_args!("{error:?}"));
-            ExitCode::FAILURE
+/// Why a command failed.
+#[derive(Debug, Error)]
+pub enum CliError {
+    /// The arguments do not parse, or ask for the help or the version
+    #[error(transparent)]
+    Arguments(#[from] clap::Error),
+
+    /// The operation failed
+    #[error(transparent)]
+    Operation(#[from] OperationError),
+
+    /// The doctor ran and its report, which is printed already, has failures
+    #[error("{0}")]
+    ChecksFailed(String),
+
+    /// The MCP server did not start, or stopped with an error
+    #[cfg(feature = "mcp")]
+    #[error("Failed to start MCP server over {transport}")]
+    Serve {
+        /// Transport of the server
+        transport: String,
+        /// Reason
+        source: McpServerError,
+    },
+
+    /// The binary was built without the HTTP transport
+    #[cfg(all(feature = "mcp", not(feature = "mcp-http")))]
+    #[error("HTTP transport requires the 'mcp-http' feature; cannot listen on {address}")]
+    NoHttpTransport {
+        /// Requested address
+        address: String,
+    },
+
+    /// The process cannot start its async runtime
+    #[cfg(feature = "mcp")]
+    #[error("Failed to create Tokio runtime for MCP server")]
+    Runtime(#[source] io::Error),
+
+    /// The result cannot be written to stdout
+    #[error("Failed to write the result to stdout")]
+    Output(#[source] io::Error),
+
+    /// The result cannot be turned into text or JSON
+    #[error("Failed to format the result")]
+    Format(#[source] Box<dyn std::error::Error + Send + Sync>),
+}
+
+impl From<WorkspaceError> for CliError {
+    fn from(error: WorkspaceError) -> Self {
+        Self::Operation(error.into())
+    }
+}
+
+impl CliError {
+    /// Exit code of the process.
+    #[must_use]
+    pub fn exit_status(&self) -> ExitStatus {
+        match self {
+            Self::ChecksFailed(_) => ExitStatus::ChecksFailed,
+            _ => self.report().code.into(),
+        }
+    }
+
+    /// Whether stdout holds a document already: the report of the doctor, or the messages of a server.
+    const fn follows_a_document(&self) -> bool {
+        match self {
+            Self::ChecksFailed(_) => true,
+            #[cfg(feature = "mcp")]
+            Self::Serve { .. } => true,
+            _ => false,
+        }
+    }
+
+    /// Describe the failure for a program.
+    #[must_use]
+    pub fn report(&self) -> ErrorReport {
+        let code = match self {
+            Self::Operation(error) => return error.report(),
+            #[cfg(feature = "mcp")]
+            Self::Serve {
+                source: McpServerError::Workspace(_),
+                ..
+            } => ErrorCode::NoProjectRoot,
+            Self::Arguments(_) => ErrorCode::UsageError,
+            #[cfg(all(feature = "mcp", not(feature = "mcp-http")))]
+            Self::NoHttpTransport { .. } => ErrorCode::UsageError,
+            _ => ErrorCode::InternalError,
+        };
+        let hint = match code {
+            ErrorCode::NoProjectRoot => {
+                Some("Pass --root <directory>, or create an empty spikard.toml in the root of the project.".to_string())
+            }
+            _ => None,
+        };
+        ErrorReport {
+            code,
+            message: self.to_string().trim_end().to_string(),
+            causes: match self {
+                // The message of the argument parser is complete.
+                Self::Arguments(_) => Vec::new(),
+                _ => operations::sources(self),
+            },
+            location: None,
+            hint,
         }
     }
 }
 
-/// Run the command line given by the process arguments.
-///
-/// # Errors
-///
-/// Returns the error of the command that ran.
-pub fn run_from_env() -> Result<()> {
-    run(Cli::parse())
+/// Run the command line given by the process arguments, report a failure and return the exit code.
+#[must_use]
+pub fn main() -> ExitCode {
+    install_diagnostics();
+    let args: Vec<OsString> = std::env::args_os().collect();
+    match run_from(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(CliError::Arguments(error)) if !error.use_stderr() => match emit(error.to_string().trim_end()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::from(ExitStatus::InternalError.code()),
+        },
+        Err(error) => {
+            report_failure(requested_format(&args), &error);
+            ExitCode::from(error.exit_status().code())
+        }
+    }
 }
 
 /// Run a command line given as an argument list, program name first.
@@ -157,7 +276,7 @@ pub fn run_from_env() -> Result<()> {
 /// # Errors
 ///
 /// Returns an error if the arguments do not parse, or the error of the command that ran.
-pub fn run_from<I, T>(args: I) -> Result<()>
+pub fn run_from<I, T>(args: I) -> Result<(), CliError>
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
@@ -165,251 +284,292 @@ where
     run(Cli::try_parse_from(args)?)
 }
 
-fn run(cli: Cli) -> Result<()> {
+/// Find the output format in arguments that may not parse, because a usage error has to be a document too.
+fn requested_format(args: &[OsString]) -> OutputFormat {
+    let is_json = |value: Option<&OsString>| value.is_some_and(|value| value == "json");
+    let json = args
+        .iter()
+        .take_while(|arg| *arg != "--")
+        .enumerate()
+        .any(|(index, arg)| arg == "--format=json" || (arg == "--format" && is_json(args.get(index + 1))));
+    if json { OutputFormat::Json } else { OutputFormat::Text }
+}
+
+/// Print a failure: a message on stderr, or one JSON document on stdout if that holds none yet.
+fn report_failure(format: OutputFormat, error: &CliError) {
+    if format == OutputFormat::Json && !error.follows_a_document() {
+        let document = ErrorDocument { error: error.report() };
+        let written = to_json(&document).and_then(|json| emit(&json).map_err(CliError::Output));
+        if written.is_ok() {
+            return;
+        }
+    }
+    emit_error(&failure_text(error));
+}
+
+fn failure_text(error: &CliError) -> String {
+    let report = error.report();
+    if matches!(error, CliError::Arguments(_)) {
+        return report.message;
+    }
+    let mut text = format!("error: {}", report.message);
+    for cause in &report.causes {
+        text.push_str("\n  caused by: ");
+        text.push_str(cause);
+    }
+    if let Some(location) = &report.location
+        && let (Some(line), Some(column)) = (location.line, location.column)
+    {
+        let _ = write!(text, "\n  at: {}:{line}:{column}", location.path.display());
+    }
+    if let Some(hint) = &report.hint {
+        text.push_str("\n  hint: ");
+        text.push_str(hint);
+    }
+    text
+}
+
+fn run(cli: Cli) -> Result<(), CliError> {
     let format = cli.format;
+    let root = cli.root.as_deref();
     match cli.command {
-        Commands::Init(request) => init_project(format, request),
+        Commands::Init(request) => {
+            tracing::info!(name = request.name, language = %request.language, directory = %request.directory, "creating project");
+            print_result(
+                format,
+                &operations::init_project(&workspace(root)?, &request)?,
+                init_text,
+            )
+        }
         #[cfg(feature = "mcp")]
-        Commands::Mcp(args) => serve_mcp(&args),
-        Commands::Generate { target } => generate(format, target),
+        Commands::Mcp(args) => serve_mcp(root, &args),
+        Commands::Generate { target } => print_result(format, &generate(&workspace(root)?, &target)?, generation_text),
         Commands::Testing {
             target: TestingCommand::Asyncapi { target },
-        } => generate_test_assets(format, target),
+        } => print_result(
+            format,
+            &generate_test_assets(&workspace(root)?, &target)?,
+            generation_text,
+        ),
         Commands::ValidateAsyncapi(request) => {
-            let summary = operations::validate_asyncapi(&request)?;
-            print_result(format, &summary, print_asyncapi_validation)
+            let summary = operations::validate_asyncapi(&workspace(root)?, &request)?;
+            print_result(format, &summary, asyncapi_validation_text)
         }
-        Commands::Doctor(request) => run_doctor(format, &request),
-        Commands::Features(request) => print_result(format, &operations::features(&request), print_feature_summary),
+        Commands::Doctor(request) => run_doctor(format, &workspace(root)?, &request),
+        Commands::Features(request) => print_result(format, &operations::features(&request), features_text),
     }
 }
 
-fn init_project(format: OutputFormat, request: InitProjectRequest) -> Result<()> {
-    announce(
-        format,
-        "Creating new Spikard project...",
-        &[
-            ("Project name", &request.name),
-            ("Language", &request.language),
-            ("Directory", &request.directory.display()),
-        ],
-    );
-    print_result(format, &operations::init_project(request)?, print_init_response)
+/// Project root of a command that a person runs: `--root`, the project around the working directory, or
+/// the working directory itself.
+fn workspace(root: Option<&Path>) -> Result<Workspace, WorkspaceError> {
+    if let Some(root) = root {
+        return Workspace::at(root);
+    }
+    let current = current_directory()?;
+    match Workspace::discover(&current) {
+        Err(WorkspaceError::NoProjectRoot { .. }) => Workspace::at(&current),
+        result => result,
+    }
 }
 
-fn generate(format: OutputFormat, command: GenerateCommand) -> Result<()> {
-    let outcome = match command {
-        GenerateCommand::Openapi(request) => operations::generate_openapi(request)?,
+fn current_directory() -> Result<PathBuf, WorkspaceError> {
+    std::env::current_dir().map_err(|source| WorkspaceError::UnusableRoot {
+        path: PathBuf::from("."),
+        source,
+    })
+}
+
+fn generate(workspace: &Workspace, command: &GenerateCommand) -> Result<GenerationResult, OperationError> {
+    match command {
+        GenerateCommand::Openapi(request) => {
+            tracing::info!(schema = %request.schema, language = %request.language, "generating OpenAPI handlers");
+            operations::generate_openapi(workspace, request)
+        }
         GenerateCommand::Asyncapi(request) => {
-            announce(
-                format,
-                "Generating handler scaffolding from AsyncAPI schema...",
-                &[
-                    ("Input", &request.schema.display()),
-                    ("Language", &request.language),
-                    ("Output", &request.output.display()),
-                ],
-            );
-            operations::generate_asyncapi_handlers(request)?
+            tracing::info!(schema = %request.schema, language = %request.language, "generating AsyncAPI handlers");
+            operations::generate_asyncapi_handlers(workspace, request)
         }
         GenerateCommand::Jsonrpc(request) => {
-            announce(
-                format,
-                "Generating JSON-RPC 2.0 handlers from OpenRPC schema...",
-                &[("Input", &request.schema.display()), ("Language", &request.language)],
-            );
-            operations::generate_jsonrpc(request)?
+            tracing::info!(schema = %request.schema, language = %request.language, "generating JSON-RPC handlers");
+            operations::generate_jsonrpc(workspace, request)
         }
         GenerateCommand::Graphql(request) => {
-            announce(
-                format,
-                "Generating GraphQL code from schema...",
-                &[
-                    ("Input", &request.schema.display()),
-                    ("Language", &request.language),
-                    ("Target", &request.target.as_str()),
-                ],
-            );
-            operations::generate_graphql(request)?
+            tracing::info!(schema = %request.schema, language = %request.language, "generating GraphQL code");
+            operations::generate_graphql(workspace, request)
         }
         GenerateCommand::Protobuf(request) => {
-            announce(
-                format,
-                "Generating protobuf code from schema...",
-                &[
-                    ("Input", &request.schema.display()),
-                    ("Language", &request.language),
-                    ("Target", &request.target.as_str()),
-                    ("Output", &request.output.display()),
-                ],
-            );
-            operations::generate_protobuf(request)?
+            tracing::info!(schema = %request.schema, language = %request.language, "generating Protobuf code");
+            operations::generate_protobuf(workspace, request)
         }
         GenerateCommand::PhpDto(request) => {
-            announce(
-                format,
-                "Generating PHP DTO classes for Spikard...",
-                &[("Output", &request.output.display())],
-            );
-            operations::generate_php_dto(&request)?
+            tracing::info!(output = %request.output, "generating PHP DTO classes");
+            operations::generate_php_dto(workspace, request)
         }
         GenerateCommand::Sql(request) => {
-            announce(
-                format,
-                "Generating handlers from annotated SQL...",
-                &[
-                    ("Queries", &request.queries.display()),
-                    ("Output", &request.output.display()),
-                ],
-            );
-            operations::generate_sql(request)?
+            tracing::info!(queries = %request.queries, "generating handlers from SQL");
+            operations::generate_sql(workspace, request)
         }
-    };
-    print_result(format, &outcome, print_codegen_outcome)
+    }
 }
 
-fn generate_test_assets(format: OutputFormat, target: AsyncapiTestingTarget) -> Result<()> {
-    let outcome = match target {
+fn generate_test_assets(
+    workspace: &Workspace,
+    target: &AsyncapiTestingTarget,
+) -> Result<GenerationResult, OperationError> {
+    match target {
         AsyncapiTestingTarget::Fixtures(request) => {
-            announce(
-                format,
-                "Generating test fixtures from AsyncAPI schema...",
-                &[
-                    ("Input", &request.schema.display()),
-                    ("Output", &request.output.display()),
-                ],
-            );
-            operations::generate_asyncapi_fixtures(request)?
+            tracing::info!(schema = %request.schema, "generating AsyncAPI fixtures");
+            operations::generate_asyncapi_fixtures(workspace, request)
         }
         AsyncapiTestingTarget::TestApp(request) => {
-            announce(
-                format,
-                "Generating test application from AsyncAPI schema...",
-                &[
-                    ("Input", &request.schema.display()),
-                    ("Language", &request.language),
-                    ("Output", &request.output.display()),
-                ],
-            );
-            operations::generate_asyncapi_test_app(request)?
+            tracing::info!(schema = %request.schema, language = %request.language, "generating AsyncAPI test app");
+            operations::generate_asyncapi_test_app(workspace, request)
         }
         AsyncapiTestingTarget::All(request) => {
-            announce(
-                format,
-                "Generating all assets from AsyncAPI schema...",
-                &[
-                    ("Input", &request.schema.display()),
-                    ("Output", &request.output.display()),
-                ],
-            );
-            operations::generate_asyncapi_bundle(request)?
+            tracing::info!(schema = %request.schema, "generating AsyncAPI fixtures and test apps");
+            operations::generate_asyncapi_bundle(workspace, request)
         }
-    };
-    print_result(format, &outcome, print_codegen_outcome)
+    }
 }
 
-fn run_doctor(format: OutputFormat, request: &DoctorRequest) -> Result<()> {
-    let report = operations::doctor(request)?;
-    print_result(format, &report, print_doctor_report)?;
+fn run_doctor(format: OutputFormat, workspace: &Workspace, request: &DoctorRequest) -> Result<(), CliError> {
+    let report = operations::doctor(workspace, request)?;
+    print_result(format, &report, doctor_text)?;
 
     if report.checks_run() == 0 {
-        bail!("No check ran: install the tools listed above, or add the missing configuration");
+        return Err(CliError::ChecksFailed(
+            "No check ran: install the tools listed above, or add the missing configuration".to_string(),
+        ));
     }
     if !report.is_healthy() {
-        bail!("{} of {} checks failed", report.checks_failed(), report.checks_run());
+        return Err(CliError::ChecksFailed(format!(
+            "{} of {} checks failed",
+            report.checks_failed(),
+            report.checks_run()
+        )));
     }
     Ok(())
 }
 
+/// Serve MCP. The working directory is no fallback for the project root: it belongs to whatever started the
+/// server, and a connected model could write there.
 #[cfg(feature = "mcp")]
-fn serve_mcp(args: &McpArgs) -> Result<()> {
-    let runtime = tokio::runtime::Runtime::new().context("Failed to create Tokio runtime for MCP server")?;
-    match args.transport {
-        Transport::Stdio => runtime
-            .block_on(crate::mcp::start_mcp_server())
-            .map_err(|error| anyhow::anyhow!(error.to_string()))
-            .context("Failed to start MCP server over stdio")?,
+fn serve_mcp(root: Option<&Path>, args: &McpArgs) -> Result<(), CliError> {
+    let workspace = match root {
+        Some(root) => Workspace::at(root),
+        None => Workspace::discover(&current_directory()?),
+    };
+    let runtime = tokio::runtime::Runtime::new().map_err(CliError::Runtime)?;
+    let result = match args.transport {
+        Transport::Stdio => {
+            let workspace = match workspace {
+                Ok(workspace) => Some(workspace),
+                // The client may name the root once it is connected.
+                Err(WorkspaceError::NoProjectRoot { .. }) => None,
+                Err(error) => return Err(error.into()),
+            };
+            runtime
+                .block_on(crate::mcp::start_mcp_server(workspace))
+                .map_err(|source| CliError::Serve {
+                    transport: "stdio".to_string(),
+                    source,
+                })
+        }
         Transport::Http => {
+            let address = format!("{}:{}", args.host, args.port);
             #[cfg(not(feature = "mcp-http"))]
             {
-                bail!(
-                    "HTTP transport requires the 'mcp-http' feature; cannot listen on {}:{}",
-                    args.host,
-                    args.port
-                );
+                Err(CliError::NoHttpTransport { address })
             }
-
             #[cfg(feature = "mcp-http")]
-            runtime
-                .block_on(crate::mcp::start_mcp_server_http(&args.host, args.port))
-                .map_err(|error| anyhow::anyhow!(error.to_string()))
-                .with_context(|| format!("Failed to start MCP server over http://{}:{}", args.host, args.port))?;
-        }
-    }
-    Ok(())
-}
-
-/// Print what is about to run. JSON output is one document, so it gets no progress lines.
-fn announce(format: OutputFormat, title: &str, details: &[(&str, &dyn Display)]) {
-    if format == OutputFormat::Json {
-        return;
-    }
-    outln!("{title}");
-    for (label, value) in details {
-        outln!("  {label}: {value}");
-    }
-    outln!();
-}
-
-/// Print a result as text with `print_text`, or as its JSON document.
-fn print_result<T: Serialize>(format: OutputFormat, result: &T, print_text: fn(&T)) -> Result<()> {
-    match format {
-        OutputFormat::Text => print_text(result),
-        OutputFormat::Json => outln!(
-            "{}",
-            serde_json::to_string_pretty(result).context("Failed to serialize the result")?
-        ),
-    }
-    Ok(())
-}
-
-fn print_init_response(response: &InitResponse) {
-    outln!("✓ Project created successfully!");
-    outln!();
-    outln!("Created {} files:", response.files_created.len());
-    for file in &response.files_created {
-        outln!("  - {}", file.display());
-    }
-    outln!();
-    outln!("Next steps:");
-    for (i, step) in response.next_steps.iter().enumerate() {
-        outln!("  {}. {}", i + 1, step);
-    }
-}
-
-fn print_codegen_outcome(outcome: &CodegenOutcome) {
-    match outcome {
-        CodegenOutcome::InMemory(code) => outln!("{code}"),
-        CodegenOutcome::Files(files) => {
-            for asset in files {
-                outln!("✓ Generated {} at {}", asset.description, asset.path.display());
+            {
+                runtime
+                    .block_on(crate::mcp::start_mcp_server_http(workspace?, &args.host, args.port))
+                    .map_err(|source| CliError::Serve {
+                        transport: format!("http://{address}"),
+                        source,
+                    })
             }
         }
+    };
+    // Dropping the runtime would wait for the thread that reads stdin until the client closes it.
+    runtime.shutdown_background();
+    result
+}
+
+/// Writes the text form of a result.
+type TextOf<T> = fn(&mut String, &T) -> fmt::Result;
+
+/// Print a result as text or as its JSON document.
+fn print_result<T: Serialize>(format: OutputFormat, result: &T, text_of: TextOf<T>) -> Result<(), CliError> {
+    let text = match format {
+        OutputFormat::Text => {
+            let mut text = String::new();
+            text_of(&mut text, result).map_err(|error| CliError::Format(error.into()))?;
+            text
+        }
+        OutputFormat::Json => to_json(result)?,
+    };
+    emit(text.trim_end()).map_err(CliError::Output)
+}
+
+fn to_json<T: Serialize>(value: &T) -> Result<String, CliError> {
+    serde_json::to_string_pretty(value).map_err(|error| CliError::Format(error.into()))
+}
+
+fn init_text(out: &mut String, result: &InitResult) -> fmt::Result {
+    files_text(out, result.dry_run, &result.files)?;
+    if !result.dry_run {
+        writeln!(out, "\nNext steps:")?;
+        for (index, step) in result.next_steps.iter().enumerate() {
+            writeln!(out, "  {}. {step}", index + 1)?;
+        }
+    }
+    Ok(())
+}
+
+fn generation_text(out: &mut String, result: &GenerationResult) -> fmt::Result {
+    match &result.inline_code {
+        Some(code) => writeln!(out, "{code}"),
+        None => files_text(out, result.dry_run, &result.files),
     }
 }
 
-fn print_feature_summary(summary: &FeatureSummary) {
-    outln!("Spikard {} - High-performance HTTP framework\n", summary.version);
-    outln!("Rust core:");
-    print_language_support(&summary.core);
-    outln!("\nLanguage bindings:");
+fn files_text(out: &mut String, dry_run: bool, files: &[FileReport]) -> fmt::Result {
+    if dry_run {
+        writeln!(out, "Dry run, nothing was written:")?;
+    }
+    for file in files {
+        writeln!(
+            out,
+            "{:<20} {} ({})",
+            file.action.as_str(),
+            file.path.display(),
+            file.description
+        )?;
+    }
+    if files.is_empty() {
+        writeln!(out, "Nothing to write")?;
+    }
+    if files.iter().any(|file| file.action == FileAction::SkipUserOwned) {
+        writeln!(out, "Skipped files are yours to edit. Pass --force to replace them.")?;
+    }
+    Ok(())
+}
+
+fn features_text(out: &mut String, summary: &FeatureSummary) -> fmt::Result {
+    writeln!(out, "Spikard {} - High-performance HTTP framework\n", summary.version)?;
+    writeln!(out, "Rust core:")?;
+    language_text(out, &summary.core)?;
+    writeln!(out, "\nLanguage bindings:")?;
     for binding in &summary.language_bindings {
-        print_language_support(binding);
+        language_text(out, binding)?;
     }
-    outln!("\nDocumentation: {}", summary.documentation_url);
+    writeln!(out, "\nDocumentation: {}", summary.documentation_url)
 }
 
-fn print_language_support(support: &LanguageSupport) {
+fn language_text(out: &mut String, support: &LanguageSupport) -> fmt::Result {
     let mut notes = Vec::new();
     if let Some(tier) = support.tier {
         notes.push(tier.as_str());
@@ -420,49 +580,51 @@ fn print_language_support(support: &LanguageSupport) {
     if support.has_generator {
         notes.push("generate");
     }
-    outln!("  {} [{}]: {}", support.name, notes.join(", "), support.install);
+    writeln!(out, "  {} [{}]: {}", support.name, notes.join(", "), support.install)
 }
 
-fn print_asyncapi_validation(summary: &AsyncApiValidationSummary) {
-    outln!("✓ AsyncAPI schema is valid");
-    outln!("  Spec Version: {}", summary.spec_version);
-    outln!("  Title: {}", summary.title);
-    outln!("  API Version: {}", summary.api_version);
-    outln!("  Primary Protocol: {}", summary.primary_protocol);
-    outln!("  Channels: {}", summary.channel_count);
-    outln!("\nSchema validated successfully!");
+fn asyncapi_validation_text(out: &mut String, summary: &AsyncApiValidationSummary) -> fmt::Result {
+    writeln!(out, "AsyncAPI schema is valid")?;
+    writeln!(out, "  Spec Version: {}", summary.spec_version)?;
+    writeln!(out, "  Title: {}", summary.title)?;
+    writeln!(out, "  API Version: {}", summary.api_version)?;
+    writeln!(out, "  Primary Protocol: {}", summary.primary_protocol)?;
+    writeln!(out, "  Channels: {}", summary.channel_count)
 }
 
-fn print_doctor_report(report: &DoctorReport) {
-    outln!("Project: {}", report.project_dir.display());
+fn doctor_text(out: &mut String, report: &DoctorReport) -> fmt::Result {
+    writeln!(out, "Project: {}", report.project_dir.display())?;
     for language in &report.languages {
-        outln!("\n{}", language.language);
-        outln!("  Tools:");
+        writeln!(out, "\n{}", language.language)?;
+        writeln!(out, "  Tools:")?;
         for tool in &language.tools {
             match &tool.path {
-                Some(path) => outln!("    ✓ {} ({})", tool.name, path.display()),
-                None => outln!("    ✗ {} (not found)", tool.name),
+                Some(path) => writeln!(out, "    [found] {} ({})", tool.name, path.display())?,
+                None => writeln!(out, "    [missing] {} (not found)", tool.name)?,
             }
         }
-        outln!("  Checks:");
+        writeln!(out, "  Checks:")?;
         for check in &language.checks {
             match &check.outcome {
-                CheckOutcome::Passed => outln!("    ✓ {}", check.command),
+                CheckOutcome::Passed => writeln!(out, "    [passed] {}", check.command)?,
                 CheckOutcome::Failed { output } => {
-                    outln!("    ✗ {}", check.command);
+                    writeln!(out, "    [failed] {}", check.command)?;
                     for line in output.lines() {
-                        outln!("        {line}");
+                        writeln!(out, "        {line}")?;
                     }
                 }
-                CheckOutcome::NotRun { reason } => outln!("    - {} (not run: {reason})", check.command),
+                CheckOutcome::NotRun { reason } => {
+                    writeln!(out, "    [skipped] {} (not run: {reason})", check.command)?;
+                }
             }
         }
     }
-    outln!(
+    writeln!(
+        out,
         "\n{} checks ran, {} failed",
         report.checks_run(),
         report.checks_failed()
-    );
+    )
 }
 
 #[cfg(test)]
@@ -497,5 +659,33 @@ mod tests {
             .map(|operation| operation.command.to_string())
             .collect();
         assert_eq!(commands, operations);
+    }
+
+    #[test]
+    fn the_help_lists_every_exit_code() {
+        for status in [
+            ExitStatus::InternalError,
+            ExitStatus::UsageError,
+            ExitStatus::InvalidInput,
+            ExitStatus::StaleOutput,
+            ExitStatus::WriteConflict,
+            ExitStatus::ChecksFailed,
+        ] {
+            let entry = format!("\n  {}  ", status.code());
+            assert!(EXIT_CODES.contains(&entry), "{status:?}");
+        }
+    }
+
+    #[test]
+    fn the_format_is_found_in_arguments_that_do_not_parse() {
+        for (args, format) in [
+            (vec!["spikard", "--format", "json", "nope"], OutputFormat::Json),
+            (vec!["spikard", "nope", "--format=json"], OutputFormat::Json),
+            (vec!["spikard", "nope", "--format", "text"], OutputFormat::Text),
+            (vec!["spikard", "nope", "--", "--format=json"], OutputFormat::Text),
+        ] {
+            let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
+            assert_eq!(requested_format(&args), format, "{args:?}");
+        }
     }
 }

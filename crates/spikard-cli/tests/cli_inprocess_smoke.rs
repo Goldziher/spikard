@@ -1,10 +1,13 @@
+#[path = "support/schemas.rs"]
+mod schemas;
+
+use schemas::copy_schema;
 use spikard_cli::cli::run_from;
-use std::path::PathBuf;
 
 #[test]
 fn cli_can_generate_jsonrpc_in_process() {
-    let schema = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/user-api.openrpc.json");
     let dir = tempfile::tempdir().expect("tempdir");
+    let schema = copy_schema(dir.path(), "user-api.openrpc.json");
     let output_path = dir.path().join("jsonrpc.py");
 
     run_from([
@@ -16,6 +19,8 @@ fn cli_can_generate_jsonrpc_in_process() {
         "python".to_string(),
         "--output".to_string(),
         output_path.display().to_string(),
+        "--root".to_string(),
+        dir.path().display().to_string(),
     ])
     .expect("cli run");
 
@@ -31,6 +36,8 @@ fn cli_can_generate_php_dtos_in_process() {
         "generate".to_string(),
         "php-dto".to_string(),
         "--output".to_string(),
+        dir.path().display().to_string(),
+        "--root".to_string(),
         dir.path().display().to_string(),
     ])
     .expect("cli run");

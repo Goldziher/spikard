@@ -73,9 +73,11 @@ spikard-http = { workspace = true }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+tracing-subscriber.workspace = true
 
 [dev-dependencies]
 assert_cmd = "2.2"
+jsonschema.workspace = true
 predicates = "3.1"
 tempfile = "3.27"
 toml = "1.2"
