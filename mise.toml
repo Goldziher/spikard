@@ -83,6 +83,7 @@ run = [
   { task = "format:check" },
   { task = "lint" },
   { task = "docs:check" },
+  { task = "docs:tasks:check" },
   { task = "adr:check" },
   { task = "ci:workflows:check" },
 ]
@@ -658,6 +659,10 @@ run = ["{{vars.alef}} validate versions --exit-code", "python3 scripts/ci/releas
 description = "Lint the ADR log and check that no locked decision changed"
 # adrlint prints the number of files it checked, and exits 2 when it finds no ADR log. ~keep
 run = ["adrlint lint", "adrlint lock --check"]
+
+[tasks."docs:tasks:check"]
+description = "Check that every `mise run <task>` in the contributor docs and rules names an existing task"
+run = ["python3 scripts/tests/test_task_names.py", "python3 scripts/ci/python/check_task_names.py"]
 
 [tasks."docs:gaps"]
 description = "Report documentation snippet coverage gaps (informational; exits non-zero while gaps exist)"

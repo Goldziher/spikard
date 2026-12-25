@@ -218,6 +218,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run adr:check
 
+      - name: Check the task names in the contributor docs
+        if: ${{ !cancelled() }}
+        run: mise run docs:tasks:check
+
   # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
   # ~keep fails when one is missing.
   ci-ok:

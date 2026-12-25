@@ -123,7 +123,7 @@ mise run e2e:test           # Run all of them
 ```bash
 mise run lint               # All linters
 mise run format             # Apply formatting
-mise run check              # Format check, lint and version check, no changes
+mise run check              # Format check, lint, versions, ADR log, workflows and task names
 ```
 
 [poly](https://github.com/polylint/polylint) runs the linters. To check only the files you changed, run `poly lint <paths>` and `poly fmt <paths>`; add `--fix` to write the changes.
