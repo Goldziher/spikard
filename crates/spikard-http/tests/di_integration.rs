@@ -9,7 +9,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
 use spikard_core::di::{DependencyContainer, ValueDependency};
-use spikard_http::{DependencyInjectingHandler, Handler, HandlerResult, RequestData};
+use spikard_http::{DependencyInjectingHandler, Error, Handler, HandlerResult, RequestData};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -37,16 +37,10 @@ impl Handler for DependencyAccessHandler {
                         .unwrap();
                     Ok(response)
                 } else {
-                    Err((
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("Dependency '{}' not found", dependency_name),
-                    ))
+                    Err(Error::internal(format!("Dependency '{}' not found", dependency_name)))
                 }
             } else {
-                Err((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "No dependencies attached".to_string(),
-                ))
+                Err(Error::internal("No dependencies attached"))
             }
         })
     }
@@ -87,8 +81,8 @@ async fn test_di_value_injection() {
 
     let response = match result {
         Ok(r) => r,
-        Err((status, msg)) => {
-            panic!("Expected Ok, got Err({:?}, {})", status, msg);
+        Err(error) => {
+            panic!("Expected Ok, got {error:?}");
         }
     };
     assert_eq!(response.status(), StatusCode::OK);
@@ -174,8 +168,8 @@ async fn test_di_multiple_value_dependencies() {
 
     let response = match result {
         Ok(r) => r,
-        Err((status, msg)) => {
-            panic!("Expected Ok, got Err({:?}, {})", status, msg);
+        Err(error) => {
+            panic!("Expected Ok, got {error:?}");
         }
     };
     assert_eq!(response.status(), StatusCode::OK);

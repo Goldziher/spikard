@@ -28,7 +28,7 @@ impl Handler for OkHandler {
             Response::builder()
                 .status(StatusCode::OK)
                 .body(Body::empty())
-                .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))
+                .map_err(spikard_http::Error::internal)
         })
     }
 }

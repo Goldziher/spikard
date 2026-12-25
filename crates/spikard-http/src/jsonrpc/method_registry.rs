@@ -196,7 +196,7 @@ impl JsonRpcMethodRegistry {
     /// # struct DummyHandler;
     /// # impl spikard_http::handler_trait::Handler for DummyHandler {
     /// #     fn call(&self, _: axum::http::Request<axum::body::Body>, _: spikard_http::handler_trait::RequestData) -> std::pin::Pin<Box<dyn std::future::Future<Output = spikard_http::handler_trait::HandlerResult> + Send + '_>> {
-    /// #         Box::pin(async { Err((axum::http::StatusCode::OK, String::new())) })
+    /// #         Box::pin(async { Err(spikard_http::Error::RouteNotFound) })
     /// #     }
     /// # }
     /// let registry = JsonRpcMethodRegistry::new();
@@ -328,7 +328,7 @@ mod tests {
             _request: Request<Body>,
             _request_data: RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
-            Box::pin(async { Err((axum::http::StatusCode::OK, "mock".to_string())) })
+            Box::pin(async { Err(crate::Error::internal("mock")) })
         }
     }
 

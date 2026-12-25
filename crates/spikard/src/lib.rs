@@ -36,10 +36,10 @@ pub use spikard_graphql::{
 use spikard_http::server::Server;
 pub use spikard_http::{
     ApiKeyAuthConfig, ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata,
-    BackgroundTaskConfig, CompressionConfig, ConfigError, CorsConfig, GrpcConfig, JsonRpcConfig, JwtAuthConfig,
-    JwtConfig, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
-    OpenApiConfig, RateLimitConfig, RequestIdConfig, Response, Route, RouteMetadata, ServerConfig, SseEvent,
-    StaticFilesConfig,
+    BackgroundTaskConfig, CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig,
+    JwtAuthConfig, JwtConfig, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder,
+    LifecycleHooksConfig, Method, OpenApiConfig, RateLimitConfig, RequestIdConfig, Response, Route, RouteMetadata,
+    ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
     handler_response::HandlerResponse,
     handler_trait::HandlerResult,
@@ -47,7 +47,7 @@ pub use spikard_http::{
     sse::SseEventProducer,
     websocket::WebSocketHandler,
 };
-pub use spikard_http::{JsonRpcMethodInfo, ProblemDetails};
+pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
 use spikard_http::{
     SchemaRegistry,
@@ -66,7 +66,7 @@ pub use upload::UploadFile;
 pub fn handler_result_from_response(
     outcome: Result<Response, Box<dyn std::error::Error + Send + Sync>>,
 ) -> HandlerResult {
-    use axum::http::{HeaderName, HeaderValue, StatusCode};
+    use axum::http::{HeaderName, HeaderValue};
     match outcome {
         Ok(response) => {
             let status = StatusCode::from_u16(response.status_code).unwrap_or(StatusCode::OK);
@@ -81,11 +81,9 @@ pub fn handler_result_from_response(
                     builder = builder.header(name, value);
                 }
             }
-            builder
-                .body(body)
-                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+            builder.body(body).map_err(HandlerError::internal)
         }
-        Err(err) => Err((StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
+        Err(err) => Err(HandlerError::internal(err)),
     }
 }
 
@@ -878,13 +876,11 @@ pub enum AppError {
     GraphQL(String),
 }
 
-impl From<AppError> for (StatusCode, String) {
+impl From<AppError> for HandlerError {
     fn from(err: AppError) -> Self {
         match err {
-            AppError::Route(msg) | AppError::Server(msg) | AppError::GraphQL(msg) => {
-                (StatusCode::INTERNAL_SERVER_ERROR, msg)
-            }
-            AppError::Decode(msg) => (StatusCode::BAD_REQUEST, msg),
+            AppError::Decode(detail) => Self::BadRequest { detail },
+            err => Self::internal(err),
         }
     }
 }
@@ -1213,10 +1209,22 @@ mod tests {
     }
 
     #[test]
-    fn app_error_maps_to_status_code_and_message() {
-        let (status, msg): (StatusCode, String) = AppError::Decode("bad json".to_string()).into();
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(msg, "bad json");
+    fn a_decode_error_is_a_bad_request_and_shows_its_message() {
+        let error = HandlerError::from(AppError::Decode("bad json".to_string()));
+
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error.to_problem().detail.as_deref(), Some("bad json"));
+    }
+
+    #[test]
+    fn another_app_error_is_a_500_that_hides_its_message() {
+        let error = HandlerError::from(AppError::Server("bad bind".to_string()));
+
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            error.to_problem().detail.as_deref(),
+            Some("The server failed to process the request")
+        );
     }
 
     #[tokio::test]

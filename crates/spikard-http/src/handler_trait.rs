@@ -3,6 +3,7 @@
 //! This module defines the core trait that all language bindings must implement.
 //! It's completely language-agnostic - no Python, Node, or WASM knowledge.
 
+use crate::error::Error;
 use axum::{
     body::Body,
     http::{HeaderValue, Request, Response, StatusCode, header::HeaderName},
@@ -245,7 +246,7 @@ impl<'de> Deserialize<'de> for RequestData {
 }
 
 /// Result type for handlers
-pub type HandlerResult = Result<Response<Body>, (StatusCode, String)>;
+pub type HandlerResult = Result<Response<Body>, Error>;
 
 /// Handler trait that all language bindings must implement
 ///
@@ -256,7 +257,7 @@ pub trait Handler: Send + Sync {
     ///
     /// Takes the extracted request data and returns a future that resolves to either:
     /// - Ok(Response): A successful HTTP response
-    /// - Err((StatusCode, String)): An error with status code and message
+    /// - Err(Error): A failure, which the server renders as a problem document
     fn call(
         &self,
         request: Request<Body>,
@@ -997,7 +998,7 @@ mod tests {
                 _: Request<Body>,
                 _: RequestData,
             ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-                Box::pin(async { Err((StatusCode::OK, String::new())) })
+                Box::pin(async { Err(Error::RouteNotFound) })
             }
         }
         assert!(DummyHandler.static_response().is_none());

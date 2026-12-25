@@ -39,7 +39,9 @@ impl Handler for SubtractHandler {
             };
             match (minuend, subtrahend) {
                 (Some(minuend), Some(subtrahend)) => Ok(json_response(&json!(minuend - subtrahend))),
-                _ => Err((StatusCode::BAD_REQUEST, format!("no operands in {params}"))),
+                _ => Err(spikard_http::Error::BadRequest {
+                    detail: format!("no operands in {params}"),
+                }),
             }
         })
     }

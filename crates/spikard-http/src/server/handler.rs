@@ -1,11 +1,11 @@
 //! ValidatingHandler wrapper that executes request/parameter validation before handler
 
+use crate::error::Error;
 use crate::handler_trait::{Handler, HandlerResult, RequestData};
 use axum::body::Body;
 use futures::FutureExt;
 use serde_json::{Map, Value};
-use spikard_core::errors::StructuredError;
-use spikard_core::{ParameterValidator, ProblemDetails, SchemaValidator};
+use spikard_core::{ParameterValidator, SchemaValidator};
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
@@ -237,23 +237,23 @@ impl Handler for ValidatingHandler {
                     };
                     Some(parse_multipart_body(raw_bytes, &ct).await?)
                 } else if is_form_urlencoded {
-                    Some(serde_qs::from_bytes::<Value>(raw_bytes).map_err(|e| {
-                        let problem = ProblemDetails::bad_request(format!("Invalid form body: {e}"));
-                        let body = problem.to_json().unwrap_or_else(|_| "{}".to_string());
-                        (problem.status_code(), body)
-                    })?)
+                    Some(
+                        serde_qs::from_bytes::<Value>(raw_bytes).map_err(|e| Error::MalformedBody {
+                            detail: format!("Invalid form body: {e}"),
+                        })?,
+                    )
                 } else if is_json_like && (request_validator.is_some() || !inner.prefers_raw_json_body()) {
-                    Some(serde_json::from_slice::<Value>(raw_bytes).map_err(|_| {
-                        let problem = ProblemDetails::bad_request("Invalid JSON in request body");
-                        let body = problem.to_json().unwrap_or_else(|_| "{}".to_string());
-                        (axum::http::StatusCode::BAD_REQUEST, body)
-                    })?)
+                    Some(
+                        serde_json::from_slice::<Value>(raw_bytes).map_err(|_| Error::MalformedBody {
+                            detail: "Invalid JSON in request body".to_string(),
+                        })?,
+                    )
                 } else if request_validator.is_some() {
-                    Some(serde_json::from_slice::<Value>(raw_bytes).map_err(|_| {
-                        let problem = ProblemDetails::bad_request("Invalid JSON in request body");
-                        let body = problem.to_json().unwrap_or_else(|_| "{}".to_string());
-                        (axum::http::StatusCode::BAD_REQUEST, body)
-                    })?)
+                    Some(
+                        serde_json::from_slice::<Value>(raw_bytes).map_err(|_| Error::MalformedBody {
+                            detail: "Invalid JSON in request body".to_string(),
+                        })?,
+                    )
                 } else {
                     None
                 };
@@ -267,9 +267,7 @@ impl Handler for ValidatingHandler {
                 && !is_grpc
                 && let Err(errors) = validator.validate(&request_data.body)
             {
-                let problem = ProblemDetails::from_validation_error(&errors);
-                let body = problem.to_json().unwrap_or_else(|_| "{}".to_string());
-                return Err((problem.status_code(), body));
+                return Err(Error::from(errors));
             }
 
             if let Some(validator) = parameter_validator
@@ -286,9 +284,7 @@ impl Handler for ValidatingHandler {
                         request_data.validated_params = Some(Arc::new(validated));
                     }
                     Err(errors) => {
-                        let problem = ProblemDetails::from_validation_error(&errors);
-                        let body = problem.to_json().unwrap_or_else(|_| "{}".to_string());
-                        return Err((problem.status_code(), body));
+                        return Err(Error::from(errors));
                     }
                 }
             }
@@ -298,12 +294,7 @@ impl Handler for ValidatingHandler {
                 .await
             {
                 Ok(result) => result,
-                Err(_) => {
-                    let panic_payload = StructuredError::simple("panic", "Unexpected panic in handler");
-                    let body = serde_json::to_string(&panic_payload)
-                        .unwrap_or_else(|_| r#"{"error":"panic","code":"panic","details":{}}"#.to_string());
-                    Err((axum::http::StatusCode::INTERNAL_SERVER_ERROR, body))
-                }
+                Err(payload) => Err(Error::from_panic(payload.as_ref())),
             }
         })
     }
@@ -316,6 +307,12 @@ mod tests {
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::Arc;
+
+    /// The status and the body that the client receives for an error
+    fn rendered(error: Error) -> (StatusCode, String) {
+        let body = error.to_problem().to_json().expect("a problem serializes");
+        (error.status(), body)
+    }
 
     /// Create a minimal RequestData for testing
     fn create_request_data(body: Value) -> RequestData {
@@ -538,7 +535,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err(), "Invalid request should fail validation");
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(
             status,
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -594,7 +591,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err(), "Invalid JSON should fail");
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert!(
             body.contains("Invalid JSON"),
@@ -626,12 +623,12 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err(), "Panicking handler should return error");
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "Panic should return 500");
 
         let error: serde_json::Value = serde_json::from_str(&body).expect("Should parse as JSON");
-        assert_eq!(error["code"], "panic");
-        assert_eq!(error["error"], "Unexpected panic in handler");
+        assert_eq!(error["code"], "internal_server_error");
+        assert_eq!(error["detail"], "The server failed to process the request");
     }
 
     /// Test 6: Raw body parsing - Body is parsed on-demand from raw_body
@@ -713,7 +710,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("Should parse as JSON");
@@ -761,7 +758,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("Should parse as JSON");
@@ -908,13 +905,13 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
 
         let error: serde_json::Value = serde_json::from_str(&body).expect("Should parse as JSON");
-        assert!(error.get("error").is_some(), "Should have 'error' field");
-        assert!(error.get("code").is_some(), "Should have 'code' field");
-        assert_eq!(error["code"], "panic", "Code should be 'panic'");
+        assert_eq!(error["code"], "internal_server_error");
+        assert_eq!(error["title"], "Internal Server Error");
+        assert_eq!(error["status"], 500);
     }
 
     /// Test 13: Handler receives request and request_data unchanged
@@ -1034,7 +1031,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, _body) = result.unwrap_err();
+        let (status, _body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     }
 
@@ -1067,7 +1064,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, _body) = result.unwrap_err();
+        let (status, _body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
@@ -1124,12 +1121,14 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (_status, body) = result.unwrap_err();
-
+        let error = result.unwrap_err();
         assert!(
-            body.contains("panic") || body.contains("Unexpected"),
-            "Body should contain panic-related information"
+            matches!(&error, Error::Panic { message } if message == "Intentional panic for testing"),
+            "the error should keep the panic message: {error:?}"
         );
+
+        let (_status, body) = rendered(error);
+        assert!(!body.contains("Intentional panic"), "the body must not show it: {body}");
     }
 
     /// Test 19: Validation error body is valid JSON
@@ -1168,7 +1167,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (_status, body) = result.unwrap_err();
+        let (_status, body) = rendered(result.unwrap_err());
 
         let parsed: serde_json::Value = serde_json::from_str(&body).expect("Validation error body must be valid JSON");
         assert!(parsed.is_object(), "Validation error body should be a JSON object");
@@ -1266,7 +1265,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, _body) = result.unwrap_err();
+        let (status, _body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     }
 
@@ -1306,7 +1305,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err(), "Should fail schema validation");
-        let (status, _body) = result.unwrap_err();
+        let (status, _body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     }
 
@@ -1342,7 +1341,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err(), "Empty raw body should fail JSON parsing");
-        let (status, _body) = result.unwrap_err();
+        let (status, _body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
@@ -1375,7 +1374,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (_status, body) = result.unwrap_err();
+        let (_status, body) = rendered(result.unwrap_err());
         assert!(
             body.contains("Invalid JSON"),
             "Error message should mention invalid JSON"
@@ -1425,7 +1424,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("Should parse as JSON");
@@ -1512,7 +1511,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err(), "Array with wrong item type should fail");
-        let (status, _body) = result.unwrap_err();
+        let (status, _body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     }
 
@@ -1545,7 +1544,7 @@ mod tests {
                 let result = shared_handler.call(request, request_data).await;
                 assert!(result.is_err(), "Each concurrent panic should be caught");
 
-                let (status, _body) = result.unwrap_err();
+                let (status, _body) = rendered(result.unwrap_err());
                 assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
             });
 
@@ -1851,7 +1850,7 @@ mod tests {
 
         let result = validator_handler.call(request, request_data).await;
         assert!(result.is_err(), "malformed multipart should fail");
-        let (status, _body) = result.unwrap_err();
+        let (status, _body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
@@ -1902,7 +1901,7 @@ mod tests {
 
         let result = handler.call(request, request_data).await;
         assert!(result.is_err(), "invalid UUID path param should be rejected");
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
@@ -1966,7 +1965,7 @@ mod tests {
 
         let result = handler.call(request, request_data).await;
         assert!(result.is_err(), "invalid JSON body should fail");
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
@@ -2019,7 +2018,7 @@ mod tests {
 
         let result = handler.call(request, request_data).await;
         assert!(result.is_err(), "invalid JSON body without validator should fail");
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
@@ -2068,7 +2067,7 @@ mod tests {
         let result = validator_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, body) = result.unwrap_err();
+        let (status, body) = rendered(result.unwrap_err());
 
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 

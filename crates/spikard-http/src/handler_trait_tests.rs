@@ -54,7 +54,7 @@ mod tests {
             _request: Request<Body>,
             _request_data: RequestData,
         ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-            Box::pin(async move { Err((StatusCode::INTERNAL_SERVER_ERROR, "Handler error".to_string())) })
+            Box::pin(async move { Err(crate::Error::internal("Handler error")) })
         }
     }
 
@@ -78,10 +78,9 @@ mod tests {
                         .unwrap();
                     Ok(response)
                 } else {
-                    Err((
-                        StatusCode::BAD_REQUEST,
-                        format!("Missing required parameter: {}", required),
-                    ))
+                    Err(crate::Error::BadRequest {
+                        detail: format!("Missing required parameter: {}", required),
+                    })
                 }
             })
         }
@@ -152,9 +151,10 @@ mod tests {
         let result = handler.call(request, request_data).await;
         assert!(result.is_err());
 
-        let (status, message) = result.unwrap_err();
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(message, "Handler error");
+        let error = result.unwrap_err();
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let source = std::error::Error::source(&error).expect("the error has a source");
+        assert_eq!(source.to_string(), "Handler error");
     }
 
     #[tokio::test]
@@ -213,9 +213,12 @@ mod tests {
         let result_err = handler.call(request_no_param, request_data_no_param).await;
         assert!(result_err.is_err());
 
-        let (status, message) = result_err.unwrap_err();
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert!(message.contains("api_key"));
+        let error = result_err.unwrap_err();
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            error.to_problem().detail.as_deref(),
+            Some("Missing required parameter: api_key")
+        );
     }
 
     #[tokio::test]

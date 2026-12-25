@@ -30,7 +30,7 @@ async fn app_run_logs_one_info_event_with_the_route_count() {
                 axum::http::Response::builder()
                     .status(StatusCode::OK)
                     .body(Body::empty())
-                    .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))
+                    .map_err(spikard::HandlerError::internal)
             },
         )
         .expect("route registration");

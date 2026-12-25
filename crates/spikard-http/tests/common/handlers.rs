@@ -58,7 +58,11 @@ impl Handler for ErrorHandler {
         _request: Request<Body>,
         _request_data: RequestData,
     ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move { Err((StatusCode::BAD_REQUEST, "Bad Request".to_string())) })
+        Box::pin(async move {
+            Err(spikard_http::Error::BadRequest {
+                detail: "Bad Request".to_string(),
+            })
+        })
     }
 }
 
@@ -242,9 +246,9 @@ mod tests {
         let result = handler.call(request, request_data).await;
         assert!(result.is_err());
 
-        let (status, msg) = result.unwrap_err();
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(msg, "Bad Request");
+        let error = result.unwrap_err();
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error.to_problem().detail.as_deref(), Some("Bad Request"));
     }
 
     #[tokio::test]

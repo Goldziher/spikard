@@ -303,7 +303,7 @@ mod tests {
                         .unwrap();
                     Ok(response)
                 } else {
-                    Err((StatusCode::INTERNAL_SERVER_ERROR, "no dependencies".to_string()))
+                    Err(crate::Error::internal("no dependencies"))
                 }
             })
         }
@@ -318,8 +318,15 @@ mod tests {
             _request: Request<Body>,
             _request_data: RequestData,
         ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-            Box::pin(async move { Err((StatusCode::INTERNAL_SERVER_ERROR, "inner handler error".to_string())) })
+            Box::pin(async move { Err(crate::Error::internal("inner handler error")) })
         }
+    }
+
+    /// The error of `ErrorHandler`, unchanged by the wrapper
+    fn assert_inner_handler_error(error: &crate::Error) {
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let source = std::error::Error::source(error).expect("the error has a source");
+        assert_eq!(source.to_string(), "inner handler error");
     }
 
     /// Handler that reads and validates dependency values
@@ -339,7 +346,7 @@ mod tests {
                         .unwrap();
                     Ok(response)
                 } else {
-                    Err((StatusCode::INTERNAL_SERVER_ERROR, "no dependencies".to_string()))
+                    Err(crate::Error::internal("no dependencies"))
                 }
             })
         }
@@ -483,9 +490,7 @@ mod tests {
         let result = di_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, msg) = result.unwrap_err();
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert!(msg.contains("inner handler error"));
+        assert_inner_handler_error(&result.unwrap_err());
     }
 
     #[tokio::test]
@@ -698,8 +703,7 @@ mod tests {
         let result = di_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, _msg) = result.unwrap_err();
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(result.unwrap_err().status(), StatusCode::INTERNAL_SERVER_ERROR);
     }
 
     #[tokio::test]
@@ -911,9 +915,7 @@ mod tests {
         let result = di_handler.call(request, request_data).await;
 
         assert!(result.is_err());
-        let (status, msg) = result.unwrap_err();
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert!(msg.contains("inner handler error"));
+        assert_inner_handler_error(&result.unwrap_err());
     }
 
     #[tokio::test]
@@ -1375,9 +1377,7 @@ mod tests {
         for handle in handles {
             let result = handle.await.unwrap();
             assert!(result.is_err());
-            let (status, msg) = result.unwrap_err();
-            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-            assert!(msg.contains("inner handler error"));
+            assert_inner_handler_error(&result.unwrap_err());
         }
     }
 

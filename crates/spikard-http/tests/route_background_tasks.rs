@@ -8,7 +8,8 @@ use axum::http::StatusCode;
 use serde_json::json;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    BackgroundHandle, BackgroundTaskConfig, Handler, HandlerResult, Method, RequestData, Route, ServerConfig,
+    BackgroundHandle, BackgroundTaskConfig, Error, Handler, HandlerResult, Method, ProblemCode, RequestData, Route,
+    ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -24,6 +25,14 @@ struct EnqueueEventHandler {
     events: EventLog,
 }
 
+fn unavailable(detail: &str) -> Error {
+    Error::Rejected {
+        code: ProblemCode::ServiceUnavailable,
+        detail: Some(detail.to_string()),
+        retry_after: None,
+    }
+}
+
 impl Handler for EnqueueEventHandler {
     fn call(
         &self,
@@ -35,10 +44,7 @@ impl Handler for EnqueueEventHandler {
 
         Box::pin(async move {
             let Some(background) = background else {
-                return Err((
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    json!({"error": "no background handle"}).to_string(),
-                ));
+                return Err(unavailable("no background handle"));
             };
 
             let event = request_data
@@ -53,7 +59,7 @@ impl Handler for EnqueueEventHandler {
                     events.lock().expect("event log lock").push(event);
                     Ok(())
                 })
-                .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
+                .map_err(|error| unavailable(&error.to_string()))?;
 
             Ok(axum::http::Response::builder()
                 .status(StatusCode::ACCEPTED)

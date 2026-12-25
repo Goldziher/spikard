@@ -474,7 +474,7 @@ impl spikard_http::handler_trait::Handler for DynamicGraphQLHandler {
                 .status(status)
                 .header("content-type", "application/json")
                 .body(axum::body::Body::from(body_bytes))
-                .map_err(|e| (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+                .map_err(spikard_http::Error::internal)
         })
     }
 

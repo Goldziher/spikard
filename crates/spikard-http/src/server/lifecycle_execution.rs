@@ -18,7 +18,7 @@ pub async fn execute_with_lifecycle_hooks(
     request_data: crate::handler_trait::RequestData,
     handler: Arc<dyn Handler>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
-) -> Result<axum::http::Response<Body>, (axum::http::StatusCode, String)> {
+) -> crate::handler_trait::HandlerResult {
     use crate::lifecycle::HookResult;
 
     let Some(hooks) = hooks else {
@@ -91,13 +91,8 @@ pub async fn execute_with_lifecycle_hooks(
 
     let response = match handler.call(req, request_data).await {
         Ok(resp) => resp,
-        Err((status, message)) => {
-            let error_response = axum::http::Response::builder()
-                .status(status)
-                .body(Body::from(message))
-                .unwrap();
-
-            return match hooks.execute_on_error(error_response).await {
+        Err(error) => {
+            return match hooks.execute_on_error(error.into_axum()).await {
                 Ok(resp) => Ok(resp),
                 Err(e) => Ok(axum::http::Response::builder()
                     .status(StatusCode::INTERNAL_SERVER_ERROR)
@@ -152,7 +147,11 @@ mod tests {
             _request_data: crate::handler_trait::RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::handler_trait::HandlerResult> + Send + '_>>
         {
-            Box::pin(async move { Err((StatusCode::BAD_REQUEST, "bad".to_string())) })
+            Box::pin(async move {
+                Err(crate::Error::BadRequest {
+                    detail: "bad".to_string(),
+                })
+            })
         }
     }
 

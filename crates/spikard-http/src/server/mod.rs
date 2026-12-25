@@ -123,7 +123,7 @@ fn error_to_response(status: StatusCode, body: String) -> axum::response::Respon
 fn handler_result_to_response(result: HandlerResult) -> axum::response::Response {
     match result {
         Ok(response) => response,
-        Err((status, body)) => error_to_response(status, body),
+        Err(error) => error.into_axum(),
     }
 }
 

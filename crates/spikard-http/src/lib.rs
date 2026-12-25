@@ -17,6 +17,7 @@ pub mod auth;
 pub mod background;
 pub mod cors;
 pub mod di_handler;
+pub mod error;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod grpc;
 pub mod handler_response;
@@ -53,6 +54,9 @@ pub use auth::{Claims, api_key_auth_middleware, authorization_middleware, jwt_au
 pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig};
 pub use di_handler::DependencyInjectingHandler;
 #[cfg(not(target_arch = "wasm32"))]
+pub use error::ServerError;
+pub use error::{BuildError, ConfigError, Error};
+#[cfg(not(target_arch = "wasm32"))]
 pub use grpc::GrpcConfig;
 pub use handler_response::HandlerResponse;
 pub use handler_trait::{Handler, HandlerResult, RequestData, StaticResponse, StaticResponseHandler, ValidatedParams};
@@ -71,8 +75,8 @@ pub use spikard_core::http::{
 pub use spikard_core::parameters::ParameterSource;
 pub use spikard_core::router::JsonRpcMethodInfo;
 pub use spikard_core::{
-    CompressionConfig, CorsConfig, Method, ParameterValidator, ProblemDetails, RateLimitConfig, Route, RouteMetadata,
-    SchemaRegistry, SchemaValidator, ValidationError, ValidationErrorDetail,
+    CompressionConfig, CorsConfig, Method, ParameterValidator, ProblemCode, ProblemDetails, ProblemFieldError,
+    RateLimitConfig, Route, RouteMetadata, SchemaRegistry, SchemaValidator, ValidationError, ValidationErrorDetail,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use sse::{SseEvent, SseEventProducer, SseState, sse_handler};
@@ -235,46 +239,6 @@ impl ServerConfig {
     /// ```
     pub fn builder() -> ServerConfigBuilder {
         ServerConfigBuilder::default()
-    }
-}
-
-/// An invalid setting, reported by [`ServerConfigBuilder::build`].
-#[derive(Debug)]
-#[non_exhaustive]
-pub enum ConfigError {
-    /// A dependency could not be registered, for example because its key is already taken.
-    Dependency(DependencyError),
-    /// A setting has a value that the server cannot use.
-    InvalidValue {
-        /// Path of the setting, for example `server.port`
-        field: String,
-        /// Why the value is rejected
-        reason: String,
-    },
-}
-
-impl std::fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Dependency(error) => std::fmt::Display::fmt(error, f),
-            Self::InvalidValue { field, reason } => write!(f, "{field}: {reason}"),
-        }
-    }
-}
-
-impl std::error::Error for ConfigError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            // ~keep Display already prints the dependency error, so only its own cause follows.
-            Self::Dependency(error) => std::error::Error::source(error),
-            Self::InvalidValue { .. } => None,
-        }
-    }
-}
-
-impl From<DependencyError> for ConfigError {
-    fn from(error: DependencyError) -> Self {
-        Self::Dependency(error)
     }
 }
 

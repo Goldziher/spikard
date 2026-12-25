@@ -175,10 +175,10 @@ impl JsonRpcRouter {
                 let id = request.id.unwrap_or(Value::Null);
                 JsonRpcResponseType::Success(JsonRpcResponse::success(result, id))
             }
-            Err((_status, error_msg)) => {
+            Err(error) => {
                 let id = request.id.unwrap_or(Value::Null);
                 let error_data = serde_json::json!({
-                    "details": error_msg
+                    "details": error.to_problem().detail
                 });
                 JsonRpcResponseType::Error(JsonRpcErrorResponse::error_with_data(
                     error_codes::INTERNAL_ERROR,
@@ -434,12 +434,7 @@ mod tests {
             _request: Request<Body>,
             _request_data: RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
-            Box::pin(async {
-                Err((
-                    axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-                    "Handler error".to_string(),
-                ))
-            })
+            Box::pin(async { Err(crate::Error::internal("Handler error")) })
         }
     }
 
@@ -1237,7 +1232,10 @@ mod tests {
             JsonRpcResponseType::Error(err) => {
                 assert!(err.error.data.is_some());
                 let data = err.error.data.unwrap();
-                assert!(data.get("details").is_some());
+                assert_eq!(
+                    data,
+                    serde_json::json!({"details": "The server failed to process the request"})
+                );
             }
             _ => panic!("Expected error response"),
         }

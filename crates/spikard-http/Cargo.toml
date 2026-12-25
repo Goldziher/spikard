@@ -95,6 +95,7 @@ serde.workspace = true
 serde_json.workspace = true
 serde_qs = "1.1"
 spikard-core.workspace = true
+thiserror.workspace = true
 tower.workspace = true
 tracing.workspace = true
 url = "2.5"
