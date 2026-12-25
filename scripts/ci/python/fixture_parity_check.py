@@ -78,6 +78,8 @@ CATEGORY_MAP: dict[str, list[str]] = {
     "request_id": ["request_id"],
     "request_timeout": ["request_timeout"],
     "response": [],  # no testing_data counterpart at all
+    "response_validation": [],  # crates/spikard-http/tests/response_validation.rs runs it
+    "secure_defaults": [],  # crates/spikard-http/tests/secure_defaults.rs runs it
     "server_config": [],  # no testing_data counterpart at all
     "sse": [],  # testing_data/sse holds AsyncAPI channel/message defs, not http fixtures
     "static_files": ["static_files"],

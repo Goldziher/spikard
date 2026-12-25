@@ -33,7 +33,7 @@ categories = [
 name = "Server configuration"
 tiers = [1, 2]
 exports = ["App.config", "ServerConfig.host", "ServerConfig.port"]
-categories = ["server_config"]
+categories = ["response_validation", "secure_defaults", "server_config"]
 
 [[features]]
 name = "Middleware configuration"

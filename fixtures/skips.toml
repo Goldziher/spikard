@@ -59,9 +59,11 @@ path_params = 38
 problem_details = 9
 query_params = 72
 rate_limit = 6
-request_id = 6
+request_id = 7
 request_timeout = 4
 response = 11
+response_validation = 5
+secure_defaults = 26
 server_config = 17
 sse = 9
 static_files = 6
@@ -158,6 +160,77 @@ languages = [
 ]
 how = "omitted"
 reason = "alef does not generate a WebSocket session from the fixture."
+
+# --- Probes of the server that are not one request ---
+
+[[skip]]
+fixtures = [
+  "secure_defaults_bind_address",
+  "secure_defaults_http2_is_refused",
+  "secure_defaults_body_size",
+  "secure_defaults_decompressed_body_size",
+  "secure_defaults_header_read_timeout",
+  "secure_defaults_response_headers_timeout",
+  "secure_defaults_stream_idle_timeout_sse",
+  "secure_defaults_stream_idle_timeout_websocket",
+  "secure_defaults_stream_idle_timeout_response",
+  "secure_defaults_multipart_parts",
+  "secure_defaults_multipart_part_size",
+  "secure_defaults_multipart_field_size",
+  "secure_defaults_websocket_frame_size",
+  "secure_defaults_websocket_message_size",
+  "secure_defaults_websocket_origin",
+  "secure_defaults_rate_limiter_is_off",
+  "secure_defaults_rate_limit_key",
+  "secure_defaults_documentation_is_off",
+  "secure_defaults_static_files",
+  "secure_defaults_secrets_are_redacted",
+]
+languages = ["rust"]
+how = "empty"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/secure_defaults.rs runs. alef generates no test for it."
+
+[[skip]]
+fixtures = [
+  "secure_defaults_bind_address",
+  "secure_defaults_http2_is_refused",
+  "secure_defaults_body_size",
+  "secure_defaults_decompressed_body_size",
+  "secure_defaults_header_read_timeout",
+  "secure_defaults_response_headers_timeout",
+  "secure_defaults_stream_idle_timeout_sse",
+  "secure_defaults_stream_idle_timeout_websocket",
+  "secure_defaults_stream_idle_timeout_response",
+  "secure_defaults_multipart_parts",
+  "secure_defaults_multipart_part_size",
+  "secure_defaults_multipart_field_size",
+  "secure_defaults_websocket_frame_size",
+  "secure_defaults_websocket_message_size",
+  "secure_defaults_websocket_origin",
+  "secure_defaults_rate_limiter_is_off",
+  "secure_defaults_rate_limit_key",
+  "secure_defaults_documentation_is_off",
+  "secure_defaults_static_files",
+  "secure_defaults_secrets_are_redacted",
+]
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+  "wasm",
+]
+how = "omitted"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/secure_defaults.rs runs. alef generates no test for it."
 
 # --- Features that no binding has ---
 
