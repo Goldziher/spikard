@@ -1,4 +1,5 @@
 //! The schemas in `tools/list` describe every parameter and every result, and are part of the interface.
+#![cfg(feature = "mcp")]
 
 #[path = "support/cases.rs"]
 mod cases;
