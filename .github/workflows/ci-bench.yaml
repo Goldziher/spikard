@@ -205,11 +205,6 @@ jobs:
       - name: Compare with the base commit
         run: |
           git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
-          # ~keep Remove this check once main has the module: until then the gate has nothing to compare with.
-          if [[ ! -f "$RUNNER_TEMP/base/crates/spikard-core/benches/counting/mod.rs" ]]; then
-            echo "::warning::The base commit has no gated bench, so nothing was compared."
-            exit 0
-          fi
           mise run bench:instructions -- --base "$RUNNER_TEMP/base" --summary "$GITHUB_STEP_SUMMARY"
 
   # ~keep The status check of this workflow, to be required on main once it has been quiet for a week (ADR 0040).
