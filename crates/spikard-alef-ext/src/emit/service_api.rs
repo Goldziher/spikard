@@ -92,10 +92,12 @@ fn install(mut service: GeneratedFile, files: &mut Vec<GeneratedFile>) -> Result
     Ok(())
 }
 
-/// An API surface whose only item is the `App` service.
+/// An `App` with a `route` registration and a `run` entrypoint, for the tests of the emitters.
 #[cfg(test)]
-pub(super) fn surface_with_app() -> ApiSurface {
-    use alef::core::ir::{EntrypointDef, EntrypointKind, MethodDef, ServiceDef, TypeRef};
+pub(super) fn surface_with_route() -> ApiSurface {
+    use alef::core::ir::{
+        EntrypointDef, EntrypointKind, HandlerContractDef, MethodDef, RegistrationDef, ServiceDef, TypeRef,
+    };
 
     ApiSurface {
         crate_name: "spikard".to_owned(),
@@ -108,7 +110,12 @@ pub(super) fn surface_with_app() -> ApiSurface {
                 ..MethodDef::default()
             },
             configurators: Vec::new(),
-            registrations: Vec::new(),
+            registrations: vec![RegistrationDef {
+                method: "route".to_owned(),
+                callback_param: "handler".to_owned(),
+                callback_contract: "Handler".to_owned(),
+                ..RegistrationDef::default()
+            }],
             entrypoints: vec![EntrypointDef {
                 method: "run".to_owned(),
                 kind: EntrypointKind::Run,
@@ -121,8 +128,32 @@ pub(super) fn surface_with_app() -> ApiSurface {
             doc: String::new(),
             cfg: None,
         }],
+        handler_contracts: vec![HandlerContractDef {
+            trait_name: "Handler".to_owned(),
+            rust_path: "spikard::Handler".to_owned(),
+            dispatch: MethodDef::default(),
+            optional_methods: Vec::new(),
+            wire_request_type: Some("RequestData".to_owned()),
+            wire_response_type: Some("Response".to_owned()),
+            dispatch_extra_params: Vec::new(),
+            wire_param_name: None,
+            dispatch_return_type: Some("spikard::HandlerResult".to_owned()),
+            response_adapter: Some("spikard::handler_result_from_response".to_owned()),
+            doc: String::new(),
+        }],
         ..ApiSurface::default()
     }
+}
+
+/// The same `App` without a registration or a handler contract.
+#[cfg(test)]
+pub(super) fn surface_with_app() -> ApiSurface {
+    let mut api = surface_with_route();
+    api.handler_contracts.clear();
+    for service in &mut api.services {
+        service.registrations.clear();
+    }
+    api
 }
 
 #[cfg(test)]

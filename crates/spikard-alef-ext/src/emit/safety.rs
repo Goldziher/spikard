@@ -292,7 +292,7 @@ fn block_content(block: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::{BindingCrate, DENY, MARKER, binding_crate, document, document_source, rule};
-    use crate::emit::service_api::{crate_config, render_named, surface_with_app};
+    use crate::emit::service_api::{crate_config, render_named, surface_with_route};
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
     use std::path::PathBuf;
@@ -478,13 +478,31 @@ mod tests {
 
     #[test]
     fn every_unsafe_block_of_the_service_glue_has_a_reason() {
-        let api = surface_with_app();
+        let api = surface_with_route();
         let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
-        for language in [Language::Node, Language::Python, Language::Ruby, Language::Elixir] {
+        for (language, bridge, at_least) in [
+            (Language::Node, "HandlerBridge", 3),
+            (Language::Python, "PyHandlerBridge", 2),
+            (Language::Ruby, "RbHandlerBridge", 12),
+            (Language::Elixir, "ElixirHandlerBridge", 2),
+        ] {
             let service = render_named(&api, language, &config, "service.rs").unwrap();
             let documented = document_source(&service.content, crate_for(language).rules)
                 .unwrap_or_else(|error| panic!("{language}: {error:#}"));
             assert_documented(&documented);
+
+            let sync = format!("unsafe impl Sync for {bridge} {{}}");
+            let lines: Vec<&str> = documented.lines().collect();
+            let position = lines
+                .iter()
+                .position(|line| *line == sync)
+                .unwrap_or_else(|| panic!("{language}: alef rendered no {sync:?}"));
+            assert!(
+                lines[position - 1].starts_with("// SAFETY: "),
+                "{language}: no comment above {sync:?}"
+            );
+            let comments = documented.matches(MARKER).count();
+            assert!(comments >= at_least, "{language}: only {comments} comments");
         }
     }
 }
