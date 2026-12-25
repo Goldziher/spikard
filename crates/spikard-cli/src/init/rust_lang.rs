@@ -137,7 +137,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .host("127.0.0.1")
         .port(8000)
         .enable_http_trace(true)
-        .build();
+        .build()?;
 
     let app = Server::with_handlers_and_metadata(config.clone(), vec![(route, handler)], vec![route_metadata])
         .map_err(std::io::Error::other)?;

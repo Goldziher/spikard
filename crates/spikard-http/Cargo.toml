@@ -42,7 +42,6 @@ tokio-util = "0.7"
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"] }
 tower-http = { workspace = true }
 tower_governor = { workspace = true }
-tracing-subscriber.workspace = true
 # ~keep Pinned to match axum-test's transitive tokio-tungstenite; testing.rs passes a
 # CloseFrame into axum_test::WsMessage, so the versions must unify. axum-test 21.1 ->
 # tokio-tungstenite 0.30, so this tracks 0.30. Do not bump independently of
@@ -109,6 +108,7 @@ uuid = "1.30"
 chrono = "0.4"
 doc-comment = "0.3"
 tempfile = "3.27"
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

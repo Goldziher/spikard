@@ -38,6 +38,8 @@ jobs:
       rust: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
       msrv: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
       deny: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.deny }}
+      api: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
+      semver: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -68,6 +70,19 @@ jobs:
               - "rust-toolchain.toml"
               - "mise.toml"
               - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-rust.yaml"
+            api:
+              - "crates/spikard/**"
+              - "crates/spikard-core/**"
+              - "crates/spikard-graphql/**"
+              - "crates/spikard-http/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/check_public_api.py"
               - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-rust.yaml"
 
@@ -216,12 +231,82 @@ jobs:
       - name: Check advisories, bans, licenses and sources
         run: mise run rust:deny
 
+  api:
+    name: Public API snapshot
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+
+      # ~keep The snapshots are taken with this toolchain; another one can name standard library items differently.
+      - name: Install the pinned Rust toolchain
+        run: mise run rust:install
+
+      - name: Install cargo-public-api
+        run: mise run rust:api:install
+
+      # ~keep The base commit lets the check reject an entry added to a baseline by hand.
+      - name: Check the public API
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+            mise run rust:api:check -- --base "$BASE_SHA"
+          else
+            mise run rust:api:check
+          fi
+
+  semver:
+    name: Semver check
+    needs: changes
+    if: needs.changes.outputs.semver == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: github:obi1kenobi/cargo-semver-checks
+
+      - name: Install the pinned Rust toolchain
+        run: mise run rust:install
+
+      # ~keep The labels are read here and not from the event, so that rerunning the job sees a label added later.
+      # ~keep Outside a pull request there is no label, and the job only reports.
+      - name: Compare with the last published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          labels="breaking-change"
+          if [ -n "$PULL_REQUEST" ]; then
+            labels="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/labels" --paginate --jq '.[].name')"
+          fi
+          if grep -qxF breaking-change <<< "$labels"; then
+            mise run rust:semver -- --allow-breaking
+          else
+            mise run rust:semver
+          fi
+
   # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
   # ~keep fails when one is missing.
   ci-ok:
     name: ci-ok (rust)
     if: always()
-    needs: [changes, rust, msrv, deny]
+    needs: [changes, rust, msrv, deny, api, semver]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

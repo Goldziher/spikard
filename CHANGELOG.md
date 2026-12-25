@@ -10,10 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** dependency injection is always compiled in the Rust crates. `build_router_with_handlers` always takes three arguments, and `spikard_core::RequestData::raw_body` is always `Option<Bytes>`.
+- **Breaking:** `ServerConfigBuilder::build` returns `Result<ServerConfig, ConfigError>`. `provide_value`, `provide_factory` and `provide` no longer panic on a duplicate key; `build` returns the first registration error.
+- The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields. `Server::run_with_route_count` is the direct equivalent.
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
 
 ### Fixed
 
+- JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
+- `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
+- WebSocket message content and close reasons no longer reach the logs.
 - `UploadFile` keeps its `content` when it is deserialized; it was always empty. Content marked `content_encoding: "base64"` is decoded. `content` is still left out of serialized output.
 - Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
 - `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
@@ -22,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **Breaking:** the Cargo features `di` (`spikard`, `spikard-core`, `spikard-http`), `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`). `wasm` and `subscription` gated no code. GraphQL subscriptions are not supported.
+- **Breaking:** `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`.
+- **Breaking:** `spikard_http::Server::init_logging`. The library no longer installs a `tracing` subscriber; the application does.
+- The `SPIKARD_WS_TRACE` environment variable. WebSocket frames are `trace` events with a kind and a size.
 - The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
 
 ## [0.18.0] - 2026-12-24

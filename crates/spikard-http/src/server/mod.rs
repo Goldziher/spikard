@@ -1817,7 +1817,11 @@ mod tests {
 
     #[test]
     fn test_server_config_builder_pattern() {
-        let config = ServerConfig::builder().port(9000).host("0.0.0.0".to_string()).build();
+        let config = ServerConfig::builder()
+            .port(9000)
+            .host("0.0.0.0".to_string())
+            .build()
+            .expect("config should build");
 
         assert_eq!(config.port, 9000);
         assert_eq!(config.host, "0.0.0.0");

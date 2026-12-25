@@ -15,7 +15,6 @@ pub mod asyncapi;
 pub mod auth;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod background;
-pub mod bindings;
 pub mod cors;
 pub mod di_handler;
 #[cfg(not(target_arch = "wasm32"))]

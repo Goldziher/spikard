@@ -36,8 +36,8 @@ pub use spikard_graphql::{
 use spikard_http::server::Server;
 pub use spikard_http::{
     ApiKeyAuthConfig, ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata,
-    BackgroundTaskConfig, CompressionConfig, CorsConfig, GrpcConfig, JsonRpcConfig, JwtAuthConfig, JwtConfig,
-    LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
+    BackgroundTaskConfig, CompressionConfig, ConfigError, CorsConfig, GrpcConfig, JsonRpcConfig, JwtAuthConfig,
+    JwtConfig, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
     OpenApiConfig, RateLimitConfig, RequestIdConfig, Response, Route, RouteMetadata, ServerConfig, SseEvent,
     StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},

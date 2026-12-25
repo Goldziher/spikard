@@ -36,10 +36,12 @@ spikard-core = { workspace = true }
 spikard-graphql = { workspace = true }
 spikard-http = { workspace = true }
 thiserror.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true
