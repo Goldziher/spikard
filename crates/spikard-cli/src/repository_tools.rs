@@ -32,7 +32,6 @@ enum Command {
 }
 
 /// Run the command line given by the process arguments, report a failure and return the exit code.
-#[must_use]
 pub fn main() -> ExitCode {
     run_process(run_from)
 }

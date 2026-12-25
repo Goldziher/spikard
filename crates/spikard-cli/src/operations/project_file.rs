@@ -369,7 +369,7 @@ impl ProjectFile {
         }
         Ok(GenerateGraphqlRequest {
             schema: target.schema.get_ref().clone(),
-            target: target.target.as_ref().map(|part| *part.get_ref()).unwrap_or_default(),
+            target: target.target.as_ref().map_or_default(|part| *part.get_ref()),
             stdout: false,
             options,
         })
