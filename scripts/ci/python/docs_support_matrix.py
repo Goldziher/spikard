@@ -6,7 +6,8 @@ Usage:
     python3 scripts/ci/python/docs_support_matrix.py [--root PATH] check
 
 `collect` reads the e2e reports that suite_counts.py kept (see docs_support_results.py) and writes RESULTS. The docs
-build shows them, and shows "no result" for a suite without one.
+build shows them, and shows "no result" for a suite without one. It also shows MUTATION, the report of
+mutation_check.py, when that file is there. A category whose tests pass without its feature has no green result.
 
 `check` fails when the declared tier of a binding is higher than the matrix shows: a member of the tier's feature set
 is not exported, or a fixture category in it has no green result from a suite that drives the binding (ADR 0026, 0034).
@@ -36,12 +37,15 @@ from pathlib import Path
 
 import docs_facts
 import docs_support_results
+import mutation_check
 from docs_facts import FactError
 from docs_support_results import normal
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFINITION = "scripts/ci/python/docs_support_matrix.toml"
 RESULTS = "target/support-results.json"
+MUTATION = "target/mutation-check.json"
+MUTATION_STATUSES = (mutation_check.RED, mutation_check.GREEN, mutation_check.NOT_APPLICABLE, mutation_check.ERROR)
 FIXTURES = "fixtures"
 SKIPS = f"{FIXTURES}/skips.toml"
 GAPS = "crates/spikard-e2e-http/binding-gaps.json"
@@ -124,6 +128,13 @@ class Matrix:
     gaps: list[dict]
     results: dict
     untested: dict[tuple[str, str], int] = field(default_factory=dict)
+    mutation: dict = field(default_factory=dict)
+    """The report of the mutation check: its commit, its date, and `status` by language and category."""
+
+    def mutated(self, binding: Binding, category: str) -> str:
+        """What the tests of a category did when the feature was removed from the harness."""
+        language = binding.suite.language if binding.suite else ""
+        return self.mutation.get("status", {}).get((language, category), "no result")
 
     def exported(self, binding: Binding, feature: dict) -> list[str]:
         """The members of a feature that a binding exports."""
@@ -149,6 +160,8 @@ class Matrix:
             return f"{failed} failed"
         if not result["complete"]:
             return "no result"
+        if self.mutated(binding, category) == mutation_check.GREEN:
+            return "passes without the feature"
         return "pass" if tested == total else f"pass ({tested} of {total})"
 
 
@@ -212,6 +225,24 @@ def untested_counts(skips: list[dict], fixtures: dict[str, list[str]]) -> dict[t
     return dict(counts)
 
 
+def load_mutation(root: Path) -> dict:
+    """The report of the mutation check, or nothing when the build has none."""
+    path = root / MUTATION
+    if not path.is_file():
+        return {}
+    report = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        status = {(row["language"], row["category"]): row["status"] for row in report["rows"]}
+        commit, date = report["commit"], report["date"]
+    except (KeyError, TypeError) as error:
+        raise FactError(f"{MUTATION}: is not a report of mutation_check.py") from error
+    if unknown := sorted(set(status.values()) - set(MUTATION_STATUSES)):
+        raise FactError(f"{MUTATION}: unknown status {', '.join(unknown)}")
+    if not status:
+        raise FactError(f"{MUTATION}: lists no category")
+    return {"commit": commit, "date": date, "status": status}
+
+
 def load(root: Path) -> Matrix:
     """Read every source."""
     definition = tomllib.loads(docs_facts.read(root, DEFINITION))
@@ -238,6 +269,7 @@ def load(root: Path) -> Matrix:
         gaps["gaps"],
         results,
         untested_counts(skips, fixtures),
+        load_mutation(root),
     )
 
 
@@ -390,6 +422,21 @@ def tests_table(matrix: Matrix, tier: int) -> str:
     return table(["Fixture category", "Feature", "Fixtures", *(binding.label for binding in bindings)], rows)
 
 
+def mutation_table(matrix: Matrix) -> str:
+    """What the mutation check found for every category of the suites that drive their binding."""
+    if not matrix.mutation:
+        return "This build has no results of the mutation check."
+    bindings = [binding for binding in matrix.bindings if binding.suite and not binding.suite.contract]
+    rows = [
+        [f"`{category}`", *(matrix.mutated(binding, category) for binding in bindings)]
+        for feature in matrix.features
+        for category in feature["categories"]
+    ]
+    run = f"commit {commit_link(matrix.mutation['commit'])} of {matrix.mutation['date']}"
+    header = ["Fixture category", *(binding.label for binding in bindings)]
+    return f"These results are those of {run}.\n\n{table(header, rows)}"
+
+
 def suite_names(matrix: Matrix, languages: list[str]) -> str:
     """The bindings whose suites have these languages."""
     labels = {binding.suite.language: binding.label for binding in matrix.bindings if binding.suite}
@@ -441,6 +488,7 @@ def variables(root: Path) -> dict[str, str]:
     values = {
         "support.source": source_line(root, matrix),
         "support.bindings": bindings_table(root, matrix),
+        "support.mutation": mutation_table(matrix),
         "support.gaps": gaps_table(matrix),
         "support.skips": skips_table(matrix),
     }

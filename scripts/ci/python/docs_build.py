@@ -463,7 +463,8 @@ def build(root: Path, options: list[str]) -> int:
 
 def modified(root: Path) -> dict[Path, int]:
     """The modification time of every file that a page can depend on."""
-    names = (CONFIG, CHANGELOG, docs_facts.CARGO, docs_facts.PLATFORMS, docs_support_matrix.RESULTS)
+    results = (docs_support_matrix.RESULTS, docs_support_matrix.MUTATION)
+    names = (CONFIG, CHANGELOG, docs_facts.CARGO, docs_facts.PLATFORMS, *results)
     files = [root / name for name in names] + [path for path in (root / "docs").rglob("*") if path.is_file()]
     return {path: path.stat().st_mtime_ns for path in files if path.is_file()}
 
