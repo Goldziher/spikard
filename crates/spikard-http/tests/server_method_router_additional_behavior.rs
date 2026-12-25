@@ -25,8 +25,8 @@ impl Handler for EchoRequestDataHandler {
                 "method": request_data.method,
                 "path": request_data.path,
                 "path_params": request_data.path_params.as_ref(),
-                "query_params": request_data.query_params,
-                "body": request_data.body,
+                "query_params": *request_data.query_params,
+                "body": *request_data.body,
             });
             let bytes = serde_json::to_vec(&payload).expect("serialize");
             Ok(axum::http::Response::builder()
