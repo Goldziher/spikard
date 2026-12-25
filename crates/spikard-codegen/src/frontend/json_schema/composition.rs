@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 
-use super::{Body, Dialect, SchemaLowering, require_field};
+use serde_json::Value;
+
+use super::{Body, Dialect, SchemaLowering, enum_base, require_field};
 use crate::error::{CodegenError, Result};
 use crate::frontend::diagnostic::DiagnosticKind;
 use crate::frontend::document::{At, Node};
@@ -34,7 +36,7 @@ const NOT_MERGEABLE: &[&str] = &["$ref", "allOf", "anyOf", "const", "enum", "ite
 
 /// One part of an `allOf` that is merged once every type is known.
 pub(super) enum Member {
-    /// A named type whose fields are inherited.
+    /// A named type. Its fields are inherited if it is an object.
     Parent { name: String, pointer: String },
     /// Fields written in place.
     Own {
@@ -43,6 +45,8 @@ pub(super) enum Member {
         additional_properties: AdditionalProperties,
         pointer: String,
     },
+    /// A type without a name that is not an object with fields. Its other facets are merged already.
+    Value { ty: Type, nullable: bool, pointer: String },
 }
 
 impl<'a> SchemaLowering<'a> {
@@ -54,13 +58,23 @@ impl<'a> SchemaLowering<'a> {
                 structural.push(member);
             } else if member.node != &Node::Bool(true) {
                 self.check_keywords(&member);
-                facets.absorb(self.facets(&member)?);
+                self.report_left_out(
+                    &member,
+                    &["format", "contentEncoding", "contentMediaType", "discriminator"],
+                    "in an `allOf` member without a `type`",
+                );
+                let annotations = self.facets(&member)?;
+                self.absorb(facets, annotations, &member.pointer);
             }
         }
         if structural.is_empty() {
             return Ok(None);
         }
-        self.report_left_out(at, &["oneOf", "anyOf", "items", "discriminator"], "next to `allOf`");
+        self.report_left_out(
+            at,
+            &["oneOf", "anyOf", "items", "discriminator", "format"],
+            "next to `allOf`",
+        );
         let has_own_members = at.first_of(MEMBERS).is_some();
         match structural.as_slice() {
             [only] if !has_own_members => self.body(only, name, facets).map(Some),
@@ -69,32 +83,47 @@ impl<'a> SchemaLowering<'a> {
     }
 
     fn compose(&mut self, at: &At<'a>, name: &str, structural: &[At<'a>], facets: &mut Facets) -> Result<Body> {
+        let has_own_members = at.first_of(MEMBERS).is_some();
         let mut members = Vec::with_capacity(structural.len() + 1);
+        // Every member applies, so `null` needs the consent of all of them.
+        let mut nullable = !has_own_members;
         for (index, member) in structural.iter().enumerate() {
-            if member.first_of(NOT_MERGEABLE).is_none() && matches!(member.node, Node::Object(_)) {
-                if let Some(declared) = member.get("type")
-                    && declared.node != &Node::String("object".to_owned())
-                {
-                    self.not_an_object(&member.pointer);
-                    continue;
-                }
-                self.check_keywords(member);
-                facets.absorb(self.facets(member)?);
-                members.push(self.own_member(member, name)?);
-                continue;
-            }
-            let schema = self.lower(member, &format!("{name}Part{}", index + 1))?;
-            facets.absorb(schema.facets);
-            match schema.ty {
-                Type::Named { name } => members.push(Member::Parent {
-                    name,
-                    pointer: member.pointer.clone(),
-                }),
-                _ => self.not_an_object(&member.pointer),
-            }
+            let is_object = member
+                .get("type")
+                .is_none_or(|declared| declared.node == &Node::String("object".to_owned()));
+            let mut declared =
+                if is_object && member.first_of(NOT_MERGEABLE).is_none() && matches!(member.node, Node::Object(_)) {
+                    self.check_keywords(member);
+                    self.check_format(member, &["object"]);
+                    members.push(self.own_member(member, name)?);
+                    self.facets(member)?
+                } else {
+                    let Schema { ty, facets } = self.lower(member, &format!("{name}Part{}", index + 1))?;
+                    let pointer = member.pointer.clone();
+                    members.push(match ty {
+                        Type::Named { name } => Member::Parent { name, pointer },
+                        ty => Member::Value {
+                            ty,
+                            nullable: facets.nullable,
+                            pointer,
+                        },
+                    });
+                    facets
+                };
+            nullable &= std::mem::take(&mut declared.nullable);
+            self.absorb(facets, declared, &member.pointer);
         }
-        if at.first_of(MEMBERS).is_some() {
+        facets.nullable |= nullable;
+        if has_own_members {
             members.push(self.own_member(at, name)?);
+        }
+        if members
+            .iter()
+            .all(|member| matches!(member, Member::Value { ty, .. } if !matches!(ty, Type::Map { .. })))
+        {
+            let common = self.common_type(members);
+            self.absorb(facets, common.facets, &at.pointer);
+            return Ok(Body::Inline(common.ty));
         }
         self.pending.insert(name.to_owned(), members);
         Ok(Body::Define(Shape::Struct {
@@ -102,6 +131,32 @@ impl<'a> SchemaLowering<'a> {
             additional_properties: AdditionalProperties::Unspecified,
             parents: Vec::new(),
         }))
+    }
+
+    /// The type of an `allOf` without objects: the narrowest of its members, which all apply.
+    fn common_type(&mut self, members: Vec<Member>) -> Schema {
+        let mut common = Schema::new(Type::Any);
+        for member in members {
+            let (schema, pointer) = match member {
+                Member::Parent { name, pointer } => (Schema::new(Type::Named { name }), pointer),
+                Member::Value { ty, nullable, pointer } => {
+                    let mut schema = Schema::new(ty);
+                    schema.facets.nullable = nullable;
+                    (schema, pointer)
+                }
+                Member::Own { .. } => continue,
+            };
+            let (combined, agree) = self.intersect(common, schema, &pointer);
+            if !agree {
+                self.unsupported(
+                    &pointer,
+                    "an `allOf` member that has no type in common with the others; the type was widened to any value",
+                );
+                return Schema::new(Type::Any);
+            }
+            common = combined;
+        }
+        common
     }
 
     fn own_member(&mut self, at: &At<'a>, name: &str) -> Result<Member> {
@@ -123,15 +178,12 @@ impl<'a> SchemaLowering<'a> {
     /// Lower `oneOf` or `anyOf`. `None` means it only constrains the members declared beside it.
     pub(super) fn union(&mut self, at: &At<'a>, key: &str, name: &str, facets: &mut Facets) -> Result<Option<Body>> {
         let list = at.required(key)?;
-        if at.first_of(MEMBERS).is_some() || at.has("items") {
-            self.unsupported(
-                &list.pointer,
-                format!("`{key}` next to `properties` or `items` was left out"),
-            );
-            return Ok(None);
-        }
         if key == "oneOf" {
             self.report_left_out(at, &["anyOf"], "next to `oneOf`");
+        }
+        if at.first_of(MEMBERS).is_some() || at.has("items") {
+            self.report_left_out(at, &[key, "discriminator"], "next to `properties` or `items`");
+            return Ok(None);
         }
         let mut variants = list.items()?;
         if variants.is_empty() {
@@ -142,6 +194,9 @@ impl<'a> SchemaLowering<'a> {
             self.check_null_variant(variant);
         }
         variants.retain(|variant| !is_null(variant));
+        if variants.len() < 2 {
+            self.report_left_out(at, &["discriminator"], "with a single variant");
+        }
         if variants.is_empty() {
             return Ok(Some(Body::Inline(Type::Null)));
         }
@@ -149,16 +204,22 @@ impl<'a> SchemaLowering<'a> {
         let inherited = self.declared_types(at, facets)?;
         if let [only] = variants.as_slice() {
             if only.first_of(STRUCTURAL).is_some() || inherited.is_empty() {
+                self.report_left_out(at, &["format"], &format!("next to `{key}`"));
                 return self.body(only, name, facets).map(Some);
             }
             // The variant only refines the type declared beside it.
             self.check_keywords(only);
-            facets.absorb(self.facets(only)?);
+            let refinement = self.facets(only)?;
+            self.absorb(facets, refinement, &only.pointer);
             if let [declared] = inherited.as_slice() {
+                self.report_left_out(at, &["format"], &format!("next to `{key}`"));
+                self.check_format(only, &inherited);
                 return self.typed(only, declared, name).map(Some);
             }
+            self.report_left_out(only, &["format"], "in a variant without a single `type`");
             return Ok(None);
         }
+        self.report_left_out(at, &["format"], &format!("next to `{key}`"));
         if inherited.len() > 1 && variants.iter().any(|variant| variant.first_of(STRUCTURAL).is_none()) {
             self.report_left_out(
                 at,
@@ -200,6 +261,7 @@ impl<'a> SchemaLowering<'a> {
     /// A variant without a type of its own, such as `{format: ipv4}`, beside a shared `type`.
     fn inheriting_variant(&mut self, at: &At<'a>, declared: &str, hint: &str) -> Result<Schema> {
         self.check_keywords(at);
+        self.check_format(at, &[declared]);
         let facets = self.facets(at)?;
         let name = self.names.claim(hint);
         let body = self.typed(at, declared, &name)?;
@@ -275,7 +337,16 @@ impl<'a> SchemaLowering<'a> {
 
     /// Fill in the structs that `allOf` composed.
     pub(super) fn merge_pending(&mut self) -> Result<()> {
-        let names: Vec<_> = self.pending.keys().cloned().collect();
+        // First those that may turn out to be scalars: comparing the types of two fields needs them.
+        let (objects, others): (Vec<_>, Vec<_>) = self
+            .pending
+            .iter()
+            .partition(|(_, members)| members.iter().any(|member| matches!(member, Member::Own { .. })));
+        let names: Vec<_> = others
+            .into_iter()
+            .chain(objects)
+            .map(|(name, _)| name.clone())
+            .collect();
         for name in names {
             self.merge(&name, &mut Vec::new())?;
         }
@@ -290,6 +361,12 @@ impl<'a> SchemaLowering<'a> {
             return Ok(());
         };
         active.push(name.to_owned());
+        if !self.composes_an_object(&members, active)? {
+            active.pop();
+            let common = self.common_type(members);
+            self.define_alias(name, common);
+            return Ok(());
+        }
         let mut merged = Merged::default();
         for member in members {
             match member {
@@ -306,6 +383,7 @@ impl<'a> SchemaLowering<'a> {
                 Member::Parent { name: parent, pointer } => {
                     self.merge_parent(&mut merged, parent, &pointer, active)?;
                 }
+                Member::Value { ty, pointer, .. } => self.merge_value(&mut merged, ty, &pointer),
             }
         }
         active.pop();
@@ -322,6 +400,53 @@ impl<'a> SchemaLowering<'a> {
         Ok(())
     }
 
+    /// Whether a member of an `allOf` is an object, so that the result is one.
+    fn composes_an_object(&mut self, members: &[Member], active: &mut Vec<String>) -> Result<bool> {
+        let mut found = false;
+        // Do not stop at the first object: this also merges the parents, which the caller needs.
+        for member in members {
+            found |= match member {
+                Member::Own { .. } => true,
+                Member::Value { ty, .. } => matches!(ty, Type::Map { .. }),
+                Member::Parent { name, .. } => {
+                    let target = self.merged_target(name, active)?;
+                    matches!(
+                        self.types.get(&target).map(|definition| &definition.shape),
+                        Some(
+                            Shape::Struct { .. }
+                                | Shape::Alias {
+                                    target: Type::Map { .. }
+                                }
+                        )
+                    )
+                }
+            };
+        }
+        Ok(found)
+    }
+
+    /// Give `name`, which turned out not to be an object, the type its `allOf` members share.
+    fn define_alias(&mut self, name: &str, common: Schema) {
+        let Some(definition) = self.types.get_mut(name) else {
+            return;
+        };
+        definition.shape = Shape::Alias { target: common.ty };
+        let pointer = definition.pointer.clone();
+        let mut facets = std::mem::take(&mut definition.facets);
+        self.absorb(&mut facets, common.facets, &pointer);
+        if let Some(definition) = self.types.get_mut(name) {
+            definition.facets = facets;
+        }
+    }
+
+    /// The type `parent` stands for, with its own `allOf` merged.
+    fn merged_target(&mut self, parent: &str, active: &mut Vec<String>) -> Result<String> {
+        let target = self.resolve_alias(parent)?;
+        self.merge(&target, active)?;
+        // The merge may have found that `target` is itself another name for a type.
+        self.resolve_alias(&target)
+    }
+
     fn merge_parent(
         &mut self,
         merged: &mut Merged,
@@ -329,37 +454,48 @@ impl<'a> SchemaLowering<'a> {
         pointer: &str,
         active: &mut Vec<String>,
     ) -> Result<()> {
-        let target = self.resolve_alias(&parent)?;
-        self.merge(&target, active)?;
-        let shape = self.types.get(&target).map(|definition| definition.shape.clone());
-        if let Some(Shape::Struct {
-            fields,
-            additional_properties,
-            ..
-        }) = shape
-        {
-            self.merge_fields(merged, fields, pointer);
-            merged.restrict(additional_properties);
-            merged.parents.push(parent);
-        } else if !matches!(
-            shape,
-            Some(Shape::Alias {
-                target: Type::Map { .. } | Type::Any
-            })
-        ) {
-            self.not_an_object(pointer);
+        let target = self.merged_target(&parent, active)?;
+        match self.types.get(&target).map(|definition| definition.shape.clone()) {
+            Some(Shape::Struct {
+                fields,
+                additional_properties,
+                ..
+            }) => {
+                self.merge_fields(merged, fields, pointer);
+                merged.restrict(additional_properties);
+                merged.parents.push(parent);
+            }
+            Some(Shape::Alias { target }) => self.merge_value(merged, target, pointer),
+            _ => self.not_an_object(pointer),
         }
         Ok(())
     }
 
+    /// Merge a member that has no fields into an object.
+    fn merge_value(&mut self, merged: &mut Merged, ty: Type, pointer: &str) {
+        match ty {
+            Type::Any => {}
+            Type::Map { values } => {
+                if *values != Schema::new(Type::Any) {
+                    merged.restrict(AdditionalProperties::Typed { values });
+                }
+            }
+            _ => self.not_an_object(pointer),
+        }
+    }
+
     /// Add `fields`, letting a later declaration refine an earlier one of the same name.
     fn merge_fields(&mut self, merged: &mut Merged, fields: Vec<Field>, pointer: &str) {
-        for mut field in fields {
+        for field in fields {
             let Some(existing) = merged.fields.iter_mut().find(|existing| existing.name == field.name) else {
                 merged.fields.push(field);
                 continue;
             };
-            if existing.schema.ty != field.schema.ty && !self.narrows(&existing.schema.ty, &field.schema.ty) {
+            let inherited = std::mem::replace(&mut existing.schema, Schema::new(Type::Any));
+            let (schema, agree) = self.intersect(field.schema, inherited, pointer);
+            existing.schema = schema;
+            existing.required |= field.required;
+            if !agree {
                 self.diagnostics.push(
                     DiagnosticKind::Conflict,
                     pointer,
@@ -369,29 +505,134 @@ impl<'a> SchemaLowering<'a> {
                     ),
                 );
             }
-            field.required |= existing.required;
-            let inherited = std::mem::take(&mut existing.schema.facets);
-            // Both schemas apply, so `null` needs the consent of both.
-            let nullable = field.schema.facets.nullable && inherited.nullable;
-            field.schema.facets.absorb(inherited);
-            field.schema.facets.nullable = nullable;
-            *existing = field;
         }
     }
 
-    /// Whether every value of `narrow` is evidently a value of `wide`.
+    /// Combine two schemas that both apply, keeping the narrower type and the annotations of `outer`.
+    ///
+    /// Returns `false` when neither type narrows the other; the type is then the one of `outer`.
+    fn intersect(&mut self, outer: Schema, inner: Schema, pointer: &str) -> (Schema, bool) {
+        let both_null = self.accepts_null(&outer) && self.accepts_null(&inner);
+        let both_flagged = outer.facets.nullable && inner.facets.nullable;
+        let inner_narrows = self.narrows(&outer.ty, &inner.ty);
+        let outer_narrows = self.narrows(&inner.ty, &outer.ty);
+        // Of two equivalent types, prefer the one that is right about `null`, then the named one.
+        let preference = |ty: &Type| {
+            (
+                both_null || !self.type_accepts_null(ty),
+                matches!(ty, Type::Named { .. }),
+            )
+        };
+        let keep_inner = inner_narrows && (!outer_narrows || preference(&inner.ty) > preference(&outer.ty));
+        let agree = inner_narrows || outer_narrows;
+
+        let mut facets = outer.facets;
+        self.absorb(&mut facets, inner.facets, pointer);
+        let (ty, other) = if keep_inner {
+            (inner.ty, outer.ty)
+        } else {
+            (outer.ty, inner.ty)
+        };
+        if agree && ty != other {
+            for declared in self.inherited_facets(&other) {
+                self.absorb(&mut facets, declared, pointer);
+            }
+        }
+        let null_by_type = self.type_accepts_null(&ty);
+        facets.nullable = both_flagged || (both_null && !null_by_type);
+        if agree && null_by_type && !both_null {
+            self.diagnostics.push(
+                DiagnosticKind::Conflict,
+                pointer,
+                "only one of two schemas that both apply accepts `null`; its type is used, so `null` is still accepted",
+            );
+        }
+        (Schema { ty, facets }, agree)
+    }
+
+    fn accepts_null(&self, schema: &Schema) -> bool {
+        schema.facets.nullable || self.type_accepts_null(&schema.ty)
+    }
+
+    fn type_accepts_null(&self, ty: &Type) -> bool {
+        let (target, declared) = self.unalias(ty);
+        matches!(target, Type::Any | Type::Null) || declared.iter().any(|facets| facets.nullable)
+    }
+
+    /// What the definitions `ty` refers to say about every value, for a position that stops using `ty`.
+    fn inherited_facets(&self, ty: &Type) -> Vec<Facets> {
+        self.unalias(ty)
+            .1
+            .into_iter()
+            .map(|declared| Facets {
+                read_only: declared.read_only,
+                write_only: declared.write_only,
+                constraints: declared.constraints.clone(),
+                ..Facets::default()
+            })
+            .collect()
+    }
+
+    /// Follow aliases from `ty`. Returns the type they lead to, and the facets of every definition
+    /// passed on the way.
+    fn unalias<'t>(&'t self, ty: &'t Type) -> (&'t Type, Vec<&'t Facets>) {
+        let mut current = ty;
+        let mut declared = Vec::new();
+        let mut seen = HashSet::new();
+        while let Type::Named { name } = current
+            && seen.insert(name.as_str())
+            && let Some(definition) = self.types.get(name)
+        {
+            declared.push(&definition.facets);
+            let Shape::Alias { target } = &definition.shape else {
+                break;
+            };
+            current = target;
+        }
+        (current, declared)
+    }
+
+    /// Whether every value of `narrow` is evidently a value of `wide`, apart from `null`.
     fn narrows(&self, wide: &Type, narrow: &Type) -> bool {
+        let (wide, narrow) = (self.unalias(wide).0, self.unalias(narrow).0);
+        if wide == narrow || wide == &Type::Any {
+            return true;
+        }
+        if let Some((base, values)) = self.enumerated(narrow) {
+            if let Some((_, allowed)) = self.enumerated(wide) {
+                return values.iter().all(|value| allowed.contains(value));
+            }
+            return matches!(
+                (wide, base),
+                (Type::String { format: None }, EnumBase::String)
+                    | (Type::Boolean, EnumBase::Boolean)
+                    | (Type::Integer { format: None }, EnumBase::Integer)
+                    | (Type::Number { format: None }, EnumBase::Integer | EnumBase::Number)
+            );
+        }
         match (wide, narrow) {
-            (Type::Any, _) | (Type::String { format: None }, Type::String { .. }) => true,
-            (Type::String { format: None }, Type::Literal { value }) => value.is_string(),
-            (Type::String { format: None }, Type::Named { name }) => matches!(
-                self.types.get(name).map(|definition| &definition.shape),
-                Some(Shape::Enum {
-                    base: EnumBase::String,
-                    ..
-                })
-            ),
+            (Type::String { format: None }, Type::String { .. })
+            | (Type::Integer { format: None }, Type::Integer { .. })
+            | (Type::Number { format: None }, Type::Integer { .. } | Type::Number { .. }) => true,
+            (Type::Array { items: open }, Type::Array { .. }) | (Type::Map { values: open }, Type::Map { .. }) => {
+                **open == Schema::new(Type::Any)
+            }
             _ => false,
+        }
+    }
+
+    /// The values of a constant or an enum.
+    fn enumerated<'t>(&'t self, ty: &'t Type) -> Option<(EnumBase, &'t [Value])> {
+        match ty {
+            Type::Literal { value } => {
+                let values = std::slice::from_ref(value);
+                Some((enum_base(values), values))
+            }
+            Type::Named { name } => match self.types.get(name).map(|definition| &definition.shape) {
+                Some(Shape::Enum { base, values }) => Some((*base, values)),
+                _ => None,
+            },
+            _ => None,
         }
     }
 

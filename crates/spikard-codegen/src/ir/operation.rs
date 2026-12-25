@@ -291,6 +291,10 @@ pub enum ResponseCondition {
 pub struct Header {
     pub name: String,
     pub required: bool,
+    /// The media type of the value when the spec gives one (`content`), such as `application/json`.
+    /// Otherwise the value is written in the `simple` style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
     pub schema: Schema,
     #[serde(skip_serializing_if = "Docs::is_empty")]
     pub docs: Docs,
