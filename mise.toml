@@ -27,6 +27,8 @@ cargo-deny = "0.20.2"
 "github:rustwasm/wasm-pack" = "0.15.2"
 actionlint = "1.7.12"
 lychee = "0.24.2"
+# The load generator of tools/benchmark-harness. ~keep
+oha = "1.17.0"
 
 [env]
 DOCKER_BUILDKIT = "1"
