@@ -8,8 +8,8 @@ blake3 = "edc29d701829148033eda3634c832666564ef160e165d68231716a06f93bbf0f"
 
 [adrs."docs/adr/0002-runtime-and-middleware.md"]
 number = 2
-status = "accepted"
-blake3 = "71bcbcfd6fc4d5d8ad9c1bde76d5805f3960ade70456db78a7886e26ff82caf4"
+status = "superseded"
+blake3 = "4e7030e1934686c51b751fb37c2a7e6dbbb999e615172952d8b8e2a4db5e771b"
 
 [adrs."docs/adr/0003-validation-and-fixtures.md"]
 number = 3
@@ -18,23 +18,23 @@ blake3 = "584e4734af4c7d52d51902f0c02a47850e15eded2941f446d4a6d7d0aa5edebe"
 
 [adrs."docs/adr/0004-code-generation.md"]
 number = 4
-status = "accepted"
-blake3 = "9e0f3e9877c8997d8ba03d42522a3fdf77589f22309c864f1a83e39be4d389b2"
+status = "superseded"
+blake3 = "03b73578a4fd5b576974b2f9fc3711c32698e739a92e594234f53c0f6760a384"
 
 [adrs."docs/adr/0005-lifecycle-hooks.md"]
 number = 5
-status = "accepted"
-blake3 = "2af23419e81b705f027d68bdc14e782d1831eda966f0f41f1e7f7fa1a3700461"
+status = "superseded"
+blake3 = "2cc2665b7e6e77f9e9b5549442106c30bc23928b27545263d2554785ec40e200"
 
 [adrs."docs/adr/0006-streaming-and-async-protocols.md"]
 number = 6
-status = "accepted"
-blake3 = "b2ba59f7609bd63f32dc9ac9e7d4b207471482dc9c32589d061d6dd0ecb432a3"
+status = "superseded"
+blake3 = "9eace3a299d971f47757dd941c6bf258bf4bb9280ddb613e515f93c8fdb0bfff"
 
 [adrs."docs/adr/0007-observability-and-otel.md"]
 number = 7
-status = "accepted"
-blake3 = "90a6cec75ff94875d6b97b44133e23770bc8ac37bd8bf8e392c9a601a65be918"
+status = "superseded"
+blake3 = "60787d99400a61e55555cbb438965ec0de2ecc0e096f549a8d6f9b37218985b4"
 
 [adrs."docs/adr/0008-dependency-injection.md"]
 number = 8
@@ -53,8 +53,8 @@ blake3 = "d3fbf541d24a043a3ec3d5367b8cf13a1dc078df8577ad8da7ff2f4b07cfe1ed"
 
 [adrs."docs/adr/0011-grpc-ffi-bindings-strategy.md"]
 number = 11
-status = "accepted"
-blake3 = "420a0b52dab8126e14cb9afdb74feca8877ba979cdf6e94b609ffe447f4f3b56"
+status = "superseded"
+blake3 = "0325848b64af90f80e8d06e73bb153a0c01d2966f19c5e4c30917b3828e715e9"
 
 [adrs."docs/adr/0012-grpc-testing-infrastructure.md"]
 number = 12

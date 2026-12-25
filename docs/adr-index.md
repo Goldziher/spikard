@@ -16,16 +16,16 @@ Records 0025 to 0039 are the v1.0.0 design; start with [0025](adr/0025-define-th
 | ADR | Title | Status | Date |
 | --- | --- | --- | --- |
 | [0001](adr/0001-architecture-and-principles.md) | Architecture and Principles | accepted | 2025-11-20 |
-| [0002](adr/0002-runtime-and-middleware.md) | HTTP Runtime and Middleware Pipeline | accepted | 2025-11-20 |
+| [0002](adr/0002-runtime-and-middleware.md) | HTTP Runtime and Middleware Pipeline | superseded by [0028](adr/0028-define-the-request-pipeline-order.md) | 2025-11-20 |
 | [0003](adr/0003-validation-and-fixtures.md) | Validation and Fixture Source of Truth | accepted | 2025-11-20 |
-| [0004](adr/0004-code-generation.md) | Code Generation Architecture | accepted | 2024-12-28 |
-| [0005](adr/0005-lifecycle-hooks.md) | Lifecycle Hooks | accepted | 2025-11-20 |
-| [0006](adr/0006-streaming-and-async-protocols.md) | Streaming, SSE, and WebSockets | accepted | 2025-11-20 |
-| [0007](adr/0007-observability-and-otel.md) | Observability and OpenTelemetry | accepted | 2025-11-20 |
+| [0004](adr/0004-code-generation.md) | Code Generation Architecture | superseded by [0032](adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md) | 2024-12-28 |
+| [0005](adr/0005-lifecycle-hooks.md) | Lifecycle Hooks | superseded by [0028](adr/0028-define-the-request-pipeline-order.md) | 2025-11-20 |
+| [0006](adr/0006-streaming-and-async-protocols.md) | Streaming, SSE, and WebSockets | superseded by [0037](adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md) | 2025-11-20 |
+| [0007](adr/0007-observability-and-otel.md) | Observability and OpenTelemetry | superseded by [0038](adr/0038-scope-observability-for-v1-0-0.md) | 2025-11-20 |
 | [0008](adr/0008-dependency-injection.md) | Dependency Injection System | accepted | 2025-11-23 |
 | [0009](adr/0009-panic-shielding.md) | Panic Shielding | accepted | 2025-12-03 |
 | [0010](adr/0010-protobuf-grpc-code-generation.md) | Protobuf/gRPC Code Generation Architecture | accepted | 2025-12-31 |
-| [0011](adr/0011-grpc-ffi-bindings-strategy.md) | gRPC FFI Bindings Strategy | accepted | 2025-12-31 |
+| [0011](adr/0011-grpc-ffi-bindings-strategy.md) | gRPC FFI Bindings Strategy | superseded by [0037](adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md) | 2025-12-31 |
 | [0012](adr/0012-grpc-testing-infrastructure.md) | gRPC Testing Infrastructure | accepted | 2025-12-31 |
 | [0013](adr/0013-graphql-http-integration.md) | GraphQL HTTP Integration | accepted | 2025-12-27 |
 | [0014](adr/0014-service-toolbox-crate-layering.md) | Service Toolbox Crate Layering | proposed | 2026-05-24 |
