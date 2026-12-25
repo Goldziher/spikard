@@ -4,9 +4,9 @@ path = "junit.xml"
 # An ignored test counts as a known test, so the scripts can compare the report with the list that cargo prints. ~keep
 report-skipped = "ignored"
 
-# These tests run cargo on a generated project, in one shared target directory. The locks in spikard-cli's
-# tests/support/quality.rs and graphql_codegen_integration.rs hold only within a process, and nextest starts one per
-# test. ~keep
+# These unit and integration tests of spikard-cli run cargo on a generated project, in one shared target directory. Their
+# locks hold only within a process, and nextest starts one per test. test_rust_tests.py finds the tests in the sources and
+# fails when the list differs. ~keep
 [test-groups]
 generated-cargo = { max-threads = 1 }
 
@@ -19,6 +19,12 @@ package(=spikard-cli) & (
   | test(=test_rust_generated_graphql_with_interface_validates)
   | test(=test_rust_generated_graphql_with_subscription_validates)
   | test(=test_rust_quality_validator_accepts_valid_code)
+  | test(=codegen::engine::tests::generated_rust_asyncapi_passes_quality_validation)
+  | test(=codegen::engine::tests::generated_rust_openapi_passes_quality_validation)
+  | test(=codegen::engine::tests::generated_rust_openrpc_passes_quality_validation)
+  | test(=codegen::engine::tests::generated_rust_protobuf_passes_quality_validation)
+  | test(=codegen::openrpc::generators::tests::test_rust_generator_user_service_fixture_validates_with_quality_gates)
+  | test(=codegen::protobuf::tests::test_parse_and_generate_rust_example_validates)
 )
 """
 test-group = "generated-cargo"
