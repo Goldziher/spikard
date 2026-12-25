@@ -30,6 +30,24 @@ CASES = """\
 """
 
 
+def cargo_tests(path: Path, source: Path | None = None) -> set[str]:
+    """The tests of a file that run cargo on generated Rust code, named as nextest does.
+
+    A unit test has its module path in front, which `source`, the directory of the crate root, makes known.
+    """
+    runs_cargo = r"QualityValidator::new\(TargetLanguage::Rust\)|_passes\(\s*TargetLanguage::Rust"
+    head, *tests = re.split(r"#\[(?:tokio::)?test\b[^\]]*\]", path.read_text(encoding="utf-8"))
+    # The helpers stand above the first test, and a test that calls one runs cargo too. ~keep
+    functions = re.split(r"\bfn (?=\w+\s*[(<])", head)[1:]
+    helpers = [re.match(r"\w+", function)[0] for function in functions if re.search(runs_cargo, function)]
+    pattern = re.compile("|".join([runs_cargo, *(rf"\b{helper}\(" for helper in helpers)]))
+    modules: list[str] = []
+    if source:
+        modules = [part for part in path.relative_to(source).with_suffix("").parts if part not in {"mod", "lib"}]
+        modules += re.findall(r"^mod (\w+) \{", head, re.MULTILINE)
+    return {"::".join([*modules, re.search(r"fn (\w+)", test)[1]]) for test in tests if pattern.search(test)}
+
+
 class RustTestsTests(unittest.TestCase):
     """Run the script with cargo itself replaced."""
 
@@ -131,15 +149,12 @@ class NextestConfigTests(unittest.TestCase):
         """Their locks do not reach across the processes of nextest."""
         (override,) = self.config["profile"]["default"]["overrides"]
         assert self.config["test-groups"][override["test-group"]] == {"max-threads": 1}
-        runs_cargo = re.compile(r"QualityValidator::new\(TargetLanguage::Rust\)|_passes\(\s*TargetLanguage::Rust")
-        found = {
-            re.search(r"fn (\w+)", body)[1]
-            for path in sorted((ROOT / "crates/spikard-cli/tests").glob("*.rs"))
-            for body in path.read_text(encoding="utf-8").split("#[test]")[1:]
-            if runs_cargo.search(body)
-        }
-        assert found
-        assert set(re.findall(r"test\(=(\w+)\)", override["filter"])) == found
+        crate = ROOT / "crates/spikard-cli"
+        unit = {name for path in crate.glob("src/**/*.rs") for name in cargo_tests(path, crate / "src")}
+        integration = {name for path in crate.glob("tests/*.rs") for name in cargo_tests(path)}
+        assert unit
+        assert integration
+        assert set(re.findall(r"test\(=([\w:]+)\)", override["filter"])) == unit | integration
 
 
 if __name__ == "__main__":
