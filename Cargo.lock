@@ -4135,6 +4135,8 @@ dependencies = [
  "thiserror 2.0.24",
  "tokio",
  "tower",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -4209,9 +4211,7 @@ version = "0.18.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
- "brotli",
  "bytes",
- "flate2",
  "http",
  "indexmap",
  "jiff",
