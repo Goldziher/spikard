@@ -291,6 +291,19 @@ class FileAdvisoryIssuesTests(unittest.TestCase):
         assert file_issues(None, []) == []
 
 
+# poly.toml excludes the generated plugin packages, and ai-rulez-validation.yml checks them. ~keep
+NOT_LINTED = ("plugin/", "skills/", ".agents/", ".claude-plugin/")
+
+
+def tracked_files() -> list[str]:
+    """Every file git tracks, relative to the root."""
+    git = shutil.which("git")
+    assert git is not None
+    return subprocess.run(
+        [git, "ls-files"], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True
+    ).stdout.splitlines()
+
+
 class RepositoryWorkflowTests(unittest.TestCase):
     """Check what one workflow of this repository relies on in another."""
 
@@ -311,8 +324,21 @@ class RepositoryWorkflowTests(unittest.TestCase):
         validate = self.read("ci-validate.yaml")["jobs"]["validate"]["steps"]
         assert "mise run alef:verify" in [step.get("run") for step in validate]
         inputs = {"alef.toml", "spikard-http.toml", "crates/**", "fixtures/**", "e2e/**", "packages/**"}
-        assert inputs <= self.filters("ci-validate.yaml", "validate")
+        validated = self.filters("ci-validate.yaml", "validate")
+        assert "*" in validated, "every file at the root"
+        assert {path for path in inputs if "/" in path} <= validated
         assert inputs <= self.filters("ci-bindings.yaml", "bindings")
+
+    def test_every_linted_file_starts_the_lint(self) -> None:
+        """`poly lint .` reads the whole repository, so a file outside the filter fails for the next pull request."""
+        filters = self.filters("ci-validate.yaml", "validate")
+        assert "*" in filters
+        folders = tuple(entry.removesuffix("**") for entry in filters if entry.endswith("/**"))
+        assert len(folders) + 1 == len(filters), "only whole directories, and the files at the root"
+        files = tracked_files()
+        assert files
+        missed = [path for path in files if "/" in path and not path.startswith((*folders, *NOT_LINTED))]
+        assert missed == []
 
     def test_a_file_that_the_rust_tests_read_starts_the_rust_job(self) -> None:
         """A path literal that leaves crates/ names an input of the tests, which `crates/**` does not cover."""
@@ -373,6 +399,38 @@ class RepositoryWorkflowTests(unittest.TestCase):
         legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
         assert languages
         assert sorted(leg["language"] for leg in legs) == languages
+
+    def test_a_job_runs_every_test_script(self) -> None:
+        """A test file that no job names passes for ever."""
+        workflows = "".join(path.read_text(encoding="utf-8") for path in check_workflows.workflow_files(ROOT))
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        started = {name for name in tasks if re.search(rf"mise run {re.escape(name)}(?![\w:-])", workflows)}
+        commands = workflows + "".join(str(tasks[name]["run"]) for name in started)
+        name = re.compile(r"(?:test_.+\.py|.+\.test\.mjs|.+\.bats)$")
+        folders = ("scripts/", "crates/", "tools/", "mise-tasks/", "examples/tests/")
+        scripts = [Path(path) for path in tracked_files() if path.startswith(folders) and name.match(Path(path).name)]
+        assert Path("scripts/tests/test_ci_scripts.py") in scripts
+        # ~keep pytest takes a directory, unittest and node a file.
+        run = [path for path in scripts if f"{path}" in commands or f"pytest {path.parent}" in commands]
+        assert [str(path) for path in scripts if path not in run] == []
+
+    def test_no_task_hides_a_failure(self) -> None:
+        """`|| true` makes a check pass whatever it found. Only a removal may find nothing to do."""
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        hidden = {name for name, task in tasks.items() if re.search(r"\|\|\s*(?:true|:)", str(task.get("run", "")))}
+        assert hidden == {"clean", "pre-commit:uninstall"}
+        files = sorted(path for path in (ROOT / "mise-tasks").rglob("*.sh"))
+        assert files
+        # ~keep In an assignment, `|| true` turns "grep found nothing" into an empty value, which the script then reads.
+        hiding = re.compile(r"^(?!.*\$\().*\|\|\s*(?:true|:)", re.MULTILINE)
+        assert [path.name for path in files if hiding.search(path.read_text(encoding="utf-8"))] == []
+
+    def test_a_pull_request_runs_the_prose_check_of_the_docs_site(self) -> None:
+        """docs.yaml runs after the merge, when a finding already stops the site from being deployed."""
+        workflow = self.read("ci-docs.yaml")
+        assert "pull_request" in workflow[True]
+        runs = [step.get("run") for job in workflow["jobs"].values() for step in job["steps"]]
+        assert "scripts/ci/docs/textlint.sh" in runs
 
     def test_codeql_analyzes_every_published_language_and_the_workflows(self) -> None:
         """No language is analyzed twice: the second upload would replace the first."""

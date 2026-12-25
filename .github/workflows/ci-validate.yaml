@@ -51,19 +51,15 @@ jobs:
         with:
           # ~keep `alef verify` compares the bindings, the E2E suites, the test apps, the READMEs and the API reference with
           # ~keep a fresh render, so every input and every output of the generator belongs here. ci-bindings.yaml runs the
-          # ~keep committed E2E suites and relies on it.
+          # ~keep committed E2E suites and relies on it. `mise run lint` reads the whole repository, so every directory it
+          # ~keep does not exclude belongs here too. "*" is every file at the root.
           filters: |
             validate:
+              - "*"
               - ".github/**"
-              - "poly.toml"
-              - "mise.toml"
-              - "mise.lock"
+              - ".cargo/**"
               - "mise-tasks/**"
-              - "toolchains.toml"
               - ".ai-rulez/**"
-              - "alef.toml"
-              - "spikard-http.toml"
-              - ".alef-ownership.toml"
               - "crates/**"
               - "packages/**"
               - "fixtures/**"
@@ -71,18 +67,10 @@ jobs:
               - "test_apps/**"
               - "templates/**"
               - "docs/**"
-              - "README.md"
-              - "platforms.toml"
-              - "Cargo.toml"
-              - "Cargo.lock"
-              - "pyproject.toml"
-              - "uv.lock"
-              - "package.json"
-              - "pnpm-lock.yaml"
-              - "biome.json"
-              - "pnpm-workspace.yaml"
-              - "scripts/ci/**"
-              - "scripts/tests/**"
+              - "examples/**"
+              - "scripts/**"
+              - "testing_data/**"
+              - "tools/**"
 
   validate:
     name: Validate generated files and workflow syntax
@@ -221,6 +209,10 @@ jobs:
             echo "::error::Compile JSON Schemas with spikard_core::SchemaValidator. Compiled in: $found"
             exit 1
           fi
+
+      - name: Test the agent evaluation without a model
+        if: ${{ !cancelled() }}
+        run: mise run evals:check
 
       - name: Lint the ADR log and check its lock
         if: ${{ !cancelled() }}

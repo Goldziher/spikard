@@ -447,8 +447,8 @@ run = "cargo doc --no-deps"
 description = "Update Rust dependencies (compatible only)"
 run = [
   "cargo update",
-  "cargo update --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml || true",
-  "cargo update --manifest-path packages/swift/rust/Cargo.toml || true",
+  "cargo update --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml",
+  "cargo update --manifest-path packages/swift/rust/Cargo.toml",
 ]
 
 [tasks."rust:upgrade"]
@@ -458,10 +458,10 @@ description = "Upgrade Rust dependencies aggressively (cargo upgrade --incompati
 run = [
   "cargo upgrade --incompatible",
   "cargo update",
-  "cargo upgrade --incompatible --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml || true",
-  "cargo update --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml || true",
-  "cargo upgrade --incompatible --manifest-path packages/swift/rust/Cargo.toml || true",
-  "cargo update --manifest-path packages/swift/rust/Cargo.toml || true",
+  "cargo upgrade --incompatible --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml",
+  "cargo update --manifest-path packages/ruby/ext/spikard_rb/native/Cargo.toml",
+  "cargo upgrade --incompatible --manifest-path packages/swift/rust/Cargo.toml",
+  "cargo update --manifest-path packages/swift/rust/Cargo.toml",
 ]
 
 [tasks."rust:e2e:format"]
@@ -951,6 +951,9 @@ run = [
   "uv run --no-project python scripts/tests/test_mutation_check.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
   "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
+  "uv run --no-project python scripts/tests/test_merge_corpus.py",
+  "uv run --no-project --with jsonschema==4.26.0 python scripts/tests/test_validate_corpus.py",
+  "uv run --no-project --with pytest==9.2.0 pytest crates/spikard-e2e-http/scripts/tests",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_go_release_checks.py",
   "python3 scripts/ci/go/check_module_path.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/go/check_native_assets.py",
