@@ -11,10 +11,10 @@ Four jobs must succeed: packaging, the GitHub archive, npm OpenCode/Pi, and a He
 
 Both registry jobs use GitHub-hosted runners and `id-token: write`; credentials are obtained through OIDC. Configure the `plugins` and `pypi` GitHub environments with required reviewers, and the registry-side trust records, before dispatching publication. The workflow verifies actual npm tarball resources and builds the wheel with the normalized PEP 440 version derived from the release tag.
 
-The registry APIs returned HTTP 404 for both package names on 2026-10-14. This means the packages are not currently available from those public endpoints; it does not prove their names are reserved for this account. Use the verified local generated packages until registry enrollment and the first publication are complete.
+Both packages are published: npm and PyPI had version 0.17.2 on 2026-12-25. The package `@spikard/cli`, which the plugin starts through `npx`, returned HTTP 404 on npm on that day. Publish it before a plugin release that depends on it.
 
-For npm, an authorized maintainer must establish ownership of the package/scope and configure its package-settings trusted publisher with the exact claims above; confirm the initial package-creation/authentication procedure in the current account before the first dispatch. This audit does not publish an initial version or configure a registry account. [npm trusted-publishing documentation](https://docs.npmjs.com/trusted-publishers/) describes the claims and supported runners.
+For npm, a maintainer of the package adds the trusted publisher in the package settings, with the exact claims above. The [npm documentation](https://docs.npmjs.com/trusted-publishers/) describes the claims and supported runners.
 
-For the new PyPI project, register a pending trusted publisher under the account's Publishing page using the project name and claims above. It creates the project on first authorized publication and does not reserve the name beforehand. [PyPI pending-publisher documentation](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) explains that setup.
+For PyPI, an owner of the project adds the trusted publisher on its Publishing page, with the claims above. The [PyPI documentation](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) explains that setup.
 
 Do not manually modify generated npm or wheel manifests. Change native `plugin/.ai-rulez` authoring, regenerate and export with `mise run plugin:generate`, then verify and review the resulting committed artifacts before dispatching.
