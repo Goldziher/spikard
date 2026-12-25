@@ -8,8 +8,9 @@ not published. It runs on Linux.
 mise run bench:overhead                                         # every workload, all four apps
 mise run bench:overhead -- --workload plain-text --duration 5
 mise run bench:profile -- --lang python --workload json-echo-1kb
-cargo run --release --package benchmark-harness -- smoke        # check the apps, record nothing
-cargo run --release --package benchmark-harness -- page         # render the tables of the docs page
+mise run bench:streams -- --workload sse-1000                   # what oha cannot drive, see below
+mise run bench:smoke                                            # check the apps, record nothing
+mise run bench:page                                             # render the tables of the docs page
 mise run bench:test                                             # the tests of the harness
 ```
 
@@ -34,22 +35,22 @@ or missing response. It prints how many apps passed. It measures nothing, so it 
 The harness runs exactly four apps: Rust, Python, TypeScript and Ruby. `alef e2e generate` writes them to
 `e2e/bench/` together with the Rust e2e suite, and lists them in `e2e/bench/apps.json`. Do not edit them: the
 generator is `crates/spikard-e2e-http/src/bench.rs`, with its templates in `templates/bench/`. alef does not
-notice a change of the workload file or the templates, so clear its cache first:
+notice a change of the workload file or the templates, so generate them with the task that clears its cache first:
 
 ```sh
-cargo run -p spikard-alef --release -- cache clear
-mise run e2e:generate
+mise run bench:apps:generate
 ```
 
 Every route becomes a handler as a user would write it, with the JSON Schemas of the workload file. Then build
-the apps against the bindings of this checkout:
+the apps against the bindings of this checkout with `mise run bench:apps:build`, which runs these commands:
 
 ```sh
 # The lock file of the workspace has the dependencies that the Python and TypeScript bindings are built with.
 cp Cargo.lock e2e/bench/rust/Cargo.lock
 cargo build --release --manifest-path e2e/bench/rust/Cargo.toml
 uv sync --project e2e/bench/python --reinstall-package spikard
-pnpm install && pnpm --filter @spikard/node run build
+# The `build` script of the package does not write the index.js that the app imports.
+pnpm install && pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts
 pnpm --dir e2e/bench/typescript install --ignore-workspace
 # The crate of the Ruby binding is outside the workspace, so it does not get the release profile from there.
 (cd packages/ruby && bundle install &&
@@ -137,13 +138,10 @@ and includes page cache and socket buffers.
 oha cannot drive event streams, WebSockets or batches of JSON-RPC calls, so the harness has a driver of its own.
 
 ```sh
-cargo build --release --package benchmark-harness --examples
-cargo build --release --package benchmark-harness
-systemd-run --user --scope --property=Delegate=yes \
-  cargo run --release --package benchmark-harness -- streams --workload sse-1000
+mise run bench:streams -- --workload sse-1000
 ```
 
-`streams` reads `stream-apps.json`, or `--apps FILE` in the same format, and writes one file for all apps,
+It reads `stream-apps.json`, or `--apps FILE` in the same format, and writes one file for all apps,
 `benchmark-results/streams/<run id>/streams.json`. The list may lack a language. It has only the Rust app
 today, `examples/stream_app.rs`: the bindings do not expose SSE producers or WebSocket handlers.
 
