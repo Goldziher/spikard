@@ -13,7 +13,7 @@ use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
 use std::fmt::{self, Write};
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
@@ -130,9 +130,15 @@ async fn require_token(State(token): State<BearerToken>, mut request: Request, n
 fn own_origins(address: SocketAddr) -> Vec<String> {
     let port = address.port();
     if is_loopback(address.ip()) {
-        ["localhost", "127.0.0.1", "[::1]"]
+        let mut origins = ["localhost", "127.0.0.1", "[::1]"]
             .map(|host| format!("http://{host}:{port}"))
-            .to_vec()
+            .to_vec();
+        // Every address in 127.0.0.0/8 is loopback, so the server may listen on another one.
+        let bound = format!("http://{address}");
+        if !origins.contains(&bound) {
+            origins.push(bound);
+        }
+        origins
     } else if address.ip().is_unspecified() {
         Vec::new()
     } else {
@@ -140,12 +146,22 @@ fn own_origins(address: SocketAddr) -> Vec<String> {
     }
 }
 
+/// Names under which this machine reaches a server on the loopback address `bound`.
+fn own_hosts(bound: IpAddr) -> [String; 4] {
+    [
+        "localhost".to_string(),
+        "127.0.0.1".to_string(),
+        "::1".to_string(),
+        bound.to_string(),
+    ]
+}
+
 fn transport_config(address: SocketAddr) -> StreamableHttpServerConfig {
     let config = StreamableHttpServerConfig::default()
         .with_allowed_origins(own_origins(address))
         .enforce_origin_validation();
     if is_loopback(address.ip()) {
-        config
+        config.with_allowed_hosts(own_hosts(address.ip()))
     } else {
         // The names under which other machines know this one are unknown. A website that rebinds its name to
         // this address still has no token and sends its own origin.
@@ -243,6 +259,15 @@ mod tests {
         assert_eq!(
             origins("127.0.0.1:3001"),
             ["http://localhost:3001", "http://127.0.0.1:3001", "http://[::1]:3001"]
+        );
+        assert_eq!(
+            origins("127.0.0.2:3001"),
+            [
+                "http://localhost:3001",
+                "http://127.0.0.1:3001",
+                "http://[::1]:3001",
+                "http://127.0.0.2:3001"
+            ]
         );
         assert_eq!(origins("192.168.1.5:3001"), ["http://192.168.1.5:3001"]);
         assert!(origins("0.0.0.0:3001").is_empty());
