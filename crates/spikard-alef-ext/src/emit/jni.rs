@@ -5,8 +5,28 @@
 //! into `service.rs`. That stage calls no extension hook, so `[workspace.ownership]` in `alef.toml`
 //! lists the file and the committed one holds no code.
 
+use super::rewrite::replace_exactly;
 use alef::core::backend::GeneratedFile;
 use anyhow::{Result, ensure};
+use std::path::Path;
+
+const LIB: &str = "crates/spikard-jni/src/lib.rs";
+
+/// The attributes with which alef turns off two lints for unsafe code.
+const UNCHECKED_DOCS: &str = "#![allow(clippy::missing_safety_doc)]\n";
+const UNCHECKED_UNSAFE: &str = "#![allow(unsafe_op_in_unsafe_fn, unsafe_attr_outside_unsafe)]\n";
+
+/// The replacement for [`UNCHECKED_UNSAFE`].
+const CHECKED_UNSAFE: &str = "#![deny(unsafe_op_in_unsafe_fn, clippy::missing_safety_doc)]\n";
+
+/// The start of every export, for which alef writes no documentation.
+const EXPORT_START: &str = "#[unsafe(no_mangle)]\npub unsafe extern \"system\" fn Java_";
+
+const EXPORT_CONTRACT: &str = "\
+/// # Safety
+///
+/// Only the JVM may call this function, with the `env` of the current thread and live references.
+";
 
 /// The start of the signature of every export. The header comment of the file names the same words, but
 /// no symbol.
@@ -49,6 +69,24 @@ pub fn check_exports(files: &[GeneratedFile]) -> Result<()> {
     Ok(())
 }
 
+/// Turn on the lints for unsafe code and state the contract of every export.
+///
+/// # Errors
+///
+/// Returns an error if alef writes other lint attributes or renders an export in another form.
+pub fn check_unsafe_code(files: &mut [GeneratedFile]) -> Result<()> {
+    let lib = Path::new(LIB);
+    replace_exactly(files, lib, UNCHECKED_DOCS, "", 1)?;
+    replace_exactly(files, lib, UNCHECKED_UNSAFE, CHECKED_UNSAFE, 1)?;
+    let exports: usize = files
+        .iter()
+        .filter(|file| file.path == lib)
+        .map(|file| file.content.matches(EXPORT).count())
+        .sum();
+    let documented = format!("{EXPORT_CONTRACT}{EXPORT_START}");
+    replace_exactly(files, lib, EXPORT_START, &documented, exports)
+}
+
 /// Check one file and return the number of its exports.
 fn check_file(file: &GeneratedFile) -> Result<usize> {
     let path = file.path.display();
@@ -76,13 +114,14 @@ fn check_file(file: &GeneratedFile) -> Result<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EXPORT, check_exports};
+    use super::{EXPORT, EXPORT_CONTRACT, LIB, check_exports, check_unsafe_code};
+    use crate::emit::safety;
     use crate::emit::service_api::{crate_config, render_named, surface_with_app};
     use alef::cli::registry::try_get_backend;
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
     use alef::core::ir::{ApiSurface, FunctionDef, MethodDef, ReceiverKind, TypeDef};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
     const LIBRARY: &str = include_str!("../../../spikard-jni/src/lib.rs");
@@ -197,6 +236,42 @@ mod tests {
         check_exports(&rendered("App")).unwrap();
         let error = check_exports(&rendered("Connection")).unwrap_err();
         assert!(error.to_string().contains("on a native handle"), "{error}");
+    }
+
+    #[test]
+    fn the_rendered_crate_checks_and_documents_its_unsafe_code() {
+        let mut files = rendered("App");
+        check_unsafe_code(&mut files).unwrap();
+        safety::document(Language::Jni, &mut files).unwrap();
+
+        let library = files.iter().find(|file| file.path == Path::new(LIB)).unwrap();
+        assert!(!library.content.contains("allow(unsafe"));
+        assert!(!library.content.contains("allow(clippy::missing_safety_doc"));
+        assert!(
+            library
+                .content
+                .contains("#![deny(unsafe_op_in_unsafe_fn, clippy::missing_safety_doc)]\n")
+        );
+        assert!(
+            library
+                .content
+                .contains("#![deny(clippy::undocumented_unsafe_blocks)]\n")
+        );
+        let exports = library.content.matches(EXPORT).count();
+        assert!(exports > 0);
+        assert_eq!(library.content.matches(EXPORT_CONTRACT).count(), exports);
+
+        assert!(check_unsafe_code(&mut files).is_err());
+    }
+
+    #[test]
+    fn an_export_in_another_form_is_an_error() {
+        let attributes = "\
+            #![allow(clippy::missing_safety_doc)]\n\
+            #![allow(unsafe_op_in_unsafe_fn, unsafe_attr_outside_unsafe)]\n";
+        let mut files = [library(&format!("{attributes}{}", export("a", "run_or_throw(env, f)")))];
+        let error = check_unsafe_code(&mut files).unwrap_err();
+        assert!(error.to_string().contains("expected 1 occurrences"), "{error}");
     }
 
     #[test]

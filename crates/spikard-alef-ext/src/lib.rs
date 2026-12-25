@@ -174,7 +174,7 @@ impl Extension for HttpExtension {
     /// Also points the Go native-library installer and link flags at the archives a release publishes;
     /// see [`emit::go_native::use_release_archives`].
     ///
-    /// For Python and Ruby, compile the service glue from a file this extension can rewrite; see
+    /// For Python, Node and Ruby, compile the service glue from a file this extension can rewrite; see
     /// [`emit::service_api`].
     ///
     /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo, and add the server
@@ -195,7 +195,9 @@ impl Extension for HttpExtension {
     /// [`emit::java_ffi::hide_ffi_class`].
     ///
     /// For JNI, reject an export that takes a native handle or lets a panic through; see
-    /// [`emit::jni::check_exports`].
+    /// [`emit::jni::check_exports`]. Turn on the lints for unsafe code; see [`emit::jni::check_unsafe_code`].
+    ///
+    /// For every native binding but Dart, document the unsafe code; see [`emit::safety`].
     ///
     /// For C#, run the code style analyzers in a build; see [`emit::csharp::enforce_code_style`].
     ///
@@ -240,7 +242,10 @@ impl Extension for HttpExtension {
             }
             Language::Csharp => emit::csharp::enforce_code_style(files)?,
             Language::Python => emit::pyo3::transform(api, files)?,
-            Language::Node => emit::panics::remove_from_node(files)?,
+            Language::Node => {
+                emit::service_api::take_over(api, Language::Node, files)?;
+                emit::panics::remove_from_node(files)?;
+            }
             Language::Ruby => {
                 emit::magnus::transform(api, files)?;
                 emit::panics::remove_from_ruby(files)?;
@@ -253,13 +258,16 @@ impl Extension for HttpExtension {
                 emit::rustler::transform(api, files)?;
                 emit::panics::remove_from_elixir(files)?;
             }
-            Language::Jni => emit::jni::check_exports(files)?,
+            Language::Jni => {
+                emit::jni::check_exports(files)?;
+                emit::jni::check_unsafe_code(files)?;
+            }
             Language::Zig => emit::zig::transform(files)?,
             Language::Swift => emit::swift::transform(api, files)?,
             Language::Dart => emit::dart::transform(api, files)?,
             _ => {}
         }
-        Ok(())
+        emit::safety::document(language, files)
     }
 
     /// Contribute the ergonomic public-API re-exports to language-specific initialization files.
