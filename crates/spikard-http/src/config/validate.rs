@@ -9,6 +9,8 @@ use crate::auth::jwt::JwtVerifier;
 use crate::rate_limiter::RateLimiter;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::server::{client_address::TrustedProxies, layers::compression, security_headers::SecurityHeaders};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::telemetry::redact::RecordedHeaders;
 use crate::{ConfigError, Route};
 #[cfg(not(target_arch = "wasm32"))]
 use tokio::sync::Semaphore;
@@ -36,6 +38,13 @@ impl ServerConfig {
             check_background_tasks(&self.background_tasks)?;
             self.websocket.check("websocket")?;
             self.sse.check("sse")?;
+            if let Some(config) = &self.health {
+                config.check("health")?;
+            }
+            let recorded_headers = RecordedHeaders::from_config(&self.recorded_headers)?;
+            if let Some(config) = &self.api_key_auth {
+                recorded_headers.refuse_api_key(config.effective_header_name(), "server.api_key_auth")?;
+            }
         }
         if let Some(config) = &self.jwt_auth {
             JwtVerifier::from_config("server.jwt_auth", config)?;
@@ -52,7 +61,8 @@ impl ServerConfig {
     ///
     /// Returns [`ConfigError::ForbiddenCorsPolicy`] for credentials together with any origin, and
     /// [`ConfigError::UndefinedAuthScheme`] for `authorization` when neither the route nor the server has a `jwt_auth`
-    /// that could give it claims.
+    /// that could give it claims. Returns [`ConfigError::InvalidValue`] when `recorded_headers` has the header with
+    /// the API key of the route.
     pub(crate) fn validate_route(&self, route: &Route) -> Result<(), ConfigError> {
         let label = format!("{} {}", route.method, route.path);
         if let Some(cors) = &route.cors
@@ -68,6 +78,11 @@ impl ServerConfig {
                 route: label,
                 scheme: "jwt_auth".to_string(),
             });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(config) = &route.api_key_auth {
+            RecordedHeaders::from_config(&self.recorded_headers)?
+                .refuse_api_key(config.effective_header_name(), &format!("routes[{label}].api_key_auth"))?;
         }
         Ok(())
     }
@@ -144,7 +159,7 @@ fn check_background_tasks(config: &BackgroundTaskConfig) -> Result<(), ConfigErr
 mod tests {
     use super::*;
     use crate::{
-        ApiKeyConfig, AuthorizationConfig, CompressionConfig, CorsConfig, JwtConfig, RateLimitConfig,
+        ApiKeyConfig, AuthorizationConfig, CompressionConfig, CorsConfig, HealthConfig, JwtConfig, RateLimitConfig,
         SecurityHeadersConfig, SseConfig, WebSocketConfig,
     };
 
@@ -250,6 +265,16 @@ mod tests {
                 },
             ),
             (
+                "health.liveness_path",
+                ServerConfig {
+                    health: Some(HealthConfig {
+                        liveness_path: "livez".to_string(),
+                        ..HealthConfig::default()
+                    }),
+                    ..ServerConfig::default()
+                },
+            ),
+            (
                 "server.jwt_auth",
                 ServerConfig {
                     jwt_auth: Some(crate::JwtConfig::default()),
@@ -332,6 +357,37 @@ mod tests {
             .expect_err("any origin with credentials");
         assert!(
             matches!(&error, ConfigError::ForbiddenCorsPolicy { field } if field == "routes[GET /orders].cors"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_header_with_credentials_is_not_recorded() {
+        let with = |names: &[&str], api_key_auth| ServerConfig {
+            recorded_headers: names.iter().map(ToString::to_string).collect(),
+            api_key_auth,
+            ..ServerConfig::default()
+        };
+        let api_key = || ApiKeyConfig::from_keys(["key"]).with_header_name("X-Shop-Key");
+        let route = Route {
+            path: "/orders".to_string(),
+            api_key_auth: Some(api_key()),
+            ..Route::default()
+        };
+
+        assert!(with(&[], None).validate().is_ok());
+        assert!(with(&["x-shop-key"], None).validate().is_ok());
+        for config in [with(&["Authorization"], None), with(&["x-shop-key"], Some(api_key()))] {
+            let error = config.validate().expect_err("a header with credentials");
+            assert!(error.to_string().starts_with("recorded_headers"), "{error}");
+        }
+
+        assert!(ServerConfig::default().validate_route(&route).is_ok());
+        let error = with(&["x-shop-key"], None)
+            .validate_route(&route)
+            .expect_err("the key of the route");
+        assert!(
+            error.to_string().contains("routes[GET /orders].api_key_auth"),
             "{error}"
         );
     }

@@ -4,7 +4,9 @@ use super::shield::RequestSpanCell;
 use super::{FailureReport, LayerState, RequestIdCell, Step};
 use crate::error::FailureInfo;
 use crate::server::request_id::{request_id_layer, set_request_id};
-use axum::extract::{MatchedPath, Request, State};
+use crate::telemetry::span::RequestSpan;
+use crate::telemetry::{Telemetry, trace_context};
+use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 use std::convert::Infallible;
@@ -12,7 +14,6 @@ use std::sync::Arc;
 use tower::{Layer, ServiceExt, service_fn};
 use tower_http::request_id::RequestId;
 use tracing::Instrument;
-use tracing::field::Empty;
 use uuid::Uuid;
 
 /// Accept or create the `x-request-id` of a request, and run the later steps in the span of the request.
@@ -24,11 +25,13 @@ use uuid::Uuid;
 pub(crate) async fn identify(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::RequestId);
     if !state.policy_of(request.extensions()).request_id {
-        return run_without_request_id(request, next).await;
+        return run_without_request_id(&state.telemetry, request, next).await;
     }
 
+    let telemetry = Arc::clone(&state.telemetry);
     let run = service_fn(move |request: Request| {
         let next = next.clone();
+        let telemetry = Arc::clone(&telemetry);
         async move {
             let id = request
                 .extensions()
@@ -38,7 +41,7 @@ pub(crate) async fn identify(State(state): State<LayerState>, request: Request, 
             if let (Some(cell), Some(id)) = (request.extensions().get::<RequestIdCell>(), &id) {
                 cell.0.get_or_init(|| Arc::clone(id));
             }
-            Ok::<_, Infallible>(run_in_span(request, next, id.as_deref()).await)
+            Ok::<_, Infallible>(run_in_span(&telemetry, request, next, id.as_deref()).await)
         }
     });
     let identified = Layer::layer(&request_id_layer(), run);
@@ -52,12 +55,12 @@ pub(crate) async fn identify(State(state): State<LayerState>, request: Request, 
 ///
 /// The client then has something to quote that finds the cause in the log, where the span has the ID. No other response
 /// has an ID, the handler does not see it, and an ID that the client sent is not returned.
-async fn run_without_request_id(request: Request, next: Next) -> Response {
+async fn run_without_request_id(telemetry: &Telemetry, request: Request, next: Next) -> Response {
     let id: Arc<str> = Uuid::new_v4().to_string().into();
     let report = request.extensions().get::<FailureReport>().cloned().unwrap_or_default();
     report.assign(Arc::clone(&id));
 
-    let mut response = run_in_span(request, next, Some(&id)).await;
+    let mut response = run_in_span(telemetry, request, next, Some(&id)).await;
     let failed = response
         .extensions()
         .get::<FailureInfo>()
@@ -68,25 +71,31 @@ async fn run_without_request_id(request: Request, next: Next) -> Response {
     response
 }
 
-/// Run the later steps in a new span, and leave the span where step 1 finds it.
+/// Run the later steps in the span of the request, and leave the span where step 1 finds it.
 ///
-/// The span has the template of the route and not the path, which can hold data of the client.
-async fn run_in_span(request: Request, next: Next, id: Option<&str>) -> Response {
-    let extensions = request.extensions();
-    let span = tracing::info_span!(
-        "http.request",
-        http.request.method = request.method().as_str(),
-        http.route = extensions.get::<MatchedPath>().map(MatchedPath::as_str),
-        http.response.status_code = Empty,
-        request_id = id,
-    );
-    if let Some(cell) = extensions.get::<RequestSpanCell>() {
+/// The span ends with the head of the response, unless the response is a WebSocket connection, server-sent events or a
+/// gRPC call: the span of these is a child, so it keeps this one open. A request that is dropped before that counts as
+/// one with the status 499.
+///
+/// No step after this one can reach the cell of step 1, because a stream keeps the extensions of its request and would
+/// keep the span open.
+async fn run_in_span(telemetry: &Telemetry, mut request: Request, next: Next, id: Option<&str>) -> Response {
+    let trace = trace_context::extract(request.headers());
+    let span = RequestSpan::open(telemetry, &request, id, &trace);
+    let _active = telemetry.metrics.active_request(request.method());
+
+    let extensions = request.extensions_mut();
+    if let Some(cell) = extensions.remove::<RequestSpanCell>() {
         cell.0.get_or_init(|| span.clone());
     }
+    extensions.insert(trace);
+    extensions.insert(Arc::clone(&telemetry.metrics));
 
-    let response = next.run(request).instrument(span.clone()).await;
-    span.record("http.response.status_code", response.status().as_u16());
-    response
+    let request = span.metrics.measure_request(request);
+    let pending = span.await_response();
+    let response = next.run(request).instrument(span.span().clone()).await;
+    pending.finish(&response);
+    span.metrics.measure_response(response)
 }
 
 #[cfg(test)]

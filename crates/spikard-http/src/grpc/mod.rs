@@ -50,7 +50,6 @@ pub(crate) mod streaming;
 
 pub use handler::{GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, RpcMode};
 pub use registration::{GrpcService, GrpcServiceError};
-pub(crate) use service::{GenericGrpcService, parse_grpc_path};
 pub use streaming::{MessageStream, StreamingRequest};
 
 use crate::error::ConfigError;
@@ -66,101 +65,73 @@ use std::time::Duration;
 /// The limits for messages, streams and calls apply to the service. `max_concurrent_streams` and the keep-alive settings
 /// apply to the connection, which all services share, so every service of an application needs the same values there.
 ///
-/// # Stream Limits
-///
-/// This configuration enforces message-level size limits but delegates
-/// concurrent stream limiting to the HTTP/2 transport layer:
-///
-/// - **Message Size Limits**: The `max_message_size` field is enforced per
-///   individual message (request or response) in both unary and streaming RPCs.
-///   When a single message exceeds this limit, the request is rejected with
-///   `PAYLOAD_TOO_LARGE` (HTTP 413).
-///
-/// - **Concurrent Stream Limits**: The `max_concurrent_streams` is an advisory
-///   configuration passed to the HTTP/2 layer for connection-level stream
-///   negotiation. The HTTP/2 transport automatically enforces this limit and
-///   returns GOAWAY frames when exceeded. Applications should not rely on
-///   custom enforcement of this limit.
-///
-/// - **Stream Response Size Limits**: The `max_stream_response_bytes` field caps the
-///   total encoded bytes emitted across a server-streaming or bidi-streaming response.
-///   When the cumulative size exceeds the limit, the stream is terminated with
-///   `tonic::Status::resource_exhausted`. Defaults to `None` (unbounded).
+/// The limits of [`ServerConfig`](crate::ServerConfig) apply to a call too. `response_headers_timeout_ms` covers the
+/// arrival of the whole request for a client-streaming method, and `max_body_size` the sum of its messages.
+/// `stream_idle_timeout_ms`, 60 seconds by default, is the time that a response may stay silent between two messages. The
+/// call then ends with `DEADLINE_EXCEEDED`. When the client takes no data of a response for that long, its stream is reset.
 ///
 /// # Example
 ///
-/// ```ignore
-/// let mut config = GrpcConfig::default();
-/// config.max_message_size = 10 * 1024 * 1024; // 10MB per message
-/// config.max_concurrent_streams = 50; // Advised to HTTP/2 layer
+/// ```
+/// use spikard_http::grpc::GrpcConfig;
+///
+/// let config = GrpcConfig {
+///     max_message_size: 10 * 1024 * 1024,
+///     request_timeout: Some(5),
+///     ..GrpcConfig::default()
+/// };
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(alef, alef(skip))]
 pub struct GrpcConfig {
-    /// Maximum message size in bytes (for both sending and receiving)
+    /// Largest message of a request in bytes, before and after decompression.
     ///
-    /// This limit applies to individual messages in both unary and streaming RPCs.
-    /// When a single message exceeds this size, the request is rejected with HTTP 413
-    /// (Payload Too Large).
+    /// A larger message fails with `RESOURCE_EXHAUSTED`. The messages of a response have no limit here.
     ///
-    /// Default: 4MB (4194304 bytes)
-    ///
-    /// # Note
-    /// This limit does NOT apply to the total response size in streaming RPCs.
-    /// For multi-message streams, the total response can exceed this limit as long
-    /// as each individual message stays within the limit.
+    /// Default: 4 MiB
     #[serde(default = "default_max_message_size")]
     pub max_message_size: usize,
 
-    /// Enable gzip compression for gRPC messages
+    /// Accept requests whose messages are compressed with gzip.
+    ///
+    /// Without it, such a request fails with `UNIMPLEMENTED`. Responses are never compressed.
     #[serde(default = "default_true")]
     pub enable_compression: bool,
 
-    /// Timeout for gRPC requests in seconds (None = no timeout)
+    /// Seconds until a method must have started its response. `None` is no limit.
+    ///
+    /// A call that takes longer fails with `DEADLINE_EXCEEDED`. The time includes the arrival of the request, as far as
+    /// the method reads it before it answers. A stream that has started is not cut off.
     #[serde(default)]
     pub request_timeout: Option<u64>,
 
-    /// Maximum number of concurrent streams per connection (HTTP/2 advisory)
+    /// How many calls a client can have open on one connection.
     ///
-    /// This value is communicated to HTTP/2 clients as the server's flow control limit.
-    /// The HTTP/2 transport layer enforces this limit automatically via SETTINGS frames
-    /// and GOAWAY responses. Applications should NOT implement custom enforcement.
+    /// The server announces the number in its SETTINGS frame, and refuses a stream over it.
     ///
-    /// Default: 100 streams per connection
-    ///
-    /// # Stream Limiting Strategy
-    /// - **Per Connection**: This limit applies per HTTP/2 connection, not globally
-    /// - **Transport Enforcement**: HTTP/2 handles all stream limiting; applications
-    ///   need not implement custom checks
-    /// - **Streaming Requests**: In server streaming or bidi streaming, each logical
-    ///   RPC consumes one stream slot. Message ordering within a stream follows
-    ///   HTTP/2 frame ordering.
+    /// Default: 100
     #[serde(default = "default_max_concurrent_streams")]
     pub max_concurrent_streams: u32,
 
-    /// Enable HTTP/2 keepalive
+    /// Send a PING frame when a client was silent for `keepalive_interval`, also when no call is open.
     #[serde(default = "default_true")]
     pub enable_keepalive: bool,
 
-    /// HTTP/2 keepalive interval in seconds
+    /// Seconds of silence until the server sends a PING frame.
+    ///
+    /// Default: 75
     #[serde(default = "default_keepalive_interval")]
     pub keepalive_interval: u64,
 
-    /// HTTP/2 keepalive timeout in seconds
+    /// Seconds that a client has to answer a PING frame before the server closes the connection.
+    ///
+    /// Default: 20
     #[serde(default = "default_keepalive_timeout")]
     pub keepalive_timeout: u64,
 
-    /// Total byte cap across an entire streaming response.
+    /// Largest sum of the messages of a response in bytes, for server-streaming and bidirectional methods.
     ///
-    /// When `Some(n)`, the streaming adapter aborts the stream with
-    /// `tonic::Status::resource_exhausted` once the cumulative encoded message
-    /// bytes exceed `n`. The stream yields the error item and then terminates.
-    ///
-    /// Per-message cap remains `max_message_size`. This limit applies to
-    /// server-streaming and bidirectional-streaming RPCs only; unary RPCs are
-    /// governed solely by `max_message_size`.
-    ///
-    /// Default: `None` (unbounded total response size).
+    /// The message that exceeds it is not sent, and the call ends with `RESOURCE_EXHAUSTED`. `None` is no limit.
     #[serde(default)]
     pub max_stream_response_bytes: Option<usize>,
 }

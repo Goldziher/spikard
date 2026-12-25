@@ -2,6 +2,7 @@
 
 use crate::claims::Claims;
 use crate::di::ResolvedDependencies;
+use crate::trace_context::TraceContext;
 use bytes::Bytes;
 use http::header::{AsHeaderName, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, TRANSFER_ENCODING};
 use http::{Extensions, HeaderMap, HeaderName, HeaderValue, Method, Uri};
@@ -46,7 +47,7 @@ fn parsed_json(value: Value) -> JsonCache {
 /// `Serialize` writes the JSON object that the generated bindings read. `headers` has one string for each name:
 /// repeated headers are joined with `, ` (`cookie` with `; `), and bytes that are not UTF-8 are replaced.
 /// `headers_multi` lists every value. `body` is what [`json`](Self::json) returns, so a body without a content type
-/// is parsed, and `null` when that is an error.
+/// is parsed, and `null` when that is an error. `trace_context` is the JSON form of a [`TraceContext`].
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct RequestData {
@@ -64,6 +65,8 @@ pub struct RequestData {
     json: JsonCache,
     claims: Option<Arc<Claims>>,
     request_id: Option<Arc<str>>,
+    /// Set on first use when the server did not set it. Shared, so that clones agree on it
+    trace_context: Arc<OnceLock<TraceContext>>,
     remote_addr: Option<SocketAddr>,
     dependencies: Option<Arc<ResolvedDependencies>>,
     extensions: Extensions,
@@ -126,6 +129,7 @@ impl RequestData {
                 json: Arc::default(),
                 claims: None,
                 request_id: None,
+                trace_context: Arc::default(),
                 remote_addr: None,
                 dependencies: None,
                 extensions: Extensions::new(),
@@ -313,6 +317,15 @@ impl RequestData {
         self.request_id.as_deref()
     }
 
+    /// The trace that the request belongs to
+    ///
+    /// The server continues the trace of the `traceparent` header. Without a valid one, the request starts a new trace.
+    /// Clones of a request share it. A request that did not pass the server starts a trace of its own.
+    #[must_use]
+    pub fn trace_context(&self) -> &TraceContext {
+        self.trace_context.get_or_init(TraceContext::new_root)
+    }
+
     /// The address of the peer that opened the connection
     #[must_use]
     pub const fn remote_addr(&self) -> Option<SocketAddr> {
@@ -386,6 +399,10 @@ impl RequestData {
 
     pub fn set_request_id(&mut self, id: impl Into<Arc<str>>) {
         self.request_id = Some(id.into());
+    }
+
+    pub fn set_trace_context(&mut self, context: TraceContext) {
+        self.trace_context = Arc::new(OnceLock::from(context));
     }
 
     pub const fn set_remote_addr(&mut self, addr: SocketAddr) {
@@ -494,6 +511,13 @@ impl RequestDataBuilder {
         self
     }
 
+    /// Set the trace that the request belongs to.
+    #[must_use]
+    pub fn trace_context(mut self, context: TraceContext) -> Self {
+        self.data.set_trace_context(context);
+        self
+    }
+
     /// Set the address of the peer.
     #[must_use]
     pub const fn remote_addr(mut self, addr: SocketAddr) -> Self {
@@ -549,7 +573,7 @@ impl Serialize for RequestData {
             .collect();
         let raw_body = (!self.body.is_empty()).then_some(&self.body[..]);
 
-        let mut state = serializer.serialize_struct("RequestData", 13)?;
+        let mut state = serializer.serialize_struct("RequestData", 14)?;
         state.serialize_field("path_params", &*self.path_params)?;
         state.serialize_field("query_params", &*self.query)?;
         state.serialize_field("validated_params", &self.validated_params())?;
@@ -563,6 +587,7 @@ impl Serialize for RequestData {
         state.serialize_field("path", self.path())?;
         state.serialize_field("claims", &self.claims())?;
         state.serialize_field("request_id", &self.request_id())?;
+        state.serialize_field("trace_context", self.trace_context())?;
         state.end()
     }
 }
@@ -583,6 +608,7 @@ struct WireRequest {
     path: String,
     claims: Option<Claims>,
     request_id: Option<String>,
+    trace_context: Option<TraceContext>,
 }
 
 impl TryFrom<WireRequest> for RequestData {
@@ -614,6 +640,9 @@ impl TryFrom<WireRequest> for RequestData {
         }
         if let Some(id) = wire.request_id {
             builder = builder.request_id(id);
+        }
+        if let Some(context) = wire.trace_context {
+            builder = builder.trace_context(context);
         }
         // `null` stands for an empty body or one that is not JSON; the bytes tell which.
         if !wire.body.is_null() {

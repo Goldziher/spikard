@@ -5,6 +5,7 @@ use crate::error::Error;
 use crate::rate_limiter::RateLimiter;
 use crate::server::policy::RoutePolicy;
 use crate::server::route_table::RouteFamily;
+use crate::telemetry::metrics::HttpMetrics;
 use axum::extract::{Request, State};
 use axum::http::Extensions;
 use axum::middleware::Next;
@@ -45,6 +46,7 @@ pub(crate) async fn enforce(State(state): State<LayerState>, mut request: Reques
         .unwrap_or(ClientAddress(None));
     let policy = state.policy_of(request.extensions());
     if let Err(error) = check(&policy, address) {
+        HttpMetrics::rate_limited(request.extensions());
         return error.into_axum();
     }
     if policy.family == RouteFamily::JsonRpc
@@ -87,7 +89,7 @@ pub(crate) fn check_call(policy: &RoutePolicy, extensions: &Extensions) -> Resul
         return Ok(());
     }
     let address = extensions.get::<ClientAddress>().copied();
-    check(policy, address.unwrap_or(ClientAddress(None)))
+    check(policy, address.unwrap_or(ClientAddress(None))).inspect_err(|_| HttpMetrics::rate_limited(extensions))
 }
 
 #[cfg(test)]

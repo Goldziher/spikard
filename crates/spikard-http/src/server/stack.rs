@@ -25,7 +25,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use tower::util::MapResponseLayer;
 use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
-use tower_http::trace::TraceLayer;
 
 /// What the stack needs besides the routes.
 pub(crate) struct Stack {
@@ -35,8 +34,6 @@ pub(crate) struct Stack {
     pub(crate) security_headers: SecurityHeaders,
     #[cfg(feature = "unstable-grpc")]
     pub(crate) grpc: Option<GrpcServices>,
-    /// `ServerConfig::enable_http_trace`
-    pub(crate) http_trace: bool,
 }
 
 impl Stack {
@@ -46,8 +43,9 @@ impl Stack {
     ///    step 9 with the settings of its policy, except for an upgrade.
     /// 2. Register the endpoints and merge the attached routers without their fallbacks, in step 9 with the default
     ///    policy. Set the 404 and the 405 problem.
-    /// 3. Apply, from the outside in: the security headers, the sensitive headers, step 1,
-    ///    [`select_policy`](super::layers::select_policy), then steps 2 to 8 and the gRPC services.
+    /// 3. Apply, from the outside in: the security headers, the sensitive headers, the
+    ///    mark of a gRPC call, step 1, [`select_policy`](super::layers::select_policy), then steps 2 to 8 and the gRPC
+    ///    services.
     ///
     /// The security headers are outside step 1, so that the response for a panic has them too.
     pub(crate) fn assemble(self, table: RouteTable) -> AxumRouter {
@@ -63,7 +61,6 @@ impl Stack {
             security_headers,
             #[cfg(feature = "unstable-grpc")]
             grpc,
-            http_trace,
         } = self;
 
         #[cfg(feature = "unstable-grpc")]
@@ -78,18 +75,15 @@ impl Stack {
             .layer(from_fn_with_state(state.clone(), rate_limit::enforce))
             .layer(from_fn_with_state(state.clone(), body_limit::enforce))
             .layer(from_fn_with_state(state.clone(), timeout::enforce))
-            .layer(from_fn_with_state(state.clone(), cors::apply));
-        if http_trace {
-            router = router.layer(TraceLayer::new_for_http());
-        }
-        router = router
+            .layer(from_fn_with_state(state.clone(), cors::apply))
             .layer(from_fn_with_state(state.clone(), request_id::identify))
-            .layer(from_fn_with_state(state.clone(), select_policy));
+            .layer(from_fn_with_state(state.clone(), select_policy))
+            .layer(from_fn_with_state(state, shield::catch_panic));
+        // ~keep Outside step 1, so that the client gets a gRPC status for a panic too.
         #[cfg(feature = "unstable-grpc")]
         if has_grpc {
             router = router.layer(from_fn(grpc_routing::mark_call));
         }
-        router = router.layer(from_fn_with_state(state, shield::catch_panic));
         if !credential_headers.is_empty() {
             router = router.layer(SetSensitiveRequestHeadersLayer::new(credential_headers));
         }

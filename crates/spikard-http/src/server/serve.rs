@@ -1,7 +1,9 @@
 //! The accept loop, and the order in which a server ends.
 
 use super::idle::{WriteLimit, WriteStall};
-use super::shutdown::{Outcome, ServerDrain, ServerHandle, ServerState, Shutdown, StopSignals};
+#[cfg(feature = "unstable-grpc")]
+use super::response_progress;
+use super::shutdown::{Outcome, ServerDrain, ServerHandle, ServerState, ServingState, Shutdown, StopSignals};
 use crate::config::ServerLimits;
 use crate::error::ServerError;
 #[cfg(feature = "unstable-grpc")]
@@ -11,9 +13,17 @@ use axum::Router as AxumRouter;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::Request;
+#[cfg(feature = "unstable-grpc")]
+use bytes::Bytes;
 use futures::FutureExt;
 use hyper::body::Incoming;
+#[cfg(feature = "unstable-grpc")]
+use hyper::rt::Executor;
 use hyper::server::conn::http1;
+#[cfg(feature = "unstable-grpc")]
+use hyper::server::conn::http2;
+#[cfg(feature = "unstable-grpc")]
+use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
 use std::io;
@@ -22,6 +32,8 @@ use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
+#[cfg(feature = "unstable-grpc")]
+use tokio::io::AsyncReadExt;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
@@ -40,6 +52,10 @@ const ABORTED_HANDLER_LIMIT: Duration = Duration::from_secs(1);
 /// How long an aborted WebSocket can still use its socket, to send its close frame. This is a part of
 /// [`ABORTED_HANDLER_LIMIT`].
 const CLOSE_FRAME_LIMIT: Duration = Duration::from_millis(500);
+
+/// What an HTTP/2 client sends first. No HTTP/1 request starts like this.
+#[cfg(feature = "unstable-grpc")]
+const HTTP2_PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
 /// Start the server in a task of its own.
 ///
@@ -159,10 +175,13 @@ impl Listening {
                 let connections = usize::try_from(connections).unwrap_or(usize::MAX);
                 Arc::new(Semaphore::new(connections.min(Semaphore::MAX_PERMITS)))
             }),
-            header_read_timeout: limits.header_read_timeout,
+            protocol: Protocol {
+                header_read_timeout: limits.header_read_timeout,
+                #[cfg(feature = "unstable-grpc")]
+                http2,
+            },
             stream_idle_timeout: limits.stream_idle_timeout,
-            #[cfg(feature = "unstable-grpc")]
-            http2,
+            state: ServingState::new(&resources),
         };
         // ~keep An upgraded socket is in a task of its own, which goes on when this future is dropped.
         let _disconnect_on_drop = connections.disconnect.clone().drop_guard();
@@ -221,7 +240,8 @@ fn socket_address(host: &str, port: u16) -> Result<SocketAddr, ServerError> {
 struct Connections {
     /// Has a token for each open socket
     open: TaskTracker,
-    /// Has a token for each task that owns a WebSocket or SSE handler, which can outlive the socket
+    /// Has a token for each task that owns a WebSocket or SSE handler, which can outlive the socket, and for each request
+    /// of an HTTP/2 connection
     handlers: TaskTracker,
     /// Cancelled when a connection takes no further request
     finish: CancellationToken,
@@ -231,12 +251,20 @@ struct Connections {
     disconnect: CancellationToken,
     /// `None` when the number of connections has no limit
     permits: Option<Arc<Semaphore>>,
-    header_read_timeout: Option<Duration>,
-    /// How long a write may wait, until step 4 sets the limit of the route
+    protocol: Protocol,
+    /// How long a write may wait. Step 4 replaces it with the limit of the route, for an HTTP/2 connection per request
     stream_idle_timeout: Option<Duration>,
+    /// What the readiness endpoint reads
+    state: ServingState,
+}
+
+/// How the server speaks to a client.
+#[derive(Debug, Clone, Copy)]
+struct Protocol {
+    /// How long a client has for the head of an HTTP/1 request, or for the preface of HTTP/2
+    header_read_timeout: Option<Duration>,
     /// `None` when the server speaks HTTP/1 only
     #[cfg(feature = "unstable-grpc")]
-    #[allow(dead_code, reason = "the connections do not speak HTTP/2 yet (#192)")]
     http2: Option<Http2Settings>,
 }
 
@@ -279,6 +307,8 @@ impl Connections {
             let (stream, peer) = accept_one(&listener).await;
             let socket = Socket {
                 stream,
+                #[cfg(feature = "unstable-grpc")]
+                unread: Bytes::new(),
                 write_stall: WriteStall::new(WriteLimit::new(self.stream_idle_timeout)),
                 read_disconnected: Box::pin(self.disconnect.clone().cancelled_owned()),
                 write_disconnected: Box::pin(self.disconnect.clone().cancelled_owned()),
@@ -289,12 +319,13 @@ impl Connections {
                 socket,
                 peer,
                 router.clone(),
-                self.header_read_timeout,
+                self.protocol,
                 self.finish.clone(),
                 ServerDrain {
                     abort: self.abort.clone(),
                     handlers: self.handlers.clone(),
                 },
+                self.state.clone(),
             ));
         }
     }
@@ -322,39 +353,109 @@ fn is_error_of_the_client(error: &io::Error) -> bool {
     )
 }
 
-/// Serve the requests of one connection over HTTP/1.
+/// Serve the requests of one connection, over HTTP/2 when the server and the client both speak it, else over HTTP/1.
 ///
-/// `finish` lets the request in progress end and closes an idle connection. `drain.abort` closes the connection at once.
+/// `finish` lets the requests in progress end and closes an idle connection. `drain.abort` closes the connection at once.
 async fn serve_connection(
     socket: Socket,
     peer: SocketAddr,
     router: AxumRouter,
-    header_read_timeout: Option<Duration>,
+    protocol: Protocol,
     finish: CancellationToken,
     drain: ServerDrain,
+    state: ServingState,
 ) {
-    let write_limit = socket.write_stall.limit.clone();
     let abort = drain.abort.clone();
+    let write_limit = socket.write_stall.limit.clone();
+    #[cfg(feature = "unstable-grpc")]
+    let mut socket = socket;
+    #[cfg(feature = "unstable-grpc")]
+    let http2 = match protocol.http2 {
+        None => None,
+        Some(settings) => {
+            let is_http2 = tokio::select! {
+                // ~keep A request that has arrived is answered, also when the server is about to end.
+                biased;
+                is_http2 = socket.detect_http2(protocol.header_read_timeout) => is_http2,
+                () = finish.cancelled() => return,
+                () = abort.cancelled() => return,
+            };
+            match is_http2 {
+                Ok(is_http2) => {
+                    let tasks = RequestTasks {
+                        drain: drain.clone(),
+                        write_limit: write_limit.get(),
+                    };
+                    is_http2.then_some((settings, tasks))
+                }
+                Err(error) => {
+                    tracing::debug!(%peer, %error, "the connection ended before its first request");
+                    return;
+                }
+            }
+        }
+    };
+
+    #[cfg(feature = "unstable-grpc")]
+    if let Some((settings, tasks)) = http2 {
+        let service = service_fn(move |request: Request<Incoming>| {
+            response_progress::answer(router.clone(), with_connection(request, peer, &drain, &state))
+        });
+        let connection = http2_builder(settings, tasks).serve_connection(TokioIo::new(socket), service);
+        drive(connection, http2::Connection::graceful_shutdown, peer, &finish, &abort).await;
+        return;
+    }
+
     let service = ServiceExt::<Request<Body>>::map_request(router, move |request: Request<Incoming>| {
-        let mut request = request.map(Body::new);
-        let extensions = request.extensions_mut();
-        extensions.insert(ConnectInfo(peer));
-        extensions.insert(write_limit.clone());
-        extensions.insert(drain.clone());
+        let mut request = with_connection(request, peer, &drain, &state);
+        request.extensions_mut().insert(write_limit.clone());
         request
     });
+    let service = TowerToHyperService::new(service);
     // ~keep The builder of hyper-util that detects the protocol ignores `http1_only` for a connection with upgrades, and
     // has no timeout for the first bytes.
     let mut builder = http1::Builder::new();
     builder
         .timer(TokioTimer::new())
-        .header_read_timeout(header_read_timeout);
-    let connection = builder
-        .serve_connection(TokioIo::new(socket), TowerToHyperService::new(service))
-        .with_upgrades();
-    let mut connection = pin!(connection);
+        .header_read_timeout(protocol.header_read_timeout);
+    let connection = builder.serve_connection(TokioIo::new(socket), service).with_upgrades();
+    drive(
+        connection,
+        http1::UpgradeableConnection::graceful_shutdown,
+        peer,
+        &finish,
+        &abort,
+    )
+    .await;
+}
 
-    let mut is_finishing = false;
+/// The request as the router takes it, with what the steps need to know about its connection.
+fn with_connection(
+    request: Request<Incoming>,
+    peer: SocketAddr,
+    drain: &ServerDrain,
+    state: &ServingState,
+) -> Request<Body> {
+    let mut request = request.map(Body::new);
+    let extensions = request.extensions_mut();
+    extensions.insert(ConnectInfo(peer));
+    extensions.insert(drain.clone());
+    extensions.insert(state.clone());
+    request
+}
+
+/// Poll a connection until it ends. `stop` tells it to take no further request.
+async fn drive<C>(
+    connection: C,
+    stop: impl FnOnce(Pin<&mut C>) + Send,
+    peer: SocketAddr,
+    finish: &CancellationToken,
+    abort: &CancellationToken,
+) where
+    C: Future<Output = hyper::Result<()>> + Send,
+{
+    let mut connection = pin!(connection);
+    let mut stop = Some(stop);
     loop {
         tokio::select! {
             result = connection.as_mut() => {
@@ -363,12 +464,54 @@ async fn serve_connection(
                 }
                 return;
             }
-            () = finish.cancelled(), if !is_finishing => {
-                is_finishing = true;
-                connection.as_mut().graceful_shutdown();
+            () = finish.cancelled(), if stop.is_some() => {
+                if let Some(stop) = stop.take() {
+                    stop(connection.as_mut());
+                }
             }
             () = abort.cancelled() => return,
         }
+    }
+}
+
+#[cfg(feature = "unstable-grpc")]
+fn http2_builder(settings: Http2Settings, tasks: RequestTasks) -> http2::Builder<RequestTasks> {
+    let mut builder = http2::Builder::new(tasks);
+    builder
+        .timer(TokioTimer::new())
+        .max_concurrent_streams(settings.max_concurrent_streams);
+    if let Some(keep_alive) = settings.keep_alive {
+        builder
+            .keep_alive_interval(keep_alive.interval)
+            .keep_alive_timeout(keep_alive.timeout);
+    }
+    builder
+}
+
+/// Runs each request of an HTTP/2 connection in a task of its own, which the server waits for and can abort. The task ends
+/// when the client takes no data of the response for too long.
+#[cfg(feature = "unstable-grpc")]
+#[derive(Clone)]
+struct RequestTasks {
+    drain: ServerDrain,
+    /// The limit of the server, until step 4 sets the one of the route
+    write_limit: Option<Duration>,
+}
+
+#[cfg(feature = "unstable-grpc")]
+impl<F> Executor<F> for RequestTasks
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    fn execute(&self, request: F) {
+        let ServerDrain { abort, handlers } = self.drain.clone();
+        let write_limit = self.write_limit;
+        tokio::spawn(handlers.track_future(async move {
+            tokio::select! {
+                () = abort.cancelled() => {}
+                () = response_progress::watch(write_limit, request) => {}
+            }
+        }));
     }
 }
 
@@ -378,6 +521,9 @@ async fn serve_connection(
 /// task of the connection.
 struct Socket {
     stream: TcpStream,
+    /// Received by [`Socket::detect_http2`], and still to be read by the connection
+    #[cfg(feature = "unstable-grpc")]
+    unread: Bytes,
     write_stall: WriteStall,
     // ~keep One for each direction, because a future wakes only the task that polled it last.
     read_disconnected: Pin<Box<WaitForCancellationFutureOwned>>,
@@ -391,6 +537,32 @@ impl Socket {
     fn writer(&mut self, context: &mut Context<'_>) -> io::Result<Pin<&mut TcpStream>> {
         check_open(&mut self.write_disconnected, context)?;
         Ok(Pin::new(&mut self.stream))
+    }
+
+    /// Read until it is clear whether the client speaks HTTP/2. The connection reads the same bytes again.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the client does not send enough within `limit`, or when the socket fails.
+    #[cfg(feature = "unstable-grpc")]
+    async fn detect_http2(&mut self, limit: Option<Duration>) -> io::Result<bool> {
+        let mut received = [0; HTTP2_PREFACE.len()];
+        let mut length = 0;
+        let read = async {
+            while length < received.len() && HTTP2_PREFACE.starts_with(&received[..length]) {
+                match self.read(&mut received[length..]).await? {
+                    0 => break,
+                    count => length += count,
+                }
+            }
+            Ok::<_, io::Error>(())
+        };
+        match limit {
+            Some(limit) => timeout(limit, read).await??,
+            None => read.await?,
+        }
+        self.unread = Bytes::copy_from_slice(&received[..length]);
+        Ok(received == *HTTP2_PREFACE)
     }
 }
 
@@ -411,6 +583,12 @@ impl AsyncRead for Socket {
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
         check_open(&mut self.read_disconnected, context)?;
+        #[cfg(feature = "unstable-grpc")]
+        if !self.unread.is_empty() {
+            let length = self.unread.len().min(buffer.remaining());
+            buffer.put_slice(&self.unread.split_to(length));
+            return Poll::Ready(Ok(()));
+        }
         Pin::new(&mut self.stream).poll_read(context, buffer)
     }
 }

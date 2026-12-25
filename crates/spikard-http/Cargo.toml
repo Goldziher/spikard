@@ -19,8 +19,8 @@ default = []
 # Fetch the public keys of a JWT issuer from a JWKS URL. It has no effect on wasm32.
 jwks = ["dep:ureq"]
 # Preview of gRPC, outside the stability policy (ADR 0037). It has no effect on wasm32.
-# ~keep hyper-util is named here so that HTTP/2 does not depend on the features that tonic turns on.
-unstable-grpc = ["dep:tonic", "hyper-util/http2", "hyper-util/server-auto"]
+# ~keep hyper is named here so that HTTP/2 does not depend on the features that tonic turns on.
+unstable-grpc = ["dep:tonic", "hyper/http2"]
 
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -30,6 +30,7 @@ dashmap = "6.2"
 governor = { version = "0.10", default-features = false, features = ["std"] }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
+metrics = "0.25"
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"], optional = true }
@@ -107,6 +108,8 @@ tracing-subscriber.workspace = true
 # A client that sees the frames of the connection, for the HTTP/2 settings of gRPC
 h2 = "0.4"
 tokio = { workspace = true, features = ["test-util"] }
+# The library itself has no use for the feature `trace`; a test checks that such a layer of an application is safe
+tower-http = { workspace = true, features = ["trace"] }
 
 [[test]]
 name = "grpc_server_integration"

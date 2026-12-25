@@ -1,0 +1,296 @@
+[
+  {
+    "id": "health_liveness",
+    "description": "The liveness endpoint answers 200 while the server runs",
+    "category": "health",
+    "features": [
+      "server_config"
+    ],
+    "server_config": {
+      "health": {}
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/orders",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/livez"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "status": "ok"
+        }
+      }
+    },
+    "tags": [
+      "health",
+      "liveness"
+    ]
+  },
+  {
+    "id": "health_readiness",
+    "description": "The readiness endpoint answers 200 when the server takes requests",
+    "category": "health",
+    "features": [
+      "server_config"
+    ],
+    "server_config": {
+      "health": {}
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/orders",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/readyz"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "status": "ok"
+        }
+      }
+    },
+    "tags": [
+      "health",
+      "readiness"
+    ]
+  },
+  {
+    "id": "health_custom_liveness_path",
+    "description": "The liveness endpoint has the path of the configuration",
+    "category": "health",
+    "features": [
+      "server_config"
+    ],
+    "server_config": {
+      "health": {
+        "liveness_path": "/internal/live",
+        "readiness_path": "/internal/ready"
+      }
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/orders",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/internal/live"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "status": "ok"
+        }
+      }
+    },
+    "tags": [
+      "health",
+      "liveness",
+      "custom_path"
+    ]
+  },
+  {
+    "id": "health_custom_readiness_path",
+    "description": "The readiness endpoint has the path of the configuration",
+    "category": "health",
+    "features": [
+      "server_config"
+    ],
+    "server_config": {
+      "health": {
+        "liveness_path": "/internal/live",
+        "readiness_path": "/internal/ready"
+      }
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/orders",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/internal/ready"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "status": "ok"
+        }
+      }
+    },
+    "tags": [
+      "health",
+      "readiness",
+      "custom_path"
+    ]
+  },
+  {
+    "id": "health_liveness_is_off_by_default",
+    "description": "A server without health settings has no liveness endpoint",
+    "category": "health",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/orders",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/livez"
+      },
+      "expected_response": {
+        "status_code": 404,
+        "headers": {
+          "content-type": "application/problem+json; charset=utf-8"
+        },
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/not-found",
+          "title": "Resource Not Found",
+          "status": 404,
+          "detail": "No route matches the request",
+          "code": "not_found"
+        }
+      }
+    },
+    "tags": [
+      "health",
+      "defaults"
+    ]
+  },
+  {
+    "id": "health_readiness_is_off_by_default",
+    "description": "A server without health settings has no readiness endpoint",
+    "category": "health",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/orders",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/readyz"
+      },
+      "expected_response": {
+        "status_code": 404,
+        "headers": {
+          "content-type": "application/problem+json; charset=utf-8"
+        },
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/not-found",
+          "title": "Resource Not Found",
+          "status": 404,
+          "detail": "No route matches the request",
+          "code": "not_found"
+        }
+      }
+    },
+    "tags": [
+      "health",
+      "defaults"
+    ]
+  },
+  {
+    "id": "negative_control_health",
+    "description": "Negative control for health: the handler has another path and another body, so only the framework can give this answer; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "health",
+    "features": [
+      "server_config"
+    ],
+    "server_config": {
+      "health": {}
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/orders",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/livez"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        },
+        "body": {
+          "status": "ok"
+        }
+      }
+    },
+    "tags": [
+      "negative-control"
+    ]
+  }
+]

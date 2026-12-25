@@ -89,7 +89,11 @@ fn logged_request_id(marker: &str) -> String {
         .filter(|event| event.level == Level::ERROR && event.fields.values().any(|value| value.contains(marker)))
         .collect();
     assert_eq!(events.len(), 1, "{marker}: {events:?}");
-    events[0].span_fields.get("request_id").expect("a request ID").clone()
+    events[0]
+        .span_fields
+        .get("http.request.id")
+        .expect("a request ID")
+        .clone()
 }
 
 /// The problem of a failed request with the ID `req-1`.
@@ -162,7 +166,7 @@ async fn a_failed_hook_follows_the_switch() {
 
 #[tokio::test]
 async fn a_failed_json_rpc_call_follows_the_switch() {
-    for (expose, marker, details) in [
+    for (expose, marker, detail) in [
         (false, "hidden-rpc-marker", HIDDEN),
         (true, "shown-rpc-marker", "the handler failed: shown-rpc-marker"),
     ] {
@@ -174,7 +178,9 @@ async fn a_failed_json_rpc_call_follows_the_switch() {
             .await
             .json();
 
-        assert_eq!(response["error"]["data"], json!({"details": details}));
+        let problem = &response["error"]["data"];
+        assert_eq!(problem["code"], "internal_server_error");
+        assert_eq!(problem["detail"], detail);
         assert_eq!(logged(marker), 1, "{marker}");
     }
 }

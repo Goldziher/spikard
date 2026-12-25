@@ -281,10 +281,10 @@ async fn params_are_validated_against_the_request_schema() {
         assert_eq!(response["id"], id);
         assert_eq!(response["error"]["code"], -32602, "{response}");
         assert!(response.get("result").is_none(), "{response}");
-        let details = &response["error"]["data"]["details"];
-        assert_eq!(details["status"], 422, "{response}");
-        assert_eq!(details["code"], "validation_error", "{response}");
-        let errors = details["errors"].as_array().expect("validation errors");
+        let problem = &response["error"]["data"];
+        assert_eq!(problem["status"], 422, "{response}");
+        assert_eq!(problem["code"], "validation_error", "{response}");
+        let errors = problem["errors"].as_array().expect("validation errors");
         assert!(!errors.is_empty(), "{response}");
     }
 }
@@ -327,11 +327,13 @@ async fn params_are_json_whatever_content_type_the_request_repeats() {
 }
 
 #[tokio::test]
-async fn a_plain_text_handler_error_stays_a_string() {
+async fn the_text_of_a_handler_error_is_the_detail_of_its_problem() {
     let response = call_rpc(&json!({"jsonrpc": "2.0", "method": "subtract", "params": [], "id": 1})).await;
 
-    assert_eq!(response["error"]["code"], -32603);
-    assert_eq!(response["error"]["data"], json!({"details": "no operands in []"}));
+    assert_eq!(response["error"]["code"], -32602);
+    assert_eq!(response["error"]["data"]["status"], 400);
+    assert_eq!(response["error"]["data"]["code"], "bad_request");
+    assert_eq!(response["error"]["data"]["detail"], "no operands in []");
 }
 
 #[tokio::test]
@@ -359,11 +361,9 @@ async fn an_error_response_is_not_a_result() {
     let response = call(&server, &json!({"jsonrpc": "2.0", "method": "find", "id": 1})).await;
 
     assert!(response.get("result").is_none(), "{response}");
-    assert_eq!(response["error"]["code"], -32603);
-    assert_eq!(
-        response["error"]["data"],
-        json!({"details": {"title": "No such order"}})
-    );
+    assert_eq!(response["error"]["code"], -32004);
+    assert_eq!(response["error"]["data"]["code"], "not_found");
+    assert_eq!(response["error"]["data"]["body"], json!({"title": "No such order"}));
 }
 
 #[tokio::test]
@@ -375,9 +375,9 @@ async fn a_problem_that_the_handler_chose_is_the_error_data() {
 
     let response = call(&server, &json!({"jsonrpc": "2.0", "method": "close", "id": 1})).await;
 
-    let details = &response["error"]["data"]["details"];
-    assert_eq!(response["error"]["code"], -32603);
-    assert_eq!(details["status"], 409, "{response}");
-    assert_eq!(details["code"], "conflict", "{response}");
-    assert_eq!(details["detail"], "The order is closed", "{response}");
+    let problem = &response["error"]["data"];
+    assert_eq!(response["error"]["code"], -32000);
+    assert_eq!(problem["status"], 409, "{response}");
+    assert_eq!(problem["code"], "conflict", "{response}");
+    assert_eq!(problem["detail"], "The order is closed", "{response}");
 }

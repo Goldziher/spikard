@@ -129,9 +129,10 @@ impl PolicyResolver {
         Arc::new(self.server_policy(RouteFamily::Fallback, false))
     }
 
-    /// The policy of a route that the server registers itself, such as a documentation page.
+    /// The policy of a route that the server registers itself, such as a documentation page. A health endpoint is
+    /// always public, because an orchestrator has no credentials.
     pub(crate) fn resolve_service(&mut self, family: RouteFamily, template: &str) -> Arc<RoutePolicy> {
-        let public = self.is_public(&[template]);
+        let public = self.is_public(&[template]) || family == RouteFamily::Health;
         Arc::new(self.server_policy(family, public))
     }
 
@@ -601,6 +602,17 @@ mod tests {
         assert!(!is_public("/docs"));
         assert!(!is_public("/docs-internal"));
         assert!(!is_public("/{*path}"));
+    }
+
+    #[test]
+    fn a_health_endpoint_is_public_without_being_listed() {
+        let mut resolver = resolver(&protected());
+
+        let health = resolver.resolve_service(RouteFamily::Health, "/readyz");
+
+        assert!(health.public);
+        assert!(health.jwt.is_none());
+        assert!(health.api_key.is_none());
     }
 
     #[test]

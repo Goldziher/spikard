@@ -64,6 +64,7 @@ CATEGORY_MAP: dict[str, list[str]] = {
     "graphql_schema": [],
     "grpc": [],  # no testing_data counterpart at all
     "headers": ["headers"],
+    "health": [],  # crates/spikard-http/tests/health.rs runs it
     "http_methods": ["http_methods"],
     "json_bodies": ["json_bodies"],
     "jsonrpc": [],  # testing_data/jsonrpc holds an RPC method schema catalogue, not http fixtures
@@ -85,6 +86,7 @@ CATEGORY_MAP: dict[str, list[str]] = {
     "static_files": ["static_files"],
     "status_codes": ["status_codes"],
     "streaming": ["streaming"],
+    "trace_context": [],  # crates/spikard-http/tests/trace_context.rs runs it
     "upload": [],  # no testing_data counterpart at all
     "url_encoded": ["url_encoded"],
     "validation_errors": ["validation_errors"],

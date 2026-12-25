@@ -4,6 +4,7 @@ use crate::auth::credential_headers;
 use crate::error::BuildError;
 #[cfg(feature = "unstable-grpc")]
 use crate::grpc::{GrpcConfig, GrpcService};
+use crate::health::{self, NamedCheck, ReadinessCheck};
 use crate::jsonrpc::JsonRpcDispatcher;
 use crate::server::api_documents::{self, DocumentEndpoint};
 use crate::server::client_address::TrustedProxies;
@@ -20,6 +21,7 @@ use crate::server::stack::Stack;
 use crate::server::{Step, static_files};
 use crate::service::{AppResources, AppService};
 use crate::sse::{ErasedSseRoute, SseProducerFactory, SseRoute};
+use crate::telemetry::Telemetry;
 use crate::websocket::{ErasedWebSocketRoute, WebSocketHandlerFactory, WebSocketRoute};
 use crate::{Handler, Route, RouteMetadata, ServerConfig};
 use axum::Router as AxumRouter;
@@ -52,6 +54,7 @@ pub struct RouterBuilder {
     attached: Vec<AxumRouter>,
     #[cfg(feature = "unstable-grpc")]
     grpc: Vec<(GrpcService, GrpcConfig)>,
+    readiness_checks: Vec<NamedCheck>,
     probe: StepProbe,
 }
 
@@ -66,6 +69,7 @@ impl RouterBuilder {
             attached: Vec::new(),
             #[cfg(feature = "unstable-grpc")]
             grpc: Vec::new(),
+            readiness_checks: Vec::new(),
             probe: StepProbe::default(),
         }
     }
@@ -128,6 +132,14 @@ impl RouterBuilder {
         self
     }
 
+    /// Ask `check` before the readiness endpoint says that the server takes requests.
+    ///
+    /// The endpoint exists only with [`ServerConfig::health`]. When a check fails, it answers 503 with `name`.
+    pub fn readiness_check(&mut self, name: impl Into<String>, check: impl ReadinessCheck) -> &mut Self {
+        self.readiness_checks.push(NamedCheck::new(name, check));
+        self
+    }
+
     /// Record each step of the pipeline that a request enters. For the tests of the order.
     #[doc(hidden)]
     pub fn trace(&mut self, steps: Arc<Mutex<Vec<Step>>>) -> &mut Self {
@@ -138,8 +150,8 @@ impl RouterBuilder {
     /// Build the application.
     ///
     /// First it calls [`ServerConfig::validate`]. Phase one puts every route in a `RouteTable`: the handler routes, the
-    /// connections, the attached routers, the static files, the API documents and their pages, and the JSON-RPC endpoint. A `PolicyResolver` gives each one
-    /// its policy. Then it checks the attached routers, adds the paths with a trailing slash and checks `ServerConfig::public_routes`. Phase two
+    /// connections, the attached routers, the static files, the API documents and their pages, the JSON-RPC endpoint and
+    /// the health endpoints. A `PolicyResolver` gives each one its policy. Then it checks the attached routers, adds the paths with a trailing slash and checks `ServerConfig::public_routes`. Phase two
     /// hands the table to `Stack::assemble`.
     ///
     /// # Errors
@@ -153,6 +165,7 @@ impl RouterBuilder {
             attached,
             #[cfg(feature = "unstable-grpc")]
             grpc,
+            readiness_checks,
             probe,
         } = self;
         config.validate()?;
@@ -181,7 +194,9 @@ impl RouterBuilder {
         routes.add_static_files()?;
         routes.add_documents(&metadata)?;
         routes.add_jsonrpc(supplied_openrpc)?;
+        routes.add_health(readiness_checks)?;
         let (table, policies) = routes.finish()?;
+        let telemetry = Telemetry::new(&config, &table)?;
 
         // Last, so that a build that fails starts no background task. ~keep
         let resources = Arc::new(AppResources::start(&config.background_tasks)?);
@@ -190,13 +205,13 @@ impl RouterBuilder {
                 policies: Arc::new(policies),
                 trusted_proxies: Arc::new(trusted_proxies),
                 resources: Arc::clone(&resources),
+                telemetry: Arc::new(telemetry),
                 probe,
             },
             credential_headers,
             security_headers,
             #[cfg(feature = "unstable-grpc")]
             grpc,
-            http_trace: config.enable_http_trace,
         };
         Ok(AppService::new(
             stack.assemble(table),
@@ -373,6 +388,24 @@ impl<'a> RouteCollector<'a> {
             dispatcher.into_service(),
         )?;
         self.add_document(api_documents::openrpc(&document))
+    }
+
+    /// Add the liveness and the readiness endpoint, if they are enabled.
+    fn add_health(&mut self, checks: Vec<NamedCheck>) -> Result<(), BuildError> {
+        let config = self.config;
+        let Some(health) = &config.health else {
+            if !checks.is_empty() {
+                tracing::warn!(
+                    ?checks,
+                    "readiness checks are registered, but `health` is not set, so nothing runs them"
+                );
+            }
+            return Ok(());
+        };
+        for (template, service) in health::endpoints(health, checks) {
+            self.add_service(RouteFamily::Health, Some(Method::GET), template, service)?;
+        }
+        Ok(())
     }
 
     /// The complete table and the policies of its routes.

@@ -4,6 +4,7 @@
 //! [`BuildError`] a route table that cannot be built, and `ServerError` a server that cannot bind,
 //! serve or drain.
 
+use crate::telemetry::names;
 use axum::body::Body;
 use axum::http::header::{ALLOW, CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, Method, Response, StatusCode};
@@ -310,12 +311,17 @@ impl Error {
         text
     }
 
-    /// Log a failure of the server with its cause, which [`to_problem`](Self::to_problem) hides. An error with
-    /// another status logs nothing.
+    /// Log the code of the problem and the cause that [`to_problem`](Self::to_problem) hides: at `error` level for a
+    /// failure of the server, and at `debug` level for a refused request.
     ///
     /// Every path that answers a request with an error calls it once; [`into_axum`](Self::into_axum) already does.
     pub(crate) fn log_failure(&self) {
         if !self.status().is_server_error() {
+            tracing::debug!(
+                code = self.problem_code(),
+                error = self.internal_detail(),
+                "request refused"
+            );
             return;
         }
         let failures = match self {
@@ -323,12 +329,57 @@ impl Error {
             _ => None,
         };
         tracing::error!(
-            code = self.code().as_str(),
+            code = self.problem_code(),
+            { names::EXCEPTION_TYPE.name } = self.host_exception(),
             error = %self,
             source = std::error::Error::source(self).map(tracing::field::display),
             failures = failures.map(tracing::field::debug),
             "request failed"
         );
+    }
+
+    /// Record the code of the problem, the cause that the client does not receive and the type of the host exception on
+    /// the span of the request, which must declare the three fields.
+    pub(crate) fn record_on(&self, span: &tracing::Span) {
+        if span.is_disabled() {
+            return;
+        }
+        span.record(names::PROBLEM_CODE.name, self.problem_code());
+        if let Some(detail) = self.internal_detail() {
+            span.record(names::ERROR_DETAIL.name, detail);
+        }
+        if let Some(type_name) = self.host_exception() {
+            span.record(names::EXCEPTION_TYPE.name, type_name);
+        }
+    }
+
+    /// The value of the span field `error.type`: the type of the host exception, or the code of the problem.
+    pub(crate) fn error_type(&self) -> &str {
+        self.host_exception().unwrap_or_else(|| self.code().as_str())
+    }
+
+    /// The type name of the exception that a host language raised.
+    fn host_exception(&self) -> Option<&str> {
+        match self {
+            Self::Internal { host_exception, .. } => host_exception.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// The code in the problem document, which can be one that the application chose.
+    fn problem_code(&self) -> &str {
+        match self {
+            Self::Problem(problem) => &problem.code,
+            _ => self.code().as_str(),
+        }
+    }
+
+    /// The text of the error and its causes, when it says more than the client may know.
+    ///
+    /// It is `None` for most refused requests: their text can quote the request, such as a value of the body or the
+    /// `Content-Type` header, and neither a span nor the log may show that.
+    fn internal_detail(&self) -> Option<String> {
+        (self.status().is_server_error() || self.cause().is_some()).then(|| self.with_causes())
     }
 
     /// The internal detail of the failure, for a hook. The client never receives it.
@@ -941,6 +992,51 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn only_what_the_server_hides_is_an_internal_detail() {
+        for (error, status, code) in every_variant() {
+            let is_hidden = status >= 500 || status == 401;
+            assert_eq!(error.internal_detail().is_some(), is_hidden, "{code}");
+        }
+
+        assert_eq!(
+            Error::internal("cannot open orders.db").internal_detail().as_deref(),
+            Some("the handler failed: cannot open orders.db")
+        );
+    }
+
+    #[test]
+    fn an_internal_detail_does_not_quote_the_request() {
+        let quoting = [
+            Error::BadRequest {
+                detail: MARKER.to_string(),
+            },
+            Error::MalformedBody {
+                detail: MARKER.to_string(),
+            },
+            Error::UnsupportedMediaType {
+                content_type: Some(MARKER.to_string()),
+            },
+            Error::Validation {
+                errors: vec![marked_field_error()],
+            },
+        ];
+        for error in quoting {
+            assert_eq!(error.internal_detail(), None, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn the_recorded_code_is_the_one_in_the_document() {
+        for (error, _, code) in every_variant() {
+            assert_eq!(error.problem_code(), code);
+        }
+
+        let mut problem = ProblemDetails::new("about:blank", "Payment Required", StatusCode::PAYMENT_REQUIRED);
+        problem.code = "out_of_credit".to_string();
+        assert_eq!(Error::from(problem).problem_code(), "out_of_credit");
     }
 
     #[test]

@@ -80,7 +80,7 @@ where
         };
         let in_request = context
             .event_scope(event)
-            .is_some_and(|mut scope| scope.any(|span| span.name() == "http.request"));
+            .is_some_and(|mut scope| scope.any(|span| span.name() == "http.server.request"));
         self.0.lock().unwrap_or_else(PoisonError::into_inner).push(Mismatch {
             level: *event.metadata().level(),
             code: fields.code,
@@ -500,8 +500,14 @@ async fn the_answer_to_a_json_rpc_call_is_checked() {
                 "jsonrpc": "2.0",
                 "error": {
                     "code": -32603,
-                    "message": "Internal error from handler",
-                    "data": {"details": "The response does not match its schema"}
+                    "message": "Internal error",
+                    "data": {
+                        "type": "https://goldziher.github.io/spikard/errors/response-validation-failed",
+                        "title": "Response Validation Failed",
+                        "status": 500,
+                        "detail": "The response does not match its schema",
+                        "code": "response_validation_failed"
+                    }
                 },
                 "id": 1
             }),

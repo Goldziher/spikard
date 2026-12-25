@@ -171,7 +171,6 @@ fn no_middleware() -> ServerConfig {
         jwt_auth: None,
         api_key_auth: None,
         lifecycle_hooks: None,
-        enable_http_trace: false,
         ..ServerConfig::default()
     }
 }

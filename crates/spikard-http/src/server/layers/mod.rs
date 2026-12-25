@@ -9,11 +9,14 @@
 //! | [`ClientAddress`] | [`select_policy`] | step 6, and [`admit`](super::pipeline::admit) for a JSON-RPC call |
 //! | [`CarrierToken`](rate_limit::CarrierToken) | step 6, on the JSON-RPC endpoint | [`admit`](super::pipeline::admit) |
 //! | `BackgroundHandle` | [`select_policy`] | handlers |
-//! | [`WriteLimit`](super::idle::WriteLimit) | the server, for each connection | step 4 sets the limit of the route |
+//! | [`WriteLimit`](super::idle::WriteLimit) | the server, for each HTTP/1 connection or HTTP/2 request | step 4 sets the limit of the route |
 //! | [`ServerDrain`](super::shutdown::ServerDrain) | the server | WebSocket and SSE connections |
+//! | [`ServingState`](super::shutdown::ServingState) | the server | the readiness endpoint |
 //! | [`RequestIdCell`] | step 1, empty | step 2 fills it, so that the problem of a panic can carry the ID |
 //! | [`FailureReport`] | step 1, empty | step 2 fills it when request IDs are off, so that a failure still has an ID |
-//! | `RequestSpanCell` | step 1, empty | step 2 fills it, so that a panic is logged in the span of the request |
+//! | `RequestSpanCell` | step 1, empty | step 2 fills and removes it, so that a panic is logged in the span of the request |
+//! | `TraceContext` | step 2 | step 7, for `RequestData::trace_context` |
+//! | `Arc<HttpMetrics>` | step 2 | the steps and streams that count something of their own |
 //! | `RequestData` without a body | step 7, after the `on_request` hooks | step 8 adds the claims, step 10 takes it |
 //! | `Claims` | step 8 | services that read the axum request themselves |
 //!
@@ -37,6 +40,7 @@ pub(crate) mod timeout;
 use super::client_address::TrustedProxies;
 use super::policy::{PolicyTable, RoutePolicy};
 use crate::service::AppResources;
+use crate::telemetry::Telemetry;
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::Extensions;
 use axum::middleware::Next;
@@ -88,6 +92,7 @@ pub(crate) struct LayerState {
     pub(crate) policies: Arc<PolicyTable>,
     pub(crate) trusted_proxies: Arc<TrustedProxies>,
     pub(crate) resources: Arc<AppResources>,
+    pub(crate) telemetry: Arc<Telemetry>,
     pub(crate) probe: StepProbe,
 }
 

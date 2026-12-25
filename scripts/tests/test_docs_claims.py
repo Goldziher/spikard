@@ -261,6 +261,29 @@ class DocsClaimsTests(unittest.TestCase):
         self.write("docs/guides/grpc-start.md", "# gRPC\n\nInstall the tools.\n")
         self.assert_reported('docs/guides/grpc-start.md: no "Rust-only preview" notice')
 
+    def test_grpc_notice_without_the_feature_fails(self) -> None:
+        """The notice of a gRPC page names the Cargo feature, and a mention further down does not count."""
+        self.write("docs/guides/grpc-start.md", f"# gRPC\n\n{NOTICE}\nTurn on `unstable-grpc`.\n")
+        self.assert_reported("docs/guides/grpc-start.md: the preview notice does not name the feature `unstable-grpc`")
+        named = NOTICE.replace("GraphQL handlers.", "gRPC handlers.\n    Turn on `unstable-grpc`.")
+        self.write("docs/guides/grpc-start.md", f"# gRPC\n\n{named}\nInstall the tools.\n")
+        code, output = self.check(self.root)
+        assert code == 0, output
+
+    def test_denied_preview_fails(self) -> None:
+        """A page that says the Rust crates cannot serve the protocols is out of date, also below the notice."""
+        for page in ("docs/index.md", "docs/guides/graphql.md"):
+            text = (self.root / page).read_text(encoding="utf-8")
+            for claim in (
+                "No package can serve a gRPC method yet.",
+                "Spikard cannot serve gRPC methods yet.",
+                "gRPC is planned as a second preview in the Rust crates only.",
+            ):
+                with self.subTest(page=page, claim=claim):
+                    self.write(page, f"{text}\n{claim}\n")
+                    self.assert_reported(f"{page}: says that the Rust crates do not serve gRPC or GraphQL")
+            self.write(page, text)
+
     def test_labelled_preview_and_code_generation_pass(self) -> None:
         """A label, a denial, a plan, and what the generators do are not claims."""
         self.append(

@@ -42,11 +42,12 @@
 //! ```
 
 use crate::handler_trait::{Handler, HandlerCapabilities, HandlerResult, RequestData};
+use crate::telemetry::names;
 use spikard_core::di::{DependencyContainer, ResolvedDependencies};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use tracing::{Instrument, info_span, instrument};
+use tracing::{Instrument, Span, info_span};
 
 /// Handler wrapper that resolves dependencies before calling the inner handler
 ///
@@ -117,7 +118,7 @@ impl CleanupGuard {
     async fn run(mut self) {
         // ~keep Clone, not take: a cancellation during the cleanup must leave the rest to `drop`.
         if let Some(resolved) = self.0.clone() {
-            resolved.cleanup().instrument(info_span!("cleanup_dependencies")).await;
+            resolved.cleanup().await;
         }
         self.0 = None;
     }
@@ -128,20 +129,27 @@ impl Drop for CleanupGuard {
         if let Some(resolved) = self.0.take()
             && let Ok(runtime) = tokio::runtime::Handle::try_current()
         {
-            runtime.spawn(async move { resolved.cleanup().await }.instrument(info_span!("cleanup_dependencies")));
+            runtime.spawn(async move { resolved.cleanup().await }.in_current_span());
         }
     }
+}
+
+/// The span around the call of a handler. `name` is the one of its route.
+pub(crate) fn handler_span(name: Option<&str>) -> Span {
+    info_span!(names::HANDLER_SPAN.name, { names::CODE_FUNCTION_NAME.name } = name)
 }
 
 /// Resolve `keys`, call the handler with the request that carries them, and clean them up.
 ///
 /// A dependency factory sees the whole request; the handler sees what its `capabilities` ask for. The cleanup also
-/// runs when a dependency fails, the handler panics or the request is cancelled.
+/// runs when a dependency fails, the handler panics or the request is cancelled. The resolution and the call of the
+/// handler have a span each; `name` is the one for [`handler_span`].
 pub(crate) async fn call_with_dependencies(
     handler: &dyn Handler,
     capabilities: &HandlerCapabilities,
     container: &DependencyContainer,
     keys: &[String],
+    name: Option<&str>,
     mut request: RequestData,
 ) -> HandlerResult {
     let mut resolved = ResolvedDependencies::new();
@@ -149,7 +157,10 @@ pub(crate) async fn call_with_dependencies(
 
     let resolution = container
         .resolve_into(keys, &request, &mut resolved)
-        .instrument(info_span!("resolve_dependencies", count = keys.len()))
+        .instrument(info_span!(
+            names::DEPENDENCIES_SPAN.name,
+            { names::DEPENDENCY_COUNT.name } = keys.len()
+        ))
         .await;
     if let Err(error) = resolution {
         guard.run().await;
@@ -158,7 +169,9 @@ pub(crate) async fn call_with_dependencies(
 
     request.set_dependencies(Arc::new(resolved));
     capabilities.restrict(&mut request);
-    let result = handler.call(request).await;
+    let result = async move { handler.call(request).await }
+        .instrument(handler_span(name))
+        .await;
     guard.run().await;
     result
 }
@@ -168,7 +181,6 @@ impl Handler for DependencyInjectingHandler {
         self.inner.capabilities()
     }
 
-    #[instrument(skip(self, request), fields(deps = ?self.required_dependencies))]
     fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             call_with_dependencies(
@@ -176,6 +188,7 @@ impl Handler for DependencyInjectingHandler {
                 &self.inner.capabilities(),
                 &self.container,
                 &self.required_dependencies,
+                None,
                 request,
             )
             .await

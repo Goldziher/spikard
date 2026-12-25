@@ -1,19 +1,28 @@
-//! gRPC request routing and multiplexing
+//! gRPC calls beside the routes of an application.
 //!
-//! This module handles routing gRPC requests to the appropriate handlers
-//! and multiplexing between HTTP/1.1 REST and HTTP/2 gRPC traffic.
+//! A call that fails is a problem response for the steps of the pipeline, so that their logs and hooks see it like any
+//! other failure. [`mark_call`] turns it into a gRPC status when it leaves the pipeline.
 
-use crate::error::{BuildError, ConfigError, Error};
-use crate::grpc::framing::{GRPC_MESSAGE_HEADER_LEN, encode_grpc_message, parse_unary_grpc_message};
-use crate::grpc::{GrpcConfig, GrpcRegistry, GrpcService, Http2Settings, RpcMode, parse_grpc_path};
+use super::grpc_status_body::StatusBody;
+use crate::error::{BuildError, ConfigError, Error, FailureInfo};
+use crate::grpc::framing::{parse_grpc_client_stream, read_unary_message};
+use crate::grpc::service::{is_grpc, message_response, parse_grpc_path, status_response};
+use crate::grpc::streaming::{limit_message_stream, single_message_stream};
+use crate::grpc::{GrpcConfig, GrpcRegistry, GrpcRequestData, GrpcService, Http2Settings, RpcMode, StreamingRequest};
+use crate::telemetry::names;
 use axum::body::Body;
 use axum::extract::{MatchedPath, State};
 use axum::http::{Request, Response, StatusCode};
 use axum::middleware::Next;
+use http_body_util::BodyExt;
 use spikard_core::ProblemCode;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
+use tonic::metadata::MetadataMap;
+use tonic::{Code, Status};
+use tracing::field::Empty;
+use tracing::{Instrument, Span, info_span};
 
 /// `Retry-After` of a call that fails with `ResourceExhausted`, which does not say how long to wait.
 const RESOURCE_EXHAUSTED_RETRY_AFTER: Duration = Duration::from_secs(1);
@@ -40,6 +49,13 @@ impl GrpcServices {
         let mut http2 = None;
         for (service, config) in services {
             let settings = Http2Settings::try_from(&config)?;
+            if config.request_timeout == Some(0) {
+                return Err(ConfigError::InvalidValue {
+                    field: "grpc.request_timeout".to_string(),
+                    reason: "it must be greater than 0".to_string(),
+                }
+                .into());
+            }
             if *http2.get_or_insert(settings) != settings {
                 return Err(ConfigError::InvalidValue {
                     field: "grpc".to_string(),
@@ -89,17 +105,102 @@ impl GrpcServices {
 #[derive(Debug, Clone, Copy)]
 struct GrpcCall;
 
+/// The status of a call that failed, in the extensions of its problem response.
+#[derive(Clone)]
+struct CallStatus(Status);
+
 /// Recognize a gRPC call by its content type, before anything looks up the policy of the request.
 ///
 /// The path of a call can also match a route of the application. The call is not a request for that route, so it must
 /// not get the policy of the route, which can be public: without the matched path it gets the default policy.
+///
+/// Whatever a later step answers, the client receives a gRPC response. A failure has HTTP 200 and only a status. One that
+/// comes after the headers, such as a stream that falls silent, has its status in the trailers.
 pub(crate) async fn mark_call(mut request: Request<Body>, next: Next) -> Response<Body> {
-    if is_grpc_request(&request) {
-        let extensions = request.extensions_mut();
-        extensions.remove::<MatchedPath>();
-        extensions.insert(GrpcCall);
+    if !is_grpc(request.headers()) {
+        return next.run(request).await;
     }
-    next.run(request).await
+    let extensions = request.extensions_mut();
+    extensions.remove::<MatchedPath>();
+    extensions.insert(GrpcCall);
+
+    let mut response = next.run(request).await;
+    let status = match response.extensions_mut().remove::<CallStatus>() {
+        Some(CallStatus(status)) => status,
+        None if is_grpc(response.headers()) => return response.map(|body| Body::new(StatusBody::new(body))),
+        None => status_of_answer(&response),
+    };
+    status_response(&status, response)
+}
+
+/// The status for a response that did not come from the method, such as the refusal of a step or the answer of a hook.
+fn status_of_answer(response: &Response<Body>) -> Status {
+    let status = response.status();
+    let message = match response.extensions().get::<FailureInfo>() {
+        Some(FailureInfo(error)) => {
+            let problem = error.to_problem();
+            problem.detail.unwrap_or(problem.title)
+        }
+        None if status.is_success() => "The call was answered without a gRPC message".to_string(),
+        None => status.canonical_reason().unwrap_or_default().to_string(),
+    };
+    Status::new(http_status_to_grpc(status), message)
+}
+
+/// The code for an HTTP status that this server answered with.
+///
+/// The table of the gRPC specification is for a client that does not know who answered, so it does not apply here.
+fn http_status_to_grpc(status: StatusCode) -> Code {
+    match status {
+        StatusCode::BAD_REQUEST | StatusCode::UNSUPPORTED_MEDIA_TYPE | StatusCode::UNPROCESSABLE_ENTITY => {
+            Code::InvalidArgument
+        }
+        StatusCode::UNAUTHORIZED => Code::Unauthenticated,
+        StatusCode::FORBIDDEN => Code::PermissionDenied,
+        StatusCode::NOT_FOUND => Code::NotFound,
+        StatusCode::REQUEST_TIMEOUT | StatusCode::GATEWAY_TIMEOUT => Code::DeadlineExceeded,
+        StatusCode::CONFLICT => Code::Aborted,
+        StatusCode::PRECONDITION_FAILED => Code::FailedPrecondition,
+        StatusCode::PAYLOAD_TOO_LARGE | StatusCode::TOO_MANY_REQUESTS => Code::ResourceExhausted,
+        StatusCode::INTERNAL_SERVER_ERROR => Code::Internal,
+        StatusCode::NOT_IMPLEMENTED => Code::Unimplemented,
+        StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE => Code::Unavailable,
+        _ => Code::Unknown,
+    }
+}
+
+/// The span of a call. The client can send any path, so a method that is not registered is [`names::OTHER_METHOD`].
+fn call_span(registry: &GrpcRegistry, path: &str) -> Span {
+    let known = parse_grpc_path(path)
+        .ok()
+        .filter(|(service, method)| registry.get(service, method).is_some());
+    let (service, method) = known.as_ref().map_or((None, names::OTHER_METHOD), |(service, method)| {
+        (Some(service.as_str()), method.as_str())
+    });
+    info_span!(
+        names::GRPC_CALL_SPAN.name,
+        { names::RPC_SYSTEM.name } = "grpc",
+        { names::RPC_SERVICE.name } = service,
+        { names::RPC_METHOD.name } = method,
+        { names::GRPC_STATUS_CODE.name } = Empty,
+    )
+}
+
+/// Record the status in the trailers of a response. The span stays open until the response is sent or dropped.
+fn record_trailers(response: Response<Body>, span: Span) -> Response<Body> {
+    response.map(|body| {
+        Body::new(body.map_frame(move |frame| {
+            let code = frame
+                .trailers_ref()
+                .and_then(|trailers| trailers.get("grpc-status"))
+                .and_then(|code| code.to_str().ok())
+                .and_then(|code| code.parse::<i32>().ok());
+            if let Some(code) = code {
+                span.record(names::GRPC_STATUS_CODE.name, code);
+            }
+            frame
+        }))
+    })
 }
 
 /// Answer a request that [`mark_call`] recognized. It runs inside steps 1 to 8, in place of the matched route.
@@ -112,45 +213,65 @@ pub(crate) async fn dispatch(
         return next.run(request).await;
     }
     let config = services.config_for(request.uri().path());
-    route_grpc_request(services.registry, &config, request)
-        .await
-        .unwrap_or_else(|failure| Error::from(failure).into_axum())
+    let span = call_span(&services.registry, request.uri().path());
+    let call = route_grpc_request(services.registry, &config, request);
+    let limited = async {
+        match config.request_timeout {
+            Some(seconds) => tokio::time::timeout(Duration::from_secs(seconds), call)
+                .await
+                .unwrap_or_else(|_| {
+                    let message = format!("The method did not answer within {seconds} s");
+                    Err(Status::deadline_exceeded(message).into())
+                }),
+            None => call.await,
+        }
+    };
+    match limited.instrument(span.clone()).await {
+        Ok(response) => record_trailers(response, span),
+        Err(failure) => {
+            span.record(names::GRPC_STATUS_CODE.name, i32::from(failure.status.code()));
+            let status = CallStatus(failure.status.clone());
+            let mut response = span.in_scope(|| Error::from(failure).into_axum());
+            response.extensions_mut().insert(status);
+            response
+        }
+    }
 }
 
 /// A gRPC call that failed before its response started.
 #[derive(Debug)]
 pub(crate) struct GrpcFailure {
-    status: StatusCode,
-    message: String,
+    /// What the hooks and the logs of the server see
+    http: StatusCode,
+    /// What the client receives
+    status: Status,
 }
 
-impl GrpcFailure {
-    fn new(status: StatusCode, message: impl Into<String>) -> Self {
+impl From<Status> for GrpcFailure {
+    fn from(status: Status) -> Self {
         Self {
+            http: grpc_status_to_http(status.code()),
             status,
-            message: message.into(),
         }
     }
 }
 
-impl From<tonic::Status> for GrpcFailure {
-    fn from(status: tonic::Status) -> Self {
-        Self::new(grpc_status_to_http(status.code()), status.message())
-    }
-}
-
 /// Convert the failure to read the message of a request. A message over the size limit is not a quota: the same
-/// request always fails, so the client must not retry it.
-fn message_failure(status: tonic::Status) -> GrpcFailure {
+/// request always fails, so its problem does not say when to retry.
+fn message_failure(status: Status) -> GrpcFailure {
     match status.code() {
-        tonic::Code::ResourceExhausted => GrpcFailure::new(StatusCode::PAYLOAD_TOO_LARGE, status.message()),
+        Code::ResourceExhausted => GrpcFailure {
+            http: StatusCode::PAYLOAD_TOO_LARGE,
+            status,
+        },
         _ => status.into(),
     }
 }
 
 impl From<GrpcFailure> for Error {
-    fn from(GrpcFailure { status, message }: GrpcFailure) -> Self {
-        match status {
+    fn from(GrpcFailure { http, status }: GrpcFailure) -> Self {
+        let message = status.message().to_string();
+        match http {
             StatusCode::INTERNAL_SERVER_ERROR => Self::internal(message),
             StatusCode::TOO_MANY_REQUESTS => Self::Rejected {
                 code: ProblemCode::RateLimited,
@@ -158,457 +279,154 @@ impl From<GrpcFailure> for Error {
                 retry_after: Some(RESOURCE_EXHAUSTED_RETRY_AFTER),
             },
             // ~keep `Unimplemented` tells the client what it must change, for example the encoding.
-            status if status.is_client_error() || status == StatusCode::NOT_IMPLEMENTED => {
-                Self::from(Self::HandlerStatus(status).to_problem().with_detail(message))
+            http if http.is_client_error() || http == StatusCode::NOT_IMPLEMENTED => {
+                Self::from(Self::HandlerStatus(http).to_problem().with_detail(message))
             }
-            status => Self::CallFailed {
-                status,
+            http => Self::CallFailed {
+                status: http,
                 source: message.into(),
             },
         }
     }
 }
 
-/// Convert gRPC status code to HTTP status code
-///
-/// Maps all gRPC status codes to appropriate HTTP status codes
-/// following the gRPC-HTTP status code mapping specification.
-fn grpc_status_to_http(code: tonic::Code) -> StatusCode {
+/// The HTTP status that describes a gRPC status to the hooks and the logs.
+fn grpc_status_to_http(code: Code) -> StatusCode {
     match code {
-        tonic::Code::Ok => StatusCode::OK,
-        tonic::Code::Cancelled => StatusCode::from_u16(499).unwrap(),
-        tonic::Code::Unknown => StatusCode::INTERNAL_SERVER_ERROR,
-        tonic::Code::InvalidArgument => StatusCode::BAD_REQUEST,
-        tonic::Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
-        tonic::Code::NotFound => StatusCode::NOT_FOUND,
-        tonic::Code::AlreadyExists => StatusCode::CONFLICT,
-        tonic::Code::PermissionDenied => StatusCode::FORBIDDEN,
-        tonic::Code::ResourceExhausted => StatusCode::TOO_MANY_REQUESTS,
-        tonic::Code::FailedPrecondition => StatusCode::BAD_REQUEST,
-        tonic::Code::Aborted => StatusCode::CONFLICT,
-        tonic::Code::OutOfRange => StatusCode::BAD_REQUEST,
-        tonic::Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
-        tonic::Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
-        tonic::Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-        tonic::Code::DataLoss => StatusCode::INTERNAL_SERVER_ERROR,
-        tonic::Code::Unauthenticated => StatusCode::UNAUTHORIZED,
+        Code::Ok => StatusCode::OK,
+        // ~keep 499 has no name, but every number from 100 to 999 is a valid status.
+        Code::Cancelled => StatusCode::from_u16(499).unwrap_or(StatusCode::BAD_REQUEST),
+        Code::InvalidArgument | Code::FailedPrecondition | Code::OutOfRange => StatusCode::BAD_REQUEST,
+        Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
+        Code::NotFound => StatusCode::NOT_FOUND,
+        Code::AlreadyExists | Code::Aborted => StatusCode::CONFLICT,
+        Code::PermissionDenied => StatusCode::FORBIDDEN,
+        Code::ResourceExhausted => StatusCode::TOO_MANY_REQUESTS,
+        Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
+        Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        Code::Unauthenticated => StatusCode::UNAUTHORIZED,
+        Code::Unknown | Code::Internal | Code::DataLoss => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
 
-/// Route a gRPC request to the appropriate handler
+/// Answer a call with the method that its path names.
 ///
-/// Parses the request path to extract service and method names,
-/// looks up the handler in the registry, and invokes it.
+/// The messages of a client stream are read when the handler asks for them, and those of a response are sent as the
+/// handler yields them.
 ///
-/// # Arguments
+/// # Errors
 ///
-/// * `registry` - gRPC handler registry
-/// * `config` - gRPC configuration with size limits
-/// * `request` - The incoming gRPC request
-///
-/// # Returns
-///
-/// A future that resolves to a gRPC response or error
+/// Returns the failure of a call whose response has not started. A later one is in the trailers of the response.
 pub(crate) async fn route_grpc_request(
     registry: Arc<GrpcRegistry>,
     config: &GrpcConfig,
     request: Request<Body>,
 ) -> Result<Response<Body>, GrpcFailure> {
-    let path = request.uri().path();
-
-    let (service_name, method_name) = match parse_grpc_path(path) {
-        Ok(names) => names,
-        Err(status) => {
-            return Err(GrpcFailure::new(
-                StatusCode::BAD_REQUEST,
-                format!("Invalid gRPC path: {}", status.message()),
-            ));
-        }
+    // ~keep To the hooks, a call that names no method is a mistake of the client and not a failure of the server.
+    let no_method = |http, message: String| GrpcFailure {
+        http,
+        status: Status::unimplemented(message),
+    };
+    let (service_name, method_name) = parse_grpc_path(request.uri().path())
+        .map_err(|status| no_method(StatusCode::BAD_REQUEST, status.message().to_string()))?;
+    let Some((handler, mode)) = registry.get(&service_name, &method_name) else {
+        let message = if registry.contains_service(&service_name) {
+            format!("Method not found: {service_name}/{method_name}")
+        } else {
+            format!("Service not found: {service_name}")
+        };
+        return Err(no_method(StatusCode::NOT_FOUND, message));
     };
 
-    let (handler, rpc_mode) = match registry.get(&service_name, &method_name) {
-        Some((h, mode)) => (h, mode),
-        None => {
-            let message = if registry.contains_service(&service_name) {
-                format!("Method not found: {service_name}/{method_name}")
-            } else {
-                format!("Service not found: {service_name}")
-            };
-            return Err(GrpcFailure::new(StatusCode::NOT_FOUND, message));
-        }
+    let (parts, body) = request.into_parts();
+    let encoding = parts
+        .headers
+        .get("grpc-encoding")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let call = Call {
+        service_name,
+        method_name,
+        metadata: MetadataMap::from_headers(parts.headers),
+        body,
+        encoding,
     };
 
-    let service = crate::grpc::GenericGrpcService::new(handler);
-
-    match rpc_mode {
+    let (metadata, messages) = match mode {
         RpcMode::Unary => {
-            handle_unary_request(
-                service,
-                service_name,
-                method_name,
-                config.max_message_size,
-                config.enable_compression,
-                request,
-            )
-            .await
-        }
-        RpcMode::ServerStreaming => {
-            handle_server_streaming_request(
-                service,
-                service_name,
-                method_name,
-                config.max_message_size,
-                config.enable_compression,
-                config.max_stream_response_bytes,
-                request,
-            )
-            .await
+            let response = handler.call(call.into_message(config).await?).await?;
+            (response.metadata, single_message_stream(response.payload))
         }
         RpcMode::ClientStreaming => {
-            handle_client_streaming_request(
-                service,
-                service_name,
-                method_name,
-                config.max_message_size,
-                config.enable_compression,
-                request,
-            )
-            .await
+            let response = handler.call_client_stream(call.into_stream(config)?).await?;
+            (response.metadata, single_message_stream(response.payload))
+        }
+        RpcMode::ServerStreaming => {
+            let messages = handler.call_server_stream(call.into_message(config).await?).await?;
+            let messages = limit_message_stream(messages, config.max_stream_response_bytes);
+            (MetadataMap::new(), messages)
         }
         RpcMode::BidirectionalStreaming => {
-            handle_bidirectional_streaming_request(
-                service,
-                service_name,
-                method_name,
-                config.max_message_size,
-                config.enable_compression,
-                config.max_stream_response_bytes,
-                request,
-            )
-            .await
+            let messages = handler.call_bidi_stream(call.into_stream(config)?).await?;
+            let messages = limit_message_stream(messages, config.max_stream_response_bytes);
+            (MetadataMap::new(), messages)
         }
-    }
+    };
+    Ok(message_response(metadata, messages))
 }
 
-fn unary_message_read_limit(max_message_size: usize) -> usize {
-    max_message_size.saturating_add(GRPC_MESSAGE_HEADER_LEN)
-}
-
-/// Handle a unary RPC request
-async fn handle_unary_request(
-    service: crate::grpc::GenericGrpcService,
+/// A call whose request body is not read yet.
+struct Call {
     service_name: String,
     method_name: String,
-    max_message_size: usize,
-    compression_enabled: bool,
-    request: Request<Body>,
-) -> Result<Response<Body>, GrpcFailure> {
-    let (parts, body) = request.into_parts();
-    let request_encoding = parts.headers.get("grpc-encoding").and_then(|value| value.to_str().ok());
-    let body_bytes = match axum::body::to_bytes(body, unary_message_read_limit(max_message_size)).await {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            let error_msg = e.to_string();
-            if error_msg.contains("body") || error_msg.contains("size") || error_msg.contains("exceeded") {
-                return Err(GrpcFailure::new(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    format!("Message exceeds maximum size of {} bytes", max_message_size),
-                ));
-            }
-            return Err(GrpcFailure::new(
-                StatusCode::BAD_REQUEST,
-                format!("Failed to read request body: {}", e),
-            ));
-        }
-    };
-
-    let payload = match parse_unary_grpc_message(&body_bytes, max_message_size, request_encoding, compression_enabled) {
-        Ok(message) => message,
-        Err(status) => return Err(message_failure(status)),
-    };
-
-    let mut tonic_request = tonic::Request::new(payload);
-
-    for (key, value) in parts.headers.iter() {
-        if let Ok(value_str) = value.to_str()
-            && let Ok(metadata_value) = value_str.parse::<tonic::metadata::MetadataValue<tonic::metadata::Ascii>>()
-            && let Ok(metadata_key) = key
-                .as_str()
-                .parse::<tonic::metadata::MetadataKey<tonic::metadata::Ascii>>()
-        {
-            tonic_request.metadata_mut().insert(metadata_key, metadata_value);
-        }
-    }
-
-    let tonic_response = match service.handle_unary(service_name, method_name, tonic_request).await {
-        Ok(resp) => resp,
-        Err(status) => return Err(status.into()),
-    };
-
-    let payload = tonic_response.get_ref().clone();
-    let framed_payload = match encode_grpc_message(payload) {
-        Ok(framed) => framed,
-        Err(status) => return Err(status.into()),
-    };
-    let metadata = tonic_response.metadata();
-
-    let mut response = Response::builder()
-        .status(StatusCode::OK)
-        .header("content-type", "application/grpc+proto");
-
-    for key_value in metadata.iter() {
-        if let tonic::metadata::KeyAndValueRef::Ascii(key, value) = key_value
-            && let Ok(header_value) = axum::http::HeaderValue::from_str(value.to_str().unwrap_or(""))
-        {
-            response = response.header(key.as_str(), header_value);
-        }
-    }
-
-    response = response.header("grpc-status", "0");
-
-    let response = response.body(Body::from(framed_payload)).map_err(|e| {
-        GrpcFailure::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to build response: {}", e),
-        )
-    })?;
-
-    Ok(response)
+    metadata: MetadataMap,
+    body: Body,
+    /// The header `grpc-encoding`
+    encoding: Option<String>,
 }
 
-/// Handle a server streaming RPC request
-async fn handle_server_streaming_request(
-    service: crate::grpc::GenericGrpcService,
-    service_name: String,
-    method_name: String,
-    max_message_size: usize,
-    compression_enabled: bool,
-    max_stream_response_bytes: Option<usize>,
-    request: Request<Body>,
-) -> Result<Response<Body>, GrpcFailure> {
-    let (parts, body) = request.into_parts();
-    let request_encoding = parts.headers.get("grpc-encoding").and_then(|value| value.to_str().ok());
-    let body_bytes = match axum::body::to_bytes(body, unary_message_read_limit(max_message_size)).await {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            let error_msg = e.to_string();
-            if error_msg.contains("body") || error_msg.contains("size") || error_msg.contains("exceeded") {
-                return Err(GrpcFailure::new(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    format!("Message exceeds maximum size of {} bytes", max_message_size),
-                ));
-            }
-            return Err(GrpcFailure::new(
-                StatusCode::BAD_REQUEST,
-                format!("Failed to read request body: {}", e),
-            ));
-        }
-    };
-
-    let payload = match parse_unary_grpc_message(&body_bytes, max_message_size, request_encoding, compression_enabled) {
-        Ok(message) => message,
-        Err(status) => return Err(message_failure(status)),
-    };
-
-    let mut tonic_request = tonic::Request::new(payload);
-
-    for (key, value) in parts.headers.iter() {
-        if let Ok(value_str) = value.to_str()
-            && let Ok(metadata_value) = value_str.parse::<tonic::metadata::MetadataValue<tonic::metadata::Ascii>>()
-            && let Ok(metadata_key) = key
-                .as_str()
-                .parse::<tonic::metadata::MetadataKey<tonic::metadata::Ascii>>()
-        {
-            tonic_request.metadata_mut().insert(metadata_key, metadata_value);
-        }
-    }
-
-    let tonic_response = match service
-        .handle_server_stream(service_name, method_name, tonic_request, max_stream_response_bytes)
-        .await
-    {
-        Ok(resp) => resp,
-        Err(status) => return Err(status.into()),
-    };
-
-    let body = tonic_response.into_inner();
-    let response = Response::builder()
-        .status(StatusCode::OK)
-        .header("content-type", "application/grpc+proto");
-
-    let response = response.body(body).map_err(|e| {
-        GrpcFailure::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to build response: {}", e),
-        )
-    })?;
-
-    Ok(response)
-}
-
-/// Handle a client streaming RPC request
-async fn handle_client_streaming_request(
-    service: crate::grpc::GenericGrpcService,
-    service_name: String,
-    method_name: String,
-    max_message_size: usize,
-    compression_enabled: bool,
-    request: Request<Body>,
-) -> Result<Response<Body>, GrpcFailure> {
-    let (parts, body) = request.into_parts();
-
-    let mut tonic_request = tonic::Request::new(body);
-
-    for (key, value) in parts.headers.iter() {
-        if let Ok(value_str) = value.to_str()
-            && let Ok(metadata_value) = value_str.parse::<tonic::metadata::MetadataValue<tonic::metadata::Ascii>>()
-            && let Ok(metadata_key) = key
-                .as_str()
-                .parse::<tonic::metadata::MetadataKey<tonic::metadata::Ascii>>()
-        {
-            tonic_request.metadata_mut().insert(metadata_key, metadata_value);
-        }
-    }
-
-    let tonic_response = match service
-        .handle_client_stream(
-            service_name,
-            method_name,
-            tonic_request,
-            max_message_size,
-            compression_enabled,
+impl Call {
+    /// Read a request that has one message.
+    async fn into_message(self, config: &GrpcConfig) -> Result<GrpcRequestData, GrpcFailure> {
+        let payload = read_unary_message(
+            self.body,
+            config.max_message_size,
+            self.encoding.as_deref(),
+            config.enable_compression,
         )
         .await
-    {
-        Ok(resp) => resp,
-        Err(status) => return Err(status.into()),
-    };
-
-    let payload = tonic_response.get_ref().clone();
-    let framed_payload = match encode_grpc_message(payload) {
-        Ok(framed) => framed,
-        Err(status) => return Err(status.into()),
-    };
-    let metadata = tonic_response.metadata();
-
-    let mut response = Response::builder()
-        .status(StatusCode::OK)
-        .header("content-type", "application/grpc+proto");
-
-    for key_value in metadata.iter() {
-        if let tonic::metadata::KeyAndValueRef::Ascii(key, value) = key_value
-            && let Ok(header_value) = axum::http::HeaderValue::from_str(value.to_str().unwrap_or(""))
-        {
-            response = response.header(key.as_str(), header_value);
-        }
+        .map_err(message_failure)?;
+        Ok(GrpcRequestData {
+            service_name: self.service_name,
+            method_name: self.method_name,
+            payload,
+            metadata: self.metadata,
+        })
     }
 
-    response = response.header("grpc-status", "0");
-
-    let response = response.body(Body::from(framed_payload)).map_err(|e| {
-        GrpcFailure::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to build response: {}", e),
-        )
-    })?;
-
-    Ok(response)
-}
-
-/// Handle a bidirectional streaming RPC request
-///
-/// Bidirectional streaming allows both client and server to send multiple messages.
-/// This function:
-/// 1. Keeps the request body as a stream (not converting to bytes)
-/// 2. Copies HTTP headers to gRPC metadata
-/// 3. Passes the streaming body to the service for frame parsing
-/// 4. Returns the response stream from the handler
-///
-/// # Arguments
-///
-/// * `service` - The GenericGrpcService containing the handler
-/// * `service_name` - Fully qualified service name (e.g., "mypackage.ChatService")
-/// * `method_name` - Method name (e.g., "Chat")
-/// * `max_message_size` - Maximum size per message in bytes
-/// * `compression_enabled` - Whether compressed gRPC request frames are accepted
-/// * `max_stream_response_bytes` - Optional cumulative byte cap for the entire response stream
-/// * `request` - Axum HTTP request with streaming body
-///
-/// # Returns
-///
-/// Response with streaming body containing response messages, or error with status code
-async fn handle_bidirectional_streaming_request(
-    service: crate::grpc::GenericGrpcService,
-    service_name: String,
-    method_name: String,
-    max_message_size: usize,
-    compression_enabled: bool,
-    max_stream_response_bytes: Option<usize>,
-    request: Request<Body>,
-) -> Result<Response<Body>, GrpcFailure> {
-    let (parts, body) = request.into_parts();
-
-    let mut tonic_request = tonic::Request::new(body);
-
-    for (key, value) in parts.headers.iter() {
-        if let Ok(value_str) = value.to_str()
-            && let Ok(metadata_value) = value_str.parse::<tonic::metadata::MetadataValue<tonic::metadata::Ascii>>()
-            && let Ok(metadata_key) = key
-                .as_str()
-                .parse::<tonic::metadata::MetadataKey<tonic::metadata::Ascii>>()
-        {
-            tonic_request.metadata_mut().insert(metadata_key, metadata_value);
-        }
+    /// Let the handler read the messages of the request.
+    fn into_stream(self, config: &GrpcConfig) -> Result<StreamingRequest, GrpcFailure> {
+        let message_stream = parse_grpc_client_stream(
+            self.body,
+            config.max_message_size,
+            self.encoding.as_deref(),
+            config.enable_compression,
+        )?;
+        Ok(StreamingRequest {
+            service_name: self.service_name,
+            method_name: self.method_name,
+            message_stream,
+            metadata: self.metadata,
+        })
     }
-
-    let tonic_response = match service
-        .handle_bidi_stream(
-            service_name,
-            method_name,
-            tonic_request,
-            max_message_size,
-            compression_enabled,
-            max_stream_response_bytes,
-        )
-        .await
-    {
-        Ok(response) => response,
-        Err(status) => return Err(status.into()),
-    };
-
-    let body = tonic_response.into_inner();
-    let response = Response::builder()
-        .status(StatusCode::OK)
-        .header("content-type", "application/grpc+proto");
-
-    let response = response.body(body).map_err(|e| {
-        GrpcFailure::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to build response: {}", e),
-        )
-    })?;
-
-    Ok(response)
-}
-
-/// Check if an incoming request is a gRPC request
-///
-/// Returns true if the request has a content-type starting with "application/grpc"
-fn is_grpc_request(request: &Request<Body>) -> bool {
-    request
-        .headers()
-        .get(axum::http::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.starts_with("application/grpc"))
-        .unwrap_or(false)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grpc::framing::{encode_grpc_message, parse_unary_grpc_message};
-    use crate::grpc::handler::{GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, RpcMode};
-    use crate::grpc::streaming::{MessageStream, StreamingRequest};
+    use crate::grpc::framing::{encode_grpc_message, read_unary_message};
+    use crate::grpc::handler::{GrpcHandler, GrpcHandlerResult, GrpcResponseData};
+    use crate::grpc::streaming::MessageStream;
     use bytes::Bytes;
     use flate2::{Compression, write::GzEncoder};
     use futures_util::StreamExt;
@@ -616,7 +434,6 @@ mod tests {
     use std::future::Future;
     use std::io::Write;
     use std::pin::Pin;
-    use tonic::metadata::MetadataMap;
 
     fn framed_message(payload: &[u8]) -> Bytes {
         encode_grpc_message(Bytes::copy_from_slice(payload)).expect("test payload should frame")
@@ -697,7 +514,10 @@ mod tests {
             (StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large"),
             (StatusCode::NOT_IMPLEMENTED, "internal_server_error"),
         ] {
-            let error = Error::from(GrpcFailure::new(status, "what to change"));
+            let error = Error::from(GrpcFailure {
+                http: status,
+                status: Status::unknown("what to change"),
+            });
 
             assert_eq!(error.status(), status);
             assert_eq!(error.code().as_str(), code);
@@ -735,6 +555,74 @@ mod tests {
             response.headers()["content-type"],
             spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
         );
+    }
+
+    #[test]
+    fn a_request_timeout_of_zero_is_an_error() {
+        let config = GrpcConfig {
+            request_timeout: Some(0),
+            ..GrpcConfig::default()
+        };
+
+        let error = GrpcServices::new(vec![(service("shop.Orders"), config)])
+            .err()
+            .expect("every call would fail");
+
+        assert_eq!(error.to_string(), "grpc.request_timeout: it must be greater than 0");
+    }
+
+    #[test]
+    fn an_answer_of_the_server_has_the_code_of_its_status() {
+        for (error, code, message) in [
+            (
+                Error::Timeout {
+                    after: Duration::from_secs(1),
+                },
+                Code::DeadlineExceeded,
+                "The request did not complete within the time limit",
+            ),
+            (
+                Error::Forbidden {
+                    detail: "not your order".to_string(),
+                },
+                Code::PermissionDenied,
+                "not your order",
+            ),
+            (
+                Error::PayloadTooLarge { limit: 8 },
+                Code::ResourceExhausted,
+                "The request body exceeds the limit of 8 bytes",
+            ),
+        ] {
+            let status = status_of_answer(&error.into_axum());
+
+            assert_eq!((status.code(), status.message()), (code, message));
+        }
+
+        let status = status_of_answer(&Error::internal("secret-marker").into_axum());
+        assert_eq!(status.code(), Code::Internal);
+        assert!(!status.message().contains("secret-marker"), "{status:?}");
+    }
+
+    #[test]
+    fn an_answer_of_a_hook_has_the_code_of_its_status() {
+        for (http, code) in [
+            (StatusCode::OK, Code::Unknown),
+            (StatusCode::UNAUTHORIZED, Code::Unauthenticated),
+            (StatusCode::REQUEST_TIMEOUT, Code::DeadlineExceeded),
+            (StatusCode::GATEWAY_TIMEOUT, Code::DeadlineExceeded),
+            (StatusCode::TOO_MANY_REQUESTS, Code::ResourceExhausted),
+            (StatusCode::SERVICE_UNAVAILABLE, Code::Unavailable),
+            (StatusCode::IM_A_TEAPOT, Code::Unknown),
+        ] {
+            let mut response = Response::new(Body::empty());
+            *response.status_mut() = http;
+
+            let status = status_of_answer(&response);
+
+            assert_eq!(status.code(), code, "{http}");
+            assert!(!status.message().is_empty(), "{http}");
+        }
     }
 
     struct EchoHandler;
@@ -842,7 +730,9 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(unary_response.headers().get("grpc-status").unwrap(), "0");
+        assert!(unary_response.headers().get("grpc-status").is_none());
+        let unary_body = unary_response.into_body().collect().await.unwrap();
+        assert_eq!(unary_body.trailers().expect("grpc trailers")["grpc-status"], "0");
 
         let streaming_response = route_grpc_request(
             registry,
@@ -872,9 +762,10 @@ mod tests {
         let result = route_grpc_request(registry, &config, request).await;
         assert!(result.is_err());
 
-        let GrpcFailure { status, message } = result.unwrap_err();
-        assert_eq!(status, StatusCode::NOT_FOUND);
-        assert!(message.contains("Service not found"));
+        let GrpcFailure { http, status } = result.unwrap_err();
+        assert_eq!(http, StatusCode::NOT_FOUND);
+        assert_eq!(status.code(), Code::Unimplemented);
+        assert!(status.message().contains("Service not found"));
     }
 
     #[tokio::test]
@@ -893,9 +784,10 @@ mod tests {
         let result = route_grpc_request(registry, &config, request).await;
         assert!(result.is_err());
 
-        let GrpcFailure { status, message } = result.unwrap_err();
-        assert_eq!(status, StatusCode::NOT_FOUND);
-        assert!(message.contains("Method not found"));
+        let GrpcFailure { http, status } = result.unwrap_err();
+        assert_eq!(http, StatusCode::NOT_FOUND);
+        assert_eq!(status.code(), Code::Unimplemented);
+        assert!(status.message().contains("Method not found"));
     }
 
     #[tokio::test]
@@ -912,8 +804,9 @@ mod tests {
         let result = route_grpc_request(registry, &config, request).await;
         assert!(result.is_err());
 
-        let GrpcFailure { status, .. } = result.unwrap_err();
-        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let GrpcFailure { http, status } = result.unwrap_err();
+        assert_eq!(http, StatusCode::BAD_REQUEST);
+        assert_eq!(status.code(), Code::Unimplemented);
     }
 
     #[test]
@@ -923,7 +816,7 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        assert!(is_grpc_request(&request));
+        assert!(is_grpc(request.headers()));
     }
 
     #[test]
@@ -933,7 +826,7 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        assert!(is_grpc_request(&request));
+        assert!(is_grpc(request.headers()));
     }
 
     #[test]
@@ -943,14 +836,14 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        assert!(!is_grpc_request(&request));
+        assert!(!is_grpc(request.headers()));
     }
 
     #[test]
     fn test_is_grpc_request_no_content_type() {
         let request = Request::builder().body(Body::empty()).unwrap();
 
-        assert!(!is_grpc_request(&request));
+        assert!(!is_grpc(request.headers()));
     }
 
     #[test]
@@ -1049,9 +942,10 @@ mod tests {
         let result = route_grpc_request(registry, &config, request).await;
         assert!(result.is_err());
 
-        let GrpcFailure { status, message } = result.unwrap_err();
-        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-        assert!(message.contains("Message exceeds maximum size"));
+        let GrpcFailure { http, status } = result.unwrap_err();
+        assert_eq!(http, StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(status.code(), Code::ResourceExhausted);
+        assert!(status.message().contains("Message size 1000 exceeds"));
     }
 
     #[tokio::test]
@@ -1093,7 +987,7 @@ mod tests {
                 let failure = route_grpc_request(Arc::new(registry), &config, request)
                     .await
                     .expect_err("the message is over the limit");
-                assert!(failure.message.contains(cause), "{}", failure.message);
+                assert!(failure.status.message().contains(cause), "{:?}", failure.status);
 
                 let response = Error::from(failure).into_axum();
                 assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
@@ -1215,11 +1109,16 @@ mod tests {
 
         let response = route_grpc_request(registry, &config, request).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.headers().get("grpc-status").unwrap(), "0");
+        assert!(
+            response.headers().get("grpc-status").is_none(),
+            "a client takes a response with this header for one without a message"
+        );
         assert_eq!(response.headers().get("x-response-id").unwrap(), "resp-123");
 
-        let body = axum::body::to_bytes(response.into_body(), 1024).await.unwrap();
-        let payload = parse_unary_grpc_message(&body, 1024, None, true).unwrap();
+        let body = response.into_body().collect().await.unwrap();
+        assert_eq!(body.trailers().expect("grpc trailers")["grpc-status"], "0");
+        let body = body.to_bytes();
+        let payload = read_unary_message(Body::from(body), 1024, None, true).await.unwrap();
         assert_eq!(payload, Bytes::from_static(b"hello"));
     }
 
@@ -1328,15 +1227,15 @@ mod tests {
             .unwrap();
 
         let err = route_grpc_request(registry, &config, request).await.unwrap_err();
-        assert_eq!(err.status, StatusCode::NOT_IMPLEMENTED);
-        assert!(err.message.contains("Unsupported grpc-encoding"));
+        assert_eq!(err.http, StatusCode::NOT_IMPLEMENTED);
+        assert!(err.status.message().contains("Unsupported grpc-encoding"));
     }
 
     #[tokio::test]
     async fn test_route_grpc_request_client_streaming_missing_encoding_header_maps_to_400() {
-        struct NeverCalledHandler;
+        struct ReadingHandler;
 
-        impl GrpcHandler for NeverCalledHandler {
+        impl GrpcHandler for ReadingHandler {
             fn call(&self, _request: GrpcRequestData) -> Pin<Box<dyn Future<Output = GrpcHandlerResult> + Send>> {
                 Box::pin(async { Err(tonic::Status::unimplemented("not used")) })
             }
@@ -1347,11 +1246,12 @@ mod tests {
 
             fn call_client_stream(
                 &self,
-                _request: StreamingRequest,
+                mut request: StreamingRequest,
             ) -> Pin<Box<dyn Future<Output = Result<GrpcResponseData, tonic::Status>> + Send>> {
-                Box::pin(async {
+                Box::pin(async move {
+                    let payload = request.message_stream.next().await.expect("a message")?;
                     Ok(GrpcResponseData {
-                        payload: Bytes::from_static(b"ok"),
+                        payload,
                         metadata: MetadataMap::new(),
                     })
                 })
@@ -1361,7 +1261,7 @@ mod tests {
         let mut registry = GrpcRegistry::new();
         registry.register_service(
             "test.BadClientStreamService",
-            Arc::new(NeverCalledHandler),
+            Arc::new(ReadingHandler),
             RpcMode::ClientStreaming,
         );
         let registry = Arc::new(registry);
@@ -1376,8 +1276,8 @@ mod tests {
             .unwrap();
 
         let err = route_grpc_request(registry, &config, request).await.unwrap_err();
-        assert_eq!(err.status, StatusCode::BAD_REQUEST);
-        assert!(err.message.contains("missing grpc-encoding"));
+        assert_eq!(err.http, StatusCode::BAD_REQUEST);
+        assert!(err.status.message().contains("missing grpc-encoding"));
     }
 
     #[tokio::test]
@@ -1440,7 +1340,7 @@ mod tests {
         let response = route_grpc_request(registry, &config, request).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let body = axum::body::to_bytes(response.into_body(), 1024).await.unwrap();
-        let payload = parse_unary_grpc_message(&body, 1024, None, true).unwrap();
+        let payload = read_unary_message(Body::from(body), 1024, None, true).await.unwrap();
         assert_eq!(payload, Bytes::from_static(b"hello"));
     }
 
@@ -1497,7 +1397,7 @@ mod tests {
             .unwrap();
 
         let err = route_grpc_request(registry, &config, request).await.unwrap_err();
-        assert_eq!(err.status, StatusCode::NOT_IMPLEMENTED);
-        assert!(err.message.contains("disabled"));
+        assert_eq!(err.http, StatusCode::NOT_IMPLEMENTED);
+        assert!(err.status.message().contains("disabled"));
     }
 }

@@ -1,12 +1,11 @@
 # Protobuf/gRPC Guide
 
 !!! warning "Rust-only preview"
-    gRPC is a preview in the Rust crates only, and the
+    gRPC is a preview in the Rust crates only, behind the Cargo feature `unstable-grpc`, and the
     [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding has gRPC handlers.
-    The Rust side is not complete either: `spikard-http` exports the `GrpcHandler` trait, but no public function
-    registers a handler with a server, so no package can serve a gRPC method yet.
 
-This guide covers proto3 syntax, type mapping and code generation.
+This guide covers proto3 syntax, type mapping and code generation. [Getting Started with gRPC](./grpc-getting-started.md)
+shows how a Rust application serves the methods.
 
 ## Why gRPC and Protobuf?
 

@@ -99,6 +99,20 @@ mod tests {
     }
 
     #[test]
+    fn cookies_can_be_in_several_headers() {
+        let mut headers = HeaderMap::new();
+        headers.append("cookie", HeaderValue::from_static("session=abc"));
+        headers.append("cookie", HeaderValue::from_static("user=john; theme=dark"));
+
+        let result = extract_cookies(&headers);
+
+        assert_eq!(result.len(), 3);
+        assert_eq!(result["session"], "abc");
+        assert_eq!(result["user"], "john");
+        assert_eq!(result["theme"], "dark");
+    }
+
+    #[test]
     fn test_extract_cookies_multiple() {
         let mut headers = HeaderMap::new();
         headers.insert(

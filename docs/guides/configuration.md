@@ -78,6 +78,10 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
   [Stopping a server](../concepts/runtime.md#stopping-a-server)
 - `stop_accept_window_ms` – how long the server accepts connections after it was told to stop. Use it behind a load
   balancer that takes time to notice
+- `health` – a liveness and a readiness endpoint, which need no credentials (default: none). `liveness_path` (`/livez`)
+  answers 200 while the server runs. `readiness_path` (`/readyz`) answers 503 after the server was told to stop, and when
+  a readiness check fails or takes longer than `check_timeout_ms` (2,000; `0` turns the limit off). In Rust,
+  `App::readiness_check` registers a check. The rate limit of the server counts the probes too
 - `handle_signals` – whether SIGINT and SIGTERM stop the server (default: on). A second signal aborts the open requests.
   A server started with `App::start` in Rust ignores this setting: stop it with its handle
 - `expose_error_details` – whether a 5xx answer says what failed (default: off). Turn it on only for development
@@ -94,7 +98,7 @@ A limit that you do not set has its default, and `0` turns it off:
 | `stream_idle_timeout_ms` | 60,000 |
 | `shutdown_timeout_ms` | 30,000 |
 | `max_connections` | no limit |
-| `stop_accept_window_ms` | 0 |
+| `stop_accept_window_ms` | 0, or 1,000 with `health` |
 
 `ServerConfig::development()` has larger limits, sends the cause of a failure to the client and logs a warning at startup.
 It does not turn GraphQL introspection on: use [`SchemaConfig::development()`](graphql.md) for the schema as well.
@@ -138,7 +142,7 @@ Pings and keep-alive comments do not reset `stream_idle_timeout_ms`.
 
 ## Middleware Defaults
 
-- Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
+- Request IDs are opt-in; enable them with `enable_request_id` in ServerConfig
 - With request IDs on, a client can send its own `x-request-id` of 1 to 128 letters, digits, `.`, `_` or `-`. Any other
   value is replaced by a generated UUID
 - With request IDs off, only the response to a failure of the server has an `x-request-id`. The ID is new, and the log
@@ -153,6 +157,68 @@ Pings and keep-alive comments do not reset `stream_idle_timeout_ms`.
   `/asyncapi.json`, `/rpc`, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. With `jwt_auth` or
   `api_key_auth` set there, each of them needs credentials. To keep a route open, list it in
   [`public_routes`](../concepts/middleware.md#public-routes)
+
+## Request spans
+
+The server opens one `tracing` span for every request, at `info` level and with the target `spikard_http::request`. There
+is no setting to turn it on. Without a `tracing` subscriber it records nothing; the server does not install one. In Rust,
+the application installs it.
+
+The span is called `http.server.request`. Its field `otel.name` has the method and the template of the route, such as
+`GET /users/{id}`. Other fields hold the status, the duration in milliseconds, the request ID, the trace ID and, for a 5xx
+answer, the type of the error. The path of the request is in `url.path`. The query string and the body are not in the span.
+
+A request can end without a response, because the client disconnects or the server aborts the connection at the shutdown
+timeout. It has the status `499`, in the span and in the metrics. No client receives this status.
+
+Below it, the server opens a span for each step that a request uses: `spikard.auth`, `spikard.hook` for each lifecycle phase
+with a hook, `spikard.validation`, `spikard.dependencies` and `spikard.handler`. A JSON-RPC call has the span
+`spikard.jsonrpc.call`, and a gRPC call `spikard.grpc.call`. A WebSocket connection has `spikard.websocket.connection` and a
+stream of server-sent events `spikard.sse.connection`. These stay open until the connection ends, and the span of the request
+closes after them; its duration field still counts only the time until the head of the response.
+
+A request that the server refuses or fails has the code of the problem document in `spikard.problem.code`. What the
+client does not receive is in `spikard.error.detail`: the cause of a failure, or the reason of a 401. If the language of
+the handler raised an exception, its type is in `exception.type`. The server does not look inside the text of an
+exception or a panic, so keep secrets out of it.
+
+`recorded_headers` lists the request headers that the span shows in `http.request.headers`. The default is `accept`,
+`content-length`, `content-type`, `host` and `user-agent`; an empty list shows none. The server does not start when the
+list has `authorization`, `proxy-authorization`, `cookie`, `set-cookie` or a header that carries an API key.
+
+### Trace context
+
+The server reads the W3C headers `traceparent` and `tracestate`. A request with a valid `traceparent` stays in the trace of
+its caller. Without one, or with a malformed one, it starts a new trace; the server does not refuse the request. The field
+`trace_id` of the span has the ID of the trace.
+
+In Rust, a handler reads the trace with `RequestData::trace_context`. To continue it in a call to another service, send
+`trace_context().child().to_traceparent()` as `traceparent` and `trace_context().tracestate()` as `tracestate`.
+
+## Metrics
+
+The server records metrics through the [`metrics`](https://docs.rs/metrics) facade. It installs no recorder, and without
+one it records nothing. In Rust, install a recorder before you build the application: the server looks for it once, when
+it builds the router.
+
+| Metric | Kind | Labels |
+| --- | --- | --- |
+| `http.server.request.duration` | histogram, seconds | method, route, status class, status code |
+| `spikard.http.requests` | counter | method, route, status class, status code |
+| `http.server.active_requests` | gauge | method |
+| `http.server.request.body.size` | histogram, bytes | method, route, status class |
+| `http.server.response.body.size` | histogram, bytes | method, route, status class |
+| `spikard.rate_limit.rejections` | counter | route |
+| `spikard.streams.active` | gauge | route, kind of the stream |
+
+The labels are called `http.request.method`, `http.route`, `spikard.http.status_class`, `http.response.status_code` and
+`spikard.stream.kind`. The route is the template, such as `/users/{id}`. A request that no route matches has the route
+`_unmatched`, and so does a gRPC call. A method that HTTP does not define is `_OTHER`.
+
+The duration ends with the head of the response, or when the request ends without one. The size of a request body is the
+number of bytes that the server read. The size of a response body is recorded when the body ends. A stream is of the kind
+`sse`, `websocket` or `body`; the last one is any other response body without a known length. A body that only the
+compression leaves without a length is not a stream.
 
 ## Rate Limits
 

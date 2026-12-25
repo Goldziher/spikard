@@ -3,8 +3,7 @@
 This page lists common problems by category, each with its error message, cause and fix.
 
 !!! warning "Rust-only preview"
-    GraphQL and gRPC are previews in the Rust crates only. No language binding has handlers for them, and no package can
-    serve a gRPC method yet.
+    GraphQL and gRPC are previews in the Rust crates only. No language binding has handlers for them.
 
 ## Table of Contents
 
@@ -994,8 +993,8 @@ WebSocket is available in Rust only; see [Streaming](concepts/streaming.md).
 
 ## gRPC-Specific Issues
 
-These apply to gRPC clients and servers built with other libraries. Spikard cannot serve gRPC methods yet; see
-[Getting Started with gRPC](guides/grpc-getting-started.md).
+These apply to gRPC clients and servers built with other libraries. Spikard serves gRPC methods in the Rust crates only:
+see [Getting Started with gRPC](guides/grpc-getting-started.md).
 
 ### Problem 21: Protobuf Serialization Error
 
@@ -1316,8 +1315,9 @@ message FileChunk {
 
 ### Enable Debug Logging
 
-In Rust, turn on request traces with `ServerConfig::builder().enable_http_trace(true)`, install a `tracing`
-subscriber, and set `RUST_LOG=debug`.
+In Rust, install a `tracing` subscriber that reads `RUST_LOG`, and set `RUST_LOG=debug`. The server opens the span
+`http.server.request` for every request; the log lines of a request are inside it, with the ID of the request in the
+field `http.request.id`.
 
 ### Validate Schemas
 

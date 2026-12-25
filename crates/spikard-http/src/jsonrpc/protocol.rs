@@ -14,7 +14,7 @@
 //! - Full serialization support via serde
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// Maximum allowed length for a JSON-RPC method name
 const MAX_METHOD_NAME_LENGTH: usize = 255;
@@ -159,6 +159,73 @@ impl JsonRpcRequest {
     }
 }
 
+/// A value that is not a request object.
+#[derive(Debug)]
+pub struct InvalidRequest {
+    /// What is wrong with it
+    pub reason: String,
+
+    /// The identifier for the answer: the one of the value, or null if it has none that is valid
+    pub id: Value,
+}
+
+impl JsonRpcRequest {
+    /// Read a request object.
+    ///
+    /// An `id` of null is an identifier, so only a request without the member is a notification. `params` of null are the
+    /// same as none, because clients send them for a method without parameters.
+    pub fn parse(value: Value) -> Result<Self, InvalidRequest> {
+        let Value::Object(mut members) = value else {
+            return Err(InvalidRequest {
+                reason: "A call must be an object".to_string(),
+                id: Value::Null,
+            });
+        };
+        let (id, reason) = match members.remove("id") {
+            Some(id @ (Value::Null | Value::String(_) | Value::Number(_))) => (Some(id), None),
+            Some(_) => (None, Some("`id` must be a string, a number or null")),
+            None => (None, None),
+        };
+        let call = reason.map_or_else(
+            || method_of(&mut members).and_then(|method| Ok((method, params_of(&mut members)?))),
+            |reason| Err(reason.to_string()),
+        );
+        match call {
+            Ok((method, params)) => Ok(Self {
+                jsonrpc: "2.0".to_string(),
+                method,
+                params,
+                id,
+            }),
+            Err(reason) => Err(InvalidRequest {
+                reason,
+                id: id.unwrap_or_default(),
+            }),
+        }
+    }
+}
+
+/// The method that the members of a request name, after a check of the version.
+fn method_of(members: &mut Map<String, Value>) -> Result<String, String> {
+    if members.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return Err("`jsonrpc` must be \"2.0\"".to_string());
+    }
+    let Some(Value::String(method)) = members.remove("method") else {
+        return Err("`method` must be a string".to_string());
+    };
+    validate_method_name(&method)?;
+    Ok(method)
+}
+
+/// The parameters in the members of a request.
+fn params_of(members: &mut Map<String, Value>) -> Result<Option<Value>, String> {
+    match members.remove("params") {
+        None | Some(Value::Null) => Ok(None),
+        Some(params @ (Value::Array(_) | Value::Object(_))) => Ok(Some(params)),
+        Some(_) => Err("`params` must be an array or an object".to_string()),
+    }
+}
+
 #[cfg(test)]
 impl JsonRpcRequest {
     /// Creates a new JSON-RPC 2.0 request (test helper)
@@ -246,7 +313,7 @@ impl JsonRpcResponse {
 /// - `-32601`: Method not found
 /// - `-32602`: Invalid params
 /// - `-32603`: Internal error
-/// - `-32000 to -32099`: Server error (reserved)
+/// - `-32099 to -32000`: Server error (reserved)
 ///
 /// # Example
 ///
@@ -329,6 +396,7 @@ impl JsonRpcErrorResponse {
     /// );
     /// assert_eq!(response.jsonrpc, "2.0");
     /// ```
+    #[cfg(test)]
     pub fn error(code: i32, message: impl Into<String>, id: Value) -> Self {
         Self {
             jsonrpc: "2.0".to_string(),
@@ -459,15 +527,14 @@ pub mod error_codes {
     /// The credentials of the request do not permit the call
     pub const FORBIDDEN: i32 = -32003;
 
+    /// The route of the method answered that something does not exist
+    pub const NOT_FOUND: i32 = -32004;
+
     /// The caller sent more calls than the rate limit of the route allows
     pub const RATE_LIMITED: i32 = -32029;
 
-    /// Server error (base)
-    ///
-    /// Server errors are reserved for implementation-defined server-errors.
-    /// The error codes from -32099 to -32000 are reserved for server error codes.
-    #[cfg(test)]
-    pub const SERVER_ERROR_BASE: i32 = -32000;
+    /// Any other failure of a call. The codes from -32099 to -32000 are reserved for the server.
+    pub const SERVER_ERROR: i32 = -32000;
 
     /// Server error (end of reserved range)
     #[cfg(test)]
@@ -476,7 +543,7 @@ pub mod error_codes {
     /// Check if a code falls in the reserved server error range (-32099 to -32000).
     #[cfg(test)]
     pub fn is_server_error(code: i32) -> bool {
-        (SERVER_ERROR_END..=SERVER_ERROR_BASE).contains(&code)
+        (SERVER_ERROR_END..=SERVER_ERROR).contains(&code)
     }
 }
 
@@ -484,6 +551,61 @@ pub mod error_codes {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_null_id_is_an_id_and_a_missing_one_is_a_notification() {
+        let with_id = JsonRpcRequest::parse(json!({"jsonrpc": "2.0", "method": "a", "id": null})).unwrap();
+        let without = JsonRpcRequest::parse(json!({"jsonrpc": "2.0", "method": "a", "params": [1]})).unwrap();
+
+        assert_eq!(with_id.id, Some(Value::Null));
+        assert_eq!(with_id.params, None);
+        assert!(!with_id.is_notification());
+        assert_eq!(without.params, Some(json!([1])));
+        assert!(without.is_notification());
+    }
+
+    #[test]
+    fn params_of_null_are_the_same_as_none() {
+        let request = JsonRpcRequest::parse(json!({"jsonrpc": "2.0", "method": "a", "params": null, "id": 1})).unwrap();
+
+        assert_eq!(request.params, None);
+    }
+
+    #[test]
+    fn an_invalid_request_keeps_its_id_if_that_is_valid() {
+        for (value, reason, id) in [
+            (json!(1), "must be an object", json!(null)),
+            (json!({"method": "a", "id": 1}), "`jsonrpc`", json!(1)),
+            (
+                json!({"jsonrpc": "1.0", "method": "a", "id": "x"}),
+                "`jsonrpc`",
+                json!("x"),
+            ),
+            (json!({"jsonrpc": "2.0", "id": 2}), "`method`", json!(2)),
+            (json!({"jsonrpc": "2.0", "method": 1}), "`method`", json!(null)),
+            (
+                json!({"jsonrpc": "2.0", "method": "a b", "id": 3}),
+                "invalid character",
+                json!(3),
+            ),
+            (json!({"jsonrpc": "2.0", "method": "a", "id": [1]}), "`id`", json!(null)),
+            (
+                json!({"jsonrpc": "2.0", "method": "a", "params": 5, "id": 4}),
+                "`params`",
+                json!(4),
+            ),
+            (
+                json!({"jsonrpc": "2.0", "method": "a", "params": true}),
+                "`params`",
+                json!(null),
+            ),
+        ] {
+            let error = JsonRpcRequest::parse(value.clone()).unwrap_err();
+
+            assert!(error.reason.contains(reason), "{value}: {}", error.reason);
+            assert_eq!(error.id, id, "{value}");
+        }
+    }
 
     #[test]
     fn test_jsonrpc_request_creation() {

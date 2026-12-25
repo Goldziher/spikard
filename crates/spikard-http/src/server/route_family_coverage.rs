@@ -7,10 +7,10 @@ use crate::grpc::{
 };
 use crate::lifecycle::{HookError, HookOutcome, request_hook, response_hook};
 use crate::{
-    ApiKeyConfig, Error, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, LifecycleHooks,
-    OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig,
-    SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig, StaticResponseHandler, WebSocketContext,
-    WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
+    ApiKeyConfig, Error, Handler, HandlerResult, HealthConfig, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo,
+    LifecycleHooks, OpenApiConfig, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
+    RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
+    StaticResponseHandler, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use axum::Router as AxumRouter;
 use axum::body::Body;
@@ -102,6 +102,7 @@ fn application(config: ServerConfig, files: &Path) -> AxumRouter {
             ..OpenApiConfig::default()
         }),
         jsonrpc: Some(JsonRpcConfig::default()),
+        health: Some(HealthConfig::default()),
         static_files: vec![StaticFilesConfig {
             directory: files.to_string_lossy().into_owned(),
             route_prefix: "/static".to_string(),
@@ -154,6 +155,7 @@ fn request(family: RouteFamily) -> Request<Body> {
             .header(CONTENT_TYPE, "application/json")
             .body(Body::from(r#"{"jsonrpc":"2.0","method":"user.read","id":"call-1"}"#)),
         RouteFamily::Documentation => get("/openapi.json"),
+        RouteFamily::Health => get("/livez"),
         RouteFamily::StaticFiles => get("/static/hello.txt"),
         RouteFamily::ServerSentEvents => get("/events"),
         RouteFamily::WebSocket => Request::get("/socket")
@@ -185,6 +187,7 @@ fn answer(family: RouteFamily) -> (StatusCode, &'static str) {
         RouteFamily::StaticResponse => (StatusCode::OK, "from the static response"),
         RouteFamily::JsonRpc => (StatusCode::OK, r#""result":"from the user handler""#),
         RouteFamily::Documentation => (StatusCode::OK, "from the document"),
+        RouteFamily::Health => (StatusCode::OK, r#""status":"ok""#),
         RouteFamily::StaticFiles => (StatusCode::OK, "from the file"),
         RouteFamily::ServerSentEvents => (StatusCode::OK, "from the event stream"),
         RouteFamily::WebSocket => (StatusCode::UPGRADE_REQUIRED, "Upgrade Required"),
@@ -226,13 +229,34 @@ async fn send(router: &AxumRouter, request: Request<Body>) -> Response {
     response
 }
 
+/// Assert that a step refused the request. A gRPC client gets the refusal as a gRPC status.
 async fn assert_problem(family: RouteFamily, response: Response, status: StatusCode, code: &str) {
+    if family == RouteFamily::Grpc {
+        assert_call_failed(&response, status);
+        return;
+    }
     assert_eq!(response.status(), status, "{family:?}");
     let body = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("the body can be read");
     let problem: Value = serde_json::from_slice(&body).unwrap_or_else(|error| panic!("{family:?}: {error}"));
     assert_eq!(problem["code"], code, "{family:?}");
+}
+
+/// Assert that the response has only the gRPC status that belongs to an HTTP status.
+fn assert_call_failed(response: &Response, status: StatusCode) {
+    let code = match status {
+        StatusCode::REQUEST_TIMEOUT => "4",
+        StatusCode::PAYLOAD_TOO_LARGE | StatusCode::TOO_MANY_REQUESTS => "8",
+        StatusCode::INTERNAL_SERVER_ERROR => "13",
+        StatusCode::UNAUTHORIZED => "16",
+        other => panic!("no gRPC code for {other}"),
+    };
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[CONTENT_TYPE], "application/grpc");
+    assert_eq!(response.headers()["grpc-status"], code);
+    assert!(!response.headers()["grpc-message"].is_empty());
+    assert!(axum::body::HttpBody::is_end_stream(response.body()));
 }
 
 /// Assert that the response is the one of the endpoint, and return the marker of the family.
@@ -269,6 +293,7 @@ async fn an_accepted_request_reaches_the_endpoint_of_its_family() {
     assert_eq!(markers.len(), covered.len());
 }
 
+/// The health endpoints are the exception: an orchestrator that asks them has no credentials.
 #[tokio::test]
 async fn every_family_needs_the_credentials_of_the_server() {
     let files = files();
@@ -277,7 +302,11 @@ async fn every_family_needs_the_credentials_of_the_server() {
     for family in families() {
         let response = send(&router, request(family)).await;
 
-        assert_problem(family, response, StatusCode::UNAUTHORIZED, "unauthorized").await;
+        if family == RouteFamily::Health {
+            assert_answer(family, response).await;
+        } else {
+            assert_problem(family, response, StatusCode::UNAUTHORIZED, "unauthorized").await;
+        }
         covered.insert(family);
     }
     assert_complete(&covered);
@@ -304,30 +333,122 @@ async fn every_family_takes_a_token_of_the_rate_limit() {
     assert_complete(&covered);
 }
 
-#[tokio::test]
-async fn each_call_of_a_batch_takes_one_token() {
-    let files = files();
-    let config = ServerConfig {
-        rate_limit: Some(RateLimitConfig::per_period(2, Duration::from_secs(3600)).with_key(RateLimitKey::Global)),
-        ..ServerConfig::default()
-    };
-    let calls: Vec<_> = (1..=3)
-        .map(|id| json!({"jsonrpc": "2.0", "method": "user.read", "id": id}))
-        .collect();
-    let batch = Request::post("/rpc")
+/// The body of a JSON-RPC request with one call, and of a batch in which the call comes after another one.
+///
+/// The JSON pointer finds the answer to that call.
+fn single_and_batch(call: &Value) -> [(Value, &'static str); 2] {
+    let first = json!({"jsonrpc": "2.0", "method": "user.read", "id": "first"});
+    [(call.clone(), ""), (json!([first, call]), "/1")]
+}
+
+fn user_call() -> Value {
+    json!({"jsonrpc": "2.0", "method": "user.read", "id": 2})
+}
+
+fn rpc(body: &Value) -> Request<Body> {
+    Request::post("/rpc")
         .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(json!(calls).to_string()))
-        .expect("a valid request");
+        .body(Body::from(body.to_string()))
+        .expect("a valid request")
+}
 
-    let response = send(&application(config, files.path()), batch).await;
-
+/// The error object for the call at `pointer` in a 200 response, after a check that its data is a problem.
+async fn rpc_error(response: Response, pointer: &str) -> (Value, String) {
+    assert_eq!(response.status(), StatusCode::OK);
     let body = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("the body can be read");
     let answers: Value = serde_json::from_slice(&body).expect("a JSON body");
-    assert_eq!(answers[0]["result"], "from the user handler");
-    assert_eq!(answers[1]["result"], "from the user handler");
-    assert_eq!(answers[2]["error"]["code"], -32029);
+    let answer = answers.pointer(pointer).unwrap_or_else(|| panic!("{answers}"));
+    assert_eq!(answer["id"], 2, "{answers}");
+    let error = &answer["error"];
+    let problem: ProblemDetails = serde_json::from_value(error["data"].clone()).expect("a problem");
+    let code = ProblemCode::from_code(&problem.code).unwrap_or_else(|| panic!("{} is not registered", problem.code));
+    (error["code"].clone(), code.as_str().to_string())
+}
+
+/// The endpoint is open here, so only the policy of the call can refuse it.
+#[tokio::test]
+async fn each_jsonrpc_call_needs_the_credentials_of_its_method() {
+    let files = files();
+    let config = ServerConfig {
+        public_routes: vec!["/rpc".to_string()],
+        ..protected()
+    };
+    let router = application(config, files.path());
+    let unknown = json!({"jsonrpc": "2.0", "method": "user.unknown", "id": 2});
+
+    for call in [user_call(), unknown.clone()] {
+        for (body, pointer) in single_and_batch(&call) {
+            let error = rpc_error(send(&router, rpc(&body)).await, pointer).await;
+            assert_eq!(error, (json!(-32001), "unauthorized".to_string()), "{body}");
+        }
+    }
+
+    for (body, pointer) in single_and_batch(&unknown) {
+        let error = rpc_error(send(&router, with_key(rpc(&body))).await, pointer).await;
+        assert_eq!(error, (json!(-32601), "jsonrpc_method_not_found".to_string()), "{body}");
+    }
+    for (body, _) in single_and_batch(&user_call()) {
+        let response = send(&router, with_key(rpc(&body))).await;
+        assert_answer(RouteFamily::JsonRpc, response).await;
+    }
+}
+
+#[tokio::test]
+async fn each_jsonrpc_call_takes_a_token_of_the_rate_limit() {
+    let files = files();
+    let limited = |requests| ServerConfig {
+        rate_limit: Some(
+            RateLimitConfig::per_period(requests, Duration::from_secs(3600)).with_key(RateLimitKey::Global),
+        ),
+        ..ServerConfig::default()
+    };
+
+    let router = application(limited(1), files.path());
+    assert_answer(RouteFamily::JsonRpc, send(&router, rpc(&user_call())).await).await;
+    let second = send(&router, rpc(&user_call())).await;
+    assert_problem(
+        RouteFamily::JsonRpc,
+        second,
+        StatusCode::TOO_MANY_REQUESTS,
+        "rate_limited",
+    )
+    .await;
+
+    // ~keep The first item is paid with the token of the HTTP request.
+    let first = json!({"jsonrpc": "2.0", "method": "user.read", "id": 1});
+    let batch = json!([first, first, user_call()]);
+    let response = send(&application(limited(2), files.path()), rpc(&batch)).await;
+    let error = rpc_error(response, "/2").await;
+    assert_eq!(error, (json!(-32029), "rate_limited".to_string()));
+}
+
+/// The hook runs in step 11, inside the call, so the timeout of the HTTP request has to cover the calls.
+#[tokio::test(start_paused = true)]
+async fn each_jsonrpc_call_has_the_timeout() {
+    let files = files();
+    let stuck = request_hook("stuck", |_request| {
+        std::future::pending::<Result<HookOutcome, HookError>>()
+    });
+    let config = ServerConfig {
+        response_headers_timeout_ms: Some(1_000),
+        lifecycle_hooks: Some(Arc::new(LifecycleHooks::builder().pre_handler(stuck).build())),
+        ..ServerConfig::default()
+    };
+    let router = application(config, files.path());
+
+    for (body, _) in single_and_batch(&user_call()) {
+        let response = send(&router, rpc(&body)).await;
+
+        assert_problem(
+            RouteFamily::JsonRpc,
+            response,
+            StatusCode::REQUEST_TIMEOUT,
+            "request_timeout",
+        )
+        .await;
+    }
 }
 
 #[tokio::test]
@@ -444,6 +565,27 @@ async fn a_grpc_call_does_not_get_the_policy_of_a_route_with_its_path() {
     assert_problem(RouteFamily::Grpc, call, StatusCode::UNAUTHORIZED, "unauthorized").await;
     let call = send(&router, with_key(request(RouteFamily::Grpc))).await;
     assert_eq!(call.status(), StatusCode::OK);
+}
+
+/// Only step 1 catches a panic of an `on_error` hook, so its answer has to become a gRPC status too.
+#[cfg(feature = "unstable-grpc")]
+#[tokio::test]
+async fn a_panic_that_only_step_1_catches_is_a_grpc_status() {
+    let files = files();
+    let broken = crate::lifecycle::error_hook("broken", |_code, response| async move {
+        assert!(!response.status().is_client_error(), "secret-marker");
+        Ok(response)
+    });
+    let config = ServerConfig {
+        lifecycle_hooks: Some(Arc::new(LifecycleHooks::builder().on_error(broken).build())),
+        ..protected()
+    };
+
+    let response = send(&application(config, files.path()), request(RouteFamily::Grpc)).await;
+
+    assert_call_failed(&response, StatusCode::INTERNAL_SERVER_ERROR);
+    let message = response.headers()["grpc-message"].to_str().expect("ASCII");
+    assert!(!message.contains("secret-marker"), "{message}");
 }
 
 /// The code of a source file, without its comments and its module of tests.

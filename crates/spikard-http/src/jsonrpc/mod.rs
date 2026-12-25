@@ -1,19 +1,16 @@
-//! JSON-RPC protocol support for Spikard HTTP
+//! JSON-RPC 2.0 over HTTP
 //!
-//! This module provides JSON-RPC 2.0 protocol support including method registration,
-//! handler lookup, and metadata management.
+//! A method is a route with a `jsonrpc_method`, so the route table is the only list of the methods.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod dispatch;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod http_handler;
+mod error;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod method_registry;
+mod http_handler;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod openrpc;
-pub(crate) mod protocol;
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod router;
+mod openrpc;
+mod protocol;
 
 use serde::{Deserialize, Serialize};
 

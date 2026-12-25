@@ -2,6 +2,7 @@
 
 use crate::error::ServerError;
 use crate::service::AppResources;
+use axum::http::Extensions;
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
@@ -169,6 +170,24 @@ pub(crate) struct ServerDrain {
     pub(crate) abort: CancellationToken,
     /// The server waits for these tasks after the sockets are closed, for a limited time
     pub(crate) handlers: TaskTracker,
+}
+
+/// The state of the server that a request came through. It is in the extensions of the request.
+#[derive(Debug, Clone)]
+pub(crate) struct ServingState(watch::Receiver<ServerState>);
+
+impl ServingState {
+    pub(super) fn new(resources: &AppResources) -> Self {
+        Self(resources.watch_state())
+    }
+
+    /// The state at this moment. A request that came through no server of this crate, as in a test client, finds a server
+    /// that is ready.
+    pub(crate) fn of(extensions: &Extensions) -> ServerState {
+        extensions
+            .get::<Self>()
+            .map_or(ServerState::Ready, |Self(state)| *state.borrow())
+    }
 }
 
 /// The signals that stop a server: SIGINT and SIGTERM, or Ctrl+C on Windows.

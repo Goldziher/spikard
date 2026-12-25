@@ -66,13 +66,13 @@ pub use spikard_http::{
 pub use spikard_http::{
     BodyError, ByteSender, ByteStream, Claims, ConnectionClosed, EventSender, EventStream, HandlerCapabilities,
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
-    SameSite, SetCookie, StreamError, TrySendError,
+    SameSite, SetCookie, StreamError, TraceContext, TrySendError,
 };
 pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
+#[cfg(not(target_arch = "wasm32"))]
+pub use spikard_http::{HealthConfig, ReadinessCheck, ServerHandle, ServerState};
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
-#[cfg(not(target_arch = "wasm32"))]
-pub use spikard_http::{ServerHandle, ServerState};
 
 pub use upload::UploadFile;
 
@@ -135,8 +135,9 @@ pub use testing::{
     GraphQLSubscriptionSnapshot, ResponseSnapshot, SnapshotError, TestClient, WebSocketConnection, WebSocketMessage,
 };
 
-/// Adds one SSE or WebSocket route to the builder. The factory of the route has a type of its own, so it stays in here.
-type ConnectionRoute = Box<dyn FnOnce(&mut RouterBuilder) + Send + Sync>;
+/// Adds one SSE or WebSocket route or one readiness check to the builder. The factory or the check has a type of its
+/// own, so it stays in here.
+type Registration = Box<dyn FnOnce(&mut RouterBuilder) + Send + Sync>;
 
 /// Spikard application builder.
 pub struct App {
@@ -144,7 +145,8 @@ pub struct App {
     registry: SchemaRegistry,
     routes: Vec<(Route, Arc<dyn Handler>)>,
     metadata: Vec<RouteMetadata>,
-    connections: Vec<ConnectionRoute>,
+    connections: Vec<Registration>,
+    readiness_checks: Vec<(String, Registration)>,
     attached_routers: Vec<AxumRouter>,
     #[cfg(feature = "unstable-grpc")]
     grpc_services: Vec<(grpc::GrpcService, grpc::GrpcConfig)>,
@@ -161,6 +163,7 @@ impl App {
             routes: Vec::new(),
             metadata: Vec::new(),
             connections: Vec::new(),
+            readiness_checks: Vec::new(),
             attached_routers: Vec::new(),
             #[cfg(feature = "unstable-grpc")]
             grpc_services: Vec::new(),
@@ -383,6 +386,55 @@ impl App {
         Ok(self)
     }
 
+    /// Register a check that the readiness endpoint runs. It answers 503 when a check fails or takes too long.
+    ///
+    /// The endpoint exists only with [`ServerConfig::health`]. The client gets the name of a check that failed, and the
+    /// log gets the error. The checks run at the same time, on every request for the endpoint, so a check has to be
+    /// cheap.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a check with this name is registered already.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard::{App, HandlerError, HealthConfig, ServerConfig};
+    ///
+    /// async fn database_answers() -> Result<(), HandlerError> {
+    ///     Ok(())
+    /// }
+    ///
+    /// # fn main() -> Result<(), spikard::AppError> {
+    /// let mut app = App::new().config(ServerConfig {
+    ///     health: Some(HealthConfig::default()),
+    ///     ..ServerConfig::default()
+    /// });
+    /// app.readiness_check("database", database_answers)?;
+    /// # app.into_router()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[cfg_attr(alef, alef(skip))]
+    pub fn readiness_check(
+        &mut self,
+        name: impl Into<String>,
+        check: impl ReadinessCheck,
+    ) -> std::result::Result<&mut Self, AppError> {
+        let name = name.into();
+        if self.readiness_checks.iter().any(|(known, _)| *known == name) {
+            return Err(AppError::Server(format!(
+                "the readiness check {name:?} is registered twice"
+            )));
+        }
+        let registered_name = name.clone();
+        let add_to: Registration = Box::new(move |builder: &mut RouterBuilder| {
+            builder.readiness_check(registered_name, check);
+        });
+        self.readiness_checks.push((name, add_to));
+        Ok(self)
+    }
+
     /// Attach an existing Axum router to this application, returning ownership.
     ///
     /// The settings and hooks of the server apply to its routes, authentication and rate limits included. The routes
@@ -488,6 +540,7 @@ impl App {
             routes,
             metadata,
             connections,
+            readiness_checks,
             attached_routers,
             #[cfg(feature = "unstable-grpc")]
             grpc_services,
@@ -506,6 +559,9 @@ impl App {
                 .map_err(|error| AppError::Server(error.to_string()))?;
         }
         for add_to in connections {
+            add_to(&mut builder);
+        }
+        for (_, add_to) in readiness_checks {
             add_to(&mut builder);
         }
         for router in attached_routers {

@@ -1,4 +1,4 @@
-//! The span of a waiting resolution or cleanup is not the current span of another task.
+//! The span around a waiting resolution or cleanup is not the current span of another task.
 
 mod common;
 
@@ -11,6 +11,7 @@ use std::any::Any;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use tracing::{Instrument, info_span};
 
 type SpanNames = Arc<Mutex<Vec<Option<&'static str>>>>;
 
@@ -105,7 +106,7 @@ async fn a_waiting_resolution_leaves_its_span() {
     let (result, other) = tokio::join!(handler.call(request_data()), async { current_span_name() });
 
     assert!(result.is_ok());
-    assert_eq!(*names.lock().expect("names"), [Some("resolve_dependencies")]);
+    assert_eq!(*names.lock().expect("names"), [Some("spikard.dependencies")]);
     assert_eq!(other, None);
 }
 
@@ -128,7 +129,8 @@ async fn a_waiting_cleanup_leaves_its_span() {
         vec!["cleaned_up".to_string()],
     );
 
-    let (result, (recorded, other)) = tokio::join!(handler.call(request_data()), async {
+    let request = handler.call(request_data()).instrument(info_span!("request"));
+    let (result, (recorded, other)) = tokio::join!(request, async {
         while names.lock().expect("names").is_empty() {
             tokio::task::yield_now().await;
         }
@@ -138,5 +140,5 @@ async fn a_waiting_cleanup_leaves_its_span() {
     assert!(result.is_ok());
     assert_eq!(recorded, 1, "the cleanup was not waiting");
     assert_eq!(other, None);
-    assert_eq!(*names.lock().expect("names"), [Some("cleanup_dependencies"); 2]);
+    assert_eq!(*names.lock().expect("names"), [Some("request"); 2]);
 }

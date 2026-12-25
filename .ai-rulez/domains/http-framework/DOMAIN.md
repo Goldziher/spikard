@@ -27,7 +27,7 @@ x-ai-rulez:
 
 ## Configuration
 
-`ServerConfig` covers host and port, request IDs, body limit, timeout, compression, rate limit, JWT and API key auth, static files, graceful shutdown, the OpenAPI, AsyncAPI, JSON-RPC and gRPC endpoints, lifecycle hooks, background tasks and, with the `di` feature, a dependency container. Per-route settings travel in the route metadata.
+`ServerConfig` covers host and port, request IDs, body limit, timeout, compression, rate limit, JWT and API key auth, static files, graceful shutdown, the OpenAPI, AsyncAPI and JSON-RPC endpoints, lifecycle hooks, background tasks and, with the `di` feature, a dependency container. Per-route settings travel in the route metadata. A gRPC service has its own `GrpcConfig`, behind the feature `unstable-grpc`.
 
 ## Request pipeline
 

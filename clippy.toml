@@ -1,0 +1,5 @@
+# An entered span stays the current one of its thread while a future waits, so other tasks would record into it.
+await-holding-invalid-types = [
+  { path = "tracing::span::Entered", reason = "use `Instrument::instrument` for a future" },
+  { path = "tracing::span::EnteredSpan", reason = "use `Instrument::instrument` for a future" },
+]
