@@ -4,8 +4,9 @@ on:
   push:
     branches: [claude/lock-refresh]
 
+# Commits only to this temporary branch.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   mise:
@@ -13,8 +14,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: python
@@ -23,18 +22,20 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MISE_GITHUB_TOKEN: ${{ github.token }}
       - run: git diff --stat
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mise-lock
-          path: mise.lock
+      - name: Commit the lock
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add mise.lock packages/elixir/mix.lock e2e/elixir/mix.lock crates/spikard-php/src/composer.lock packages/php/composer.lock
+          git commit --no-verify -m "chore: refresh locks [skip ci]"
+          for attempt in 1 2 3; do git pull --rebase && git push && exit 0; sleep 5; done
+          exit 1
 
   elixir-php:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           elixir-version: "1.18"
@@ -56,12 +57,12 @@ jobs:
           done
       - run: git diff --stat
         if: ${{ !cancelled() }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Commit the locks
         if: ${{ !cancelled() }}
-        with:
-          name: elixir-php-locks
-          path: |
-            packages/elixir/mix.lock
-            e2e/elixir/mix.lock
-            crates/spikard-php/src/composer.lock
-            packages/php/composer.lock
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add packages/elixir/mix.lock e2e/elixir/mix.lock crates/spikard-php/src/composer.lock packages/php/composer.lock
+          git commit --no-verify -m "chore: refresh locks [skip ci]"
+          for attempt in 1 2 3; do git pull --rebase && git push && exit 0; sleep 5; done
+          exit 1
