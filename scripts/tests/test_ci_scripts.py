@@ -487,10 +487,12 @@ class RepositoryWorkflowTests(unittest.TestCase):
 
     def test_a_pull_request_runs_the_prose_check_of_the_docs_site(self) -> None:
         """docs.yaml runs after the merge, when a finding already stops the site from being deployed."""
-        workflow = self.read("ci-docs.yaml")
+        workflow = self.read("ci-validate.yaml")
         assert "pull_request" in workflow[True]
-        runs = [step.get("run") for job in workflow["jobs"].values() for step in job["steps"]]
-        assert "scripts/ci/docs/textlint.sh" in runs
+        job = workflow["jobs"]["prose"]
+        assert "if" not in job
+        assert "scripts/ci/docs/textlint.sh" in [step.get("run") for step in job["steps"]]
+        assert "prose" in workflow["jobs"]["ci-ok"]["needs"]
 
     def test_codeql_analyzes_every_published_language_and_the_workflows(self) -> None:
         """No language is analyzed twice: the second upload would replace the first."""
