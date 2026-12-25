@@ -10,8 +10,8 @@ use axum::http::{Request, Response, StatusCode, header};
 use log_capture::{CapturedEvent, CapturedLogs};
 use serde_json::{Value, json};
 use spikard::{
-    App, AppError, HandlerError, HandlerResult, JsonRpcConfig, JsonRpcMethodInfo, ProblemCode, RequestContext,
-    ServerConfig, get, handler_result_from_response, post,
+    App, AppError, HandlerError, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, ProblemCode,
+    RequestContext, ServerConfig, get, handler_result_from_response, post,
 };
 use spikard_core::HostException;
 use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
@@ -101,10 +101,9 @@ async fn an_internal_error_hides_its_text_from_the_client_and_logs_it() {
 
 #[tokio::test]
 async fn an_application_error_other_than_decode_hides_its_text() {
-    let outcomes: [fn() -> HandlerResult; 3] = [
+    let outcomes: [fn() -> HandlerResult; 2] = [
         || Err(AppError::Route(MARKER.to_string()).into()),
         || Err(AppError::Server(MARKER.to_string()).into()),
-        || Err(AppError::GraphQL(MARKER.to_string()).into()),
     ];
     for outcome in outcomes {
         let response = respond_with(outcome).await;
@@ -169,6 +168,10 @@ async fn a_host_response_keeps_its_status_headers_and_body() {
 
     assert_eq!(response.status(), StatusCode::CREATED);
     assert_eq!(response.headers().get("x-id").expect("x-id"), "7");
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE).expect("content type"),
+        "application/json"
+    );
     assert_eq!(text(response).await, r#"{"ok":true}"#);
 }
 
@@ -220,7 +223,7 @@ async fn a_body_that_the_handler_cannot_decode_is_a_bad_request() {
     let mut app = App::new();
     app.route(post("/orders"), |ctx: RequestContext| async move {
         let _order: Order = ctx.json()?;
-        Ok(Response::new(Body::empty()))
+        Ok(HttpResponse::new(StatusCode::OK))
     })
     .expect("route");
     let request = Request::post("/orders")

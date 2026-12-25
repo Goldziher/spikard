@@ -1,9 +1,9 @@
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::Request;
 use axum::routing::get;
 use serde_json::Value;
 use spikard::testing::{SseStream, TestServer, WebSocketMessage};
-use spikard::{App, get as spikard_get};
+use spikard::{App, HttpResponse, get as spikard_get};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -50,13 +50,8 @@ impl spikard::SseEventProducer for CounterSse {
 async fn app_testing_server_supports_http_sse_and_websocket_helpers() {
     let mut app = App::new();
 
-    app.route(spikard_get("hello"), |_ctx| async move {
-        Ok(axum::http::Response::builder()
-            .status(StatusCode::OK)
-            .body(Body::from("ok"))
-            .expect("response"))
-    })
-    .expect("route");
+    app.route(spikard_get("hello"), |_ctx| async move { Ok(HttpResponse::text("ok")) })
+        .expect("route");
 
     app.sse("events", CounterSse::new(2));
     app.websocket("ws", EchoWs);

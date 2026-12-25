@@ -22,7 +22,7 @@ use std::sync::Arc;
 use axum::Router as AxumRouter;
 pub use axum::body::Body;
 pub use axum::http::Request;
-use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::routing::get as axum_get;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -40,11 +40,15 @@ pub use spikard_http::{
     LifecycleHooksConfig, Method, OpenApiConfig, RateLimitConfig, RequestIdConfig, Response, Route, RouteMetadata,
     ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
-    handler_response::HandlerResponse,
     handler_trait::HandlerResult,
     lifecycle::{HookResult, request_hook, response_hook},
     sse::SseEventProducer,
     websocket::WebSocketHandler,
+};
+pub use spikard_http::{
+    BodyError, ByteSender, ByteStream, Claims, ConnectionClosed, EventSender, EventStream, HandlerCapabilities,
+    HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
+    SameSite, SetCookie, StreamError, TrySendError,
 };
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
@@ -60,7 +64,7 @@ pub use upload::UploadFile;
 ///
 /// Binding handler bridges return `Result<Response, BoxError>` after invoking
 /// the host-language callable; this adapter folds the result into the
-/// axum-compatible `HandlerResult` shape the trait dispatch expects.
+/// `HandlerResult` shape the trait dispatch expects.
 ///
 /// Every failure becomes [`HandlerError::Internal`], so the client receives a 500 without the cause. A
 /// binding that boxes a `spikard_core::HostException` also records the type name of the exception. A status
@@ -84,25 +88,30 @@ enum InvalidResponse {
     HeaderName(String),
     #[error("the handler returned an invalid value for the header `{0}`")]
     HeaderValue(HeaderName),
+    #[error("the handler returned more headers than a response can carry")]
+    TooManyHeaders,
 }
 
-fn http_response(response: Response) -> Result<axum::http::Response<Body>, InvalidResponse> {
+fn http_response(response: Response) -> Result<HttpResponse, InvalidResponse> {
     let status =
         StatusCode::from_u16(response.status_code).map_err(|_| InvalidResponse::Status(response.status_code))?;
-    let body = match response.content {
-        Some(serde_json::Value::String(text)) => Body::from(text),
-        Some(value) => Body::from(value.to_string()),
-        None => Body::empty(),
-    };
-
-    let mut http_response = axum::http::Response::new(body);
-    *http_response.status_mut() = status;
+    let mut http_response = HttpResponse::new(status);
     for (name, value) in response.headers {
         let name = HeaderName::try_from(&name).map_err(|_| InvalidResponse::HeaderName(name))?;
         let value = HeaderValue::try_from(value).map_err(|_| InvalidResponse::HeaderValue(name.clone()))?;
-        http_response.headers_mut().append(name, value);
+        // ~keep `append` panics when the map is full.
+        http_response
+            .headers_mut()
+            .try_append(name, value)
+            .map_err(|_| InvalidResponse::TooManyHeaders)?;
     }
-    Ok(http_response)
+
+    // ~keep After the headers: `with_body` adds a content type only when the handler set none.
+    Ok(match response.content {
+        Some(serde_json::Value::String(text)) => http_response.with_body(ResponseBody::Text(text)),
+        Some(value) => http_response.with_body(ResponseBody::Json(value)),
+        None => http_response,
+    })
 }
 
 pub mod testing;
@@ -761,36 +770,36 @@ impl From<AppError> for HandlerError {
     }
 }
 
-/// Wrapper around the raw request and validated metadata.
+/// The request that a handler receives.
 pub struct RequestContext {
-    request: Request<Body>,
     data: RequestData,
 }
 
 impl RequestContext {
-    const fn new(request: Request<Body>, data: RequestData) -> Self {
-        Self { request, data }
+    const fn new(data: RequestData) -> Self {
+        Self { data }
     }
 
-    /// Borrow the underlying HTTP request.
+    /// Borrow the request: its method, URI, headers, extensions and body.
     #[must_use]
-    pub const fn request(&self) -> &Request<Body> {
-        &self.request
+    pub const fn data(&self) -> &RequestData {
+        &self.data
+    }
+
+    /// The verified JWT claims, if the server or the route authenticates with a JWT.
+    #[must_use]
+    pub fn claims(&self) -> Option<&Claims> {
+        self.data.claims()
     }
 
     /// Deserialize the JSON request body into the provided type.
     ///
     /// # Errors
     ///
-    /// Returns an error if the request body cannot be deserialized into the provided type.
+    /// Returns an error if the request declares another content type than JSON, or if the body cannot be
+    /// deserialized into the provided type.
     pub fn json<T: DeserializeOwned>(&self) -> std::result::Result<T, AppError> {
-        if !self.data.body.is_null() {
-            serde_json::from_value((*self.data.body).clone()).map_err(|err| AppError::Decode(err.to_string()))
-        } else if let Some(raw_bytes) = &self.data.raw_body {
-            serde_json::from_slice(raw_bytes).map_err(|err| AppError::Decode(err.to_string()))
-        } else {
-            serde_json::from_value((*self.data.body).clone()).map_err(|err| AppError::Decode(err.to_string()))
-        }
+        self.data.json_as().map_err(|err| AppError::Decode(err.to_string()))
     }
 
     /// Deserialize query parameters into the provided type.
@@ -799,19 +808,19 @@ impl RequestContext {
     ///
     /// Returns an error if the query parameters cannot be deserialized into the provided type.
     pub fn query<T: DeserializeOwned>(&self) -> std::result::Result<T, AppError> {
-        serde_json::from_value((*self.data.query_params).clone()).map_err(|err| AppError::Decode(err.to_string()))
+        T::deserialize(self.data.query()).map_err(|err| AppError::Decode(err.to_string()))
     }
 
     /// Borrow the parsed query parameters as JSON.
     #[must_use]
     pub fn query_value(&self) -> &serde_json::Value {
-        &self.data.query_params
+        self.data.query()
     }
 
     /// Borrow the raw query parameter map (string inputs as received on the wire).
     #[must_use]
     pub fn raw_query_params(&self) -> &HashMap<String, Vec<String>> {
-        &self.data.raw_query_params
+        self.data.raw_query()
     }
 
     /// Extract typed path parameters into the provided type.
@@ -820,68 +829,71 @@ impl RequestContext {
     ///
     /// Returns an error if the path parameters cannot be serialized or deserialized.
     pub fn path<T: DeserializeOwned>(&self) -> std::result::Result<T, AppError> {
-        let value = serde_json::to_value(&*self.data.path_params).map_err(|err| AppError::Decode(err.to_string()))?;
+        let value = serde_json::to_value(self.data.path_params()).map_err(|err| AppError::Decode(err.to_string()))?;
         serde_json::from_value(value).map_err(|err| AppError::Decode(err.to_string()))
     }
 
     /// Borrow the raw path parameter map.
     #[must_use]
     pub fn path_params(&self) -> &HashMap<String, String> {
-        &self.data.path_params
+        self.data.path_params()
     }
 
     /// Extract a raw path parameter by name.
     #[must_use]
     pub fn path_param(&self, name: &str) -> Option<&str> {
-        self.data.path_params.get(name).map(String::as_str)
+        self.data.path_params().get(name).map(String::as_str)
     }
 
-    /// Return a header value (case-insensitive).
+    /// Return the first value of a header (case-insensitive), or `None` if it is not visible ASCII.
     #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.data.headers.get(&name.to_ascii_lowercase()).map(String::as_str)
+        self.data.header(name).and_then(|value| value.to_str().ok())
     }
 
-    /// Borrow the normalized headers map.
+    /// Borrow the headers.
     #[must_use]
-    pub fn headers_map(&self) -> &HashMap<String, String> {
-        &self.data.headers
+    pub fn headers_map(&self) -> &HeaderMap {
+        self.data.headers()
     }
 
     /// Return a cookie value.
     #[must_use]
     pub fn cookie(&self, name: &str) -> Option<&str> {
-        self.data.cookies.get(name).map(String::as_str)
+        self.data.cookie(name)
     }
 
     /// Borrow the cookies map.
     #[must_use]
     pub fn cookies_map(&self) -> &HashMap<String, String> {
-        &self.data.cookies
+        self.data.cookies()
     }
 
-    /// Borrow the raw JSON request body.
-    #[must_use]
-    pub fn body_value(&self) -> &serde_json::Value {
-        &self.data.body
+    /// Borrow the parsed JSON request body, which is `null` for an empty body.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request declares another content type than JSON, or if the body is not valid JSON.
+    pub fn body_value(&self) -> std::result::Result<&serde_json::Value, BodyError> {
+        self.data.json()
     }
 
     /// Borrow the dependencies resolved for this request, if the route declares any.
     #[must_use]
-    pub fn dependencies(&self) -> Option<Arc<di::ResolvedDependencies>> {
-        self.data.dependencies.as_ref().map(Arc::clone)
+    pub fn dependencies(&self) -> Option<&di::ResolvedDependencies> {
+        self.data.dependencies()
     }
 
     /// Return the HTTP method.
     #[must_use]
     pub fn method(&self) -> &str {
-        &self.data.method
+        self.data.method().as_str()
     }
 
     /// Return the request path.
     #[must_use]
     pub fn path_str(&self) -> &str {
-        &self.data.path
+        self.data.path()
     }
 }
 
@@ -916,16 +928,15 @@ where
     F: Send + Sync + 'static + Fn(RequestContext) -> Fut,
     Fut: Future<Output = HandlerResult> + Send + 'static,
 {
-    fn call(&self, req: Request<Body>, data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        let ctx = RequestContext::new(req, data);
-        Box::pin((self.inner)(ctx))
+    fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin((self.inner)(RequestContext::new(request)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::{Request, StatusCode};
+    use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
     use serde::{Deserialize, Serialize};
     use serde_json::json;
     use tower::util::ServiceExt;
@@ -1110,12 +1121,7 @@ mod tests {
             post("/hello").request_body::<Greeting>().response_body::<Greeting>(),
             |ctx: RequestContext| async move {
                 let body: Greeting = ctx.json()?;
-                let response = serde_json::to_value(body).unwrap();
-                Ok(axum::http::Response::builder()
-                    .status(StatusCode::OK)
-                    .header("content-type", "application/json")
-                    .body(Body::from(response.to_string()))
-                    .unwrap())
+                HttpResponse::json_from(&body).map_err(HandlerError::internal)
             },
         )
         .unwrap();
@@ -1129,36 +1135,14 @@ mod tests {
 
     #[test]
     fn request_context_extracts_and_accesses_all_fields() {
-        let mut headers = std::collections::HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
-        headers.insert("authorization".to_string(), "Bearer token123".to_string());
+        let data = RequestData::builder(axum::http::Method::POST, axum::http::Uri::from_static("/users/123"))
+            .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+            .header(AUTHORIZATION, HeaderValue::from_static("Bearer token123"))
+            .cookies(HashMap::from([("session_id".to_string(), "abc123".to_string())]))
+            .path_params(HashMap::from([("id".to_string(), "123".to_string())]))
+            .build();
 
-        let mut cookies = std::collections::HashMap::new();
-        cookies.insert("session_id".to_string(), "abc123".to_string());
-
-        let mut path_params = std::collections::HashMap::new();
-        path_params.insert("id".to_string(), "123".to_string());
-
-        let request = Request::builder()
-            .uri("http://localhost/users/123")
-            .body(Body::empty())
-            .unwrap();
-
-        let data = RequestData {
-            method: "POST".to_string(),
-            path: "/users/{id}".to_string(),
-            headers: std::sync::Arc::new(headers),
-            cookies: std::sync::Arc::new(cookies),
-            query_params: std::sync::Arc::new(serde_json::Value::Object(serde_json::Map::new())),
-            validated_params: None,
-            raw_query_params: std::sync::Arc::new(HashMap::new()),
-            path_params: std::sync::Arc::new(path_params),
-            body: std::sync::Arc::new(serde_json::Value::Null),
-            raw_body: None,
-            dependencies: None,
-        };
-
-        let ctx = RequestContext::new(request, data);
+        let ctx = RequestContext::new(data);
 
         assert_eq!(ctx.header("content-type"), Some("application/json"));
         assert_eq!(ctx.header("Content-Type"), Some("application/json"));
@@ -1171,7 +1155,7 @@ mod tests {
         assert_eq!(ctx.path_param("missing"), None);
 
         assert_eq!(ctx.method(), "POST");
-        assert_eq!(ctx.path_str(), "/users/{id}");
+        assert_eq!(ctx.path_str(), "/users/123");
     }
 
     struct EchoWebSocket;

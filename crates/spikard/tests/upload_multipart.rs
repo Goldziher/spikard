@@ -1,10 +1,8 @@
 //! A multipart upload must reach the handler byte for byte.
 
-use axum::body::Body;
-use axum::http::StatusCode;
 use serde::Deserialize;
 use spikard::testing::{MultipartFilePart, test_client_from_app};
-use spikard::{App, RequestContext, RouteBuilder, UploadFile, post};
+use spikard::{App, HttpResponse, RequestContext, RouteBuilder, UploadFile, post};
 
 /// Larger than the 8 KiB above which binary content used to be replaced by a marker.
 const LARGE_FILE_LEN: usize = 20_000;
@@ -20,11 +18,7 @@ async fn received_content(route: RouteBuilder, content: Vec<u8>, content_type: &
     app.route(route, |ctx: RequestContext| async move {
         let body: UploadRequest = ctx.json()?;
         let bytes = serde_json::json!(body.file.as_bytes().to_vec());
-        Ok(axum::http::Response::builder()
-            .status(StatusCode::OK)
-            .header("content-type", "application/json")
-            .body(Body::from(bytes.to_string()))
-            .unwrap())
+        Ok(HttpResponse::json(bytes))
     })
     .expect("route registration");
 
