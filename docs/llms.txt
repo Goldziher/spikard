@@ -15,9 +15,9 @@
 - [Configuration](https://goldziher.github.io/spikard/guides/configuration/): Server config, middleware setup, deployment options.
 - [Middleware](https://goldziher.github.io/spikard/guides/middleware/): Built-in middleware (CORS, compression, rate limit) and custom handlers.
 - [Validation Flows](https://goldziher.github.io/spikard/guides/validation/): Schema validation, error responses, constraint parsing.
-- [Dependency Injection](https://goldziher.github.io/spikard/guides/dependency-injection/): Service registration and resolver patterns.
-- [Testing](https://goldziher.github.io/spikard/guides/testing/): TestClient for in-process integration tests.
-- [Deployment](https://goldziher.github.io/spikard/guides/deployment/): Docker, Kubernetes, serverless platforms.
+- [Dependency Injection](https://goldziher.github.io/spikard/guides/dependency-injection/): Values and factories for Rust route handlers.
+- [Testing](https://goldziher.github.io/spikard/guides/testing/): In-process test client for Rust, and how to test the bindings.
+- [Deployment](https://goldziher.github.io/spikard/guides/deployment/): Run locally and in a container.
 - [Code Generation](https://goldziher.github.io/spikard/guides/code-generation/): OpenAPI, GraphQL, JSON-RPC schema handlers.
 - [Streaming & Real-Time](https://goldziher.github.io/spikard/playbooks/streaming/): WebSocket, Server-sent events (SSE), chunked responses.
 
@@ -37,11 +37,11 @@
 - [Types](https://goldziher.github.io/spikard/reference/types/): Core request/response types, ServerConfig, exception hierarchy.
 - [Configuration](https://goldziher.github.io/spikard/reference/configuration/): All ServerConfig fields with type, default, and override scope.
 - [Errors](https://goldziher.github.io/spikard/reference/errors/): Exception types, error codes, ProblemDetails format.
-- [Python API](https://goldziher.github.io/spikard/reference/api-python/): PyO3 binding, decorator syntax, Pydantic integration.
-- [TypeScript API](https://goldziher.github.io/spikard/reference/api-typescript/): NAPI-RS binding, Hono-style Context, zod validation.
-- [Ruby API](https://goldziher.github.io/spikard/reference/api-ruby/): Magnus binding, Sinatra-style block handlers.
-- [PHP API](https://goldziher.github.io/spikard/reference/api-php/): ext-php-rs binding, attribute-based routing.
-- [Elixir API](https://goldziher.github.io/spikard/reference/api-elixir/): Rustler binding, Plug.Router macros.
+- [Python API](https://goldziher.github.io/spikard/reference/api-python/): PyO3 binding, decorator syntax, msgspec validation.
+- [TypeScript API](https://goldziher.github.io/spikard/reference/api-typescript/): NAPI-RS binding, typed request object, zod validation.
+- [Ruby API](https://goldziher.github.io/spikard/reference/api-ruby/): Magnus binding, block handlers with keyword arguments.
+- [PHP API](https://goldziher.github.io/spikard/reference/api-php/): ext-php-rs binding, routes registered on `App`.
+- [Elixir API](https://goldziher.github.io/spikard/reference/api-elixir/): Rustler binding.
 - [Rust API](https://goldziher.github.io/spikard/reference/api-rust/): Core Axum-based API.
 
 ## Installation snippets
@@ -64,7 +64,7 @@
 
 ## Migration
 
-- [v0.15 → v0.16](https://goldziher.github.io/spikard/migration/v0.15-to-v0.16/): Breaking changes, handler signature updates, new exception hierarchy.
+- [v0.15 → v0.16](https://goldziher.github.io/spikard/migration/v0.15-to-v0.16/): `App` class, route paths, and handler signatures.
 
 ## Ecosystem
 

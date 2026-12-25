@@ -1,12 +1,35 @@
 ```rust
-app.route(post("/orders/:order_id"), |ctx: Context| async move {
-    let mut order: serde_json::Value = ctx.json()?;
-    let id = ctx.path_param("order_id").unwrap_or("0");
-    let verbose: serde_json::Value = ctx.query().unwrap_or_default();
-    if let Some(map) = order.as_object_mut() {
-        map.insert("id".into(), serde_json::json!(id.parse::<i64>().unwrap_or_default()));
-        map.insert("verbose".into(), verbose.get("verbose").cloned().unwrap_or(serde_json::json!(false)));
-    }
-    Ok(Json(order))
-})?;
+use axum::response::{IntoResponse, Json};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::json;
+use spikard::{App, RequestContext, post};
+
+#[derive(Deserialize, JsonSchema)]
+struct Order {
+    item: String,
+    quantity: u32,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut app = App::new();
+
+    app.route(
+        post("/orders/{order_id:int}").request_body::<Order>(),
+        |ctx: RequestContext| async move {
+            let order: Order = ctx.json()?;
+            Ok(Json(json!({
+                "id": ctx.path_param("order_id"),
+                "item": order.item,
+                "quantity": order.quantity,
+                "client": ctx.header("user-agent"),
+            }))
+            .into_response())
+        },
+    )?;
+
+    app.run().await?;
+    Ok(())
+}
 ```

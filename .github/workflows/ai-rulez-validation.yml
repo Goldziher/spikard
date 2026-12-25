@@ -8,15 +8,16 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: xberg-io/actions/setup-ai-rulez@v1
-      - uses: xberg-io/actions/validate-ai-rulez@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-ai-rulez@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - uses: xberg-io/actions/validate-ai-rulez@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           expected-config-count: "2"
           additional-config-directories: plugin/.ai-rulez
           verify-plugin: "true"
-      - uses: xberg-io/actions/setup-mise@v1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: node uv
       - name: Verify public skills, runtime registrations and versions
@@ -29,7 +30,7 @@ jobs:
           npm install --prefix .native/sdk --ignore-scripts --no-package-lock @opencode/plugin@2.0.26 @earendil-works/pi-coding-agent@1.2.0 effect@4.0.0-rc.112
           node --test scripts/tests/native-skills.test.mjs
       - name: Check out the pinned Hermes plugin SDK
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NousResearch/hermes-agent
           ref: caf557be5b4c9ae75b3a7566d65d3df2c701c5df

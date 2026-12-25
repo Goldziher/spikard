@@ -9,7 +9,6 @@ x-ai-rulez:
     license: MIT
     metadata:
       author: spikard
-      version: "0.17.2"
     name: spikard
 ---
 
@@ -30,7 +29,7 @@ Use this skill when the task involves:
 Start the tracked MCP server from an installed MCP-enabled CLI (the Python and Node bindings do not install this binary):
 
 ```bash
-cargo install spikard-cli --version 0.17.2 --locked
+cargo install spikard-cli --locked
 spikard mcp
 ```
 
@@ -56,7 +55,11 @@ Read [references/mcp-tools.md](references/mcp-tools.md) when you need parameter 
 
 ## CLI Fallback
 
-If MCP is unavailable, use the CLI directly. The CLI and MCP are backed by the same typed application layer in `crates/spikard-cli/src/app.rs`, so behavior should match.
+If MCP is unavailable, use the CLI directly. Both call the same code. The DTO names differ: the CLI spells them `dry-schema` and `readonly-class`, MCP `dry_schema` and `readonly_class`.
+
+## Toolchain Requirement
+
+The `generate` commands and tools, except SQL and PHP DTO, check their output with the target language's own tools before they write it. A missing tool fails the call and writes nothing. For Python, Ruby, PHP and Rust the check also reads files of the Spikard source checkout that the binary was built from, so a binary installed from a registry or release archive can fail there. Read the reported error; do not retry unchanged. [references/codegen-workflows.md](references/codegen-workflows.md) lists the tools.
 
 Read:
 
@@ -69,8 +72,7 @@ Read:
 - Prefer generated scaffolding over handwritten boilerplate.
 - Validate schemas before broad generation when the source spec may be invalid.
 - For AsyncAPI work, keep fixtures and generated test apps in sync.
-- Treat bindings as thin adapters over the Rust core; do not duplicate framework logic per language.
-- When touching generator behavior, run real CLI or library tests rather than only snapshotting text.
+- Regeneration overwrites the output file. Keep handler code you wrote in another file.
 
 ## References
 

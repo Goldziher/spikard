@@ -8,7 +8,7 @@ decision-makers: ["Project maintainers"]
 
 ## Context and Problem Statement
 
-Spikard is at 0.17.2 and describes itself as a Rust core with 14 bindings, six spec formats, an MCP server and a planned service toolbox. A full audit in December 2026 found that the verified surface is much smaller than the described one: every binding ships one working capability (an HTTP route with a JSON handler and per-route configuration), the generated e2e suites replay the fixture's expected response and so cannot detect a missing feature, most documentation examples call symbols that do not exist, a security review found defects that are tracked in private advisories, code generation covers six languages and only runs inside a spikard checkout, and seven of the last eight publish runs failed. What does 1.0.0 promise, and what has to be true before it is tagged?
+Spikard is at 0.17.2 and describes itself as a Rust core with 14 bindings, six spec formats, an MCP server and a planned service toolbox. A full audit in December 2026 found that the verified surface is much smaller than the described one: every binding ships one working capability (an HTTP route with a JSON handler and per-route configuration), the generated e2e suites replay the fixture's expected response and so cannot detect a missing feature, most documentation examples call symbols that do not exist, a security review found defects that are tracked in private advisories, code generation covers six languages and only runs inside a Spikard checkout, and seven of the last eight publish runs failed. What does 1.0.0 promise, and what has to be true before it is tagged?
 
 ## Decision Drivers
 
@@ -36,7 +36,7 @@ In scope for 1.0.0, each defined by its own record:
 - Bindings in three tiers with different guarantees (ADR 0026).
 - A stability policy covering the Rust API, binding APIs, the C ABI, the CLI and the MCP tool schemas (ADR 0027).
 - Code generation with a guaranteed spec and language matrix and safe regeneration (ADR 0032, 0033).
-- The agent surface: any spikard app can serve its routes as MCP tools, and the project ships accurate agent-readable documentation (ADR 0031, 0039).
+- The agent surface: any Spikard app can serve its routes as MCP tools, and the project ships accurate agent-readable documentation (ADR 0031, 0039).
 - Benchmarks, restored and gated (ADR 0035).
 - A release pipeline that verifies every artifact before publishing any (ADR 0036).
 
@@ -110,7 +110,7 @@ The `v1.0.0` GitHub milestone holds the epics that implement this record; the ex
 ### Rust-only 1.0: stabilise the Rust crates and leave every binding at 0.x
 
 - Good, because the Rust crates are the best-tested part.
-- Bad, because the bindings and code generation are the reason to choose spikard over using axum directly.
+- Bad, because the bindings and code generation are the reason to choose Spikard over using axum directly.
 
 ## More Information
 

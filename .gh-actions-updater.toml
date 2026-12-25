@@ -1,10 +1,10 @@
 # ~keep gh-actions-updater (gau) configuration.
 
-# ~keep Pin every GitHub Actions reference to its MAJOR version (e.g. actions/checkout@v6,
-# ~keep ruby/setup-ruby@v1) so routine minor/patch releases don't churn the workflows and
-# ~keep the pre-commit hook stays a no-op between intentional major bumps.
+# ~keep Every GitHub Actions reference is a full commit SHA with a version comment (ADR 0036, checked by
+# ~keep `mise run ci:workflows:check`), so gau must move SHA pins to SHA pins and never write a tag.
 [update]
-pin_style = "major"
+mode = "latest-hash"
+pin_style = "preserve"
 
 [scan]
 # ~keep Only ever touch spikard's own workflows — never vendored/dependency workflows

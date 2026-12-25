@@ -1,12 +1,9 @@
 # Deployment
 
-Spikard can run as a compiled Rust binary, via the CLI, or packaged into containers. Pick the surface that matches your stack; the runtime behavior stays the same.
+Run a Rust application as a compiled binary, run a binding application with its language runtime, or package
+either into a container. The `spikard` CLI has no command that serves an application.
 
 ## Local run options
-
-=== "CLI"
-
-    --8<-- "snippets/cli/run_app.md"
 
 === "Rust"
 
@@ -23,6 +20,12 @@ Spikard can run as a compiled Rust binary, via the CLI, or packaged into contain
 === "Ruby"
 
     --8<-- "snippets/ruby/run_app.md"
+
+=== "PHP"
+
+    Copy `App.php` next to your program first, as the [quick start](../getting-started/quickstart.md#run-it) shows.
+
+    --8<-- "snippets/php/run_app.md"
 
 ## Production tips
 

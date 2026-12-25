@@ -14,6 +14,6 @@ x-ai-rulez:
 
 Run all linters and formatters using poly.
 
-1. Run `poly lint .` and `poly fmt --check .`
+1. Run `mise run lint` and `mise run format:check`
 2. If issues are found, fix them automatically where possible
 3. Report any issues that require manual intervention

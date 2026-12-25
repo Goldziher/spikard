@@ -4,25 +4,7 @@ Offload non-critical work from request handlers to maintain fast response times 
 
 ## Enqueue work
 
-=== "Python"
-
-    --8<-- "snippets/python/background_task.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/background_task.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/background_task.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/background_task.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/background_task.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Error Recovery Patterns
 
@@ -34,7 +16,7 @@ Handle failures gracefully with retries and dead letter queues.
 
 === "TypeScript"
 
-    --8<-- "snippets/typescript/background_error_recovery.md"
+    Example pending: see [#387](https://github.com/Goldziher/spikard/issues/387).
 
 === "Ruby"
 
@@ -42,35 +24,17 @@ Handle failures gracefully with retries and dead letter queues.
 
 === "PHP"
 
-    --8<-- "snippets/php/background_error_recovery.md"
+    Example pending: see [#389](https://github.com/Goldziher/spikard/issues/389).
 
 === "Rust"
 
-    --8<-- "snippets/rust/background_error_recovery.md"
+    Example pending: see [#391](https://github.com/Goldziher/spikard/issues/391).
 
 ## Queue Monitoring
 
 Monitor job health and status in production.
 
-=== "Python"
-
-    --8<-- "snippets/python/background_monitoring.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/background_monitoring.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/background_monitoring.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/background_monitoring.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/background_monitoring.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Testing Background Jobs
 
@@ -90,7 +54,7 @@ Test asynchronous jobs reliably in your test suite.
 
 === "PHP"
 
-    --8<-- "snippets/php/background_testing.md"
+    Example pending: see [#389](https://github.com/Goldziher/spikard/issues/389).
 
 === "Rust"
 

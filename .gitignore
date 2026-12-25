@@ -11,6 +11,11 @@ node_modules/
 .venv/
 .venv-codex/
 e2e/go/cmd/harness/harness
+e2e/go/harness
+# Native libraries and headers staged for local builds. ~keep
+packages/go/.lib/*
+!packages/go/.lib/.gitkeep
+packages/java/src/main/resources/natives/
 # Local NuGet runtime staging: the .dylib is already covered by *.dylib, but the
 # cbindgen header copied alongside it is not. ~keep
 packages/csharp/src/Spikard/runtimes/
@@ -99,6 +104,7 @@ perf.data*
 __pycache__/
 .gem
 .gems/
+.yardoc/
 .dart_tool/
 **/.dart_tool/
 **/.build/

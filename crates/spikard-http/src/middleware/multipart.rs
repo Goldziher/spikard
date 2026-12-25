@@ -3,11 +3,30 @@
 use axum::extract::Multipart;
 use serde_json::json;
 
-/// Max bytes of file content to inline into the JSON "content" field for non-text uploads.
+/// Build the JSON object that represents one uploaded file.
 ///
-/// Keeping this small avoids turning file uploads into large JSON strings (CPU + memory),
-/// while still supporting fixtures that assert on small binary payloads.
-const MULTIPART_INLINE_CONTENT_LIMIT: usize = 8 * 1024;
+/// `content` is the file as text when it is valid UTF-8. Otherwise it is base64 and
+/// `content_encoding` is `"base64"`, so a consumer can always recover the original bytes.
+pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> serde_json::Value {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+    let size = data.len();
+    match std::str::from_utf8(data) {
+        Ok(text) => json!({
+            "filename": filename,
+            "size": size,
+            "content": text,
+            "content_type": content_type
+        }),
+        Err(_) => json!({
+            "filename": filename,
+            "size": size,
+            "content": STANDARD.encode(data),
+            "content_type": content_type,
+            "content_encoding": "base64"
+        }),
+    }
+}
 
 /// Parse multipart/form-data to JSON
 ///
@@ -15,8 +34,7 @@ const MULTIPART_INLINE_CONTENT_LIMIT: usize = 8 * 1024;
 /// - File uploads → {"filename": "...", "size": N, "content": "...", "content_type": "..."}
 /// - Form fields → plain string values
 /// - Mixed files and data → combined in single JSON object
-/// - Large binary files → summarized content marker
-/// - Small files → content inlined into JSON
+/// - Files that are not valid UTF-8 → base64 content plus `"content_encoding": "base64"`
 /// - Multiple values with same field name → aggregated into arrays
 pub async fn parse_multipart_to_json(
     mut multipart: Multipart,
@@ -36,21 +54,7 @@ pub async fn parse_multipart_to_json(
                 .unwrap_or_else(|| "application/octet-stream".to_string());
 
             let bytes = field.bytes().await?;
-            let size = bytes.len();
-
-            let is_text_like = content_type.starts_with("text/") || content_type == "application/json";
-            let content = if is_text_like || size <= MULTIPART_INLINE_CONTENT_LIMIT {
-                String::from_utf8_lossy(&bytes).to_string()
-            } else {
-                format!("<binary data, {} bytes>", size)
-            };
-
-            json!({
-                "filename": filename,
-                "size": size,
-                "content": content,
-                "content_type": content_type
-            })
+            file_part_to_json(&filename, &content_type, &bytes)
         } else {
             let value = field.text().await?;
 
@@ -101,6 +105,12 @@ mod tests {
         body
     }
 
+    /// Decode the base64 `content` of a file object.
+    fn decoded_content(file: &serde_json::Value) -> Vec<u8> {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        STANDARD.decode(file["content"].as_str().unwrap()).unwrap()
+    }
+
     #[tokio::test]
     async fn test_single_file_upload() {
         let boundary = "boundary123";
@@ -128,6 +138,7 @@ mod tests {
         assert_eq!(file_obj["size"], 13);
         assert_eq!(file_obj["content"], file_content);
         assert_eq!(file_obj["content_type"], "text/plain");
+        assert!(file_obj.get("content_encoding").is_none());
     }
 
     #[tokio::test]
@@ -243,9 +254,9 @@ mod tests {
         let result = parse_multipart_to_json(multipart).await.unwrap();
 
         let obj = result.as_object().unwrap();
-        let content = obj["binary"]["content"].as_str().unwrap();
-        assert!(content.contains("<binary data"));
-        assert!(content.contains("1048577 bytes"));
+        assert_eq!(obj["binary"]["size"], 1_048_577);
+        assert_eq!(obj["binary"]["content_encoding"], "base64");
+        assert_eq!(decoded_content(&obj["binary"]), binary_data);
     }
 
     #[tokio::test]
@@ -705,6 +716,8 @@ mod tests {
         let obj: &serde_json::Map<String, serde_json::Value> = result.as_object().unwrap();
         let file_obj: &serde_json::Value = &obj["binary"];
         assert_eq!(file_obj["size"], 6);
+        assert_eq!(file_obj["content_encoding"], "base64");
+        assert_eq!(decoded_content(file_obj), [0x00, 0x01, 0x02, 0xFF, 0xFE, 0xFD]);
     }
 
     #[tokio::test]
@@ -766,8 +779,7 @@ mod tests {
 
         assert!(obj.contains_key("large"));
         let large_content_str = obj["large"]["content"].as_str().unwrap();
-        assert!(large_content_str.contains("<binary data"));
-        assert!(large_content_str.contains("1048577 bytes"));
+        assert_eq!(large_content_str.as_bytes(), large_content);
     }
 
     #[tokio::test]

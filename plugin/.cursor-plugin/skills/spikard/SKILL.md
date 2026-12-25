@@ -3,14 +3,13 @@ description: Scaffold Spikard projects and generate code from OpenAPI, AsyncAPI,
 license: MIT
 metadata:
     author: spikard
-    version: "0.17.2"
 name: spikard
 ---
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:5f4f9aed1c6ad96d229173f0cacb330816c4c11870832ef3cdd63ecc0c629dc8
-Source-Hash: blake3:6ce2fb06ea35e1723d9c4b97abfb515db05b7e9052ba746196665eeef918c097
+Content-Hash: blake3:0002b9cb41b7ddad39056c8043c8599371c44915c818321acb9877b79b485a64
+Source-Hash: blake3:794c727549a5d50094a9288d5f57bee13bc4662978cba98f1d5680930162a4c8
 Schema-Version: v1
 -->
 
@@ -31,7 +30,7 @@ Use this skill when the task involves:
 Start the tracked MCP server from an installed MCP-enabled CLI (the Python and Node bindings do not install this binary):
 
 ```bash
-cargo install spikard-cli --version 0.17.2 --locked
+cargo install spikard-cli --locked
 spikard mcp
 ```
 
@@ -57,7 +56,11 @@ Read [references/mcp-tools.md](references/mcp-tools.md) when you need parameter 
 
 ## CLI Fallback
 
-If MCP is unavailable, use the CLI directly. The CLI and MCP are backed by the same typed application layer in `crates/spikard-cli/src/app.rs`, so behavior should match.
+If MCP is unavailable, use the CLI directly. Both call the same code. The DTO names differ: the CLI spells them `dry-schema` and `readonly-class`, MCP `dry_schema` and `readonly_class`.
+
+## Toolchain Requirement
+
+The `generate` commands and tools, except SQL and PHP DTO, check their output with the target language's own tools before they write it. A missing tool fails the call and writes nothing. For Python, Ruby, PHP and Rust the check also reads files of the Spikard source checkout that the binary was built from, so a binary installed from a registry or release archive can fail there. Read the reported error; do not retry unchanged. [references/codegen-workflows.md](references/codegen-workflows.md) lists the tools.
 
 Read:
 
@@ -70,8 +73,7 @@ Read:
 - Prefer generated scaffolding over handwritten boilerplate.
 - Validate schemas before broad generation when the source spec may be invalid.
 - For AsyncAPI work, keep fixtures and generated test apps in sync.
-- Treat bindings as thin adapters over the Rust core; do not duplicate framework logic per language.
-- When touching generator behavior, run real CLI or library tests rather than only snapshotting text.
+- Regeneration overwrites the output file. Keep handler code you wrote in another file.
 
 ## References
 

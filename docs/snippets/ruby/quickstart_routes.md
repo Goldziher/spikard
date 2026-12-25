@@ -1,16 +1,25 @@
 ```ruby
+require "dry-struct"
 require "spikard"
+
+module Types
+  include Dry.Types()
+end
+
+class User < Dry::Struct
+  attribute :id, Types::Integer
+  attribute :name, Types::String
+end
 
 app = Spikard::App.new
 
-app.get("/users/:id") do |params, _query, _body|
-  { id: params[:id].to_i, name: "Alice" }
+app.get("/users/{id:int}") do |id:|
+  { id: Integer(id), name: "Alice" }
 end
 
-app.post("/users") do |_params, _query, body|
-  user = body
-  { id: user["id"], name: user["name"] }
+app.post("/users", body: User) do |user|
+  user
 end
 
-app.run(config: { port: 8000 })
+app.run # listens on 127.0.0.1:8000
 ```

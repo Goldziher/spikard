@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:049284776566008882299b28587b5c4a6cdd1aea52b8796c2b2fe11101e5a888
-Source-Hash: blake3:6ce2fb06ea35e1723d9c4b97abfb515db05b7e9052ba746196665eeef918c097
+Content-Hash: blake3:06594b4efe332dea91ded3e2e7a6292b694a31da36b9f0c8739e544f5f850ee9
+Source-Hash: blake3:794c727549a5d50094a9288d5f57bee13bc4662978cba98f1d5680930162a4c8
 Schema-Version: v1
 -->
 
@@ -26,13 +26,11 @@ Supported languages:
 
 Behavior:
 
-- The project directory is `DIR/NAME`.
+- The project directory is `DIR/NAME`. The command fails if it already exists.
 - The response includes the created files and next steps.
-- Naming rules are enforced by language-specific scaffolders, so invalid project names should be fixed at the source instead of patched after generation.
+- Each language has its own naming rules. If a name is rejected, choose another name.
 
 Use scaffolding first when:
 
 - starting a new service
-- creating language-specific examples
-- building a generator regression fixture
-- preparing an agent workspace that should stay close to Spikard defaults
+- creating a language-specific example

@@ -3672,6 +3672,16 @@ uintptr_t spikard_upload_file_size(SPIKARDAlefHandle handle);
 int32_t spikard_upload_file_has_size(SPIKARDAlefHandle handle);
 
 /**
+ * Get the `content` field from a `UploadFile`.
+ * The returned byte pointer is borrowed from `ptr` and must not be freed.
+ * It remains valid until `ptr` is destroyed or the field is mutated.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+uint8_t *spikard_upload_file_content(SPIKARDAlefHandle handle,
+                                     uintptr_t *out_len);
+
+/**
  * Get the `content_encoding` field from a `UploadFile`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.

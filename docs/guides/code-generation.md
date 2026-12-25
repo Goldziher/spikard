@@ -1,21 +1,22 @@
 # Code Generation Guide
 
-Spikard's code generator transforms API schemas into type-safe, production-ready handlers and DTOs for Python, TypeScript, Rust, Ruby, PHP, and Elixir. Generated code integrates with Spikard's runtime and passes strict quality tools (ruff/pyrefly, tsc, clippy, steep/rubocop, phpstan, mix format).
+Spikard's code generator transforms API schemas into typed models and handler skeletons for Python, TypeScript, Rust, Ruby, PHP, and Elixir. Several generators write code that the current packages cannot run: read [Generated code that does not run](#generated-code-that-does-not-run) first.
 
-This guide covers the complete workflow: schema to generated code to integration and validation.
+This guide covers the complete workflow: from schema to generated code to validation.
 
 ## Table of Contents
 
 1. [Overview and Workflow](#overview-and-workflow)
-2. [OpenAPI Code Generation](#openapi-code-generation)
-3. [AsyncAPI Code Generation](#asyncapi-code-generation)
-4. [GraphQL Code Generation](#graphql-code-generation)
-5. [OpenRPC Code Generation](#openrpc-code-generation)
-6. [Protobuf/gRPC Code Generation](#protobufgrpc-code-generation)
-7. [Output Organization](#output-organization)
-8. [Quality Validation](#quality-validation)
-9. [CLI Options Reference](#cli-options-reference)
-10. [Troubleshooting](#troubleshooting)
+2. [Generated code that does not run](#generated-code-that-does-not-run)
+3. [OpenAPI Code Generation](#openapi-code-generation)
+4. [AsyncAPI Code Generation](#asyncapi-code-generation)
+5. [GraphQL Code Generation](#graphql-code-generation)
+6. [OpenRPC Code Generation](#openrpc-code-generation)
+7. [Protobuf/gRPC Code Generation](#protobufgrpc-code-generation)
+8. [Output Organization](#output-organization)
+9. [Quality Validation](#quality-validation)
+10. [CLI Options Reference](#cli-options-reference)
+11. [Troubleshooting](#troubleshooting)
 
 ## Overview and Workflow
 
@@ -45,7 +46,7 @@ Output Files
 
 ### Supported Protocols
 
-- **OpenAPI 3.1**: REST APIs with request/response validation
+- **OpenAPI 3.0**: REST APIs with request/response validation
 - **AsyncAPI 3.0**: WebSocket and Server-Sent Events
 - **GraphQL**: Schema-first GraphQL APIs with resolvers
 - **OpenRPC**: JSON-RPC 2.0 APIs
@@ -62,9 +63,28 @@ All generators support these six target languages:
 - **PHP**: 8.2+, strict types, phpstan level max
 - **Elixir**: formatter-clean modules and router scaffolding
 
+## Generated code that does not run
+
+The generators below import names that the published packages do not export, so their output fails to load or to run. The checks that run during generation do not catch this, because they never load the real packages.
+
+| Language   | Protocol                  | Missing names in the generated code                                                                             |
+| ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Python     | OpenAPI                   | `Spikard` and `route` from `spikard`, the module `spikard.config`, and the `config` argument of `app.run()`     |
+| Python     | AsyncAPI                  | `Spikard`, `websocket` and `sse` from `spikard`                                                                 |
+| Python     | OpenRPC                   | `Spikard` from `spikard`. Only the example block at the end of the file uses it, so the module itself imports   |
+| TypeScript | OpenAPI                   | The package `spikard`, with `route`, `Body`, `Path`, `Query` and `Request`. The real package is `@spikard/node` |
+| TypeScript | AsyncAPI                  | The package `spikard`, with `RouteMetadata`, `SpikardApp` and `StreamingResponse`                               |
+| Ruby       | AsyncAPI                  | `Spikard::WebSocketHandler` and `Spikard::SseEventProducer`                                                     |
+| PHP        | AsyncAPI                  | `Spikard\App` and the interfaces in `Spikard\Handlers`                                                          |
+| Elixir     | OpenAPI, OpenRPC, GraphQL | `Spikard.Router`                                                                                                |
+| Elixir     | AsyncAPI                  | `Spikard.WebSocket` and `Spikard.Sse.Producer`                                                                  |
+| Elixir     | Protobuf                  | `Spikard.Grpc`                                                                                                  |
+
+Changing the import line is not enough. Copy the generated models into your own module, and write the handlers against the API that the package exports, as [the integration example](#integration-example) does.
+
 ## OpenAPI Code Generation
 
-Generate type-safe REST API handlers from OpenAPI 3.1 specifications.
+Generate type-safe REST API handlers from OpenAPI 3.0 specifications.
 
 ### Basic Usage
 
@@ -80,7 +100,7 @@ spikard generate openapi openapi.json --lang typescript --output ./src/generated
 
 ```yaml
 # todo-api.openapi.yaml
-openapi: 3.1.0
+openapi: 3.0.3
 info:
   title: Todo API
   version: 1.0.0
@@ -151,126 +171,46 @@ components:
           maxLength: 200
 ```
 
-### Generated Output (Python)
+### Generated Output
+
+Without `--output`, the command prints the generated code:
 
 ```bash
-spikard generate openapi todo-api.openapi.yaml --lang python --output ./generated/todo_handlers.py
+spikard generate openapi todo-api.openapi.yaml --lang python
 ```
 
-**Generated: `generated/todo_handlers.py`**
-
-```python
-#!/usr/bin/env python3
-# DO NOT EDIT - Auto-generated by Spikard CLI
-
-from dataclasses import dataclass
-from typing import Optional, List
-from uuid import UUID
-
-@dataclass
-class Todo:
-    """A todo item."""
-    id: UUID
-    title: str
-    status: str  # Literal["pending", "completed"]
-
-@dataclass
-class CreateTodoRequest:
-    """Request to create a todo."""
-    title: str
-
-async def list_todos_handler(ctx) -> dict:
-    """Handler for GET /todos."""
-    # Extract query parameters
-    status: Optional[str] = ctx.query_value().get("status") if ctx.query_value() else None
-
-    # Implement handler logic
-    todos: List[Todo] = []
-
-    return {"todos": [{"id": str(t.id), "title": t.title, "status": t.status} for t in todos]}
-
-async def create_todo_handler(ctx) -> dict:
-    """Handler for POST /todos."""
-    # Parse request body
-    import json
-    body_dict = json.loads(ctx.body_value())
-    body = CreateTodoRequest(**body_dict)
-
-    # Implement handler logic
-    todo = Todo(
-        id=UUID("550e8400-e29b-41d4-a716-446655440000"),
-        title=body.title,
-        status="pending"
-    )
-
-    return {"id": str(todo.id), "title": todo.title, "status": todo.status}
-```
+The file holds one model per schema and one stub per operation. Each stub is a placeholder for you to implement. Python models are dataclasses or `msgspec` structs, and TypeScript models are Zod schemas with inferred types.
 
 ### Integration Example
 
+The generated Python file does not import, because it uses `Spikard`, `route` and `spikard.config`. Keep the models, delete the generated imports, `app = Spikard()`, the `@route` stubs and the final block that calls `app.run(config=...)`, and register the handlers on `App`:
+
 ```python
 # app.py
-from spikard import App
-from generated.todo_handlers import list_todos_handler, create_todo_handler
+from dataclasses import dataclass
+
+from spikard import App, Body
 
 app = App()
 
-# Register generated handlers
-app.get("/todos", list_todos_handler)
-app.post("/todos", create_todo_handler)
+
+@dataclass
+class CreateTodoRequest:
+    title: str
+
+
+@app.get("/todos")
+async def list_todos() -> dict:
+    return {"todos": []}
+
+
+@app.post("/todos")
+async def create_todo(todo: Body[CreateTodoRequest]) -> dict:
+    return {"title": todo.title, "status": "pending"}
+
 
 if __name__ == "__main__":
-    import asyncio
-    asyncio.run(app.run())
-```
-
-### TypeScript Example
-
-```bash
-spikard generate openapi todo-api.openapi.yaml --lang typescript --output ./src/generated/todo.ts
-```
-
-**Generated: `src/generated/todo.ts`**
-
-```typescript
-// DO NOT EDIT - Auto-generated by Spikard CLI
-"use strict";
-
-export interface Todo {
-  id: string; // UUID format
-  title: string;
-  status: "pending" | "completed";
-}
-
-export interface CreateTodoRequest {
-  title: string;
-}
-
-export interface ListTodosQueryParams {
-  status?: "pending" | "completed";
-}
-
-export async function listTodosHandler(request: Request): Promise<Response> {
-  const params = request.query as ListTodosQueryParams;
-
-  // Implement handler logic
-  const todos: Todo[] = [];
-
-  return Response.json({ todos }, { status: 200 });
-}
-
-export async function createTodoHandler(request: Request): Promise<Response> {
-  const body = (await request.json()) as CreateTodoRequest;
-
-  // Implement handler logic
-  const todo: Todo = {
-    id: crypto.randomUUID(),
-    title: body.title,
-    status: "pending",
-  };
-
-  return Response.json(todo, { status: 201 });
-}
+    app.run()
 ```
 
 ## AsyncAPI Code Generation
@@ -323,59 +263,8 @@ channels:
               format: date-time
 ```
 
-**Generated Output:**
-
-```python
-#!/usr/bin/env python3
-# DO NOT EDIT - Auto-generated by Spikard CLI
-
-from dataclasses import dataclass
-from typing import Optional
-from uuid import UUID
-from datetime import datetime
-from spikard.websocket import WebSocketHandler, WebSocketConnection
-
-@dataclass
-class ChatMessage:
-    """Incoming chat message from client."""
-    text: str
-    reply_to: Optional[UUID] = None
-
-@dataclass
-class ChatMessageBroadcast:
-    """Outgoing chat message to all clients."""
-    message_id: UUID
-    user_id: str
-    text: str
-    timestamp: datetime
-
-class ChatHandler(WebSocketHandler):
-    """WebSocket handler for /chat/{roomId}."""
-
-    async def on_connect(self, connection: WebSocketConnection) -> None:
-        """Called when client connects."""
-        room_id = connection.path_params["roomId"]
-        # Add connection to room
-
-    async def on_message(self, connection: WebSocketConnection, data: dict) -> None:
-        """Called when client sends a message."""
-        message = ChatMessage(**data)
-
-        # Validate, persist, and broadcast message
-        broadcast = ChatMessageBroadcast(
-            message_id=UUID("550e8400-e29b-41d4-a716-446655440000"),
-            user_id=connection.user_id,
-            text=message.text,
-            timestamp=datetime.utcnow()
-        )
-
-        # Broadcast to all clients in room
-        await connection.broadcast(broadcast.__dict__)
-
-    async def on_disconnect(self, connection: WebSocketConnection) -> None:
-        """Called when client disconnects."""
-        # Remove connection from room
-```
+The Python package has no WebSocket handler API, so the generated Python skeleton does not run. Example
+pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)).
 
 ### Server-Sent Events Example
 
@@ -383,39 +272,8 @@ class ChatHandler(WebSocketHandler):
 spikard generate asyncapi events-stream.asyncapi.yaml --lang typescript --output ./src/handlers/events.ts
 ```
 
-**Generated Output:**
-
-```typescript
-// DO NOT EDIT - Auto-generated by Spikard CLI
-"use strict";
-
-export interface SystemAlert {
-  severity: "info" | "warning" | "critical";
-  message: string;
-  timestamp: string;
-}
-
-export async function* eventsStreamHandler(request: Request): AsyncGenerator<ServerSentEvent> {
-  // Extract query parameters
-  const filter = new URL(request.url).searchParams.get("filter");
-
-  // Subscribe to event source
-  while (true) {
-    const event: SystemAlert = {
-      severity: "info",
-      message: "System operational",
-      timestamp: new Date().toISOString(),
-    };
-
-    yield {
-      event: "systemAlert",
-      data: JSON.stringify(event),
-    };
-
-    await new Promise((resolve) => setTimeout(resolve, 5000));
-  }
-}
-```
+The generated TypeScript skeleton does not run, because `@spikard/node` exports no streaming response. Use the
+[Rust SSE API](../playbooks/streaming.md) to serve events.
 
 ## GraphQL Code Generation
 
@@ -477,127 +335,13 @@ input UpdateUserInput {
 scalar DateTime
 ```
 
-### Generated Output (Python)
+### Generated Output
 
-```bash
-spikard generate graphql schema.graphql --lang python --target types --output ./generated/graphql/types.py
-```
+For Python, `types` writes a `msgspec` struct for each object and input type, and an enum for each GraphQL enum. `resolvers` writes one `resolve_<field>` function for each query and mutation field, and each raises `NotImplementedError` until you implement it.
 
-**Generated: `generated/graphql/types.py`**
+### Integration
 
-```python
-#!/usr/bin/env python3
-# DO NOT EDIT - Auto-generated by Spikard CLI
-
-from dataclasses import dataclass
-from typing import Optional, List
-from datetime import datetime
-from enum import Enum
-
-class Role(str, Enum):
-    """User role enumeration."""
-    ADMIN = "ADMIN"
-    USER = "USER"
-    GUEST = "GUEST"
-
-@dataclass
-class User:
-    """A user in the system."""
-    id: str
-    name: str
-    email: str
-    role: Role
-    created_at: datetime
-
-@dataclass
-class CreateUserInput:
-    """Input for creating a user."""
-    name: str
-    email: str
-    role: Role = Role.USER
-
-@dataclass
-class UpdateUserInput:
-    """Input for updating a user."""
-    name: Optional[str] = None
-    email: Optional[str] = None
-    role: Optional[Role] = None
-```
-
-```bash
-spikard generate graphql schema.graphql --lang python --target resolvers --output ./generated/graphql/resolvers.py
-```
-
-**Generated: `generated/graphql/resolvers.py`**
-
-```python
-#!/usr/bin/env python3
-# DO NOT EDIT - Auto-generated by Spikard CLI
-
-from typing import Optional, List
-from .types import User, Role, CreateUserInput, UpdateUserInput
-
-class QueryResolvers:
-    """Resolvers for Query type."""
-
-    @staticmethod
-    async def user(id: str) -> Optional[User]:
-        """Resolve user by ID."""
-        # Implement resolver logic
-        return None
-
-    @staticmethod
-    async def users(limit: int = 20, offset: int = 0) -> List[User]:
-        """Resolve list of users."""
-        # Implement resolver logic
-        return []
-
-class MutationResolvers:
-    """Resolvers for Mutation type."""
-
-    @staticmethod
-    async def create_user(input: CreateUserInput) -> User:
-        """Resolve createUser mutation."""
-        # Implement resolver logic
-        from datetime import datetime
-        return User(
-            id="new-user-id",
-            name=input.name,
-            email=input.email,
-            role=input.role,
-            created_at=datetime.utcnow()
-        )
-
-    @staticmethod
-    async def update_user(id: str, input: UpdateUserInput) -> Optional[User]:
-        """Resolve updateUser mutation."""
-        # Implement resolver logic
-        return None
-```
-
-### Integration Example
-
-```python
-# app.py
-from spikard import App
-from spikard import schema_query_mutation
-from generated.graphql.resolvers import QueryResolvers, MutationResolvers
-
-app = App()
-
-# Build and register GraphQL schema
-config = schema_query_mutation(
-    query=QueryResolvers,
-    mutation=MutationResolvers,
-)
-
-# This requires manual GraphQL route setup; 
-# convenience GraphQL decorators are in development.
-
-if __name__ == "__main__":
-    import asyncio
-    asyncio.run(app.run())
-```
+The Python package has no API that serves generated resolvers. See [GraphQL](graphql.md) for the Rust API.
 
 ## OpenRPC Code Generation
 
@@ -647,78 +391,9 @@ spikard generate jsonrpc user-api.openrpc.json --lang python --output ./generate
 }
 ```
 
-### Generated Output (TypeScript)
+### Generated Output
 
-```typescript
-// DO NOT EDIT - Auto-generated by Spikard CLI
-"use strict";
-
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-}
-
-export interface JsonRpcRequest {
-  jsonrpc: "2.0";
-  method: string;
-  params?: unknown;
-  id?: string | number;
-}
-
-export interface JsonRpcResponse {
-  jsonrpc: "2.0";
-  result?: unknown;
-  error?: JsonRpcError;
-  id: string | number | null;
-}
-
-export interface JsonRpcError {
-  code: number;
-  message: string;
-  data?: unknown;
-}
-
-export async function userGetByIdHandler(userId: string): Promise<User> {
-  // Implement RPC method
-  return {
-    id: userId,
-    name: "Example User",
-    email: "user@example.com",
-  };
-}
-
-export async function handleJsonRpcRequest(request: JsonRpcRequest): Promise<JsonRpcResponse> {
-  try {
-    switch (request.method) {
-      case "user.getById": {
-        const userId = request.params as string;
-        const result = await userGetByIdHandler(userId);
-        return { jsonrpc: "2.0", result, id: request.id ?? null };
-      }
-
-      default:
-        return {
-          jsonrpc: "2.0",
-          error: {
-            code: -32601,
-            message: "Method not found",
-          },
-          id: request.id ?? null,
-        };
-    }
-  } catch (error) {
-    return {
-      jsonrpc: "2.0",
-      error: {
-        code: -32603,
-        message: "Internal error",
-      },
-      id: request.id ?? null,
-    };
-  }
-}
-```
+For TypeScript, the file holds Zod schemas, one handler stub per method, and a `handleJsonRpcCall` function that sends each request to its handler. The file does not import Spikard and starts no server: call `handleJsonRpcCall` from a route of your own.
 
 ## Protobuf/gRPC Code Generation
 
@@ -726,9 +401,9 @@ Generate type-safe gRPC service handlers from `.proto` files. This is the most d
 
 ### Architecture
 
-Spikard's protobuf generator produces code that integrates with existing gRPC runtime:
+The protobuf generator writes message types and service skeletons:
 
-- **No standalone server**: Integrates with Spikard HTTP server
+- **No server**: No Spikard package can serve the generated services yet
 - **Binary serialization**: Uses language-specific protobuf libraries
 - **Four streaming modes**: Unary, server streaming, client streaming, bidirectional
 - **Type safety**: Strict type mapping with proper nullability
@@ -829,378 +504,20 @@ Protobuf types map to language-native types:
 | `map<K,V>`   | `dict[K,V]` | `Map<K,V>`     | `Hash{K=>V}` | `array<K,V>` | `HashMap<K,V>` |
 | `optional T` | `T\|None`   | `T\|undefined` | `T\|nil`     | `?T`         | `Option<T>`    |
 
-### Generated Output (Python)
+### Generated Output
 
-```bash
-spikard generate protobuf user_service.proto --lang python --output ./generated/user_service.py
-```
+- **Python**: message classes, enums, and a `<Service>Servicer` class whose methods raise `NotImplementedError`
+- **TypeScript**: message interfaces, enums, and a `<Service>Service` class whose methods throw an error
+- **Rust**: message structs, enums, and service traits in the style of `tonic`
 
-**Generated: `generated/user_service.py`**
+### Integration
 
-```python
-#!/usr/bin/env python3
-# DO NOT EDIT - Auto-generated by Spikard CLI
-#
-# This file was automatically generated from your Protobuf schema.
-# Any manual changes will be overwritten on the next generation.
-"""Protocol Buffer message definitions."""
-
-from __future__ import annotations
-
-from google.protobuf import message as _message
-from google.protobuf import descriptor as _descriptor
-from typing import Optional, List
-from enum import Enum
-
-# Package: user.v1
-
-class Role(int, Enum):
-    """User role enumeration."""
-    ROLE_UNSPECIFIED = 0
-    ROLE_ADMIN = 1
-    ROLE_USER = 2
-    ROLE_GUEST = 3
-
-class GetUserRequest(_message.Message):
-    """Request to get a user by ID."""
-    user_id: str
-
-class User(_message.Message):
-    """A user entity."""
-    id: str
-    name: str
-    email: Optional[str]
-    role: Role
-    created_at: int
-
-class ListUsersRequest(_message.Message):
-    """Request to list users with pagination."""
-    page: int
-    page_size: int
-
-class CreateUserRequest(_message.Message):
-    """Request to create a user."""
-    name: str
-    email: str
-    role: Role
-
-class CreateUsersResponse(_message.Message):
-    """Response after creating multiple users."""
-    users: List[User]
-    created_count: int
-
-class ChatMessage(_message.Message):
-    """A chat message."""
-    user_id: str
-    text: str
-    timestamp: int
-```
-
-## Same generated file: service definitions section
-
-```python
-#!/usr/bin/env python3
-# DO NOT EDIT - Auto-generated by Spikard CLI
-"""Protocol Buffer service definitions."""
-
-from __future__ import annotations
-
-import grpc
-from typing import AsyncIterator
-from .user_service_pb import (
-    GetUserRequest, User, ListUsersRequest,
-    CreateUserRequest, CreateUsersResponse, ChatMessage
-)
-
-# Package: user.v1
-
-class UserServiceHandler:
-    """gRPC handler for UserService."""
-
-    async def GetUser(self, request: GetUserRequest) -> User:
-        """Unary RPC: Get a single user by ID."""
-        # Implement handler logic
-        return User(
-            id=request.user_id,
-            name="Example User",
-            email="user@example.com",
-            role=Role.ROLE_USER,
-            created_at=1640000000
-        )
-
-    async def ListUsers(
-        self, request: ListUsersRequest
-    ) -> AsyncIterator[User]:
-        """Server streaming RPC: Stream users with pagination."""
-        # Implement handler logic
-        for i in range(request.page_size):
-            yield User(
-                id=f"user-{i}",
-                name=f"User {i}",
-                email=f"user{i}@example.com",
-                role=Role.ROLE_USER,
-                created_at=1640000000 + i
-            )
-
-    async def CreateUsers(
-        self, request_iterator: AsyncIterator[CreateUserRequest]
-    ) -> CreateUsersResponse:
-        """Client streaming RPC: Create multiple users from stream."""
-        created_users: List[User] = []
-
-        # Implement handler logic
-        async for req in request_iterator:
-            user = User(
-                id=f"new-user-{len(created_users)}",
-                name=req.name,
-                email=req.email,
-                role=req.role,
-                created_at=1640000000
-            )
-            created_users.append(user)
-
-        return CreateUsersResponse(
-            users=created_users,
-            created_count=len(created_users)
-        )
-
-    async def ChatWithSupport(
-        self, request_iterator: AsyncIterator[ChatMessage]
-    ) -> AsyncIterator[ChatMessage]:
-        """Bidirectional streaming RPC: Real-time chat."""
-        # Implement handler logic
-        async for msg in request_iterator:
-            # Echo back with response
-            yield ChatMessage(
-                user_id="support-bot",
-                text=f"Received: {msg.text}",
-                timestamp=msg.timestamp + 1
-            )
-```
-
-### Generated Output (TypeScript)
-
-```bash
-spikard generate protobuf user_service.proto --lang typescript --output ./src/generated/user_service.ts
-```
-
-**Generated: `src/generated/user_service.ts`**
-
-```typescript
-// DO NOT EDIT - Auto-generated by Spikard CLI
-"use strict";
-
-import { Message } from "protobufjs";
-
-// Package: user.v1
-
-export enum Role {
-  ROLE_UNSPECIFIED = 0,
-  ROLE_ADMIN = 1,
-  ROLE_USER = 2,
-  ROLE_GUEST = 3,
-}
-
-export interface GetUserRequest {
-  userId: string;
-}
-
-export interface User {
-  id: string;
-  name: string;
-  email?: string;
-  role: Role;
-  createdAt: bigint;
-}
-
-export interface ListUsersRequest {
-  page: number;
-  pageSize: number;
-}
-
-export interface CreateUserRequest {
-  name: string;
-  email: string;
-  role: Role;
-}
-
-export interface CreateUsersResponse {
-  users: User[];
-  createdCount: number;
-}
-
-export interface ChatMessage {
-  userId: string;
-  text: string;
-  timestamp: bigint;
-}
-
-// Serialization helpers
-export function deserializeUser(msg: Message): User {
-  return {
-    id: msg.id as string,
-    name: msg.name as string,
-    email: msg.email as string | undefined,
-    role: msg.role as Role,
-    createdAt: BigInt(msg.createdAt as number),
-  };
-}
-
-export function serializeUser(user: User): Message {
-  // Implement serialization
-  return {} as Message;
-}
-```
-
-### Generated Output (Rust)
-
-```bash
-spikard generate protobuf user_service.proto --lang rust --output ./src/generated/user_service.rs
-```
-
-**Generated: `src/generated/user_service.rs`**
-
-```rust
-// DO NOT EDIT - Auto-generated by Spikard CLI
-
-use prost::Message;
-use bytes::Bytes;
-use std::collections::HashMap;
-
-// Package: user.v1
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[repr(i32)]
-pub enum Role {
-    Unspecified = 0,
-    Admin = 1,
-    User = 2,
-    Guest = 3,
-}
-
-#[derive(Clone, PartialEq, Message)]
-pub struct GetUserRequest {
-    #[prost(string, tag = "1")]
-    pub user_id: String,
-}
-
-#[derive(Clone, PartialEq, Message)]
-pub struct User {
-    #[prost(string, tag = "1")]
-    pub id: String,
-
-    #[prost(string, tag = "2")]
-    pub name: String,
-
-    #[prost(string, optional, tag = "3")]
-    pub email: Option<String>,
-
-    #[prost(enumeration = "Role", tag = "4")]
-    pub role: i32,
-
-    #[prost(int64, tag = "5")]
-    pub created_at: i64,
-}
-
-#[derive(Clone, PartialEq, Message)]
-pub struct ListUsersRequest {
-    #[prost(int32, tag = "1")]
-    pub page: i32,
-
-    #[prost(int32, tag = "2")]
-    pub page_size: i32,
-}
-
-#[derive(Clone, PartialEq, Message)]
-pub struct CreateUserRequest {
-    #[prost(string, tag = "1")]
-    pub name: String,
-
-    #[prost(string, tag = "2")]
-    pub email: String,
-
-    #[prost(enumeration = "Role", tag = "3")]
-    pub role: i32,
-}
-
-#[derive(Clone, PartialEq, Message)]
-pub struct CreateUsersResponse {
-    #[prost(message, repeated, tag = "1")]
-    pub users: Vec<User>,
-
-    #[prost(int32, tag = "2")]
-    pub created_count: i32,
-}
-
-#[derive(Clone, PartialEq, Message)]
-pub struct ChatMessage {
-    #[prost(string, tag = "1")]
-    pub user_id: String,
-
-    #[prost(string, tag = "2")]
-    pub text: String,
-
-    #[prost(int64, tag = "3")]
-    pub timestamp: i64,
-}
-```
-
-### Integration Example (Python)
-
-```python
-# app.py
-from spikard import Spikard
-from spikard.grpc import GrpcHandler
-from generated.user_service_grpc import UserServiceHandler
-
-app = Spikard()
-
-# Register gRPC service
-handler = UserServiceHandler()
-app.register_grpc_service("user.v1.UserService", handler)
-
-if __name__ == "__main__":
-    app.run()
-```
-
-### Testing Generated Code
-
-```python
-# test_user_service.py
-import pytest
-from generated.user_service_pb import GetUserRequest, User, Role
-
-@pytest.mark.asyncio
-async def test_get_user():
-    from generated.user_service_grpc import UserServiceHandler
-
-    handler = UserServiceHandler()
-    request = GetUserRequest(user_id="user-123")
-
-    user = await handler.GetUser(request)
-
-    assert user.id == "user-123"
-    assert user.name == "Example User"
-    assert user.role == Role.ROLE_USER
-
-@pytest.mark.asyncio
-async def test_list_users_streaming():
-    from generated.user_service_grpc import UserServiceHandler
-
-    handler = UserServiceHandler()
-    request = ListUsersRequest(page=1, page_size=5)
-
-    users = []
-    async for user in handler.ListUsers(request):
-        users.append(user)
-
-    assert len(users) == 5
-    assert all(isinstance(u, User) for u in users)
-```
+No package exports a way to register a gRPC service, so nothing serves the generated service classes yet. See
+[Getting Started with gRPC](grpc-getting-started.md).
 
 ## Output Organization
 
-Generated files follow language-specific conventions:
+Each command writes to the path that `--output` names. These layouts keep the files of each protocol apart:
 
 ### Python
 
@@ -1267,7 +584,7 @@ src/generated/
 
 ## Quality Validation
 
-All generated code must pass strict quality tools. Spikard runs these automatically during generation:
+During generation, Spikard runs quality tools on the generated code, but does not load the real Spikard packages. Run the tools again in your project, where the packages are installed:
 
 ### Python
 
@@ -1457,7 +774,7 @@ Error: Failed to parse OpenAPI schema: Invalid reference #/components/schemas/Us
 
 - Validate schema with online tools (swagger.io, asyncapi.com)
 - Check that all `$ref` paths exist
-- Ensure schema version matches (OpenAPI 3.1, AsyncAPI 3.0)
+- Ensure schema version matches (OpenAPI 3.0, AsyncAPI 3.0)
 - Use absolute references within the same file
 
 #### 2. Type Mapping Issues
@@ -1660,7 +977,7 @@ my-api/
 vim schemas/api.yaml
 
 # 2. Regenerate code
-spikard generate openapi schemas/api.yaml --lang python --output generated/
+spikard generate openapi schemas/api.yaml --lang python --output generated/handlers.py
 
 # 3. Run quality checks
 pyrefly check generated/
@@ -1679,14 +996,7 @@ git commit -m "feat: add user endpoints"
 
 ## Conclusion
 
-Spikard's code generator transforms schemas into production-ready, type-safe code across six languages. Generated code:
-
-- Passes strict quality tools (pyrefly, tsc, steep, phpstan level max, clippy)
-- Integrates with Spikard runtime
-- Follows language-specific conventions
-- Provides clear extension points for custom logic
-
-Start with simple schemas, validate early, and use quality tools to catch issues before production.
+Spikard's code generator transforms schemas into typed models and handler skeletons across six languages. Check [which generators write code that does not run](#generated-code-that-does-not-run) before you build on the output, and run your own type checker and tests on it.
 
 For more details, see:
 

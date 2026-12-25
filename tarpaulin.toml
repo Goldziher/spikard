@@ -28,7 +28,6 @@ exclude-files = [
   "**/crates/spikard-node/src/**",
   "**/crates/spikard-rb/src/**",
   "**/crates/spikard-php/src/**",
-  "**/crates/spikard-elixir/src/**",
 
   "**/examples/**",
   "**/tools/**",
@@ -36,4 +35,4 @@ exclude-files = [
   "**/packages/**",
 ]
 
-exclude-crates = ["spikard-php", "spikard-elixir"]
+exclude-crates = ["spikard-php"]

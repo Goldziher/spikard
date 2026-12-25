@@ -1,3 +1,0 @@
-```bash
-dotnet run
-```

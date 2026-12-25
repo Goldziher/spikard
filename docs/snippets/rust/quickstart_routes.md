@@ -1,10 +1,10 @@
 ```rust
-use axum::response::Json;
+use axum::response::{IntoResponse, Json};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use spikard::{get, post, App, RequestContext};
+use spikard::{App, RequestContext, get, post};
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Deserialize, JsonSchema, Serialize)]
 struct User {
     id: i64,
     name: String,
@@ -14,20 +14,20 @@ struct User {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
 
-    app.route(get("/users/:id"), |ctx: RequestContext| async move {
-        let id = ctx.path_param("id").unwrap_or("0").parse::<i64>().unwrap_or_default();
-        Ok(Json(User { id, name: "Alice".into() }).into())
+    app.route(get("/users/{id:int}"), |ctx: RequestContext| async move {
+        let id = ctx.path_param("id").and_then(|id| id.parse().ok()).unwrap_or_default();
+        Ok(Json(User { id, name: "Alice".into() }).into_response())
     })?;
 
     app.route(
         post("/users").request_body::<User>().response_body::<User>(),
         |ctx: RequestContext| async move {
             let user: User = ctx.json()?;
-            Ok(Json(user).into())
+            Ok(Json(user).into_response())
         },
     )?;
 
-    app.run().await?;
+    app.run().await?; // listens on 127.0.0.1:8000
     Ok(())
 }
 ```

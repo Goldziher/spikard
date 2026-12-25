@@ -3,21 +3,16 @@
 
 declare(strict_types=1);
 
-use Spikard\Http\Response;
+require __DIR__ . '/App.php'; // packages/php/spikard/App.php
 
-// JSON response
-return Response::json(['status' => 'ok']);
+$app = new App();
 
-// JSON with status code
-return Response::json(['error' => 'not found'], 404);
+// A plain array or object is a 200 JSON response.
+$app->get('/health', fn (): array => ['status' => 'ok']);
 
-// Plain text response
-return Response::text('Hello, World!');
-
-// Response with custom headers
-return new Response(
-    body: ['data' => 'value'],
-    statusCode: 200,
-    headers: ['X-Custom-Header' => 'value']
-);
+$app->post('/jobs', null, fn (): array => [
+    'status_code' => 202,
+    'content' => ['id' => 1],
+    'headers' => ['location' => '/jobs/1'],
+]);
 ```

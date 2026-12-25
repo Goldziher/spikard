@@ -8,7 +8,7 @@ decision-makers: ["Project maintainers"]
 
 ## Context and Problem Statement
 
-Agents drive spikard through `spikard` on the command line and through its development MCP server, and neither is designed for a machine. The CLI has no JSON output, prints progress to stdout, exits 1 for every failure, and gives `--lang` and `--output` different meanings per subcommand. It has no dry run, and `init` refuses an existing directory. The MCP server's thirteen tools resolve paths against the server's working directory, overwrite silently, are all annotated as non-destructive, return every failure as an internal error with one line of text, and leave most parameters undescribed; library code prints to stdout, which corrupts the stdio transport; the HTTP transport has no authentication. The scaffolds and the `features` command emit wrong package coordinates. What contract do these tools offer at 1.0?
+Agents drive Spikard through `spikard` on the command line and through its development MCP server, and neither is designed for a machine. The CLI has no JSON output, prints progress to stdout, exits 1 for every failure, and gives `--lang` and `--output` different meanings per subcommand. It has no dry run, and `init` refuses an existing directory. The MCP server's thirteen tools resolve paths against the server's working directory, overwrite silently, are all annotated as non-destructive, return every failure as an internal error with one line of text, and leave most parameters undescribed; library code prints to stdout, which corrupts the stdio transport; the HTTP transport has no authentication. The scaffolds and the `features` command emit wrong package coordinates. What contract do these tools offer at 1.0?
 
 ## Decision Drivers
 

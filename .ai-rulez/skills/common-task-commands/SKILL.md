@@ -11,64 +11,68 @@ x-ai-rulez:
 
 # Common Task Commands
 
-**Setup & Installation**:
+`mise tasks ls` is the source of truth. If a task is not listed there, it does not exist.
 
-- `mise run setup`: Install all dependencies (Rust, Python, Node, Go, Java, Ruby, etc.)
-- `poly hooks install`: Install poly's git hook shims
+**Setup**:
 
-**Build Commands**:
+- `mise run setup`: install the toolchains, the binding dependencies and the governance hooks. It calls the `alef` CLI, which mise does not install.
+- `poly hooks install`: install poly's git hook shims.
 
-- `mise run build`: Build core only (respects BUILD_PROFILE)
-- `mise run build:bindings`: Build language bindings explicitly
-- `mise run build:all`: Build core plus bindings explicitly
-- `mise run rust:build`: Build Rust core (respects BUILD_PROFILE)
-- `mise run rust:build:dev`: Build Rust in debug mode
-- `mise run rust:build:release`: Build Rust in release mode
-- `mise run python:build`: Build Python bindings (maturin)
-- `mise run node:build`: Build TypeScript/Node bindings (NAPI-RS)
-- `mise run go:build`: Build Go bindings
-- `mise run java:build`: Build Java bindings (Maven)
-- `mise run ruby:build`: Compile Ruby native extensions
-- `mise run csharp:build`: Build C# bindings
-- `mise run wasm:build`: Build WebAssembly bindings
+**Build**:
 
-**Test Commands**:
+- `mise run build`: Rust core, debug.
+- `mise run alef:build`: language bindings.
+- `mise run build:all`: core plus bindings.
+- `mise run rust:build`: Rust crates with the `BUILD_PROFILE` profile (`dev`, `release` or `ci`; default `release`).
+- `mise run rust:build:dev`, `mise run rust:build:release`: one fixed profile.
+- `mise run rust:cli:build`: the `spikard` binary.
+- `mise run rust:ffi:build`: the C ABI library.
 
-- `mise run test`: Run core tests (respects BUILD_PROFILE)
-- `mise run rust:test`: Run Rust tests
-- `mise run python:test`: Run Python tests (pytest)
-- `mise run node:test`: Run TypeScript tests (vitest)
-- `mise run go:test`: Run Go tests
-- `mise run java:test`: Run Java tests (Maven)
-- `mise run ruby:test`: Run Ruby tests (RSpec)
-- `mise run e2e:generate`: Generate E2E tests from fixtures
-- `mise run e2e:build`: Build bindings and generated E2E support binaries
-- `mise run e2e:test`: Run E2E tests
-- `mise run e2e:all`: Run all E2E tests across all languages
+**Test**:
 
-**Linting & Formatting**:
+- `mise run test`: Rust workspace tests. The `spikard-cli` tests check generated code, so they need PHP with Composer and PHPStan, Elixir, the `packages/ruby` bundle and the pnpm workspace.
+- `cargo test --locked -p spikard -p spikard-core -p spikard-http -p spikard-graphql -p spikard-codegen`: core tests that need only Rust.
+- `mise run rust:test:quick`: Rust unit tests only; needs the same toolchains.
+- `mise run test:bindings`: package tests of every binding.
+- `mise run test:all`: both.
+- `mise run dart:test`, `mise run swift:test`, `mise run kotlin-android:test`: single package suites.
+- `mise run test-apps:all`: the apps that install the published packages.
 
-- `mise run lint`: Lint current project
-- `mise run lint:all`: Lint all languages
-- `mise run rust:lint:check`: CI Rust linting (cargo fmt --check + clippy, fails on issues)
-- `mise run format`: Format repo code (auto-fixes); excludes Alef formatting
-- `mise run format:check`: Check formatting (fails if needs formatting)
-- `mise run alef:format`: Format Alef-generated output explicitly
-- `mise run rust:fmt`: Format Rust (cargo fmt)
-- `mise run rust:clippy`: Lint Rust (cargo clippy)
-- `mise run python:lint`: Lint Python (ruff, mypy)
-- `mise run python:format`: Format Python (ruff, black)
-- `mise run node:lint`: Lint TypeScript (biome)
-- `mise run node:format`: Format TypeScript (biome)
+**E2E**:
 
-**Utilities**:
+- `mise run e2e:lint`: validate the fixtures.
+- `mise run e2e:generate`: regenerate the suites from `fixtures/`.
+- `mise run e2e:build`: build the bindings the suites need.
+- `mise run e2e:test`: run every suite. One language: `mise run python:e2e`, `mise run node:e2e`, `mise run ruby:e2e`, and so on.
+- `mise run e2e:all`: generate, build and test.
 
-- `mise run clean`: Clean build artifacts
-- `mise run version:sync`: Sync version from Cargo.toml to all manifests (package.json, pyproject.toml, pom.xml, go.mod, Gemfile, etc.)
-- `poly hooks run`: Run poly's git hooks manually
-- `mise run pdfium:install`: Download and install PDFium library
+**Lint and format**:
 
-**Alef Generation**:
+- `mise run lint`: every linter through poly.
+- `mise run format`: format in place; excludes alef output.
+- `mise run format:check`: check formatting.
+- `mise run rust:lint:check`: `cargo fmt --check` and clippy.
+- `mise run check`: format check, lint and manifest version check.
 
-- `mise run alef:generate`: Run `alef all --clean --format=false`; does not build bindings or format generated output
-- Do not add legacy aliases for build, Alef, or e2e workflows
+**Docs**:
+
+- `mise run docs:serve`, `mise run docs:build`: the documentation site.
+- `mise run docs:check`: manifest versions against `Cargo.toml`.
+- `mise run docs:lint:links`: links.
+- `mise run readme:generate`: package READMEs and the root README.
+
+**Generated output**:
+
+- `mise run alef:generate`: `alef all --clean`, which also formats, then a build of the Dart bridge crate. It warns about a formatter that is not installed and skips it.
+- `mise run alef:format`: format alef output, for example after installing a missing formatter.
+- `mise run alef:verify`: check that alef output is current.
+- `mise run plugin:generate`: agent plugin and public skills from `plugin/.ai-rulez/`.
+- `mise run ai:check`: validate both ai-rulez configurations and their output.
+
+**Versions**:
+
+- `mise run version:show`, `mise run version:set X.Y.Z`: print or set the version. After setting it, run `mise run plugin:generate`.
+- `mise run version:sync`: sync manifests from `Cargo.toml` and regenerate alef output.
+- `mise run clean`: remove build artifacts.
+
+Do not add aliases for build, alef or e2e tasks.

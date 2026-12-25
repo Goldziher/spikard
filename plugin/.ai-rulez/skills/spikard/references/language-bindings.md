@@ -1,24 +1,22 @@
 # Language Bindings
 
-Spikard exposes a Rust core with thin bindings.
+The bindings wrap one Rust core. Spikard is pre-1.0. The project plans to guarantee the full feature set at 1.0.0 for Python, TypeScript/Node and Ruby first, so prefer those for new work.
 
-Current binding summary:
+| Language | Install |
+| --- | --- |
+| Python | `pip install spikard` |
+| TypeScript | `pnpm add @spikard/node` |
+| Ruby | `gem install spikard` |
+| PHP | `composer require goldziher/spikard` |
+| Elixir | Add `spikard` from Hex to `mix.exs`, then run `mix deps.get` |
+| Rust | `cargo add spikard` |
 
-- Python: `pip install spikard`
-- TypeScript: `pnpm add @spikard/node`
-- Ruby: `gem install spikard`
-- PHP: `composer require goldziher/spikard`
-- Elixir: add `{:spikard, "~> 0.17.2"}` to `mix.exs`, then run `mix deps.get`
+These are the languages the code generators target. Installing a binding does not install the `spikard` command.
 
-Working rules:
+DTO styles, as spelled by `--dto`:
 
-- Keep framework logic in Rust and `spikard-http`.
-- Treat generated language code as scaffolding or adapter code, not a second implementation of the runtime.
-- Use language-appropriate DTO styles:
-  - Python: `dataclass` or `msgspec`
-  - TypeScript: `zod`
-  - Ruby: `dry_schema`
-  - Rust: `serde`
-  - PHP: `readonly_class`
-
-If a task is primarily about project scaffolding or schema-driven generation, use the CLI or MCP server rather than editing generated outputs manually first.
+- Python: `dataclass` or `msgspec`
+- TypeScript: `zod`
+- Ruby: `dry-schema`
+- Rust: `serde`
+- PHP: `readonly-class`

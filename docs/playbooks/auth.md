@@ -1,28 +1,10 @@
 # Auth & Guards
 
-Add lightweight auth/guard logic across bindings. Prefer middleware/hooks for cross-cutting checks.
+Attach JWT or API key checks to a route, and let the Rust core reject the request.
 
 ## Token check middleware
 
-=== "Python"
-
-    --8<-- "snippets/python/auth_middleware.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/auth_middleware.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/auth_middleware.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/auth_middleware.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/auth_middleware.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Tips
 

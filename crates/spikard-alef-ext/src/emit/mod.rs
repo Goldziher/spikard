@@ -3,7 +3,6 @@
 pub mod csharp;
 pub mod dart;
 pub mod go;
-pub mod jni;
 pub mod kotlin;
 pub mod magnus;
 pub mod napi;
@@ -36,12 +35,18 @@ pub fn emit_for_language(
         Language::Php => php::emit(api, cfg),
         Language::Elixir => rustler::emit(api, cfg),
         Language::Go => go::emit(api, cfg),
-        Language::Jni | Language::Java => jni::emit(api, cfg),
         Language::Csharp => csharp::emit(api, cfg),
         Language::Kotlin | Language::KotlinAndroid => kotlin::emit(api, cfg),
         Language::Dart => dart::emit(api, cfg),
         Language::Swift => swift::emit(api, cfg),
         Language::Zig => zig::emit(api, cfg),
-        Language::Ffi | Language::Wasm | Language::R | Language::Rust | Language::Gleam | Language::C => Ok(vec![]),
+        Language::Jni
+        | Language::Java
+        | Language::Ffi
+        | Language::Wasm
+        | Language::R
+        | Language::Rust
+        | Language::Gleam
+        | Language::C => Ok(vec![]),
     }
 }

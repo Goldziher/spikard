@@ -36,7 +36,7 @@
 {% elif language == "elixir" %}
 - **OTP-integrated Rustler bindings** — Elixir 1.17+ with Erlang 25+ for distributed systems
 {% elif language == "ffi" %}
-- **C ABI stable interface** — shared and static library surface for custom hosts
+- **C ABI** — shared and static library surface for custom hosts
 {% elif language == "go" %}
 - **CGO-backed Go module** — statically-linked library for self-contained binaries
 {% elif language == "java" %}
@@ -52,7 +52,7 @@
 {% elif language == "swift" %}
 - **SwiftPM package** — Swift 6.2+ with swift-bridge for macOS 26+ and Linux
 {% elif language == "zig" %}
-- **Zig wrapper** — explicit memory management over the C FFI stable surface
+- **Zig wrapper** — explicit memory management over the C FFI
 {% else %}
 - **{{ name }}** — compiled from the shared Rust HTTP core via alef-generated bindings
 {% endif %}
@@ -99,7 +99,7 @@ See the [spikard repository]({{ repository }}) for usage examples and guides.
 {% if snippets.routing_basic %}
 {{ snippets.routing_basic | include_snippet(language) }}
 {% else %}
-See [examples]({{ repository }}/tree/main/crates/spikard-http/examples) in the repository.
+See the [routing guide]({{ docs_url }}/guides/routing/).
 {% endif %}
 
 </details>
@@ -110,7 +110,7 @@ See [examples]({{ repository }}/tree/main/crates/spikard-http/examples) in the r
 {% if snippets.validation_basic %}
 {{ snippets.validation_basic | include_snippet(language) }}
 {% else %}
-See [examples]({{ repository }}/tree/main/crates/spikard-http/examples) in the repository.
+See the [validation guide]({{ docs_url }}/guides/validation/).
 {% endif %}
 
 </details>
@@ -121,7 +121,7 @@ See [examples]({{ repository }}/tree/main/crates/spikard-http/examples) in the r
 {% if snippets.middleware_basic %}
 {{ snippets.middleware_basic | include_snippet(language) }}
 {% else %}
-See [examples]({{ repository }}/tree/main/crates/spikard-http/examples) in the repository.
+See the [middleware guide]({{ docs_url }}/guides/middleware/).
 {% endif %}
 
 </details>
@@ -129,7 +129,6 @@ See [examples]({{ repository }}/tree/main/crates/spikard-http/examples) in the r
 ## Resources
 
 - **[Repository]({{ repository }})** — source code, examples, and issues
-- **[Examples]({{ repository }}/tree/main/crates/spikard-http/examples)** — working implementations in all supported languages
 - **[Contributing]({{ repository }}/blob/main/CONTRIBUTING.md)** — how to contribute
 
 ## License

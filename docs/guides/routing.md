@@ -40,7 +40,7 @@ Routing is uniform across bindings: create an app, register routes with typed pa
 
 === "PHP"
 
-    --8<-- "snippets/php/path_params.md"
+    Example pending: see [#389](https://github.com/Goldziher/spikard/issues/389).
 
 === "Rust"
 

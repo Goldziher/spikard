@@ -1,28 +1,13 @@
 ```typescript
-import { Spikard, type Request } from "spikard";
+import { App } from "@spikard/node";
 import { z } from "zod";
 
-const PaymentSchema = z.object({
-  id: z.string().uuid(),
-  amount: z.number().positive(),
+const app = new App();
+
+const Payment = z.object({ id: z.string(), amount: z.number() });
+
+app.post("/payments", { body: Payment }, async (req) => {
+  // An invalid body gets a 422 response and never reaches this handler.
+  return { content: req.body };
 });
-type Payment = z.infer<typeof PaymentSchema>;
-
-const app = new Spikard();
-
-const createPayment = async (req: Request): Promise<Payment> => {
-  return PaymentSchema.parse(req.json());
-};
-
-app.addRoute(
-  {
-    method: "POST",
-    path: "/payments",
-    handler_name: "createPayment",
-    request_schema: PaymentSchema,
-    response_schema: PaymentSchema,
-    is_async: true,
-  },
-  createPayment,
-);
 ```

@@ -33,7 +33,7 @@ Codegen-first polyglot web toolkit. A Rust core plus 14 language bindings genera
 | Capability | Details |
 |---|---|
 | **Type-safe across bindings** | HTTP routing with path, query, body, and header validation. Errors convert losslessly between languages. |
-| **Polyglot bindings** | Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift, Zig, WASM, Rust, and C FFI. |
+| **Polyglot bindings** | A Rust core with 14 bindings: Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift, Zig, WASM, and C FFI. |
 | **Schema codegen** | Parse OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and JSON-RPC 2.0 specs. Generate handlers and validators per binding. |
 | **SQL to HTTP codegen** | Annotate SQL queries with `@http GET /path`, `@http_auth bearer:jwt`, and emit route metadata and OpenAPI specs. |
 | **Tower middleware** | Compression, rate limiting, timeouts, request IDs, JWT/API-key auth, and static file serving. |
@@ -74,43 +74,42 @@ Each binding ships through its native package manager.
 ### Python
 
 ```python
-from spikard import Spikard
 from msgspec import Struct
+
+from spikard import App
+
+app = App()
+
 
 class User(Struct):
     id: int
     name: str
 
-app = Spikard()
 
 @app.get("/users/{id:int}")
 async def get_user(id: int) -> User:
     return User(id=id, name="Alice")
 
+
 if __name__ == "__main__":
-    app.run(port=8000)
+    app.run()  # listens on 127.0.0.1:8000
 ```
 
 ### TypeScript
 
 ```typescript
-import { Spikard } from "@spikard/node";
+import { App } from "@spikard/node";
 
-const app = new Spikard();
+const app = new App();
 
-app.get("/users/{id:int}", async (id: number) => {
-  return { id, name: "Alice" };
+app.get("/users/{id:int}", {}, async (req) => {
+  return { content: { id: Number(req.params.id), name: "Alice" } };
 });
 
-app.run({ port: 8000 });
+app.run(); // listens on 127.0.0.1:8000
 ```
 
-<details>
-<summary><strong>More examples</strong> (Ruby · PHP · Elixir · Go · Java · C# · Kotlin · Dart · Swift)</summary>
-
-See the [examples directory](https://github.com/Goldziher/spikard/tree/main/crates/spikard-http/examples) in the repository for working examples in every supported language.
-
-</details>
+The [quick start](https://goldziher.github.io/spikard/getting-started/quickstart/) has the same service in Ruby, PHP and Rust.
 
 ## MCP server
 
@@ -135,7 +134,7 @@ See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the fu
 
 ## Coding agent plugins
 
-Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins and Copilot. It includes the public `skills/spikard` skill and six API references; MCP-enabled clients connect to the installed local CLI. See the [installation guide](docs/guides/agent-plugins.md) and [plugin publishing setup](.github/PLUGIN-PUBLISHING.md).
+Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins and Copilot. It includes the public `skills/spikard` skill and six reference files; MCP-enabled clients connect to the installed local CLI. See the [installation guide](docs/guides/agent-plugins.md) and [plugin publishing setup](.github/PLUGIN-PUBLISHING.md).
 
 ## SQL to HTTP
 

@@ -1,9 +1,9 @@
 //! spikard-alef-ext — Alef HTTP extension for the spikard polyglot framework.
 //!
-//! This crate implements [`alef::Extension`] for spikard's HTTP-domain IR:
-//! lifecycle hooks, WebSocket/SSE routes, and cross-binding error types.
-//! It reads the `[extensions.spikard-http]` section from `alef.toml` at
-//! generation time and emits per-language files for the configured IR sections.
+//! This crate implements [`alef::Extension`] for spikard. It emits the ergonomic
+//! `App` layers and, from the `error_types` in `spikard-http.toml`, the Ruby and
+//! Elixir error classes. Lifecycle hooks and WebSocket/SSE routes are parsed from
+//! that file but no emitter produces output from them.
 //!
 //! # Usage
 //!
@@ -31,8 +31,8 @@ use config::HttpExtensionConfig;
 
 /// Alef extension that adds spikard's HTTP-domain IR to the generation pipeline.
 ///
-/// Reads `[extensions.spikard-http]` from `alef.toml` (in the working directory)
-/// and emits per-language lifecycle hooks, error classes, and WebSocket/SSE methods.
+/// Reads `spikard-http.toml` from the working directory and emits the ergonomic `App`
+/// layers and the error classes.
 pub struct HttpExtension {
     /// Cached config loaded on first access.
     config: std::sync::OnceLock<HttpExtensionConfig>,
@@ -143,24 +143,33 @@ impl Extension for HttpExtension {
             // extension hook, so golangci lints its alef-owned identifiers; we exclude
             // the revive linter on that file in the scaffolded golangci config.
             Language::Go => emit::go::wire_golangci_service_exclusion(files),
+            Language::Elixir => emit::rustler::wire_nif_source_lint_scope(files),
             _ => {}
         }
         Ok(())
     }
 
-    /// Inject the standard alef generated header into the Go binding files that
+    /// For Kotlin Android, make the value-method mappers write bytes the way Rust reads them; see
+    /// [`emit::kotlin::share_value_method_mapper`].
+    ///
+    /// For Go, inject the standard alef generated header into the binding files that
     /// otherwise lack it (`service.go` from alef core, plus this extension's
-    /// `app.go` and `service_http_additions.go`).
+    /// `app.go`).
     ///
     /// golangci-lint's `generated: lax` exclusion skips files carrying the header,
     /// matching how `binding.go`/`native_setup.go` are already excluded. This clears
-    /// the `goconst`/`govet`/`revive` findings on those three files — including
+    /// the `goconst`/`govet`/`revive` findings on those files — including
     /// `revive` var-naming on alef-core-owned code this repository does not control —
     /// without editing alef or duplicating its templates.
     ///
+    /// Also removes the `FromHandle` decoders alef emits in `binding.go` for types the Go
+    /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`].
+    ///
+    /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo.
+    ///
     /// # Errors
     ///
-    /// Never fails; always returns `Ok(())`.
+    /// Returns an error if alef's Kotlin Android mapper has a form the rewrite does not recognize.
     fn transform_emitted_files(
         &self,
         _api: &ApiSurface,
@@ -169,8 +178,14 @@ impl Extension for HttpExtension {
         files: &mut Vec<GeneratedFile>,
         _env: &TemplateEnv,
     ) -> Result<()> {
-        if language == Language::Go {
-            emit::go::add_generated_headers(files);
+        match language {
+            Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,
+            Language::Go => {
+                emit::go::add_generated_headers(files);
+                emit::go::drop_orphaned_handle_decoders(files);
+            }
+            Language::Php => emit::php::wire_config_m4(files),
+            _ => {}
         }
         Ok(())
     }

@@ -79,8 +79,7 @@ pub fn neutral_to_json_schema(
         let values: Vec<&str> = enums
             .iter()
             .find(|e| e.sql_name.eq_ignore_ascii_case(enum_name))
-            .map(|e| e.values.iter().map(String::as_str).collect())
-            .unwrap_or_default();
+            .map_or_default(|e| e.values.iter().map(String::as_str).collect());
         return Ok(json!({ "type": "string", "enum": values }));
     }
     if let Some(composite_name) = neutral.strip_prefix("composite::") {

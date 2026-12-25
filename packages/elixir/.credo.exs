@@ -7,6 +7,7 @@
       files: %{
         included: [
           "lib/",
+          "native/spikard_nif/src/",
           "src/",
           "test/",
           "web/",

@@ -1,6 +1,11 @@
 # Configuration
 
-Spikard favors code-based configuration with environment overrides. The same knobs exist regardless of binding.
+Configure the server in code with `ServerConfig`.
+
+!!! warning "Python, Ruby and PHP ignore the server configuration"
+    `run()` in the Python, Ruby and PHP packages starts the server with default settings on
+    `127.0.0.1:8000`. The `SPIKARD_SERVER_PORT` environment variable changes the port.
+    Set [per-route options](middleware.md) in those languages.
 
 ## Basic ServerConfig
 
@@ -8,19 +13,19 @@ Create and configure your server with explicit settings:
 
 === "Python"
 
-    --8<-- "snippets/python/config_server.md"
+    Example pending: see [#386](https://github.com/Goldziher/spikard/issues/386).
 
 === "TypeScript"
 
-    --8<-- "snippets/typescript/config_server.md"
+    Example pending: see [#387](https://github.com/Goldziher/spikard/issues/387).
 
 === "Ruby"
 
-    --8<-- "snippets/ruby/config_server.md"
+    Example pending: see [#388](https://github.com/Goldziher/spikard/issues/388).
 
 === "PHP"
 
-    --8<-- "snippets/php/config_server.md"
+    Example pending: see [#389](https://github.com/Goldziher/spikard/issues/389).
 
 === "Rust"
 
@@ -28,53 +33,36 @@ Create and configure your server with explicit settings:
 
 ## Environment Variable Overrides
 
-Override config at runtime without changing code:
+Spikard reads one setting from the environment: `SPIKARD_SERVER_PORT` overrides the configured port. Read any other
+setting yourself:
 
 === "Python"
 
-    --8<-- "snippets/python/config_environment.md"
+    Example pending: see [#386](https://github.com/Goldziher/spikard/issues/386).
 
 === "TypeScript"
 
-    --8<-- "snippets/typescript/config_environment.md"
+    Example pending: see [#387](https://github.com/Goldziher/spikard/issues/387).
 
 === "Ruby"
 
-    --8<-- "snippets/ruby/config_environment.md"
+    Example pending: see [#388](https://github.com/Goldziher/spikard/issues/388).
 
 === "PHP"
 
-    --8<-- "snippets/php/config_environment.md"
+    Example pending: see [#389](https://github.com/Goldziher/spikard/issues/389).
 
 === "Rust"
 
     --8<-- "snippets/rust/config_environment.md"
 
-Run with: `SPIKARD_PORT=8080 SPIKARD_WORKERS=4 python app.py`
+Run with: `SPIKARD_PORT=8080 cargo run`
 
 ## Production Configuration
 
 Full production setup with compression, rate limiting, and monitoring:
 
-=== "Python"
-
-    --8<-- "snippets/python/config_production.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/config_production.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/config_production.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/config_production.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/config_production.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Server Settings
 
@@ -85,14 +73,12 @@ Full production setup with compression, rate limiting, and monitoring:
 ## Middleware Defaults
 
 - Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
-- CORS/compression configurable per app or per route
-- Add custom middleware to inject tenant data, auth, or feature flags
+- Compression is configurable in ServerConfig or per route; CORS is configurable per route only
 
-## Validation Controls
+## Validation
 
-- Enable/disable request and response validation globally or per route
-- Provide JSON Schemas or rely on derived DTOs
-- Customize error formatting for clients
+A route validates requests when it has a schema. No setting turns validation on or off for the whole server, and
+Spikard does not check HTTP responses against their schema. See [Validation Flows](validation.md).
 
 ## TLS and HTTP/2 (via Reverse Proxy)
 
@@ -152,32 +138,14 @@ Spikard listens on plain HTTP. Use a reverse proxy for TLS termination:
 
 ## Verify It Works
 
-=== "Health Check"
+Start the server from the basic example, then call its route:
 
-    ```bash
-    curl http://localhost:8080/health
-    # Expected: {"status":"ok"}
-    ```
+```bash
+curl http://localhost:8080/health
+# Expected: {"status":"ok"}
+```
 
-=== "OpenAPI Docs"
-
-    ```bash
-    # Swagger UI
-    open http://localhost:8080/docs
-
-    # Redoc
-    open http://localhost:8080/redoc
-
-    # Raw spec
-    curl http://localhost:8080/openapi.json
-    ```
-
-=== "Rate Limiting"
-
-    ```bash
-    # Trigger rate limit
-    for i in {1..150}; do curl http://localhost:8080/health; done
-    # Expected: 429 Too Many Requests after burst limit
-    ```
+The examples on this page do not serve API docs or limit requests. `/docs`, `/redoc` and `/openapi.json` exist only when
+`openapi` is set in ServerConfig with `enabled` set to `true`, and `429` responses need `rate_limit`.
 
 Use the mise tasks (`mise run docs:serve`) to iterate on examples locally.

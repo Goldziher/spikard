@@ -59,7 +59,6 @@ values = [
   ".agents/plugins/**",
   ".claude-plugin/**",
   "crates/spikard-ffi/include/spikard.h",
-  "crates/spikard-node/service_http_additions.ts",
   "packages/go/include/spikard.h",
   "**/_generated/**",
   "**/coverage/**",
@@ -212,7 +211,6 @@ values = [
   ".agents/plugins/**",
   ".claude-plugin/**",
   "crates/spikard-ffi/include/spikard.h",
-  "crates/spikard-node/service_http_additions.ts",
   "packages/go/include/spikard.h",
   "**/_generated/**",
   "**/coverage/**",
@@ -278,7 +276,6 @@ values = [
   ".agents/plugins/**",
   ".claude-plugin/**",
   "crates/spikard-ffi/include/spikard.h",
-  "crates/spikard-node/service_http_additions.ts",
   "packages/go/include/spikard.h",
   "**/_generated/**",
   "**/coverage/**",
@@ -341,7 +338,6 @@ values = [
   ".agents/plugins/**",
   ".claude-plugin/**",
   "crates/spikard-ffi/include/spikard.h",
-  "crates/spikard-node/service_http_additions.ts",
   "packages/go/include/spikard.h",
   "**/_generated/**",
   "**/coverage/**",
@@ -528,11 +524,6 @@ values = ["MD057"]
 [[entries]]
 relative_path = "poly.toml"
 key_path = "per_file_ignores.Package.swift"
-values = ["comment", "doc-comment"]
-
-[[entries]]
-relative_path = "poly.toml"
-key_path = "per_file_ignores.crates/spikard-elixir/**"
 values = ["comment", "doc-comment"]
 
 [[entries]]

@@ -4,9 +4,9 @@ Validation is contract-first: JSON Schema shapes everything from handler signatu
 
 ## Principles
 
-- **Schema everywhere** – request bodies, params, headers, cookies, and responses validate against JSON Schema.
+- **Schema everywhere** – request bodies, params, headers, and cookies validate against JSON Schema.
 - **Language-native types** – msgspec/Pydantic (Python), Zod/TypeScript types, serde (Rust), and RBS (Ruby) stay aligned with the canonical schema.
-- **Fail fast** – invalid inputs never reach handlers; responses are checked before being sent back.
+- **Fail fast** – invalid inputs never reach handlers. HTTP responses are not checked against their schema.
 
 ## Sources of Truth
 

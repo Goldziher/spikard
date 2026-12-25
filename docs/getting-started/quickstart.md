@@ -18,6 +18,8 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 
 === "PHP"
 
+    Save as `app.php`, next to the `App.php` file from [Run it](#run-it):
+
     --8<-- "snippets/php/quickstart_routes.md"
 
 === "Rust"
@@ -29,6 +31,7 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 === "Python"
 
     ```bash
+    pip install spikard
     python app.py
     ```
 
@@ -37,7 +40,9 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 === "TypeScript"
 
     ```bash
-    pnpm ts-node app.ts
+    pnpm add @spikard/node zod
+    pnpm add -D tsx
+    pnpm tsx app.ts
     ```
 
     Then hit `http://localhost:8000/users/1`
@@ -45,6 +50,7 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 === "Ruby"
 
     ```bash
+    gem install spikard dry-struct
     ruby app.rb
     ```
 
@@ -52,11 +58,23 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 
 === "PHP"
 
-    --8<-- "snippets/php/run_app.md"
+    Install the `spikard_php` extension (see [Installation](installation.md)). The extension does not include the `App`
+    class, and Composer does not autoload it. Copy
+    [`packages/php/spikard/App.php`](https://github.com/Goldziher/spikard/blob/main/packages/php/spikard/App.php) from
+    the repository, at the release tag of your extension, into the directory of `app.php`. Then run:
+
+    ```bash
+    php -d extension=spikard_php app.php
+    ```
+
+    Then hit `http://localhost:8000/users/1`
 
 === "Rust"
 
     ```bash
+    cargo add spikard axum schemars serde_json
+    cargo add serde --features derive
+    cargo add tokio --features macros,rt-multi-thread
     cargo run
     ```
 
@@ -64,6 +82,6 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 
 ## Next steps
 
-- Add middleware (logging, auth, tracing) with the same signature in every binding.
+- Turn on [middleware](../guides/middleware.md), such as rate limits and auth, for a route.
 - Wire JSON Schema validation so request/response contracts stay enforced.
-- Deploy using the Rust binary, the CLI, or container images (see [Deployment](../guides/deployment.md)).
+- Deploy a Rust binary or a container image (see [Deployment](../guides/deployment.md)).

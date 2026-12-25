@@ -3,28 +3,15 @@
 
 declare(strict_types=1);
 
-use Spikard\App;
-use Spikard\Attributes\Get;
-use Spikard\Config\ServerConfig;
-use Spikard\Http\Response;
+require __DIR__ . '/App.php'; // packages/php/spikard/App.php
 
-final class HealthController
-{
-    #[Get('/health')]
-    public function health(): Response
-    {
-        return Response::json(['status' => 'ok']);
-    }
-}
+$app = new App();
 
-$config = ServerConfig::builder()
-    ->withHost('0.0.0.0')
-    ->withPort(8000)
-    ->withWorkers(4)
-    ->build();
+$app->get('/health', fn (): array => ['status' => 'ok']);
 
-$app = (new App($config))
-    ->registerController(new HealthController());
+$app->run(); // listens on 127.0.0.1:8000
+```
 
-$app->run();
+```bash
+php -d extension=spikard_php app.php
 ```

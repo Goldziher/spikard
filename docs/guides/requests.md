@@ -1,6 +1,8 @@
 # Requests & Responses
 
-Handlers receive a context object tailored to each binding but backed by the same Rust data model.
+Each binding passes request data to a handler in its own way: typed arguments in Python, keyword arguments in
+Ruby, a request object in TypeScript, and a context object in Rust. A PHP handler receives the request body
+only.
 
 ## Read request data
 
@@ -18,7 +20,7 @@ Handlers receive a context object tailored to each binding but backed by the sam
 
 === "PHP"
 
-    --8<-- "snippets/php/request_data.md"
+    Example pending: see [#389](https://github.com/Goldziher/spikard/issues/389).
 
 === "Rust"
 

@@ -1,24 +1,18 @@
 ```typescript
-import { App, ServerConfig } from "@spikard/node";
+import { App } from "@spikard/node";
 import { z } from "zod";
-
-const UserSchema = z.object({ id: z.number(), name: z.string() });
-type User = z.infer<typeof UserSchema>;
 
 const app = new App();
 
-app.get("/users/:id", async (req) => {
-  const id = Number(req.params["id"] ?? 0);
-  return { id, name: "Alice" };
+const User = z.object({ id: z.number().int(), name: z.string() });
+
+app.get("/users/{id:int}", {}, async (req) => {
+  return { content: { id: Number(req.params.id), name: "Alice" } };
 });
 
-app.post("/users", async (req) => {
-  const body = await req.json();
-  return UserSchema.parse(body);
+app.post("/users", { body: User }, async (req) => {
+  return { content: req.body };
 });
 
-if (require.main === module) {
-  app.config(new ServerConfig({ port: 8000 }));
-  app.run();
-}
+app.run(); // listens on 127.0.0.1:8000
 ```

@@ -1,15 +1,20 @@
 [graph]
+# An empty list checks the dependencies of every target, not only the host's.
 targets = []
-all-features = false
+all-features = true
+# `wildcards = "deny"` rejects a path dependency without a version in a publishable crate, and alef writes
+# spikard-wasm's manifest that way. Drop this entry when alef emits the version or `publish = false`. Until then
+# serde-wasm-bindgen, serde_bytes and wasm-bindgen-futures, which only this crate uses, are not checked.
+exclude = ["spikard-wasm"]
 no-default-features = false
 
 [output]
 feature-depth = 1
 
 [advisories]
+# Every entry has a reason and a review date (YYYY-MM-DD). On that date, remove the entry or renew it with a new reason.
 ignore = [
-  { id = "RUSTSEC-2023-0071", reason = "rsa is a transitive dep via jsonwebtoken; no safe upgrade available yet" },
-  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via jsonwebtoken 11.1 (latest) -> p256 -> elliptic-curve 0.13; the fix is only in 0.7" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, with no known vulnerability; rmcp and schemars also depend on it; review by 2027-03-31" },
 ]
 
 [licenses]
@@ -29,14 +34,10 @@ allow = [
 ]
 confidence-threshold = 0.8
 exceptions = [
-  { allow = ["CDDL-1.0"], crate = "inferno" },
-  { allow = ["OpenSSL"], crate = "aws-lc-sys" },
-  { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
   { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },
   { allow = ["MPL-2.0"], crate = "ascii_utils" },
   { allow = ["MPL-2.0"], crate = "fast_chemail" },
   { allow = ["MPL-2.0"], crate = "cbindgen" },
-  { allow = ["bzip2-1.0.6"], crate = "libbz2-rs-sys" },
 ]
 
 #[[licenses.clarify]]
@@ -48,7 +49,9 @@ registries = []
 
 [bans]
 multiple-versions = "warn"
-wildcards = "allow"
+wildcards = "deny"
+# Crates with `publish = false` may use path dependencies without a version.
+allow-wildcard-paths = true
 highlight = "all"
 workspace-default-features = "allow"
 external-default-features = "allow"
@@ -61,8 +64,8 @@ skip = []
 skip-tree = []
 
 [sources]
-unknown-registry = "warn"
-unknown-git = "warn"
+unknown-registry = "deny"
+unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []
 

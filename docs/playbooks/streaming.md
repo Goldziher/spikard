@@ -1,108 +1,61 @@
 # Streaming & Real-Time
 
-Spikard supports streaming responses, Server-Sent Events (SSE), and WebSocket handlers with production-ready patterns.
+The Rust crate registers Server-Sent Events (SSE) and WebSocket handlers on `App`. The Python, TypeScript,
+Ruby and PHP `App` classes have no method for either.
 
-## Streaming response (Rust)
-
-SSE and WebSocket support are currently available in Rust's App API:
-
-=== "Rust"
-
-    ```rust
-    use spikard::{App, SseEvent, SseEventProducer};
-
-    struct MyProducer;
-
-    impl SseEventProducer for MyProducer {
-        async fn next_event(&self) -> Option<SseEvent> {
-            // Generate and return an event
-            Some(SseEvent::new(serde_json::json!({"data": "value"})))
-        }
-    }
-
-    let mut app = App::new();
-    app.sse("/events", MyProducer)?;
-    app.run().await?;
-    ```
-
-Language binding support for SSE and WebSocket registration is in development.
-
-## WebSocket Handler (Rust)
+## WebSocket handler (Rust)
 
 ```rust
+use serde_json::Value;
 use spikard::{App, WebSocketHandler};
-use serde_json::json;
 
-struct EchoHandler;
+struct Echo;
 
-impl WebSocketHandler for EchoHandler {
-    async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
-        // Echo back the message
+impl WebSocketHandler for Echo {
+    async fn handle_message(&self, message: Value) -> Option<Value> {
         Some(message)
     }
 }
 
-let mut app = App::new();
-app.websocket("/ws", EchoHandler)?;
-app.run().await?;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut app = App::new();
+    app.websocket("/ws", Echo);
+    app.run().await?;
+    Ok(())
+}
 ```
 
-## Server-Sent Events (SSE) Handler (Rust)
+## Server-Sent Events handler (Rust)
+
+`next_event` runs once per event. Return `None` to end the stream.
 
 ```rust
+use serde_json::json;
 use spikard::{App, SseEvent, SseEventProducer};
-use tokio::time::sleep;
 use std::time::Duration;
 
-struct TimerProducer;
+struct Clock;
 
-impl SseEventProducer for TimerProducer {
+impl SseEventProducer for Clock {
     async fn next_event(&self) -> Option<SseEvent> {
-        sleep(Duration::from_secs(1)).await;
-        Some(SseEvent::new(
-            serde_json::json!({"timestamp": chrono::Utc::now()})
-        ))
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        Some(SseEvent::new(json!({ "tick": true })))
     }
 }
 
-let mut app = App::new();
-app.sse("/events", TimerProducer)?;
-app.run().await?;
-```
-
-## Testing Streaming Handlers
-
-Test SSE and WebSocket handlers using the TestClient:
-
-```rust
-#[tokio::test]
-async fn test_sse_stream() {
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
-    app.sse("/events", MyProducer)?;
-    let router = app.into_router()?;
-
-    let client = TestClient::with_router(router);
-
-    // Test SSE connection
-    let response = client.get("/events").await;
-    assert_eq!(response.status_code, 200);
-    assert!(response.headers.contains_key("content-type"));
-}
-
-#[tokio::test]
-async fn test_websocket_handler() {
-    let mut app = App::new();
-    app.websocket("/ws", EchoHandler)?;
-    let router = app.into_router()?;
-
-    let client = TestClient::with_router(router);
-
-    // Test WebSocket connection (upgrade handshake)
-    let response = client.get("/ws").await;
-    // Should get 101 Switching Protocols or similar
-    assert!(response.status_code >= 100 && response.status_code < 200);
+    app.sse("/events", Clock);
+    app.run().await?;
+    Ok(())
 }
 ```
+
+## Test a streaming handler
+
+Example pending: Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Best practices
 

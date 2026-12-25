@@ -4,28 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - "alef.toml"
-      - "spikard-http.toml"
-      - "crates/**"
-      - "packages/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "mise.toml"
-      - "mise.lock"
-      - ".github/workflows/ci-bindings.yaml"
   pull_request:
     branches: [main]
-    paths:
-      - "alef.toml"
-      - "spikard-http.toml"
-      - "crates/**"
-      - "packages/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "mise.toml"
-      - "mise.lock"
-      - ".github/workflows/ci-bindings.yaml"
 
 concurrency:
   group: ci-bindings-${{ github.event.pull_request.number || github.ref }}
@@ -44,10 +24,62 @@ permissions:
   contents: read
 
 jobs:
+  # ~keep Paths are filtered here and not on the trigger: a workflow that `on.paths` skips reports no check, so
+  # ~keep a required ci-ok would stay pending forever.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
+    outputs:
+      bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
+      audit: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.audit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Match changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            bindings:
+              - "alef.toml"
+              - "spikard-http.toml"
+              - "crates/**"
+              - "packages/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "mise.toml"
+              - "mise.lock"
+              - "pyproject.toml"
+              - "uv.lock"
+              - "package.json"
+              - "pnpm-lock.yaml"
+              - "pnpm-workspace.yaml"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-bindings.yaml"
+            audit:
+              - "**/pyproject.toml"
+              - "**/uv.lock"
+              - "**/package.json"
+              - "**/pnpm-lock.yaml"
+              - "pnpm-workspace.yaml"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-bindings.yaml"
+
   bindings:
     name: ${{ matrix.language }}
+    needs: changes
+    if: needs.changes.outputs.bindings == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # ~keep The Linux legs take at most 7 minutes without a cache. The limit does not bound the wait for a macOS runner.
+    timeout-minutes: ${{ matrix.language == 'swift' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -68,9 +100,9 @@ jobs:
             # `composer run lint` -> `poly lint`, which always runs its whole-project phase
             # (golangci-lint, rubocop, credo, dart-analyze, checkstyle, pyrefly) regardless of
             # the path scanned, unless told not to — this job only sets up PHP, so those hooks
-            # fail with "not found" (exit 201). `--no-workspace` skips that phase; php's own
+            # fail with "not found" (exit 201). `--workspace never` skips that phase; php's own
             # coverage (mago, typos, uncomment) is entirely per-file, so nothing is lost. ~keep
-            command: cd packages/php && composer install --no-interaction --no-progress && composer run lint -- --no-workspace
+            command: cd packages/php && composer install --no-interaction --no-progress && composer run lint -- --workspace never
           - language: elixir
             os: ubuntu-latest
             command: cd packages/elixir && mix deps.get && mix compile --warnings-as-errors
@@ -101,35 +133,35 @@ jobs:
             os: ubuntu-latest
             command: wasm-pack build crates/spikard-wasm --release --target bundler
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust
-        uses: xberg-io/actions/setup-rust@v1
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
           cache-key-prefix: bindings-${{ matrix.language }}-${{ matrix.os }}
           use-sccache: "true"
 
       - name: Install Alef
-        uses: xberg-io/actions/install-alef@v1
+        uses: xberg-io/actions/install-alef@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       # ~keep `mise-tools` names the languages each leg installs through mise; a leg without one
       # ~keep sets mise up for the composite setup actions below and installs nothing itself.
       - name: Setup mise
-        uses: xberg-io/actions/setup-mise@v1
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: ${{ matrix.mise-tools && 'true' || 'false' }}
           tools: ${{ matrix.mise-tools }}
 
       - name: Setup Python
         if: matrix.language == 'python'
-        uses: xberg-io/actions/setup-python-env@v1
+        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           python-version: "3.14"
 
       - name: Setup Node workspace
         if: matrix.language == 'node'
-        uses: xberg-io/actions/setup-node-workspace@v1
+        uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Install Ruby binding dependencies
         if: matrix.language == 'ruby'
@@ -150,31 +182,31 @@ jobs:
 
       - name: Setup PHP
         if: matrix.language == 'php'
-        uses: xberg-io/actions/setup-php@v1
+        uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: "8.4"
 
       - name: Setup Elixir
         if: matrix.language == 'elixir'
-        uses: xberg-io/actions/setup-elixir@v1
+        uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           elixir-version: "1.18"
           otp-version: "27"
 
       - name: Setup Maven
         if: matrix.language == 'java'
-        uses: xberg-io/actions/setup-maven@v1
+        uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       # ~keep dotnet is a mise lock gap; setup-dotnet stays.
       - name: Setup .NET
         if: matrix.language == 'csharp'
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
 
       - name: Setup Gradle
         if: matrix.language == 'kotlin'
-        uses: xberg-io/actions/setup-gradle@v1
+        uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           java-version: "25"
           gradle-version: "9.1.0"
@@ -182,19 +214,19 @@ jobs:
       # ~keep Dart stays on its setup action (org toolchain policy).
       - name: Setup Dart
         if: matrix.language == 'dart'
-        uses: dart-lang/setup-dart@v1
+        uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
 
       - name: Setup Swift
         if: matrix.language == 'swift'
-        uses: xberg-io/actions/setup-swift@v1
+        uses: xberg-io/actions/setup-swift@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Setup Zig
         if: matrix.language == 'zig'
-        uses: xberg-io/actions/setup-zig@v1
+        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Setup wasm-pack
         if: matrix.language == 'wasm'
-        uses: xberg-io/actions/setup-wasm-pack@v1
+        uses: xberg-io/actions/setup-wasm-pack@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Build shared FFI
         if: contains(fromJSON('["go","java","csharp","kotlin","dart","swift","zig"]'), matrix.language)
@@ -202,7 +234,7 @@ jobs:
 
       - name: Build Swift package
         if: matrix.language == 'swift'
-        uses: xberg-io/actions/build-swift-package@v1
+        uses: xberg-io/actions/build-swift-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           package-dir: packages/swift
           crate-name: spikard-swift
@@ -214,10 +246,47 @@ jobs:
       # ~keep mise.toml pins poly, so alef verify and lint format with the same release locally.
       - name: Install poly
         if: matrix.language == 'php'
-        uses: xberg-io/actions/setup-mise@v1
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: github:Goldziher/poly
+          tools: github:polylint/polylint
 
       - name: Run binding check
         if: matrix.language != 'swift'
         run: ${{ matrix.command }}
+
+  audit:
+    name: Dependency audit
+    needs: changes
+    if: needs.changes.outputs.audit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python uv node pnpm
+
+      - name: Audit Python dependencies
+        run: mise run python:audit
+
+      - name: Audit Node.js dependencies
+        if: ${{ !cancelled() }}
+        run: mise run node:audit
+
+  # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
+  # ~keep fails when one is missing.
+  ci-ok:
+    name: ci-ok (bindings)
+    if: always()
+    needs: [changes, bindings, audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require every job to succeed or be filtered out
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/python/ci_ok.py

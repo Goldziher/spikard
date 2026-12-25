@@ -95,7 +95,6 @@ See [server configuration]({{ repository }}/tree/main/packages/python) for full 
 
 - **[Repository]({{ repository }})** — source code, examples, and contributing guide
 - **[Python package]({{ repository }}/tree/main/packages/python)** — Python-specific examples and tests
-- **[Examples]({{ repository }}/tree/main/crates/spikard-http/examples)** — working implementations in all supported languages
 - **[Issues]({{ repository }}/issues)** — bug reports and feature requests
 
 ## License

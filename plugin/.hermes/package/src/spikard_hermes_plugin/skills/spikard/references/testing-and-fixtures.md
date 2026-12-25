@@ -1,34 +1,25 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:05d8054d7ad5e1098a8159f90ca66a28a0db1d3019563feab98170164f1f9d71
-Source-Hash: blake3:6ce2fb06ea35e1723d9c4b97abfb515db05b7e9052ba746196665eeef918c097
+Content-Hash: blake3:10a6cd10c2d52a70c1bc06f1b84e1de5a7085929c4412fb16a68dd87587fda5c
+Source-Hash: blake3:794c727549a5d50094a9288d5f57bee13bc4662978cba98f1d5680930162a4c8
 Schema-Version: v1
 -->
 
 # Testing And Fixtures
 
-Spikard is fixture-first. Generated code should be validated with real tests, not just shape checks.
-
-AsyncAPI helpers:
+AsyncAPI helpers. The schema path exists in a Spikard repository checkout; elsewhere, use your own.
 
 ```bash
-spikard testing asyncapi fixtures SCHEMA --output testing_data
-spikard testing asyncapi test-app SCHEMA --lang python --output app.py
-spikard testing asyncapi all SCHEMA --output e2e
-spikard validate-asyncapi SCHEMA
+spikard validate-asyncapi testing_data/schemas/chat-service.asyncapi.yaml
+spikard testing asyncapi fixtures testing_data/schemas/chat-service.asyncapi.yaml --output generated_fixtures
+spikard testing asyncapi test-app testing_data/schemas/chat-service.asyncapi.yaml --lang python --output app.py
+spikard testing asyncapi all testing_data/schemas/chat-service.asyncapi.yaml --output generated_bundle
 ```
 
-Working rules:
+`all` writes the fixtures to `generated_bundle/testing_data/` and one test app per language to `generated_bundle/apps/`.
 
-- Validate suspect AsyncAPI documents before generating broad bundles.
-- Keep fixture output and generated test apps aligned with the same schema revision.
-- Prefer temporary directories or isolated output roots in tests so generated artifacts can be asserted directly.
-- When modifying generator behavior, compare generated file names and contents across CLI and MCP paths.
+The `testing asyncapi` commands do not check the generated code with the target language's tools. Run or compile a generated test app before you rely on it.
 
-Good validation targets:
-
-- expected file count
-- expected file names
-- non-empty generated files
-- schema-derived handler names
-- stable defaults for DTO style and language output
+- Validate a suspect AsyncAPI document before you generate from it.
+- Regenerate the fixtures and the test apps together when the schema changes.
+- Write to a new directory: existing files are overwritten.
