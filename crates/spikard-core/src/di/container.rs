@@ -8,7 +8,6 @@ use super::error::DependencyError;
 use super::graph::DependencyGraph;
 use super::resolved::ResolvedDependencies;
 use crate::request_data::RequestData;
-use http::Request;
 use indexmap::IndexMap;
 use std::any::Any;
 use std::collections::HashMap;
@@ -42,26 +41,12 @@ use tokio::sync::RwLock;
 /// container.register("port".to_string(), Arc::new(config)).unwrap();
 ///
 /// // Resolve dependencies for a handler
-/// use http::Request;
-/// use crate::request_data::RequestData;
-/// use std::collections::HashMap;
+/// use spikard_core::RequestData;
 ///
-/// let request = Request::builder().body(()).unwrap();
-/// let request_data = RequestData {
-///     path_params: Arc::new(HashMap::new()),
-///     query_params: serde_json::Value::Null,
-///     validated_params: None,
-///     raw_query_params: Arc::new(HashMap::new()),
-///     body: serde_json::Value::Null,
-///     raw_body: None,
-///     headers: Arc::new(HashMap::new()),
-///     cookies: Arc::new(HashMap::new()),
-///     method: "GET".to_string(),
-///     path: "/".to_string(),
-/// };
+/// let request = RequestData::default();
 ///
 /// let resolved = container
-///     .resolve_for_handler(&["port".to_string()], &request, &request_data)
+///     .resolve_for_handler(&["port".to_string()], &request)
 ///     .await
 ///     .unwrap();
 ///
@@ -147,8 +132,7 @@ impl DependencyContainer {
     /// # Arguments
     ///
     /// * `deps` - The dependency keys needed by the handler
-    /// * `req` - The HTTP request being handled
-    /// * `data` - Extracted request data
+    /// * `request` - The request being handled
     ///
     /// # Returns
     ///
@@ -159,6 +143,8 @@ impl DependencyContainer {
     /// - `DependencyError::NotFound` if a required dependency is not registered
     /// - `DependencyError::CircularDependency` if there's a cycle in dependencies
     /// - `DependencyError::ResolutionFailed` if a dependency fails to resolve
+    ///
+    /// The cleanup tasks of the dependencies resolved so far run before the error is returned.
     ///
     /// # Examples
     ///
@@ -175,7 +161,7 @@ impl DependencyContainer {
     ///
     /// let db = FactoryDependency::builder("database")
     ///     .depends_on(vec!["config".to_string()])
-    ///     .factory(|_req, _data, resolved| {
+    ///     .factory(|_request, resolved| {
     ///         Box::pin(async move {
     ///             let config: Arc<String> = resolved.get("config").unwrap();
     ///             let db = format!("DB connected to {}", *config);
@@ -186,26 +172,12 @@ impl DependencyContainer {
     /// container.register("database".to_string(), Arc::new(db)).unwrap();
     ///
     /// // Resolve for handler
-    /// use http::Request;
-    /// use crate::request_data::RequestData;
-    /// use std::collections::HashMap;
+    /// use spikard_core::RequestData;
     ///
-    /// let request = Request::builder().body(()).unwrap();
-    /// let request_data = RequestData {
-    ///     path_params: Arc::new(HashMap::new()),
-    ///     query_params: serde_json::Value::Null,
-    ///     validated_params: None,
-    ///     raw_query_params: Arc::new(HashMap::new()),
-    ///     body: serde_json::Value::Null,
-    ///     raw_body: None,
-    ///     headers: Arc::new(HashMap::new()),
-    ///     cookies: Arc::new(HashMap::new()),
-    ///     method: "GET".to_string(),
-    ///     path: "/".to_string(),
-    /// };
+    /// let request = RequestData::default();
     ///
     /// let resolved = container
-    ///     .resolve_for_handler(&["database".to_string()], &request, &request_data)
+    ///     .resolve_for_handler(&["database".to_string()], &request)
     ///     .await
     ///     .unwrap();
     ///
@@ -216,9 +188,29 @@ impl DependencyContainer {
     pub async fn resolve_for_handler(
         &self,
         deps: &[String],
-        req: &Request<()>,
-        data: &RequestData,
+        request: &RequestData,
     ) -> Result<ResolvedDependencies, DependencyError> {
+        let mut resolved = ResolvedDependencies::new();
+        match self.resolve_into(deps, request, &mut resolved).await {
+            Ok(()) => Ok(resolved),
+            Err(error) => {
+                resolved.cleanup().await;
+                Err(error)
+            }
+        }
+    }
+
+    /// Resolve into storage that the caller owns.
+    ///
+    /// The caller runs [`ResolvedDependencies::cleanup`], also after an error or when it drops the future. A clone
+    /// of `resolved` shares the cleanup tasks, so a guard can hold one.
+    #[doc(hidden)]
+    pub async fn resolve_into(
+        &self,
+        deps: &[String],
+        request: &RequestData,
+        resolved: &mut ResolvedDependencies,
+    ) -> Result<(), DependencyError> {
         for key in deps {
             if !self.dependencies.contains_key(key) {
                 return Err(DependencyError::NotFound { key: key.clone() });
@@ -227,7 +219,6 @@ impl DependencyContainer {
 
         let batches = self.dependency_graph.calculate_batches(deps)?;
 
-        let mut resolved = ResolvedDependencies::new();
         let mut request_cache: HashMap<String, Arc<dyn Any + Send + Sync>> = HashMap::new();
 
         for batch in batches {
@@ -257,7 +248,7 @@ impl DependencyContainer {
                     continue;
                 }
 
-                let result = dep.resolve(req, data, &resolved).await?;
+                let result = dep.resolve(request, resolved).await?;
 
                 if dep.singleton() {
                     let mut cache = self.singleton_cache.write().await;
@@ -270,7 +261,7 @@ impl DependencyContainer {
             }
         }
 
-        Ok(resolved)
+        Ok(())
     }
 
     /// Get the number of registered dependencies
@@ -387,28 +378,7 @@ impl std::fmt::Debug for DependencyContainer {
 mod tests {
     use super::*;
     use crate::di::{FactoryDependency, ValueDependency};
-    use std::collections::HashMap;
     use std::sync::atomic::{AtomicU32, Ordering};
-
-    fn make_request() -> Request<()> {
-        Request::builder().body(()).unwrap()
-    }
-
-    fn make_request_data() -> RequestData {
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: serde_json::Value::Null,
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: serde_json::Value::Null,
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
-        }
-    }
 
     #[test]
     fn test_new() {
@@ -466,13 +436,9 @@ mod tests {
             .unwrap();
 
         let keys = ["value".to_string()];
-        let request = make_request();
-        let request_data = make_request_data();
-        let from_first = first.resolve_for_handler(&keys, &request, &request_data).await.unwrap();
-        let from_second = second
-            .resolve_for_handler(&keys, &request, &request_data)
-            .await
-            .unwrap();
+        let request = RequestData::default();
+        let from_first = first.resolve_for_handler(&keys, &request).await.unwrap();
+        let from_second = second.resolve_for_handler(&keys, &request).await.unwrap();
 
         assert_eq!(from_first.get::<i32>("value").as_deref(), Some(&1));
         assert_eq!(from_second.get::<i32>("value").as_deref(), Some(&2));
@@ -484,24 +450,21 @@ mod tests {
 
         let dep_a = FactoryDependency::builder("a")
             .depends_on(vec!["b".to_string()])
-            .factory(|_req, _data, _resolved| Box::pin(async { Ok(Arc::new(1i32) as Arc<dyn Any + Send + Sync>) }))
+            .factory(|_request, _resolved| Box::pin(async { Ok(Arc::new(1i32) as Arc<dyn Any + Send + Sync>) }))
             .build()
             .unwrap();
 
         let dep_b = FactoryDependency::builder("b")
             .depends_on(vec!["a".to_string()])
-            .factory(|_req, _data, _resolved| Box::pin(async { Ok(Arc::new(2i32) as Arc<dyn Any + Send + Sync>) }))
+            .factory(|_request, _resolved| Box::pin(async { Ok(Arc::new(2i32) as Arc<dyn Any + Send + Sync>) }))
             .build()
             .unwrap();
 
         container.register("a".to_string(), Arc::new(dep_a)).unwrap();
         container.register("b".to_string(), Arc::new(dep_b)).unwrap();
 
-        let request = make_request();
-        let request_data = make_request_data();
-        let result = container
-            .resolve_for_handler(&["a".to_string()], &request, &request_data)
-            .await;
+        let request = RequestData::default();
+        let result = container.resolve_for_handler(&["a".to_string()], &request).await;
 
         assert!(matches!(result, Err(DependencyError::CircularDependency { .. })));
     }
@@ -512,11 +475,10 @@ mod tests {
         let dep = ValueDependency::new("answer", 42i32);
         container.register("answer".to_string(), Arc::new(dep)).unwrap();
 
-        let request = make_request();
-        let request_data = make_request_data();
+        let request = RequestData::default();
 
         let resolved = container
-            .resolve_for_handler(&["answer".to_string()], &request, &request_data)
+            .resolve_for_handler(&["answer".to_string()], &request)
             .await
             .unwrap();
 
@@ -529,17 +491,16 @@ mod tests {
         let mut container = DependencyContainer::new();
 
         let factory = FactoryDependency::builder("computed")
-            .factory(|_req, _data, _resolved| Box::pin(async { Ok(Arc::new(100i32) as Arc<dyn Any + Send + Sync>) }))
+            .factory(|_request, _resolved| Box::pin(async { Ok(Arc::new(100i32) as Arc<dyn Any + Send + Sync>) }))
             .build()
             .unwrap();
 
         container.register("computed".to_string(), Arc::new(factory)).unwrap();
 
-        let request = make_request();
-        let request_data = make_request_data();
+        let request = RequestData::default();
 
         let resolved = container
-            .resolve_for_handler(&["computed".to_string()], &request, &request_data)
+            .resolve_for_handler(&["computed".to_string()], &request)
             .await
             .unwrap();
 
@@ -556,7 +517,7 @@ mod tests {
 
         let database = FactoryDependency::builder("database")
             .depends_on(vec!["config".to_string()])
-            .factory(|_req, _data, resolved| {
+            .factory(|_request, resolved| {
                 let resolved = resolved.clone();
                 Box::pin(async move {
                     let config: Arc<String> = resolved.get("config").unwrap();
@@ -568,11 +529,10 @@ mod tests {
             .unwrap();
         container.register("database".to_string(), Arc::new(database)).unwrap();
 
-        let request = make_request();
-        let request_data = make_request_data();
+        let request = RequestData::default();
 
         let resolved = container
-            .resolve_for_handler(&["database".to_string()], &request, &request_data)
+            .resolve_for_handler(&["database".to_string()], &request)
             .await
             .unwrap();
 
@@ -588,7 +548,7 @@ mod tests {
 
         let counter1 = Arc::clone(&counter);
         let config = FactoryDependency::builder("config")
-            .factory(move |_req, _data, _resolved| {
+            .factory(move |_request, _resolved| {
                 let c = Arc::clone(&counter1);
                 Box::pin(async move {
                     let order = c.fetch_add(1, Ordering::SeqCst);
@@ -602,7 +562,7 @@ mod tests {
         let counter2 = Arc::clone(&counter);
         let database = FactoryDependency::builder("database")
             .depends_on(vec!["config".to_string()])
-            .factory(move |_req, _data, _resolved| {
+            .factory(move |_request, _resolved| {
                 let c = Arc::clone(&counter2);
                 Box::pin(async move {
                     let order = c.fetch_add(1, Ordering::SeqCst);
@@ -616,7 +576,7 @@ mod tests {
         let counter3 = Arc::clone(&counter);
         let cache = FactoryDependency::builder("cache")
             .depends_on(vec!["config".to_string()])
-            .factory(move |_req, _data, _resolved| {
+            .factory(move |_request, _resolved| {
                 let c = Arc::clone(&counter3);
                 Box::pin(async move {
                     let order = c.fetch_add(1, Ordering::SeqCst);
@@ -627,11 +587,10 @@ mod tests {
             .unwrap();
         container.register("cache".to_string(), Arc::new(cache)).unwrap();
 
-        let request = make_request();
-        let request_data = make_request_data();
+        let request = RequestData::default();
 
         let resolved = container
-            .resolve_for_handler(&["database".to_string(), "cache".to_string()], &request, &request_data)
+            .resolve_for_handler(&["database".to_string(), "cache".to_string()], &request)
             .await
             .unwrap();
 
@@ -653,7 +612,7 @@ mod tests {
 
         let singleton = FactoryDependency::builder("singleton")
             .singleton(true)
-            .factory(move |_req, _data, _resolved| {
+            .factory(move |_request, _resolved| {
                 let c = Arc::clone(&counter_clone);
                 Box::pin(async move {
                     let value = c.fetch_add(1, Ordering::SeqCst);
@@ -667,12 +626,11 @@ mod tests {
             .register("singleton".to_string(), Arc::new(singleton))
             .unwrap();
 
-        let request = make_request();
-        let request_data = make_request_data();
+        let request = RequestData::default();
 
         for _ in 0..3 {
             let resolved = container
-                .resolve_for_handler(&["singleton".to_string()], &request, &request_data)
+                .resolve_for_handler(&["singleton".to_string()], &request)
                 .await
                 .unwrap();
 
@@ -692,7 +650,7 @@ mod tests {
 
         let singleton = FactoryDependency::builder("singleton")
             .singleton(true)
-            .factory(move |_req, _data, _resolved| {
+            .factory(move |_request, _resolved| {
                 let c = Arc::clone(&counter_clone);
                 Box::pin(async move {
                     let value = c.fetch_add(1, Ordering::SeqCst);
@@ -706,11 +664,10 @@ mod tests {
             .register("singleton".to_string(), Arc::new(singleton))
             .unwrap();
 
-        let request = make_request();
-        let request_data = make_request_data();
+        let request = RequestData::default();
 
         let resolved1 = container
-            .resolve_for_handler(&["singleton".to_string()], &request, &request_data)
+            .resolve_for_handler(&["singleton".to_string()], &request)
             .await
             .unwrap();
         let value1: Arc<u32> = resolved1.get("singleton").unwrap();
@@ -719,7 +676,7 @@ mod tests {
         container.clear_singleton_cache().await;
 
         let resolved2 = container
-            .resolve_for_handler(&["singleton".to_string()], &request, &request_data)
+            .resolve_for_handler(&["singleton".to_string()], &request)
             .await
             .unwrap();
         let value2: Arc<u32> = resolved2.get("singleton").unwrap();
@@ -727,14 +684,52 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_resolve_not_found() {
-        let container = DependencyContainer::new();
-        let request = make_request();
-        let request_data = make_request_data();
+    async fn a_failed_resolution_cleans_up_what_it_resolved() {
+        let cleanups = Arc::new(AtomicU32::new(0));
+        let counter = Arc::clone(&cleanups);
+        let connection = FactoryDependency::builder("connection")
+            .factory(move |_request, resolved| {
+                let counter = Arc::clone(&counter);
+                resolved.add_cleanup_task(Box::new(move || {
+                    Box::pin(async move {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                    })
+                }));
+                Box::pin(async { Ok(Arc::new(()) as Arc<dyn Any + Send + Sync>) })
+            })
+            .build()
+            .unwrap();
+        let session = FactoryDependency::builder("session")
+            .depends_on(vec!["connection".to_string()])
+            .factory(|_request, _resolved| {
+                Box::pin(async {
+                    Err(DependencyError::ResolutionFailed {
+                        message: "refused".to_string(),
+                    })
+                })
+            })
+            .build()
+            .unwrap();
+        let mut container = DependencyContainer::new();
+        container
+            .register("connection".to_string(), Arc::new(connection))
+            .unwrap();
+        container.register("session".to_string(), Arc::new(session)).unwrap();
 
         let result = container
-            .resolve_for_handler(&["missing".to_string()], &request, &request_data)
+            .resolve_for_handler(&["session".to_string()], &RequestData::default())
             .await;
+
+        assert!(matches!(result, Err(DependencyError::ResolutionFailed { .. })));
+        assert_eq!(cleanups.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn test_resolve_not_found() {
+        let container = DependencyContainer::new();
+        let request = RequestData::default();
+
+        let result = container.resolve_for_handler(&["missing".to_string()], &request).await;
 
         assert!(matches!(result, Err(DependencyError::NotFound { .. })));
     }

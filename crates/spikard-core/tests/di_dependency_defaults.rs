@@ -1,4 +1,3 @@
-use http::Request;
 use spikard_core::RequestData;
 use spikard_core::di::{Dependency, DependencyError, ResolvedDependencies};
 use std::any::Any;
@@ -9,8 +8,7 @@ struct DummyDependency;
 impl Dependency for DummyDependency {
     fn resolve(
         &self,
-        _request: &Request<()>,
-        _request_data: &RequestData,
+        _request: &RequestData,
         _resolved: &ResolvedDependencies,
     ) -> std::pin::Pin<
         Box<dyn std::future::Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>,

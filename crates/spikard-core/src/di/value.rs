@@ -7,7 +7,6 @@ use super::dependency::Dependency;
 use super::error::DependencyError;
 use super::resolved::ResolvedDependencies;
 use crate::request_data::RequestData;
-use http::Request;
 use std::any::Any;
 use std::future::Future;
 use std::marker::PhantomData;
@@ -28,9 +27,7 @@ use std::sync::Arc;
 ///
 /// ```ignore
 /// use spikard_core::di::{Dependency, ValueDependency};
-/// use http::Request;
-/// use crate::request_data::RequestData;
-/// use std::collections::HashMap;
+/// use spikard_core::RequestData;
 /// use std::sync::Arc;
 ///
 /// # tokio_test::block_on(async {
@@ -38,22 +35,10 @@ use std::sync::Arc;
 /// let config = ValueDependency::new("database_url", "postgresql://localhost/mydb");
 ///
 /// // Resolve it (returns the same value every time)
-/// let request = Request::builder().body(()).unwrap();
-/// let request_data = RequestData {
-///     path_params: Arc::new(HashMap::new()),
-///     query_params: serde_json::Value::Null,
-///     validated_params: None,
-///     raw_query_params: Arc::new(HashMap::new()),
-///     body: serde_json::Value::Null,
-///     raw_body: None,
-///     headers: Arc::new(HashMap::new()),
-///     cookies: Arc::new(HashMap::new()),
-///     method: "GET".to_string(),
-///     path: "/".to_string(),
-/// };
+/// let request = RequestData::default();
 /// let resolved = spikard_core::di::ResolvedDependencies::new();
 ///
-/// let result = config.resolve(&request, &request_data, &resolved).await.unwrap();
+/// let result = config.resolve(&request, &resolved).await.unwrap();
 /// let value: Arc<String> = result.downcast().unwrap();
 /// assert_eq!(*value, "postgresql://localhost/mydb");
 /// # });
@@ -104,8 +89,7 @@ impl<T: Clone + Send + Sync + 'static> ValueDependency<T> {
 impl<T: Clone + Send + Sync + 'static> Dependency for ValueDependency<T> {
     fn resolve(
         &self,
-        _request: &Request<()>,
-        _request_data: &RequestData,
+        _request: &RequestData,
         _resolved: &ResolvedDependencies,
     ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send>> {
         let value = Arc::clone(&self.value);
@@ -142,23 +126,6 @@ impl<T: Clone + Send + Sync + 'static> std::fmt::Debug for ValueDependency<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
-
-    fn make_request_data() -> RequestData {
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: serde_json::Value::Null,
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: serde_json::Value::Null,
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
-        }
-    }
 
     #[test]
     fn test_new() {
@@ -193,11 +160,10 @@ mod tests {
     #[tokio::test]
     async fn test_resolve_simple() {
         let dep = ValueDependency::new("answer", 42i32);
-        let request = Request::builder().body(()).unwrap();
-        let request_data = make_request_data();
+        let request = RequestData::default();
         let resolved = ResolvedDependencies::new();
 
-        let result = dep.resolve(&request, &request_data, &resolved).await;
+        let result = dep.resolve(&request, &resolved).await;
         assert!(result.is_ok());
 
         let value: Arc<i32> = result.unwrap().downcast().unwrap();
@@ -207,11 +173,10 @@ mod tests {
     #[tokio::test]
     async fn test_resolve_string() {
         let dep = ValueDependency::new("message", "Hello, World!".to_string());
-        let request = Request::builder().body(()).unwrap();
-        let request_data = make_request_data();
+        let request = RequestData::default();
         let resolved = ResolvedDependencies::new();
 
-        let result = dep.resolve(&request, &request_data, &resolved).await;
+        let result = dep.resolve(&request, &resolved).await;
         assert!(result.is_ok());
 
         let value: Arc<String> = result.unwrap().downcast().unwrap();
@@ -221,17 +186,15 @@ mod tests {
     #[tokio::test]
     async fn test_resolve_concurrent() {
         let dep = Arc::new(ValueDependency::new("shared", 100i32));
-        let request = Request::builder().body(()).unwrap();
-        let request_data = make_request_data();
+        let request = RequestData::default();
 
         let handles: Vec<_> = (0..10)
             .map(|_| {
                 let dep = Arc::clone(&dep);
-                let req = request.clone();
-                let data = request_data.clone();
+                let request = request.clone();
                 tokio::spawn(async move {
                     let resolved = ResolvedDependencies::new();
-                    let result = dep.resolve(&req, &data, &resolved).await.unwrap();
+                    let result = dep.resolve(&request, &resolved).await.unwrap();
                     let value: Arc<i32> = result.downcast().unwrap();
                     *value
                 })
@@ -260,11 +223,10 @@ mod tests {
         };
 
         let dep = ValueDependency::new("complex", complex.clone());
-        let request = Request::builder().body(()).unwrap();
-        let request_data = make_request_data();
+        let request = RequestData::default();
         let resolved = ResolvedDependencies::new();
 
-        let result = dep.resolve(&request, &request_data, &resolved).await;
+        let result = dep.resolve(&request, &resolved).await;
         assert!(result.is_ok());
 
         let value: Arc<ComplexValue> = result.unwrap().downcast().unwrap();

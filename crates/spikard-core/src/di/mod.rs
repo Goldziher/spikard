@@ -43,7 +43,7 @@
 //! // Register a factory dependency that depends on the config
 //! let pool = FactoryDependency::builder("db_pool")
 //!     .depends_on(vec!["database_url".to_string()])
-//!     .factory(|_req, _data, resolved| {
+//!     .factory(|_request, resolved| {
 //!         Box::pin(async move {
 //!             let url: Arc<String> = resolved.get("database_url").unwrap();
 //!             let pool = format!("Pool connected to {}", *url);
@@ -55,26 +55,12 @@
 //! container.register("db_pool".to_string(), Arc::new(pool)).unwrap();
 //!
 //! // Resolve for a handler
-//! use http::Request;
-//! use crate::request_data::RequestData;
-//! use std::collections::HashMap;
+//! use spikard_core::RequestData;
 //!
-//! let request = Request::builder().body(()).unwrap();
-//! let request_data = RequestData {
-//!     path_params: Arc::new(HashMap::new()),
-//!     query_params: serde_json::Value::Null,
-//!     validated_params: None,
-//!     raw_query_params: Arc::new(HashMap::new()),
-//!     body: serde_json::Value::Null,
-//!     raw_body: None,
-//!     headers: Arc::new(HashMap::new()),
-//!     cookies: Arc::new(HashMap::new()),
-//!     method: "GET".to_string(),
-//!     path: "/".to_string(),
-//! };
+//! let request = RequestData::default();
 //!
 //! let resolved = container
-//!     .resolve_for_handler(&["db_pool".to_string()], &request, &request_data)
+//!     .resolve_for_handler(&["db_pool".to_string()], &request)
 //!     .await
 //!     .unwrap();
 //!
@@ -94,7 +80,7 @@
 //!
 //! // Create a request-scoped dependency (e.g., request ID)
 //! let request_id = FactoryDependency::builder("request_id")
-//!     .factory(|_req, _data, _resolved| {
+//!     .factory(|_request, _resolved| {
 //!         Box::pin(async {
 //!             let id = uuid::Uuid::new_v4().to_string();
 //!             Ok(Arc::new(id) as Arc<dyn std::any::Any + Send + Sync>)
@@ -118,11 +104,12 @@
 //!
 //! // Access headers, query params, etc.
 //! let user_agent = FactoryDependency::builder("user_agent")
-//!     .factory(|_req, request_data, _resolved| {
-//!         let ua = request_data.headers
-//!             .get("user-agent")
-//!             .cloned()
-//!             .unwrap_or_else(|| "unknown".to_string());
+//!     .factory(|request, _resolved| {
+//!         let ua = request
+//!             .header("user-agent")
+//!             .and_then(|value| value.to_str().ok())
+//!             .unwrap_or("unknown")
+//!             .to_string();
 //!
 //!         Box::pin(async move {
 //!             Ok(Arc::new(ua) as Arc<dyn std::any::Any + Send + Sync>)
@@ -153,7 +140,7 @@
 //!     })
 //! }));
 //!
-//! // Cleanup runs when resolved is dropped (or explicitly)
+//! // Runs every task once, last registered first
 //! resolved.cleanup().await;
 //! # });
 //! ```

@@ -37,7 +37,7 @@ pub use lifecycle::{
 pub use parameters::ParameterValidator;
 pub use problem::{ProblemDetails, ProblemFieldError};
 pub use problem_code::ProblemCode;
-pub use request_data::RequestData;
+pub use request_data::{BodyError, RequestData, RequestDataBuilder};
 pub use response::{
     ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie, ResponseBody,
     SameSite, SetCookie, StreamError, TrySendError,
