@@ -50,11 +50,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Check the tag and the required checks of its commit
+      - name: Check the tag, its required checks and the release notes
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/release/release_plan.py
+      # ~keep The same check is part of `mise run docs:check`. validate-versions below does not read prose.
+      - name: Check the version pins in the installation instructions
+        run: python3 scripts/ci/release/version_pins.py
       - name: Check that every manifest has the version
         uses: xberg-io/actions/validate-versions@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
@@ -1139,8 +1142,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-    outputs:
-      hash: ${{ steps.hash.outputs.hash }}
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
@@ -1197,8 +1198,7 @@ jobs:
           ffi-lib-name: spikard_ffi
           update-release-notes: "false"
           dry-run: "true"
-      - name: Compute the hash that build.zig.zon needs
-        id: hash
+      - name: Check that Zig can fetch the package, and show its hash
         run: |
           # ~keep `zig fetch` looks for a build.zig in the current directory.
           scratch="$(mktemp -d)"
@@ -1206,7 +1206,7 @@ jobs:
           zig init
           hash="$(zig fetch "$RUNNER_TEMP/spikard-zig-v$VERSION.tar.gz")"
           [[ -n "$hash" ]]
-          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          echo "Zig package hash: \`$hash\`" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-zig
@@ -1935,7 +1935,7 @@ jobs:
 
   github-release:
     name: Create the GitHub release
-    needs: [prepare, gate, package-zig, verify-registries, verify-release-dependent]
+    needs: [prepare, gate, verify-registries, verify-release-dependent]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1953,7 +1953,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          ZIG_HASH: ${{ needs.package-zig.outputs.hash }}
         run: python3 scripts/ci/release/github.py release dist/assets
 
   swift-branch:

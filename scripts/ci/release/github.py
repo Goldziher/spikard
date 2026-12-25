@@ -5,11 +5,12 @@ usage: github.py ref refs/tags/packages/go/v1.2.3 COMMIT
        github.py swift-bundle swift-bundle-1.2.3-SHA256 DIRECTORY
 
 `ref` creates a git ref. A ref that exists must point at the same commit; it is never moved.
-`release` creates the release of TAG with every file of the directory. It stays a draft until all are attached.
+`release` creates the release of TAG with every file of the directory. Its text is the section of the version in
+CHANGELOG.md. It stays a draft until every file is attached and GitHub returns that text.
 `swift-bundle` downloads the workflow artifact of publish-prepare.yaml and verifies its attestation.
 
 Every command can be run again after a failure. Environment: GH_TOKEN and GH_REPO; `release` also reads TAG,
-PRERELEASE (true or false) and ZIG_HASH.
+PRERELEASE (true or false).
 """
 
 from __future__ import annotations
@@ -22,20 +23,9 @@ import sys
 import zipfile
 from pathlib import Path
 
+import changelog
+import platforms
 import release_manifest
-
-NOTES = """\
-Check a downloaded file with `gh attestation verify FILE --repo {repository}`, or against `SHA256SUMS`.
-
-Zig dependency for `build.zig.zon`:
-
-```zig
-.spikard = .{{
-    .url = "https://github.com/{repository}/releases/download/{tag}/spikard-zig-{tag}.tar.gz",
-    .hash = "{zig_hash}",
-}},
-```
-"""
 
 
 class GitHubError(Exception):
@@ -81,8 +71,8 @@ def create_ref(ref: str, commit: str) -> str:
 
 def create_release(directory: Path) -> str:
     """Create the release as a draft, attach every file, and make it public."""
-    repository, tag, prerelease = environment("GH_REPO"), environment("TAG"), environment("PRERELEASE")
-    zig_hash = environment("ZIG_HASH")
+    tag, prerelease = environment("TAG"), environment("PRERELEASE")
+    notes = changelog.release_notes(platforms.ROOT, tag.removeprefix("v"))
     files = sorted(str(path) for path in directory.iterdir())
     if not files:
         raise GitHubError(f"{directory} holds no files")
@@ -90,11 +80,15 @@ def create_release(directory: Path) -> str:
     found = [release["draft"] for release in api_list("releases?per_page=100") if release["tag_name"] == tag]
     if False in found:
         return f"{tag} is already released"
-    if not found:
-        notes = NOTES.format(repository=repository, tag=tag, zig_hash=zig_hash)
-        options = ["--verify-tag", "--draft", "--generate-notes", f"--prerelease={prerelease}"]
+    if found:
+        gh("release", "edit", tag, "--notes", notes)
+    else:
+        options = ["--verify-tag", "--draft", f"--prerelease={prerelease}"]
         gh("release", "create", tag, *options, "--title", tag, "--notes", notes)
     gh("release", "upload", tag, *files, "--clobber")
+    body = json.loads(gh("release", "view", tag, "--json", "body"))["body"]
+    if body.splitlines() != notes.splitlines():
+        raise GitHubError(f"the text of the draft {tag} is not the section of {changelog.CHANGELOG}")
     gh("release", "edit", tag, "--draft=false", f"--prerelease={prerelease}")
     return f"released {tag} with {len(files)} files"
 
@@ -129,7 +123,7 @@ def main(argv: list[str]) -> int:
                 message = fetch_swift_bundle(name, Path(directory))
             case _:
                 raise GitHubError(f"unknown command: {' '.join(argv)}")
-    except GitHubError as error:
+    except (GitHubError, changelog.ChangelogError) as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
     print(message)

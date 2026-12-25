@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts/ci/release"
 sys.path.insert(0, str(SCRIPTS))
 
+import changelog  # noqa: E402
 import check_release_flow  # noqa: E402
 import elixir_checksums  # noqa: E402
 import github  # noqa: E402
@@ -35,6 +36,7 @@ CHECKSUM = hashlib.sha256(b"bundle").hexdigest()
 MATRIX = platforms.load(ROOT)
 WORKFLOWS = ROOT / ".github/workflows"
 PUBLISH = WORKFLOWS / check_release_flow.PUBLISH
+NOTES = f"# Changelog\n\n## [{VERSION}] - 2026-01-02\n\n### Fixed\n\n- A bug.\n"
 
 
 def git(root: Path, *arguments: str) -> str:
@@ -132,8 +134,8 @@ class ReleaseFlowTests(unittest.TestCase):
     def test_a_release_before_the_verification_fails(self) -> None:
         """The announcement waits for every registry."""
         self.assert_rejects(
-            "[prepare, gate, package-zig, verify-registries, verify-release-dependent]",
-            "[prepare, gate, package-zig, verify-registries]",
+            "[prepare, gate, verify-registries, verify-release-dependent]",
+            "[prepare, gate, verify-registries]",
             "github-release does not wait for verify-release-dependent",
         )
 
@@ -251,7 +253,9 @@ class ReleasePlanTests(unittest.TestCase):
         """A wrong tag or an unmerged commit is refused before anything is built."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            merged = commit(root, {"Cargo.toml": f'[workspace.package]\nversion = "{VERSION}"\n'})
+            merged = commit(
+                root, {"Cargo.toml": f'[workspace.package]\nversion = "{VERSION}"\n', "CHANGELOG.md": NOTES}
+            )
             git(root, "update-ref", "refs/remotes/origin/main", merged)
             tag = f"refs/tags/v{VERSION}"
             push = {"GITHUB_EVENT_NAME": "push", "GITHUB_SHA": merged}
@@ -274,9 +278,76 @@ class ReleasePlanTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "Cargo.toml").write_text('[workspace.package]\nversion = "1.2.3"\n', encoding="utf-8")
+            (root / "CHANGELOG.md").write_text(NOTES.replace(VERSION, "1.2.3"), encoding="utf-8")
             code, output, _ = self.plan(root, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/x")
             assert code == 0
             assert "npm_tag=latest\nprerelease=false\n" in output
+
+    def test_an_empty_changelog_section_stops_the_plan(self) -> None:
+        """Every build job needs the prepare job, so a release without notes builds nothing."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Cargo.toml").write_text(f'[workspace.package]\nversion = "{VERSION}"\n', encoding="utf-8")
+            (root / "CHANGELOG.md").write_text(f"## [{VERSION}] - 2026-01-02\n\n### Fixed\n", encoding="utf-8")
+            code, output, errors = self.plan(root, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/x")
+            assert (code, output) == (1, "")
+            assert f"the section of {VERSION} in CHANGELOG.md is empty" in errors
+        jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+        assert any("release_plan.py" in step.get("run", "") for step in jobs["prepare"]["steps"])
+        assert [name for name, job in jobs.items() if name != "prepare" and "needs" not in job] == []
+
+
+class ChangelogTests(unittest.TestCase):
+    """The notes are the section of the version, and a release needs complete ones."""
+
+    def notes(self, section: str, before: str = "", heading: str = "## [1.2.3] - 2026-01-02") -> str:
+        """The notes of 1.2.3 in a repository with one migration guide."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs/migration").mkdir(parents=True)
+            (root / "docs/migration/v1.1-to-v1.2.md").write_text("guide", encoding="utf-8")
+            text = f"# Changelog\n{before}\n{heading}\n{section}\n## [1.2.2] - 2026-01-01\n\n- Old.\n"
+            (root / "CHANGELOG.md").write_text(text, encoding="utf-8")
+            return changelog.release_notes(root, "1.2.3")
+
+    def refusal(self, section: str, **options: str) -> str:
+        """The reason why the notes are refused."""
+        try:
+            notes = self.notes(section, **options)
+        except changelog.ChangelogError as error:
+            return str(error)
+        raise AssertionError(f"the notes were accepted: {notes}")
+
+    def test_the_notes_are_the_whole_section_and_nothing_else(self) -> None:
+        """A `##` line in a code block does not end the section."""
+        section = "Intro.\n\n### Fixed\n\n- One.\n\n```sh\n## not a heading\n```\n\n- Two."
+        assert self.notes(f"\n{section}\n") == section
+
+    def test_a_missing_duplicate_or_undated_section_is_refused(self) -> None:
+        """The heading must name the version and the date once."""
+        assert "found 2" in self.refusal("- A.", before="\n## [1.2.3] - 2026-01-02\n\n- B.\n")
+        for heading in ("## [1.2.3-rc.1] - 2026-01-02", "## [1.2.3] - Unreleased", "## [Unreleased]"):
+            assert "found 0" in self.refusal("- A.", heading=heading)
+
+    def test_a_section_without_text_is_refused(self) -> None:
+        """Headings and comments are not notes."""
+        for section in ("", "\n### Added\n\n### Fixed\n", "\n<!-- write\nthis -->\n"):
+            assert "is empty" in self.refusal(section)
+
+    def test_a_breaking_change_needs_a_migration_note(self) -> None:
+        """Both ways to mark one count, and an empty heading is not a note."""
+        entry, group = "### Changed\n\n- **Breaking (core):** x.\n", "### Breaking\n\n- x.\n"
+        for breaking in (entry, group):
+            assert "has breaking changes" in self.refusal(breaking)
+            assert "has breaking changes" in self.refusal(f"{breaking}\n### Migration\n")
+            for note in (
+                "### Migration\n\n- Do y.",
+                "[Guide](https://goldziher.github.io/spikard/migration/v1.1-to-v1.2/#x)",
+                "[Guide](docs/migration/v1.1-to-v1.2.md)",
+            ):
+                assert note in self.notes(f"{breaking}\n{note}\n")
+        assert "missing pages of docs/migration: v9" in self.refusal(f"{group}\n[Guide](docs/migration/v9.md)\n")
+        assert self.notes("### Breaking\n\n### Fixed\n\n- x.\n")
 
 
 class ReleaseManifestTests(unittest.TestCase):
@@ -482,18 +553,25 @@ class GitHubTests(unittest.TestCase):
     def run_with(self, answers: dict[str, object], *arguments: str) -> tuple[int, list[tuple[str, ...]], str]:
         """Run a command; `answers` maps a part of an API path to its JSON or bytes. Returns the other calls."""
         calls: list[tuple[str, ...]] = []
+        body = ""
 
         def gh(*command: str) -> bytes:
             for part, answer in answers.items():
                 if command[0] == "api" and part in command[-1]:
                     return answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+            nonlocal body
+            if command[:2] == ("release", "view"):
+                return json.dumps({"body": answers.get("body", body)}).encode()
+            if "--notes" in command:
+                body = command[command.index("--notes") + 1].replace("\n", "\r\n")
             calls.append(command)
             return b""
 
-        values = {"GH_REPO": "a/b", "TAG": "v1.2.3", "PRERELEASE": "false", "ZIG_HASH": "hash"}
+        values = {"GH_REPO": "a/b", "TAG": "v1.2.3", "PRERELEASE": "false"}
         with (
             mock.patch.dict(os.environ, values),
             mock.patch.object(github, "gh", gh),
+            mock.patch.object(changelog, "release_notes", return_value="### Fixed\n\n- A bug."),
             mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
         ):
             code = github.main(list(arguments))
@@ -525,8 +603,20 @@ class GitHubTests(unittest.TestCase):
                 return [call[1] for call in calls]
 
             assert release({"tag_name": "v1.2.2", "draft": False}) == ["create", "upload", "edit"]
-            assert release({"tag_name": "v1.2.3", "draft": True}) == ["upload", "edit"]
+            assert release({"tag_name": "v1.2.3", "draft": True}) == ["edit", "upload", "edit"]
             assert release({"tag_name": "v1.2.3", "draft": False}) == []
+
+    def test_the_release_text_is_the_changelog_section(self) -> None:
+        """Nothing is added to it, and a draft with another text stays a draft."""
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "file").write_text("x", encoding="utf-8")
+            _, calls, _ = self.run_with({"releases?": [[]]}, "release", directory)
+            assert calls[0][calls[0].index("--notes") + 1] == "### Fixed\n\n- A bug."
+            assert "--generate-notes" not in calls[0]
+            code, calls, errors = self.run_with({"releases?": [[]], "body": "Release v1.2.3"}, "release", directory)
+            assert code == 1
+            assert "is not the section of CHANGELOG.md" in errors
+            assert not [call for call in calls if "--draft=false" in call]
 
     def test_no_release_without_files(self) -> None:
         """An empty directory is an error before the first call."""
