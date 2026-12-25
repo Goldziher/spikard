@@ -3,8 +3,10 @@ require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/Calculator.php';
 
 use Spikard\App;
+use Spikard\Php\ServerConfig;
 
-$app = new App();
+$port = (int) (getenv('PORT') ?: 8000);
+$app = (new App())->config(ServerConfig::from_json(json_encode(['port' => $port])));
 
 $app->post('/sum', Numbers::class, Calculator::add(...));
 

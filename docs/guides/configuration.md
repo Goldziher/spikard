@@ -3,7 +3,7 @@
 Configure the server in code with `ServerConfig`.
 
 !!! warning "Some options have no effect yet"
-    `workers`, `shutdown_timeout` and `grpc` are accepted but not used. PHP serves one request at a time and
+    `workers` and `grpc` are accepted but not used. PHP serves one request at a time and
     rejects `workers` above 1.
 
 ## Basic ServerConfig
@@ -32,8 +32,7 @@ Create and configure your server with explicit settings:
 
 ## Environment Variable Overrides
 
-Spikard reads one setting from the environment: `SPIKARD_SERVER_PORT` overrides the configured port. Read any other
-setting yourself:
+Spikard reads no setting from the environment. Read it yourself:
 
 === "Python"
 
@@ -67,8 +66,29 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 
 - `host` / `port` – network binding for the HTTP server. `host` must be an IP address: with `localhost` the server
   does not start.
-- `request_timeout` – stop requests that take too long
-- `max_body_size` – prevent memory exhaustion from large uploads (default: 10 MiB)
+- `max_body_size` – limit for a request body in bytes. A larger one answers 413
+- `header_read_timeout_ms` – how long a client may take to send the headers of a request. Then the connection closes
+- `response_headers_timeout_ms` – how long a request may take until its response starts. Then it answers 408
+- `max_connections` – how many connections may be open at the same time. Further ones wait
+- `shutdown_timeout_ms` – how long a stop waits for open requests and background tasks. Then it aborts them
+- `stop_accept_window_ms` – how long the server accepts connections after it was told to stop. Use it behind a load
+  balancer that takes time to notice
+- `handle_signals` – whether SIGINT and SIGTERM stop the server (default: on). A second signal aborts the open requests
+- `expose_error_details` – whether a 5xx answer says what failed (default: off). Turn it on only for development
+
+A limit that you do not set has its default, and `0` turns it off:
+
+| Limit | Default |
+| --- | --- |
+| `max_body_size` | 1 MiB |
+| `header_read_timeout_ms` | 10,000 |
+| `response_headers_timeout_ms` | 30,000 |
+| `shutdown_timeout_ms` | 30,000 |
+| `max_connections` | no limit |
+| `stop_accept_window_ms` | 0 |
+
+`ServerConfig::development()` has larger limits, sends the cause of a failure to the client and logs a warning at startup.
+
 - `multipart` – limits for `multipart/form-data` bodies. A limit that you do not set has its default; `0` turns it
   off. In Rust, a route can override each limit with `RouteBuilder::multipart`.
 
@@ -80,7 +100,7 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 | `max_filename_length` | 255 bytes | 400 |
 
 The whole multipart body must also fit in `max_body_size`, or in the body limit of the route; a larger one answers
-413. To accept a file of 10 MiB, raise that limit.
+413. To accept a file of more than 1 MiB, raise that limit.
 
 Spikard parses a body as multipart only when its `Content-Type` is `multipart/form-data`.
 

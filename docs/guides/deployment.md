@@ -48,16 +48,8 @@ Set the address in `ServerConfig`. This Rust program keeps the safe default and 
 
 - `host` must be an IP address, such as `127.0.0.1`, `0.0.0.0` or `[::]`. A name such as `localhost` fails at startup.
 - `SPIKARD_HOST` and `SPIKARD_PORT` are names from this example. Spikard does not read them itself.
-- Spikard does read `SPIKARD_SERVER_PORT`. In every binding that has a server, a valid port number there overrides the
-  configured port, also in this example, and any other value is ignored. No such variable exists for the host.
 - `0.0.0.0` means every network interface. Use it only where something else limits who can connect: a private container
   network, a firewall or a reverse proxy.
-
-!!! warning "Python, Ruby, PHP and Elixir cannot change the address yet"
-    `run()` in these packages ignores the server configuration and always listens on `127.0.0.1`. Only the
-    address is fixed: set `SPIKARD_SERVER_PORT` to change the port. To run one of them in a container, put the reverse
-    proxy in the same network namespace: the same pod in Kubernetes, or `network_mode: "service:<name>"` in Docker
-    Compose.
 
 ### Container image
 
@@ -169,17 +161,17 @@ The table shows the defaults of this version next to the defaults planned for 1.
 | --- | --- | --- | --- |
 | Bind address | `127.0.0.1` | The same | [`host`](../reference/configuration.md#serverconfig) |
 | TLS | None; use a proxy | The same | None |
-| Request body limit | 10 MiB | 1 MiB, also after decompression | [`max_body_size`](../reference/configuration.md#serverconfig) |
-| Request timeout | None | 30 s to the response headers, with header-read and idle timeouts ([#280](https://github.com/Goldziher/spikard/issues/280)) | [`request_timeout`](../reference/configuration.md#serverconfig) |
+| Request body limit | 1 MiB, also after decompression | The same | [`max_body_size`](../reference/configuration.md#serverconfig) |
+| Request timeout | 10 s for the request headers, 30 s to the response headers | The same, with an idle timeout for streams ([#280](https://github.com/Goldziher/spikard/issues/280)) | [`header_read_timeout_ms`, `response_headers_timeout_ms`](../reference/configuration.md#serverconfig) |
 | Rate limit | Off | Off | [`rate_limit`](../reference/configuration.md#ratelimitconfig) |
 | CORS | Off | Off | [`cors` on a route](../reference/configuration.md#corsconfig) |
 | API documentation pages | Off | Off | [`openapi`](../reference/configuration.md#openapiconfig) |
-| `X-Content-Type-Options: nosniff` | Not sent | On every response ([#293](https://github.com/Goldziher/spikard/issues/293)) | None |
+| `X-Content-Type-Options: nosniff` | On every response | The same | None |
 
 Before you expose a service:
 
 - [ ] TLS ends at a proxy or load balancer, and clients cannot reach the Spikard port directly.
-- [ ] `request_timeout` is set, and the proxy limits how long a client can take to send its headers and body.
+- [ ] `header_read_timeout_ms` and `response_headers_timeout_ms` are not `0`, and the proxy has limits of its own.
 - [ ] `max_body_size` is no larger than your largest valid request.
 - [ ] The proxy sets per-client rate limits. The `per_second` field of `rate_limit` is today the number of seconds
       between new tokens, not a number of requests per second

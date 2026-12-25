@@ -1,8 +1,10 @@
 ```python
-from msgspec import Struct
-from spikard import App, Body
+import os
 
-app = App()
+from msgspec import Struct
+from spikard import App, Body, ServerConfig
+
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 class Numbers(Struct):

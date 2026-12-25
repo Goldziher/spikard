@@ -21,10 +21,6 @@ defmodule ErgonomicConfigCheck do
   @asyncapi_spec %{"info" => %{"x-unset" => nil}}
 
   def main do
-    if System.get_env("SPIKARD_SERVER_PORT") do
-      raise "unset SPIKARD_SERVER_PORT: the core prefers it to the configured port"
-    end
-
     check_invalid_option()
     check_running_server()
     IO.puts("CONFIG CHECK PASS (elixir)")
