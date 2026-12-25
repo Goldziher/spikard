@@ -9,6 +9,7 @@ mise run bench:overhead                                         # every workload
 mise run bench:overhead -- --workload plain-text --duration 5
 mise run bench:profile -- --lang python --workload json-echo-1kb
 cargo run --release --package benchmark-harness -- smoke        # check the apps, record nothing
+cargo run --release --package benchmark-harness -- page         # render the tables of the docs page
 mise run bench:test                                             # the tests of the harness
 ```
 
@@ -195,6 +196,19 @@ and summaries, which is `null` for the HTTP workloads. For SSE a request is a st
 `batch` it is a whole batch: `message_count` counts its calls.
 
 `overhead` holds the medians of a binding divided by those of the Rust app from the same run.
+
+## Results page
+
+`page` renders the tables of `docs/benchmarks.md` from the published result files in `testing_data/bench/published/` to
+`benchmark-results/page/results.md`, which the page includes. Without result files it renders a sentence that
+nothing is published. The README of that directory says what to do before you publish.
+
+It fails, and leaves no output, if:
+
+- a file is invalid, has an unknown `schema_version`, or a median or ratio that does not follow from its samples;
+- the files are not the four of one run, or the run has no noise floor or no link to a workflow run;
+- a result is of another framework;
+- there is a number with a unit, such as a latency or a percentage, in `docs/benchmarks*.md`.
 
 ## Noise floor
 

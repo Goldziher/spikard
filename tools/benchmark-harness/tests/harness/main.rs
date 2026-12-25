@@ -7,6 +7,7 @@ mod app;
 mod gate;
 mod interpreter;
 mod overhead;
+mod page;
 mod results;
 mod smoke;
 mod stream;

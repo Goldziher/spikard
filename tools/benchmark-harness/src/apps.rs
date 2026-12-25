@@ -10,7 +10,8 @@ use crate::results::App;
 use crate::stream::metrics::Protocol;
 use crate::{Error, process};
 
-const FRAMEWORK: &str = "spikard";
+/// The name of Spikard in result files.
+pub const FRAMEWORK: &str = "spikard";
 
 /// The languages whose apps are compared: the baseline and the Tier 1 bindings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

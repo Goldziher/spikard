@@ -20,6 +20,9 @@ pub enum Error {
     #[error("{document} is invalid: {}", .problems.join("; "))]
     InvalidDocument { document: String, problems: Vec<String> },
 
+    #[error("{}: {source}", .path.display())]
+    ResultFile { path: PathBuf, source: Box<Self> },
+
     #[error("unknown result schema_version {found}, this harness reads version {supported}", supported = SCHEMA_VERSION)]
     UnknownSchemaVersion { found: String },
 

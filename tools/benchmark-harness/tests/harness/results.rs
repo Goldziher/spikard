@@ -25,7 +25,7 @@ const SCHEMA_DIGESTS: [(u32, &str); 2] = [
     (2, "51d5d05624821a24f8621140f3c2ad7d205e45645c118ef3ca7088af3770879d"),
 ];
 
-fn sample(requests_per_second: u64, unexpected: &[(&str, u64)]) -> Sample {
+pub fn sample(requests_per_second: u64, unexpected: &[(&str, u64)]) -> Sample {
     Sample::new(Measurement {
         duration: Duration::from_secs(2),
         request_count: requests_per_second * 2,
@@ -44,7 +44,7 @@ fn sample(requests_per_second: u64, unexpected: &[(&str, u64)]) -> Sample {
     })
 }
 
-fn host() -> HostInfo {
+pub fn host() -> HostInfo {
     HostInfo {
         cpu_model: "Test CPU".to_string(),
         logical_cores: 8,

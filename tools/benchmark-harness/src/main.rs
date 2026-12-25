@@ -1,4 +1,5 @@
-//! `mise run bench:overhead`, `mise run bench:profile`, the stream workloads and the smoke test of the apps.
+//! `mise run bench:overhead`, `mise run bench:profile`, the stream workloads, the smoke test of the apps
+//! and the results page.
 
 #![expect(
     clippy::print_stdout,
@@ -16,7 +17,7 @@ use benchmark_harness::cores::Cores;
 use benchmark_harness::host::HostInfo;
 use benchmark_harness::results::{ResultFile, Run};
 use benchmark_harness::workload::WorkloadSuite;
-use benchmark_harness::{Error, overhead, process, profile, smoke, stream};
+use benchmark_harness::{Error, overhead, page, process, profile, smoke, stream};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
@@ -36,6 +37,8 @@ enum Command {
     Profile(ProfileArguments),
     /// Check every response of every app and put load on each, without recording numbers
     Smoke(SmokeArguments),
+    /// Render the tables of the docs page from the published result files, and check the page itself
+    Page(PageArguments),
     /// Print the noise floor from the result files of two runs of the same apps
     NoiseFloor {
         /// Pairs of files: the first and the second run of an app, then those of the next
@@ -117,6 +120,16 @@ struct SmokeArguments {
     output: PathBuf,
 }
 
+#[derive(Args)]
+struct PageArguments {
+    /// The directory of the published result files
+    #[arg(long, default_value = page::RESULTS)]
+    results: PathBuf,
+    /// The directory of the page that includes the tables
+    #[arg(long, default_value = "docs")]
+    docs: PathBuf,
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 enum LanguageArgument {
     Rust,
@@ -144,6 +157,7 @@ async fn main() -> ExitCode {
         Command::Streams(arguments) => run_streams(arguments).await,
         Command::Profile(arguments) => record(arguments).await,
         Command::Smoke(arguments) => check(arguments).await,
+        Command::Page(arguments) => render(&arguments),
         Command::NoiseFloor { files } => print_noise_floor(&files),
     };
     match result {
@@ -261,6 +275,17 @@ async fn check(arguments: SmokeArguments) -> Result<ExitCode, Error> {
 
     let passed = smoke::run(&apps, &suite, &options, &Unmeasured::new()?).await?;
     println!("{passed} apps passed the smoke test");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn render(arguments: &PageArguments) -> Result<ExitCode, Error> {
+    let page = page::build(&arguments.results, &arguments.docs, Path::new(page::OUTPUT))?;
+    println!(
+        "Rendered {} result files to {}. Checked {} source pages.",
+        page.result_files,
+        page::OUTPUT,
+        page.sources
+    );
     Ok(ExitCode::SUCCESS)
 }
 
