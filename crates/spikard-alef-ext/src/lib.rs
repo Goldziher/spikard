@@ -175,6 +175,8 @@ impl Extension for HttpExtension {
     ///
     /// For Node, PHP, Ruby and Elixir, replace the panics in the Rust sources; see [`emit::panics`].
     ///
+    /// For Java, hide the FFI class behind `Spikard`; see [`emit::java_ffi::hide_ffi_class`].
+    ///
     /// The JNI route makes no change.
     ///
     /// # Errors
@@ -208,6 +210,7 @@ impl Extension for HttpExtension {
                 emit::rustler::transform(api, files)?;
                 emit::panics::remove_from_elixir(files)?;
             }
+            Language::Java => emit::java_ffi::hide_ffi_class(files)?,
             Language::Jni => emit::jni::transform(files)?,
             _ => {}
         }
