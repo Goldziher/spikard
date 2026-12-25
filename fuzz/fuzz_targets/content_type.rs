@@ -19,6 +19,7 @@ fuzz_target!(|data: &[u8]| -> Corpus {
             exchange.status,
             StatusCode::OK
                 | StatusCode::BAD_REQUEST
+                | StatusCode::PAYLOAD_TOO_LARGE
                 | StatusCode::UNSUPPORTED_MEDIA_TYPE
                 | StatusCode::UNPROCESSABLE_ENTITY
         );

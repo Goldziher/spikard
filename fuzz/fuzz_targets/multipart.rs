@@ -1,4 +1,4 @@
-//! Multipart bodies, with the boundary in the header and with the boundary sniffed from the body.
+//! Multipart bodies, with the boundary in the header and without a `Content-Type`.
 //!
 //! Input: the boundary, a line feed, then the body.
 
@@ -20,7 +20,11 @@ fuzz_target!(|data: &[u8]| -> Corpus {
     for path in [PLAIN, FORM] {
         let exchange = post(path, Some(&content_type), body);
         assert!(
-            matches!(exchange.status, StatusCode::OK | StatusCode::BAD_REQUEST),
+            // Short parts reach the default limit of 100 parts within one input.
+            matches!(
+                exchange.status,
+                StatusCode::OK | StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE
+            ),
             "{}",
             exchange.status
         );
