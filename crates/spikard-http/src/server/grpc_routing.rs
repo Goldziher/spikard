@@ -9,16 +9,20 @@ use crate::grpc::framing::{parse_grpc_client_stream, read_unary_message};
 use crate::grpc::service::{is_grpc, message_response, parse_grpc_path, status_response};
 use crate::grpc::streaming::{limit_message_stream, single_message_stream};
 use crate::grpc::{GrpcConfig, GrpcRegistry, GrpcRequestData, GrpcService, Http2Settings, RpcMode, StreamingRequest};
+use crate::telemetry::names;
 use axum::body::Body;
 use axum::extract::{MatchedPath, State};
 use axum::http::{Request, Response, StatusCode};
 use axum::middleware::Next;
+use http_body_util::BodyExt;
 use spikard_core::ProblemCode;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tonic::metadata::MetadataMap;
 use tonic::{Code, Status};
+use tracing::field::Empty;
+use tracing::{Instrument, Span, info_span};
 
 /// `Retry-After` of a call that fails with `ResourceExhausted`, which does not say how long to wait.
 const RESOURCE_EXHAUSTED_RETRY_AFTER: Duration = Duration::from_secs(1);
@@ -165,6 +169,40 @@ fn http_status_to_grpc(status: StatusCode) -> Code {
     }
 }
 
+/// The span of a call. The client can send any path, so a method that is not registered is [`names::OTHER_METHOD`].
+fn call_span(registry: &GrpcRegistry, path: &str) -> Span {
+    let known = parse_grpc_path(path)
+        .ok()
+        .filter(|(service, method)| registry.get(service, method).is_some());
+    let (service, method) = known.as_ref().map_or((None, names::OTHER_METHOD), |(service, method)| {
+        (Some(service.as_str()), method.as_str())
+    });
+    info_span!(
+        names::GRPC_CALL_SPAN.name,
+        { names::RPC_SYSTEM.name } = "grpc",
+        { names::RPC_SERVICE.name } = service,
+        { names::RPC_METHOD.name } = method,
+        { names::GRPC_STATUS_CODE.name } = Empty,
+    )
+}
+
+/// Record the status in the trailers of a response. The span stays open until the response is sent or dropped.
+fn record_trailers(response: Response<Body>, span: Span) -> Response<Body> {
+    response.map(|body| {
+        Body::new(body.map_frame(move |frame| {
+            let code = frame
+                .trailers_ref()
+                .and_then(|trailers| trailers.get("grpc-status"))
+                .and_then(|code| code.to_str().ok())
+                .and_then(|code| code.parse::<i32>().ok());
+            if let Some(code) = code {
+                span.record(names::GRPC_STATUS_CODE.name, code);
+            }
+            frame
+        }))
+    })
+}
+
 /// Answer a request that [`mark_call`] recognized. It runs inside steps 1 to 8, in place of the matched route.
 pub(crate) async fn dispatch(
     State(services): State<GrpcServices>,
@@ -175,22 +213,29 @@ pub(crate) async fn dispatch(
         return next.run(request).await;
     }
     let config = services.config_for(request.uri().path());
+    let span = call_span(&services.registry, request.uri().path());
     let call = route_grpc_request(services.registry, &config, request);
-    let answer = match config.request_timeout {
-        Some(seconds) => tokio::time::timeout(Duration::from_secs(seconds), call)
-            .await
-            .unwrap_or_else(|_| {
-                let message = format!("The method did not answer within {seconds} s");
-                Err(Status::deadline_exceeded(message).into())
-            }),
-        None => call.await,
+    let limited = async {
+        match config.request_timeout {
+            Some(seconds) => tokio::time::timeout(Duration::from_secs(seconds), call)
+                .await
+                .unwrap_or_else(|_| {
+                    let message = format!("The method did not answer within {seconds} s");
+                    Err(Status::deadline_exceeded(message).into())
+                }),
+            None => call.await,
+        }
     };
-    answer.unwrap_or_else(|failure| {
-        let status = CallStatus(failure.status.clone());
-        let mut response = Error::from(failure).into_axum();
-        response.extensions_mut().insert(status);
-        response
-    })
+    match limited.instrument(span.clone()).await {
+        Ok(response) => record_trailers(response, span),
+        Err(failure) => {
+            span.record(names::GRPC_STATUS_CODE.name, i32::from(failure.status.code()));
+            let status = CallStatus(failure.status.clone());
+            let mut response = span.in_scope(|| Error::from(failure).into_axum());
+            response.extensions_mut().insert(status);
+            response
+        }
+    }
 }
 
 /// A gRPC call that failed before its response started.
