@@ -4,6 +4,7 @@ mod compile;
 pub mod error_mapper;
 
 use jsonschema::Validator;
+use jsonschema::error::ValidationErrorKind;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -224,16 +225,6 @@ impl SchemaValidator {
                     instance_path
                 };
 
-                let loc_parts: Vec<String> = if param_name.contains('/') {
-                    let mut parts = vec!["body".to_string()];
-                    parts.extend(param_name.split('/').map(ToString::to_string));
-                    parts
-                } else if param_name == "body" {
-                    vec!["body".to_string()]
-                } else {
-                    vec!["body".to_string(), param_name.clone()]
-                };
-
                 let input_value = if schema_path_str == "/required" {
                     data.clone()
                 } else {
@@ -277,7 +268,7 @@ impl SchemaValidator {
 
                 ValidationErrorDetail {
                     error_type,
-                    loc: loc_parts,
+                    loc: location(&err),
                     msg,
                     input: input_value,
                     ctx,
@@ -322,6 +313,30 @@ impl SchemaValidator {
             .map(|error| error.to_string())
             .collect()
     }
+}
+
+/// The path to what `error` is about, starting with `body`: a missing or unexpected property, or the rejected value.
+fn location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
+    let property = match error.kind() {
+        // `dependentRequired` reports this kind too, but its failure belongs to the object. ~keep
+        ValidationErrorKind::Required { property } if error.schema_path().as_str().ends_with("/required") => {
+            property.as_str().map(ToString::to_string)
+        }
+        ValidationErrorKind::AdditionalProperties { unexpected } => unexpected.first().cloned(),
+        _ => None,
+    };
+
+    std::iter::once("body".to_string())
+        .chain(
+            error
+                .instance_path()
+                .as_str()
+                .split('/')
+                .skip(1)
+                .map(|segment| segment.replace("~1", "/").replace("~0", "~")),
+        )
+        .chain(property)
+        .collect()
 }
 
 /// Validation error containing one or more validation failures

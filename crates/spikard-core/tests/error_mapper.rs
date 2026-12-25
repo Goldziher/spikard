@@ -760,3 +760,44 @@ fn test_additional_properties_error() {
     let err = result.unwrap_err();
     assert_eq!(err.errors[0].error_type, "validation_error");
 }
+
+#[test]
+fn test_loc_names_each_property_as_the_data_does() {
+    let validator = SchemaValidator::new(json!({
+        "type": "object",
+        "properties": {
+            "body": {"type": "string"},
+            "user": {
+                "type": "object",
+                "properties": {"a/b~c": {"type": "string", "minLength": 3}},
+                "required": ["d/e"],
+                "additionalProperties": false
+            }
+        }
+    }))
+    .unwrap();
+
+    let err = validator
+        .validate(&json!({"body": 1, "user": {"a/b~c": "hi", "f/g": 1}}))
+        .unwrap_err();
+    let mut failures: Vec<(Vec<String>, String)> = err
+        .errors
+        .into_iter()
+        .map(|error| (error.loc, error.error_type))
+        .collect();
+    failures.sort();
+
+    let expected = [
+        (vec!["body", "body"], "type_error"),
+        (vec!["body", "user", "a/b~c"], "string_too_short"),
+        (vec!["body", "user", "d/e"], "missing"),
+        (vec!["body", "user", "f/g"], "validation_error"),
+    ]
+    .map(|(loc, error_type)| {
+        (
+            loc.into_iter().map(String::from).collect::<Vec<_>>(),
+            error_type.to_string(),
+        )
+    });
+    assert_eq!(failures, expected);
+}
