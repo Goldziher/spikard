@@ -308,7 +308,7 @@
         "middleware": {
           "jwt_auth": {
             "algorithm": "HS256",
-            "key": { "type": "secret", "secret": "test-secret" }
+            "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" }
           }
         }
       },

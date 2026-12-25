@@ -79,7 +79,7 @@
                   "description": "Key source: `type` is `secret`, `public_key_pem` or `jwks`",
                   "properties": {
                     "type": {
-                      "type": "string"
+                      "enum": ["secret", "public_key_pem", "jwks"]
                     },
                     "secret": {
                       "type": "string"
@@ -89,8 +89,15 @@
                     },
                     "url": {
                       "type": "string"
+                    },
+                    "cache_ttl_ms": {
+                      "type": "integer"
+                    },
+                    "min_refresh_interval_ms": {
+                      "type": "integer"
                     }
-                  }
+                  },
+                  "required": ["type"]
                 },
                 "audience": {
                   "type": "array",

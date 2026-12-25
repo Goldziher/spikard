@@ -934,7 +934,7 @@
           },
           "jwt_auth": {
             "algorithm": "HS256",
-            "key": { "type": "secret", "secret": "test-secret" }
+            "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" }
           }
         }
       },
@@ -1022,9 +1022,8 @@
             "schema_type": "query_only"
           },
           "jwt_auth": {
-            "enabled": true,
             "algorithm": "HS256",
-            "secret": "test-secret-key-do-not-use-in-production",
+            "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" },
             "audience": ["https://api.example.com"],
             "issuer": "https://auth.example.com"
           },
