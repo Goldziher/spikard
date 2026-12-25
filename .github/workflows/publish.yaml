@@ -958,7 +958,7 @@ jobs:
             \( -name 'libspikard_ffi.*' -o -name 'spikard_ffi.dll' \) \
             -exec cp {} "$STAGE/lib/" \;
           cp crates/spikard-ffi/include/spikard.h "$STAGE/include/"
-          cp LICENSE "$STAGE/" 2>/dev/null || true
+          cp LICENSE "$STAGE/"
           mkdir -p dist/c-ffi
           tar -czf "dist/c-ffi/spikard-c-ffi-${VERSION}-${PLATFORM}.tar.gz" "$STAGE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1265,7 +1265,7 @@ jobs:
             fi
             mkdir -p "$out/$rid"
             cp "$stage_root"/lib/* "$out/$rid/"
-            cp "$stage_root"/include/*.h "$out/include/" 2>/dev/null || true
+            cp "$stage_root"/include/*.h "$out/include/"
             rm -rf "$tmp"
           done
           ls -la "$out"
