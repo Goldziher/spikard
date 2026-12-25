@@ -47,6 +47,26 @@ fn make_env() -> Environment<'static> {
         include_str!("../templates/magnus/introspection.rb.jinja").to_owned(),
     )
     .expect("built-in template parse failed");
+    env.add_template_owned(
+        "app.rbs.jinja".to_owned(),
+        include_str!("../templates/magnus/app.rbs.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
+    env.add_template_owned(
+        "params.rbs.jinja".to_owned(),
+        include_str!("../templates/magnus/params.rbs.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
+    env.add_template_owned(
+        "introspection.rbs.jinja".to_owned(),
+        include_str!("../templates/magnus/introspection.rbs.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
+    env.add_template_owned(
+        "errors.rbs.jinja".to_owned(),
+        include_str!("../templates/magnus/errors.rbs.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
     env
 }
 
@@ -170,6 +190,51 @@ fn emit_ergonomic(env: &Environment<'static>) -> Vec<GeneratedFile> {
     files
 }
 
+/// The verb methods of `Spikard::App`, and whether each accepts a body class.
+const VERBS: &[(&str, bool)] = &[
+    ("get", false),
+    ("post", true),
+    ("put", true),
+    ("patch", true),
+    ("delete", true),
+    ("head", false),
+    ("options", false),
+    ("trace", false),
+    ("connect", false),
+];
+
+/// Render the RBS signatures of the files this extension emits into `lib/spikard`.
+///
+/// alef declares the native classes in `sig/types.rbs`. It also declares `App` there, so
+/// `sig/app.rbs` adds only methods which that declaration does not have.
+fn emit_signatures(env: &Environment<'static>, api: &ApiSurface, cfg: &HttpExtensionConfig) -> Vec<GeneratedFile> {
+    let verbs: Vec<_> = VERBS
+        .iter()
+        .map(|(name, body)| context! { name => name, body => body })
+        .collect();
+    let mut signatures = vec![
+        ("app", render(env, "app.rbs.jinja", context! { verbs => verbs })),
+        ("params", render(env, "params.rbs.jinja", context! {})),
+        ("introspection", render(env, "introspection.rbs.jinja", context! {})),
+    ];
+    if !cfg.error_types.is_empty() {
+        let names: Vec<&str> = cfg.error_types.iter().map(|error| error.name.as_str()).collect();
+        let module = api.crate_name.to_upper_camel_case();
+        signatures.push((
+            "errors",
+            render(env, "errors.rbs.jinja", context! { module => module, names => names }),
+        ));
+    }
+    signatures
+        .into_iter()
+        .map(|(name, content)| GeneratedFile {
+            path: PathBuf::from(format!("packages/ruby/sig/{name}.rbs")),
+            content,
+            generated_header: true,
+        })
+        .collect()
+}
+
 /// The directory of the native extension sources.
 const NATIVE_SOURCE_DIR: &str = "packages/ruby/ext/spikard_rb/src";
 
@@ -196,8 +261,7 @@ const CONFIG_HELPERS: &str = include_str!("../templates/magnus/service_config.rs
 
 /// Make the service entrypoints accept a server configuration as an optional second argument.
 ///
-/// It stays optional because `service.rb`, which alef writes in a stage no hook reaches, passes only
-/// the registrations.
+/// It stays optional so that `Spikard.app_run(registrations)` keeps working.
 fn accept_server_config(files: &mut [GeneratedFile]) -> Result<()> {
     let source = Path::new(NATIVE_SOURCE_DIR);
     let service = source.join(service_api::SERVICE_FILE);
@@ -265,64 +329,61 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
         });
     }
 
+    files.extend(emit_signatures(&env, api, cfg));
+
     Ok(files)
 }
 
-/// Ruby impl files that reopen the native `Spikard::App` class and call
-/// runtime-only native methods. Steep type-checks against RBS and cannot see the
-/// native surface, so every one of them yields false positives; they must be
-/// steered to their RBS coverage via Steep `ignore` directives.
-///
-/// `service.rb` is emitted by alef core's magnus backend; the remaining four are
-/// emitted by this extension (see [`emit`]). Hardcoding spikard's paths here is
-/// intentional — this extension is spikard-specific.
-const STEEP_IGNORED_IMPL_FILES: &[&str] = &[
-    "lib/spikard/service.rb",
-    "lib/spikard/app.rb",
-    "lib/spikard/params.rb",
-    "lib/spikard/introspection.rb",
-    "lib/spikard/errors.rb",
-];
+const GEMSPEC: &str = "packages/ruby/spikard.gemspec";
 
-/// Anchor line the alef ruby scaffold already emits in the `Steepfile`. The impl
-/// ignores are inserted immediately after it so they sit inside the `target :lib`
-/// block alongside the scaffold's own `native.rb` ignore.
+/// The runtime dependency line that alef scaffolds last.
+const LAST_DEPENDENCY: &str = "  spec.add_dependency \"sorbet-runtime\"";
+
+/// Rewrite the scaffolded gemspec.
+///
+/// `sig` ships only RBS files. RubyGems has no optional runtime dependency, so `dry-struct`, which
+/// `Spikard::App` supports but never loads, is a development dependency. Does nothing when `files`
+/// holds no gemspec.
+///
+/// # Errors
+///
+/// Returns an error if the scaffolded gemspec has an unknown form.
+pub fn rewrite_gemspec(files: &mut [GeneratedFile]) -> Result<()> {
+    let gemspec = Path::new(GEMSPEC);
+    if !files.iter().any(|file| file.path == gemspec) {
+        return Ok(());
+    }
+    replace_exactly(files, gemspec, " sig/**/* ", " sig/**/*.rbs ", 1)?;
+    let dependencies = format!("  spec.add_development_dependency \"dry-struct\", \"~> 1.6\"\n{LAST_DEPENDENCY}");
+    replace_exactly(files, gemspec, LAST_DEPENDENCY, &dependencies, 1)
+}
+
+/// The last line of the target block in the `Steepfile` that alef scaffolds.
 const STEEP_NATIVE_IGNORE: &str = "  ignore \"lib/spikard/native.rb\"\n";
 
-/// Extend the alef-scaffolded `packages/ruby/Steepfile` so Steep ignores the five
-/// generated impl files in addition to the scaffold's `native.rb`.
+/// The library declarations that the signatures of `Spikard::App` need.
+const STEEP_LIBRARIES: &str = "  library \"json\"\n";
+
+/// Declare the libraries that `Spikard::App` uses in the scaffolded `Steepfile`.
 ///
-/// Runs from [`crate::HttpExtension::transform_scaffold_files`]. The alef ruby
-/// scaffold owns the `Steepfile` and only ignores `native.rb`; the scaffold is
-/// project-agnostic and cannot hardcode spikard's impl filenames, so this
-/// spikard-specific extension appends them. Idempotent: a `Steepfile` already
-/// carrying the impl ignores is left untouched.
-pub fn wire_steep_ignores(files: &mut [GeneratedFile]) {
+/// Every file except `native.rb` is type-checked. The `Steepfile` carries no alef marker, so alef
+/// never overwrites the committed copy. This rewrite covers a file that is recreated; keep the two
+/// in step. Idempotent.
+pub fn wire_steep_libraries(files: &mut [GeneratedFile]) {
     for file in files.iter_mut() {
-        if file.path.file_name().and_then(|n| n.to_str()) != Some("Steepfile") {
-            continue;
+        if file.path == Path::new("packages/ruby/Steepfile") && !file.content.contains(STEEP_LIBRARIES) {
+            let ignore_and_libraries = format!("{STEEP_NATIVE_IGNORE}{STEEP_LIBRARIES}");
+            file.content = file.content.replacen(STEEP_NATIVE_IGNORE, &ignore_and_libraries, 1);
         }
-        if file.content.contains(STEEP_IGNORED_IMPL_FILES[0]) {
-            return;
-        }
-        let Some(anchor_end) = file
-            .content
-            .find(STEEP_NATIVE_IGNORE)
-            .map(|pos| pos + STEEP_NATIVE_IGNORE.len())
-        else {
-            continue;
-        };
-        let mut additions = String::new();
-        for path in STEEP_IGNORED_IMPL_FILES {
-            let _ = writeln!(additions, "  ignore \"{path}\"");
-        }
-        file.content.insert_str(anchor_end, &additions);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ENTRYPOINTS, NATIVE_SOURCE_DIR, accept_server_config, emit, transform};
+    use super::{
+        ENTRYPOINTS, NATIVE_SOURCE_DIR, STEEP_LIBRARIES, VERBS, accept_server_config, emit, rewrite_gemspec, transform,
+        wire_steep_libraries,
+    };
     use crate::config::HttpExtensionConfig;
     use crate::emit::service_api::SERVICE_FILE;
     use alef::cli::registry::try_get_backend;
@@ -463,5 +524,127 @@ mod tests {
                 1
             );
         }
+    }
+
+    fn emitted(path: &str) -> String {
+        emit(&ApiSurface::default(), &HttpExtensionConfig::default())
+            .unwrap()
+            .into_iter()
+            .find(|file| file.path == Path::new(path))
+            .unwrap()
+            .content
+    }
+
+    #[test]
+    fn every_verb_has_a_signature() {
+        let app = emitted("packages/ruby/lib/spikard/app.rb");
+        let signatures = emitted("packages/ruby/sig/app.rbs");
+        for (verb, body) in VERBS {
+            let parameters = if *body { "path, body: nil, " } else { "path, " };
+            assert_eq!(
+                app.matches(&format!("    def {verb}({parameters}")).count(),
+                1,
+                "{verb}"
+            );
+
+            let parameters = if *body {
+                "String path, ?body: untyped, "
+            } else {
+                "String path, "
+            };
+            assert_eq!(
+                signatures.matches(&format!("    def {verb}: ({parameters}")).count(),
+                1,
+                "{verb}"
+            );
+        }
+        assert!(!signatures.contains("{%"));
+    }
+
+    #[test]
+    fn dry_struct_is_only_referenced_by_name() {
+        for path in [
+            "packages/ruby/lib/spikard/app.rb",
+            "packages/ruby/lib/spikard/introspection.rb",
+        ] {
+            for line in emitted(path).lines().filter(|line| !line.trim_start().starts_with('#')) {
+                assert!(
+                    !line.replace("\"Dry::Struct\"", "").contains("Dry::"),
+                    "{path}: a constant reference fails without the dry-struct gem: {line}"
+                );
+            }
+        }
+    }
+
+    /// alef's template writes verb methods that raise `NameError`, in a stage no hook reaches.
+    #[test]
+    fn the_repository_owns_the_ruby_service_file() {
+        let config: toml::Value = toml::from_str(include_str!("../../../../alef.toml")).unwrap();
+        let owned = config["workspace"]["ownership"]["user_owned"].as_array().unwrap();
+        assert!(
+            owned
+                .iter()
+                .any(|path| path.as_str() == Some("packages/ruby/lib/spikard/service.rb"))
+        );
+        let service = include_str!("../../../../packages/ruby/lib/spikard/service.rb");
+        assert!(service.contains("require_relative \"app\""));
+        assert!(!service.contains("class App"));
+    }
+
+    fn scaffold(path: &str, content: &str) -> Vec<GeneratedFile> {
+        vec![GeneratedFile {
+            path: Path::new(path).to_path_buf(),
+            content: content.to_owned(),
+            generated_header: true,
+        }]
+    }
+
+    #[test]
+    fn the_gem_ships_only_signatures_from_sig() {
+        let stock = "Dir.glob(%W[ext/spikard_rb/**/* sig/**/* Steepfile])\n  spec.add_dependency \"sorbet-runtime\", \"~> 0.6\"\n";
+        let mut files = scaffold("packages/ruby/spikard.gemspec", stock);
+        rewrite_gemspec(&mut files).unwrap();
+        assert_eq!(
+            files[0].content,
+            "Dir.glob(%W[ext/spikard_rb/**/* sig/**/*.rbs Steepfile])\n  \
+             spec.add_development_dependency \"dry-struct\", \"~> 1.6\"\n  \
+             spec.add_dependency \"sorbet-runtime\", \"~> 0.6\"\n"
+        );
+    }
+
+    #[test]
+    fn an_unknown_gemspec_is_an_error() {
+        let mut files = scaffold("packages/ruby/spikard.gemspec", "Gem::Specification.new\n");
+        let error = rewrite_gemspec(&mut files).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .starts_with("packages/ruby/spikard.gemspec: expected 1 occurrences")
+        );
+    }
+
+    #[test]
+    fn a_scaffold_without_a_gemspec_is_left_unchanged() {
+        let mut files = scaffold("packages/ruby/Gemfile", "gemspec\n");
+        rewrite_gemspec(&mut files).unwrap();
+        assert_eq!(files[0].content, "gemspec\n");
+    }
+
+    #[test]
+    fn a_recreated_steepfile_equals_the_committed_one() {
+        let committed = include_str!("../../../../packages/ruby/Steepfile");
+        let stock = committed.replace(STEEP_LIBRARIES, "");
+        assert_ne!(stock, committed, "the committed file must declare the libraries");
+        assert_eq!(
+            committed.matches("  ignore ").count(),
+            1,
+            "only native.rb may be ignored"
+        );
+
+        let mut files = scaffold("packages/ruby/Steepfile", &stock);
+        wire_steep_libraries(&mut files);
+        assert_eq!(files[0].content, committed);
+        wire_steep_libraries(&mut files);
+        assert_eq!(files[0].content, committed);
     }
 }

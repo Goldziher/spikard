@@ -107,8 +107,8 @@ module Spikard
   class Header < ParamBase
     attr_reader :header_alias, :convert_underscores
 
-    def initialize(default = nil, default_factory: nil, header_alias: nil, convert_underscores: true, schema: nil)
-      super(default, default_factory: default_factory, schema: schema)
+    def initialize(default: nil, default_factory: nil, header_alias: nil, convert_underscores: true, schema: nil)
+      super(default: default, default_factory: default_factory, schema: schema)
       @header_alias = header_alias
       @convert_underscores = convert_underscores
     end

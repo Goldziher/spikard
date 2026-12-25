@@ -46,6 +46,11 @@ user_owned = [
   "packages/go/service.go",
   "packages/csharp/src/Spikard/App.cs",
   "packages/csharp/src/Spikard/ServiceNativeMethods.cs",
+  # alef's Ruby service template declares `def get(path: String)` and calls `spikard::Method::Get`,
+  # which raises NameError, and alef writes the file in a stage no extension hook reaches. The
+  # committed file only loads app.rb, where spikard-alef-ext emits `Spikard::App`, so it holds no
+  # generated code that can go stale. Remove this entry once alef fixes the template. ~keep
+  "packages/ruby/lib/spikard/service.rb",
   # HandlerResult.kt, Request.kt and RequestData.kt were declared here on the grounds that
   # each was "referenced by five e2e/kotlin_android tests". That stopped being true, and
   # nothing caught it, because `user_owned` is exactly the declaration that stops alef
