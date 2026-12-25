@@ -1,0 +1,1965 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Reserved words",
+    "version": "1.0.0",
+    "description": "Names that mean something in a target language."
+  },
+  "tags": [
+    {
+      "name": "class"
+    }
+  ],
+  "paths": {
+    "/class": {
+      "get": {
+        "operationId": "class",
+        "summary": "class",
+        "description": "class",
+        "parameters": [
+          {
+            "name": "class",
+            "in": "query",
+            "description": "class",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "class"
+          }
+        }
+      }
+    },
+    "/def": {
+      "get": {
+        "operationId": "def",
+        "summary": "def",
+        "description": "def",
+        "parameters": [
+          {
+            "name": "def",
+            "in": "query",
+            "description": "def",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "def"
+          }
+        }
+      }
+    },
+    "/delete": {
+      "get": {
+        "operationId": "delete",
+        "summary": "delete",
+        "description": "delete",
+        "parameters": [
+          {
+            "name": "delete",
+            "in": "query",
+            "description": "delete",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "delete"
+          }
+        }
+      }
+    },
+    "/end": {
+      "get": {
+        "operationId": "end",
+        "summary": "end",
+        "description": "end",
+        "parameters": [
+          {
+            "name": "end",
+            "in": "query",
+            "description": "end",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "end"
+          }
+        }
+      }
+    },
+    "/fn": {
+      "get": {
+        "operationId": "fn",
+        "summary": "fn",
+        "description": "fn",
+        "parameters": [
+          {
+            "name": "fn",
+            "in": "query",
+            "description": "fn",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "fn"
+          }
+        }
+      }
+    },
+    "/function": {
+      "get": {
+        "operationId": "function",
+        "summary": "function",
+        "description": "function",
+        "parameters": [
+          {
+            "name": "function",
+            "in": "query",
+            "description": "function",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "function"
+          }
+        }
+      }
+    },
+    "/import": {
+      "get": {
+        "operationId": "import",
+        "summary": "import",
+        "description": "import",
+        "parameters": [
+          {
+            "name": "import",
+            "in": "query",
+            "description": "import",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "import"
+          }
+        }
+      }
+    },
+    "/initialize": {
+      "get": {
+        "operationId": "initialize",
+        "summary": "initialize",
+        "description": "initialize",
+        "parameters": [
+          {
+            "name": "initialize",
+            "in": "query",
+            "description": "initialize",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "initialize"
+          }
+        }
+      }
+    },
+    "/receive": {
+      "get": {
+        "operationId": "receive",
+        "summary": "receive",
+        "description": "receive",
+        "parameters": [
+          {
+            "name": "receive",
+            "in": "query",
+            "description": "receive",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "receive"
+          }
+        }
+      }
+    },
+    "/return": {
+      "get": {
+        "operationId": "return",
+        "summary": "return",
+        "description": "return",
+        "parameters": [
+          {
+            "name": "return",
+            "in": "query",
+            "description": "return",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "return"
+          }
+        }
+      }
+    },
+    "/self": {
+      "get": {
+        "operationId": "self",
+        "summary": "self",
+        "description": "self",
+        "parameters": [
+          {
+            "name": "self",
+            "in": "query",
+            "description": "self",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "self"
+          }
+        }
+      }
+    },
+    "/super": {
+      "get": {
+        "operationId": "super",
+        "summary": "super",
+        "description": "super",
+        "parameters": [
+          {
+            "name": "super",
+            "in": "query",
+            "description": "super",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "super"
+          }
+        }
+      }
+    },
+    "/type": {
+      "get": {
+        "operationId": "type",
+        "summary": "type",
+        "description": "type",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "description": "type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "in",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "type"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ReservedWords": {
+        "type": "object",
+        "description": "Every reserved word as a property.",
+        "properties": {
+          "Access": {
+            "type": "string"
+          },
+          "Agent": {
+            "type": "string"
+          },
+          "Annotated": {
+            "type": "string"
+          },
+          "Any": {
+            "type": "string"
+          },
+          "Application": {
+            "type": "string"
+          },
+          "Array": {
+            "type": "string"
+          },
+          "ArrayBuffer": {
+            "type": "string"
+          },
+          "Atom": {
+            "type": "string"
+          },
+          "BEGIN": {
+            "type": "string"
+          },
+          "Base": {
+            "type": "string"
+          },
+          "BaseException": {
+            "type": "string"
+          },
+          "BaseModel": {
+            "type": "string"
+          },
+          "BasicObject": {
+            "type": "string"
+          },
+          "Boolean": {
+            "type": "string"
+          },
+          "Box": {
+            "type": "string"
+          },
+          "Callable": {
+            "type": "string"
+          },
+          "Class": {
+            "type": "string"
+          },
+          "Clone": {
+            "type": "string"
+          },
+          "Code": {
+            "type": "string"
+          },
+          "Comparable": {
+            "type": "string"
+          },
+          "Complex": {
+            "type": "string"
+          },
+          "Copy": {
+            "type": "string"
+          },
+          "Data": {
+            "type": "string"
+          },
+          "Date": {
+            "type": "string"
+          },
+          "DateTime": {
+            "type": "string"
+          },
+          "Default": {
+            "type": "string"
+          },
+          "Dir": {
+            "type": "string"
+          },
+          "Drop": {
+            "type": "string"
+          },
+          "END": {
+            "type": "string"
+          },
+          "Encoding": {
+            "type": "string"
+          },
+          "Enum": {
+            "type": "string"
+          },
+          "Enumerable": {
+            "type": "string"
+          },
+          "Enumerator": {
+            "type": "string"
+          },
+          "Eq": {
+            "type": "string"
+          },
+          "Err": {
+            "type": "string"
+          },
+          "Error": {
+            "type": "string"
+          },
+          "Exception": {
+            "type": "string"
+          },
+          "False": {
+            "type": "string"
+          },
+          "FalseClass": {
+            "type": "string"
+          },
+          "Fiber": {
+            "type": "string"
+          },
+          "Field": {
+            "type": "string"
+          },
+          "File": {
+            "type": "string"
+          },
+          "Float": {
+            "type": "string"
+          },
+          "Fn": {
+            "type": "string"
+          },
+          "From": {
+            "type": "string"
+          },
+          "Function": {
+            "type": "string"
+          },
+          "GenServer": {
+            "type": "string"
+          },
+          "Generic": {
+            "type": "string"
+          },
+          "Hash": {
+            "type": "string"
+          },
+          "Inspect": {
+            "type": "string"
+          },
+          "Integer": {
+            "type": "string"
+          },
+          "Into": {
+            "type": "string"
+          },
+          "Iterator": {
+            "type": "string"
+          },
+          "Kernel": {
+            "type": "string"
+          },
+          "Keyword": {
+            "type": "string"
+          },
+          "List": {
+            "type": "string"
+          },
+          "Literal": {
+            "type": "string"
+          },
+          "Macro": {
+            "type": "string"
+          },
+          "Map": {
+            "type": "string"
+          },
+          "MapSet": {
+            "type": "string"
+          },
+          "Mapping": {
+            "type": "string"
+          },
+          "Marshal": {
+            "type": "string"
+          },
+          "Method": {
+            "type": "string"
+          },
+          "Module": {
+            "type": "string"
+          },
+          "Monitor": {
+            "type": "string"
+          },
+          "Mutex": {
+            "type": "string"
+          },
+          "NilClass": {
+            "type": "string"
+          },
+          "Node": {
+            "type": "string"
+          },
+          "None": {
+            "type": "string"
+          },
+          "Number": {
+            "type": "string"
+          },
+          "Numeric": {
+            "type": "string"
+          },
+          "Object": {
+            "type": "string"
+          },
+          "Ok": {
+            "type": "string"
+          },
+          "Omit": {
+            "type": "string"
+          },
+          "Option": {
+            "type": "string"
+          },
+          "Optional": {
+            "type": "string"
+          },
+          "Ord": {
+            "type": "string"
+          },
+          "Partial": {
+            "type": "string"
+          },
+          "PartialEq": {
+            "type": "string"
+          },
+          "PartialOrd": {
+            "type": "string"
+          },
+          "Path": {
+            "type": "string"
+          },
+          "Port": {
+            "type": "string"
+          },
+          "Proc": {
+            "type": "string"
+          },
+          "Process": {
+            "type": "string"
+          },
+          "Promise": {
+            "type": "string"
+          },
+          "Protocol": {
+            "type": "string"
+          },
+          "Queue": {
+            "type": "string"
+          },
+          "Random": {
+            "type": "string"
+          },
+          "Range": {
+            "type": "string"
+          },
+          "Rational": {
+            "type": "string"
+          },
+          "Readonly": {
+            "type": "string"
+          },
+          "Record": {
+            "type": "string"
+          },
+          "RegExp": {
+            "type": "string"
+          },
+          "Regex": {
+            "type": "string"
+          },
+          "Regexp": {
+            "type": "string"
+          },
+          "Registry": {
+            "type": "string"
+          },
+          "Request": {
+            "type": "string"
+          },
+          "Response": {
+            "type": "string"
+          },
+          "Result": {
+            "type": "string"
+          },
+          "Self": {
+            "type": "string"
+          },
+          "Send": {
+            "type": "string"
+          },
+          "Sequence": {
+            "type": "string"
+          },
+          "Set": {
+            "type": "string"
+          },
+          "Signal": {
+            "type": "string"
+          },
+          "Some": {
+            "type": "string"
+          },
+          "StandardError": {
+            "type": "string"
+          },
+          "Stream": {
+            "type": "string"
+          },
+          "String": {
+            "type": "string"
+          },
+          "Struct": {
+            "type": "string"
+          },
+          "Supervisor": {
+            "type": "string"
+          },
+          "Symbol": {
+            "type": "string"
+          },
+          "Sync": {
+            "type": "string"
+          },
+          "System": {
+            "type": "string"
+          },
+          "Task": {
+            "type": "string"
+          },
+          "Thread": {
+            "type": "string"
+          },
+          "Time": {
+            "type": "string"
+          },
+          "ToString": {
+            "type": "string"
+          },
+          "True": {
+            "type": "string"
+          },
+          "TrueClass": {
+            "type": "string"
+          },
+          "TryFrom": {
+            "type": "string"
+          },
+          "TryInto": {
+            "type": "string"
+          },
+          "Tuple": {
+            "type": "string"
+          },
+          "TypeError": {
+            "type": "string"
+          },
+          "TypedDict": {
+            "type": "string"
+          },
+          "Uint8Array": {
+            "type": "string"
+          },
+          "Union": {
+            "type": "string"
+          },
+          "ValueError": {
+            "type": "string"
+          },
+          "Vec": {
+            "type": "string"
+          },
+          "Version": {
+            "type": "string"
+          },
+          "__END__": {
+            "type": "string"
+          },
+          "__LINE__": {
+            "type": "string"
+          },
+          "__init__": {
+            "type": "string"
+          },
+          "__proto__": {
+            "type": "string"
+          },
+          "abstract": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "and": {
+            "type": "string"
+          },
+          "arguments": {
+            "type": "string"
+          },
+          "array": {
+            "type": "string"
+          },
+          "as": {
+            "type": "string"
+          },
+          "assert": {
+            "type": "string"
+          },
+          "async": {
+            "type": "string"
+          },
+          "attribute": {
+            "type": "string"
+          },
+          "await": {
+            "type": "string"
+          },
+          "backedenum": {
+            "type": "string"
+          },
+          "become": {
+            "type": "string"
+          },
+          "begin": {
+            "type": "string"
+          },
+          "bool": {
+            "type": "string"
+          },
+          "box": {
+            "type": "string"
+          },
+          "break": {
+            "type": "string"
+          },
+          "callable": {
+            "type": "string"
+          },
+          "case": {
+            "type": "string"
+          },
+          "catch": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string"
+          },
+          "clone": {
+            "type": "string"
+          },
+          "closure": {
+            "type": "string"
+          },
+          "cls": {
+            "type": "string"
+          },
+          "cond": {
+            "type": "string"
+          },
+          "const": {
+            "type": "string"
+          },
+          "constructor": {
+            "type": "string"
+          },
+          "continue": {
+            "type": "string"
+          },
+          "crate": {
+            "type": "string"
+          },
+          "datetimeimmutable": {
+            "type": "string"
+          },
+          "datetimeinterface": {
+            "type": "string"
+          },
+          "debugger": {
+            "type": "string"
+          },
+          "declare": {
+            "type": "string"
+          },
+          "def": {
+            "type": "string"
+          },
+          "default": {
+            "type": "string"
+          },
+          "defmodule": {
+            "type": "string"
+          },
+          "defp": {
+            "type": "string"
+          },
+          "del": {
+            "type": "string"
+          },
+          "delete": {
+            "type": "string"
+          },
+          "die": {
+            "type": "string"
+          },
+          "do": {
+            "type": "string"
+          },
+          "dyn": {
+            "type": "string"
+          },
+          "echo": {
+            "type": "string"
+          },
+          "elif": {
+            "type": "string"
+          },
+          "else": {
+            "type": "string"
+          },
+          "elseif": {
+            "type": "string"
+          },
+          "elsif": {
+            "type": "string"
+          },
+          "empty": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "enddeclare": {
+            "type": "string"
+          },
+          "endfor": {
+            "type": "string"
+          },
+          "endforeach": {
+            "type": "string"
+          },
+          "endif": {
+            "type": "string"
+          },
+          "endswitch": {
+            "type": "string"
+          },
+          "endwhile": {
+            "type": "string"
+          },
+          "ensure": {
+            "type": "string"
+          },
+          "enum": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "eval": {
+            "type": "string"
+          },
+          "except": {
+            "type": "string"
+          },
+          "exception": {
+            "type": "string"
+          },
+          "exec": {
+            "type": "string"
+          },
+          "exit": {
+            "type": "string"
+          },
+          "export": {
+            "type": "string"
+          },
+          "extends": {
+            "type": "string"
+          },
+          "extern": {
+            "type": "string"
+          },
+          "false": {
+            "type": "string"
+          },
+          "final": {
+            "type": "string"
+          },
+          "finally": {
+            "type": "string"
+          },
+          "float": {
+            "type": "string"
+          },
+          "fn": {
+            "type": "string"
+          },
+          "for": {
+            "type": "string"
+          },
+          "foreach": {
+            "type": "string"
+          },
+          "freeze": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "function": {
+            "type": "string"
+          },
+          "gen": {
+            "type": "string"
+          },
+          "global": {
+            "type": "string"
+          },
+          "goto": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "if": {
+            "type": "string"
+          },
+          "impl": {
+            "type": "string"
+          },
+          "implements": {
+            "type": "string"
+          },
+          "import": {
+            "type": "string"
+          },
+          "in": {
+            "type": "string"
+          },
+          "include": {
+            "type": "string"
+          },
+          "initialize": {
+            "type": "string"
+          },
+          "instanceof": {
+            "type": "string"
+          },
+          "insteadof": {
+            "type": "string"
+          },
+          "int": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "is": {
+            "type": "string"
+          },
+          "isset": {
+            "type": "string"
+          },
+          "iterable": {
+            "type": "string"
+          },
+          "jsonserializable": {
+            "type": "string"
+          },
+          "lambda": {
+            "type": "string"
+          },
+          "let": {
+            "type": "string"
+          },
+          "list": {
+            "type": "string"
+          },
+          "loop": {
+            "type": "string"
+          },
+          "macro": {
+            "type": "string"
+          },
+          "match": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "mixed": {
+            "type": "string"
+          },
+          "mod": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "move": {
+            "type": "string"
+          },
+          "mut": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "never": {
+            "type": "string"
+          },
+          "new": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "nil": {
+            "type": "string"
+          },
+          "nonlocal": {
+            "type": "string"
+          },
+          "not": {
+            "type": "string"
+          },
+          "null": {
+            "type": "string"
+          },
+          "numeric": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "or": {
+            "type": "string"
+          },
+          "override": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "pass": {
+            "type": "string"
+          },
+          "print": {
+            "type": "string"
+          },
+          "priv": {
+            "type": "string"
+          },
+          "private": {
+            "type": "string"
+          },
+          "protected": {
+            "type": "string"
+          },
+          "prototype": {
+            "type": "string"
+          },
+          "pub": {
+            "type": "string"
+          },
+          "public": {
+            "type": "string"
+          },
+          "public_send": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "raise": {
+            "type": "string"
+          },
+          "readonly": {
+            "type": "string"
+          },
+          "receive": {
+            "type": "string"
+          },
+          "redo": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "require": {
+            "type": "string"
+          },
+          "rescue": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "retry": {
+            "type": "string"
+          },
+          "return": {
+            "type": "string"
+          },
+          "self": {
+            "type": "string"
+          },
+          "send": {
+            "type": "string"
+          },
+          "static": {
+            "type": "string"
+          },
+          "stdclass": {
+            "type": "string"
+          },
+          "string": {
+            "type": "string"
+          },
+          "stringable": {
+            "type": "string"
+          },
+          "struct": {
+            "type": "string"
+          },
+          "super": {
+            "type": "string"
+          },
+          "switch": {
+            "type": "string"
+          },
+          "then": {
+            "type": "string"
+          },
+          "this": {
+            "type": "string"
+          },
+          "throw": {
+            "type": "string"
+          },
+          "throwable": {
+            "type": "string"
+          },
+          "trait": {
+            "type": "string"
+          },
+          "true": {
+            "type": "string"
+          },
+          "try": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "typeof": {
+            "type": "string"
+          },
+          "undef": {
+            "type": "string"
+          },
+          "undefined": {
+            "type": "string"
+          },
+          "unitenum": {
+            "type": "string"
+          },
+          "unless": {
+            "type": "string"
+          },
+          "unquote": {
+            "type": "string"
+          },
+          "unsafe": {
+            "type": "string"
+          },
+          "unset": {
+            "type": "string"
+          },
+          "unsized": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string"
+          },
+          "use": {
+            "type": "string"
+          },
+          "var": {
+            "type": "string"
+          },
+          "virtual": {
+            "type": "string"
+          },
+          "void": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string"
+          },
+          "while": {
+            "type": "string"
+          },
+          "with": {
+            "type": "string"
+          },
+          "xor": {
+            "type": "string"
+          },
+          "yield": {
+            "type": "string"
+          }
+        }
+      },
+      "ReservedValues": {
+        "type": "string",
+        "description": "Every reserved word as a value.",
+        "enum": [
+          "Access",
+          "Agent",
+          "Annotated",
+          "Any",
+          "Application",
+          "Array",
+          "ArrayBuffer",
+          "Atom",
+          "BEGIN",
+          "Base",
+          "BaseException",
+          "BaseModel",
+          "BasicObject",
+          "Boolean",
+          "Box",
+          "Callable",
+          "Class",
+          "Clone",
+          "Code",
+          "Comparable",
+          "Complex",
+          "Copy",
+          "Data",
+          "Date",
+          "DateTime",
+          "Default",
+          "Dir",
+          "Drop",
+          "END",
+          "Encoding",
+          "Enum",
+          "Enumerable",
+          "Enumerator",
+          "Eq",
+          "Err",
+          "Error",
+          "Exception",
+          "False",
+          "FalseClass",
+          "Fiber",
+          "Field",
+          "File",
+          "Float",
+          "Fn",
+          "From",
+          "Function",
+          "GenServer",
+          "Generic",
+          "Hash",
+          "Inspect",
+          "Integer",
+          "Into",
+          "Iterator",
+          "Kernel",
+          "Keyword",
+          "List",
+          "Literal",
+          "Macro",
+          "Map",
+          "MapSet",
+          "Mapping",
+          "Marshal",
+          "Method",
+          "Module",
+          "Monitor",
+          "Mutex",
+          "NilClass",
+          "Node",
+          "None",
+          "Number",
+          "Numeric",
+          "Object",
+          "Ok",
+          "Omit",
+          "Option",
+          "Optional",
+          "Ord",
+          "Partial",
+          "PartialEq",
+          "PartialOrd",
+          "Path",
+          "Port",
+          "Proc",
+          "Process",
+          "Promise",
+          "Protocol",
+          "Queue",
+          "Random",
+          "Range",
+          "Rational",
+          "Readonly",
+          "Record",
+          "RegExp",
+          "Regex",
+          "Regexp",
+          "Registry",
+          "Request",
+          "Response",
+          "Result",
+          "Self",
+          "Send",
+          "Sequence",
+          "Set",
+          "Signal",
+          "Some",
+          "StandardError",
+          "Stream",
+          "String",
+          "Struct",
+          "Supervisor",
+          "Symbol",
+          "Sync",
+          "System",
+          "Task",
+          "Thread",
+          "Time",
+          "ToString",
+          "True",
+          "TrueClass",
+          "TryFrom",
+          "TryInto",
+          "Tuple",
+          "TypeError",
+          "TypedDict",
+          "Uint8Array",
+          "Union",
+          "ValueError",
+          "Vec",
+          "Version",
+          "__END__",
+          "__LINE__",
+          "__init__",
+          "__proto__",
+          "abstract",
+          "after",
+          "alias",
+          "and",
+          "arguments",
+          "array",
+          "as",
+          "assert",
+          "async",
+          "attribute",
+          "await",
+          "backedenum",
+          "become",
+          "begin",
+          "bool",
+          "box",
+          "break",
+          "callable",
+          "case",
+          "catch",
+          "class",
+          "clone",
+          "closure",
+          "cls",
+          "cond",
+          "const",
+          "constructor",
+          "continue",
+          "crate",
+          "datetimeimmutable",
+          "datetimeinterface",
+          "debugger",
+          "declare",
+          "def",
+          "default",
+          "defmodule",
+          "defp",
+          "del",
+          "delete",
+          "die",
+          "do",
+          "dyn",
+          "echo",
+          "elif",
+          "else",
+          "elseif",
+          "elsif",
+          "empty",
+          "end",
+          "enddeclare",
+          "endfor",
+          "endforeach",
+          "endif",
+          "endswitch",
+          "endwhile",
+          "ensure",
+          "enum",
+          "error",
+          "eval",
+          "except",
+          "exception",
+          "exec",
+          "exit",
+          "export",
+          "extends",
+          "extern",
+          "false",
+          "final",
+          "finally",
+          "float",
+          "fn",
+          "for",
+          "foreach",
+          "freeze",
+          "from",
+          "function",
+          "gen",
+          "global",
+          "goto",
+          "hash",
+          "if",
+          "impl",
+          "implements",
+          "import",
+          "in",
+          "include",
+          "initialize",
+          "instanceof",
+          "insteadof",
+          "int",
+          "interface",
+          "is",
+          "isset",
+          "iterable",
+          "jsonserializable",
+          "lambda",
+          "let",
+          "list",
+          "loop",
+          "macro",
+          "match",
+          "method",
+          "mixed",
+          "mod",
+          "module",
+          "move",
+          "mut",
+          "namespace",
+          "never",
+          "new",
+          "next",
+          "nil",
+          "nonlocal",
+          "not",
+          "null",
+          "numeric",
+          "object",
+          "object_id",
+          "or",
+          "override",
+          "package",
+          "parent",
+          "pass",
+          "print",
+          "priv",
+          "private",
+          "protected",
+          "prototype",
+          "pub",
+          "public",
+          "public_send",
+          "quote",
+          "raise",
+          "readonly",
+          "receive",
+          "redo",
+          "ref",
+          "require",
+          "rescue",
+          "resource",
+          "retry",
+          "return",
+          "self",
+          "send",
+          "static",
+          "stdclass",
+          "string",
+          "stringable",
+          "struct",
+          "super",
+          "switch",
+          "then",
+          "this",
+          "throw",
+          "throwable",
+          "trait",
+          "true",
+          "try",
+          "type",
+          "typeof",
+          "undef",
+          "undefined",
+          "unitenum",
+          "unless",
+          "unquote",
+          "unsafe",
+          "unset",
+          "unsized",
+          "until",
+          "use",
+          "var",
+          "virtual",
+          "void",
+          "when",
+          "where",
+          "while",
+          "with",
+          "xor",
+          "yield"
+        ]
+      },
+      "class": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "type": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "end": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "self": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Self": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "None": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "nil": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "null": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "true": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "object": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Object": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "string": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "String": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "list": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "List": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Array": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Enum": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Hash": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Map": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Module": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Option": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Result": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Vec": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Kernel": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Optional": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Exception": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "stdClass": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "function": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "struct": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "enum": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "interface": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "namespace": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "module": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "import": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "def": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "new": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
