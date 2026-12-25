@@ -686,7 +686,9 @@ class App:
         """Run the HTTP server using the configured routes and server configuration.
 
         Raises:
-            ValueError: If the server configuration is not valid. The message names the field.
+            ValueError: If a configuration value has the wrong type or is out of range. The message names the field.
+            RuntimeError: If the server cannot be built, or cannot listen on the configured host and port. The host
+                must be an IP address.
         """
         # The generated type stub does not know the second parameter. ~keep
         app_run: Callable[..., None] = _native.app_run
@@ -696,7 +698,9 @@ class App:
         """Build the underlying Axum router (for embedding/testing).
 
         Raises:
-            ValueError: If the server configuration is not valid. The message names the field.
+            ValueError: If a configuration value has the wrong type or is out of range. The message names the field.
+            RuntimeError: If the router cannot be built with the configuration, for example when
+                ``background_tasks.enabled`` is set: background tasks need ``run()``.
         """
         app_into_router: Callable[..., Any] = _native.app_into_router
         return app_into_router(self._app._registrations, _config_json(self._config))

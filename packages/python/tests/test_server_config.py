@@ -14,8 +14,10 @@ import pytest
 from spikard import (
     App,
     AsyncApiConfig,
+    BackgroundTaskConfig,
     CompressionConfig,
     JwtConfig,
+    RateLimitConfig,
     ServerConfig,
     StaticFilesConfig,
     _spikard,
@@ -96,6 +98,24 @@ def test_a_value_the_core_rejects_names_the_field() -> None:
     app = App(ServerConfig(port=70_000))
     with pytest.raises(ValueError, match=r"^invalid server configuration: port: .*70000"):
         app.into_router()
+
+
+def test_a_configuration_the_router_cannot_be_built_with_is_a_runtime_error() -> None:
+    app = App(ServerConfig(rate_limit=RateLimitConfig(burst=0)))
+    with pytest.raises(RuntimeError, match=r"Failed to create rate limiter"):
+        app.into_router()
+
+
+def test_into_router_does_not_support_background_tasks() -> None:
+    app = App(ServerConfig(background_tasks=BackgroundTaskConfig(enabled=True)))
+    with pytest.raises(RuntimeError, match=r"outside a Tokio runtime"):
+        app.into_router()
+
+
+def test_a_host_that_is_not_an_ip_address_is_a_runtime_error() -> None:
+    app = App(ServerConfig(host="not an address"))
+    with pytest.raises(RuntimeError, match=r"invalid socket address"):
+        app.run()
 
 
 def _free_port() -> int:
