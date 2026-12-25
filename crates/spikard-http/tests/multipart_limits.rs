@@ -99,8 +99,12 @@ fn post(content_type: &str, body: String) -> Request<Body> {
 }
 
 fn multipart(parts: &[String]) -> Request<Body> {
-    let mut body: String = parts.iter().map(|part| format!("--{BOUNDARY}\r\n{part}\r\n")).collect();
-    body.push_str(&format!("--{BOUNDARY}--\r\n"));
+    let delimiter = format!("--{BOUNDARY}");
+    let mut body = String::new();
+    for part in parts {
+        body.extend([delimiter.as_str(), "\r\n", part.as_str(), "\r\n"]);
+    }
+    body.extend([delimiter.as_str(), "--\r\n"]);
     post(&format!("multipart/form-data; boundary={BOUNDARY}"), body)
 }
 

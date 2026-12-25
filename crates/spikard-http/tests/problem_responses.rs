@@ -162,7 +162,7 @@ fn body_validator() -> Arc<SchemaValidator> {
     Arc::new(SchemaValidator::new(named_schema()).expect("a valid schema"))
 }
 
-fn cross_origin(method: Method, origin: &str) -> Request<Body> {
+fn cross_origin(method: &Method, origin: &str) -> Request<Body> {
     Request::builder()
         .method(method.as_str())
         .uri("/items")
@@ -434,13 +434,13 @@ fn denied_requests() -> Vec<Case> {
         Case::new(
             "origin that is not allowed",
             accepting(cors.clone(), ServerConfig::default()),
-            || cross_origin(Method::Get, "https://evil.example.com"),
+            || cross_origin(&Method::Get, "https://evil.example.com"),
             ProblemCode::OriginNotAllowed,
         ),
         Case::new(
             "preflight for a method that is not allowed",
             accepting(cors, ServerConfig::default()),
-            || cross_origin(Method::Options, "https://trusted.example.com"),
+            || cross_origin(&Method::Options, "https://trusted.example.com"),
             ProblemCode::Forbidden,
         ),
     ]
