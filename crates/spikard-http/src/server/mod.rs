@@ -819,6 +819,19 @@ fn build_router_with_handlers_inner(
 
         let has_options_handler = handlers_by_method.keys().any(|m| m.as_str() == "OPTIONS");
 
+        // ~keep A path has one fallback for a wrong method, and the layers of the route that provides it apply:
+        // ~keep the route whose method is first in alphabetical order, because the map has no fixed order. The
+        // ~keep generated preflight handler accepts requests without credentials, so with it no layer applies.
+        let fallback_method = if cors_config.is_some() && !has_options_handler {
+            None
+        } else {
+            handlers_by_method
+                .iter()
+                .filter(|(_, (_, _, static_response))| static_response.is_none())
+                .map(|(method, _)| method.as_str())
+                .min()
+        };
+
         let mut combined_router: Option<MethodRouter> = None;
         let has_path_params = path.contains('{');
 
@@ -927,6 +940,12 @@ fn build_router_with_handlers_inner(
                         include_query_params_json,
                     )
                 }
+            };
+
+            let method_router = if fallback_method == Some(route.method.as_str()) {
+                method_router.fallback(method_not_allowed)
+            } else {
+                method_router
             };
 
             let method_router = if matches!(
@@ -2276,7 +2295,7 @@ mod tests {
         assert_eq!(response.status().as_u16(), status);
         assert_eq!(
             response.headers().get(CONTENT_TYPE).expect("a content type"),
-            "application/problem+json"
+            spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
         );
         let body = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
@@ -2314,6 +2333,92 @@ mod tests {
             assert_eq!(response.headers().get(ALLOW).expect("an Allow header"), "GET,HEAD");
             assert_problem(response, 405, "method_not_allowed").await;
         }
+    }
+
+    fn route_with_api_key(method: &str) -> crate::Route {
+        let mut route = build_test_route("/orders", method, "orders", false);
+        route.api_key_auth = Some(crate::ApiKeyAuthConfig {
+            enabled: true,
+            keys: vec!["valid-key".to_string()],
+            header_name: "X-API-Key".to_string(),
+        });
+        route
+    }
+
+    async fn send_with_header(
+        router: &AxumRouter,
+        method: &str,
+        uri: &str,
+        header: (&str, &str),
+    ) -> axum::response::Response {
+        let request = axum::http::Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header.0, header.1)
+            .body(Body::empty())
+            .expect("a valid request");
+        router.clone().oneshot(request).await.expect("the router is infallible")
+    }
+
+    #[tokio::test]
+    async fn a_wrong_method_on_a_protected_route_needs_credentials() {
+        let router = build_configured_router(
+            route_with_api_key("GET"),
+            Arc::new(TestHandler),
+            ServerConfig::default(),
+        );
+
+        let response = send(&router, "DELETE", "/orders").await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = send_with_header(&router, "DELETE", "/orders", ("x-api-key", "valid-key")).await;
+        assert_eq!(response.headers().get(ALLOW).expect("an Allow header"), "GET,HEAD");
+        assert_problem(response, 405, "method_not_allowed").await;
+    }
+
+    #[tokio::test]
+    async fn the_first_method_of_a_path_decides_the_layers_of_a_wrong_method() {
+        for (protected, open, status) in [("GET", "POST", 401), ("POST", "GET", 405)] {
+            let routes: Vec<RouteHandlerPair> = vec![
+                (
+                    build_test_route("/orders", open, "open_orders", false),
+                    Arc::new(TestHandler) as Arc<dyn Handler>,
+                ),
+                (route_with_api_key(protected), Arc::new(TestHandler) as Arc<dyn Handler>),
+            ];
+            let router = build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
+                .expect("two fallbacks on one path would panic");
+
+            let response = send(&router, "DELETE", "/orders").await;
+            assert_eq!(response.status().as_u16(), status, "{protected} is protected");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cross_origin_wrong_method_keeps_the_cors_headers_of_the_route() {
+        let cors = crate::CorsConfig {
+            allowed_origins: vec!["https://trusted.example.com".to_string()],
+            allowed_methods: vec!["GET".to_string()],
+            ..Default::default()
+        };
+        let routes: Vec<RouteHandlerPair> = vec![
+            (
+                build_test_route_with_cors("/orders", "GET", "list_orders", false, cors),
+                Arc::new(TestHandler) as Arc<dyn Handler>,
+            ),
+            // ~keep Without it the server generates a preflight handler, and no layer applies to a wrong method.
+            (
+                build_test_route("/orders", "OPTIONS", "orders_options", false),
+                Arc::new(TestHandler) as Arc<dyn Handler>,
+            ),
+        ];
+        let router = build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
+            .expect("the router builds");
+
+        let origin = ("origin", "https://trusted.example.com");
+        let response = send_with_header(&router, "DELETE", "/orders", origin).await;
+        assert!(response.headers().contains_key("access-control-allow-origin"));
+        assert_problem(response, 405, "method_not_allowed").await;
     }
 
     #[tokio::test]
