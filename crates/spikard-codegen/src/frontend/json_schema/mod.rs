@@ -24,6 +24,8 @@ pub(super) enum Dialect {
     OpenApi30,
     /// `OpenAPI` 3.1: JSON Schema 2020-12.
     OpenApi31,
+    /// `AsyncAPI` 3.0: a superset of draft 7.
+    AsyncApi30,
 }
 
 /// What a schema turned out to be.

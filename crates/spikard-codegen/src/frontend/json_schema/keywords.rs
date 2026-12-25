@@ -64,19 +64,21 @@ impl<'a> SchemaLowering<'a> {
         );
     }
 
-    /// Report the siblings of a `$ref` that change its type, and in `OpenAPI` 3.0 all of them.
+    /// Report the siblings of a `$ref` that change its type, and all of them where they have no effect.
     pub(super) fn check_reference_siblings(&mut self, at: &At<'a>) {
         self.report_keys_except(
             at,
             &[&["$ref"], POSITION_KEYWORDS, NEUTRAL_KEYWORDS],
             "keyword next to `$ref`",
         );
-        if self.dialect == Dialect::OpenApi30 && at.first_of(POSITION_KEYWORDS).is_some() {
-            self.diagnostics.push(
-                DiagnosticKind::VersionMismatch,
-                at.pointer.clone(),
-                "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1",
-            );
+        let message = match self.dialect {
+            Dialect::OpenApi30 => "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1",
+            Dialect::AsyncApi30 => "AsyncAPI 3.0 ignores keywords next to `$ref`; they were applied anyway",
+            Dialect::OpenApi31 => return,
+        };
+        if at.first_of(POSITION_KEYWORDS).is_some() {
+            self.diagnostics
+                .push(DiagnosticKind::VersionMismatch, at.pointer.clone(), message);
         }
     }
 
@@ -95,17 +97,20 @@ impl<'a> SchemaLowering<'a> {
         }
     }
 
-    /// Report `at` when the document's dialect is not `dialect`.
+    /// Report `at` when the document's dialect does not have what `dialect` introduced.
     pub(in crate::frontend) fn expect_dialect(&mut self, at: &At<'a>, dialect: Dialect, what: &str) {
-        if self.dialect != dialect {
-            let version = match dialect {
-                Dialect::OpenApi30 => "3.0",
-                Dialect::OpenApi31 => "3.1",
+        // What `OpenAPI` 3.1 added to 3.0 is JSON Schema, which `AsyncAPI` has too.
+        let known = self.dialect == dialect || (self.dialect, dialect) == (Dialect::AsyncApi30, Dialect::OpenApi31);
+        if !known {
+            let format = match dialect {
+                Dialect::OpenApi30 => "OpenAPI 3.0",
+                Dialect::OpenApi31 => "OpenAPI 3.1",
+                Dialect::AsyncApi30 => "AsyncAPI 3.0",
             };
             self.diagnostics.push(
                 DiagnosticKind::VersionMismatch,
                 at.pointer.clone(),
-                format!("{what} is only defined in OpenAPI {version}; it was applied anyway"),
+                format!("{what} is only defined in {format}; it was applied anyway"),
             );
         }
     }

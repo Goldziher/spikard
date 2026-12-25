@@ -35,6 +35,17 @@ pub enum CodegenError {
         message: String,
     },
 
+    /// The channel would need a runtime other than Spikard's `WebSocket` and server-sent events.
+    #[error("The channel `{channel}` uses the protocol `{protocol}`, {reason}")]
+    UnsupportedProtocol {
+        /// The channel's key in the document.
+        channel: String,
+        /// The protocol as the document writes it.
+        protocol: String,
+        /// Completes the sentence of the message.
+        reason: &'static str,
+    },
+
     /// The document is valid, but the generated code would not be faithful to it.
     #[error("The spec uses constructs that are not fully supported:{}", describe(.0))]
     UnsupportedConstructs(Vec<Diagnostic>),
