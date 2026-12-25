@@ -77,7 +77,7 @@ MANIFESTS = (
     Manifest("kotlin", "packages/kotlin/build.gradle.kts", rf'(?m)^version = "{ANY_VERSION}"'),
     Manifest(
         "kotlin_android",
-        "packages/kotlin-android/src/main/kotlin/dev/spikard/android/build.gradle.kts",
+        "packages/kotlin-android/build.gradle.kts",
         rf'(?m)^\s+version = "{ANY_VERSION}"',
     ),
     Manifest("csharp", "packages/csharp/Spikard/Spikard.csproj", rf"<Version>{ANY_VERSION}</Version>"),
