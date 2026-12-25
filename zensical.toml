@@ -66,7 +66,16 @@ nav = [
     { "v0.15 → v0.16" = "migration/v0.15-to-v0.16.md" },
   ] },
 
-  { "Bindings" = [
+  { "Playbooks" = [
+    { "Auth & Guards" = "playbooks/auth.md" },
+    { "Logging & Tracing" = "playbooks/logging.md" },
+    { "File Uploads" = "playbooks/uploads.md" },
+    { "Streaming & Real-Time" = "playbooks/streaming.md" },
+    { "Error Handling" = "playbooks/errors.md" },
+    { "Background Tasks" = "playbooks/background.md" },
+  ] },
+
+  { "API Reference" = [
     { "Python" = "reference/api-python.md" },
     { "TypeScript & Node" = "reference/api-typescript.md" },
     { "Ruby" = "reference/api-ruby.md" },
@@ -83,18 +92,6 @@ nav = [
     { "Zig" = "reference/api-zig.md" },
     { "C FFI" = "reference/api-c.md" },
     { "WebAssembly" = "reference/api-wasm.md" },
-  ] },
-
-  { "Playbooks" = [
-    { "Auth & Guards" = "playbooks/auth.md" },
-    { "Logging & Tracing" = "playbooks/logging.md" },
-    { "File Uploads" = "playbooks/uploads.md" },
-    { "Streaming & Real-Time" = "playbooks/streaming.md" },
-    { "Error Handling" = "playbooks/errors.md" },
-    { "Background Tasks" = "playbooks/background.md" },
-  ] },
-
-  { "API Reference" = [
     { "Support Matrix" = "reference/support-matrix.md" },
     { "Platform Support" = "reference/platform-support.md" },
     { "Types" = "reference/types.md" },
