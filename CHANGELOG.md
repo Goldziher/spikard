@@ -23,7 +23,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
 - **Breaking:** every HTTP error that the server makes is an `application/problem+json` document with a registered `code`. This replaces empty and plain-text bodies, `{"error": ...}` and `{"detail": ...}`. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) lists the old shapes.
 - **Breaking:** `HandlerResult` fails with `spikard::HandlerError` instead of `(StatusCode, String)`.
-- **Breaking:** a 401 has one fixed detail and a `WWW-Authenticate` header; it no longer says which check failed. An invalid JWT configuration is a 500 `configuration_error`, and only the log says why.
+- **Breaking:** a 401 has one fixed detail and a `WWW-Authenticate` header; it no longer says which check failed. The server logs the reason, in the events `JWT authentication failed` and `API key authentication failed`.
+- **Breaking:** the server and a route take the same authentication settings, `JwtConfig` and `ApiKeyConfig`. `JwtAuthConfig` and `ApiKeyAuthConfig` are gone.
+  - A setting is on when it is present; `enabled` is removed. An unknown field is an error.
+  - `JwtConfig.key`, a `JwtKeySource`, replaces `secret` and `public_key`. In JSON it is an object with a `type`: `secret`, `public_key_pem` or `jwks`.
+  - `JwtConfig.algorithm` is a `JwtAlgorithm`, `audience` is a list, and `leeway_secs` replaces `leeway`.
+  - `ApiKeyConfig.header_name` is optional and defaults to `X-API-Key`.
+- **Breaking:** an authentication setting that cannot work stops the server at startup: a key source that cannot verify the configured algorithm, an HMAC secret shorter than 32 bytes, an empty audience or issuer, no API key, an empty API key, an invalid header name or an empty query parameter name.
+- **Breaking:** a token must have an `aud` claim when `JwtConfig.audience` is set, and an `iss` claim when `issuer` is set. With an empty `audience` the claim is not checked, so a token that names an audience is accepted.
+- **Breaking:** API keys are read from the header only. A key in the query string (`api_key`, `apiKey` or `key`) is no longer accepted. To accept one, set `ApiKeyConfig.query_parameter` to the name of the parameter; access logs, proxy logs and traces record the URL and the key in it.
+- **Breaking:** API keys in `ApiKeyConfig` are `SecretString` values in Rust. Debug output of a configuration shows `[redacted]` in place of JWT secrets and API keys, and serializing a `JwtConfig` or `ApiKeyConfig` leaves them out. The language bindings still take plain strings.
+- **Breaking (Rust):** `spikard_http::jwt_auth_middleware` is no longer public, and `api_key_auth_middleware` takes an `ApiKeyVerifier` as its state.
 - **Breaking:** the body of a 500 from a handler or a hook, and `error.data.details` of a failed JSON-RPC call, no longer contain the text of the failure. The server logs it.
 - **Breaking:** a dependency that cannot be resolved is a 500 `dependency_error` without the cause; a failed factory answered 503 before.
 - **Breaking:** a binding handler that returns an invalid HTTP status, header name or header value answers 500 instead of 200 or a response without the header.
@@ -56,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GraphQL resolvers can read the HTTP request (headers, cookies, dependencies and JWT claims) with `ctx.data::<GraphQLRequestContext>()`.
 - `HttpResponse`, with JSON, text, bytes, byte streams and Server-Sent Events as bodies.
 - `RequestContext::claims` returns the claims of a verified token.
+- JWT verification with the RS, PS and ES algorithms and EdDSA, from a PEM public key or a JWKS URL. Keys from a JWKS are cached, and are fetched again for an unknown `kid` with a lower bound on the time between fetches. The JWKS source needs the Cargo feature `jwks`: on by default in `spikard`, off by default in `spikard-http`.
 
 ### Fixed
 
@@ -74,6 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Disabling GraphQL introspection no longer rejects queries that only mention `__schema` or `__type` in a string, a comment or an alias.
 - Repeated request headers, and values that are not UTF-8, reach a Rust handler.
 - The cleanup of a dependency runs once, also when the request is cancelled, the handler panics or a later dependency fails.
+- A JWT whose `aud` is a single string is accepted.
+- API keys are compared as SHA-256 digests in constant time, and are hashed once instead of per request.
+- Every configured API key header is marked as sensitive, on the server and on single routes, so a trace that records headers does not show the key.
 
 ### Removed
 
