@@ -10,6 +10,7 @@ Spikard is experimental and pre-1.0, which means contributions land quickly and 
 
 - **[Good first issues](https://github.com/Goldziher/spikard/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)** are scoped to be finishable in an evening.
 - **[Help wanted](https://github.com/Goldziher/spikard/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)** lists larger work, each item backed by an ADR that describes the intended design. Comment on the issue before you start so effort is not duplicated.
+- **[Promote a binding](docs/contributing/promote-a-binding.md)** lists the criteria that move a language binding to a higher tier, the CI job or file that proves each one, and the open work per Tier 3 binding.
 - **Found something wrong?** Opening an issue is a contribution. Rough edges in the API, confusing errors, and docs that do not match reality are all worth reporting.
 
 ## Documentation-only changes

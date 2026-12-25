@@ -41,9 +41,11 @@ The binding meets the list above and this one.
 
 ## Change the tier
 
-1. Run the e2e suite with `E2E_REPORTS` set to a directory, write `target/support-results.json` with
-   `python3 scripts/ci/python/docs_support_matrix.py collect`, and run `mise run docs:support:check`. No CI job runs that
-   check yet ([#230](https://github.com/Goldziher/spikard/issues/230)), so put its output in the pull request.
+1. Run the e2e suite through `crates/spikard-e2e-http/scripts/suite_counts.py run LANGUAGE -- COMMAND` with the
+   environment variable `E2E_REPORTS` set to a directory. The script keeps its report there. Then write
+   `target/support-results.json` with `python3 scripts/ci/python/docs_support_matrix.py collect`, and run
+   `mise run docs:support:check`. No CI job runs that check yet
+   ([#230](https://github.com/Goldziher/spikard/issues/230)), so put its output in the pull request.
 2. Set the new tier in three files. The docs build fails when they differ:
 
    - `alef.toml`, the `tier` field under `[crates.readme.languages.<language>]`. It decides the published version.
