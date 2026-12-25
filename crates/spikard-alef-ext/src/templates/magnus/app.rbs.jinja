@@ -68,6 +68,8 @@ module Spikard
 
     def to_envelope: (untyped result) -> envelope
 
+    def to_content: (untyped value) -> untyped
+
     def convert_value: (untyped raw, untyped target_type) -> untyped
 
     def deep_symbolize_keys: (untyped value) -> untyped
