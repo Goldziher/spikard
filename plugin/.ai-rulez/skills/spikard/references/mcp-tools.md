@@ -16,7 +16,7 @@ The server needs a project root: the roots of the client, `--root`, or a `spikar
 - `out`: directory to write to. The default is `out` of `spikard.toml`, else `generated`
 - `stdout`: return the code in `inline_code` and write nothing. Only for a generator that writes one file
 - `dry_run`: return the action for every file and write nothing
-- `force`: replace files that Spikard did not generate. Ask the user first
+- `force`: replace files that Spikard did not generate, and handler skeletons that may have been edited. Ask the user first
 
 ## `init_project`
 
