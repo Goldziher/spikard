@@ -9,12 +9,14 @@
 // ~keep alef follows `pub mod` and re-exports and ignores `doc(hidden)` on a module, so each public item below
 // carries its own `alef(skip)`.
 
+mod deps;
 mod failure;
 mod queue;
 mod reply;
 mod request;
 mod response;
 
+pub use deps::{CreateFn, DisposeFn, HostDependency, Scope, resolved};
 pub use failure::HostFailure;
 pub use queue::{QueueItem, Waiter, WorkQueue};
 pub use reply::{HostCall, Reply};
