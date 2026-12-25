@@ -1,55 +1,27 @@
 name: Publish Release
 
+# ~keep The stages of ADR 0036. docs/contributing/releasing.md describes them and how to recover from a failure.
+#
+# prepare -> build, test and package every artifact -> gate -> publish -> verify -> GitHub release -> verify again
+#
+# ~keep A tag push releases. A manual run is a rehearsal: it stops after the gate and publishes nothing.
+# ~keep scripts/ci/release/check_release_flow.py checks the order, the permissions and the environment of every job.
+
 on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag to build (e.g., v0.14.0)"
-        required: false
-        type: string
-      ref:
-        description: "Git ref (branch, tag, or commit) to build; defaults to the tag"
-        required: false
-        type: string
-      targets:
-        description: "Comma-separated release targets, or all"
-        required: false
-        type: string
-        default: "all"
-      dry_run:
-        description: "Prepare artifacts without publishing"
+      fail_build:
+        description: "Make one build job fail, to check that nothing after it runs"
         required: false
         type: boolean
         default: false
-      republish:
-        description: "Delete and re-create the tag on current HEAD before publishing"
-        required: false
-        type: boolean
-        default: false
-      force_republish:
-        description: "Force republish targets whose registry version already exists"
-        required: false
-        type: boolean
-        default: false
-  release:
-    types: [published]
-  repository_dispatch:
-    types: [publish-release]
 
-permissions:
-  contents: write
-  id-token: write
+permissions: {}
 
 concurrency:
-  # ~keep Normalize the dispatch input and the release event onto the SAME group key. A
-  # `release` event supplies the fully-qualified `refs/tags/vX.Y.Z` in `github.ref`, while a
-  # `workflow_dispatch` supplies the bare `vX.Y.Z`. Those are different strings, so the two
-  # runs never serialized: for v0.17.0-rc.11 both fired 25s apart and fought over the same
-  # Maven coordinates and the same release assets, and each killed one of the other's jobs
-  # ("Component with coordinate ... is currently being published in another deployment").
-  # GitHub expressions have no `replace()`, so normalize toward the qualified form instead
-  # of stripping the prefix.
-  group: ${{ github.workflow }}-${{ github.event_name != 'workflow_dispatch' && (github.ref || github.run_id) || (github.event.inputs.ref || github.event.inputs.tag) == '' && (github.ref || github.run_id) || startsWith(github.event.inputs.ref || github.event.inputs.tag, 'refs/tags/') && (github.event.inputs.ref || github.event.inputs.tag) || format('refs/tags/{0}', github.event.inputs.ref || github.event.inputs.tag) }}
+  group: publish-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -60,192 +32,45 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
+  # ---- Prepare -------------------------------------------------------------------------------------------------------
+
   prepare:
     name: Prepare metadata
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 90
+    permissions:
+      checks: read
+      contents: read
     outputs:
-      tag: ${{ steps.meta.outputs.tag }}
-      version: ${{ steps.meta.outputs.version }}
-      npm_tag: ${{ steps.meta.outputs.npm_tag }}
-      checkout_ref: ${{ steps.meta.outputs.checkout_ref }}
-      target_sha: ${{ steps.meta.outputs.target_sha }}
-      is_tag: ${{ steps.meta.outputs.is_tag }}
-      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
-      dry_run: ${{ steps.meta.outputs.dry_run }}
-      force_republish: ${{ steps.meta.outputs.force_republish }}
-      release_python: ${{ steps.meta.outputs.release_python }}
-      release_node: ${{ steps.meta.outputs.release_node }}
-      release_ruby: ${{ steps.meta.outputs.release_ruby }}
-      release_php: ${{ steps.meta.outputs.release_php }}
-      release_cli: ${{ steps.meta.outputs.release_cli }}
-      release_crates: ${{ steps.meta.outputs.release_crates }}
-      release_homebrew: ${{ steps.meta.outputs.release_homebrew }}
-      release_go: ${{ steps.meta.outputs.release_go }}
-      release_c_ffi: ${{ steps.meta.outputs.release_c_ffi }}
-      release_java: ${{ steps.meta.outputs.release_java }}
-      release_csharp: ${{ steps.meta.outputs.release_csharp }}
-      release_elixir: ${{ steps.meta.outputs.release_elixir }}
-      release_dart: ${{ steps.meta.outputs.release_dart }}
-      release_swift: ${{ steps.meta.outputs.release_swift }}
-      release_zig: ${{ steps.meta.outputs.release_zig }}
-      release_kotlin: ${{ steps.meta.outputs.release_kotlin }}
-      release_kotlin_android: ${{ steps.meta.outputs.release_kotlin_android }}
-      release_wasm: ${{ steps.meta.outputs.release_wasm }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ (inputs.republish == true && (inputs.ref || github.event.repository.default_branch)) || inputs.ref || inputs.tag || github.ref }}
-          fetch-depth: 0
-
-      - name: Retag for republish
-        if: ${{ inputs.republish == true || github.event.client_payload.republish == true }}
-        uses: xberg-io/actions/retag-for-republish@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tag: ${{ inputs.tag || github.event.client_payload.tag }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Resolve release metadata
-        id: meta
-        uses: xberg-io/actions/prepare-release-metadata@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          available-targets: "crates,python,node,ruby,php,cli,homebrew,go,c-ffi,java,csharp,elixir,dart,swift,zig,kotlin,kotlin-android,wasm"
-
-      - name: Ensure draft GitHub Release exists
-        if: ${{ steps.meta.outputs.is_tag == 'true' && steps.meta.outputs.dry_run != 'true' }}
-        uses: xberg-io/actions/publish-github-release@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tag: ${{ steps.meta.outputs.tag }}
-          target: ${{ steps.meta.outputs.target_sha }}
-          notes: "Release ${{ steps.meta.outputs.tag }}"
-          draft: "true"
-          prerelease: ${{ steps.meta.outputs.is_prerelease }}
-
-  validate-versions:
-    name: Validate manifest versions
-    needs: prepare
-    if: ${{ needs.prepare.outputs.is_tag == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      npm_tag: ${{ steps.plan.outputs.npm_tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
           fetch-depth: 0
-
-      - name: Validate versions
+      - name: Check the tag and the required checks of its commit
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/release/release_plan.py
+      - name: Check that every manifest has the version
         uses: xberg-io/actions/validate-versions@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          version: ${{ needs.prepare.outputs.version }}
+          version: ${{ steps.plan.outputs.version }}
 
-  check-registries:
-    name: Check registries
-    needs: prepare
-    if: ${{ needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.force_republish != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      pypi_exists: ${{ steps.pypi.outputs.exists }}
-      npm_node_exists: ${{ steps.npm.outputs.exists }}
-      npm_wasm_exists: ${{ steps.npm.outputs.wasm_exists }}
-      ruby_exists: ${{ steps.rubygems.outputs.exists }}
-      php_exists: ${{ steps.packagist.outputs.exists }}
-      crates_core_exists: ${{ steps.crates.outputs.exists }}
-      hex_exists: ${{ steps.hex.outputs.exists }}
-      maven_java_exists: ${{ steps.maven.outputs.exists }}
-      maven_kotlin_exists: ${{ steps.maven.outputs.kotlin_exists }}
-      maven_android_exists: ${{ steps.maven.outputs.android_exists }}
-      nuget_exists: ${{ steps.nuget.outputs.exists }}
-      pub_exists: ${{ steps.pub.outputs.exists }}
-    steps:
-      - id: pypi
-        if: ${{ needs.prepare.outputs.release_python == 'true' }}
-        uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: pypi
-          package: spikard
-          version: ${{ needs.prepare.outputs.version }}
-
-      - id: npm
-        if: ${{ needs.prepare.outputs.release_node == 'true' || needs.prepare.outputs.release_wasm == 'true' }}
-        uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: npm
-          package: "@spikard/node"
-          version: ${{ needs.prepare.outputs.version }}
-          extra-packages: |
-            wasm_exists=@spikard/node-wasm
-
-      - id: rubygems
-        if: ${{ needs.prepare.outputs.release_ruby == 'true' }}
-        uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: rubygems
-          package: spikard
-          version: ${{ needs.prepare.outputs.version }}
-
-      - id: packagist
-        if: ${{ needs.prepare.outputs.release_php == 'true' }}
-        uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: packagist
-          package: goldziher/spikard
-          version: ${{ needs.prepare.outputs.version }}
-
-      - id: crates
-        if: ${{ needs.prepare.outputs.release_crates == 'true' }}
-        uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: cratesio
-          package: spikard-core
-          version: ${{ needs.prepare.outputs.version }}
-
-      - id: hex
-        if: ${{ needs.prepare.outputs.release_elixir == 'true' }}
-        uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: hex
-          package: spikard
-          version: ${{ needs.prepare.outputs.version }}
-
-      - id: maven
-        if: ${{ needs.prepare.outputs.release_java == 'true' || needs.prepare.outputs.release_kotlin == 'true' || needs.prepare.outputs.release_kotlin_android == 'true' }}
-        uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: maven
-          package: "dev.spikard:spikard"
-          version: ${{ needs.prepare.outputs.version }}
-          extra-packages: |
-            kotlin_exists=dev.spikard:spikard-kotlin
-            android_exists=dev.spikard:spikard-android
-
-      - id: nuget
-        if: ${{ needs.prepare.outputs.release_csharp == 'true' }}
-        uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: nuget
-          package: Spikard
-          version: ${{ needs.prepare.outputs.version }}
-
-      - id: pub
-        if: ${{ needs.prepare.outputs.release_dart == 'true' }}
-        uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: pub
-          package: spikard
-          version: ${{ needs.prepare.outputs.version }}
-
-      # ~keep Zig has no central registry. It is consumed directly from the GitHub
-      # ~keep release tag, so publish-zig is gated only on whether the release was
-      # ~keep requested, not on a registry check.
+  # ---- Build, test and package ---------------------------------------------------------------------------------------
+  # ~keep Everything a later stage reads is uploaded as `release-*`, which is what the gate examines. Artifacts with
+  # ~keep another name only pass between two build jobs. All are kept for 30 days, the time GitHub allows a re-run.
 
   build-python:
     name: Build Python wheel (${{ matrix.target }})
     needs: prepare
-    if: ${{ needs.prepare.outputs.release_python == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -259,8 +84,6 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc, skip: "*-win32" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
@@ -270,16 +93,17 @@ jobs:
           python-version: "3.14"
           package-dir: packages/python
           cibw-skip: ${{ matrix.skip }}
-          artifact-name: python-wheels-${{ matrix.target }}
+          artifact-name: release-python-${{ matrix.target }}
 
   test-python-wheels:
     name: Test Python wheel (${{ matrix.target }})
     # ~keep Publishing waits for this job, so a package that does not load on a Tier 1 target is never published.
     # ~keep It runs on Python 3.11, the oldest version the abi3 wheel supports.
     needs: [prepare, build-python]
-    if: ${{ !cancelled() && needs.build-python.result == 'success' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -292,11 +116,9 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: python-wheels-${{ matrix.target }}
+          name: release-python-${{ matrix.target }}
           path: dist/smoke
       - name: Install and call the package in a container
         if: ${{ matrix.image }}
@@ -307,7 +129,6 @@ jobs:
         if: ${{ !matrix.image }}
         with:
           tools: python=3.11
-          config-ref: ${{ github.sha }}
       - name: Install and call the package
         if: ${{ !matrix.image }}
         shell: bash
@@ -315,58 +136,48 @@ jobs:
 
   build-python-sdist:
     name: Build Python sdist
-    # ~keep The sdist compiles on the consumer's machine, so its Cargo.toml must carry
-    # ~keep registry version-deps, not workspace paths. build-python-sdist@v1 rewrites
-    # ~keep them (--require-registry) then runs maturin sdist, so the core crates must be
-    # ~keep on crates.io first. The status guard lets it run when publish-crates is
-    # ~keep skipped, blocking only on its actual failure.
-    needs: [prepare, publish-crates]
-    if: ${{ !cancelled() && needs.publish-crates.result != 'failure' && needs.prepare.outputs.release_python == 'true' }}
+    # ~keep The sdist holds the sources of the workspace crates it needs, so building and installing it does not depend
+    # ~keep on crates.io having this version.
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
-      # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: python=3.14
-          config-ref: ${{ github.sha }}
       - uses: xberg-io/actions/build-python-sdist@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           package-dir: packages/python
           output-dir: dist/python
-          # ~keep On dry-runs the in-flight version isn't on crates.io, so the
-          # ~keep --require-registry rewrite can't resolve. Skip it and build via
-          # ~keep workspace path-deps; real releases publish the core crates first.
-          rewrite-native-deps: ${{ needs.prepare.outputs.dry_run != 'true' }}
+          source-dependencies: workspace-closure
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: python-sdist
+          name: release-python-sdist
           path: dist/python/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
 
   build-node-typescript-defs:
     name: Generate Node TypeScript definitions
     needs: prepare
-    if: ${{ needs.prepare.outputs.release_node == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
-      # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
-          config-ref: ${{ github.sha }}
       - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - name: Generate TypeScript definitions
         # ~keep napi build emits index.js + index.d.ts as a side effect; both are
@@ -392,14 +203,15 @@ jobs:
         with:
           name: node-typescript-defs
           path: typescript-defs/
-          retention-days: 14
+          retention-days: 30
 
   build-node:
     name: Build Node bindings (${{ matrix.target }})
     needs: prepare
-    if: ${{ needs.prepare.outputs.release_node == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -434,8 +246,6 @@ jobs:
             }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - name: Free disk space
         if: runner.os == 'Linux'
         uses: xberg-io/actions/free-disk-space-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -451,11 +261,9 @@ jobs:
       - name: Install cargo-zigbuild for the musl targets
         if: endsWith(matrix.target, '-musl')
         run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
-      # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
-          config-ref: ${{ github.sha }}
       - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - name: Build native module
         uses: xberg-io/actions/build-node-napi@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -469,15 +277,16 @@ jobs:
         with:
           name: node-bindings-${{ matrix.target }}
           path: node-bindings-${{ matrix.target }}.tar.gz
-          retention-days: 14
+          retention-days: 30
 
   test-node-bindings:
     name: Test Node binding (${{ matrix.target }})
     # ~keep Publishing waits for this job, so a package that does not load on a Tier 1 target is never published.
     needs: [prepare, build-node, build-node-typescript-defs]
-    if: ${{ !cancelled() && needs.build-node.result == 'success' && needs.build-node-typescript-defs.result == 'success' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -491,8 +300,6 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: node-bindings-${{ matrix.target }}
@@ -510,30 +317,82 @@ jobs:
         if: ${{ !matrix.image }}
         with:
           tools: node=22
-          config-ref: ${{ github.sha }}
       - name: Install and call the package
         if: ${{ !matrix.image }}
         shell: bash
         run: sh scripts/ci/release/smoke_test.sh node dist/smoke
 
-  build-wasm:
-    name: Build WASM package
-    needs: prepare
-    if: ${{ needs.prepare.outputs.release_wasm == 'true' }}
+  package-node:
+    name: Package the npm packages
+    needs: [prepare, build-node, build-node-typescript-defs]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+          pattern: node-bindings-*
+          path: node-artifacts
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          toolchain: "1.99.1"
-      # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
+          name: node-typescript-defs
+          path: typescript-defs
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
-          config-ref: ${{ github.sha }}
+      - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - name: Stage the platform packages and the main package
+        # ~keep Each build uploads one crates/spikard-node/npm/<platform>/ directory. Every optional dependency gets the
+        # ~keep release version. The names stay as committed: a platform without a binary must fail the next step, not
+        # ~keep disappear from the list.
+        working-directory: crates/spikard-node
+        run: |
+          rm -rf npm
+          mkdir npm
+          for archive in "$GITHUB_WORKSPACE"/node-artifacts/*.tar.gz; do
+            tar -xzf "$archive"
+          done
+          cp "$GITHUB_WORKSPACE"/typescript-defs/{index.js,index.d.ts,service.cjs} .
+          jq '.version as $version | .optionalDependencies |= map_values($version)' package.json > "$RUNNER_TEMP/package.json"
+          mv "$RUNNER_TEMP/package.json" package.json
+      - name: Check that every platform package holds a binary
+        uses: xberg-io/actions/verify-platform-packages@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          manifest-path: crates/spikard-node/package.json
+          mode: binaries
+      - name: Pack every package
+        # ~keep Two directories: npm must serve the platform packages before the main package that depends on them.
+        run: |
+          mkdir -p dist/npm/platform dist/npm/main
+          for manifest in crates/spikard-node/npm/*/package.json; do
+            (cd "$(dirname "$manifest")" && pnpm pack --pack-destination "$GITHUB_WORKSPACE/dist/npm/platform")
+          done
+          (cd crates/spikard-node && pnpm pack --pack-destination "$GITHUB_WORKSPACE/dist/npm/main")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-npm
+          path: dist/npm
+          if-no-files-found: error
+          retention-days: 30
+
+  build-wasm:
+    name: Build WASM package
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
       - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - uses: xberg-io/actions/build-wasm-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         id: build-wasm
@@ -545,21 +404,26 @@ jobs:
           # ~keep of pkg/ from the tarball. See the package.json "build:all" script.
           build-command: pnpm run build:all
           pack-tarball: "true"
+      # ~keep Proves that nothing is published when one build job fails.
+      - name: Fail on request
+        if: ${{ inputs.fail_build }}
+        run: |
+          echo "::error::fail_build is set" >&2
+          exit 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wasm-package
+          name: release-npm-wasm
           path: ${{ steps.build-wasm.outputs.tarball }}
+          if-no-files-found: error
+          retention-days: 30
 
   build-ruby:
     name: Build Ruby gem (${{ matrix.gem_platform }})
-    # ~keep rewrite-native-deps rewrites workspace path-deps to registry version-deps (--require-registry) before the
-    # ~keep extension is compiled, so the core crates must be on crates.io first: order after publish-crates. The
-    # ~keep status guard lets the build still run when publish-crates is skipped (crates already published), blocking
-    # ~keep only on its actual failure.
-    needs: [prepare, publish-crates]
-    if: ${{ !cancelled() && needs.publish-crates.result != 'failure' && needs.prepare.outputs.release_ruby == 'true' }}
+    needs: prepare
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -594,39 +458,22 @@ jobs:
       RUST_TOOLCHAIN: "1.99.1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
-      # ~keep Skip the registry rewrite on dry-runs (unpublished version cannot resolve); build via workspace path-deps
-      # ~keep instead.
-      - uses: xberg-io/actions/rewrite-native-deps@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        if: ${{ needs.prepare.outputs.dry_run != 'true' }}
-        with:
-          lang: ruby
       - name: Create the output directories
         # ~keep Before a container does: a directory it creates belongs to root.
         shell: bash
-        run: mkdir -p dist/gems dist/source-gem
-      # ~keep One leg builds the source gem, before the compile step leaves build files in ext/. `gem install` compiles
-      # ~keep it on a Ruby version or platform without a gem of its own.
-      - name: Build the source gem
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: |
-          docker run --rm --volume "$PWD:/src" --workdir /src/packages/ruby "$IMAGE" gem build spikard.gemspec
-          cp packages/ruby/spikard-*.gem dist/source-gem/
+        run: mkdir -p dist/gems
       - name: Build the platform gem in a container
         if: ${{ matrix.image }}
         run: >-
           docker run --rm --volume "$PWD:/src" --workdir /src --env RUST_TOOLCHAIN "$IMAGE"
           sh scripts/ci/release/build_ruby_extension.sh "$GEM_PLATFORM" dist/gems
-      # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         if: ${{ !matrix.image }}
         with:
           tools: ruby
-          config-ref: ${{ github.sha }}
       - name: Build the platform gem
         if: runner.os == 'macOS'
         run: sh scripts/ci/release/build_ruby_extension.sh "$GEM_PLATFORM" dist/gems
@@ -643,26 +490,20 @@ jobs:
           ruby scripts/ci/release/build_platform_gem.rb "$GEM_PLATFORM"
           packages/ruby/spikard.gemspec packages/ruby/lib/spikard_rb.so dist/gems
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
         with:
-          name: rubygems-source
-          path: dist/source-gem/*.gem
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rubygems-${{ matrix.target }}
+          name: release-gems-${{ matrix.target }}
           path: dist/gems/*.gem
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
   test-ruby-gems:
     name: Test Ruby gem (${{ matrix.target }})
     # ~keep Publishing waits for this job, so a package that does not load on a Tier 1 target is never published.
     needs: [prepare, build-ruby]
-    if: ${{ !cancelled() && needs.build-ruby.result == 'success' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -675,11 +516,9 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rubygems-${{ matrix.target }}
+          name: release-gems-${{ matrix.target }}
           path: dist/smoke
       - name: Install and call the package in a container
         if: ${{ matrix.image }}
@@ -690,21 +529,45 @@ jobs:
         if: ${{ !matrix.image }}
         with:
           tools: ruby
-          config-ref: ${{ github.sha }}
       - name: Install and call the package
         if: ${{ !matrix.image }}
         shell: bash
         run: sh scripts/ci/release/smoke_test.sh ruby dist/smoke
 
+  build-ruby-source:
+    name: Build the source gem
+    # ~keep `gem install` compiles it on a Ruby version or platform without a gem of its own, outside this workspace. The
+    # ~keep path dependencies become version dependencies; crates.io does not have to serve them yet.
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/rewrite-native-deps@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          lang: ruby
+          require-registry: "false"
+      - name: Build the source gem
+        run: |
+          mkdir -p dist/source-gem
+          docker run --rm --volume "$PWD:/src" --workdir /src/packages/ruby ruby:4.0.10-bookworm gem build spikard.gemspec
+          cp packages/ruby/spikard-*.gem dist/source-gem/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-gems-source
+          path: dist/source-gem/*.gem
+          if-no-files-found: error
+          retention-days: 30
+
   build-php:
     name: Build PHP extension (php${{ matrix.php }} ${{ matrix.platform.label }})
-    # ~keep build-php-extension@v1 rewrites path-deps to registry versions before
-    # ~keep building; the core crates must be published first. The status guard lets the
-    # ~keep build run when publish-crates is skipped, blocking only on its actual failure.
-    needs: [prepare, publish-crates]
-    if: ${{ !cancelled() && needs.publish-crates.result != 'failure' && needs.prepare.outputs.release_php == 'true' }}
+    needs: prepare
     runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 60
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -715,8 +578,6 @@ jobs:
           - { os: macos-26, label: macos-arm64, target: aarch64-apple-darwin }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: ${{ matrix.php }}
@@ -730,9 +591,12 @@ jobs:
           lib-name: spikard_php
           php-version: ${{ matrix.php }}
           php-ts: nts
-          # ~keep Skip the registry rewrite on dry-runs (unpublished version cannot
-          # ~keep resolve); build via workspace path-deps instead.
-          rewrite-native-deps: ${{ needs.prepare.outputs.dry_run != 'true' }}
+          rewrite-native-deps: "false"
+      # ~keep `alef publish package` refuses a manifest with path dependencies. The extension is already built.
+      - uses: xberg-io/actions/rewrite-native-deps@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          lang: php
+          require-registry: "false"
       - uses: xberg-io/actions/package-php-pie@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: ${{ matrix.php }}
@@ -742,18 +606,20 @@ jobs:
           output-dir: dist/php-package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: php-package-${{ matrix.platform.label }}-php${{ matrix.php }}
+          name: release-php-${{ matrix.platform.label }}-php${{ matrix.php }}
           path: |
             dist/php-package/php_*.tgz
             dist/php-package/php_*.tgz.sha256
-          retention-days: 14
+          if-no-files-found: error
+          retention-days: 30
 
   build-cli:
     name: Build CLI (${{ matrix.target }})
     needs: prepare
-    if: ${{ needs.prepare.outputs.release_cli == 'true' || needs.prepare.outputs.release_homebrew == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -764,8 +630,6 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc, label: windows-x86_64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
@@ -800,21 +664,18 @@ jobs:
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cli-assets-${{ matrix.target }}
+          name: release-cli-${{ matrix.target }}
           path: dist/cli/*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
   build-elixir:
     name: Build Elixir NIF (${{ matrix.label }})
-    # ~keep build-elixir-natives@v1 rewrites path-deps to registry versions before
-    # ~keep building (so the hex source fallback resolves); needs published crates. The
-    # ~keep status guard lets the build run when publish-crates is skipped, blocking only
-    # ~keep on its actual failure.
-    needs: [prepare, publish-crates]
-    if: ${{ !cancelled() && needs.publish-crates.result != 'failure' && needs.prepare.outputs.release_elixir == 'true' }}
+    needs: prepare
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -829,8 +690,6 @@ jobs:
           - { os: windows-latest, label: windows-x86_64, target: x86_64-pc-windows-msvc, nif: "2.17" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           elixir-version: "1.18"
@@ -849,26 +708,343 @@ jobs:
           package-dir: packages/elixir
           nif-version: ${{ needs.prepare.outputs.version }}
           nif-api-version: ${{ matrix.nif }}
-          # ~keep Skip the registry rewrite on dry-runs (unpublished version cannot
-          # ~keep resolve); build via workspace path-deps instead.
-          rewrite-native-deps: ${{ needs.prepare.outputs.dry_run != 'true' }}
+          rewrite-native-deps: "false"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: elixir-${{ matrix.label }}-nif-${{ matrix.nif }}
+          name: release-elixir-${{ matrix.label }}-nif-${{ matrix.nif }}
           path: dist/elixir-natives/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
 
-  build-jvm-dotnet-dart-swift-zig:
-    name: Build Kotlin package
-    # ~keep Kotlin-only: Java jar is built in publish-maven (with per-platform natives),
-    # ~keep C# nupkg in publish-nuget, Dart in the dart-* jobs, Zig in publish-zig.
-    needs: prepare
-    if: ${{ needs.prepare.outputs.release_kotlin == 'true' }}
+  package-hex:
+    name: Package the Hex package
+    needs: [prepare, build-elixir]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
+          elixir-version: "1.18"
+          otp-version: "27"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-elixir-*
+          path: dist/nif
+          merge-multiple: true
+      - name: Write the checksums of the native libraries
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: >-
+          python3 scripts/ci/release/elixir_checksums.py --version "$VERSION"
+          --artifacts dist/nif --output packages/elixir/checksum-Elixir.Spikard.Native.exs
+      # ~keep mix.exs lists Cargo.lock, and the rewrite deletes it because crates.io does not serve this version yet. The
+      # ~keep committed lock file pins every other dependency; cargo adds the registry source of the spikard crates.
+      - name: Keep the lock file of the NIF crate
+        run: cp packages/elixir/native/spikard_nif/Cargo.lock "$RUNNER_TEMP/Cargo.lock"
+      - uses: xberg-io/actions/rewrite-native-deps@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          lang: elixir
+          require-registry: "false"
+      - name: Restore the lock file of the NIF crate
+        run: cp "$RUNNER_TEMP/Cargo.lock" packages/elixir/native/spikard_nif/Cargo.lock
+      - uses: xberg-io/actions/build-elixir-hex@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        id: hex
+        with:
+          package-dir: packages/elixir
+          nif-crate-path: packages/elixir/native/spikard_nif
+          rewrite-native-deps: "false"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-hex
+          path: ${{ steps.hex.outputs.archive-path }}
+          if-no-files-found: error
+          retention-days: 30
+
+  package-crates:
+    name: Package the crates
+    # ~keep `cargo package` builds each crate from its own archive, against the other archives instead of crates.io.
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+      - name: Package every crate
+        run: >-
+          cargo package --locked
+          -p spikard-core -p spikard-http -p spikard-graphql -p spikard -p spikard-codegen -p spikard-cli -p spikard-ffi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-crates
+          path: target/package/*.crate
+          if-no-files-found: error
+          retention-days: 30
+
+  build-go-ffi:
+    name: Build Go FFI library (${{ matrix.platform }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux-x86_64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, platform: linux-aarch64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-26, platform: macos-arm64, target: aarch64-apple-darwin }
+          - { os: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          target: ${{ matrix.target }}
+      - name: Setup Zig for glibc 2.28 floor
+        if: contains(matrix.target, '-linux-gnu')
+        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - name: Install cargo-zigbuild for glibc 2.28 floor
+        if: contains(matrix.target, '-linux-gnu')
+        shell: bash
+        run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
+      - uses: xberg-io/actions/build-go-ffi@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          target: ${{ matrix.target }}
+          crate-name: spikard-ffi
+          lib-name: spikard_ffi
+          header-path: crates/spikard-ffi/include/spikard.h
+          archive-name: spikard-go-ffi-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}.tar.gz
+          output-dir: dist/go
+          glibc-version: ${{ contains(matrix.target, '-linux-gnu') && '2.28' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-go-ffi-${{ matrix.platform }}
+          path: dist/go/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  build-c-ffi:
+    name: Build C FFI distribution (${{ matrix.platform }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux-x86_64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, platform: linux-aarch64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-26, platform: macos-arm64, target: aarch64-apple-darwin }
+          - { os: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          target: ${{ matrix.target }}
+      - name: Setup Zig for glibc 2.28 floor
+        if: contains(matrix.target, '-linux-gnu')
+        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - name: Install cargo-zigbuild for glibc 2.28 floor
+        if: contains(matrix.target, '-linux-gnu')
+        shell: bash
+        run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
+      - uses: xberg-io/actions/build-rust-ffi@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          crate-name: spikard-ffi
+          target: ${{ matrix.target }}
+          glibc-version: ${{ contains(matrix.target, '-linux-gnu') && '2.28' || '' }}
+      - name: Stage C FFI distribution
+        env:
+          TARGET: ${{ matrix.target }}
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="spikard-ffi-${PLATFORM}"
+          mkdir -p "$STAGE/lib" "$STAGE/include"
+          find "target/${TARGET}/release" -maxdepth 1 -type f \
+            \( -name 'libspikard_ffi.*' -o -name 'spikard_ffi.dll' \) \
+            -exec cp {} "$STAGE/lib/" \;
+          cp crates/spikard-ffi/include/spikard.h "$STAGE/include/"
+          cp LICENSE "$STAGE/" 2>/dev/null || true
+          mkdir -p dist/c-ffi
+          tar -czf "dist/c-ffi/spikard-c-ffi-${VERSION}-${PLATFORM}.tar.gz" "$STAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-c-ffi-${{ matrix.platform }}
+          path: dist/c-ffi/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  build-java-natives:
+    name: Build Java natives (${{ matrix.classifier }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, classifier: linux-x86_64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, classifier: linux-aarch64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-26, classifier: macos-arm64, target: aarch64-apple-darwin }
+          - { os: windows-latest, classifier: windows-x86_64, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          target: ${{ matrix.target }}
+      - name: Setup Zig for glibc 2.28 floor
+        if: contains(matrix.target, '-linux-gnu')
+        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - name: Install cargo-zigbuild for glibc 2.28 floor
+        if: contains(matrix.target, '-linux-gnu')
+        shell: bash
+        run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
+      - uses: xberg-io/actions/build-java-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          target: ${{ matrix.target }}
+          crate-name: spikard-ffi
+          lib-name: spikard_ffi
+          classifier: ${{ matrix.classifier }}
+          glibc-version: ${{ contains(matrix.target, '-linux-gnu') && '2.28' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-java-natives-${{ matrix.classifier }}
+          path: dist/java-natives
+          if-no-files-found: error
+          retention-days: 30
+
+  build-android-natives:
+    name: Build Android natives
+    needs: prepare
+    # Android natives are always NDK cross-compiled on one Linux runner (unlike the
+    # per-OS java matrix), so a single job builds every ABI.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+      - uses: xberg-io/actions/setup-android-ndk@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: xberg-io/actions/build-android-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          crate-name: spikard-jni
+          lib-name: spikard_jni
+          # ABIs must match the jniLibs/<abi>/ dirs in the generated build.gradle.kts.
+          abis: arm64-v8a,x86_64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-android-natives
+          path: dist/android-natives
+          if-no-files-found: error
+          retention-days: 30
+
+  build-csharp-natives:
+    name: Build C# natives (${{ matrix.rid }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # ~keep runtime.json names a Spikard.runtime.<rid> package for each of these. osx-x64 and win-arm64 are
+        # ~keep cross-compiled.
+        include:
+          - { os: ubuntu-latest, rid: linux-x64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-26, rid: osx-arm64, target: aarch64-apple-darwin }
+          - { os: macos-26, rid: osx-x64, target: x86_64-apple-darwin }
+          - { os: windows-latest, rid: win-x64, target: x86_64-pc-windows-msvc }
+          - { os: windows-latest, rid: win-arm64, target: aarch64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          target: ${{ matrix.target }}
+      - name: Setup Zig for glibc 2.28 floor
+        if: contains(matrix.target, '-linux-gnu')
+        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - name: Install cargo-zigbuild for glibc 2.28 floor
+        if: contains(matrix.target, '-linux-gnu')
+        shell: bash
+        run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
+      - uses: xberg-io/actions/build-csharp-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          target: ${{ matrix.target }}
+          crate-name: spikard-ffi
+          lib-name: spikard_ffi
+          rid: ${{ matrix.rid }}
+          glibc-version: ${{ contains(matrix.target, '-linux-gnu') && '2.28' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: csharp-natives-${{ matrix.rid }}
+          path: dist/csharp-natives
+          if-no-files-found: error
+          retention-days: 30
+
+  package-java:
+    name: Package the Java package
+    # ~keep Maven Central needs signed files, so publish-maven builds the package again from the same commit and natives.
+    # ~keep This job finds a package that does not build before anything is published.
+    needs: [prepare, build-java-natives]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: java
+      - uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-java-natives-*
+          path: dist/java-natives
+          merge-multiple: true
+      # ~keep NativeLib loads /natives/<classifier>/<library> from the jar.
+      - uses: xberg-io/actions/stage-java-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          artifacts-dir: dist/java-natives
+          resources-dir: packages/java/src/main/resources/natives
+          required-classifiers: linux-x86_64 linux-aarch64 macos-arm64 windows-x86_64
+          lib-name: spikard_ffi
+      - name: Package
+        run: mvn -B -DskipTests -f packages/java/pom.xml package
+
+  package-kotlin:
+    name: Package the Kotlin package
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
@@ -876,587 +1052,104 @@ jobs:
         with:
           java-version: "25"
           gradle-version: "9.1.0"
-      - name: Build Kotlin package
+      - name: Build
         run: |
-          # ~keep Host FFI build so any Gradle test that dlopens spikard_ffi resolves it.
+          # ~keep A Gradle test that loads spikard_ffi finds it in target/release.
           cargo build --release -p spikard-ffi
-          cd packages/kotlin && gradle build --no-daemon && cd ../..
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package-targets
-          path: |
-            packages/kotlin/build/libs/*.jar
-
-  upload-release-assets:
-    name: Upload release assets
-    needs: [prepare, build-cli, build-go-ffi, build-c-ffi, build-elixir]
-    if: ${{ always() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: dist/release-assets
-          merge-multiple: true
-      - uses: xberg-io/actions/upload-release-assets@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tag: ${{ needs.prepare.outputs.tag }}
-          working-directory: dist/release-assets
-          assets: |
-            spikard-cli-*.tar.gz
-            spikard-cli-*.zip
-            spikard-*-ffi-*.tar.gz
-            libspikard_nif-*.tar.gz
-          fail-if-empty: "false"
-          clobber: ${{ needs.prepare.outputs.force_republish }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-  verify-binstall:
-    name: Verify cargo-binstall install
-    needs: [prepare, upload-release-assets]
-    if: ${{ needs.prepare.outputs.release_cli == 'true' && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.upload-release-assets.result == 'success' }}
-    uses: xberg-io/actions/.github/workflows/reusable-binstall-verify.yml@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-    with:
-      package-name: spikard-cli
-      binary-name: spikard
-      manifest-path: crates/spikard-cli
-      checkout-ref: ${{ needs.prepare.outputs.checkout_ref }}
-      smoke-command: |
-        spikard --version
-
-  publish-crates:
-    name: Publish crates.io packages
-    needs: [prepare, validate-versions, check-registries]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_crates == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.crates_core_exists != 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-      - uses: xberg-io/actions/publish-crates@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          crates: "spikard-core spikard-http spikard-graphql spikard spikard-codegen spikard-cli spikard-ffi"
-          version: ${{ needs.prepare.outputs.version }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-      # ~keep Poll the crates.io sparse index for each workspace member that
-      # ~keep binding crates depend on. Without this, the binding-build jobs
-      # ~keep immediately run alef vendor's `cargo update -p <name>` + `cargo
-      # ~keep metadata --locked` validation against an index that hasn't seen
-      # ~keep the newly-published version yet, producing the misleading
-      # ~keep "workspace-member version not yet published — publish core
-      # ~keep crates first" error after publish-crates already succeeded.
-      - name: Wait for spikard-core indexing
-        if: ${{ needs.prepare.outputs.dry_run != 'true' }}
-        uses: xberg-io/actions/wait-for-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: cratesio
-          package: spikard-core
-          version: ${{ needs.prepare.outputs.version }}
-      - name: Wait for spikard-http indexing
-        if: ${{ needs.prepare.outputs.dry_run != 'true' }}
-        uses: xberg-io/actions/wait-for-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: cratesio
-          package: spikard-http
-          version: ${{ needs.prepare.outputs.version }}
-      - name: Wait for spikard-graphql indexing
-        if: ${{ needs.prepare.outputs.dry_run != 'true' }}
-        uses: xberg-io/actions/wait-for-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: cratesio
-          package: spikard-graphql
-          version: ${{ needs.prepare.outputs.version }}
-      - name: Wait for spikard indexing
-        if: ${{ needs.prepare.outputs.dry_run != 'true' }}
-        uses: xberg-io/actions/wait-for-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: cratesio
-          package: spikard
-          version: ${{ needs.prepare.outputs.version }}
-
-  publish-pypi:
-    name: Publish PyPI
-    needs: [prepare, check-registries, build-python-sdist, test-python-wheels]
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_python == 'true' && needs.build-python-sdist.result == 'success' && needs.test-python-wheels.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.pypi_exists != 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: dist/python
-          pattern: python-*
-          merge-multiple: true
-      - name: Spell the version the way PyPI does
-        id: version
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: echo "expected=$(sed -E 's/-alpha\./a/; s/-beta\./b/; s/-rc\./rc/' <<<"$VERSION")" >> "$GITHUB_OUTPUT"
-      - uses: xberg-io/actions/publish-pypi@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          packages-dir: dist/python
-          expected-version: ${{ steps.version.outputs.expected }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-
-  publish-node:
-    name: Publish Node
-    needs: [prepare, check-registries, build-node, build-node-typescript-defs, test-node-bindings]
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_node == 'true' && needs.build-node.result == 'success' && needs.build-node-typescript-defs.result == 'success' && needs.test-node-bindings.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.npm_node_exists != 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: node-bindings-*
-          path: node-artifacts
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: node-typescript-defs
-          path: typescript-defs
-      # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
-      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          install: "false"
-          config-ref: ${{ github.sha }}
-      - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry-url: "https://registry.npmjs.org/"
-      - name: Stage platform packages and main package
-        # ~keep Per-platform Node artifact layout: one tarball per target staging
-        # ~keep crates/spikard-node/npm/<platform>/. The main package needs an
-        # ~keep optionalDependencies map listing every platform sub-package so
-        # ~keep npm install resolves the correct binary per host. publish-npm@v1
-        # ~keep operates on a single package dir, so the staging is inlined here.
-        shell: bash
-        run: |
-          set -euo pipefail
-          rm -rf crates/spikard-node/npm
-          mkdir -p crates/spikard-node/npm
-          for pkg in node-artifacts/*.tar.gz; do
-            tar -xzf "${pkg}" -C crates/spikard-node
-          done
-          cp typescript-defs/index.js \
-             typescript-defs/index.d.ts \
-             typescript-defs/service.cjs \
-             crates/spikard-node/
-
-          # ~keep Pack each platform sub-package as a tarball alongside the main one.
-          cd crates/spikard-node/npm
-          for dir in */; do
-            if [ -f "$dir/package.json" ]; then
-              (cd "$dir" && pnpm pack && mv ./*.tgz ..)
-            fi
-          done
-          cd ../../..
-
-          # ~keep Stamp every optional dependency with the release version. The names stay as committed: a platform
-          # ~keep without a binary must fail the next step, not disappear from the list.
-          jq '.version as $version | .optionalDependencies |= map_values($version)' \
-            crates/spikard-node/package.json > "$RUNNER_TEMP/package.json"
-          mv "$RUNNER_TEMP/package.json" crates/spikard-node/package.json
-      - name: Check that every platform package holds a binary
-        uses: xberg-io/actions/verify-platform-packages@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          manifest-path: crates/spikard-node/package.json
-          mode: binaries
-      - name: Publish platform sub-packages
-        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        with:
-          packages-dir: crates/spikard-node/npm
-          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
-          expected-version: ${{ needs.prepare.outputs.version }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-      # ~keep Wait for the platform sub-packages to index before publishing the main
-      # ~keep package, whose optionalDependencies reference them — otherwise there is a
-      # ~keep window where `pnpm add @spikard/node` fails on unresolved deps.
-      - name: Wait until npm serves every platform package
-        if: ${{ needs.prepare.outputs.dry_run != 'true' }}
-        uses: xberg-io/actions/verify-platform-packages@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          manifest-path: crates/spikard-node/package.json
-          mode: registry
-          max-attempts: "60"
-      - name: Publish main @spikard/node package
-        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        with:
-          package-dir: crates/spikard-node
-          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
-          expected-version: ${{ needs.prepare.outputs.version }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-
-  publish-wasm:
-    name: Publish WASM
-    needs: [prepare, check-registries, build-wasm]
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_wasm == 'true' && needs.build-wasm.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.npm_wasm_exists != 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      # ~keep The checkout only supplies mise.toml and the workspace that setup-node-workspace installs,
-      # ~keep which writes the npm registry auth setup-node used to. It runs before the download,
-      # ~keep since a checkout cleans the workspace.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
-      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          install: "false"
-          config-ref: ${{ github.sha }}
-      - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          ignore-scripts: "true"
-          registry-url: "https://registry.npmjs.org"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: wasm-package
-          path: dist/wasm
-      - uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        with:
-          packages-dir: dist/wasm
-          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
-          expected-version: ${{ needs.prepare.outputs.version }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-
-  publish-rubygems:
-    name: Publish RubyGems
-    needs: [prepare, check-registries, test-ruby-gems]
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_ruby == 'true' && needs.test-ruby-gems.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.ruby_exists != 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: rubygems-*
-          path: dist
-          # ~keep No merge-multiple: the canonical linux-x86_64 builder also ships the
-          # ~keep fallback source gem spikard-<version>.gem, whose basename collides
-          # ~keep across runners. publish-rubygems globs recursively and dedupes.
-      # ~keep No checkout here, so no mise.toml: the version is mise.toml's Ruby, spelled out.
-      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tools: ruby=3.4.12
-      # ~keep Trusted publishing (OIDC) needs a recent RubyGems; the runner's bundled
-      # ~keep version can be too old for configure-rubygems-credentials.
-      - name: Update RubyGems for OIDC trusted publishing
-        run: gem update --system
-      - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
-      - name: Spell the version the way RubyGems does
-        id: version
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: echo "expected=$(sed -E 's/-(alpha|beta|rc)\./.pre.\1./' <<<"$VERSION")" >> "$GITHUB_OUTPUT"
-      - uses: xberg-io/actions/publish-rubygems@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          gems-dir: dist
-          expected-version: ${{ steps.version.outputs.expected }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-
-  publish-packagist:
-    name: Publish Packagist
-    needs: [prepare, check-registries, upload-php-pie-release]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_php == 'true' && (needs.prepare.outputs.dry_run == 'true' || needs.upload-php-pie-release.result == 'success') && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.php_exists != 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: xberg-io/actions/publish-packagist@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        env:
-          PACKAGIST_USERNAME: ${{ secrets.PACKAGIST_USERNAME }}
-          PACKAGIST_TOKEN: ${{ secrets.PACKAGIST_TOKEN }}
-        with:
-          packagist-username: ${{ secrets.PACKAGIST_USERNAME }}
-          package-name: goldziher/spikard
-          version: ${{ needs.prepare.outputs.version }}
-          repository-url: https://github.com/Goldziher/spikard
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-
-  publish-hex:
-    name: Publish Hex
-    needs: [prepare, check-registries, build-elixir, upload-release-assets]
-    # ~keep Excludes dry-runs: generate-elixir-checksums (required for mix hex.build's
-    # ~keep checksum-*.exs files-list entry) downloads the per-platform NIF tarballs
-    # ~keep from the GitHub Release, which upload-release-assets only attaches on a
-    # ~keep real tag release.
-    if: ${{ !cancelled() && needs.prepare.outputs.release_elixir == 'true' && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.build-elixir.result == 'success' && needs.upload-release-assets.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.hex_exists != 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          elixir-version: "1.18"
-          otp-version: "27"
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-      # ~keep Generate the RustlerPrecompiled checksum file (checksum-Elixir.Spikard.Native.exs)
-      # ~keep by downloading the per-platform NIF tarballs that upload-release-assets attached
-      # ~keep to the GitHub Release. mix.exs lists `checksum-*.exs` in its files: glob, so this
-      # ~keep must exist before `mix hex.build` runs or the build fails with "Missing files".
-      # ~keep Targets must match the assets actually uploaded (the build-elixir matrix builds
-      # ~keep these four triples; Windows is msvc, matching the uploaded artifact name).
-      - name: Generate NIF checksum file
-        uses: xberg-io/actions/generate-elixir-checksums@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          github-repo: ${{ github.repository }}
-          tag: ${{ needs.prepare.outputs.tag }}
-          version: ${{ needs.prepare.outputs.version }}
-          lib-name: spikard_nif
-          nif-versions: "2.16,2.17"
-          targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,aarch64-apple-darwin,x86_64-pc-windows-msvc
-          output-path: packages/elixir/checksum-Elixir.Spikard.Native.exs
-      # ~keep Build the Hex source tarball with the NIF crate's workspace path-deps
-      # ~keep rewritten to registry version-deps, so the published package compiles
-      # ~keep standalone when a consumer has no precompiled NIF. On dry-runs the
-      # ~keep rewrite is skipped (the version isn't on crates.io yet) and a Cargo.lock
-      # ~keep is generated from the workspace instead. Leaves the rewritten tree for
-      # ~keep the publish-hex step's `mix hex.publish` to package.
-      - uses: xberg-io/actions/build-elixir-hex@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          package-dir: packages/elixir
-          nif-crate-path: packages/elixir/native/spikard_nif
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-      - uses: xberg-io/actions/publish-hex@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        env:
-          HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
-        with:
-          package-dir: packages/elixir
-          expected-version: ${{ needs.prepare.outputs.version }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-
-  publish-maven:
-    name: Publish Maven
-    needs: [prepare, check-registries, build-java-natives]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_java == 'true' && needs.build-java-natives.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_java_exists != 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
-      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tools: java
-          config-ref: ${{ github.sha }}
-      - uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-      - name: Download Java natives (all classifiers)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: java-natives-*
-          path: dist/java-natives
-          merge-multiple: true
-      - name: Stage natives into Java resources
-        shell: bash
-        run: |
-          set -euo pipefail
-          dest=packages/java/src/main/resources/natives
-          rm -rf "$dest"
-          mkdir -p "$dest"
-          cp -R dist/java-natives/. "$dest/"
-          # build-java-natives@v1 artifacts nest classifiers under an extra `native/`
-          # directory; flatten it so files land at natives/<rid>/lib… which is exactly
-          # where NativeLib loads from (/natives/<rid>/). Without this the jar ships
-          # natives/native/<rid>/… and the loader never finds them (UnsatisfiedLinkError).
-          if [ -d "$dest/native" ]; then
-            cp -R "$dest/native/." "$dest/"
-            rm -rf "$dest/native"
-          fi
-          find "$dest" -type f
-      - name: Package Java JAR with bundled natives
-        run: cd packages/java && mvn -B -DskipTests package
-      - uses: xberg-io/actions/publish-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        env:
-          MAVEN_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
-          MAVEN_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
-          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-        with:
-          pom-file: packages/java/pom.xml
-          expected-version: ${{ needs.prepare.outputs.version }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-
-  publish-kotlin:
-    name: Publish Kotlin
-    needs: [prepare, check-registries, build-jvm-dotnet-dart-swift-zig]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_kotlin == 'true' && needs.build-jvm-dotnet-dart-swift-zig.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_kotlin_exists != 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        env:
-          MAVEN_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
-          MAVEN_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
-          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          gradle build --no-daemon -p packages/kotlin
+      - name: Check the version it would publish
+        uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           working-directory: packages/kotlin
-          # ~keep build.gradle.kts applies the vanniktech maven-publish plugin, so the
-          # ~keep action's default `publishAndReleaseToMavenCentral` task uploads with
-          # ~keep publishingType=AUTOMATIC and auto-releases the Central Portal
-          # ~keep deployment (no manual staging-close step).
           expected-version: ${{ needs.prepare.outputs.version }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
+          dry-run: "true"
 
-  publish-android:
-    name: Publish Android AAR
-    needs: [prepare, check-registries, build-android-natives]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_kotlin_android == 'true' && needs.build-android-natives.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_android_exists != 'true') }}
+  package-android:
+    name: Package the Android package
+    needs: [prepare, build-android-natives]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: java
-          config-ref: ${{ github.sha }}
-      # com.android.library's assembleRelease (pulled in transitively by the
-      # publishAndReleaseToMavenCentral task) needs the Android SDK + accepted licenses.
       # ~keep The Android SDK stays on its setup action (org toolchain policy).
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Download Android natives (all ABIs)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # ~keep build.gradle.kts refuses a release build unless each ABI directory holds libspikard_jni.so.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: android-natives
-          path: dist/android-natives
-      - name: Stage jniLibs into Android package
-        shell: bash
-        run: |
-          set -euo pipefail
-          # build.gradle.kts declares jniLibs.srcDirs("src/main/jniLibs") and its
-          # validateJniLibsForRelease guard hard-fails assembleRelease unless each ABI
-          # dir holds libspikard_jni.so — so stage the pre-built natives here first.
-          dest=packages/kotlin-android/src/main/kotlin/dev/spikard/android/src/main/jniLibs
-          rm -rf "$dest"
-          mkdir -p "$dest"
-          # build-android-natives@v1 lays out {abi}/libspikard_jni.so, which is exactly
-          # the jniLibs/<abi>/ layout com.android.library bundles into the AAR.
-          cp -R dist/android-natives/. "$dest/"
-          find "$dest" -type f
-      - uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        env:
-          MAVEN_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
-          MAVEN_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
-          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          name: release-android-natives
+          path: packages/kotlin-android/src/main/kotlin/dev/spikard/android/src/main/jniLibs
+      - name: Build
+        run: gradle assembleRelease --no-daemon -p packages/kotlin-android/src/main/kotlin/dev/spikard/android
+      - name: Check the version it would publish
+        uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           working-directory: packages/kotlin-android/src/main/kotlin/dev/spikard/android
           expected-version: ${{ needs.prepare.outputs.version }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
+          dry-run: "true"
 
-  publish-nuget:
-    name: Publish NuGet
-    needs: [prepare, check-registries, build-csharp-natives]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_csharp == 'true' && needs.build-csharp-natives.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.nuget_exists != 'true') }}
+  package-nuget:
+    name: Package the NuGet packages
+    needs: [prepare, build-csharp-natives]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       # ~keep dotnet is a mise lock gap; setup-dotnet stays.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
-      - name: Download C# natives (all RIDs)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # ~keep The artifacts hold runtimes/<rid>/native/, which is where the project files look.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: csharp-natives-*
-          path: dist/csharp-natives
+          path: packages/csharp/Spikard
           merge-multiple: true
-      - name: Stage runtimes into csproj dir
-        shell: bash
-        run: |
-          set -euo pipefail
-          # ~keep The per-RID Spikard.Runtime csproj packs natives from
-          # ~keep ../Spikard/runtimes/<rid>/native/, so stage them under the meta package dir.
-          dest=packages/csharp/Spikard/runtimes
-          rm -rf "$dest"
-          mkdir -p "$dest"
-          # ~keep build-csharp-natives@v1 artifacts already carry runtimes/<rid>/native/ layout.
-          cp -R dist/csharp-natives/runtimes/. "$dest/"
-          find "$dest" -type f
       - name: Render runtime.json from the built runtimes
-        # ~keep Meta csproj's RequireRuntimeJson target hard-errors without this file. runtime.json is the graph that
-        # ~keep points each RID at its own package.
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+        # ~keep NuGet reads it to find the package with the native library of each platform.
         run: >-
           python3 scripts/ci/release/render_runtime_json.py --version "$VERSION"
           --runtimes packages/csharp/Spikard/runtimes --output packages/csharp/Spikard/runtime.json
-      - name: Pack NuGet (meta + per-RID runtime packages)
-        shell: bash
+      - name: Pack the managed package and one runtime package per platform
         run: |
-          set -euo pipefail
-          version='${{ needs.prepare.outputs.version }}'
-          out=dist/nuget
-          # Meta package: managed assembly + runtime.json RID-fallback graph (no natives).
-          dotnet pack packages/csharp/Spikard --configuration Release \
-            -p:Version="$version" --output "$out"
-          # Native half: one Spikard.runtime.<rid> package per staged RID. The RID set
-          # matches runtime.json, which is rendered from the same directories.
-          for rid_dir in packages/csharp/Spikard/runtimes/*/; do
-            rid="$(basename "$rid_dir")"
+          dotnet pack packages/csharp/Spikard --configuration Release -p:Version="$VERSION" --output dist/nuget
+          for directory in packages/csharp/Spikard/runtimes/*/; do
             dotnet pack packages/csharp/Spikard.Runtime --configuration Release \
-              -p:Version="$version" -p:PublishedRID="$rid" --output "$out"
+              -p:Version="$VERSION" -p:PublishedRID="$(basename "$directory")" --output dist/nuget
           done
-          ls -la "$out"
-      - uses: xberg-io/actions/publish-nuget@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          packages-dir: dist/nuget
-          nuget-user: nhirschfeld
-          expected-version: ${{ needs.prepare.outputs.version }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
+          name: release-nuget
+          path: dist/nuget/*.nupkg
+          if-no-files-found: error
+          retention-days: 30
 
-  publish-zig:
-    name: Publish Zig metadata
-    # ~keep Depends on build-c-ffi so the per-target FFI artifacts are available for
-    # ~keep multi-platform-ffi-dir bundling into the published Zig tarball.
+  package-zig:
+    name: Package the Zig package
     needs: [prepare, build-c-ffi]
-    # ~keep No zig_exists gate: Zig has no central registry, so the check-registries
-    # ~keep "exists" probe is a GitHub-release-tag lookup that is always true here.
-    # ~keep publish-zig is idempotent (update-existing), so it runs on every fresh tag.
-    if: ${{ !cancelled() && needs.prepare.outputs.release_zig == 'true' && needs.build-c-ffi.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      hash: ${{ steps.hash.outputs.hash }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
       - name: Download per-target C FFI artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: c-ffi-*
+          pattern: release-c-ffi-*
           path: dist/c-ffi-downloaded
-          merge-multiple: false
       - name: Lay out FFI artifacts for multi-platform Zig bundle
         shell: bash
         run: |
@@ -1482,8 +1175,8 @@ jobs:
             platform="${platform#spikard-ffi-}"
             rid="${RID_FOR[$platform]:-}"
             if [ -z "$rid" ]; then
-              echo "::warning::Unknown C FFI platform '$platform' — skipping"
-              rm -rf "$tmp"; continue
+              echo "::error::unknown C FFI platform '$platform'" >&2
+              exit 1
             fi
             mkdir -p "$out/$rid"
             cp "$stage_root"/lib/* "$out/$rid/"
@@ -1492,6 +1185,7 @@ jobs:
           done
           ls -la "$out"
           for d in "$out"/*/; do echo "--- $d ---"; ls -la "$d"; done
+      # ~keep A dry run of this action writes the tarball to RUNNER_TEMP and uploads nothing.
       - uses: xberg-io/actions/publish-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           working-directory: packages/zig
@@ -1501,592 +1195,32 @@ jobs:
           multi-platform-ffi-dir: ffi-artifacts
           module-name: spikard
           ffi-lib-name: spikard_ffi
-          update-release-notes: "true"
-          update-existing: "true"
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-
-  check-homebrew:
-    name: Check Homebrew tap for formula
-    needs: [prepare]
-    if: ${{ needs.prepare.outputs.release_homebrew == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      exists: ${{ steps.check.outputs.exists }}
-    steps:
-      - uses: xberg-io/actions/check-registry@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        id: check
-        with:
-          registry: homebrew
-          package: spikard
-          version: ${{ needs.prepare.outputs.version }}
-          tap-repo: Goldziher/homebrew-tap
-
-  publish-homebrew-formula:
-    name: Update Homebrew formula
-    # ~keep Depends on update-swift-package-manifest: that job force-moves the release
-    # ~keep tag to the Package.swift-checksum commit. The formula must be written AFTER
-    # ~keep the tag settles, pinned to the tag's FINAL commit, or the bottle builder
-    # ~keep rejects it ("<tag> should be <sha> but is actually <other>"). A skipped or
-    # ~keep failed swift job (release_swift false, non-tag) leaves the tag unmoved, which
-    # ~keep the live-revision resolution below handles correctly.
-    needs: [prepare, check-homebrew, publish-crates, update-swift-package-manifest]
-    if: |
-      always() &&
-      needs.prepare.outputs.release_homebrew == 'true' &&
-      needs.prepare.outputs.dry_run != 'true' &&
-      (needs.check-homebrew.outputs.exists != 'true' || needs.prepare.outputs.force_republish == 'true') &&
-      needs.publish-crates.result != 'failure' &&
-      needs.update-swift-package-manifest.result != 'failure'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout source repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-
-      - name: Checkout homebrew-tap
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Goldziher/homebrew-tap
-          token: ${{ secrets.HOMEBREW_TOKEN }}
-          path: homebrew-tap
-
-      - name: Resolve final tag revision
-        id: resolve_revision
-        env:
-          TAG: ${{ needs.prepare.outputs.tag }}
-        # ~keep Pin the formula to the tag's FINAL commit, not prepare.target_sha: the
-        # ~keep update-swift-package-manifest job (a dependency of this one) force-moves
-        # ~keep the release tag to the Package.swift-checksum commit. Resolving the live
-        # ~keep tag here keeps the formula revision equal to what the bottle builder sees.
+          update-release-notes: "false"
+          dry-run: "true"
+      - name: Compute the hash that build.zig.zon needs
+        id: hash
         run: |
-          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
-          SHA=$(git rev-parse "refs/tags/${TAG}^{commit}")
-          if [ -z "$SHA" ]; then
-            echo "Failed to resolve commit for tag ${TAG}" >&2
-            exit 1
-          fi
-          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
-          echo "Resolved ${TAG} -> ${SHA}"
-
-      - name: Update formula files
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          REVISION: ${{ steps.resolve_revision.outputs.sha }}
-          TAP_DIR: ${{ github.workspace }}/homebrew-tap
-        run: bash scripts/publish/update-homebrew-formula.sh
-
-      - name: Commit and push to tap
-        working-directory: homebrew-tap
-        env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
-        run: |
-          git config user.name "spikard-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet Formula/; then
-            echo "No formula changes; skipping commit."
-            exit 0
-          fi
-          git add Formula/spikard.rb
-          git commit -m "spikard ${{ needs.prepare.outputs.version }}"
-          git push origin HEAD
-
-  homebrew-bottles:
-    name: Build Homebrew bottle (${{ matrix.bottle_tag }})
-    needs: [prepare, publish-homebrew-formula]
-    if: |
-      always() &&
-      needs.prepare.outputs.dry_run != 'true' &&
-      needs.publish-homebrew-formula.result == 'success'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-26
-            bottle_tag: arm64_tahoe
-            install_brew: false
-          - os: ubuntu-latest
-            bottle_tag: x86_64_linux
-            install_brew: true
-          - os: ubuntu-24.04-arm
-            bottle_tag: arm64_linux
-            install_brew: true
-    steps:
-      - name: Checkout source repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-
-      - name: Install Homebrew (Linux)
-        if: ${{ matrix.install_brew }}
-        uses: xberg-io/actions/install-homebrew-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-
-      - name: Build bottles
-        uses: xberg-io/actions/homebrew-build-bottles@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tag: ${{ needs.prepare.outputs.tag }}
-          version: ${{ needs.prepare.outputs.version }}
-          # ~keep brew tap name (maps to the Goldziher/homebrew-tap repo); brew adds the homebrew- prefix.
-          tap: Goldziher/tap
-          formulas: spikard
-          out-dir: ${{ github.workspace }}/bottle-json
-          github-repo: Goldziher/spikard
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload bottle JSON manifests
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: homebrew-bottle-json-${{ matrix.bottle_tag }}
-          path: ${{ github.workspace }}/bottle-json/*.json
-          if-no-files-found: error
-
-  publish-homebrew-bottles:
-    name: Merge Homebrew bottle DSL
-    needs: [prepare, publish-homebrew-formula, homebrew-bottles]
-    if: |
-      always() &&
-      needs.prepare.outputs.dry_run != 'true' &&
-      needs.publish-homebrew-formula.result == 'success' &&
-      needs.homebrew-bottles.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout source repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-
-      - name: Checkout homebrew-tap
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Goldziher/homebrew-tap
-          token: ${{ secrets.HOMEBREW_TOKEN }}
-          path: homebrew-tap
-
-      - name: Download all bottle JSON manifests
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: ${{ github.workspace }}/bottle-json
-          pattern: homebrew-bottle-json-*
-          merge-multiple: true
-
-      - name: Merge bottle DSL into formulas
-        uses: xberg-io/actions/homebrew-merge-bottles@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tag: ${{ needs.prepare.outputs.tag }}
-          version: ${{ needs.prepare.outputs.version }}
-          tap-dir: ${{ github.workspace }}/homebrew-tap
-          json-dir: ${{ github.workspace }}/bottle-json
-          formulas: spikard
-          github-repo: Goldziher/spikard
-
-      - name: Commit and push bottle DSL
-        working-directory: homebrew-tap
-        env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
-        run: |
-          git config user.name "spikard-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet Formula/; then
-            echo "No bottle DSL changes; skipping commit."
-            exit 0
-          fi
-          git add Formula/spikard.rb
-          git commit -m "spikard ${{ needs.prepare.outputs.version }}: add bottle DSL"
-          git push origin HEAD
-
-  swift-artifactbundle:
-    name: Build Swift artifact bundle
-    needs: prepare
-    if: ${{ needs.prepare.outputs.release_swift == 'true' }}
-    runs-on: macos-26
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-          fetch-depth: 0
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-      - uses: xberg-io/actions/build-swift-artifactbundle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        id: bundle
-        with:
-          crate-name: spikard-swift
-          artifact-name: Spikard-rs
-          include-macos-x86_64: "false"
-          include-ios-x86_64: "false"
+          # ~keep `zig fetch` looks for a build.zig in the current directory.
+          scratch="$(mktemp -d)"
+          cd "$scratch"
+          zig init
+          hash="$(zig fetch "$RUNNER_TEMP/spikard-zig-v$VERSION.tar.gz")"
+          [[ -n "$hash" ]]
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: swift-artifactbundle
-          path: ${{ steps.bundle.outputs.bundle-zip }}
+          name: release-zig
+          path: ${{ runner.temp }}/spikard-zig-v*.tar.gz
           if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: swift-checksum
-          path: ${{ steps.bundle.outputs.checksum-file }}
-          if-no-files-found: error
-          retention-days: 14
-
-  swift-package:
-    name: Build Swift package
-    needs: prepare
-    if: ${{ needs.prepare.outputs.release_swift == 'true' }}
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-          fetch-depth: 0
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-      - uses: xberg-io/actions/build-swift-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          package-dir: packages/swift
-          crate-name: spikard-swift
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: swift-package
-          path: packages/swift
-          retention-days: 14
-
-  update-swift-package-manifest:
-    name: Update Swift Package.swift manifest with version and checksum
-    needs: [prepare, swift-artifactbundle]
-    if: ${{ needs.prepare.outputs.release_swift == 'true' && needs.prepare.outputs.is_tag == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-          fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
-          persist-credentials: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: swift-checksum
-          path: swift-checksums
-      - name: Update Package.swift with version and checksum
-        run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
-          CHECKSUM=$(cat swift-checksums/*.checksum | tr -d '[:space:]')
-          sed -i "s/__ALEF_SWIFT_VERSION__/${VERSION}/g" Package.swift
-          sed -i "s/__ALEF_SWIFT_CHECKSUM__/${CHECKSUM}/g" Package.swift
-          echo "Updated Package.swift:"
-          head -40 Package.swift
-      - name: Commit and push Package.swift
-        run: |
-          git config user.name "spikard-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Package.swift
-          # ~keep A re-run of an already-published tag checks out a Package.swift whose placeholders
-          # ~keep were already substituted, so `git add` stages nothing and a bare `git commit` exits 1,
-          # ~keep aborting the job before the tag/branch pushes below. Skip the commit instead.
-          if git diff --cached --quiet; then
-            echo "Package.swift already carries this version and checksum; skipping commit"
-          else
-            git commit -m "chore(swift): update Package.swift with checksum for v${{ needs.prepare.outputs.version }}"
-          fi
-          git tag -f "${{ needs.prepare.outputs.tag }}"
-          git push origin -f "refs/tags/${{ needs.prepare.outputs.tag }}"
-          # ~keep Also publish the checksummed commit to a release/swift/<version> branch. The
-          # ~keep alef-generated Swift e2e/test-app pins `branch: "release/swift/<version>"`, so this
-          # ~keep ref must exist for SwiftPM to resolve the package with the substituted checksum.
-          git push origin -f "HEAD:refs/heads/release/swift/${{ needs.prepare.outputs.version }}"
-
-  upload-swift-bundle:
-    name: Upload Swift artifact bundle to GitHub Release
-    needs: [prepare, swift-artifactbundle]
-    if: ${{ needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.swift-artifactbundle.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: swift-artifactbundle
-          path: dist/swift-bundle
-      - uses: xberg-io/actions/upload-release-assets@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tag: ${{ needs.prepare.outputs.tag }}
-          working-directory: dist/swift-bundle
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          assets: "*.zip"
-          clobber: ${{ needs.prepare.outputs.force_republish }}
-
-  upload-php-pie-release:
-    name: Upload PHP PIE archives to GitHub Release
-    needs: [prepare, build-php]
-    # ~keep !cancelled(): without it this job is skipped whenever publish-crates, which build-php needs, is skipped.
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.build-php.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: php-package-*
-          path: dist/php-package
-          merge-multiple: true
-      - uses: xberg-io/actions/upload-release-assets@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tag: ${{ needs.prepare.outputs.tag }}
-          working-directory: dist/php-package
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-          clobber: ${{ needs.prepare.outputs.force_republish }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          assets: |
-            php_*.tgz
-            php_*.tgz.sha256
-
-  build-go-ffi:
-    name: Build Go FFI library (${{ matrix.platform }})
-    needs: prepare
-    if: ${{ needs.prepare.outputs.release_go == 'true' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, platform: linux-x86_64, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, platform: linux-aarch64, target: aarch64-unknown-linux-gnu }
-          - { os: macos-26, platform: macos-arm64, target: aarch64-apple-darwin }
-          - { os: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-          target: ${{ matrix.target }}
-      - name: Setup Zig for glibc 2.28 floor
-        if: contains(matrix.target, '-linux-gnu')
-        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-      - name: Install cargo-zigbuild for glibc 2.28 floor
-        if: contains(matrix.target, '-linux-gnu')
-        shell: bash
-        run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
-      - uses: xberg-io/actions/build-go-ffi@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          target: ${{ matrix.target }}
-          crate-name: spikard-ffi
-          lib-name: spikard_ffi
-          header-path: crates/spikard-ffi/include/spikard.h
-          archive-name: spikard-go-ffi-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}.tar.gz
-          output-dir: dist/go
-          glibc-version: ${{ contains(matrix.target, '-linux-gnu') && '2.28' || '' }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: go-ffi-${{ matrix.platform }}
-          path: dist/go/*.tar.gz
-          if-no-files-found: error
-          retention-days: 14
-
-  build-c-ffi:
-    name: Build C FFI distribution (${{ matrix.platform }})
-    needs: prepare
-    if: ${{ needs.prepare.outputs.release_c_ffi == 'true' || needs.prepare.outputs.release_zig == 'true' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, platform: linux-x86_64, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, platform: linux-aarch64, target: aarch64-unknown-linux-gnu }
-          - { os: macos-26, platform: macos-arm64, target: aarch64-apple-darwin }
-          - { os: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-          target: ${{ matrix.target }}
-      - name: Setup Zig for glibc 2.28 floor
-        if: contains(matrix.target, '-linux-gnu')
-        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-      - name: Install cargo-zigbuild for glibc 2.28 floor
-        if: contains(matrix.target, '-linux-gnu')
-        shell: bash
-        run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
-      - uses: xberg-io/actions/build-rust-ffi@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          crate-name: spikard-ffi
-          target: ${{ matrix.target }}
-          glibc-version: ${{ contains(matrix.target, '-linux-gnu') && '2.28' || '' }}
-      - name: Stage C FFI distribution
-        env:
-          TARGET: ${{ matrix.target }}
-          PLATFORM: ${{ matrix.platform }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          STAGE="spikard-ffi-${PLATFORM}"
-          mkdir -p "$STAGE/lib" "$STAGE/include"
-          find "target/${TARGET}/release" -maxdepth 1 -type f \
-            \( -name 'libspikard_ffi.*' -o -name 'spikard_ffi.dll' \) \
-            -exec cp {} "$STAGE/lib/" \;
-          cp crates/spikard-ffi/include/spikard.h "$STAGE/include/"
-          cp LICENSE "$STAGE/" 2>/dev/null || true
-          mkdir -p dist/c-ffi
-          tar -czf "dist/c-ffi/spikard-c-ffi-${{ needs.prepare.outputs.version }}-${PLATFORM}.tar.gz" "$STAGE"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: c-ffi-${{ matrix.platform }}
-          path: dist/c-ffi/*.tar.gz
-          if-no-files-found: error
-          retention-days: 14
-
-  build-java-natives:
-    name: Build Java natives (${{ matrix.classifier }})
-    needs: prepare
-    if: ${{ needs.prepare.outputs.release_java == 'true' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, classifier: linux-x86_64, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, classifier: linux-aarch64, target: aarch64-unknown-linux-gnu }
-          - { os: macos-26, classifier: macos-arm64, target: aarch64-apple-darwin }
-          - { os: windows-latest, classifier: windows-x86_64, target: x86_64-pc-windows-msvc }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-          target: ${{ matrix.target }}
-      - name: Setup Zig for glibc 2.28 floor
-        if: contains(matrix.target, '-linux-gnu')
-        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-      - name: Install cargo-zigbuild for glibc 2.28 floor
-        if: contains(matrix.target, '-linux-gnu')
-        shell: bash
-        run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
-      - uses: xberg-io/actions/build-java-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          target: ${{ matrix.target }}
-          crate-name: spikard-ffi
-          lib-name: spikard_ffi
-          classifier: ${{ matrix.classifier }}
-          glibc-version: ${{ contains(matrix.target, '-linux-gnu') && '2.28' || '' }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: java-natives-${{ matrix.classifier }}
-          path: dist/java-natives
-          if-no-files-found: error
-          retention-days: 14
-
-  build-android-natives:
-    name: Build Android natives
-    needs: prepare
-    if: ${{ needs.prepare.outputs.release_kotlin_android == 'true' }}
-    # Android natives are always NDK cross-compiled on one Linux runner (unlike the
-    # per-OS java matrix), so a single job builds every ABI.
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-      - uses: xberg-io/actions/setup-android-ndk@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          targets: aarch64-linux-android,x86_64-linux-android
-      - uses: xberg-io/actions/build-android-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          crate-name: spikard-jni
-          lib-name: spikard_jni
-          # ABIs must match the jniLibs/<abi>/ dirs in the generated build.gradle.kts.
-          abis: arm64-v8a,x86_64
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-natives
-          path: dist/android-natives
-          if-no-files-found: error
-          retention-days: 14
-
-  build-csharp-natives:
-    name: Build C# natives (${{ matrix.rid }})
-    needs: prepare
-    if: ${{ needs.prepare.outputs.release_csharp == 'true' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # ~keep runtime.json names a Spikard.runtime.<rid> package for each of these. osx-x64 and win-arm64 are
-        # ~keep cross-compiled.
-        include:
-          - { os: ubuntu-latest, rid: linux-x64, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, rid: linux-arm64, target: aarch64-unknown-linux-gnu }
-          - { os: macos-26, rid: osx-arm64, target: aarch64-apple-darwin }
-          - { os: macos-26, rid: osx-x64, target: x86_64-apple-darwin }
-          - { os: windows-latest, rid: win-x64, target: x86_64-pc-windows-msvc }
-          - { os: windows-latest, rid: win-arm64, target: aarch64-pc-windows-msvc }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-          target: ${{ matrix.target }}
-      - name: Setup Zig for glibc 2.28 floor
-        if: contains(matrix.target, '-linux-gnu')
-        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-      - name: Install cargo-zigbuild for glibc 2.28 floor
-        if: contains(matrix.target, '-linux-gnu')
-        shell: bash
-        run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
-      - uses: xberg-io/actions/build-csharp-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          target: ${{ matrix.target }}
-          crate-name: spikard-ffi
-          lib-name: spikard_ffi
-          rid: ${{ matrix.rid }}
-          glibc-version: ${{ contains(matrix.target, '-linux-gnu') && '2.28' || '' }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: csharp-natives-${{ matrix.rid }}
-          path: dist/csharp-natives
-          if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
   dart-server-natives:
     name: Build Dart server native (${{ matrix.rid }})
-    needs: [prepare, check-registries]
-    if: ${{ needs.prepare.outputs.release_dart == 'true' && (needs.check-registries.outputs.pub_exists != 'true' || needs.prepare.outputs.force_republish == 'true') }}
+    needs: prepare
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -2097,16 +1231,15 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc, rid: windows-x64, lib: spikard_dart.dll }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-          fetch-depth: 0
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
           target: ${{ matrix.target }}
       - name: Build Dart server native
         shell: bash
-        run: cargo build --locked --manifest-path packages/dart/rust/Cargo.toml --release --target "${{ matrix.target }}"
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo build --locked --manifest-path packages/dart/rust/Cargo.toml --release --target "$TARGET"
       - name: Stage native library
         shell: bash
         env:
@@ -2121,19 +1254,17 @@ jobs:
           name: dart-server-${{ matrix.rid }}
           path: dist/server-natives
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
   dart-package:
     name: Build Dart package
-    needs: [prepare, check-registries]
-    if: ${{ needs.prepare.outputs.release_dart == 'true' && (needs.check-registries.outputs.pub_exists != 'true' || needs.prepare.outputs.force_republish == 'true') }}
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-          fetch-depth: 0
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
@@ -2156,14 +1287,15 @@ jobs:
             packages/dart
             !packages/dart/rust/target
           include-hidden-files: true
-          retention-days: 14
+          retention-days: 30
 
   assemble-dart-bundle:
     name: Assemble Dart package with native artifacts
-    needs: [prepare, dart-package, dart-server-natives, check-registries]
-    if: ${{ needs.prepare.outputs.release_dart == 'true' && needs.prepare.outputs.is_tag == 'true' && (needs.check-registries.outputs.pub_exists != 'true' || needs.prepare.outputs.force_republish == 'true') }}
+    needs: [prepare, dart-package, dart-server-natives]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -2211,135 +1343,800 @@ jobs:
           find packages/dart/lib/src/native -type f
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dart-package-assembled
-          # ~keep Exclude the 8 GB Rust build tree and keep hidden files so .pubignore
-          # ~keep (which excludes rust/) reaches the publish-pubdev workflow.
+          name: release-dart
+          # ~keep Hidden files: .pubignore must reach the publish workflow.
           path: |
             packages/dart
             !packages/dart/rust/target
           include-hidden-files: true
-          retention-days: 7
+          retention-days: 30
 
-  trigger-pubdev:
-    name: Trigger pub.dev publish workflow
-    needs: [prepare, check-registries, assemble-dart-bundle]
-    if: ${{ needs.prepare.outputs.release_dart == 'true' && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && (needs.check-registries.outputs.pub_exists != 'true' || needs.prepare.outputs.force_republish == 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  swift-artifactbundle:
+    name: Get the Swift artifact bundle
+    # ~keep Package.swift at the tag names the checksum of the bundle, so publish-prepare.yaml builds it before the tag
+    # ~keep exists and this job downloads that file. A rehearsal before the checksum is pinned builds one instead.
+    needs: prepare
+    runs-on: macos-26
+    timeout-minutes: 90
     permissions:
-      actions: write
+      actions: read
+      attestations: read
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      # ~keep The full history: the sources are compared with the commit the bundle was built from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python=3.14
+      - name: Read the pinned checksum
+        id: pin
+        env:
+          REQUIRE: ${{ github.event_name == 'push' && '--require-pin' || '' }}
+        run: python3 scripts/ci/release/swift_bundle.py status --version "$VERSION" ${REQUIRE:+"$REQUIRE"}
+      - name: Download the bundle that publish-prepare.yaml built
+        if: steps.pin.outputs.pinned == 'true'
+        env:
+          CHECKSUM: ${{ steps.pin.outputs.checksum }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/release/github.py swift-bundle "swift-bundle-$VERSION-$CHECKSUM" dist/swift
+      - name: Check the bundle against Package.swift and the sources
+        if: steps.pin.outputs.pinned == 'true'
+        run: python3 scripts/ci/release/swift_bundle.py verify --version "$VERSION" --bundle dist/swift
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        if: steps.pin.outputs.pinned != 'true'
+        with:
+          toolchain: "1.99.1"
+      - uses: xberg-io/actions/build-swift-artifactbundle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        if: steps.pin.outputs.pinned != 'true'
+        with:
+          crate-name: spikard-swift
+          artifact-name: Spikard-rs
+          output-dir: dist/swift
+          include-macos-x86_64: "false"
+          include-ios-x86_64: "false"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-swift
+          path: dist/swift/*.artifactbundle.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  swift-package:
+    name: Build Swift package
+    needs: prepare
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
       contents: read
     steps:
-      - name: Dispatch publish-pubdev workflow
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          REF: ${{ github.ref_name }}
-          RUN_ID: ${{ github.run_id }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: gh workflow run publish-pubdev.yaml --ref "$REF" -f run_id="$RUN_ID" -f version="$VERSION"
-
-  tag-go-module:
-    name: Tag Go module for pkg.go.dev resolution
-    # ~keep Owns the Go module tag independently of the Homebrew bottle chain. Homebrew's
-    # ~keep Linux bottle builds are subject to upstream breakage (brew/homebrew-core DSL
-    # ~keep skew); gating the Go tag on them — as the old `finalize` dependency did — stranded
-    # ~keep `go get` on every such failure (rc.8: both Linux bottles red → finalize skipped →
-    # ~keep no Go module tag). This job depends only on the Go archives (upload-release-assets)
-    # ~keep and the Swift manifest job, which force-moves the release tag onto the
-    # ~keep Package.swift-checksum commit — so the Go tag must land AFTER it to tag the released
-    # ~keep tip. `skipped` is accepted so a non-Swift release still tags the Go module.
-    needs: [prepare, upload-release-assets, update-swift-package-manifest]
-    if: >-
-      !cancelled() &&
-      needs.prepare.outputs.is_tag == 'true' &&
-      needs.prepare.outputs.dry_run != 'true' &&
-      needs.upload-release-assets.result == 'success' &&
-      (needs.update-swift-package-manifest.result == 'success' ||
-       needs.update-swift-package-manifest.result == 'skipped')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: xberg-io/actions/finalize-release@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tag: ${{ needs.prepare.outputs.tag }}
-          is-prerelease: ${{ needs.prepare.outputs.is_prerelease }}
-          # Subdirectory of the Go module (its go.mod lives at packages/go/), NOT the
-          # full module path. finalize-release creates the tag `packages/go/{tag}`, which
-          # is how `go get github.com/Goldziher/spikard/packages/go@{tag}` resolves.
-          go-module-path: packages/go
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+          toolchain: "1.99.1"
+      - uses: xberg-io/actions/build-swift-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          package-dir: packages/swift
+          crate-name: spikard-swift
 
-  finalize:
-    name: Finalize release
-    # ~keep Owns only the release-edit (draft→published + prerelease flag) and summary. The Go
-    # ~keep module tag moved to the dedicated `tag-go-module` job so an optional-channel failure
-    # ~keep (Homebrew) can no longer strand `go get`. Homebrew is intentionally NOT in `needs`.
-    # ~keep The build and test jobs are listed because a failed build skips its publish job, and a skipped job is not a
-    # ~keep failure: without them a release with a missing package would be finalized.
+  # ---- Gate ----------------------------------------------------------------------------------------------------------
+
+  gate:
+    name: Check that every artifact exists
+    # ~keep No `if`: this job is skipped when any job in `needs` failed or was skipped, and so is everything after it.
     needs:
       - prepare
       - build-python
-      - build-python-sdist
       - test-python-wheels
+      - build-python-sdist
+      - build-node-typescript-defs
       - build-node
       - test-node-bindings
+      - package-node
       - build-wasm
       - build-ruby
       - test-ruby-gems
+      - build-ruby-source
       - build-php
       - build-cli
       - build-elixir
-      - build-jvm-dotnet-dart-swift-zig
+      - package-hex
+      - package-crates
       - build-go-ffi
       - build-c-ffi
       - build-java-natives
       - build-android-natives
       - build-csharp-natives
-      - swift-artifactbundle
-      - trigger-pubdev
-      - assemble-dart-bundle
+      - package-java
+      - package-kotlin
+      - package-android
+      - package-nuget
+      - package-zig
       - dart-server-natives
-      - upload-release-assets
-      - verify-binstall
+      - dart-package
+      - assemble-dart-bundle
+      - swift-artifactbundle
+      - swift-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python=3.14
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist/artifacts
+      - name: Compare the artifacts with platforms.toml
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: >-
+          python3 scripts/ci/release/release_manifest.py --version "$VERSION"
+          --artifacts dist/artifacts --assets dist/assets --subjects dist/subjects.sha256
+      - name: Attest every artifact
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/subjects.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: github-release
+          path: dist/assets
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  # ---- Publish -------------------------------------------------------------------------------------------------------
+  # ~keep Each job publishes the saved artifacts and skips a version that is already there, so "Re-run failed jobs"
+  # ~keep finishes a partial release. An empty NPM_TOKEN or NUGET_API_KEY makes the action use trusted publishing.
+
+  publish-crates:
+    name: Publish crates.io
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+      # ~keep cargo has no way to upload a saved archive, so it packages the same commit again.
+      - uses: xberg-io/actions/publish-crates@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          crates: "spikard-core spikard-http spikard-graphql spikard spikard-codegen spikard-cli spikard-ffi"
+          version: ${{ needs.prepare.outputs.version }}
+
+  publish-pypi:
+    name: Publish PyPI
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-python-*
+          path: dist/python
+          merge-multiple: true
+      # ~keep Trusted publishing, and a PEP 740 attestation for each file.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/python
+          skip-existing: true
+
+  publish-node:
+    name: Publish npm
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          ignore-scripts: "true"
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-npm
+          path: dist/npm
+      - name: Publish the platform packages
+        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          packages-dir: dist/npm/platform
+          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
+      # ~keep `npm install` fails while npm does not serve the platform packages that the main package lists.
+      - name: Read the manifest of the main package
+        run: tar -xOzf dist/npm/main/*.tgz package/package.json > dist/npm/package.json
+      - name: Wait until npm serves every platform package
+        uses: xberg-io/actions/verify-platform-packages@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          manifest-path: dist/npm/package.json
+          mode: registry
+          max-attempts: "60"
+      - name: Publish the main package
+        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          packages-dir: dist/npm/main
+          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
+
+  publish-wasm:
+    name: Publish npm (WASM)
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # ~keep The checkout runs first: it cleans the workspace.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          ignore-scripts: "true"
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-npm-wasm
+          path: dist/wasm
+      - name: Publish the package
+        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          packages-dir: dist/wasm
+          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
+
+  publish-rubygems:
+    name: Publish RubyGems
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-gems-*
+          path: dist/gems
+          merge-multiple: true
+      # ~keep No checkout here, so no mise.toml: the version is mise.toml's Ruby, spelled out.
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: ruby=3.4.12
+      # ~keep Trusted publishing (OIDC) needs a recent RubyGems; the runner's bundled
+      # ~keep version can be too old for configure-rubygems-credentials.
+      - name: Update RubyGems for OIDC trusted publishing
+        run: gem update --system
+      - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
+      - name: Spell the version the way RubyGems does
+        id: version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: echo "expected=$(sed -E 's/-(alpha|beta|rc)\./.pre.\1./' <<<"$VERSION")" >> "$GITHUB_OUTPUT"
+      - uses: xberg-io/actions/publish-rubygems@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          gems-dir: dist/gems
+          expected-version: ${{ steps.version.outputs.expected }}
+
+  publish-maven:
+    name: Publish Maven (Java)
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: java
+      - uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-java-natives-*
+          path: dist/java-natives
+          merge-multiple: true
+      # ~keep NativeLib loads /natives/<classifier>/<library> from the jar.
+      - uses: xberg-io/actions/stage-java-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          artifacts-dir: dist/java-natives
+          resources-dir: packages/java/src/main/resources/natives
+          required-classifiers: linux-x86_64 linux-aarch64 macos-arm64 windows-x86_64
+          lib-name: spikard_ffi
+      - uses: xberg-io/actions/publish-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          MAVEN_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        with:
+          pom-file: packages/java/pom.xml
+          expected-version: ${{ needs.prepare.outputs.version }}
+
+  publish-kotlin:
+    name: Publish Maven (Kotlin)
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          java-version: "25"
+          gradle-version: "9.1.0"
+      # ~keep The project applies the vanniktech plugin, whose default task also releases the Central deployment.
+      - uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          MAVEN_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        with:
+          working-directory: packages/kotlin
+          expected-version: ${{ needs.prepare.outputs.version }}
+
+  publish-android:
+    name: Publish Maven (Android)
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: java
+      # ~keep The Android SDK stays on its setup action (org toolchain policy).
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      # ~keep build.gradle.kts refuses a release build unless each ABI directory holds libspikard_jni.so.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-android-natives
+          path: packages/kotlin-android/src/main/kotlin/dev/spikard/android/src/main/jniLibs
+      # ~keep The project applies the vanniktech plugin, whose default task also releases the Central deployment.
+      - uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          MAVEN_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        with:
+          working-directory: packages/kotlin-android/src/main/kotlin/dev/spikard/android
+          expected-version: ${{ needs.prepare.outputs.version }}
+
+  publish-nuget:
+    name: Publish NuGet
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-nuget
+          path: dist/nuget
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - uses: xberg-io/actions/publish-nuget@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        with:
+          packages-dir: dist/nuget
+          nuget-user: nhirschfeld
+          expected-version: ${{ needs.prepare.outputs.version }}
+
+  trigger-pubdev:
+    name: Start the pub.dev workflow
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      actions: write
+    steps:
+      # ~keep verify-registries waits for pub.dev, so a failure of that workflow stops the release.
+      - name: Dispatch publish-pubdev.yaml
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: gh workflow run publish-pubdev.yaml --ref "$TAG" -f run_id="$RUN_ID" -f version="$VERSION"
+
+  verify-registries:
+    name: Verify the first registries
+    needs:
+      - prepare
       - publish-crates
       - publish-pypi
       - publish-node
       - publish-wasm
       - publish-rubygems
-      - publish-packagist
-      - publish-hex
       - publish-maven
       - publish-kotlin
       - publish-android
       - publish-nuget
-      - publish-zig
-      - update-swift-package-manifest
-      - upload-swift-bundle
-      - upload-php-pie-release
-    if: ${{ always() && needs.prepare.outputs.is_tag == 'true' && !contains(needs.*.result, 'failure') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: xberg-io/actions/finalize-release@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tag: ${{ needs.prepare.outputs.tag }}
-          is-prerelease: ${{ needs.prepare.outputs.is_prerelease }}
-          dry-run: ${{ needs.prepare.outputs.dry_run }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-  verify-published:
-    name: Verify published packages
-    # ~keep Runs after a failed release too: it lists what each registry serves.
-    needs: [prepare, finalize]
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' }}
+      - trigger-pubdev
+    if: ${{ github.event_name == 'push' }}
     permissions:
       contents: read
       issues: write
     uses: ./.github/workflows/test-published-packages.yaml
     with:
       version: ${{ needs.prepare.outputs.version }}
+      stages: registry
+      create_issue: true
+
+  # ~keep The packages below download files from the GitHub release. They are published right before it, to keep the time
+  # ~keep short in which the version exists and its files do not.
+
+  publish-hex:
+    name: Publish Hex
+    needs: [prepare, gate, verify-registries]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-hex
+          path: dist/hex
+      # ~keep A probe: when Hex does not serve the version or does not answer, the upload below decides.
+      - name: Check whether Hex already serves the version
+        id: served
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/verify_registries.py --version "$VERSION" --wait-minutes 0 hex || true
+      # ~keep required-notice-files selects the mode that uploads the saved archive instead of building another one.
+      - uses: xberg-io/actions/publish-hex@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        if: steps.served.outputs.hex != 'true'
+        env:
+          HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+        with:
+          tarball-path: dist/hex/spikard-${{ needs.prepare.outputs.version }}.tar
+          expected-package: spikard
+          expected-version: ${{ needs.prepare.outputs.version }}
+          canonical-root: packages/elixir
+          required-notice-files: README.md
+          replace: "false"
+      - uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          elixir-version: "1.18"
+          otp-version: "27"
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+      # ~keep ex_doc reads the compiled modules, so this compiles the NIF before the step that holds the key.
+      - name: Build the docs
+        working-directory: packages/elixir
+        run: |
+          mix deps.get
+          mix docs
+      - name: Publish the docs
+        working-directory: packages/elixir
+        env:
+          HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+        run: mix hex.publish docs --yes
+
+  publish-packagist:
+    name: Publish Packagist
+    needs: [prepare, gate, verify-registries]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: xberg-io/actions/publish-packagist@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          PACKAGIST_API_TOKEN: ${{ secrets.PACKAGIST_TOKEN }}
+        with:
+          packagist-username: ${{ secrets.PACKAGIST_USERNAME }}
+          package-name: goldziher/spikard
+          version: ${{ needs.prepare.outputs.version }}
+          repository-url: https://github.com/Goldziher/spikard
+
+  tag-go-module:
+    name: Tag the Go module
+    needs: [prepare, gate, verify-registries]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep `go get github.com/Goldziher/spikard/packages/go@v1.2.3` reads the tag packages/go/v1.2.3.
+      - name: Create the module tag
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: python3 scripts/ci/release/github.py ref "refs/tags/packages/go/$TAG" "$GITHUB_SHA"
+
+  verify-release-dependent:
+    name: Verify the other registries
+    needs: [prepare, publish-hex, publish-packagist, tag-go-module]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep The packages cannot be installed before the GitHub release exists; verify-published does that.
+      - name: Check that each registry serves the version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/verify_registries.py --version "$VERSION" --stage release-assets
+
+  # ---- Announce ------------------------------------------------------------------------------------------------------
+
+  github-release:
+    name: Create the GitHub release
+    needs: [prepare, gate, package-zig, verify-registries, verify-release-dependent]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-release
+          path: dist/assets
+      - name: Create the release with every file
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          ZIG_HASH: ${{ needs.package-zig.outputs.hash }}
+        run: python3 scripts/ci/release/github.py release dist/assets
+
+  swift-branch:
+    name: Create the Swift release branch
+    needs: [prepare, github-release]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep The generated Swift test app depends on this branch. It is created once, at the tagged commit.
+      - name: Create the branch
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/github.py ref "refs/heads/release/swift/$VERSION" "$GITHUB_SHA"
+
+  verify-binstall:
+    name: Verify cargo-binstall install
+    needs: [prepare, github-release]
+    if: ${{ github.event_name == 'push' }}
+    permissions:
+      contents: read
+    uses: xberg-io/actions/.github/workflows/reusable-binstall-verify.yml@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+    with:
+      package-name: spikard-cli
+      binary-name: spikard
+      manifest-path: crates/spikard-cli
+      checkout-ref: ${{ github.sha }}
+      smoke-command: |
+        spikard --version
+
+  publish-homebrew-formula:
+    name: Update Homebrew formula
+    needs: [prepare, github-release]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Goldziher/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TOKEN }}
+          path: homebrew-tap
+      - name: Update the formula
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          REVISION: ${{ github.sha }}
+          TAP_DIR: ${{ github.workspace }}/homebrew-tap
+        run: bash scripts/publish/update-homebrew-formula.sh
+      - name: Commit and push to the tap
+        working-directory: homebrew-tap
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          git config user.name "spikard-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet Formula/; then
+            echo "No formula changes; skipping commit."
+            exit 0
+          fi
+          git add Formula/spikard.rb
+          git commit -m "spikard $VERSION"
+          git push origin HEAD
+
+  homebrew-bottles:
+    name: Build Homebrew bottle (${{ matrix.bottle_tag }})
+    needs: [prepare, publish-homebrew-formula]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            bottle_tag: arm64_tahoe
+            install_brew: false
+          - os: ubuntu-latest
+            bottle_tag: x86_64_linux
+            install_brew: true
+          - os: ubuntu-24.04-arm
+            bottle_tag: arm64_linux
+            install_brew: true
+    steps:
+      - name: Checkout source repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Homebrew (Linux)
+        if: ${{ matrix.install_brew }}
+        uses: xberg-io/actions/install-homebrew-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Build bottles
+        uses: xberg-io/actions/homebrew-build-bottles@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tag: ${{ needs.prepare.outputs.tag }}
+          version: ${{ needs.prepare.outputs.version }}
+          # ~keep brew tap name (maps to the Goldziher/homebrew-tap repo); brew adds the homebrew- prefix.
+          tap: Goldziher/tap
+          formulas: spikard
+          out-dir: ${{ github.workspace }}/bottle-json
+          github-repo: Goldziher/spikard
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attest the bottle
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ github.workspace }}/bottle-json/*.bottle.tar.gz
+
+      - name: Upload bottle JSON manifests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: homebrew-bottle-json-${{ matrix.bottle_tag }}
+          path: ${{ github.workspace }}/bottle-json/*.json
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-homebrew-bottles:
+    name: Merge Homebrew bottle DSL
+    needs: [prepare, homebrew-bottles]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Goldziher/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TOKEN }}
+          path: homebrew-tap
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: homebrew-bottle-json-*
+          path: bottle-json
+          merge-multiple: true
+      - uses: xberg-io/actions/homebrew-merge-bottles@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tag: ${{ needs.prepare.outputs.tag }}
+          version: ${{ needs.prepare.outputs.version }}
+          tap-dir: ${{ github.workspace }}/homebrew-tap
+          json-dir: ${{ github.workspace }}/bottle-json
+          formulas: spikard
+          github-repo: Goldziher/spikard
+      - name: Commit and push to the tap
+        working-directory: homebrew-tap
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          git config user.name "spikard-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet Formula/; then
+            echo "No bottle DSL changes; skipping commit."
+            exit 0
+          fi
+          git add Formula/spikard.rb
+          git commit -m "spikard $VERSION: add bottle DSL"
+          git push origin HEAD
+
+  verify-published:
+    name: Verify the released packages
+    # ~keep Runs after a Homebrew or branch failure too: it lists what is missing.
+    needs: [prepare, github-release, swift-branch, publish-homebrew-formula]
+    if: ${{ !cancelled() && needs.github-release.result == 'success' }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/test-published-packages.yaml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      stages: release-assets,release
       create_issue: true

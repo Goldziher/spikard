@@ -1,0 +1,565 @@
+"""Tests for the release stages: the plan, the artifact gate, the Swift bundle, the refs and the workflow policy."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from collections.abc import Callable
+from pathlib import Path
+from unittest import mock
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts/ci/release"
+sys.path.insert(0, str(SCRIPTS))
+
+import check_release_flow  # noqa: E402
+import elixir_checksums  # noqa: E402
+import github  # noqa: E402
+import platforms  # noqa: E402
+import release_manifest  # noqa: E402
+import release_plan  # noqa: E402
+import swift_bundle  # noqa: E402
+
+VERSION = "1.2.3-rc.4"
+CHECKSUM = hashlib.sha256(b"bundle").hexdigest()
+MATRIX = platforms.load(ROOT)
+WORKFLOWS = ROOT / ".github/workflows"
+PUBLISH = WORKFLOWS / check_release_flow.PUBLISH
+
+
+def git(root: Path, *arguments: str) -> str:
+    """Run git in a test repository, away from the user's settings."""
+    identity = ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+    environment = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null"}
+    command = ["git", "-C", str(root), *identity, *arguments]
+    return subprocess.run(command, capture_output=True, text=True, check=True, env=environment).stdout.strip()
+
+
+def commit(root: Path, files: dict[str, str], message: str = "change") -> str:
+    """Write files, commit them and return the commit."""
+    if not (root / ".git").exists():
+        git(root, "init", "--quiet", "--initial-branch=main")
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    git(root, "add", "--all")
+    git(root, "commit", "--quiet", "--no-verify", "--message", message)
+    return git(root, "rev-parse", "HEAD")
+
+
+class ReleaseFlowTests(unittest.TestCase):
+    """Nothing is published unless every build succeeded, and jobs hold only what they need."""
+
+    def check(self, edit: Callable[[str], str], file: str = check_release_flow.PUBLISH) -> tuple[int, str]:
+        """Check a copy of the publish workflows in which one is edited."""
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / ".github/workflows"
+            target.mkdir(parents=True)
+            for source in WORKFLOWS.glob("publish*.yaml"):
+                shutil.copy(source, target)
+            before = (target / file).read_text(encoding="utf-8")
+            after = edit(before)
+            assert after != before, "the edit changed nothing"
+            (target / file).write_text(after, encoding="utf-8")
+            command = [sys.executable, str(SCRIPTS / "check_release_flow.py"), directory]
+            result = subprocess.run(command, capture_output=True, text=True, check=False)
+        return result.returncode, result.stderr
+
+    def assert_rejects(self, old: str, new: str, message: str, file: str = check_release_flow.PUBLISH) -> None:
+        """Replacing the text makes the check fail with the message."""
+        code, errors = self.check(lambda text: text.replace(old, new, 1), file)
+        assert code == 1
+        assert message in errors, errors
+
+    def test_the_committed_workflows_pass(self) -> None:
+        """The counts are printed and not zero."""
+        command = [sys.executable, str(SCRIPTS / "check_release_flow.py")]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        assert (result.returncode, result.stderr) == (0, "")
+        assert "examined 0 jobs" not in result.stdout
+
+    def test_a_rehearsal_with_any_failing_job_publishes_nothing(self) -> None:
+        """Both events, for every job before the gate and the gate itself."""
+        jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+        publishing = {name for name, job in jobs.items() if check_release_flow.changes_something(job)}
+        builds = check_release_flow.ancestors(jobs, check_release_flow.GATE)
+        assert {"publish-crates", "publish-node", "tag-go-module", "github-release", "swift-branch"} <= publishing
+        assert {binding.build_job for binding in MATRIX.bindings.values()} <= builds
+        for event in ("workflow_dispatch", "push"):
+            for failing in builds | {check_release_flow.GATE}:
+                with self.subTest(event=event, failing=failing):
+                    assert not publishing & check_release_flow.jobs_that_run(jobs, event, failing)
+        assert publishing <= check_release_flow.jobs_that_run(jobs, "push")
+
+    def test_the_rehearsal_can_force_a_failure(self) -> None:
+        """The input fails a job that the gate needs."""
+        workflow = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))
+        forced = [name for name, job in workflow["jobs"].items() if "inputs.fail_build" in str(job)]
+        assert forced == ["build-wasm"]
+        assert "fail_build" in workflow[True]["workflow_dispatch"]["inputs"]
+        assert "build-wasm" in check_release_flow.needs_of(workflow["jobs"][check_release_flow.GATE])
+
+    def test_a_build_outside_the_gate_fails(self) -> None:
+        """A build job the gate does not wait for could fail without stopping the release."""
+        self.assert_rejects("      - build-php\n", "", "job build-php is neither before nor after gate")
+
+    def test_a_publish_job_that_ignores_failures_fails(self) -> None:
+        """`!cancelled()` turns off the default that skips a job after a failure."""
+        self.assert_rejects(
+            "    needs: [prepare, gate]\n    if: ${{ github.event_name == 'push' }}",
+            "    needs: [prepare, gate]\n    if: ${{ !cancelled() && github.event_name == 'push' }}",
+            "job publish-crates runs although build-php failed",
+        )
+
+    def test_a_publish_job_in_a_rehearsal_fails(self) -> None:
+        """Every publish job has the event condition."""
+        self.assert_rejects(
+            "    needs: [prepare, gate]\n    if: ${{ github.event_name == 'push' }}\n",
+            "    needs: [prepare, gate]\n",
+            "job publish-crates runs in a rehearsal",
+        )
+
+    def test_a_release_before_the_verification_fails(self) -> None:
+        """The announcement waits for every registry."""
+        self.assert_rejects(
+            "[prepare, gate, package-zig, verify-registries, verify-release-dependent]",
+            "[prepare, gate, package-zig, verify-registries]",
+            "github-release does not wait for verify-release-dependent",
+        )
+
+    def test_a_publish_job_that_nothing_verifies_fails(self) -> None:
+        """A registry job outside the verification could fail after the release."""
+        self.assert_rejects(
+            "      - publish-pypi\n", "", "publish-pypi publishes a registry that github-release does not wait for"
+        )
+
+    def test_broad_or_missing_permissions_fail(self) -> None:
+        """In every publish workflow, not only in publish.yaml."""
+        for file in ("publish.yaml", "publish-prepare.yaml", "publish-pubdev.yaml"):
+            with self.subTest(file=file):
+                message = "the workflow level must have"
+                self.assert_rejects("\npermissions: {}\n", "\npermissions:\n  contents: write\n", message, file)
+        self.assert_rejects("    permissions:\n      contents: read\n", "", "job build-python declares no permissions")
+
+    def test_a_secret_outside_the_environment_fails(self) -> None:
+        """Reviewers approve every job that holds a credential."""
+        self.assert_rejects("    environment: release\n", "", "job publish-crates uses credentials outside")
+
+    def test_a_moved_tag_fails(self) -> None:
+        """Every way the old workflow moved a tag, and the usual others."""
+        for command in ('git tag -f "$TAG"', "git push origin -f HEAD", "git push --force", "git tag -d v1"):
+            with self.subTest(command=command):
+                code, errors = self.check(lambda text, line=command: f"{text}\n# {line}\n")
+                assert code == 1
+                assert "a published ref is never moved" in errors
+
+    def test_a_published_release_as_trigger_fails(self) -> None:
+        """The release is the last step, so it cannot be the first."""
+        self.assert_rejects("  workflow_dispatch:\n", "  release:\n  workflow_dispatch:\n", "starts on")
+
+    def test_an_artifact_the_gate_did_not_see_fails(self) -> None:
+        """Publishing reads release-* only, and every artifact outlives a re-run."""
+        old = "          pattern: release-gems-*\n          path: dist/gems"
+        self.assert_rejects(old, old.replace("release-gems", "gems"), "publishes gems-* that the gate did not examine")
+        self.assert_rejects("retention-days: 30", "retention-days: 7", "keeps an artifact for less than 30 days")
+
+    def test_an_empty_directory_fails(self) -> None:
+        """A moved workflow is not a pass."""
+        with tempfile.TemporaryDirectory() as directory:
+            command = [sys.executable, str(SCRIPTS / "check_release_flow.py"), directory]
+            assert subprocess.run(command, capture_output=True, check=False).returncode == 1
+
+
+class ReleasePlanTests(unittest.TestCase):
+    """A tag is released only from main, with the right version and green checks."""
+
+    def runs(self, **changed: str) -> list[dict]:
+        """A successful run of each required check, with some conclusions replaced; `missing` leaves one out."""
+        conclusions = {name: changed.get(name.split("(")[1].rstrip(")"), "success") for name in self.names}
+        return [
+            {"id": 1, "name": name, "status": "in_progress" if value == "pending" else "completed", "conclusion": value}
+            for name, value in conclusions.items()
+            if value != "missing"
+        ]
+
+    names = release_plan.REQUIRED_CHECKS
+
+    def refusal(self, read: Callable[[], list[dict]], wait_seconds: float = 0) -> str:
+        """Why the checks refuse the commit, or an empty string."""
+        try:
+            release_plan.wait_for_checks(read, wait_seconds)
+        except release_plan.PlanError as error:
+            return str(error)
+        return ""
+
+    def test_the_required_checks_are_the_aggregate_jobs(self) -> None:
+        """A renamed or new ci-ok job must be added here."""
+        workflows = [yaml.safe_load(file.read_text(encoding="utf-8")) for file in WORKFLOWS.glob("*.yaml")]
+        found = {workflow["jobs"]["ci-ok"]["name"] for workflow in workflows if "ci-ok" in workflow["jobs"]}
+        assert found == set(release_plan.REQUIRED_CHECKS)
+
+    def test_green_checks_pass(self) -> None:
+        """All four succeeded."""
+        assert self.refusal(self.runs) == ""
+
+    def test_a_red_missing_or_unfinished_check_refuses(self) -> None:
+        """Each names the check; a failure is not waited for."""
+        for state in ("failure", "cancelled", "skipped", "missing", "pending"):
+            with self.subTest(state=state):
+                assert "ci-ok (rust)" in self.refusal(lambda state=state: self.runs(rust=state))
+        with mock.patch.object(release_plan.time, "sleep") as sleep:
+            assert self.refusal(lambda: self.runs(rust="failure"), 3600)
+        sleep.assert_not_called()
+
+    def test_waits_for_a_running_check(self) -> None:
+        """CI may still run when the tag is pushed."""
+        answers = [self.runs(rust="pending"), self.runs()]
+        with mock.patch.object(release_plan.time, "sleep") as sleep:
+            assert self.refusal(lambda: answers.pop(0), 3600) == ""
+        sleep.assert_called_once_with(release_plan.POLL_SECONDS)
+
+    def test_the_newest_run_of_a_check_counts(self) -> None:
+        """A re-run replaces the failure, and a later failure replaces the success."""
+        name = self.names[0]
+        old = {"id": 1, "name": name, "status": "completed", "conclusion": "failure"}
+        new = {"id": 2, "name": name, "status": "completed", "conclusion": "success"}
+        assert release_plan.check_states([new, old])[name] == "success"
+
+    def plan(self, root: Path, **environment: str) -> tuple[int, str, str]:
+        """Run the script with the checks replaced by green ones."""
+        output = root / "output"
+        values = {"GITHUB_OUTPUT": str(output), "GITHUB_REPOSITORY": "a/b", **environment}
+        with (
+            mock.patch.dict(os.environ, values),
+            mock.patch.object(release_plan, "fetch_check_runs", return_value=self.runs()),
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
+        ):
+            code = release_plan.main([str(root), "--wait-minutes=0"])
+        return code, output.read_text(encoding="utf-8") if output.exists() else "", errors.getvalue()
+
+    def test_the_tag_must_match_the_version_and_be_on_main(self) -> None:
+        """A wrong tag or an unmerged commit is refused before anything is built."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            merged = commit(root, {"Cargo.toml": f'[workspace.package]\nversion = "{VERSION}"\n'})
+            git(root, "update-ref", "refs/remotes/origin/main", merged)
+            tag = f"refs/tags/v{VERSION}"
+            push = {"GITHUB_EVENT_NAME": "push", "GITHUB_SHA": merged}
+
+            code, _, errors = self.plan(root, GITHUB_REF="refs/tags/v1.2.3", **push)
+            assert code == 1
+            assert "does not match the version in Cargo.toml" in errors
+
+            unmerged = commit(root, {"other": "x"})
+            code, _, errors = self.plan(root, GITHUB_REF=tag, **{**push, "GITHUB_SHA": unmerged})
+            assert code == 1
+            assert "is not on origin/main" in errors
+
+            code, output, errors = self.plan(root, GITHUB_REF=tag, **push)
+            assert (code, errors) == (0, "")
+            assert output == f"version={VERSION}\ntag=v{VERSION}\nnpm_tag=next\nprerelease=true\n"
+
+    def test_a_rehearsal_needs_no_tag(self) -> None:
+        """It runs on any branch, with the version in Cargo.toml."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Cargo.toml").write_text('[workspace.package]\nversion = "1.2.3"\n', encoding="utf-8")
+            code, output, _ = self.plan(root, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/x")
+            assert code == 0
+            assert "npm_tag=latest\nprerelease=false\n" in output
+
+
+class ReleaseManifestTests(unittest.TestCase):
+    """The gate passes only for the exact set of files."""
+
+    def setUp(self) -> None:
+        """Create every expected file, each in a workflow artifact directory of its own."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.expected = release_manifest.expected_files(MATRIX, VERSION)
+        for number, entry in enumerate(self.expected):
+            name = entry.pattern.replace("*", "x")
+            top = "" if name.startswith(release_manifest.DART_ARTIFACT) else f"release-{number}/"
+            self.write(f"{top}{name}", str(number))
+
+    def write(self, name: str, text: str) -> Path:
+        """Write one file below the artifact directory."""
+        path = self.root / "artifacts" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def check(self) -> subprocess.CompletedProcess[str]:
+        """Run the gate."""
+        command = [sys.executable, str(SCRIPTS / "release_manifest.py"), "--version", VERSION]
+        for name in ("artifacts", "assets", "subjects"):
+            command += [f"--{name}", str(self.root / name)]
+        return subprocess.run(command, capture_output=True, text=True, check=False)
+
+    def built(self, suffix: str) -> Path:
+        """The one built file with a suffix."""
+        (path,) = (self.root / "artifacts").rglob(f"*{suffix}")
+        return path
+
+    def test_a_complete_release_passes(self) -> None:
+        """The assets get checksums, and the attestation covers everything built here."""
+        self.write("release-dart/lib/spikard.dart", "a source file")
+        result = self.check()
+        assert (result.returncode, result.stderr) == (0, "")
+        assert f"expected {len(self.expected)} files, found {len(self.expected)}, 0 errors" in result.stdout
+        sums = dict(line.split()[::-1] for line in (self.root / "assets/SHA256SUMS").read_text().splitlines())
+        assert set(sums) == {entry.pattern for entry in self.expected if entry.asset}
+        for name, checksum in sums.items():
+            assert hashlib.sha256((self.root / "assets" / name).read_bytes()).hexdigest() == checksum
+        subjects = (self.root / "subjects").read_text(encoding="utf-8")
+        assert len(subjects.splitlines()) == len(self.expected)
+        assert release_manifest.SWIFT_BUNDLE not in subjects
+
+    def test_the_release_serves_what_the_registry_check_expects(self) -> None:
+        """verify_registries.py looks for the same assets."""
+        wanted = [template.format(version=VERSION) for template in MATRIX.registries["github-release"].assets]
+        for binding in MATRIX.bindings.values():
+            wanted += platforms.expand_assets(binding, VERSION)
+        assets = [entry.pattern for entry in self.expected if entry.asset]
+        assert sorted([*assets, release_manifest.CHECKSUMS]) == sorted(wanted)
+
+    def test_every_registry_has_files(self) -> None:
+        """One known name for each kind of package."""
+        names = {entry.pattern for entry in self.expected}
+        assert names >= {
+            "spikard-1.2.3rc4.tar.gz",
+            f"spikard-node-linux-arm64-musl-{VERSION}.tgz",
+            f"spikard-node-wasm-{VERSION}.tgz",
+            "spikard-1.2.3.pre.rc.4-x86_64-linux-musl.gem",
+            f"spikard-cli-{VERSION}.crate",
+            f"spikard-{VERSION}.tar",
+            f"Spikard.runtime.osx-x64.{VERSION}.nupkg",
+            "macos-arm64/libspikard_ffi.dylib",
+            "windows-x86_64/spikard_ffi.dll",
+            f"spikard-zig-v{VERSION}.tar.gz",
+        }
+
+    def test_a_missing_file_fails(self) -> None:
+        """The missing name is printed, and nothing is written for the publish jobs."""
+        self.built(f"spikard-node-win32-x64-msvc-{VERSION}.tgz").unlink()
+        result = self.check()
+        assert result.returncode == 1
+        assert f"spikard-node-win32-x64-msvc-{VERSION}.tgz: was not built" in result.stderr
+        assert not (self.root / "assets").exists()
+
+    def test_an_empty_duplicate_or_unexpected_file_fails(self) -> None:
+        """Each would be published."""
+        self.built(f"spikard-core-{VERSION}.crate").write_text("", encoding="utf-8")
+        self.write(f"release-extra/spikard-{VERSION}.tar", "again")
+        self.write("release-python-old/spikard-1.2.2.tar.gz", "old")
+        errors = self.check().stderr
+        assert f"spikard-core-{VERSION}.crate: is empty" in errors
+        assert f"spikard-{VERSION}.tar: built 2 times" in errors
+        assert "release-python-old/spikard-1.2.2.tar.gz: is not expected" in errors
+
+    def test_an_empty_list_fails(self) -> None:
+        """Neither no artifacts nor no expectation is a pass."""
+        shutil.rmtree(self.root / "artifacts")
+        (self.root / "artifacts").mkdir()
+        assert self.check().returncode == 1
+        assert release_manifest.compare([], self.root / "artifacts")[1] == ["the expected list is empty"]
+
+
+class ElixirChecksumTests(unittest.TestCase):
+    """The Hex package verifies the archives of this run."""
+
+    def test_lists_every_archive_and_fails_when_one_is_missing(self) -> None:
+        """The keys are the names on the GitHub release."""
+        names = platforms.expand_assets(MATRIX.bindings["elixir"], VERSION)
+        with tempfile.TemporaryDirectory() as directory:
+            root, output = Path(directory), Path(directory) / "checksums.exs"
+            for name in names:
+                (root / name).write_text(name, encoding="utf-8")
+            arguments = [f"--version={VERSION}", f"--artifacts={root}", f"--output={output}"]
+            assert elixir_checksums.main(arguments) == 0
+            text = output.read_text(encoding="utf-8")
+            (root / names[0]).unlink()
+            assert elixir_checksums.main(arguments) == 1
+        assert text.startswith("%{\n")
+        assert text.endswith("}\n")
+        assert text.count("=>") == len(names)
+        assert f'  "{names[0]}" => "sha256:{hashlib.sha256(names[0].encode()).hexdigest()}",\n' in text
+
+
+class SwiftBundleTests(unittest.TestCase):
+    """The checksum is committed before the tag, and the release uses that bundle."""
+
+    def setUp(self) -> None:
+        """A repository with the real manifest at the test version, and the bundle built from its first commit."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name) / "repository"
+        self.bundle = Path(directory.name) / "bundle"
+        self.root.mkdir()
+        self.bundle.mkdir()
+        text = (ROOT / swift_bundle.MANIFEST).read_text(encoding="utf-8")
+        found = swift_bundle.BINARY_TARGET.search(text)
+        assert found, "the committed Package.swift has another layout"
+        self.manifest = text.replace(f"/v{found['version']}/", f"/v{VERSION}/").replace(
+            f'"{found["checksum"]}"', f'"{swift_bundle.PLACEHOLDER}"'
+        )
+        source = commit(self.root, {swift_bundle.MANIFEST: self.manifest, "crates/lib.rs": "fn a() {}\n"})
+        (self.bundle / swift_bundle.SWIFT_BUNDLE).write_bytes(b"bundle")
+        (self.bundle / swift_bundle.RECEIPT).write_text(json.dumps({"source": source}), encoding="utf-8")
+
+    def run_script(self, command: str, *arguments: str, version: str = VERSION) -> subprocess.CompletedProcess[str]:
+        """Run one command on the repository."""
+        script = [sys.executable, str(SCRIPTS / "swift_bundle.py"), command, str(self.root)]
+        return subprocess.run([*script, "--version", version, *arguments], capture_output=True, text=True, check=False)
+
+    def pin(self) -> None:
+        """Pin the checksum and commit it, as the release pull request does."""
+        assert self.run_script("pin", "--checksum", CHECKSUM).returncode == 0
+        git(self.root, "commit", "--quiet", "--no-verify", "--all", "--message", "pin")
+
+    def test_a_tag_without_a_checksum_is_refused(self) -> None:
+        """A rehearsal may run without one."""
+        assert self.run_script("status").returncode == 0
+        refused = self.run_script("status", "--require-pin")
+        assert refused.returncode == 1
+        assert "has no checksum" in refused.stderr
+
+    def test_pinning_changes_only_the_checksum(self) -> None:
+        """The pinned bundle then belongs to the release."""
+        self.pin()
+        text = (self.root / swift_bundle.MANIFEST).read_text(encoding="utf-8")
+        assert text == self.manifest.replace(swift_bundle.PLACEHOLDER, CHECKSUM)
+        assert self.run_script("status", "--require-pin").returncode == 0
+        verified = self.run_script("verify", "--bundle", str(self.bundle))
+        assert (verified.returncode, verified.stderr) == (0, "")
+
+    def test_a_manifest_of_another_version_is_refused(self) -> None:
+        """A checksum left from the previous release does not pass."""
+        self.pin()
+        result = self.run_script("status", version="1.2.4")
+        assert result.returncode == 1
+        assert f"downloads the bundle of {VERSION}, not of 1.2.4" in result.stderr
+
+    def test_another_bundle_is_refused(self) -> None:
+        """The bytes must match the manifest."""
+        self.pin()
+        (self.bundle / swift_bundle.SWIFT_BUNDLE).write_bytes(b"other")
+        assert "but Package.swift pins" in self.run_script("verify", "--bundle", str(self.bundle)).stderr
+
+    def test_a_bundle_of_older_sources_is_refused(self) -> None:
+        """A change to the Rust code after the build needs a new bundle; a change to the docs does not."""
+        self.pin()
+        commit(self.root, {"docs/page.md": "text\n"})
+        assert self.run_script("verify", "--bundle", str(self.bundle)).returncode == 0
+        commit(self.root, {"crates/lib.rs": "fn b() {}\n"})
+        assert "first crates/lib.rs" in self.run_script("verify", "--bundle", str(self.bundle)).stderr
+
+    def test_a_malformed_checksum_is_refused(self) -> None:
+        """Nothing is written."""
+        assert self.run_script("pin", "--checksum", "abc").returncode == 1
+        assert (self.root / swift_bundle.MANIFEST).read_text(encoding="utf-8") == self.manifest
+
+    def test_the_listed_sources_exist(self) -> None:
+        """A renamed directory would make the comparison pass on nothing."""
+        missing = [name for name in swift_bundle.SOURCES if not (ROOT / name).exists()]
+        assert missing == []
+
+
+class GitHubTests(unittest.TestCase):
+    """The commands that write to GitHub, against a `gh` that records its arguments."""
+
+    def run_with(self, answers: dict[str, object], *arguments: str) -> tuple[int, list[tuple[str, ...]], str]:
+        """Run a command; `answers` maps a part of an API path to its JSON or bytes. Returns the other calls."""
+        calls: list[tuple[str, ...]] = []
+
+        def gh(*command: str) -> bytes:
+            for part, answer in answers.items():
+                if command[0] == "api" and part in command[-1]:
+                    return answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+            calls.append(command)
+            return b""
+
+        values = {"GH_REPO": "a/b", "TAG": "v1.2.3", "PRERELEASE": "false", "ZIG_HASH": "hash"}
+        with (
+            mock.patch.dict(os.environ, values),
+            mock.patch.object(github, "gh", gh),
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
+        ):
+            code = github.main(list(arguments))
+        return code, calls, errors.getvalue()
+
+    def test_a_ref_is_created_once_and_never_moved(self) -> None:
+        """A second run with the same commit does nothing; another commit fails."""
+        ref = "refs/tags/packages/go/v1.2.3"
+        longer = {"ref": f"{ref}-rc.1", "object": {"sha": "def"}}
+
+        def create(*found: dict) -> tuple[int, list[tuple[str, ...]], str]:
+            return self.run_with({"matching-refs/tags/packages/go/v1.2.3": [list(found)]}, "ref", ref, "abc")
+
+        assert create(longer)[:2] == (0, [("api", "repos/a/b/git/refs", "-f", f"ref={ref}", "-f", "sha=abc")])
+        assert create({"ref": ref, "object": {"sha": "abc"}})[:2] == (0, [])
+        code, calls, errors = create({"ref": ref, "object": {"sha": "def"}})
+        assert (code, calls) == (1, [])
+        assert "never moved" in errors
+
+    def test_the_release_is_public_only_after_the_upload(self) -> None:
+        """A new release, a re-run with a draft, and a re-run after success."""
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "file").write_text("x", encoding="utf-8")
+
+            def release(*found: dict) -> list[str]:
+                code, calls, errors = self.run_with({"releases?": [list(found)]}, "release", directory)
+                assert (code, errors) == (0, "")
+                assert all("--draft" in call for call in calls if call[1] == "create")
+                return [call[1] for call in calls]
+
+            assert release({"tag_name": "v1.2.2", "draft": False}) == ["create", "upload", "edit"]
+            assert release({"tag_name": "v1.2.3", "draft": True}) == ["upload", "edit"]
+            assert release({"tag_name": "v1.2.3", "draft": False}) == []
+
+    def test_no_release_without_files(self) -> None:
+        """An empty directory is an error before the first call."""
+        with tempfile.TemporaryDirectory() as directory:
+            assert self.run_with({}, "release", directory)[:2] == (1, [])
+
+    def test_the_swift_bundle_is_the_newest_and_its_attestation_is_verified(self) -> None:
+        """Only a bundle that publish-prepare.yaml signed is accepted; an expired one is reported."""
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as content:
+            content.writestr(swift_bundle.SWIFT_BUNDLE, "bundle")
+        artifacts = [{"id": 1, "expired": False}, {"id": 3, "expired": True}, {"id": 2, "expired": False}]
+        answers = {"artifacts?name=swift-bundle-x": {"artifacts": artifacts}, "artifacts/2/zip": archive.getvalue()}
+        with tempfile.TemporaryDirectory() as directory:
+            code, calls, _ = self.run_with(answers, "swift-bundle", "swift-bundle-x", directory)
+            assert (Path(directory) / swift_bundle.SWIFT_BUNDLE).read_text(encoding="utf-8") == "bundle"
+        assert code == 0
+        (verified,) = calls
+        assert verified[:2] == ("attestation", "verify")
+        assert verified[-1] == "a/b/.github/workflows/publish-prepare.yaml"
+        code, _, errors = self.run_with({"artifacts?": {"artifacts": artifacts[1:2]}}, "swift-bundle", "x", "unused")
+        assert code == 1
+        assert "or it expired" in errors
+
+    def test_a_failed_request_stops_the_command(self) -> None:
+        """A failure is not read as an empty answer."""
+        failed = subprocess.CompletedProcess([], 1, b"")
+        with (
+            mock.patch.object(github.subprocess, "run", return_value=failed),
+            mock.patch.dict(os.environ, {"GH_REPO": "a/b"}),
+        ):
+            assert github.main(["ref", "refs/tags/x", "abc"]) == 1
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -131,11 +131,13 @@ def check_publish_workflow(report: Report, root: Path, matrix: platforms.Matrix)
     for binding in matrix.bindings.values():
         check_build_job(report, jobs, binding)
         check_test_job(report, jobs, binding)
-    elixir = (target.triple for target in matrix.bindings["elixir"].targets)
-    checksums = step_input(jobs["publish-hex"], "generate-elixir-checksums", "targets")
-    report.same(f"{PUBLISH}: checksum targets of publish-hex", filter(None, checksums.split(",")), elixir)
+    expected = matrix.registries["crates"].packages
     crates = step_input(jobs["publish-crates"], "publish-crates", "crates").split()
-    report.same(f"{PUBLISH}: crates of publish-crates", crates, matrix.registries["crates"].packages)
+    report.same(f"{PUBLISH}: crates of publish-crates", crates, expected)
+    packaged = [
+        crate for step in jobs["package-crates"]["steps"] for crate in re.findall(r"-p (\S+)", step.get("run", ""))
+    ]
+    report.same(f"{PUBLISH}: crates of package-crates", packaged, expected)
 
 
 def check_no_nightly(report: Report, root: Path) -> None:

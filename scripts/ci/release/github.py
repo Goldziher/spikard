@@ -1,0 +1,140 @@
+"""Create refs and the GitHub release once, and download the prepared Swift bundle.
+
+usage: github.py ref refs/tags/packages/go/v1.2.3 COMMIT
+       github.py release DIRECTORY
+       github.py swift-bundle swift-bundle-1.2.3-SHA256 DIRECTORY
+
+`ref` creates a git ref. A ref that exists must point at the same commit; it is never moved.
+`release` creates the release of TAG with every file of the directory. It stays a draft until all are attached.
+`swift-bundle` downloads the workflow artifact of publish-prepare.yaml and verifies its attestation.
+
+Every command can be run again after a failure. Environment: GH_TOKEN and GH_REPO; `release` also reads TAG,
+PRERELEASE (true or false) and ZIG_HASH.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import release_manifest
+
+NOTES = """\
+Check a downloaded file with `gh attestation verify FILE --repo {repository}`, or against `SHA256SUMS`.
+
+Zig dependency for `build.zig.zon`:
+
+```zig
+.spikard = .{{
+    .url = "https://github.com/{repository}/releases/download/{tag}/spikard-zig-{tag}.tar.gz",
+    .hash = "{zig_hash}",
+}},
+```
+"""
+
+
+class GitHubError(Exception):
+    """The command cannot be completed."""
+
+
+def gh(*arguments: str) -> bytes:
+    """Run the GitHub CLI and return what it prints."""
+    command = ["gh", *arguments]
+    result = subprocess.run(command, stdout=subprocess.PIPE, check=False)
+    if result.returncode:
+        raise GitHubError(f"gh {arguments[0]} {arguments[1]} failed")
+    return result.stdout
+
+
+def environment(name: str) -> str:
+    """A variable that must have a value."""
+    value = os.environ.get(name, "")
+    if not value:
+        raise GitHubError(f"{name} is not set")
+    return value
+
+
+def api_list(path: str) -> list[dict]:
+    """Every item of a paginated list."""
+    pages = json.loads(gh("api", "--paginate", "--slurp", f"repos/{environment('GH_REPO')}/{path}"))
+    return [item for page in pages for item in page]
+
+
+def create_ref(ref: str, commit: str) -> str:
+    """Create a ref, or confirm that it already points at the commit."""
+    # An unknown ref gives an empty list, so a failed request is not mistaken for a missing ref. ~keep
+    found = [item for item in api_list(f"git/matching-refs/{ref.removeprefix('refs/')}") if item["ref"] == ref]
+    if not found:
+        gh("api", f"repos/{environment('GH_REPO')}/git/refs", "-f", f"ref={ref}", "-f", f"sha={commit}")
+        return f"created {ref} at {commit}"
+    existing = found[0]["object"]["sha"]
+    if existing != commit:
+        message = f"{ref} already points at {existing}, not at {commit}. Refs are never moved: release a new version."
+        raise GitHubError(message)
+    return f"{ref} already points at {commit}"
+
+
+def create_release(directory: Path) -> str:
+    """Create the release as a draft, attach every file, and make it public."""
+    repository, tag, prerelease = environment("GH_REPO"), environment("TAG"), environment("PRERELEASE")
+    zig_hash = environment("ZIG_HASH")
+    files = sorted(str(path) for path in directory.iterdir())
+    if not files:
+        raise GitHubError(f"{directory} holds no files")
+    # A re-run finds the draft of the failed attempt, or a release that is already public. ~keep
+    found = [release["draft"] for release in api_list("releases?per_page=100") if release["tag_name"] == tag]
+    if False in found:
+        return f"{tag} is already released"
+    if not found:
+        notes = NOTES.format(repository=repository, tag=tag, zig_hash=zig_hash)
+        options = ["--verify-tag", "--draft", "--generate-notes", f"--prerelease={prerelease}"]
+        gh("release", "create", tag, *options, "--title", tag, "--notes", notes)
+    gh("release", "upload", tag, *files, "--clobber")
+    gh("release", "edit", tag, "--draft=false", f"--prerelease={prerelease}")
+    return f"released {tag} with {len(files)} files"
+
+
+def fetch_swift_bundle(name: str, directory: Path) -> str:
+    """Download the newest artifact with the name and verify the attestation of the bundle in it."""
+    repository = environment("GH_REPO")
+    answer = json.loads(gh("api", f"repos/{repository}/actions/artifacts?name={name}&per_page=100"))
+    artifacts = [artifact["id"] for artifact in answer["artifacts"] if not artifact["expired"]]
+    if not artifacts:
+        message = f"no artifact named {name} exists, or it expired. Run publish-prepare.yaml and pin the new checksum."
+        raise GitHubError(message)
+    archive = gh("api", f"repos/{repository}/actions/artifacts/{max(artifacts)}/zip")
+    directory.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(archive)) as content:
+        content.extractall(directory)
+    bundle = str(directory / release_manifest.SWIFT_BUNDLE)
+    workflow = f"{repository}/.github/workflows/publish-prepare.yaml"
+    gh("attestation", "verify", bundle, "--repo", repository, "--signer-workflow", workflow)
+    return f"downloaded and verified {bundle}"
+
+
+def main(argv: list[str]) -> int:
+    """Run one command."""
+    try:
+        match argv:
+            case ["ref", ref, commit]:
+                message = create_ref(ref, commit)
+            case ["release", directory]:
+                message = create_release(Path(directory))
+            case ["swift-bundle", name, directory]:
+                message = fetch_swift_bundle(name, Path(directory))
+            case _:
+                raise GitHubError(f"unknown command: {' '.join(argv)}")
+    except GitHubError as error:
+        print(f"::error::{error}", file=sys.stderr)
+        return 1
+    print(message)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
