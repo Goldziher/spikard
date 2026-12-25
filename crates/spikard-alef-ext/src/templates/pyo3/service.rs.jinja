@@ -22,10 +22,16 @@ const LOOP_STOPPED: &str = "the event loop stopped before the handler answered";
 /// Any reason a handler call gave no response.
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
+/// The JSON text of a response, or the text of the exception the callable raised.
+///
+/// The exception itself never reaches Tokio: converting a [`PyErr`] to text takes the GIL and runs the
+/// `__str__` of the exception.
+type Outcome = Result<String, String>;
+
 /// The one-shot answer to a call on the event loop. Dropping it unanswered fails the request.
 #[pyclass(frozen)]
 struct Reply {
-    sender: Mutex<Option<oneshot::Sender<PyResult<String>>>>,
+    sender: Mutex<Option<oneshot::Sender<Outcome>>>,
 }
 
 #[pymethods]
@@ -37,12 +43,12 @@ impl Reply {
 
     /// Answer with the exception the handler raised.
     fn fail(&self, error: Bound<'_, PyAny>) {
-        self.send(Err(PyErr::from_value(error)));
+        self.send(Err(PyErr::from_value(error).to_string()));
     }
 }
 
 impl Reply {
-    fn send(&self, outcome: PyResult<String>) {
+    fn send(&self, outcome: Outcome) {
         let sender = self.sender.lock().unwrap_or_else(PoisonError::into_inner).take();
         if let Some(sender) = sender {
             // This fails when the request is already over. Nobody needs the answer then.
@@ -56,7 +62,7 @@ struct Call {
     id: u64,
     handler: Arc<Py<PyAny>>,
     request_json: String,
-    reply: oneshot::Sender<PyResult<String>>,
+    reply: oneshot::Sender<Outcome>,
 }
 
 enum Message {
@@ -219,15 +225,17 @@ async fn call_on_worker(
     let permit = Arc::clone(workers).acquire_owned().await?;
     let response_json = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        Python::attach(|py| -> PyResult<String> {
-            let json = py.import("json")?;
-            let request = json.call_method1("loads", (request_json,))?;
-            let response = callable.bind(py).call1((request,))?;
-            json.call_method1("dumps", (response,))?.extract()
-        })
+        Python::attach(|py| call_with_json(callable.bind(py), &request_json).map_err(|error| error.to_string()))
     })
     .await??;
     Ok(response_json)
+}
+
+fn call_with_json(callable: &Bound<'_, PyAny>, request_json: &str) -> PyResult<String> {
+    let json = callable.py().import("json")?;
+    let request = json.call_method1("loads", (request_json,))?;
+    let response = callable.call1((request,))?;
+    json.call_method1("dumps", (response,))?.extract()
 }
 
 /// Build the application from the `(name, arguments, callable)` tuples the `App` class collects.

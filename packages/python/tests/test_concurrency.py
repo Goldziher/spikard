@@ -1,6 +1,7 @@
 """Async handlers run on the event loop of the application, sync handlers on a bounded number of threads."""
 
 import asyncio
+import contextlib
 import json
 import os
 import socket
@@ -12,6 +13,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -31,23 +33,14 @@ THREAD_LIMIT_BESIDES_CPUS = 60
 Fetch = Callable[[str], tuple[int, Any]]
 
 
-@pytest.fixture(scope="module")
-def fetch() -> Iterator[Fetch]:
-    """Start the application, and return a function that sends a GET request to it."""
+@contextlib.contextmanager
+def running_server() -> Iterator[tuple[subprocess.Popen[bytes], int]]:
+    """Start the application and yield its process and port."""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     env = {name: value for name, value in os.environ.items() if name != "SPIKARD_SERVER_PORT"}
     server = subprocess.Popen([sys.executable, str(SERVER), str(port)], env=env)
-
-    def send(path: str) -> tuple[int, Any]:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=20) as response:
-                return response.status, json.loads(response.read() or b"null")
-        except urllib.error.HTTPError as error:
-            with error:
-                return error.code, None
-
     try:
         for _ in range(STARTUP_ATTEMPTS):
             assert server.poll() is None, "the server exited before it accepted a connection"
@@ -58,10 +51,44 @@ def fetch() -> Iterator[Fetch]:
                 time.sleep(STARTUP_DELAY_SECONDS)
         else:
             pytest.fail(f"no server on port {port}")
-        yield send
+        yield server, port
     finally:
         server.kill()
         server.wait()
+
+
+def get(port: int, path: str) -> tuple[int, Any]:
+    """Send a GET request and return the status and the JSON body."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=20) as response:
+            return response.status, json.loads(response.read() or b"null")
+    except urllib.error.HTTPError as error:
+        with error:
+            return error.code, None
+
+
+@pytest.fixture(scope="module")
+def port() -> Iterator[int]:
+    """Return the port of a server that the tests of this module share."""
+    with running_server() as (_, port):
+        yield port
+
+
+@pytest.fixture(scope="module")
+def fetch(port: int) -> Fetch:
+    """Return a function that sends a GET request to the shared server."""
+    return partial(get, port)
+
+
+def wait_until_listed(fetch: Fetch, name: str, state: str) -> None:
+    """Wait until ``/waiting`` lists the handler ``name`` as ``started`` or ``cancelled``."""
+    for _ in range(50):
+        status, body = fetch("/waiting")
+        assert status == 200
+        if name in body[state]:
+            return
+        time.sleep(0.1)
+    pytest.fail(f"the handler {name} is not {state}")
 
 
 def test_a_handler_uses_a_queue_that_a_startup_callback_bound_to_its_loop(fetch: Fetch) -> None:
@@ -98,12 +125,25 @@ def test_sync_handlers_are_bounded_and_do_not_delay_async_ones(fetch: Fetch) -> 
 
 
 def test_a_timeout_cancels_the_task_of_the_handler(fetch: Fetch) -> None:
-    assert fetch("/forever")[0] == 408
-    for _ in range(20):
-        if fetch("/cancelled") == (200, {"cancelled": ["forever"]}):
-            return
-        time.sleep(0.1)
-    pytest.fail("the handler still runs")
+    assert fetch("/until-timeout")[0] == 408
+    wait_until_listed(fetch, "timeout", "cancelled")
+
+
+def test_a_client_that_disconnects_cancels_the_task_of_the_handler(fetch: Fetch, port: int) -> None:
+    with socket.create_connection(("127.0.0.1", port), timeout=20) as client:
+        client.sendall(b"GET /until-disconnect HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        # A task that is cancelled before its first step never enters the handler. ~keep
+        wait_until_listed(fetch, "disconnect", "started")
+        assert "disconnect" not in fetch("/waiting")[1]["cancelled"]
+    wait_until_listed(fetch, "disconnect", "cancelled")
+
+
+@pytest.mark.parametrize("kind", ["async", "sync"])
+def test_an_exception_is_converted_to_text_on_the_thread_of_its_handler(fetch: Fetch, kind: str) -> None:
+    assert fetch(f"/raise-{kind}")[0] == 500
+    status, raised = fetch("/raised")
+    assert status == 200
+    assert raised[kind]["converted_on"] == raised[kind]["raised_on"]
 
 
 def test_sys_exit_in_a_handler_fails_its_request_only(fetch: Fetch) -> None:
