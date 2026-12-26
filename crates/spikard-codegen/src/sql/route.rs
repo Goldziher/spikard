@@ -21,8 +21,8 @@ pub enum RouteBuildError {
     #[error("neutral type error: {0}")]
     NeutralType(#[from] NeutralTypeError),
 
-    #[error("parameter `{0}` is an array, which the server cannot read from a header")]
-    ArrayHeader(String),
+    #[error("parameter `{0}` is an array or an object, which the server cannot read from a header")]
+    CompoundHeader(String),
 }
 
 /// One spikard route plus the SQL command and HTTP semantics needed to wire it
@@ -183,8 +183,8 @@ fn build_parameter_schema(
         // A header cannot carry a null, and the runtime reads no number from a `oneOf` with one. ~keep
         let nullable = p.nullable && loc != HttpParamBinding::Header;
         let mut schema = json_schema_for(&p.neutral_type, nullable, &query.enums, catalog, opts)?;
-        if loc == HttpParamBinding::Header && schema["type"] == "array" {
-            return Err(RouteBuildError::ArrayHeader(p.name.clone()));
+        if loc == HttpParamBinding::Header && (schema["type"] == "array" || schema["type"] == "object") {
+            return Err(RouteBuildError::CompoundHeader(p.name.clone()));
         }
         // The runtime rejects a parameter that does not name its source. ~keep
         schema["source"] = json!(source);
@@ -311,23 +311,25 @@ mod tests {
     }
 
     #[test]
-    fn an_array_header_parameter_is_refused_by_name() {
-        let mut query = get_user_query();
-        query.params.push(AnalyzedParam {
-            name: "tags".to_string(),
-            neutral_type: "array<int32>".to_string(),
-            nullable: false,
-            position: 2,
-            ..Default::default()
-        });
-        query.custom.push(CustomAnnotation {
-            name: "http_param".into(),
-            value: "tags header".into(),
-            line: 9,
-            suggested_keyword: None,
-        });
-        let error = route_from_query(&query, &empty_catalog(), &BuildOptions::default()).expect_err("array header");
-        assert!(matches!(error, RouteBuildError::ArrayHeader(name) if name == "tags"));
+    fn a_compound_header_parameter_is_refused_by_name() {
+        for neutral_type in ["array<int32>", "range<int32>"] {
+            let mut query = get_user_query();
+            query.params.push(AnalyzedParam {
+                name: "tags".to_string(),
+                neutral_type: neutral_type.to_string(),
+                nullable: false,
+                position: 2,
+                ..Default::default()
+            });
+            query.custom.push(CustomAnnotation {
+                name: "http_param".into(),
+                value: "tags header".into(),
+                line: 9,
+                suggested_keyword: None,
+            });
+            let error = route_from_query(&query, &empty_catalog(), &BuildOptions::default()).expect_err(neutral_type);
+            assert!(matches!(error, RouteBuildError::CompoundHeader(name) if name == "tags"));
+        }
     }
 
     fn get_user_query() -> AnalyzedQuery {
