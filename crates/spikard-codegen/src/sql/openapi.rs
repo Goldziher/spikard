@@ -118,11 +118,21 @@ fn build_parameters(route: &SqlRoute) -> Vec<Value> {
             _ => continue,
         };
         let is_required = location == "path" || required.contains(name.as_str());
+        // The runtime reads the property `x_tenant` from the header `x-tenant`. ~keep
+        let name = if location == "header" {
+            name.replace('_', "-").to_lowercase()
+        } else {
+            name.clone()
+        };
+        let mut schema = schema.clone();
+        if let Some(keywords) = schema.as_object_mut() {
+            keywords.remove("source");
+        }
         let mut p = Map::new();
         p.insert("name".into(), json!(name));
         p.insert("in".into(), json!(location));
         p.insert("required".into(), json!(is_required));
-        p.insert("schema".into(), schema.clone());
+        p.insert("schema".into(), schema);
         out.push(Value::Object(p));
     }
     out

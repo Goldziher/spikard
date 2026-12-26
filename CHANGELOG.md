@@ -145,6 +145,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- `spikard generate sql` keeps `@http_param <name> header` parameters in `handlers.json` and `openapi.json`, and every parameter in `handlers.json` names its `source`, without which the server rejected the route.
 - Rust: `RequestContext::raw_query_params` returns the query on a route without a parameter schema. It was empty there.
 - `spikard testing asyncapi fixtures`, `POST /asyncapi/parse` and `POST /asyncapi/validate` accept an AsyncAPI document in which the example payload of a message is an array or another value that is not an object.
 - Node: `App` applies the route options `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit`, `requestId`, `jwtAuth`, `apiKeyAuth`, `authorization`, `lifecycleHooks` and `openrpcSpec`, and `config` applies every camelCase setting. Update if you set any of these: earlier versions ignored them without an error. An unknown route option now throws a `TypeError`, and a 500 response no longer contains the exception text.

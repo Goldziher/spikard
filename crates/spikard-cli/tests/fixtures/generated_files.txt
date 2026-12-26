@@ -136,6 +136,6 @@ protobuf/python/service.py 78 3fb3d58b8ff07a8f
 protobuf/ruby/service.rb 93 07e36885d5e3bbe5
 protobuf/rust/service.rs 57 89f4c937da6d3020
 protobuf/typescript/service.ts 60 51e5acceb8c94bcc
-sql/handlers.json 81 c333907d1dc754fa
+sql/handlers.json 82 f0130f9b43131400
 sql/openapi.json 98 a19ba31a1c8d747c
 sql/spikard-sql.json 78 489ce89e38b815af

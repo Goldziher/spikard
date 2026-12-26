@@ -171,10 +171,17 @@ fn build_parameter_schema(
     let optional_set: std::collections::HashSet<&str> = query.optional_params.iter().map(String::as_str).collect();
     for p in &query.params {
         let loc = locations.get(&p.name).copied().unwrap_or(HttpParamBinding::Body);
-        if !matches!(loc, HttpParamBinding::Path | HttpParamBinding::Query) {
-            continue;
-        }
-        let schema = json_schema_for(&p.neutral_type, p.nullable, &query.enums, catalog, opts)?;
+        let source = match loc {
+            HttpParamBinding::Path => "path",
+            HttpParamBinding::Query => "query",
+            HttpParamBinding::Header => "header",
+            HttpParamBinding::Body => continue,
+        };
+        // A header cannot carry a null, and the runtime reads no number from a `oneOf` with one. ~keep
+        let nullable = p.nullable && loc != HttpParamBinding::Header;
+        let mut schema = json_schema_for(&p.neutral_type, nullable, &query.enums, catalog, opts)?;
+        // The runtime rejects a parameter that does not name its source. ~keep
+        schema["source"] = json!(source);
         props.insert(p.name.clone(), schema);
         let is_required = matches!(loc, HttpParamBinding::Path) || !optional_set.contains(p.name.as_str());
         if is_required {
