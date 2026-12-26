@@ -77,7 +77,7 @@ The scheme is registered once at the OpenAPI spec level and referenced by every 
 
 Override where a SQL parameter is sourced from. Bindings: `path`, `query`, `body`, `header`. Without overrides, Spikard infers: path placeholder match → `path`; GET/DELETE → `query`; POST/PUT/PATCH → `body`.
 
-The server reads a `header` parameter from the request header of the same name, in lower case and with `-` for `_`: `x_tenant` is the header `x-tenant`. `openapi.json` lists it under that name.
+The server reads a `header` parameter from the request header of the same name, in lower case and with `-` for `_`: `x_tenant` is the header `x-tenant`. `openapi.json` lists it under that name. An array cannot be read from a header, so `generate sql` stops with an error that names the parameter.
 
 ```sql
 -- @http_param id path
