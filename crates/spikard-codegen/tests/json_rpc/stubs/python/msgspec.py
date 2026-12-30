@@ -36,9 +36,7 @@ def convert(value: dict[str, Any], *, type: Any, dec_hook: Any = None) -> Any:  
         path, node = ".refused", value["refused"]
         while isinstance(node, dict):
             if not node:
-                raise ValidationError(
-                    f"Object missing required field `name` - at `${path}`"
-                )
+                raise ValidationError(f"Object missing required field `name` - at `${path}`")
             name, node = next(iter(node.items()))
             path += f".{name}"
         raise ValidationError(f"refused by the stand-in - at `${path}`")

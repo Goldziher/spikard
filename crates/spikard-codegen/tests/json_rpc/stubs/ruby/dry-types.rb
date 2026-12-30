@@ -21,7 +21,7 @@ module Dry
       head = "#{value.inspect} (#{value.class}) has invalid type for :#{name} violates constraints"
       return "#{head} (the stand-in)" unless value.is_a?(Hash)
 
-      inner = value.empty? ? ":name is missing in Hash input" : refusal(*value.first)
+      inner = value.empty? ? ':name is missing in Hash input' : refusal(*value.first)
       "#{head} ([Inner.new] #{inner} failed)"
     end
 
