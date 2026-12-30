@@ -157,8 +157,10 @@ RSpec.describe "The stream routes of Spikard::App" do
           sleep(0.2)
           supervisor
         end
-        private :supervise
+
+        private(:supervise)
       end
+
       threads = slow.new(connections, [route { |_socket| sleep }])
       connections << connection(Thread::Queue.new, Thread::Queue.new)
       started.pop

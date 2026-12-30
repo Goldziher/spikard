@@ -30,8 +30,8 @@ dependency injection, streams, SSE or WebSocket, which the table shows as "none"
 | Response | `Response(...)` | `new Response(...)` | `Spikard::Response.new(...)` | `new Response(...)` | `%Spikard.Response{}` | planned ([#233](https://github.com/Goldziher/spikard/issues/233)) |
 | Lifecycle hook | `@app.on_request` | `app.onRequest(hook)` | `app.on_request { }` | none | none | planned ([#235](https://github.com/Goldziher/spikard/issues/235)) |
 | Dependency | `app.provide(name, value)` | `app.provide(name, value)` | `app.provide(name, value)` | none | none | planned ([#236](https://github.com/Goldziher/spikard/issues/236)) |
-| SSE route | `@app.sse(path)` | `app.sse(path, handler)` | `app.sse(path) { }` | none | none | planned ([#237](https://github.com/Goldziher/spikard/issues/237)) |
-| WebSocket route | `@app.websocket(path)` | `app.websocket(path, handler)` | `app.websocket(path) { }` | none | none | planned ([#238](https://github.com/Goldziher/spikard/issues/238)) |
+| SSE route | `@app.sse(path)` | `app.sse(path, handler)` | `app.sse(path) { }` | none | none | available |
+| WebSocket route | `@app.websocket(path)` | `app.websocket(path, handler)` | `app.websocket(path) { }` | none | none | available |
 | Startup and shutdown | `@app.on_startup`, `@app.on_shutdown` | `app.onStartup(fn)`, `app.onShutdown(fn)` | `app.on_startup { }`, `app.on_shutdown { }` | `$app->onStartup($fn)`, `$app->onShutdown($fn)` | `App.on_startup(app, fun)`, `App.on_shutdown(app, fun)` | planned ([#240](https://github.com/Goldziher/spikard/issues/240)) |
 | Start without blocking | `app.start()` | `await app.start()` | `app.start` | `$app->start()` | `App.start_link(app: app)` | planned ([#240](https://github.com/Goldziher/spikard/issues/240)) |
 | Run until stopped | `app.run()` | `await app.run()` | `app.run` | `$app->run()` | `App.run(app)` | available |
