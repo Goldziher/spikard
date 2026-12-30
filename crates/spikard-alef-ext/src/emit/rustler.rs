@@ -179,7 +179,10 @@ const BUILD_CONFIGURED_OWNER: &str =
 
 const CALL_NIF: &str = "(self.registrations)\n  end\n";
 
-const CALL_NIF_WITH_CONFIG: &str = "({self.registrations, encode_config(self.config)})\n  end\n";
+const CALL_NIF_WITH_CONFIG: &str = "({self.registrations, encode_config(self.config)})
+  rescue
+    error in ErlangError -> reraise_config_error(error, __STACKTRACE__)
+  end\n";
 
 const HANDLER_MODULE: &str = "  # GenServer for dispatching trait_call messages from Rust.\n";
 
@@ -209,6 +212,12 @@ const ENCODE_CONFIG: &str = r#"  # Unset options are left out at every level, so
 
   defp drop_unset(values) when is_list(values), do: Enum.map(values, &drop_unset/1)
   defp drop_unset(value), do: value
+
+  # An invalid server configuration is an argument error.
+  defp reraise_config_error(%ErlangError{original: "invalid server configuration: " <> _} = error, trace),
+    do: reraise(ArgumentError, [message: error.original], trace)
+
+  defp reraise_config_error(error, trace), do: reraise(error, trace)
 
 "#;
 
@@ -431,6 +440,11 @@ mod tests {
         }
         assert_eq!(module.matches("defp encode_config(config) do").count(), 1);
         assert_eq!(module.matches("    |> drop_unset()\n").count(), 1);
+        assert_eq!(
+            module.matches("error in ErlangError -> reraise_config_error(").count(),
+            2,
+            "both entrypoints raise ArgumentError for an invalid configuration"
+        );
     }
 
     #[test]

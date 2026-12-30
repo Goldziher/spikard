@@ -81,6 +81,12 @@ RSpec.describe Spikard::App do
     expect { app.into_router }.to(raise_error(ArgumentError, /server configuration: `port`: invalid type: string/))
   end
 
+  it "rejects an unknown key before the server listens" do
+    app = described_class.new({max_body_siz: 1024})
+
+    expect { app.into_router }.to(raise_error(ArgumentError, /unknown field `max_body_siz`/))
+  end
+
   it "rejects a configuration that is not an object" do
     app = described_class.new("[]")
 

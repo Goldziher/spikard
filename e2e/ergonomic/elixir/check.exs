@@ -34,7 +34,7 @@ defmodule ErgonomicConfigCheck do
         result = App.into_router(app)
         raise "an invalid port was accepted: #{inspect(result)}"
       rescue
-        error in ErlangError -> Exception.message(error)
+        error in ArgumentError -> Exception.message(error)
       end
 
     unless message =~ "invalid server configuration: port: " do

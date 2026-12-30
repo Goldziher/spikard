@@ -82,7 +82,7 @@ function configToWire(value) {
     Object.entries(value).map(([key, entry]) => {
       // An AsyncAPI document is data: its keys are not configuration names.
       if (key === 'spec') return [key, entry];
-      if (key === 'securitySchemes' && entry !== null && typeof entry === 'object') {
+      if ((key === 'securitySchemes' || key === 'security_schemes') && entry !== null && typeof entry === 'object') {
         const schemes = Object.entries(entry).map(([name, scheme]) => [name, securitySchemeToWire(scheme)]);
         return ['security_schemes', Object.fromEntries(schemes)];
       }
@@ -318,7 +318,13 @@ class App {
    * Configure the server (host, port, etc.).
    */
   config(config) {
-    this.serviceApp.config(configToWire(config));
+    const wire = configToWire(config);
+    try {
+      this.serviceApp.config(wire);
+    } catch (error) {
+      // The only failure of the native method is a configuration that the core cannot read.
+      throw new TypeError(`invalid server configuration: ${error.message}`, { cause: error });
+    }
   }
 
   /**
