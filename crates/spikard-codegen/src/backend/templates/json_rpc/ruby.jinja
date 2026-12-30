@@ -185,28 +185,39 @@ module Routes
 {% if typed %}
 
   def read(type, params)
-    type.new(symbolize(params))
+    input = symbolize(params)
+    type.new(input)
   rescue Dry::Struct::Error => e
-    names, missing = failed_names(e.message, symbolize(params))
+    names, missing = failed_path(type, input)
     raise invalid_params(missing ? "missing" : "value_error", ["body", *names], e.message)
   end
 
-  # dry-struct names the failed attribute of each nested struct in its message only, the outermost first. The message
-  # also shows values of the params, so a name counts only when the params agree with it.
-  def failed_names(message, params)
-    nodes = [params]
-    missing = false
-    pattern = /has invalid type for :"?(.+?)"? violates|\.new\] :"?(.+?)"? is missing in Hash input/
-    names = message.scan(pattern).filter_map do |invalid, absent|
-      name = invalid || absent
-      hashes = nodes.flatten.grep(Hash)
-      next unless hashes.any? { |hash| hash.key?(name.to_sym) == absent.nil? }
-
-      nodes = hashes.filter_map { |hash| hash[name.to_sym] }
-      missing = !absent.nil?
-      name
+  # The path to the first attribute or element of `value` that `type` refuses, and whether it is absent. The messages of
+  # dry-struct name no array index and quote values of the params, so the location is not read from them.
+  def failed_path(type, value)
+    type = type.right if type.respond_to?(:right) && type.optional?
+    if value.is_a?(Hash) && type.is_a?(Class) && type <= Dry::Struct
+      failed_attribute(type, value)
+    elsif value.is_a?(Array) && type.respond_to?(:member)
+      index = value.index { |item| !type.member.try(item).success? }
+      index ? below(index.to_s, type.member, value[index]) : [[], false]
+    else
+      [[], false]
     end
-    [names, missing]
+  end
+
+  def failed_attribute(type, value)
+    type.schema.keys.each do |key|
+      name = key.name
+      return [[name.to_s], true] if key.required? && !value.key?(name)
+      return below(name.to_s, key.type, value[name]) if value.key?(name) && !key.type.try(value[name]).success?
+    end
+    [[], false]
+  end
+
+  def below(name, type, value)
+    path, missing = failed_path(type, value)
+    [[name, *path], missing]
   end
 
   def symbolize(value)

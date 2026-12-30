@@ -240,25 +240,35 @@ def _convert(value: dict[str, Any], to: type[T]) -> T:
 
 def _location(path: str, value: Any) -> list[str]:
     """The names in a path of msgspec. It joins them with dots, which a name can hold, so the params tell them apart."""
-    loc: list[str] = []
-    while path:
-        names = value if isinstance(value, dict) else {}
-        found = [name for name in names if re.match(rf"\.{re.escape(name)}(?:[.\[]|$)", path)]
-        if found:
-            name = max(found, key=len)
-            loc.append(name)
-            value, path = value[name], path[len(name) + 1 :]
-            continue
-        part = re.match(r"\[([^\]]*)\]|\.?(.[^.\[]*)", path)
-        if part is None:
-            break
-        name = part[1] if part[1] is not None else part[2]
-        # "[...]" stands for a key of a mapping, which msgspec does not name.
-        if name != "...":
-            loc.append(name)
-        value = value[int(name)] if isinstance(value, list) and name.isdigit() else None
-        path = path[part.end() :]
-    return loc
+    return _walk(path, value) or []
+
+
+def _walk(path: str, value: Any) -> list[str] | None:
+    """One reading of `path` that the params allow, or `None` when there is none."""
+    if not path:
+        return []
+    names = value if isinstance(value, dict) else {}
+    found = [name for name in names if re.match(rf"\.{re.escape(name)}(?:[.\[]|$)", path)]
+    # The longest name first. A shorter one is right when the rest of the path does not fit below the longer one.
+    for name in sorted(found, key=len, reverse=True):
+        rest = _walk(path[len(name) + 1 :], value[name])
+        if rest is not None:
+            return [name, *rest]
+    part = re.match(r"\[([^\]]*)\]|\.?(.[^.\[]*)", path)
+    # A dict or a list holds what the path names, so a name or an index that it lacks is a wrong reading.
+    if part is None or (part[2] is not None and isinstance(value, dict)):
+        return None
+    name = part[1] if part[1] is not None else part[2]
+    item = None
+    if part[1] is not None and name != "..." and value is not None and not isinstance(value, dict):
+        if not isinstance(value, list) or not name.isdigit() or int(name) >= len(value):
+            return None
+        item = value[int(name)]
+    rest = _walk(path[part.end() :], item)
+    if rest is None:
+        return None
+    # "[...]" stands for a key of a mapping, which msgspec does not name.
+    return rest if name == "..." else [name, *rest]
 {% endif %}
 
 
