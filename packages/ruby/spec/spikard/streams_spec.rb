@@ -115,4 +115,57 @@ RSpec.describe "The stream routes of Spikard::App" do
       expect { client.websocket("/echo") }.to(raise_error(RuntimeError))
     end
   end
+
+  describe "the threads of the connections" do
+    let(:threads_class) { Spikard.const_get(:StreamThreads) }
+    let(:connections) { Thread::Queue.new }
+
+    def connection(finished, over)
+      request = JSON.generate(request: {}, connection_id: "1")
+      Object.new.tap do |stub|
+        stub.define_singleton_method(:route) { 0 }
+        stub.define_singleton_method(:request) { request }
+        stub.define_singleton_method(:wait_closed) { over.pop }
+        stub.define_singleton_method(:finish) { finished << true }
+        stub.define_singleton_method(:close) { |code, _reason| finished << code }
+      end
+    end
+
+    def route(&handler)
+      Spikard.const_get(:StreamRoute).new(kind: "websocket", path: "/", handler: handler, on_disconnect: nil)
+    end
+
+    it "finishes a connection whose handler exits its thread" do
+      finished = Thread::Queue.new
+      over = Thread::Queue.new
+      threads = threads_class.new(connections, [route { |_socket| Thread.exit }])
+      connections << connection(finished, over)
+
+      expect([finished.pop(timeout: 10), finished.pop(timeout: 10)]).to(eq([true, 1011]))
+      over << true
+      threads.stop
+    end
+
+    it "joins a supervisor that starts while it stops" do
+      started = Thread::Queue.new
+      supervisors = []
+      slow = Class.new(threads_class) do
+        define_method(:supervise) do |connection, route|
+          supervisor = super(connection, route)
+          supervisors << supervisor
+          started << true
+          sleep(0.2)
+          supervisor
+        end
+        private :supervise
+      end
+      threads = slow.new(connections, [route { |_socket| sleep }])
+      connections << connection(Thread::Queue.new, Thread::Queue.new)
+      started.pop
+
+      threads.stop
+
+      expect(supervisors.map(&:alive?)).to(eq([false]))
+    end
+  end
 end

@@ -86,6 +86,7 @@ module Spikard
   class StreamThreads
     CLOSE_GRACE: Integer
 
+    @connections: untyped
     @threads: Array[Thread]
     @lock: Thread::Mutex
     @acceptor: Thread
