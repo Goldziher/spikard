@@ -143,7 +143,7 @@ module Spikard
     # Return the set of path-parameter names in path (handles {id} and {id:int}).
     def self.path_param_names(path)
       # Match {name} and typed {name:converter} path segments
-      path.scan(/\{(\w+)(?::[^{}]+)?\}/).map(&:first).to_set
+      path.scan(/\{(\w+)(?::[^{}]+)?\}/).flatten.to_set
     end
 
     BODYLESS_METHODS = Set.new(%w[GET HEAD OPTIONS TRACE CONNECT]).freeze
