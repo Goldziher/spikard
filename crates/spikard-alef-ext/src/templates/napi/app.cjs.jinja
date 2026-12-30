@@ -408,7 +408,9 @@ function sseEndpoint(handler, onDisconnect) {
       open.abort.abort();
       // A generator runs `return` after its pending step, so it is not awaited here.
       // The executor turns a synchronous throw of `return` into a rejection, so `onDisconnect` still runs.
-      new Promise((resolve) => resolve(open.iterator.return?.())).catch((error) => console.error('Handler error:', error));
+      new Promise((resolve) => resolve(open.iterator.return?.())).catch((error) =>
+        console.error('Handler error:', error),
+      );
       await onDisconnect?.(open.context);
     } catch (error) {
       console.error('Server-sent events handler error:', error);
