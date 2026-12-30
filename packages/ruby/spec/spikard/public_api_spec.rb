@@ -154,7 +154,7 @@ RSpec.describe Spikard do
   end
 
   it "keeps the native service functions private" do
-    expect(described_class.const_get(:Native).singleton_methods(false)).to(match_array(%i[app_run app_into_router]))
+    expect(described_class.const_get(:Native).singleton_methods(false)).to(match_array(%i[app_run app_into_router cookie_header]))
     expect { Spikard::Native }.to(raise_error(NameError, /private constant Spikard::Native referenced/))
   end
 

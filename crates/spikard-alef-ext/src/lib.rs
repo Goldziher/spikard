@@ -208,6 +208,9 @@ impl Extension for HttpExtension {
     /// For Go and C#, drop the constructors whose C symbol is a field getter, and for C# pass `Copy`
     /// structs as handles; see [`emit::c_abi_calls`].
     ///
+    /// For Ruby, Elixir, Swift and WebAssembly, keep the change of a method that changes its object, and
+    /// fail on one that still drops it; see [`emit::mutators`].
+    ///
     /// For Zig, export the `App` of this extension from the module root; see [`emit::zig`].
     ///
     /// For Dart, export the typed `App` and repair its bridge; see [`emit::dart`].
@@ -285,6 +288,7 @@ impl Extension for HttpExtension {
             Language::Dart => emit::dart::transform(api, files)?,
             _ => {}
         }
+        emit::mutators::transform(api, language, files)?;
         emit::safety::document(language, files)
     }
 
@@ -348,6 +352,7 @@ const RUBY_INIT_ADDITIONS: &[&str] = &[
     "require_relative 'spikard/app'",
     "require_relative 'spikard/params'",
     "require_relative 'spikard/introspection'",
+    "require_relative 'spikard/response'",
 ];
 
 #[cfg(test)]
@@ -441,6 +446,7 @@ mod tests {
         assert!(lines.iter().any(|l| l == "require_relative 'spikard/app'"));
         assert!(lines.iter().any(|l| l == "require_relative 'spikard/params'"));
         assert!(lines.iter().any(|l| l == "require_relative 'spikard/introspection'"));
+        assert!(lines.iter().any(|l| l == "require_relative 'spikard/response'"));
     }
 
     #[test]

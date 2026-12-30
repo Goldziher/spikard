@@ -12,6 +12,7 @@ alias Spikard.{
   RateLimitConfig,
   Request,
   Response,
+  ResponseHeaders,
   ServerConfig
 }
 
@@ -67,6 +68,11 @@ app =
   |> App.get("/compressed", show_request, middleware: [compression: %CompressionConfig{min_size: 0}])
   |> App.get("/response", fn _request ->
     %Response{status_code: 201, content: ~s({"created": true}), headers: %{"x-kind" => "response"}}
+  end)
+  |> App.get("/headers", fn _request ->
+    %Response{status_code: 201, content: ~s({"created": true})}
+    |> ResponseHeaders.set_header("x-kind", "response")
+    |> ResponseHeaders.set_cookie("session", "abc", max_age: 60, path: "/", secure: true, http_only: true, same_site: "Lax")
   end)
   |> App.get("/invalid", fn _request -> %{"content" => "no status"} end)
   |> App.get("/raise", fn _request -> raise "refused" end)

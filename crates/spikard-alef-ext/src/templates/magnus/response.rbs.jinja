@@ -1,0 +1,11 @@
+module Spikard
+  module Native
+    def self.cookie_header: (String key, String value, bool secure, bool http_only, Integer? max_age, String? domain, String? path, String? same_site) -> String
+  end
+
+  class Response
+    @headers: Hash[String, String]?
+
+    def initial_headers: () -> Hash[String, String]
+  end
+end

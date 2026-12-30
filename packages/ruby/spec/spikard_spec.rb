@@ -134,6 +134,24 @@ RSpec.describe Spikard do
     expect([response.code, response["x-kind"], response.body]).to(eq(["418", "teapot", "short and stout"]))
   end
 
+  it "reads back a header and a cookie that are set on a response" do
+    response = Spikard::Response.new(headers: {"x-id" => "1"})
+    response.set_header("x-kind", "response")
+    response.set_cookie("session", "abc", false, true)
+
+    expect(response.headers).to(
+      eq({"x-id" => "1", "x-kind" => "response", "set-cookie" => "session=abc; HttpOnly"})
+    )
+  end
+
+  it "sends the header and the cookie that are set on a response" do
+    response = request(:get, "/response")
+
+    expect([response.code, response["x-kind"]]).to(eq(%w[201 response]))
+    expect(response["set-cookie"]).to(eq("session=abc; Max-Age=60; Path=/; Secure; HttpOnly; SameSite=Lax"))
+    expect(json(response)).to(eq({"created" => true}))
+  end
+
   it "keeps nulls and nested arrays and converts a struct inside a Hash" do
     response = request(:get, "/nested")
 

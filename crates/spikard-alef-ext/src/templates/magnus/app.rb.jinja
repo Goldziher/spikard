@@ -396,10 +396,16 @@ module Spikard
 
     # Interpret a handler return value into the wire response envelope.
     #
-    # An object exposing +status_code+, +content+, +headers+ becomes a custom
+    # A Spikard::Response, or a Hash with +status_code+, +content+ and +headers+, becomes a custom
     # response; anything else is a plain 200 whose body is the serialised value.
     def to_envelope(result)
       return { status_code: 200, content: nil, headers: {} } if result.nil?
+
+      if result.is_a?(Response)
+        # +content+ of a Response is JSON text.
+        content = result.content && JSON.parse(result.content)
+        return { status_code: result.status_code, content: content, headers: result.headers }
+      end
 
       if result.is_a?(Hash) && result.key?(:status_code) && result.key?(:content) && result.key?(:headers)
         return result.merge(content: to_content(result[:content]))

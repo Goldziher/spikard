@@ -161,6 +161,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Rust (`unstable-grpc`): removed `GrpcHandler::rpc_mode`. `GrpcService::method` sets the mode. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#grpc-in-rust))
 - `ServerConfig::enable_http_trace` and the trace layer of tower-http are gone. The server opens one `tracing` span, `http.server.request`, for every request, also for one that a limit or a timeout refuses. It has the method, the route template, the status, the duration, the request ID and the trace ID. It replaces the span `http.request`, whose field `request_id` is now `http.request.id`. `spikard_http::telemetry::names` has the names. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
 - The spans `resolve_dependencies`, `cleanup_dependencies` and `call` are gone. `spikard.dependencies` and `spikard.handler` take their place; the cleanup has no span. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
+- Swift: `Response.setHeader` and `setCookie` return the changed `Response`. They returned nothing and changed nothing. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#response-headers-and-cookies-in-bindings))
 
 ### Added
 
@@ -229,6 +230,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `ServerConfig::health` turns on a liveness and a readiness endpoint, `/livez` and `/readyz` by default. They need no credentials. Readiness answers 503 after the server was told to stop, and when a check that `App::readiness_check` registered fails or takes too long. With `health`, `stop_accept_window_ms` is 1000 by default. The endpoints are off by default.
 - With a gRPC service registered, the built-in server also speaks HTTP/2 without TLS on its port, to a client that starts with the HTTP/2 preface. HTTP/1.1 requests work as before. Without a gRPC service the server speaks HTTP/1.1 only. `stream_idle_timeout_ms` applies to each HTTP/2 stream, with the value of its route: a stream whose client takes no data for that long is reset, and the connection stays open. Only requests with the content type `application/grpc`, with or without a message format, are gRPC calls; a gRPC-Web request reaches its HTTP route.
 - The OpenRPC document has the request and response schema of the route for a JSON-RPC method that has no schema of its own.
+- Elixir: `Spikard.ResponseHeaders.set_header/3` and `set_cookie/4` add a header or a cookie to a `Spikard.Response` and return the changed response.
 
 ### Changed
 
@@ -278,6 +280,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- Setting a header or a cookie on a response has an effect in Ruby, Elixir, Swift and WebAssembly. It did nothing, without an error: Ruby did not have the methods that its signatures declare. ([#457](https://github.com/Goldziher/spikard/issues/457))
+- Ruby: a handler can return a `Spikard::Response`. The answer was a 200 with a Ruby object description as its body.
 - Python: a route with a dataclass or NamedTuple body or return type that has an optional or repeated nested dataclass no longer fails at startup with a `$defs` pointer error.
 - Ruby: the body schema of a `Dry::Struct` accepts nested structs, `nil` for an optional attribute and every type of a union. It required a string for each of them.
 - CLI: `spikard init --from` names the copy of the schema in the headers of the generated files, so the next `spikard generate` changes nothing.
