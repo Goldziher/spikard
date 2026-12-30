@@ -12,6 +12,8 @@ mod api;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    api::handlers::app()?.run().await?;
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
+    let config = spikard::ServerConfig::builder().port(port).build()?;
+    api::handlers::app()?.config(config).run().await?;
     Ok(())
 }
