@@ -57,7 +57,6 @@ const OTHER_BODIES: &[(&str, &str)] = &[
         "a hook writes the body",
     ),
     ("onerror_error_logging", "a hook writes the body"),
-    ("jsonrpc_config_batch_disabled", "JSON-RPC has its own error object"),
 ];
 
 /// Fixtures of framework errors that expect only the status: their purpose is to fail when a server replays the

@@ -427,9 +427,7 @@ def replaced_suites(target: Path) -> list[dict[str, str]]:
     for rule in rules:
         # The regex crate writes a group as `${1}` and a dollar sign as `$$`; a backslash stands for itself. ~keep
         template = rule["replace"].replace("\\", "\\\\")
-        replacement = re.sub(
-            r"\$(\$)|\$\{(\d+)\}", lambda found: found[1] or rf"\g<{found[2]}>", template
-        )
+        replacement = re.sub(r"\$(\$)|\$\{(\d+)\}", lambda found: found[1] or rf"\g<{found[2]}>", template)
         matches = 0
         for source in REPO_ROOT.glob(rule["path"]):
             copy = target / source.relative_to(REPO_ROOT)

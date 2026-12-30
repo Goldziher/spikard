@@ -313,7 +313,10 @@ mod tests {
             generated_header: false,
         }];
         name_map_keys(&mut files);
-        assert_eq!(files[0].content, "fn {alef_key, alef_item} -> {alef_key, alef_item} end");
+        assert_eq!(
+            files[0].content,
+            "fn {alef_key, alef_item} -> {alef_key, alef_item} end"
+        );
     }
 
     #[test]

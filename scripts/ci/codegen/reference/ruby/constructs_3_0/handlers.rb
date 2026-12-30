@@ -2,7 +2,7 @@
 
 # Handlers for the Payments API of `testing_data/openapi_schemas`: every payment exists.
 
-require_relative "routes"
+require_relative 'routes'
 
 module Handlers
   module_function
@@ -12,7 +12,7 @@ module Handlers
   end
 
   def get_payment(payment_id:)
-    Payment.new(kind: "card", amount: 1, payer: { name: "Ada" })
+    Payment.new(kind: 'card', amount: 1, payer: { name: 'Ada' })
   end
 end
 

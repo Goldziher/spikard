@@ -95,6 +95,7 @@ RSpec.describe Spikard::App do
       attribute?(:note, Dry::Types["strict.string"].optional)
       attribute?(:reference, Dry::Types["strict.string"] | Dry::Types["strict.integer"])
     end
+
     party_schema = {"type" => "object", "properties" => {"name" => {"type" => "string"}}, "required" => ["name"]}
 
     expect(Spikard::Introspection.derive_json_schema(item).fetch("properties")).to(
