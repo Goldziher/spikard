@@ -35,7 +35,7 @@ fn graphql_fields_without_arguments_have_no_argument_names() {
 }
 
 /// Stands in for the package and for the resolvers, which answer with their name and arguments.
-const GRAPHQL_STUBS: &str = r#"
+const GRAPHQL_STUBS: &str = r"
 defmodule Spikard.Router do
   defmacro __using__(_opts) do
     quote do
@@ -64,7 +64,7 @@ end
 defmodule GeneratedGraphQL.Resolvers.Mutation do
   def rename(args, _request), do: {:ok, {:rename, args}}
 end
-"#;
+";
 
 /// Each query with the operation name, the variables and the answer.
 const GRAPHQL_REQUESTS: &str = r##"

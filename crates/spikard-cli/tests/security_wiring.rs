@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
 /// The tokens are signed with `SECRET` and expire in 2100. The second one has the role `admin`.
-const RUST: &str = r##"
+const RUST: &str = r#"
 pub mod api;
 
 #[cfg(test)]
@@ -186,7 +186,7 @@ mod tests {
         assert!(error.to_string().contains("BEARER_AUTH_JWT_SECRET"), "{error}");
     }
 }
-"##;
+"#;
 
 fn schema() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/openapi_schemas/security_3_1.yaml")

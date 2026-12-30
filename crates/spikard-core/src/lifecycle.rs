@@ -554,7 +554,7 @@ mod tests {
 
         fn call<'a>(&'a self, error: &'a ErrorContext<'a>, mut response: HttpResponse) -> HookFuture<'a, HttpResponse> {
             Box::pin(async move {
-                let source = error.source().map(ToString::to_string).unwrap_or_default();
+                let source = error.source().map_or_default(ToString::to_string);
                 let source = HeaderValue::from_str(&source).map_err(HookError::new)?;
                 let path = HeaderValue::from_str(error.request().path()).map_err(HookError::new)?;
                 let headers = response.headers_mut();
@@ -752,7 +752,11 @@ mod tests {
 
         assert_eq!(error.to_string(), "disk full");
         assert!(matches!(error, HookError::Failed(_)));
-        assert!(error.source().is_some_and(|cause| cause.is::<std::io::Error>()));
+        assert!(
+            error
+                .source()
+                .is_some_and(<dyn std::error::Error + 'static>::is::<std::io::Error>)
+        );
     }
 
     #[test]

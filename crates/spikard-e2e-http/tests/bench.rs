@@ -3,6 +3,8 @@
 //! These tests check the generated text. `tools/benchmark-harness` starts the apps and compares what they
 //! answer with the workload file.
 
+#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

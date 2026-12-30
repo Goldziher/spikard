@@ -327,14 +327,14 @@ async fn on_disconnect_fires_when_client_drops() {
 
 #[tokio::test]
 async fn a_task_that_waits_for_the_cancellation_ends_when_the_client_drops() {
-    let (released, mut releases) = unbounded_channel();
+    let (release_sender, mut releases) = unbounded_channel();
     let (reports, _received) = unbounded_channel();
     let route = SseRoute::new("/events", move |context: SseContext| {
         let cancelled = context.cancellation().cancelled();
-        let released = released.clone();
+        let release_sender = release_sender.clone();
         tokio::spawn(async move {
             cancelled.await;
-            let _ = released.send(());
+            let _ = release_sender.send(());
         });
         let producer = Script {
             events: numbers(&[1]).into(),
@@ -434,7 +434,7 @@ async fn a_client_that_does_not_read_holds_its_producer_back() {
     let produced = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&produced);
     let route = SseRoute::new("/events", move |context: SseContext| {
-        let producer = Flood {
+        let flood = Flood {
             produced: Arc::clone(&count),
             script: Script {
                 events: VecDeque::new(),
@@ -443,7 +443,7 @@ async fn a_client_that_does_not_read_holds_its_producer_back() {
                 reports: reports.clone(),
             },
         };
-        async move { Ok(producer) }
+        async move { Ok(flood) }
     })
     .config(SseConfig {
         buffer: Some(4),

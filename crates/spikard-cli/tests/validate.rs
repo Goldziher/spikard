@@ -355,14 +355,13 @@ fn a_construct_that_is_left_out_is_a_warning() {
     let result = validate(&work, SpecInput::Openapi, "head.json", &[], 0);
     assert_eq!(result["valid"], true);
     assert_located("head.json", &result);
-    let pointers: Vec<&str> = result["diagnostics"]
+    let has_head_warning = result["diagnostics"]
         .as_array()
         .expect("a list of diagnostics")
         .iter()
         .filter(|diagnostic| diagnostic["severity"] == "warning")
-        .filter_map(|diagnostic| diagnostic["location"]["pointer"].as_str())
-        .collect();
-    assert!(pointers.contains(&"/paths/~1notes/head"), "{result}");
+        .any(|diagnostic| diagnostic["location"]["pointer"] == "/paths/~1notes/head");
+    assert!(has_head_warning, "{result}");
 }
 
 /// Schemas of this repository, by the directory in `testing_data` and the kind of its files.
@@ -376,6 +375,7 @@ fn fixtures() -> Vec<(SpecInput, String)> {
                 .file_name()
                 .into_string()
                 .expect("UTF-8");
+            let extension = std::path::Path::new(&name).extension();
             let kind = match directory {
                 "openapi_schemas" => SpecInput::Openapi,
                 "asyncapi_schemas" => SpecInput::Asyncapi,
@@ -383,8 +383,8 @@ fn fixtures() -> Vec<(SpecInput, String)> {
                 _ if name.contains(".openapi.") => SpecInput::Openapi,
                 _ if name.contains(".asyncapi.") => SpecInput::Asyncapi,
                 _ if name.contains(".openrpc.") => SpecInput::Openrpc,
-                _ if name.ends_with(".proto") => SpecInput::Protobuf,
-                "schemas" if name.ends_with(".md") => continue,
+                _ if extension.is_some_and(|extension| extension == "proto") => SpecInput::Protobuf,
+                "schemas" if extension.is_some_and(|extension| extension == "md") => continue,
                 _ => panic!("what is {directory}/{name}?"),
             };
             fixtures.push((kind, format!("{directory}/{name}")));

@@ -72,7 +72,7 @@ impl Tokens {
     }
 
     /// The sequence number to send as event number `index`.
-    fn sequence(&self, index: u64) -> u64 {
+    const fn sequence(&self, index: u64) -> u64 {
         match self.streams.fault {
             Fault::DropEvent if index >= FAULTY_EVENT => index + 1,
             Fault::SwapEvents if index == FAULTY_EVENT => index + 1,

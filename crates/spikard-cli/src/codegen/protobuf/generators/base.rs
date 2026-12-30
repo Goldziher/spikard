@@ -361,7 +361,7 @@ mod tests {
     fn test_generate_file_header_double_slash() {
         let header = generate_file_header(CommentStyle::DoubleSlash, &[]);
         assert!(header.contains("// DO NOT EDIT"));
-        assert!(!header.contains("#"));
+        assert!(!header.contains('#'));
     }
 
     #[test]

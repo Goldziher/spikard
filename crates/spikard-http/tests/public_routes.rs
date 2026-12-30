@@ -66,7 +66,7 @@ async fn status_of(router: &axum::Router, path: &str, key: Option<&str>) -> Stat
 #[tokio::test]
 async fn a_listed_path_needs_no_credentials_and_the_others_do() {
     let public = ["/docs", "/health", "/orders/{id}", "/files/*"];
-    let routes = [
+    let registered = [
         "/health",
         "/health/details",
         "/orders",
@@ -74,7 +74,7 @@ async fn a_listed_path_needs_no_credentials_and_the_others_do() {
         "/files",
         "/files/{name}",
     ];
-    let service = build(&public, Vec::from(routes.map(get_route))).expect("router");
+    let service = build(&public, Vec::from(registered.map(get_route))).expect("router");
     let router = checked(service.into_router());
 
     for path in ["/docs", "/health", "/orders/7", "/files/a.txt"] {

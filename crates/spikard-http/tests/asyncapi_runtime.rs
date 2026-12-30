@@ -12,6 +12,7 @@ use spikard_http::{
     SseRoute, TrySendError, WebSocketContext, WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload,
     WebSocketRoute, WebSocketSendError, WebSocketSender,
 };
+use std::collections::VecDeque;
 use std::sync::LazyLock;
 
 /// What this binary logs. The two tests that read it look for different messages.
@@ -140,23 +141,23 @@ async fn invalid_outbound_websocket_message_is_refused() {
     assert!(!format!("{refused:?}").contains("incomplete"), "{refused:?}");
 }
 
-struct Script(std::vec::IntoIter<SseEvent>);
+struct Script(VecDeque<SseEvent>);
 
 impl SseEventProducer for Script {
     async fn next_event(&mut self) -> Option<SseEvent> {
-        self.0.next()
+        self.0.pop_front()
     }
 }
 
 fn script(events: &Value) -> Script {
-    let events: Vec<_> = list(events)
+    let events = list(events)
         .iter()
         .map(|event| {
             let name = event["event"].as_str().expect("an event name");
             SseEvent::with_type(name, event["data"].clone()).expect("a valid name")
         })
         .collect();
-    Script(events.into_iter())
+    Script(events)
 }
 
 /// The events of a stream in the form that the fixtures use.

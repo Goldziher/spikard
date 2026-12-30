@@ -34,7 +34,7 @@ impl LoadGenerator for FakeLoad {
     }
 }
 
-fn run_without_errors() -> Measurement {
+const fn run_without_errors() -> Measurement {
     Measurement {
         duration: Duration::from_secs(1),
         request_count: REQUESTS_PER_RUN,
@@ -94,7 +94,7 @@ fn no_schema(route: &mut workload::Route) {
     route.metadata.remove("request_schema");
 }
 
-fn no_wait(route: &mut workload::Route) {
+const fn no_wait(route: &mut workload::Route) {
     route.handler.wait_ms = None;
 }
 

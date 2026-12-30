@@ -66,7 +66,7 @@ fn receive(request: Request<Body>) -> Result<RequestData, StatusCode> {
         .block_on(app.oneshot(request))
         .expect("router is infallible");
     let received = capture.0.lock().expect("capture lock").take();
-    received.ok_or(response.status())
+    received.ok_or_else(|| response.status())
 }
 
 fn post(path: &str, content_type: &str, body: Vec<u8>) -> Request<Body> {

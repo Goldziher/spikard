@@ -596,7 +596,7 @@ mod tests {
         assert!(fresh.dry_run && fresh.warnings.is_empty(), "{fresh:?}");
 
         let before = fs::read_to_string(&api).expect("read");
-        assert_eq!(stale("a = 2\n"), [api.clone()]);
+        assert_eq!(stale("a = 2\n"), std::slice::from_ref(&api));
         assert_eq!(fs::read_to_string(&api).expect("read"), before);
     }
 

@@ -46,7 +46,7 @@ fn e2e_config() -> E2eConfig {
         ..E2eConfig::default()
     };
     config.harness.imports = vec!["spikard".to_owned()];
-    config.harness.response_body_field = "content".to_owned();
+    "content".clone_into(&mut config.harness.response_body_field);
     let go = serde_json::from_value(json!({ "module": GO_MODULE })).expect("call override");
     config.call.overrides.insert("go".to_owned(), go);
     config
