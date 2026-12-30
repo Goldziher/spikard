@@ -84,12 +84,6 @@
       "reason": "The JSON-RPC endpoint behind an OpenRPC document needs `ServerConfig.jsonrpc`, which a harness that serves every fixture from one app cannot set per fixture."
     },
     {
-      "capability": "param_constraints",
-      "categories": ["cookies", "headers", "path_params", "query_params", "validation_errors"],
-      "bindings": ["python"],
-      "reason": "`App.add_route` derives parameter schemas from types only: `Query(schema=...)` and its siblings are ignored, and `Annotated` constraints need the undeclared `annotated_types` package."
-    },
-    {
       "capability": "params_schema",
       "categories": [
         "auth",

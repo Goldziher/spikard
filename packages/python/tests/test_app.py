@@ -10,11 +10,13 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple, TypedDict
+from typing import Annotated, Any, NamedTuple, TypedDict
 
 import msgspec
 import pytest
+from annotated_types import Ge, Predicate, Timezone
 
 from spikard import App, Body, Query
 from spikard.schema import extract_json_schema
@@ -196,6 +198,35 @@ def test_the_core_rejects_a_parameter_that_the_derived_schema_excludes(
     reply = client.send("GET", path)
     assert reply.status == 422
     assert reply.error_locations == locations
+
+
+@pytest.mark.parametrize("route", ["/declared-minimum", "/annotated-minimum", "/msgspec-minimum"])
+def test_the_core_enforces_a_declared_constraint(client: Client, route: str) -> None:
+    rejected = client.send("GET", f"{route}?value=0")
+    assert rejected.status == 422
+    assert rejected.error_locations == [["query", "value"]]
+    accepted = client.send("GET", f"{route}?value=1")
+    assert (accepted.status, accepted.json) == (200, {"value": 1})
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        Annotated[int, Predicate(bool)],
+        Annotated[datetime, Timezone(...)],
+        Annotated[str, Ge(1)],
+        Annotated[int, msgspec.Meta(min_length=1)],
+        Annotated[int, Query(schema={"minimum": 1})],
+        list[Annotated[int, Predicate(bool)]],
+    ],
+)
+def test_a_constraint_that_cannot_be_expressed_is_refused_at_registration(annotation: Any) -> None:
+    def search(value: annotation) -> None:
+        """Declares a constraint that the route cannot enforce."""
+
+    search.__annotations__["value"] = annotation
+    with pytest.raises(ValueError, match=r"^GET /search: parameter 'value': "):
+        App().add_route("GET", "/search", search)
 
 
 def test_headers_and_cookies_are_bound_by_name(client: Client) -> None:

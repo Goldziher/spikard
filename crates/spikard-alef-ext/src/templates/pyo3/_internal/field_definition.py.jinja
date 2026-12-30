@@ -18,6 +18,9 @@ from dataclasses import dataclass
 from inspect import Parameter, Signature
 from typing import Any, Literal, Union, get_args, get_origin
 
+import annotated_types
+import msgspec
+
 from spikard._internal.constraints import extract_constraints_from_field
 from spikard._internal.types import Empty
 from spikard._internal.utils import (
@@ -28,11 +31,7 @@ from spikard._internal.utils import (
     is_non_string_sequence,
     unwrap_annotation,
 )
-
-try:
-    import annotated_types
-except ImportError:
-    annotated_types = None  # type: ignore[assignment,unused-ignore]
+from spikard.params import ParamBase
 
 
 __all__ = ("FieldDefinition",)
@@ -47,6 +46,28 @@ try:
 except ImportError:
     pass
 
+# The constraint names, and the type of value that JSON Schema can hold for each. ~keep
+_CONSTRAINT_VALUE_TYPES: dict[str, type | tuple[type, ...]] = {
+    "gt": (int, float),
+    "ge": (int, float),
+    "lt": (int, float),
+    "le": (int, float),
+    "multiple_of": (int, float),
+    "min_length": int,
+    "max_length": int,
+    "pattern": str,
+}
+
+_ANNOTATED_TYPES_CONSTRAINTS: tuple[tuple[type[Any], str], ...] = (
+    (annotated_types.Gt, "gt"),
+    (annotated_types.Ge, "ge"),
+    (annotated_types.Lt, "lt"),
+    (annotated_types.Le, "le"),
+    (annotated_types.MultipleOf, "multiple_of"),
+    (annotated_types.MinLen, "min_length"),
+    (annotated_types.MaxLen, "max_length"),
+)
+
 
 def _combine_union_args(args: tuple[Any, ...]) -> Any:
     """Reconstruct a union type using the ``|`` operator."""
@@ -56,91 +77,70 @@ def _combine_union_args(args: tuple[Any, ...]) -> Any:
     return union_type
 
 
-def _merge_grouped_metadata(meta: Any, is_sequence_container: bool) -> dict[str, Any]:
-    """Flatten grouped metadata entries into a single dictionary."""
+def _extract_annotated_constraints(meta: Any) -> dict[str, Any]:
+    """Extract the constraints that one item of ``Annotated`` metadata declares.
+
+    Metadata that declares no constraint, such as a description, gives ``{}``.
+
+    Args:
+        meta: One item of metadata from an ``Annotated`` type
+
+    Returns:
+        Dictionary of constraint names to values, plus ``json_schema`` for a schema that the item spells out
+
+    Raises:
+        ValueError: If the item is a constraint that JSON Schema cannot express.
+    """
+    if isinstance(meta, msgspec.Meta):
+        return _extract_msgspec_constraints(meta)
+    if isinstance(meta, ParamBase):
+        raise ValueError(f"declare {type(meta).__name__}() as the default of the parameter, not inside Annotated")  # noqa: TRY004
+    if isinstance(meta, annotated_types.GroupedMetadata):
+        return _merge_metadata(meta)
+
+    module = type(meta).__module__
+    if module.startswith("pydantic"):
+        if type(meta).__name__ == "FieldInfo":
+            return _merge_metadata(meta.metadata)
+        if type(meta).__name__ == "_PydanticGeneralMetadata":
+            return _checked_constraints({key: value for key, value in vars(meta).items() if value is not None}, meta)
+        if module == "pydantic.functional_validators":
+            raise ValueError(f"{meta!r} cannot be expressed in JSON Schema")
+
+    if isinstance(meta, annotated_types.Unit) or not isinstance(meta, annotated_types.BaseMetadata):
+        return {}
+    for constraint_type, key in _ANNOTATED_TYPES_CONSTRAINTS:
+        if isinstance(meta, constraint_type):
+            return _checked_constraints({key: getattr(meta, key)}, meta)
+    raise ValueError(f"{meta!r} cannot be expressed in JSON Schema")
+
+
+def _merge_metadata(items: Any) -> dict[str, Any]:
+    """Merge the constraints of several metadata items."""
     merged: dict[str, Any] = {}
-    for sub_meta in meta:
-        merged.update(_extract_annotated_types_constraints(sub_meta, is_sequence_container))
+    for item in items:
+        merged.update(_extract_annotated_constraints(item))
     return merged
 
 
-def _extract_numeric_constraints(meta: Any) -> dict[str, Any]:
-    """Extract simple numeric constraints from annotated_types metadata."""
-    if annotated_types is None:
-        return {}
-
-    numeric_constraints: tuple[tuple[type[Any], str], ...] = (
-        (annotated_types.Gt, "gt"),
-        (annotated_types.Ge, "ge"),
-        (annotated_types.Lt, "lt"),
-        (annotated_types.Le, "le"),
-        (annotated_types.MultipleOf, "multiple_of"),
-    )
-
-    for constraint_type, key in numeric_constraints:
-        if isinstance(meta, constraint_type):
-            return {key: getattr(meta, key)}
-
-    return {}
+def _extract_msgspec_constraints(meta: msgspec.Meta) -> dict[str, Any]:
+    """Extract the constraints of ``msgspec.Meta``."""
+    if meta.tz is not None:
+        raise ValueError(f"{meta!r} cannot be expressed in JSON Schema: it constrains the time zone")
+    declared = {key: getattr(meta, key) for key in _CONSTRAINT_VALUE_TYPES}
+    constraints = _checked_constraints({key: value for key, value in declared.items() if value is not None}, meta)
+    if meta.extra_json_schema:
+        constraints["json_schema"] = dict(meta.extra_json_schema)
+    return constraints
 
 
-def _extract_length_constraints(meta: Any, is_sequence_container: bool) -> dict[str, Any]:
-    """Extract length-related constraints."""
-    if annotated_types is None:
-        return {}
-
-    if isinstance(meta, annotated_types.MinLen):
-        key = "min_items" if is_sequence_container else "min_length"
-        return {key: meta.min_length}
-    if isinstance(meta, annotated_types.MaxLen):
-        key = "max_items" if is_sequence_container else "max_length"
-        return {key: meta.max_length}
-    return {}
-
-
-_PREDICATE_CONSTRAINT_MAPPING: dict[Any, dict[str, Any]] = {
-    str.islower: {"lower_case": True},
-    str.isupper: {"upper_case": True},
-    str.isascii: {"pattern": "[[:ascii:]]"},
-    str.isdigit: {"pattern": "[[:digit:]]"},
-}
-
-
-def _extract_predicate_constraints(meta: Any) -> dict[str, Any]:
-    """Extract predicate-based constraints such as str.islower/isupper."""
-    if annotated_types is None:
-        return {}
-
-    if isinstance(meta, annotated_types.Predicate):
-        return _PREDICATE_CONSTRAINT_MAPPING.get(meta.func, {})
-    return {}
-
-
-def _extract_annotated_types_constraints(meta: Any, is_sequence_container: bool) -> dict[str, Any]:
-    """Extract constraints from annotated_types metadata.
-
-    Args:
-        meta: Metadata from Annotated type
-        is_sequence_container: Whether this is for a sequence/array
-
-    Returns:
-        Dictionary of constraint names to values
-    """
-    if annotated_types is None:
-        return {}
-
-    if isinstance(meta, annotated_types.GroupedMetadata):
-        return _merge_grouped_metadata(meta, is_sequence_container)
-
-    numeric_constraints = _extract_numeric_constraints(meta)
-    if numeric_constraints:
-        return numeric_constraints
-
-    length_constraints = _extract_length_constraints(meta, is_sequence_container)
-    if length_constraints:
-        return length_constraints
-
-    return _extract_predicate_constraints(meta)
+def _checked_constraints(constraints: Any, meta: Any) -> dict[str, Any]:
+    """Return ``constraints``, if JSON Schema has a keyword for each name and can hold each value."""
+    for key, value in constraints.items():
+        value_type = _CONSTRAINT_VALUE_TYPES.get(key)
+        if value_type is None or not isinstance(value, value_type):
+            raise ValueError(f"{meta!r} cannot be expressed in JSON Schema")
+    return dict(constraints)
 
 
 @dataclass(frozen=True)
@@ -322,12 +322,8 @@ class FieldDefinition:
         annotation_args = () if origin is abc.Callable else get_args(unwrapped)
 
         if metadata:
-            is_sequence_container = is_non_string_sequence(annotation)
             extra_constraints = kwargs.get("extra", {}).copy()
-
-            for meta in metadata:
-                constraints = _extract_annotated_types_constraints(meta, is_sequence_container)
-                extra_constraints.update(constraints)
+            extra_constraints.update(_merge_metadata(metadata))
 
             if extra_constraints:
                 kwargs["extra"] = extra_constraints

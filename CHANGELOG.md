@@ -161,6 +161,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Rust (`unstable-grpc`): removed `GrpcHandler::rpc_mode`. `GrpcService::method` sets the mode. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#grpc-in-rust))
 - `ServerConfig::enable_http_trace` and the trace layer of tower-http are gone. The server opens one `tracing` span, `http.server.request`, for every request, also for one that a limit or a timeout refuses. It has the method, the route template, the status, the duration, the request ID and the trace ID. It replaces the span `http.request`, whose field `request_id` is now `http.request.id`. `spikard_http::telemetry::names` has the names. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
 - The spans `resolve_dependencies`, `cleanup_dependencies` and `call` are gone. `spikard.dependencies` and `spikard.handler` take their place; the cleanup has no span. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
+- Python: a path, query, header or cookie parameter now enforces the `schema` of its `Path`, `Query`, `Header` or `Cookie` default and every constraint in `Annotated`, also `msgspec.Meta`. Both were ignored in some or all installs, so a request that was accepted can now answer 422. Registering a route with a constraint that its schema cannot express raises `ValueError`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#python-parameter-constraints))
 
 ### Added
 
@@ -278,6 +279,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- Python: `spikard` depends on `annotated-types`. Without that package, `Annotated` constraints on parameters were dropped without an error. ([#458](https://github.com/Goldziher/spikard/issues/458))
 - Python: a route with a dataclass or NamedTuple body or return type that has an optional or repeated nested dataclass no longer fails at startup with a `$defs` pointer error.
 - Ruby: the body schema of a `Dry::Struct` accepts nested structs, `nil` for an optional attribute and every type of a union. It required a string for each of them.
 - CLI: `spikard init --from` names the copy of the schema in the headers of the generated files, so the next `spikard generate` changes nothing.
