@@ -993,7 +993,7 @@ mod tests {
             ("schema", "schema.py"),
             ("all", "graphql_schema.py"),
         ] {
-            let request = graphql(json!({ "language": "python", "target": target }));
+            let request = graphql(&json!({ "language": "python", "target": target }));
             let result = generate_graphql(&workspace, &request).expect("generate");
             assert_eq!(
                 paths(result),
