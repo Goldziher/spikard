@@ -198,6 +198,10 @@ pub spikard_core::http::CompressionConfig::brotli: bool
 pub spikard_core::http::CompressionConfig::gzip: bool
 pub spikard_core::http::CompressionConfig::min_size: usize
 pub spikard_core::http::CompressionConfig::quality: u32
+impl spikard_core::http::CompressionConfig
+pub fn spikard_core::http::CompressionConfig::serialize<__S>(&spikard_core::http::CompressionConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::http::CompressionConfig
+pub fn spikard_core::http::CompressionConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::http::CompressionConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::http::CompressionConfig
 pub fn spikard_core::http::CompressionConfig::clone(&self) -> Self
 impl core::default::Default for spikard_core::http::CompressionConfig
@@ -205,9 +209,9 @@ pub fn spikard_core::http::CompressionConfig::default() -> Self
 impl core::fmt::Debug for spikard_core::http::CompressionConfig
 pub fn spikard_core::http::CompressionConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_core::http::CompressionConfig
-pub fn spikard_core::http::CompressionConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_core::http::CompressionConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::CompressionConfig
-pub fn spikard_core::http::CompressionConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::http::CompressionConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_core::http::CorsConfig
 pub spikard_core::http::CorsConfig::allow_credentials: core::option::Option<bool>
 pub spikard_core::http::CorsConfig::allowed_headers: alloc::vec::Vec<alloc::string::String>
@@ -221,6 +225,10 @@ pub fn spikard_core::http::CorsConfig::allowed_methods_joined(&self) -> &str
 pub fn spikard_core::http::CorsConfig::are_headers_allowed(&self, &[&str]) -> bool
 pub fn spikard_core::http::CorsConfig::is_method_allowed(&self, &str) -> bool
 pub fn spikard_core::http::CorsConfig::is_origin_allowed(&self, &str) -> bool
+impl spikard_core::http::CorsConfig
+pub fn spikard_core::http::CorsConfig::serialize<__S>(&spikard_core::http::CorsConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::http::CorsConfig
+pub fn spikard_core::http::CorsConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::http::CorsConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::http::CorsConfig
 pub fn spikard_core::http::CorsConfig::clone(&self) -> Self
 impl core::default::Default for spikard_core::http::CorsConfig
@@ -228,9 +236,9 @@ pub fn spikard_core::http::CorsConfig::default() -> Self
 impl core::fmt::Debug for spikard_core::http::CorsConfig
 pub fn spikard_core::http::CorsConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_core::http::CorsConfig
-pub fn spikard_core::http::CorsConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_core::http::CorsConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::CorsConfig
-pub fn spikard_core::http::CorsConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::http::CorsConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_core::http::LifecycleHookRef
 pub spikard_core::http::LifecycleHookRef::config: core::option::Option<serde_json::value::Value>
 pub spikard_core::http::LifecycleHookRef::dependencies: alloc::vec::Vec<alloc::string::String>
@@ -276,6 +284,10 @@ pub spikard_core::http::MultipartConfig::max_field_size: core::option::Option<u6
 pub spikard_core::http::MultipartConfig::max_filename_length: core::option::Option<u32>
 pub spikard_core::http::MultipartConfig::max_part_size: core::option::Option<u64>
 pub spikard_core::http::MultipartConfig::max_parts: core::option::Option<u32>
+impl spikard_core::http::MultipartConfig
+pub fn spikard_core::http::MultipartConfig::serialize<__S>(&spikard_core::http::MultipartConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::http::MultipartConfig where spikard_core::http::MultipartConfig: core::default::Default
+pub fn spikard_core::http::MultipartConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::http::MultipartConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::http::MultipartConfig
 pub fn spikard_core::http::MultipartConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_core::http::MultipartConfig
@@ -288,9 +300,9 @@ pub fn spikard_core::http::MultipartConfig::fmt(&self, &mut core::fmt::Formatter
 impl core::marker::Copy for spikard_core::http::MultipartConfig
 impl core::marker::StructuralPartialEq for spikard_core::http::MultipartConfig
 impl serde_core::ser::Serialize for spikard_core::http::MultipartConfig
-pub fn spikard_core::http::MultipartConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::MultipartConfig where spikard_core::http::MultipartConfig: core::default::Default
-pub fn spikard_core::http::MultipartConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::http::MultipartConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::MultipartConfig
+pub fn spikard_core::http::MultipartConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_core::http::RateLimitConfig
 pub spikard_core::http::RateLimitConfig::burst: core::option::Option<u32>
 pub spikard_core::http::RateLimitConfig::key: spikard_core::http::RateLimitKey
@@ -303,6 +315,10 @@ pub fn spikard_core::http::RateLimitConfig::per_second(u32) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_burst(self, u32) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_key(self, spikard_core::http::RateLimitKey) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_max_keys(self, u32) -> Self
+impl spikard_core::http::RateLimitConfig
+pub fn spikard_core::http::RateLimitConfig::serialize<__S>(&spikard_core::http::RateLimitConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::http::RateLimitConfig where spikard_core::http::RateLimitConfig: core::default::Default
+pub fn spikard_core::http::RateLimitConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::http::RateLimitConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::http::RateLimitConfig
 pub fn spikard_core::http::RateLimitConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_core::http::RateLimitConfig
@@ -314,9 +330,9 @@ impl core::fmt::Debug for spikard_core::http::RateLimitConfig
 pub fn spikard_core::http::RateLimitConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_core::http::RateLimitConfig
 impl serde_core::ser::Serialize for spikard_core::http::RateLimitConfig
-pub fn spikard_core::http::RateLimitConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::RateLimitConfig where spikard_core::http::RateLimitConfig: core::default::Default
-pub fn spikard_core::http::RateLimitConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::http::RateLimitConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::RateLimitConfig
+pub fn spikard_core::http::RateLimitConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_core::http::RequestIdConfig
 pub spikard_core::http::RequestIdConfig::enabled: bool
 impl core::clone::Clone for spikard_core::http::RequestIdConfig
@@ -1021,6 +1037,10 @@ pub const fn spikard_core::security::JwtConfig::with_algorithm(self, spikard_cor
 pub fn spikard_core::security::JwtConfig::with_audience(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
 pub fn spikard_core::security::JwtConfig::with_issuer(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub const fn spikard_core::security::JwtConfig::with_leeway_secs(self, u64) -> Self
+impl spikard_core::security::JwtConfig
+pub fn spikard_core::security::JwtConfig::serialize<__S>(&spikard_core::security::JwtConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::security::JwtConfig where spikard_core::security::JwtConfig: core::default::Default
+pub fn spikard_core::security::JwtConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::security::JwtConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::security::JwtConfig
 pub fn spikard_core::security::JwtConfig::clone(&self) -> Self
 impl core::default::Default for spikard_core::security::JwtConfig
@@ -1028,9 +1048,9 @@ pub fn spikard_core::security::JwtConfig::default() -> Self
 impl core::fmt::Debug for spikard_core::security::JwtConfig
 pub fn spikard_core::security::JwtConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_core::security::JwtConfig
-pub fn spikard_core::security::JwtConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_core::security::JwtConfig where spikard_core::security::JwtConfig: core::default::Default
-pub fn spikard_core::security::JwtConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::security::JwtConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_core::security::JwtConfig
+pub fn spikard_core::security::JwtConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub mod spikard_core::tool
 #[non_exhaustive] pub enum spikard_core::tool::ToolError
 pub spikard_core::tool::ToolError::DuplicateName
@@ -1641,6 +1661,10 @@ pub spikard_core::CompressionConfig::brotli: bool
 pub spikard_core::CompressionConfig::gzip: bool
 pub spikard_core::CompressionConfig::min_size: usize
 pub spikard_core::CompressionConfig::quality: u32
+impl spikard_core::http::CompressionConfig
+pub fn spikard_core::http::CompressionConfig::serialize<__S>(&spikard_core::http::CompressionConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::http::CompressionConfig
+pub fn spikard_core::http::CompressionConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::http::CompressionConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::http::CompressionConfig
 pub fn spikard_core::http::CompressionConfig::clone(&self) -> Self
 impl core::default::Default for spikard_core::http::CompressionConfig
@@ -1648,9 +1672,9 @@ pub fn spikard_core::http::CompressionConfig::default() -> Self
 impl core::fmt::Debug for spikard_core::http::CompressionConfig
 pub fn spikard_core::http::CompressionConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_core::http::CompressionConfig
-pub fn spikard_core::http::CompressionConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_core::http::CompressionConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::CompressionConfig
-pub fn spikard_core::http::CompressionConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::http::CompressionConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_core::ConnectionClosed
 impl core::clone::Clone for spikard_core::ConnectionClosed
 pub fn spikard_core::ConnectionClosed::clone(&self) -> Self
@@ -1677,6 +1701,10 @@ pub fn spikard_core::http::CorsConfig::allowed_methods_joined(&self) -> &str
 pub fn spikard_core::http::CorsConfig::are_headers_allowed(&self, &[&str]) -> bool
 pub fn spikard_core::http::CorsConfig::is_method_allowed(&self, &str) -> bool
 pub fn spikard_core::http::CorsConfig::is_origin_allowed(&self, &str) -> bool
+impl spikard_core::http::CorsConfig
+pub fn spikard_core::http::CorsConfig::serialize<__S>(&spikard_core::http::CorsConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::http::CorsConfig
+pub fn spikard_core::http::CorsConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::http::CorsConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::http::CorsConfig
 pub fn spikard_core::http::CorsConfig::clone(&self) -> Self
 impl core::default::Default for spikard_core::http::CorsConfig
@@ -1684,9 +1712,9 @@ pub fn spikard_core::http::CorsConfig::default() -> Self
 impl core::fmt::Debug for spikard_core::http::CorsConfig
 pub fn spikard_core::http::CorsConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_core::http::CorsConfig
-pub fn spikard_core::http::CorsConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_core::http::CorsConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::CorsConfig
-pub fn spikard_core::http::CorsConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::http::CorsConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_core::DependencyContainer
 impl spikard_core::DependencyContainer
 pub async fn spikard_core::DependencyContainer::clear_singleton_cache(&self)
@@ -1804,6 +1832,10 @@ pub const fn spikard_core::security::JwtConfig::with_algorithm(self, spikard_cor
 pub fn spikard_core::security::JwtConfig::with_audience(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
 pub fn spikard_core::security::JwtConfig::with_issuer(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub const fn spikard_core::security::JwtConfig::with_leeway_secs(self, u64) -> Self
+impl spikard_core::security::JwtConfig
+pub fn spikard_core::security::JwtConfig::serialize<__S>(&spikard_core::security::JwtConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::security::JwtConfig where spikard_core::security::JwtConfig: core::default::Default
+pub fn spikard_core::security::JwtConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::security::JwtConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::security::JwtConfig
 pub fn spikard_core::security::JwtConfig::clone(&self) -> Self
 impl core::default::Default for spikard_core::security::JwtConfig
@@ -1811,9 +1843,9 @@ pub fn spikard_core::security::JwtConfig::default() -> Self
 impl core::fmt::Debug for spikard_core::security::JwtConfig
 pub fn spikard_core::security::JwtConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_core::security::JwtConfig
-pub fn spikard_core::security::JwtConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_core::security::JwtConfig where spikard_core::security::JwtConfig: core::default::Default
-pub fn spikard_core::security::JwtConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::security::JwtConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_core::security::JwtConfig
+pub fn spikard_core::security::JwtConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct spikard_core::LifecycleHooks
 impl spikard_core::lifecycle::LifecycleHooks
 pub fn spikard_core::lifecycle::LifecycleHooks::add_on_error(&mut self, alloc::rcs::arc::Arc<dyn spikard_core::lifecycle::ErrorHook>)
@@ -1850,6 +1882,10 @@ pub spikard_core::MultipartConfig::max_field_size: core::option::Option<u64>
 pub spikard_core::MultipartConfig::max_filename_length: core::option::Option<u32>
 pub spikard_core::MultipartConfig::max_part_size: core::option::Option<u64>
 pub spikard_core::MultipartConfig::max_parts: core::option::Option<u32>
+impl spikard_core::http::MultipartConfig
+pub fn spikard_core::http::MultipartConfig::serialize<__S>(&spikard_core::http::MultipartConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::http::MultipartConfig where spikard_core::http::MultipartConfig: core::default::Default
+pub fn spikard_core::http::MultipartConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::http::MultipartConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::http::MultipartConfig
 pub fn spikard_core::http::MultipartConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_core::http::MultipartConfig
@@ -1862,9 +1898,9 @@ pub fn spikard_core::http::MultipartConfig::fmt(&self, &mut core::fmt::Formatter
 impl core::marker::Copy for spikard_core::http::MultipartConfig
 impl core::marker::StructuralPartialEq for spikard_core::http::MultipartConfig
 impl serde_core::ser::Serialize for spikard_core::http::MultipartConfig
-pub fn spikard_core::http::MultipartConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::MultipartConfig where spikard_core::http::MultipartConfig: core::default::Default
-pub fn spikard_core::http::MultipartConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::http::MultipartConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::MultipartConfig
+pub fn spikard_core::http::MultipartConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_core::ParameterValidator
 impl spikard_core::parameters::ParameterValidator
 pub fn spikard_core::parameters::ParameterValidator::has_params(&self) -> bool
@@ -1952,6 +1988,10 @@ pub fn spikard_core::http::RateLimitConfig::per_second(u32) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_burst(self, u32) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_key(self, spikard_core::http::RateLimitKey) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_max_keys(self, u32) -> Self
+impl spikard_core::http::RateLimitConfig
+pub fn spikard_core::http::RateLimitConfig::serialize<__S>(&spikard_core::http::RateLimitConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_core::http::RateLimitConfig where spikard_core::http::RateLimitConfig: core::default::Default
+pub fn spikard_core::http::RateLimitConfig::deserialize<__D>(__D) -> core::result::Result<spikard_core::http::RateLimitConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_core::http::RateLimitConfig
 pub fn spikard_core::http::RateLimitConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_core::http::RateLimitConfig
@@ -1963,9 +2003,9 @@ impl core::fmt::Debug for spikard_core::http::RateLimitConfig
 pub fn spikard_core::http::RateLimitConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_core::http::RateLimitConfig
 impl serde_core::ser::Serialize for spikard_core::http::RateLimitConfig
-pub fn spikard_core::http::RateLimitConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::RateLimitConfig where spikard_core::http::RateLimitConfig: core::default::Default
-pub fn spikard_core::http::RateLimitConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_core::http::RateLimitConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::RateLimitConfig
+pub fn spikard_core::http::RateLimitConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct spikard_core::RequestData
 impl spikard_core::request_data::RequestData
 pub const fn spikard_core::request_data::RequestData::body(&self) -> &bytes::bytes::Bytes

@@ -79,6 +79,10 @@ pub struct spikard_http::asyncapi::AsyncApiConfig
 pub spikard_http::asyncapi::AsyncApiConfig::enable_dev_endpoints: bool
 pub spikard_http::asyncapi::AsyncApiConfig::enabled: bool
 pub spikard_http::asyncapi::AsyncApiConfig::spec: core::option::Option<serde_json::value::Value>
+impl spikard_http::asyncapi::AsyncApiConfig
+pub fn spikard_http::asyncapi::AsyncApiConfig::serialize<__S>(&spikard_http::asyncapi::AsyncApiConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::asyncapi::AsyncApiConfig
+pub fn spikard_http::asyncapi::AsyncApiConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::asyncapi::AsyncApiConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::asyncapi::AsyncApiConfig
 pub fn spikard_http::asyncapi::AsyncApiConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::asyncapi::AsyncApiConfig
@@ -86,9 +90,9 @@ pub fn spikard_http::asyncapi::AsyncApiConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::asyncapi::AsyncApiConfig
 pub fn spikard_http::asyncapi::AsyncApiConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::asyncapi::AsyncApiConfig
-pub fn spikard_http::asyncapi::AsyncApiConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::asyncapi::AsyncApiConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::asyncapi::AsyncApiConfig
-pub fn spikard_http::asyncapi::AsyncApiConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::asyncapi::AsyncApiConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct spikard_http::asyncapi::ChannelSchemas
 impl spikard_http::ChannelSchemas
 pub fn spikard_http::ChannelSchemas::from_asyncapi(&serde_json::value::Value, &str) -> core::result::Result<Self, spikard_http::AsyncApiError>
@@ -252,6 +256,10 @@ pub spikard_http::background::BackgroundTaskConfig::drain_timeout_secs: u64
 pub spikard_http::background::BackgroundTaskConfig::enabled: bool
 pub spikard_http::background::BackgroundTaskConfig::max_concurrent_tasks: usize
 pub spikard_http::background::BackgroundTaskConfig::max_queue_size: usize
+impl spikard_http::background::BackgroundTaskConfig
+pub fn spikard_http::background::BackgroundTaskConfig::serialize<__S>(&spikard_http::background::BackgroundTaskConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::background::BackgroundTaskConfig where spikard_http::background::BackgroundTaskConfig: core::default::Default
+pub fn spikard_http::background::BackgroundTaskConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::background::BackgroundTaskConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::background::BackgroundTaskConfig
 pub fn spikard_http::background::BackgroundTaskConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::background::BackgroundTaskConfig
@@ -259,9 +267,9 @@ pub fn spikard_http::background::BackgroundTaskConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::background::BackgroundTaskConfig
 pub fn spikard_http::background::BackgroundTaskConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::background::BackgroundTaskConfig
-pub fn spikard_http::background::BackgroundTaskConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::background::BackgroundTaskConfig where spikard_http::background::BackgroundTaskConfig: core::default::Default
-pub fn spikard_http::background::BackgroundTaskConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::background::BackgroundTaskConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::background::BackgroundTaskConfig
+pub fn spikard_http::background::BackgroundTaskConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub mod spikard_http::config
 #[non_exhaustive] pub enum spikard_http::config::ResponseValidationMode
 pub spikard_http::config::ResponseValidationMode::Enforce
@@ -321,7 +329,11 @@ impl spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::builder() -> spikard_http::ServerConfigBuilder
 pub fn spikard_http::config::ServerConfig::development() -> Self
 impl spikard_http::config::ServerConfig
+pub fn spikard_http::config::ServerConfig::serialize<__S>(&spikard_http::config::ServerConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::validate(&self) -> core::result::Result<(), spikard_http::error::ConfigError>
+impl<'de> spikard_http::config::ServerConfig where spikard_http::config::ServerConfig: core::default::Default
+pub fn spikard_http::config::ServerConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::config::ServerConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::config::ServerConfig
@@ -329,9 +341,9 @@ pub fn spikard_http::config::ServerConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::config::ServerConfig
-pub fn spikard_http::config::ServerConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::ServerConfig where spikard_http::config::ServerConfig: core::default::Default
-pub fn spikard_http::config::ServerConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::config::ServerConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::ServerConfig
+pub fn spikard_http::config::ServerConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::config::ServerConfigBuilder
 impl spikard_http::ServerConfigBuilder
 pub fn spikard_http::ServerConfigBuilder::add_static_files(self, spikard_http::config::StaticFilesConfig) -> Self
@@ -389,6 +401,10 @@ pub spikard_http::config::StaticFilesConfig::cache_control: core::option::Option
 pub spikard_http::config::StaticFilesConfig::directory: alloc::string::String
 pub spikard_http::config::StaticFilesConfig::index_file: bool
 pub spikard_http::config::StaticFilesConfig::route_prefix: alloc::string::String
+impl spikard_http::config::StaticFilesConfig
+pub fn spikard_http::config::StaticFilesConfig::serialize<__S>(&spikard_http::config::StaticFilesConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::config::StaticFilesConfig
+pub fn spikard_http::config::StaticFilesConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::config::StaticFilesConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::config::StaticFilesConfig
 pub fn spikard_http::config::StaticFilesConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::config::StaticFilesConfig
@@ -396,9 +412,9 @@ pub fn spikard_http::config::StaticFilesConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::config::StaticFilesConfig
 pub fn spikard_http::config::StaticFilesConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::config::StaticFilesConfig
-pub fn spikard_http::config::StaticFilesConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::config::StaticFilesConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::StaticFilesConfig
-pub fn spikard_http::config::StaticFilesConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::config::StaticFilesConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub fn spikard_http::config::build_server_runtime(&spikard_http::config::ServerConfig) -> core::io::error::Result<tokio::runtime::runtime::Runtime>
 pub mod spikard_http::cors
 pub fn spikard_http::cors::add_cors_headers(&mut http::response::Response<axum_core::body::Body>, &str, &spikard_core::http::CorsConfig)
@@ -737,6 +753,10 @@ pub struct spikard_http::health::HealthConfig
 pub spikard_http::health::HealthConfig::check_timeout_ms: core::option::Option<u64>
 pub spikard_http::health::HealthConfig::liveness_path: alloc::string::String
 pub spikard_http::health::HealthConfig::readiness_path: alloc::string::String
+impl spikard_http::health::HealthConfig
+pub fn spikard_http::health::HealthConfig::serialize<__S>(&spikard_http::health::HealthConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::health::HealthConfig where spikard_http::health::HealthConfig: core::default::Default
+pub fn spikard_http::health::HealthConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::health::HealthConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::health::HealthConfig
 pub fn spikard_http::health::HealthConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::health::HealthConfig
@@ -748,9 +768,9 @@ impl core::fmt::Debug for spikard_http::health::HealthConfig
 pub fn spikard_http::health::HealthConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::health::HealthConfig
 impl serde_core::ser::Serialize for spikard_http::health::HealthConfig
-pub fn spikard_http::health::HealthConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::health::HealthConfig where spikard_http::health::HealthConfig: core::default::Default
-pub fn spikard_http::health::HealthConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::health::HealthConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::health::HealthConfig
+pub fn spikard_http::health::HealthConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub trait spikard_http::health::ReadinessCheck: core::marker::Send + core::marker::Sync + 'static
 pub fn spikard_http::health::ReadinessCheck::check(&self) -> impl core::future::future::Future<Output = core::result::Result<(), spikard_http::error::Error>> + core::marker::Send
 impl<F, Fut> spikard_http::health::ReadinessCheck for F where F: core::ops::function::Fn() -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), spikard_http::error::Error>> + core::marker::Send
@@ -761,6 +781,10 @@ pub spikard_http::jsonrpc::JsonRpcConfig::enable_batch: bool
 pub spikard_http::jsonrpc::JsonRpcConfig::enabled: bool
 pub spikard_http::jsonrpc::JsonRpcConfig::endpoint_path: alloc::string::String
 pub spikard_http::jsonrpc::JsonRpcConfig::max_batch_size: usize
+impl spikard_http::jsonrpc::JsonRpcConfig
+pub fn spikard_http::jsonrpc::JsonRpcConfig::serialize<__S>(&spikard_http::jsonrpc::JsonRpcConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::jsonrpc::JsonRpcConfig
+pub fn spikard_http::jsonrpc::JsonRpcConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::jsonrpc::JsonRpcConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::jsonrpc::JsonRpcConfig
 pub fn spikard_http::jsonrpc::JsonRpcConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::jsonrpc::JsonRpcConfig
@@ -768,9 +792,9 @@ pub fn spikard_http::jsonrpc::JsonRpcConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::jsonrpc::JsonRpcConfig
 pub fn spikard_http::jsonrpc::JsonRpcConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::jsonrpc::JsonRpcConfig
-pub fn spikard_http::jsonrpc::JsonRpcConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::jsonrpc::JsonRpcConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::jsonrpc::JsonRpcConfig
-pub fn spikard_http::jsonrpc::JsonRpcConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::jsonrpc::JsonRpcConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub mod spikard_http::lifecycle
 pub use spikard_http::lifecycle::ErrorContext = spikard_core::lifecycle::ErrorContext
 pub use spikard_http::lifecycle::ErrorHook = spikard_core::lifecycle::ErrorHook
@@ -802,6 +826,10 @@ pub spikard_http::openapi::SecuritySchemeInfo::ApiKey::name: alloc::string::Stri
 pub spikard_http::openapi::SecuritySchemeInfo::Http
 pub spikard_http::openapi::SecuritySchemeInfo::Http::bearer_format: core::option::Option<alloc::string::String>
 pub spikard_http::openapi::SecuritySchemeInfo::Http::scheme: alloc::string::String
+impl spikard_http::openapi::SecuritySchemeInfo
+pub fn spikard_http::openapi::SecuritySchemeInfo::serialize<__S>(&spikard_http::openapi::SecuritySchemeInfo, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::SecuritySchemeInfo
+pub fn spikard_http::openapi::SecuritySchemeInfo::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::SecuritySchemeInfo, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::SecuritySchemeInfo
 pub fn spikard_http::openapi::SecuritySchemeInfo::clone(&self) -> Self
 impl core::default::Default for spikard_http::openapi::SecuritySchemeInfo
@@ -809,32 +837,40 @@ pub fn spikard_http::openapi::SecuritySchemeInfo::default() -> Self
 impl core::fmt::Debug for spikard_http::openapi::SecuritySchemeInfo
 pub fn spikard_http::openapi::SecuritySchemeInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::SecuritySchemeInfo
-pub fn spikard_http::openapi::SecuritySchemeInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::SecuritySchemeInfo::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::SecuritySchemeInfo
-pub fn spikard_http::openapi::SecuritySchemeInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::SecuritySchemeInfo::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::openapi::ContactInfo
 pub spikard_http::openapi::ContactInfo::email: core::option::Option<alloc::string::String>
 pub spikard_http::openapi::ContactInfo::name: core::option::Option<alloc::string::String>
 pub spikard_http::openapi::ContactInfo::url: core::option::Option<alloc::string::String>
+impl spikard_http::openapi::ContactInfo
+pub fn spikard_http::openapi::ContactInfo::serialize<__S>(&spikard_http::openapi::ContactInfo, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::ContactInfo
+pub fn spikard_http::openapi::ContactInfo::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::ContactInfo, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::ContactInfo
 pub fn spikard_http::openapi::ContactInfo::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::openapi::ContactInfo
 pub fn spikard_http::openapi::ContactInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::ContactInfo
-pub fn spikard_http::openapi::ContactInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::ContactInfo::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::ContactInfo
-pub fn spikard_http::openapi::ContactInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::ContactInfo::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::openapi::LicenseInfo
 pub spikard_http::openapi::LicenseInfo::name: alloc::string::String
 pub spikard_http::openapi::LicenseInfo::url: core::option::Option<alloc::string::String>
+impl spikard_http::openapi::LicenseInfo
+pub fn spikard_http::openapi::LicenseInfo::serialize<__S>(&spikard_http::openapi::LicenseInfo, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::LicenseInfo
+pub fn spikard_http::openapi::LicenseInfo::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::LicenseInfo, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::LicenseInfo
 pub fn spikard_http::openapi::LicenseInfo::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::openapi::LicenseInfo
 pub fn spikard_http::openapi::LicenseInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::LicenseInfo
-pub fn spikard_http::openapi::LicenseInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::LicenseInfo::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::LicenseInfo
-pub fn spikard_http::openapi::LicenseInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::LicenseInfo::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::openapi::OpenApiConfig
 pub spikard_http::openapi::OpenApiConfig::contact: core::option::Option<spikard_http::openapi::ContactInfo>
 pub spikard_http::openapi::OpenApiConfig::description: core::option::Option<alloc::string::String>
@@ -847,6 +883,10 @@ pub spikard_http::openapi::OpenApiConfig::servers: alloc::vec::Vec<spikard_http:
 pub spikard_http::openapi::OpenApiConfig::swagger_ui_path: alloc::string::String
 pub spikard_http::openapi::OpenApiConfig::title: alloc::string::String
 pub spikard_http::openapi::OpenApiConfig::version: alloc::string::String
+impl spikard_http::openapi::OpenApiConfig
+pub fn spikard_http::openapi::OpenApiConfig::serialize<__S>(&spikard_http::openapi::OpenApiConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::OpenApiConfig
+pub fn spikard_http::openapi::OpenApiConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::OpenApiConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::OpenApiConfig
 pub fn spikard_http::openapi::OpenApiConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::openapi::OpenApiConfig
@@ -854,20 +894,24 @@ pub fn spikard_http::openapi::OpenApiConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::openapi::OpenApiConfig
 pub fn spikard_http::openapi::OpenApiConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::OpenApiConfig
-pub fn spikard_http::openapi::OpenApiConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::OpenApiConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::OpenApiConfig
-pub fn spikard_http::openapi::OpenApiConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::OpenApiConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::openapi::ServerInfo
 pub spikard_http::openapi::ServerInfo::description: core::option::Option<alloc::string::String>
 pub spikard_http::openapi::ServerInfo::url: alloc::string::String
+impl spikard_http::openapi::ServerInfo
+pub fn spikard_http::openapi::ServerInfo::serialize<__S>(&spikard_http::openapi::ServerInfo, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::ServerInfo
+pub fn spikard_http::openapi::ServerInfo::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::ServerInfo, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::ServerInfo
 pub fn spikard_http::openapi::ServerInfo::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::openapi::ServerInfo
 pub fn spikard_http::openapi::ServerInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::ServerInfo
-pub fn spikard_http::openapi::ServerInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::ServerInfo::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::ServerInfo
-pub fn spikard_http::openapi::ServerInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::ServerInfo::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub fn spikard_http::openapi::generate_openapi_spec(&[spikard_core::http::RouteMetadata], &spikard_http::openapi::OpenApiConfig, &spikard_core::schema_registry::SchemaRegistry, core::option::Option<&spikard_http::config::ServerConfig>) -> core::result::Result<utoipa::openapi::OpenApi, alloc::string::String>
 pub fn spikard_http::openapi::security_scheme_info_to_openapi(&spikard_http::openapi::SecuritySchemeInfo) -> utoipa::openapi::security::SecurityScheme
 pub mod spikard_http::response
@@ -934,6 +978,10 @@ pub struct spikard_http::server::security_headers::HstsConfig
 pub spikard_http::server::security_headers::HstsConfig::include_subdomains: bool
 pub spikard_http::server::security_headers::HstsConfig::max_age_secs: u64
 pub spikard_http::server::security_headers::HstsConfig::preload: bool
+impl spikard_http::server::security_headers::HstsConfig
+pub fn spikard_http::server::security_headers::HstsConfig::serialize<__S>(&spikard_http::server::security_headers::HstsConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::server::security_headers::HstsConfig where spikard_http::server::security_headers::HstsConfig: core::default::Default
+pub fn spikard_http::server::security_headers::HstsConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::server::security_headers::HstsConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::server::security_headers::HstsConfig
 pub fn spikard_http::server::security_headers::HstsConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::server::security_headers::HstsConfig
@@ -945,14 +993,18 @@ impl core::fmt::Debug for spikard_http::server::security_headers::HstsConfig
 pub fn spikard_http::server::security_headers::HstsConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::server::security_headers::HstsConfig
 impl serde_core::ser::Serialize for spikard_http::server::security_headers::HstsConfig
-pub fn spikard_http::server::security_headers::HstsConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::server::security_headers::HstsConfig where spikard_http::server::security_headers::HstsConfig: core::default::Default
-pub fn spikard_http::server::security_headers::HstsConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::server::security_headers::HstsConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::server::security_headers::HstsConfig
+pub fn spikard_http::server::security_headers::HstsConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::server::security_headers::SecurityHeadersConfig
 pub spikard_http::server::security_headers::SecurityHeadersConfig::frame_ancestors: alloc::vec::Vec<alloc::string::String>
 pub spikard_http::server::security_headers::SecurityHeadersConfig::frame_options: core::option::Option<spikard_http::server::security_headers::FrameOptions>
 pub spikard_http::server::security_headers::SecurityHeadersConfig::hsts: core::option::Option<spikard_http::server::security_headers::HstsConfig>
 pub spikard_http::server::security_headers::SecurityHeadersConfig::referrer_policy: core::option::Option<spikard_http::server::security_headers::ReferrerPolicy>
+impl spikard_http::server::security_headers::SecurityHeadersConfig
+pub fn spikard_http::server::security_headers::SecurityHeadersConfig::serialize<__S>(&spikard_http::server::security_headers::SecurityHeadersConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::server::security_headers::SecurityHeadersConfig where spikard_http::server::security_headers::SecurityHeadersConfig: core::default::Default
+pub fn spikard_http::server::security_headers::SecurityHeadersConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::server::security_headers::SecurityHeadersConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::server::security_headers::SecurityHeadersConfig
 pub fn spikard_http::server::security_headers::SecurityHeadersConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::server::security_headers::SecurityHeadersConfig
@@ -964,9 +1016,9 @@ impl core::fmt::Debug for spikard_http::server::security_headers::SecurityHeader
 pub fn spikard_http::server::security_headers::SecurityHeadersConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::server::security_headers::SecurityHeadersConfig
 impl serde_core::ser::Serialize for spikard_http::server::security_headers::SecurityHeadersConfig
-pub fn spikard_http::server::security_headers::SecurityHeadersConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::server::security_headers::SecurityHeadersConfig where spikard_http::server::security_headers::SecurityHeadersConfig: core::default::Default
-pub fn spikard_http::server::security_headers::SecurityHeadersConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::server::security_headers::SecurityHeadersConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::server::security_headers::SecurityHeadersConfig
+pub fn spikard_http::server::security_headers::SecurityHeadersConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub enum spikard_http::server::ServerState
 pub spikard_http::server::ServerState::Ready
 pub spikard_http::server::ServerState::Starting
@@ -1005,6 +1057,10 @@ pub spikard_http::sse::SseConfig::buffer: core::option::Option<u32>
 pub spikard_http::sse::SseConfig::keep_alive_ms: core::option::Option<u64>
 pub spikard_http::sse::SseConfig::keep_alive_text: core::option::Option<alloc::string::String>
 pub spikard_http::sse::SseConfig::max_connections: core::option::Option<u32>
+impl spikard_http::SseConfig
+pub fn spikard_http::SseConfig::serialize<__S>(&spikard_http::SseConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::SseConfig where spikard_http::SseConfig: core::default::Default
+pub fn spikard_http::SseConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::SseConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::SseConfig
 pub fn spikard_http::SseConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::SseConfig
@@ -1016,9 +1072,9 @@ impl core::fmt::Debug for spikard_http::SseConfig
 pub fn spikard_http::SseConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::SseConfig
 impl serde_core::ser::Serialize for spikard_http::SseConfig
-pub fn spikard_http::SseConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::SseConfig where spikard_http::SseConfig: core::default::Default
-pub fn spikard_http::SseConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::SseConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::SseConfig
+pub fn spikard_http::SseConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct spikard_http::sse::SseContext
 impl spikard_http::SseContext
 pub const fn spikard_http::SseContext::cancellation(&self) -> &spikard_http::Cancellation
@@ -1403,6 +1459,10 @@ pub spikard_http::websocket::WebSocketConfig::max_message_size: core::option::Op
 pub spikard_http::websocket::WebSocketConfig::ping_interval_ms: core::option::Option<u64>
 pub spikard_http::websocket::WebSocketConfig::send_buffer: core::option::Option<u32>
 pub spikard_http::websocket::WebSocketConfig::subprotocols: alloc::vec::Vec<alloc::string::String>
+impl spikard_http::WebSocketConfig
+pub fn spikard_http::WebSocketConfig::serialize<__S>(&spikard_http::WebSocketConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::WebSocketConfig where spikard_http::WebSocketConfig: core::default::Default
+pub fn spikard_http::WebSocketConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::WebSocketConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::WebSocketConfig
 pub fn spikard_http::WebSocketConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::WebSocketConfig
@@ -1414,9 +1474,9 @@ impl core::fmt::Debug for spikard_http::WebSocketConfig
 pub fn spikard_http::WebSocketConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::WebSocketConfig
 impl serde_core::ser::Serialize for spikard_http::WebSocketConfig
-pub fn spikard_http::WebSocketConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::WebSocketConfig where spikard_http::WebSocketConfig: core::default::Default
-pub fn spikard_http::WebSocketConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::WebSocketConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::WebSocketConfig
+pub fn spikard_http::WebSocketConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct spikard_http::websocket::WebSocketContext
 impl spikard_http::WebSocketContext
 pub const fn spikard_http::WebSocketContext::cancellation(&self) -> &spikard_http::Cancellation
@@ -1721,6 +1781,10 @@ pub spikard_http::SecuritySchemeInfo::ApiKey::name: alloc::string::String
 pub spikard_http::SecuritySchemeInfo::Http
 pub spikard_http::SecuritySchemeInfo::Http::bearer_format: core::option::Option<alloc::string::String>
 pub spikard_http::SecuritySchemeInfo::Http::scheme: alloc::string::String
+impl spikard_http::openapi::SecuritySchemeInfo
+pub fn spikard_http::openapi::SecuritySchemeInfo::serialize<__S>(&spikard_http::openapi::SecuritySchemeInfo, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::SecuritySchemeInfo
+pub fn spikard_http::openapi::SecuritySchemeInfo::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::SecuritySchemeInfo, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::SecuritySchemeInfo
 pub fn spikard_http::openapi::SecuritySchemeInfo::clone(&self) -> Self
 impl core::default::Default for spikard_http::openapi::SecuritySchemeInfo
@@ -1728,9 +1792,9 @@ pub fn spikard_http::openapi::SecuritySchemeInfo::default() -> Self
 impl core::fmt::Debug for spikard_http::openapi::SecuritySchemeInfo
 pub fn spikard_http::openapi::SecuritySchemeInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::SecuritySchemeInfo
-pub fn spikard_http::openapi::SecuritySchemeInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::SecuritySchemeInfo::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::SecuritySchemeInfo
-pub fn spikard_http::openapi::SecuritySchemeInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::SecuritySchemeInfo::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub enum spikard_http::ServerError
 pub spikard_http::ServerError::Background(alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>)
 pub spikard_http::ServerError::Bind
@@ -1820,6 +1884,10 @@ pub struct spikard_http::AsyncApiConfig
 pub spikard_http::AsyncApiConfig::enable_dev_endpoints: bool
 pub spikard_http::AsyncApiConfig::enabled: bool
 pub spikard_http::AsyncApiConfig::spec: core::option::Option<serde_json::value::Value>
+impl spikard_http::asyncapi::AsyncApiConfig
+pub fn spikard_http::asyncapi::AsyncApiConfig::serialize<__S>(&spikard_http::asyncapi::AsyncApiConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::asyncapi::AsyncApiConfig
+pub fn spikard_http::asyncapi::AsyncApiConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::asyncapi::AsyncApiConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::asyncapi::AsyncApiConfig
 pub fn spikard_http::asyncapi::AsyncApiConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::asyncapi::AsyncApiConfig
@@ -1827,9 +1895,9 @@ pub fn spikard_http::asyncapi::AsyncApiConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::asyncapi::AsyncApiConfig
 pub fn spikard_http::asyncapi::AsyncApiConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::asyncapi::AsyncApiConfig
-pub fn spikard_http::asyncapi::AsyncApiConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::asyncapi::AsyncApiConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::asyncapi::AsyncApiConfig
-pub fn spikard_http::asyncapi::AsyncApiConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::asyncapi::AsyncApiConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::BackgroundHandle
 impl spikard_http::background::BackgroundHandle
 pub fn spikard_http::background::BackgroundHandle::spawn<F, Fut>(&self, F) -> core::result::Result<(), spikard_http::background::BackgroundSpawnError> where F: core::ops::function::FnOnce() -> Fut, Fut: core::future::future::Future<Output = core::result::Result<(), spikard_http::background::BackgroundJobError>> + core::marker::Send + 'static
@@ -1870,6 +1938,10 @@ pub spikard_http::BackgroundTaskConfig::drain_timeout_secs: u64
 pub spikard_http::BackgroundTaskConfig::enabled: bool
 pub spikard_http::BackgroundTaskConfig::max_concurrent_tasks: usize
 pub spikard_http::BackgroundTaskConfig::max_queue_size: usize
+impl spikard_http::background::BackgroundTaskConfig
+pub fn spikard_http::background::BackgroundTaskConfig::serialize<__S>(&spikard_http::background::BackgroundTaskConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::background::BackgroundTaskConfig where spikard_http::background::BackgroundTaskConfig: core::default::Default
+pub fn spikard_http::background::BackgroundTaskConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::background::BackgroundTaskConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::background::BackgroundTaskConfig
 pub fn spikard_http::background::BackgroundTaskConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::background::BackgroundTaskConfig
@@ -1877,9 +1949,9 @@ pub fn spikard_http::background::BackgroundTaskConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::background::BackgroundTaskConfig
 pub fn spikard_http::background::BackgroundTaskConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::background::BackgroundTaskConfig
-pub fn spikard_http::background::BackgroundTaskConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::background::BackgroundTaskConfig where spikard_http::background::BackgroundTaskConfig: core::default::Default
-pub fn spikard_http::background::BackgroundTaskConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::background::BackgroundTaskConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::background::BackgroundTaskConfig
+pub fn spikard_http::background::BackgroundTaskConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::Cancellation(_)
 impl spikard_http::Cancellation
 pub fn spikard_http::Cancellation::cancelled(&self) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<> + 'static
@@ -1928,14 +2000,18 @@ pub struct spikard_http::ContactInfo
 pub spikard_http::ContactInfo::email: core::option::Option<alloc::string::String>
 pub spikard_http::ContactInfo::name: core::option::Option<alloc::string::String>
 pub spikard_http::ContactInfo::url: core::option::Option<alloc::string::String>
+impl spikard_http::openapi::ContactInfo
+pub fn spikard_http::openapi::ContactInfo::serialize<__S>(&spikard_http::openapi::ContactInfo, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::ContactInfo
+pub fn spikard_http::openapi::ContactInfo::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::ContactInfo, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::ContactInfo
 pub fn spikard_http::openapi::ContactInfo::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::openapi::ContactInfo
 pub fn spikard_http::openapi::ContactInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::ContactInfo
-pub fn spikard_http::openapi::ContactInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::ContactInfo::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::ContactInfo
-pub fn spikard_http::openapi::ContactInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::ContactInfo::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::DependencyInjectingHandler
 impl spikard_http::di_handler::DependencyInjectingHandler
 pub fn spikard_http::di_handler::DependencyInjectingHandler::new(alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>, alloc::rcs::arc::Arc<spikard_core::di::container::DependencyContainer>, alloc::vec::Vec<alloc::string::String>) -> Self
@@ -1977,6 +2053,10 @@ pub struct spikard_http::HealthConfig
 pub spikard_http::HealthConfig::check_timeout_ms: core::option::Option<u64>
 pub spikard_http::HealthConfig::liveness_path: alloc::string::String
 pub spikard_http::HealthConfig::readiness_path: alloc::string::String
+impl spikard_http::health::HealthConfig
+pub fn spikard_http::health::HealthConfig::serialize<__S>(&spikard_http::health::HealthConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::health::HealthConfig where spikard_http::health::HealthConfig: core::default::Default
+pub fn spikard_http::health::HealthConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::health::HealthConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::health::HealthConfig
 pub fn spikard_http::health::HealthConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::health::HealthConfig
@@ -1988,13 +2068,17 @@ impl core::fmt::Debug for spikard_http::health::HealthConfig
 pub fn spikard_http::health::HealthConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::health::HealthConfig
 impl serde_core::ser::Serialize for spikard_http::health::HealthConfig
-pub fn spikard_http::health::HealthConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::health::HealthConfig where spikard_http::health::HealthConfig: core::default::Default
-pub fn spikard_http::health::HealthConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::health::HealthConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::health::HealthConfig
+pub fn spikard_http::health::HealthConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::HstsConfig
 pub spikard_http::HstsConfig::include_subdomains: bool
 pub spikard_http::HstsConfig::max_age_secs: u64
 pub spikard_http::HstsConfig::preload: bool
+impl spikard_http::server::security_headers::HstsConfig
+pub fn spikard_http::server::security_headers::HstsConfig::serialize<__S>(&spikard_http::server::security_headers::HstsConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::server::security_headers::HstsConfig where spikard_http::server::security_headers::HstsConfig: core::default::Default
+pub fn spikard_http::server::security_headers::HstsConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::server::security_headers::HstsConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::server::security_headers::HstsConfig
 pub fn spikard_http::server::security_headers::HstsConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::server::security_headers::HstsConfig
@@ -2006,14 +2090,18 @@ impl core::fmt::Debug for spikard_http::server::security_headers::HstsConfig
 pub fn spikard_http::server::security_headers::HstsConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::server::security_headers::HstsConfig
 impl serde_core::ser::Serialize for spikard_http::server::security_headers::HstsConfig
-pub fn spikard_http::server::security_headers::HstsConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::server::security_headers::HstsConfig where spikard_http::server::security_headers::HstsConfig: core::default::Default
-pub fn spikard_http::server::security_headers::HstsConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::server::security_headers::HstsConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::server::security_headers::HstsConfig
+pub fn spikard_http::server::security_headers::HstsConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::JsonRpcConfig
 pub spikard_http::JsonRpcConfig::enable_batch: bool
 pub spikard_http::JsonRpcConfig::enabled: bool
 pub spikard_http::JsonRpcConfig::endpoint_path: alloc::string::String
 pub spikard_http::JsonRpcConfig::max_batch_size: usize
+impl spikard_http::jsonrpc::JsonRpcConfig
+pub fn spikard_http::jsonrpc::JsonRpcConfig::serialize<__S>(&spikard_http::jsonrpc::JsonRpcConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::jsonrpc::JsonRpcConfig
+pub fn spikard_http::jsonrpc::JsonRpcConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::jsonrpc::JsonRpcConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::jsonrpc::JsonRpcConfig
 pub fn spikard_http::jsonrpc::JsonRpcConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::jsonrpc::JsonRpcConfig
@@ -2021,20 +2109,24 @@ pub fn spikard_http::jsonrpc::JsonRpcConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::jsonrpc::JsonRpcConfig
 pub fn spikard_http::jsonrpc::JsonRpcConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::jsonrpc::JsonRpcConfig
-pub fn spikard_http::jsonrpc::JsonRpcConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::jsonrpc::JsonRpcConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::jsonrpc::JsonRpcConfig
-pub fn spikard_http::jsonrpc::JsonRpcConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::jsonrpc::JsonRpcConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::LicenseInfo
 pub spikard_http::LicenseInfo::name: alloc::string::String
 pub spikard_http::LicenseInfo::url: core::option::Option<alloc::string::String>
+impl spikard_http::openapi::LicenseInfo
+pub fn spikard_http::openapi::LicenseInfo::serialize<__S>(&spikard_http::openapi::LicenseInfo, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::LicenseInfo
+pub fn spikard_http::openapi::LicenseInfo::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::LicenseInfo, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::LicenseInfo
 pub fn spikard_http::openapi::LicenseInfo::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::openapi::LicenseInfo
 pub fn spikard_http::openapi::LicenseInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::LicenseInfo
-pub fn spikard_http::openapi::LicenseInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::LicenseInfo::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::LicenseInfo
-pub fn spikard_http::openapi::LicenseInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::LicenseInfo::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::OpenApiConfig
 pub spikard_http::OpenApiConfig::contact: core::option::Option<spikard_http::openapi::ContactInfo>
 pub spikard_http::OpenApiConfig::description: core::option::Option<alloc::string::String>
@@ -2047,6 +2139,10 @@ pub spikard_http::OpenApiConfig::servers: alloc::vec::Vec<spikard_http::openapi:
 pub spikard_http::OpenApiConfig::swagger_ui_path: alloc::string::String
 pub spikard_http::OpenApiConfig::title: alloc::string::String
 pub spikard_http::OpenApiConfig::version: alloc::string::String
+impl spikard_http::openapi::OpenApiConfig
+pub fn spikard_http::openapi::OpenApiConfig::serialize<__S>(&spikard_http::openapi::OpenApiConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::OpenApiConfig
+pub fn spikard_http::openapi::OpenApiConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::OpenApiConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::OpenApiConfig
 pub fn spikard_http::openapi::OpenApiConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::openapi::OpenApiConfig
@@ -2054,9 +2150,9 @@ pub fn spikard_http::openapi::OpenApiConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::openapi::OpenApiConfig
 pub fn spikard_http::openapi::OpenApiConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::OpenApiConfig
-pub fn spikard_http::openapi::OpenApiConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::OpenApiConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::OpenApiConfig
-pub fn spikard_http::openapi::OpenApiConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::OpenApiConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::ParseResult
 pub spikard_http::ParseResult::api_version: alloc::string::String
 pub spikard_http::ParseResult::channels: alloc::vec::Vec<spikard_http::asyncapi::ParsedChannel>
@@ -2169,6 +2265,10 @@ pub spikard_http::SecurityHeadersConfig::frame_ancestors: alloc::vec::Vec<alloc:
 pub spikard_http::SecurityHeadersConfig::frame_options: core::option::Option<spikard_http::server::security_headers::FrameOptions>
 pub spikard_http::SecurityHeadersConfig::hsts: core::option::Option<spikard_http::server::security_headers::HstsConfig>
 pub spikard_http::SecurityHeadersConfig::referrer_policy: core::option::Option<spikard_http::server::security_headers::ReferrerPolicy>
+impl spikard_http::server::security_headers::SecurityHeadersConfig
+pub fn spikard_http::server::security_headers::SecurityHeadersConfig::serialize<__S>(&spikard_http::server::security_headers::SecurityHeadersConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::server::security_headers::SecurityHeadersConfig where spikard_http::server::security_headers::SecurityHeadersConfig: core::default::Default
+pub fn spikard_http::server::security_headers::SecurityHeadersConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::server::security_headers::SecurityHeadersConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::server::security_headers::SecurityHeadersConfig
 pub fn spikard_http::server::security_headers::SecurityHeadersConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::server::security_headers::SecurityHeadersConfig
@@ -2180,9 +2280,9 @@ impl core::fmt::Debug for spikard_http::server::security_headers::SecurityHeader
 pub fn spikard_http::server::security_headers::SecurityHeadersConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::server::security_headers::SecurityHeadersConfig
 impl serde_core::ser::Serialize for spikard_http::server::security_headers::SecurityHeadersConfig
-pub fn spikard_http::server::security_headers::SecurityHeadersConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::server::security_headers::SecurityHeadersConfig where spikard_http::server::security_headers::SecurityHeadersConfig: core::default::Default
-pub fn spikard_http::server::security_headers::SecurityHeadersConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::server::security_headers::SecurityHeadersConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::server::security_headers::SecurityHeadersConfig
+pub fn spikard_http::server::security_headers::SecurityHeadersConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::Server
 impl spikard_http::server::Server
 pub async fn spikard_http::server::Server::run(spikard_http::AppService) -> core::result::Result<(), spikard_http::error::ServerError>
@@ -2229,7 +2329,11 @@ impl spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::builder() -> spikard_http::ServerConfigBuilder
 pub fn spikard_http::config::ServerConfig::development() -> Self
 impl spikard_http::config::ServerConfig
+pub fn spikard_http::config::ServerConfig::serialize<__S>(&spikard_http::config::ServerConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::validate(&self) -> core::result::Result<(), spikard_http::error::ConfigError>
+impl<'de> spikard_http::config::ServerConfig where spikard_http::config::ServerConfig: core::default::Default
+pub fn spikard_http::config::ServerConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::config::ServerConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::config::ServerConfig
@@ -2237,9 +2341,9 @@ pub fn spikard_http::config::ServerConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::config::ServerConfig
-pub fn spikard_http::config::ServerConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::ServerConfig where spikard_http::config::ServerConfig: core::default::Default
-pub fn spikard_http::config::ServerConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::config::ServerConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::ServerConfig
+pub fn spikard_http::config::ServerConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::ServerConfigBuilder
 impl spikard_http::ServerConfigBuilder
 pub fn spikard_http::ServerConfigBuilder::add_static_files(self, spikard_http::config::StaticFilesConfig) -> Self
@@ -2304,19 +2408,27 @@ pub fn spikard_http::ServerHandle::fmt(&self, &mut core::fmt::Formatter<'_>) -> 
 pub struct spikard_http::ServerInfo
 pub spikard_http::ServerInfo::description: core::option::Option<alloc::string::String>
 pub spikard_http::ServerInfo::url: alloc::string::String
+impl spikard_http::openapi::ServerInfo
+pub fn spikard_http::openapi::ServerInfo::serialize<__S>(&spikard_http::openapi::ServerInfo, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::openapi::ServerInfo
+pub fn spikard_http::openapi::ServerInfo::deserialize<__D>(__D) -> core::result::Result<spikard_http::openapi::ServerInfo, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::openapi::ServerInfo
 pub fn spikard_http::openapi::ServerInfo::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::openapi::ServerInfo
 pub fn spikard_http::openapi::ServerInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::openapi::ServerInfo
-pub fn spikard_http::openapi::ServerInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::openapi::ServerInfo::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::ServerInfo
-pub fn spikard_http::openapi::ServerInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::openapi::ServerInfo::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::SseConfig
 pub spikard_http::SseConfig::buffer: core::option::Option<u32>
 pub spikard_http::SseConfig::keep_alive_ms: core::option::Option<u64>
 pub spikard_http::SseConfig::keep_alive_text: core::option::Option<alloc::string::String>
 pub spikard_http::SseConfig::max_connections: core::option::Option<u32>
+impl spikard_http::SseConfig
+pub fn spikard_http::SseConfig::serialize<__S>(&spikard_http::SseConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::SseConfig where spikard_http::SseConfig: core::default::Default
+pub fn spikard_http::SseConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::SseConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::SseConfig
 pub fn spikard_http::SseConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::SseConfig
@@ -2328,9 +2440,9 @@ impl core::fmt::Debug for spikard_http::SseConfig
 pub fn spikard_http::SseConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::SseConfig
 impl serde_core::ser::Serialize for spikard_http::SseConfig
-pub fn spikard_http::SseConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::SseConfig where spikard_http::SseConfig: core::default::Default
-pub fn spikard_http::SseConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::SseConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::SseConfig
+pub fn spikard_http::SseConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct spikard_http::SseContext
 impl spikard_http::SseContext
 pub const fn spikard_http::SseContext::cancellation(&self) -> &spikard_http::Cancellation
@@ -2356,6 +2468,10 @@ pub spikard_http::StaticFilesConfig::cache_control: core::option::Option<alloc::
 pub spikard_http::StaticFilesConfig::directory: alloc::string::String
 pub spikard_http::StaticFilesConfig::index_file: bool
 pub spikard_http::StaticFilesConfig::route_prefix: alloc::string::String
+impl spikard_http::config::StaticFilesConfig
+pub fn spikard_http::config::StaticFilesConfig::serialize<__S>(&spikard_http::config::StaticFilesConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::config::StaticFilesConfig
+pub fn spikard_http::config::StaticFilesConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::config::StaticFilesConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::config::StaticFilesConfig
 pub fn spikard_http::config::StaticFilesConfig::clone(&self) -> Self
 impl core::default::Default for spikard_http::config::StaticFilesConfig
@@ -2363,9 +2479,9 @@ pub fn spikard_http::config::StaticFilesConfig::default() -> Self
 impl core::fmt::Debug for spikard_http::config::StaticFilesConfig
 pub fn spikard_http::config::StaticFilesConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_http::config::StaticFilesConfig
-pub fn spikard_http::config::StaticFilesConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn spikard_http::config::StaticFilesConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::StaticFilesConfig
-pub fn spikard_http::config::StaticFilesConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::config::StaticFilesConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct spikard_http::StaticResponse
 pub spikard_http::StaticResponse::body: bytes::bytes::Bytes
 pub spikard_http::StaticResponse::content_type: http::header::value::HeaderValue
@@ -2417,6 +2533,10 @@ pub spikard_http::WebSocketConfig::max_message_size: core::option::Option<u32>
 pub spikard_http::WebSocketConfig::ping_interval_ms: core::option::Option<u64>
 pub spikard_http::WebSocketConfig::send_buffer: core::option::Option<u32>
 pub spikard_http::WebSocketConfig::subprotocols: alloc::vec::Vec<alloc::string::String>
+impl spikard_http::WebSocketConfig
+pub fn spikard_http::WebSocketConfig::serialize<__S>(&spikard_http::WebSocketConfig, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> spikard_http::WebSocketConfig where spikard_http::WebSocketConfig: core::default::Default
+pub fn spikard_http::WebSocketConfig::deserialize<__D>(__D) -> core::result::Result<spikard_http::WebSocketConfig, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::clone::Clone for spikard_http::WebSocketConfig
 pub fn spikard_http::WebSocketConfig::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::WebSocketConfig
@@ -2428,9 +2548,9 @@ impl core::fmt::Debug for spikard_http::WebSocketConfig
 pub fn spikard_http::WebSocketConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::WebSocketConfig
 impl serde_core::ser::Serialize for spikard_http::WebSocketConfig
-pub fn spikard_http::WebSocketConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::WebSocketConfig where spikard_http::WebSocketConfig: core::default::Default
-pub fn spikard_http::WebSocketConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn spikard_http::WebSocketConfig::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::WebSocketConfig
+pub fn spikard_http::WebSocketConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct spikard_http::WebSocketContext
 impl spikard_http::WebSocketContext
 pub const fn spikard_http::WebSocketContext::cancellation(&self) -> &spikard_http::Cancellation
