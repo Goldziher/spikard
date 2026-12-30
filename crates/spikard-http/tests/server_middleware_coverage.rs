@@ -7,12 +7,12 @@ use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
 use axum::routing::{get, post};
 use serde_json::json;
-use spikard_http::server::{build_router_with_attached_routers, build_router_with_handlers_and_config};
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CorsConfig, Handler, HandlerResult, HttpResponse, JsonRpcConfig,
-    OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, RequestIdConfig, Route, ServerConfig, SseEvent,
-    SseEventProducer, SseState, StaticFilesConfig, StaticResponseHandler, WebSocketHandler, WebSocketState,
-    sse_handler, websocket_handler,
+    ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CorsConfig, Error, Handler, HandlerResult, HttpResponse,
+    JsonRpcConfig, JwtConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, RequestIdConfig, Route,
+    RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
+    StaticResponseHandler, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -21,6 +21,7 @@ use std::time::Duration;
 use tower::ServiceExt;
 
 const KEY: &str = "coverage-key";
+const JWT_SECRET: &str = "a-test-secret-that-has-32-bytes!";
 
 struct OkHandler;
 
@@ -33,7 +34,7 @@ impl Handler for OkHandler {
 struct OneEvent;
 
 impl SseEventProducer for OneEvent {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         Some(SseEvent::new(json!({"message": "hello"})))
     }
 }
@@ -41,8 +42,8 @@ impl SseEventProducer for OneEvent {
 struct Echo;
 
 impl WebSocketHandler for Echo {
-    async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
-        Some(message)
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        socket.send(message).await.map_err(Error::internal)
     }
 }
 
@@ -55,7 +56,7 @@ fn route(path: &str) -> Route {
     }
 }
 
-/// A server with every kind of route that Spikard registers, and the attached routers of an application.
+/// A server with every kind of route that Spikard registers, and an attached router.
 fn router(config: ServerConfig, static_dir: &std::path::Path) -> axum::Router {
     let config = ServerConfig {
         openapi: Some(OpenApiConfig {
@@ -84,27 +85,31 @@ fn router(config: ServerConfig, static_dir: &std::path::Path) -> axum::Router {
             Arc::new(StaticResponseHandler::from_parts(200, "ok", None, Vec::new())),
         ),
     ];
-    let attached = vec![
-        axum::Router::new()
-            .route("/attached", get(|| async { "attached" }))
-            .route("/attached/echo", post(|body: String| async move { body }))
-            .route(
-                "/attached/slow",
-                get(|| async {
-                    tokio::time::sleep(Duration::from_secs(30)).await;
-                    "late"
-                }),
-            ),
-        axum::Router::new().route(
-            "/events",
-            get(sse_handler::<OneEvent>).with_state(SseState::new(OneEvent)),
-        ),
-        axum::Router::new().route(
-            "/ws",
-            get(websocket_handler::<Echo>).with_state(WebSocketState::new(Echo)),
-        ),
-    ];
-    build_router_with_attached_routers(routes, config, Vec::new(), attached).expect("router")
+    let attached = axum::Router::new()
+        .route("/attached", get(|| async { "attached" }))
+        .route("/attached/echo", post(|body: String| async move { body }))
+        .route(
+            "/attached/slow",
+            get(|| async {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                "late"
+            }),
+        );
+
+    let mut builder = RouterBuilder::new(config);
+    for (route, handler) in routes {
+        let metadata = RouteMetadata {
+            path: route.path.clone(),
+            handler_name: route.handler_name.clone(),
+            ..RouteMetadata::default()
+        };
+        builder.route(route, metadata, handler).expect("route path");
+    }
+    builder
+        .sse(SseRoute::new("/events", |_: SseContext| async { Ok(OneEvent) }))
+        .websocket(WebSocketRoute::new("/ws", |_: WebSocketContext| async { Ok(Echo) }))
+        .attach(attached);
+    builder.build().expect("router").into_router()
 }
 
 /// One request for every kind of route.
@@ -212,7 +217,7 @@ async fn request_ids_and_security_headers_apply_to_every_route() {
 async fn the_timeout_and_the_body_limit_apply_to_an_attached_router() {
     let dir = static_dir();
     let config = ServerConfig {
-        request_timeout: Some(1),
+        response_headers_timeout_ms: Some(1_000),
         max_body_size: Some(4),
         ..ServerConfig::default()
     };
@@ -252,13 +257,22 @@ async fn the_settings_of_a_route_apply_to_its_static_response() {
     assert_eq!(body.as_ref(), b"ok");
 
     let authorized = precomputed(Route {
+        jwt_auth: Some(JwtConfig::from_secret(JWT_SECRET)),
         authorization: Some(AuthorizationConfig {
             required_roles: vec!["admin".to_string()],
             ..AuthorizationConfig::default()
         }),
         ..route("/precomputed")
     });
-    let refused = send(&authorized, request(get_precomputed, None)).await;
+    let claims = json!({"sub": "user-1", "exp": jsonwebtoken::get_current_timestamp() + 60});
+    let key = jsonwebtoken::EncodingKey::from_secret(JWT_SECRET.as_bytes()).expect("a usable secret");
+    let token = jsonwebtoken::encode(&jsonwebtoken::Header::default(), &claims, &key).expect("the token encodes");
+    let mut without_role = request(get_precomputed, None);
+    without_role.headers_mut().insert(
+        "authorization",
+        format!("Bearer {token}").parse().expect("header value"),
+    );
+    let refused = send(&authorized, without_role).await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 
     let limited = precomputed(Route {

@@ -75,10 +75,9 @@ async fn a_failed_json_rpc_call_logs_the_cause_that_the_response_leaves_out() {
 
     assert!(!response.contains("Handler error"), "{response}");
     let document: Value = serde_json::from_str(&response).expect("a JSON-RPC response");
-    assert_eq!(
-        document["error"]["data"],
-        json!({"details": "The server failed to process the request"})
-    );
+    let problem = &document["error"]["data"];
+    assert_eq!(problem["code"], "internal_server_error");
+    assert_eq!(problem["detail"], "The server failed to process the request");
 
     let events = errors_with("Handler error");
     assert_eq!(events.len(), 1, "{events:?}");

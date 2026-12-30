@@ -1,16 +1,12 @@
-//! The rate limiter and the tower layer that applies it.
+//! The rate limiter that step 6 of the request pipeline uses.
 //!
 //! Each client address has a token bucket of its own. A client can send from many addresses, so the
 //! table has a cap: at the cap, new addresses share one bucket, and a background task removes the
 //! addresses whose bucket is full again.
 
-use crate::server::client_address::TrustedProxies;
-use crate::{ConfigError, Error, RateLimitConfig, RateLimitKey};
-use axum::body::Body;
-use axum::http::{Request, Response};
+use crate::{ConfigError, RateLimitConfig, RateLimitKey};
 use dashmap::DashMap;
 use dashmap::mapref::entry::Entry;
-use futures_util::future::{Either, Ready, ready};
 use governor::Quota;
 use governor::clock::Clock;
 use governor::middleware::NoOpMiddleware;
@@ -20,11 +16,9 @@ use std::net::IpAddr;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
-use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::{CancellationToken, DropGuard};
-use tower::{Layer, Service};
 
 const DEFAULT_MAX_KEYS: u32 = 100_000;
 /// The prune interval follows the time a bucket needs to refill, within these bounds.
@@ -248,69 +242,6 @@ impl Drop for PruneTaskRunning {
     fn drop(&mut self) {
         if let Some(limiter) = self.limiter() {
             limiter.pruning.store(false, Ordering::Relaxed);
-        }
-    }
-}
-
-/// Tower layer that answers 429 when a request exceeds the limit. Clones share the buckets.
-#[derive(Debug, Clone)]
-pub(crate) struct RateLimitLayer {
-    limiter: Arc<RateLimiter>,
-    trusted_proxies: Arc<TrustedProxies>,
-}
-
-impl RateLimitLayer {
-    /// Build the layer and its limiter. `field` is the path of the configuration.
-    pub(crate) fn from_config(
-        field: &str,
-        config: &RateLimitConfig,
-        trusted_proxies: Arc<TrustedProxies>,
-    ) -> Result<Self, ConfigError> {
-        Ok(Self {
-            limiter: Arc::new(RateLimiter::from_config(field, config)?),
-            trusted_proxies,
-        })
-    }
-}
-
-impl<S> Layer<S> for RateLimitLayer {
-    type Service = RateLimitService<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        RateLimitService {
-            inner,
-            layer: self.clone(),
-        }
-    }
-}
-
-/// The service that [`RateLimitLayer`] builds.
-#[derive(Debug, Clone)]
-pub(crate) struct RateLimitService<S> {
-    inner: S,
-    layer: RateLimitLayer,
-}
-
-impl<S, B> Service<Request<B>> for RateLimitService<S>
-where
-    S: Service<Request<B>, Response = Response<Body>>,
-{
-    type Response = S::Response;
-    type Error = S::Error;
-    type Future = Either<S::Future, Ready<Result<S::Response, S::Error>>>;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.inner.poll_ready(context)
-    }
-
-    fn call(&mut self, request: Request<B>) -> Self::Future {
-        let address = self
-            .layer
-            .trusted_proxies
-            .client_address(request.headers(), request.extensions());
-        match self.layer.limiter.check(address) {
-            Ok(()) => Either::Left(self.inner.call(request)),
-            Err(retry_after) => Either::Right(ready(Ok(Error::RateLimited { retry_after }.into_axum()))),
         }
     }
 }

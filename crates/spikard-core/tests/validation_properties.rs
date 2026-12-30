@@ -14,7 +14,7 @@ const ANY_TEXT: &str = r"(?s).{0,24}";
 
 const MIN_NAME: usize = 1;
 const MAX_NAME: usize = 8;
-const MAX_AGE: i64 = 150;
+const MAX_AGE: i32 = 150;
 
 /// JSON of any shape, a few levels deep.
 ///
@@ -75,7 +75,7 @@ fn is_person(body: &Value) -> bool {
         .is_some_and(|name| (MIN_NAME..=MAX_NAME).contains(&name.chars().count()));
     let age_is_valid = fields.get("age").is_none_or(|age| {
         age.as_f64()
-            .is_some_and(|age| age.fract() == 0.0 && (0.0..=MAX_AGE as f64).contains(&age))
+            .is_some_and(|age| age.fract() == 0.0 && (0.0..=f64::from(MAX_AGE)).contains(&age))
     });
     name_is_valid && age_is_valid && fields.keys().all(|key| key == "name" || key == "age")
 }

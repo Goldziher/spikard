@@ -218,9 +218,7 @@ message User {
 
         let schema = parse_proto_schema_string(proto).expect("Failed to parse proto");
         let code = generate_python_protobuf(&schema, &ProtobufTarget::All).expect("Failed to generate Python code");
-        let report = QualityValidator::new(TargetLanguage::Python)
-            .validate_all(&code)
-            .expect("python protobuf validation should run");
+        let report = QualityValidator::new(TargetLanguage::Python).validate_all(&code);
 
         assert!(
             report.is_valid(),
@@ -266,9 +264,7 @@ service UserService {
         let schema = parse_proto_schema_string(proto).expect("Failed to parse proto");
         let code =
             generate_typescript_protobuf(&schema, &ProtobufTarget::All).expect("Failed to generate TypeScript code");
-        let report = QualityValidator::new(TargetLanguage::TypeScript)
-            .validate_all(&code)
-            .expect("typescript protobuf validation should run");
+        let report = QualityValidator::new(TargetLanguage::TypeScript).validate_all(&code);
 
         assert!(
             report.is_valid(),
@@ -331,9 +327,7 @@ service UserService {
 
         let schema = parse_proto_schema_string(proto).expect("Failed to parse proto");
         let code = generate_ruby_protobuf(&schema, &ProtobufTarget::All).expect("Failed to generate Ruby code");
-        let report = QualityValidator::new(TargetLanguage::Ruby)
-            .validate_all(&code)
-            .expect("ruby protobuf validation should run");
+        let report = QualityValidator::new(TargetLanguage::Ruby).validate_all(&code);
 
         assert!(
             report.is_valid(),
@@ -375,9 +369,7 @@ service UserService {
 
         let schema = parse_proto_schema_string(proto).expect("Failed to parse proto");
         let code = generate_php_protobuf(&schema, &ProtobufTarget::All).expect("Failed to generate PHP code");
-        let report = QualityValidator::new(TargetLanguage::Php)
-            .validate_all(&code)
-            .expect("php protobuf validation should run");
+        let report = QualityValidator::new(TargetLanguage::Php).validate_all(&code);
 
         assert!(
             report.is_valid(),
@@ -415,9 +407,7 @@ service UserService {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/user-service.proto");
         let schema = parse_proto_schema(&fixture).expect("example proto schema should parse");
         let code = generate_rust_protobuf(&schema, &ProtobufTarget::All).expect("Failed to generate Rust code");
-        let report = QualityValidator::new(TargetLanguage::Rust)
-            .validate_all(&code)
-            .expect("rust protobuf validation should run");
+        let report = QualityValidator::new(TargetLanguage::Rust).validate_all(&code);
 
         assert!(
             report.is_valid(),
@@ -454,9 +444,7 @@ service UserService {
         assert!(code.contains("Grpc.Service.register("));
         assert!(code.contains("def service_name, do: \"example.UserService\""));
 
-        let report = QualityValidator::new(TargetLanguage::Elixir)
-            .validate_all(&code)
-            .expect("elixir protobuf validation should run");
+        let report = QualityValidator::new(TargetLanguage::Elixir).validate_all(&code);
 
         assert!(
             report.is_valid(),

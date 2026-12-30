@@ -11,9 +11,11 @@ Run a program with `python app.py`. It listens on `http://127.0.0.1:8000`.
 <!-- example: python/hello-world/app -->
 
 ```python
-from spikard import App
+import os
 
-app = App()
+from spikard import App, ServerConfig
+
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 @app.get("/hello/{name}")
@@ -35,12 +37,13 @@ if __name__ == "__main__":
 <!-- example: python/validation/app -->
 
 ```python
+import os
 from typing import Annotated
 
 from msgspec import Meta, Struct
-from spikard import App, Body
+from spikard import App, Body, ServerConfig
 
-app = App()
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 class Order(Struct):
@@ -70,7 +73,7 @@ if __name__ == "__main__":
 import os
 import sys
 
-from spikard import ApiKeyConfig, App, AuthorizationConfig, JwtConfig, JwtKeySource
+from spikard import ApiKeyConfig, App, AuthorizationConfig, JwtConfig, JwtKeySource, ServerConfig
 
 
 def required_env(name: str) -> str:
@@ -86,7 +89,7 @@ jwt = JwtConfig(key=JwtKeySource.secret(required_env("JWT_SECRET")))
 api_key = ApiKeyConfig(keys=[required_env("API_KEY")], header_name="x-api-key")
 admins = AuthorizationConfig(required_roles=["admin"])
 
-app = App()
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 @app.get("/account", middleware={"jwt_auth": jwt})
@@ -115,7 +118,7 @@ if __name__ == "__main__":
 
 ## Configuration
 
-Pass `ServerConfig` from `spikard` to the constructor, for example `App(ServerConfig(host="0.0.0.0", port=8080))`. `max_body_size` and `request_timeout` are options of the same class.
+Pass `ServerConfig` from `spikard` to the constructor, for example `App(ServerConfig(host="0.0.0.0", port=8080))`. `max_body_size` and `response_headers_timeout_ms` are options of the same class.
 
 ## Errors
 
@@ -123,12 +126,13 @@ Pass `ServerConfig` from `spikard` to the constructor, for example `App(ServerCo
 
 ```python
 import json
+import os
 
-from spikard import App, Response
+from spikard import App, Response, ServerConfig
 
 ORDERS = {"1": "open", "2": "shipped"}
 
-app = App()
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 def problem(status: int, type_uri: str, title: str, detail: str) -> Response:
@@ -181,10 +185,12 @@ The application under test:
 <!-- example: python/testing/app -->
 
 ```python
-from msgspec import Struct
-from spikard import App, Body
+import os
 
-app = App()
+from msgspec import Struct
+from spikard import App, Body, ServerConfig
+
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 class Numbers(Struct):
@@ -239,7 +245,7 @@ def port(app_path):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         free_port = probe.getsockname()[1]
-    process = subprocess.Popen([sys.executable, app_path], env={**os.environ, "SPIKARD_SERVER_PORT": str(free_port)})
+    process = subprocess.Popen([sys.executable, app_path], env={**os.environ, "PORT": str(free_port)})
     try:
         for _ in range(300):
             assert process.poll() is None, "the app exited before it was ready"

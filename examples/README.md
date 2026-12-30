@@ -54,8 +54,9 @@ reported as a pass. `mise run examples:check` tests the script itself.
 1. Create `<language>/<topic>/` with the program, its tests and a `README.md` that has the run command and the expected
    output. Use only the public API of the package. For Rust, also add a `[[bin]]` to `rust/Cargo.toml` and the test module
    to `rust/tests/examples.rs`.
-2. Let the test start the program on the port in `SPIKARD_SERVER_PORT`, or the app on port 0 if the package has a `start`
-   function, send a request, and check the status and the body. For PHP, Elixir, Java and C#, name the test class or file
+2. Let the program read its port from the environment variable `PORT`, with 8000 as the default, and let the test start it
+   on a free port. If the package has a `start` function, start the app on port 0 instead. Send a request, and check the
+   status and the body. For PHP, Elixir, Java and C#, name the test class or file
    after the topic, because `run_tests.py` counts by that name.
 3. Add the topic and its number of tests to `test-counts.toml`, and to the table in the README of the language.
 4. If a binding does not support a topic, list it in the README of the language with its tracking issue. Do not write code

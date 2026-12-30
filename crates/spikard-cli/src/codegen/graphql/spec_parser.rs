@@ -1093,7 +1093,7 @@ mod tests {
 
     #[test]
     fn test_parse_simple_sdl() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 hello: String!
                 user(id: ID!): User
@@ -1104,7 +1104,7 @@ mod tests {
                 name: String!
                 email: String
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse SDL");
         assert!(!schema.queries.is_empty());
@@ -1125,7 +1125,7 @@ mod tests {
 
     #[test]
     fn test_parse_sdl_with_enum() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 users(status: UserStatus): [User!]!
             }
@@ -1140,7 +1140,7 @@ mod tests {
                 id: ID!
                 status: UserStatus!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse SDL");
         assert!(schema.types.contains_key("UserStatus"));
@@ -1151,7 +1151,7 @@ mod tests {
 
     #[test]
     fn test_parse_sdl_with_input_object() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 createUser(input: CreateUserInput!): User!
             }
@@ -1166,7 +1166,7 @@ mod tests {
                 id: ID!
                 name: String!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse SDL");
         assert!(schema.types.contains_key("CreateUserInput"));
@@ -1177,7 +1177,7 @@ mod tests {
 
     #[test]
     fn test_parse_sdl_with_interface() {
-        let sdl = r#"
+        let sdl = r"
             interface Node {
                 id: ID!
             }
@@ -1190,7 +1190,7 @@ mod tests {
             type Query {
                 node(id: ID!): Node
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse SDL");
         assert!(schema.types.contains_key("Node"));
@@ -1200,7 +1200,7 @@ mod tests {
 
     #[test]
     fn test_parse_sdl_with_union() {
-        let sdl = r#"
+        let sdl = r"
             union SearchResult = User | Post
 
             type Query {
@@ -1216,7 +1216,7 @@ mod tests {
                 id: ID!
                 title: String!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse SDL");
         assert!(schema.types.contains_key("SearchResult"));
@@ -1252,7 +1252,7 @@ mod tests {
 
     #[test]
     fn test_nullable_and_list_detection() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 required: String!
                 nullable: String
@@ -1260,7 +1260,7 @@ mod tests {
                 nullableList: [String!]
                 listOfNullable: [String]!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse SDL");
 
@@ -1385,14 +1385,14 @@ mod tests {
 
     #[test]
     fn test_list_item_nullability_detection() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 listOfNullableStrings: [String]
                 listOfNonNullStrings: [String!]
                 nonNullListOfNullableStrings: [String]!
                 nonNullListOfNonNullStrings: [String!]!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse SDL");
 
@@ -1467,9 +1467,9 @@ mod tests {
 
     #[test]
     fn test_empty_schema_rejected() {
-        let sdl = r#"
+        let sdl = r"
             directive @example on FIELD_DEFINITION
-        "#;
+        ";
 
         let result = parse_graphql_sdl_string(sdl);
         assert!(result.is_err());
@@ -1480,7 +1480,7 @@ mod tests {
 
     #[test]
     fn test_schema_without_query_rejected() {
-        let sdl = r#"
+        let sdl = r"
             type Mutation {
                 createUser(name: String!): User!
             }
@@ -1489,7 +1489,7 @@ mod tests {
                 id: ID!
                 name: String!
             }
-        "#;
+        ";
 
         let result = parse_graphql_sdl_string(sdl);
         assert!(result.is_err());
@@ -1500,7 +1500,7 @@ mod tests {
 
     #[test]
     fn test_duplicate_type_definition_rejected() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 hello: String!
             }
@@ -1514,7 +1514,7 @@ mod tests {
                 id: ID!
                 email: String!
             }
-        "#;
+        ";
 
         let result = parse_graphql_sdl_string(sdl);
         assert!(result.is_err());
@@ -1526,7 +1526,7 @@ mod tests {
 
     #[test]
     fn test_duplicate_enum_definition_rejected() {
-        let sdl = r#"
+        let sdl = r"
             enum Status {
                 ACTIVE
                 INACTIVE
@@ -1540,7 +1540,7 @@ mod tests {
                 PENDING
                 ARCHIVED
             }
-        "#;
+        ";
 
         let result = parse_graphql_sdl_string(sdl);
         assert!(result.is_err());
@@ -1551,7 +1551,7 @@ mod tests {
 
     #[test]
     fn test_duplicate_scalar_definition_rejected() {
-        let sdl = r#"
+        let sdl = r"
             scalar DateTime
 
             type Query {
@@ -1559,7 +1559,7 @@ mod tests {
             }
 
             scalar DateTime
-        "#;
+        ";
 
         let result = parse_graphql_sdl_string(sdl);
         assert!(result.is_err());
@@ -1570,7 +1570,7 @@ mod tests {
 
     #[test]
     fn test_duplicate_interface_definition_rejected() {
-        let sdl = r#"
+        let sdl = r"
             interface Node {
                 id: ID!
             }
@@ -1583,7 +1583,7 @@ mod tests {
                 id: ID!
                 createdAt: String!
             }
-        "#;
+        ";
 
         let result = parse_graphql_sdl_string(sdl);
         assert!(result.is_err());
@@ -1594,7 +1594,7 @@ mod tests {
 
     #[test]
     fn test_duplicate_input_object_definition_rejected() {
-        let sdl = r#"
+        let sdl = r"
             input UserInput {
                 name: String!
             }
@@ -1606,7 +1606,7 @@ mod tests {
             input UserInput {
                 email: String!
             }
-        "#;
+        ";
 
         let result = parse_graphql_sdl_string(sdl);
         assert!(result.is_err());
@@ -1617,7 +1617,7 @@ mod tests {
 
     #[test]
     fn test_duplicate_union_definition_rejected() {
-        let sdl = r#"
+        let sdl = r"
             union SearchResult = User | Post
 
             type Query {
@@ -1633,7 +1633,7 @@ mod tests {
             }
 
             union SearchResult = User | Post | Comment
-        "#;
+        ";
 
         let result = parse_graphql_sdl_string(sdl);
         assert!(result.is_err());
@@ -1644,7 +1644,7 @@ mod tests {
 
     #[test]
     fn test_valid_schema_with_query_and_mutations() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 hello: String!
                 user(id: ID!): User
@@ -1658,7 +1658,7 @@ mod tests {
                 id: ID!
                 name: String!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse valid SDL");
         assert!(!schema.queries.is_empty());
@@ -1668,11 +1668,11 @@ mod tests {
 
     #[test]
     fn test_int_default_value() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 items(limit: Int = 10): [String!]!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse");
         let query = &schema.queries[0];
@@ -1695,11 +1695,11 @@ mod tests {
 
     #[test]
     fn test_boolean_default_value() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 items(active: Boolean = true): [String!]!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse");
         let query = &schema.queries[0];
@@ -1721,7 +1721,7 @@ mod tests {
 
     #[test]
     fn test_enum_default_value() {
-        let sdl = r#"
+        let sdl = r"
             enum Status {
                 ACTIVE
                 INACTIVE
@@ -1730,7 +1730,7 @@ mod tests {
             type Query {
                 users(status: Status = ACTIVE): [String!]!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse");
         let query = &schema.queries[0];
@@ -1758,13 +1758,13 @@ mod tests {
 
     #[test]
     fn test_directive_argument_default_value() {
-        let sdl = r#"
+        let sdl = r"
             directive @cache(ttl: Int = 3600) on FIELD_DEFINITION
 
             type Query {
                 cached: String!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse");
         let cache_dir = &schema.directives[0];
@@ -1773,11 +1773,11 @@ mod tests {
 
     #[test]
     fn test_multiple_default_values() {
-        let sdl = r#"
+        let sdl = r"
             type Query {
                 users(limit: Int = 10, offset: Int = 0): [String!]!
             }
-        "#;
+        ";
 
         let schema = parse_graphql_sdl_string(sdl).expect("Failed to parse");
         let query = &schema.queries[0];
@@ -1786,6 +1786,7 @@ mod tests {
         assert_eq!(query.arguments[1].default_value, Some("0".to_string()));
     }
 
+    #[allow(clippy::too_many_lines, reason = "one fixture and its assertions")]
     #[test]
     fn test_parse_graphql_introspection_value() {
         let introspection = json!({
@@ -2101,14 +2102,14 @@ mod tests {
     #[test]
     fn the_schema_definition_names_the_root_types() {
         let schema = parse_graphql_sdl_string(
-            r#"
+            r"
             schema { query: RootQuery mutation: Changes }
             interface Entry { self: RootQuery }
             type RootQuery implements Entry { self: RootQuery health: String! }
             type Changes { reset: Payload! }
             type Payload { query: RootQuery }
             type Subscription { plan: String }
-        "#,
+        ",
         )
         .expect("the root types are defined");
 

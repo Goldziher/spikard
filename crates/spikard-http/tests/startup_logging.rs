@@ -7,7 +7,10 @@ mod log_capture;
 
 use axum::http::StatusCode;
 use log_capture::{CapturedEvent, CapturedLogs};
-use spikard_http::{Handler, HandlerResult, HttpResponse, Method, RequestData, Route, Server, ServerConfig};
+use spikard_http::{
+    Handler, HandlerResult, HttpResponse, Method, RequestData, Route, RouteMetadata, RouterBuilder, Server,
+    ServerConfig,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -44,18 +47,20 @@ async fn ten_routes_log_one_info_event_to_the_application_subscriber() {
     let config = ServerConfig {
         host: "127.0.0.1".to_string(),
         port: 0,
-        graceful_shutdown: false,
         ..ServerConfig::default()
     };
-    let routes = routes();
-    let route_count = routes.len();
-    let app = Server::with_handlers(config.clone(), routes).expect("router");
+    let mut builder = RouterBuilder::new(config);
+    for (route, handler) in routes() {
+        let metadata = RouteMetadata {
+            method: route.method.to_string(),
+            path: route.path.clone(),
+            handler_name: route.handler_name.clone(),
+            ..RouteMetadata::default()
+        };
+        builder.route(route, metadata, handler).expect("a valid route");
+    }
 
-    let server = tokio::spawn(async move {
-        Server::run_with_route_count(app, config, route_count)
-            .await
-            .expect("server");
-    });
+    let server = Server::start(builder.build().expect("router")).await.expect("server");
     let started = logs.wait_for(|event| event.has_message("server started")).await;
 
     assert_eq!(started.level, Level::INFO);
@@ -65,10 +70,11 @@ async fn ten_routes_log_one_info_event_to_the_application_subscriber() {
         .field("server.port")
         .and_then(|port| port.parse().ok())
         .expect("server.port is a port number");
+    assert_eq!(server.local_addr().port(), port);
     tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .expect("the reported port accepts connections");
-    server.abort();
+    server.shutdown().await.expect("the server stops");
 
     let events = logs.events();
     let info: Vec<&CapturedEvent> = events.iter().filter(|event| event.level == Level::INFO).collect();

@@ -77,12 +77,13 @@ pub struct JsonRpcMethodInfo {
 ///
 /// The `jsonrpc_method` field is optional and has zero overhead when None,
 /// enabling routes to optionally expose themselves as JSON-RPC methods.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Route {
     pub method: Method,
     pub path: String,
     pub handler_name: String,
     pub request_validator: Option<Arc<SchemaValidator>>,
+    /// Schema of a 2xx JSON response. The server checks responses against it only when its configuration says so
     pub response_validator: Option<Arc<SchemaValidator>>,
     pub parameter_validator: Option<ParameterValidator>,
     pub file_params: Option<Value>,
@@ -98,12 +99,15 @@ pub struct Route {
     pub jsonrpc_method: Option<JsonRpcMethodInfo>,
     /// Optional per-route compression configuration
     pub compression: Option<crate::http::CompressionConfig>,
-    /// Optional per-route maximum request body size in bytes, overriding the server-global default
+    /// Optional per-route maximum request body size in bytes, overriding the server-global default. 0 turns the limit off
     pub body_limit: Option<usize>,
     /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit
     pub multipart: Option<MultipartConfig>,
-    /// Optional per-route request timeout in seconds, overriding the server-global default
+    /// Optional per-route request timeout in seconds, overriding the server-global default. 0 turns the limit off
     pub request_timeout_secs: Option<u64>,
+    /// Optional per-route milliseconds that a response stream may stay silent, overriding the server-global default. 0
+    /// turns the limit off
+    pub stream_idle_timeout_ms: Option<u64>,
     /// Optional per-route rate limiting configuration, overriding the server-global default
     pub rate_limit: Option<RateLimitConfig>,
     /// Optional per-route request-id generation override, overriding the server-global default
@@ -141,6 +145,7 @@ impl Default for Route {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -210,8 +215,10 @@ impl Route {
 
         let jsonrpc_method = metadata
             .jsonrpc_method
-            .as_ref()
-            .and_then(|json_value| serde_json::from_value(json_value.clone()).ok());
+            .filter(|value| !value.is_null())
+            .map(serde_json::from_value::<JsonRpcMethodInfo>)
+            .transpose()
+            .map_err(|error| format!("the JSON-RPC method of the route is not valid: {error}"))?;
 
         Ok(Self {
             method,
@@ -230,6 +237,7 @@ impl Route {
             body_limit: metadata.body_limit,
             multipart: metadata.multipart,
             request_timeout_secs: metadata.request_timeout_secs,
+            stream_idle_timeout_ms: metadata.stream_idle_timeout_ms,
             rate_limit: metadata.rate_limit,
             request_id: metadata.request_id,
             jwt_auth: metadata.jwt_auth,
@@ -339,6 +347,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -385,6 +394,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -429,6 +439,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -457,6 +468,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -547,6 +559,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -592,6 +605,28 @@ mod tests {
     }
 
     #[test]
+    fn a_route_with_invalid_jsonrpc_metadata_is_an_error() {
+        let metadata = |jsonrpc_method: Value| {
+            serde_json::from_value::<RouteMetadata>(json!({
+                "method": "POST",
+                "path": "/users",
+                "handler_name": "create_user",
+                "is_async": true,
+                "jsonrpc_method": jsonrpc_method,
+            }))
+            .unwrap()
+        };
+
+        let route = Route::from_metadata(metadata(json!({"method_name": "user.create"})), &SchemaRegistry::new());
+        assert_eq!(route.unwrap().jsonrpc_method_name(), Some("user.create"));
+
+        let error = Route::from_metadata(metadata(json!({"name": "user.create"})), &SchemaRegistry::new())
+            .err()
+            .unwrap();
+        assert!(error.contains("missing field `method_name`"), "{error}");
+    }
+
+    #[test]
     fn test_jsonrpc_method_serialization() {
         let rpc_info = JsonRpcMethodInfo {
             method_name: "test.method".to_string(),
@@ -632,6 +667,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,

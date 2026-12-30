@@ -11,8 +11,10 @@ use std::fmt::Debug;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id};
 use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
+use tracing_subscriber::registry::{LookupSpan, Scope};
 
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
@@ -22,6 +24,8 @@ const POLL_INTERVAL: Duration = Duration::from_millis(10);
 pub struct CapturedEvent {
     pub level: Level,
     pub fields: BTreeMap<String, String>,
+    /// The fields that the spans around the event were created with. An inner span wins.
+    pub span_fields: BTreeMap<String, String>,
 }
 
 impl CapturedEvent {
@@ -72,19 +76,34 @@ impl CapturedLogs {
     }
 }
 
-impl<S: Subscriber> Layer<S> for CapturedLogs {
-    fn on_event(&self, event: &Event<'_>, _context: Context<'_, S>) {
+impl<S: Subscriber + for<'lookup> LookupSpan<'lookup>> Layer<S> for CapturedLogs {
+    fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, context: Context<'_, S>) {
+        let mut visitor = FieldVisitor::default();
+        attributes.record(&mut visitor);
+        if let Some(span) = context.span(id) {
+            span.extensions_mut().insert(visitor);
+        }
+    }
+
+    fn on_event(&self, event: &Event<'_>, context: Context<'_, S>) {
         if !event.metadata().target().starts_with("spikard") {
             return;
         }
         let mut visitor = FieldVisitor::default();
         event.record(&mut visitor);
+        let mut span_fields = BTreeMap::new();
+        for span in context.event_scope(event).into_iter().flat_map(Scope::from_root) {
+            if let Some(recorded) = span.extensions().get::<FieldVisitor>() {
+                span_fields.extend(recorded.fields.clone());
+            }
+        }
         self.events
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(CapturedEvent {
                 level: *event.metadata().level(),
                 fields: visitor.fields,
+                span_fields,
             });
     }
 }

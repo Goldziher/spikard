@@ -424,7 +424,7 @@ mod tests {
     use alef::core::config::Language;
     use alef::core::ir::{
         ApiSurface, EntrypointDef, EntrypointKind, ErrorDef, ErrorVariant, HandlerContractDef, MethodDef, ParamDef,
-        RegistrationDef, RegistrationVariant, ServiceDef, TypeDef, TypeRef, WrapperConstructorArg,
+        RegistrationDef, RegistrationVariant, ServiceDef, TypeDef, TypeRef, VersionAnnotation, WrapperConstructorArg,
         WrapperConstructorCall,
     };
     use std::collections::BTreeSet;
@@ -636,7 +636,8 @@ mod tests {
 
     #[test]
     fn a_service_the_template_does_not_cover_is_an_error() {
-        let changes: [(&str, fn(&mut ApiSurface)); 6] = [
+        type Change = fn(&mut ApiSurface);
+        let changes: [(&str, Change); 6] = [
             ("one service", |api| api.services.clear()),
             ("one registration", |api| api.services[0].registrations.clear()),
             ("no handler contract", |api| api.handler_contracts.clear()),
@@ -674,7 +675,7 @@ mod tests {
             methods: Vec::new(),
             binding_excluded: false,
             binding_exclusion_reason: None,
-            version: Default::default(),
+            version: VersionAnnotation::default(),
             exception_base: None,
         }
     }

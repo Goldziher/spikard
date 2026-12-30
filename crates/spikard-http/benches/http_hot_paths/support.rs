@@ -9,7 +9,8 @@ use bytes::Bytes;
 use criterion::measurement::WallTime;
 use criterion::{BatchSize, BenchmarkGroup, BenchmarkId};
 use serde_json::{Value, json};
-use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData, Route, Server, ServerConfig};
+use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData, Route, ServerConfig};
 use std::future::Future;
 use std::hint::black_box;
 use std::pin::Pin;
@@ -64,7 +65,8 @@ pub fn build_router(routes: Vec<(Route, Arc<RecordingHandler>)>) -> Router {
         .into_iter()
         .map(|(route, handler)| (route, handler as Arc<dyn Handler>))
         .collect();
-    Server::with_handlers(ServerConfig::default(), routes).expect("the benchmark routes are valid")
+    build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
+        .expect("the benchmark routes are valid")
 }
 
 /// A router with this route only, and the handler behind it.

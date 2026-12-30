@@ -1,4 +1,4 @@
-//! The repository generators for AsyncAPI fixtures and the PHP DTO classes.
+//! The repository generators for `AsyncAPI` fixtures and the PHP DTO classes.
 
 #[path = "support/schemas.rs"]
 mod schemas;

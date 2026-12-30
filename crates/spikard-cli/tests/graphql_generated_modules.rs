@@ -220,9 +220,7 @@ fn ruby_schema_loads_and_answers_queries() {
 #[test]
 fn ruby_module_passes_the_quality_gates() {
     let code = generate_ruby_graphql(SCHEMA, "all").expect("Ruby module");
-    let report = QualityValidator::new(TargetLanguage::Ruby)
-        .validate_all(&code)
-        .expect("validation should run");
+    let report = QualityValidator::new(TargetLanguage::Ruby).validate_all(&code);
     assert!(report.is_valid(), "{report}\n{code}");
 }
 

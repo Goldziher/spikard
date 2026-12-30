@@ -17,7 +17,7 @@ class ExampleServer
     probe = TCPServer.new(HOST, 0)
     @port = probe.addr[1]
     probe.close
-    @pid = Process.spawn({**env, "SPIKARD_SERVER_PORT" => @port.to_s}, RbConfig.ruby, app)
+    @pid = Process.spawn({**env, "PORT" => @port.to_s}, RbConfig.ruby, app)
   end
 
   # Wait until the server accepts a connection.

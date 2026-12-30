@@ -1381,7 +1381,7 @@ mod tests {
             (single("String"), "null", "nil"),
             (list("String"), "null", "nil"),
             (single("Role"), "ADMIN", r#""ADMIN""#),
-            (single("String"), r##""#{x}""##, r##""\#{x}""##),
+            (single("String"), r##""#{x}""##, r#""\#{x}""#),
             (list("Int"), "[1, 2]", "[1, 2]"),
             (list("Int"), "1", "[1]"),
             (single("UserFilter"), "{}", "{}"),

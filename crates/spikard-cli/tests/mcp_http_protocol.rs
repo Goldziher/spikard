@@ -9,6 +9,7 @@ mod cases;
 
 use cases::{document, reset, run_cli};
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -104,7 +105,7 @@ impl HttpServer {
             body.len()
         );
         for (name, value) in &request.headers {
-            head.push_str(&format!("{name}: {value}\r\n"));
+            write!(head, "{name}: {value}\r\n").expect("write to a string");
         }
         stream
             .write_all(format!("{head}\r\n{body}").as_bytes())
@@ -141,7 +142,7 @@ struct Request {
 }
 
 impl Request {
-    fn new(body: Value) -> Self {
+    const fn new(body: Value) -> Self {
         Self {
             path: "/mcp",
             headers: Vec::new(),

@@ -6,52 +6,73 @@
 use super::method_not_allowed;
 use crate::StaticFilesConfig;
 use crate::error::{BuildError, ConfigError, Error};
-use axum::Router as AxumRouter;
-use axum::extract::Request;
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::middleware::Next;
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::uri::PathAndQuery;
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::Response;
+use axum::routing::{MethodRouter, any};
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use tower::ServiceExt;
 use tower_http::services::ServeDir;
-use tower_http::services::fs::{Backend, TokioBackend, TokioFile};
-use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::services::fs::{Backend, DefaultServeDirFallback, TokioBackend, TokioFile};
 
 const WELL_KNOWN: &str = ".well-known";
 
-/// Add one service for each configured directory to `app`.
+/// A directory of static files as an entry of the route table.
+pub(crate) struct StaticFilesEndpoint {
+    /// `{prefix}`, `{prefix}/` and `{prefix}/{*path}`. The policy of each one is looked up by its template.
+    pub(crate) templates: Vec<String>,
+    /// Answers every method, and removes the prefix from the path itself. It is not nested, because `MatchedPath`
+    /// has no value for a nested service.
+    pub(crate) service: MethodRouter,
+}
+
+/// Prepare a directory for the route table.
 ///
 /// # Errors
 ///
 /// Returns [`BuildError::StaticFiles`] if a directory does not exist or cannot be read, and
 /// [`BuildError::Config`] if a route prefix or a `Cache-Control` value is not valid.
-pub(crate) fn mount(mut app: AxumRouter, configs: &[StaticFilesConfig]) -> Result<AxumRouter, BuildError> {
-    for config in configs {
-        // axum panics on these prefixes. ~keep
-        if !config.route_prefix.starts_with('/') || config.route_prefix == "/" {
-            return Err(BuildError::Config(ConfigError::InvalidValue {
-                field: "static_files.route_prefix".to_string(),
-                reason: format!(
-                    "`{}` must start with `/` and name at least one segment",
-                    config.route_prefix
-                ),
-            }));
-        }
-        app = app.nest_service(&config.route_prefix, router(config)?);
-
-        tracing::debug!(
-            directory = %config.directory,
-            route = %config.route_prefix,
-            "Serving static files"
-        );
+pub(crate) fn endpoint(config: &StaticFilesConfig) -> Result<StaticFilesEndpoint, BuildError> {
+    let prefix = config.route_prefix.as_str();
+    if !prefix.starts_with('/') || prefix == "/" {
+        return Err(BuildError::Config(ConfigError::InvalidValue {
+            field: "static_files.route_prefix".to_string(),
+            reason: format!("`{prefix}` must start with `/` and name at least one segment"),
+        }));
     }
-    Ok(app)
+
+    let directory = prefix.strip_suffix('/').unwrap_or(prefix);
+    let mut templates = vec![format!("{directory}/"), format!("{directory}/{{*path}}")];
+    if !prefix.ends_with('/') {
+        templates.push(prefix.to_string());
+    }
+
+    let files = Arc::new(StaticFiles {
+        directory: serve_dir(config)?,
+        prefix_segments: directory.matches('/').count(),
+        cache_control: cache_control(config)?,
+    });
+    tracing::debug!(directory = %config.directory, route = prefix, "Serving static files");
+    Ok(StaticFilesEndpoint {
+        templates,
+        service: any(serve).with_state(files),
+    })
 }
 
-fn router(config: &StaticFilesConfig) -> Result<AxumRouter, BuildError> {
+struct StaticFiles {
+    directory: ServeDir<DefaultServeDirFallback, ConfinedBackend>,
+    /// Number of segments of the request path that belong to the route prefix
+    prefix_segments: usize,
+    cache_control: Option<HeaderValue>,
+}
+
+fn serve_dir(config: &StaticFilesConfig) -> Result<ServeDir<DefaultServeDirFallback, ConfinedBackend>, BuildError> {
     let root = resolve_root(Path::new(&config.directory)).map_err(|source| BuildError::StaticFiles {
         directory: PathBuf::from(&config.directory),
         source,
@@ -64,27 +85,56 @@ fn router(config: &StaticFilesConfig) -> Result<AxumRouter, BuildError> {
             allow_external_symlinks: config.allow_external_symlinks,
         }),
     };
-    let mut serve_dir = ServeDir::with_backend(root, backend);
-    if config.index_file {
-        serve_dir = serve_dir.append_index_html_on_directories(true);
-    }
-
-    let mut router = AxumRouter::new()
-        .fallback_service(serve_dir)
-        .layer(axum::middleware::from_fn(render_error));
-    if let Some(cache_control) = &config.cache_control {
-        let value = HeaderValue::from_str(cache_control).map_err(|error| ConfigError::InvalidValue {
-            field: "static_files.cache_control".to_string(),
-            reason: format!("Invalid cache-control header: {error}"),
-        })?;
-        router = router.layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, value));
-    }
-    Ok(router)
+    Ok(ServeDir::with_backend(root, backend).append_index_html_on_directories(config.index_file))
 }
 
-/// Give the bare error responses of `ServeDir` a problem body.
-async fn render_error(request: Request, next: Next) -> Response {
-    let response = next.run(request).await;
+fn cache_control(config: &StaticFilesConfig) -> Result<Option<HeaderValue>, ConfigError> {
+    config
+        .cache_control
+        .as_deref()
+        .map(HeaderValue::from_str)
+        .transpose()
+        .map_err(|error| ConfigError::InvalidValue {
+            field: "static_files.cache_control".to_string(),
+            reason: format!("Invalid cache-control header: {error}"),
+        })
+}
+
+async fn serve(State(files): State<Arc<StaticFiles>>, mut request: Request) -> Response {
+    let Some(uri) = without_prefix(request.uri(), files.prefix_segments) else {
+        return Error::RouteNotFound.into_axum();
+    };
+    *request.uri_mut() = uri;
+
+    let Ok(response) = files.directory.clone().oneshot(request).await;
+    let mut response = with_problem_body(response.map(Body::new)).await;
+    if let Some(value) = &files.cache_control {
+        response.headers_mut().insert(header::CACHE_CONTROL, value.clone());
+    }
+    response
+}
+
+/// `uri` without the first `segments` segments of its path. The router has matched them already.
+///
+/// It counts segments and does not compare text, because a prefix can hold parameters.
+fn without_prefix(uri: &Uri, segments: usize) -> Option<Uri> {
+    let rest = uri
+        .path()
+        .match_indices('/')
+        .nth(segments)
+        .and_then(|(index, _)| uri.path().get(index..))
+        .unwrap_or("/");
+    let path_and_query = uri
+        .query()
+        .map_or_else(|| rest.to_string(), |query| format!("{rest}?{query}"));
+
+    let mut parts = uri.clone().into_parts();
+    parts.path_and_query = Some(PathAndQuery::try_from(path_and_query).ok()?);
+    Uri::from_parts(parts).ok()
+}
+
+/// Give a bare error response of `ServeDir` a problem body.
+async fn with_problem_body(response: Response) -> Response {
     let status = response.status();
     if !status.is_client_error() && !status.is_server_error() {
         return response;
@@ -182,5 +232,41 @@ impl Backend for ConfinedBackend {
     fn metadata(&self, path: PathBuf) -> Self::MetadataFuture {
         let rules = Arc::clone(&self.rules);
         Box::pin(async move { TokioBackend.metadata(rules.resolve(path).await?).await })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_prefix_leaves_the_path_and_the_query_stays() {
+        for (uri, segments, expected) in [
+            ("/static", 1, "/"),
+            ("/static/", 1, "/"),
+            ("/static?v=1", 1, "/?v=1"),
+            ("/static/css/site.css?v=1", 1, "/css/site.css?v=1"),
+            ("/a/b/c%2Fd", 2, "/c%2Fd"),
+            ("http://example.com/static/a.txt", 1, "http://example.com/a.txt"),
+        ] {
+            let rest = without_prefix(&Uri::from_static(uri), segments).expect("a valid URI");
+            assert_eq!(rest, expected, "{uri}");
+        }
+    }
+
+    #[test]
+    fn a_directory_is_served_at_its_prefix_and_below_it() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let templates = |route_prefix: &str| {
+            let config = StaticFilesConfig {
+                directory: directory.path().to_string_lossy().into_owned(),
+                route_prefix: route_prefix.to_string(),
+                ..StaticFilesConfig::default()
+            };
+            endpoint(&config).expect("a directory that exists").templates
+        };
+
+        assert_eq!(templates("/static"), ["/static/", "/static/{*path}", "/static"]);
+        assert_eq!(templates("/static/"), ["/static/", "/static/{*path}"]);
     }
 }

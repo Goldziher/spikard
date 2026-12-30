@@ -23,7 +23,7 @@ defmodule SpikardExamples.HelloWorldTest do
 
     {output, status} =
       System.cmd("elixir", arguments("hello-world"),
-        env: [{"SPIKARD_SERVER_PORT", Integer.to_string(port)}],
+        env: [{"PORT", Integer.to_string(port)}],
         stderr_to_stdout: true
       )
 

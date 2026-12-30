@@ -174,11 +174,11 @@ mod di_builder_tests {
             .workers(4)
             .enable_request_id(true)
             .max_body_size(Some(5 * 1024 * 1024))
-            .request_timeout(Some(60))
+            .response_headers_timeout(std::time::Duration::from_secs(60))
             .compression(Some(CompressionConfig::default()))
             .rate_limit(Some(RateLimitConfig::default()))
-            .graceful_shutdown(true)
-            .shutdown_timeout(30)
+            .handle_signals(false)
+            .shutdown_timeout(std::time::Duration::from_secs(30))
             .background_tasks(BackgroundTaskConfig::default())
             .provide_value("config_value", "test".to_string())
             .build()
@@ -189,11 +189,11 @@ mod di_builder_tests {
         assert_eq!(config.workers, 4);
         assert!(config.enable_request_id);
         assert_eq!(config.max_body_size, Some(5 * 1024 * 1024));
-        assert_eq!(config.request_timeout, Some(60));
+        assert_eq!(config.response_headers_timeout_ms, Some(60_000));
         assert!(config.compression.is_some());
         assert!(config.rate_limit.is_some());
-        assert!(config.graceful_shutdown);
-        assert_eq!(config.shutdown_timeout, 30);
+        assert!(!config.handle_signals);
+        assert_eq!(config.shutdown_timeout_ms, Some(30_000));
         assert!(config.di_container.is_some());
     }
 
@@ -274,10 +274,10 @@ mod di_builder_tests {
         assert_eq!(config.host, "127.0.0.1");
         assert_eq!(config.workers, 1);
         assert!(!config.enable_request_id);
-        assert_eq!(config.max_body_size, Some(10 * 1024 * 1024));
-        assert_eq!(config.request_timeout, None);
-        assert!(config.graceful_shutdown);
-        assert_eq!(config.shutdown_timeout, 30);
+        assert_eq!(config.max_body_size, Some(1024 * 1024));
+        assert_eq!(config.response_headers_timeout_ms, Some(30_000));
+        assert!(config.handle_signals);
+        assert_eq!(config.shutdown_timeout_ms, Some(30_000));
     }
 
     #[test]

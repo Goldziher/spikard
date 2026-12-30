@@ -250,7 +250,7 @@ async fn test_timeout_error_message() {
     };
     let handler = HandlerBuilder::new().delay(Duration::from_secs(30)).build();
     let config = ServerConfig {
-        request_timeout: Some(1),
+        response_headers_timeout_ms: Some(1_000),
         ..ServerConfig::default()
     };
     let router = build_router_with_handlers_and_config(vec![(route, handler)], config, Vec::new()).expect("router");

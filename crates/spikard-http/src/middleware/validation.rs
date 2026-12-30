@@ -47,27 +47,6 @@ fn is_form_urlencoded_token(token: &[u8]) -> bool {
     token.eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
 }
 
-/// Returns `true` for any `application/grpc*` content-type token.
-///
-/// Matches:
-/// - `application/grpc`
-/// - `application/grpc+proto`
-/// - `application/grpc+json`
-/// - `application/grpc-web`
-/// - `application/grpc-web+proto`
-/// - `application/grpc-web+json`
-#[inline]
-fn is_grpc_token(token: &[u8]) -> bool {
-    const PREFIX: &[u8] = b"application/grpc";
-    if token.len() < PREFIX.len() {
-        return false;
-    }
-    if !token[..PREFIX.len()].eq_ignore_ascii_case(PREFIX) {
-        return false;
-    }
-    token.len() == PREFIX.len() || token[PREFIX.len()] == b'+' || token[PREFIX.len()] == b'-'
-}
-
 fn is_valid_content_type_token(token: &[u8]) -> bool {
     if token.is_empty() {
         return false;
@@ -100,43 +79,6 @@ fn ascii_contains_ignore_case(haystack: &[u8], needle: &[u8]) -> bool {
         return false;
     }
     haystack.windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle))
-}
-
-/// Fast classification for already-extracted header strings.
-///
-/// This is used in hot paths where headers are stored as `String` values in `RequestData`.
-pub fn is_json_like_str(content_type: &str) -> bool {
-    let token = token_before_semicolon(content_type.as_bytes());
-    is_json_like_token(token)
-}
-
-/// Fast classification for already-extracted header strings.
-///
-/// Returns true for `application/x-www-form-urlencoded`. Used by request body
-/// validation to dispatch form-encoded payloads through `serde_qs` (which
-/// supports bracket and dot notation) before JSON-schema validation.
-pub fn is_form_urlencoded_str(content_type: &str) -> bool {
-    let token = token_before_semicolon(content_type.as_bytes());
-    is_form_urlencoded_token(token)
-}
-
-/// Fast classification for already-extracted header strings.
-///
-/// Returns true for `multipart/form-data`. Used by request body validation to
-/// dispatch multipart payloads through `multer` before JSON-schema validation.
-pub fn is_multipart_str(content_type: &str) -> bool {
-    let token = token_before_semicolon(content_type.as_bytes());
-    is_multipart_form_data_token(token)
-}
-
-/// Fast classification for already-extracted header strings.
-///
-/// Returns `true` for any `application/grpc*` content-type. Used at validation
-/// boundaries to pass gRPC requests through without triggering JSON-body checks
-/// or 415 Unsupported Media Type responses.
-pub fn is_grpc_str(content_type: &str) -> bool {
-    let token = token_before_semicolon(content_type.as_bytes());
-    is_grpc_token(token)
 }
 
 /// Classify Content-Type header values after validation.
@@ -180,14 +122,7 @@ fn json_charset_value(content_type: &HeaderValue) -> Option<&[u8]> {
     None
 }
 
-/// Validate that Content-Type is JSON-compatible when route expects JSON.
-///
-/// gRPC content-types (`application/grpc*`) are exempted: they bypass this
-/// check because gRPC uses HTTP/2 framing rather than JSON bodies, and the
-/// gRPC routing middleware handles them before the JSON validation layer runs.
-/// For non-gRPC routes that happen to receive a gRPC content-type, the body
-/// passes through as raw bytes — exactly the same treatment as any other
-/// non-JSON, non-form content-type that reaches a non-gRPC route.
+/// Validate that a route which expects JSON gets JSON or a form.
 pub fn validate_json_content_type(headers: &HeaderMap) -> Result<(), Error> {
     if let Some(content_type_header) = headers.get(axum::http::header::CONTENT_TYPE) {
         if content_type_header.to_str().is_err() {
@@ -197,9 +132,8 @@ pub fn validate_json_content_type(headers: &HeaderMap) -> Result<(), Error> {
         let token = token_before_semicolon(content_type_header.as_bytes());
         let is_json = is_json_like_token(token);
         let is_form = is_form_urlencoded_token(token) || is_multipart_form_data_token(token);
-        let is_grpc = is_grpc_token(token);
 
-        if !is_json && !is_form && !is_grpc {
+        if !is_json && !is_form {
             return Err(Error::UnsupportedMediaType {
                 content_type: content_type_header.to_str().ok().map(str::to_string),
             });
@@ -235,16 +169,8 @@ fn parse_ascii_usize(bytes: &[u8]) -> Option<usize> {
     Some(value)
 }
 
-/// Validate Content-Type header and related requirements
-pub fn validate_content_type_headers(headers: &HeaderMap, _declared_body_size: usize) -> Result<(), Error> {
-    validate_content_type_headers_and_classify(headers, _declared_body_size).map(|_| ())
-}
-
 /// Validate Content-Type and return its classification (if present).
-pub fn validate_content_type_headers_and_classify(
-    headers: &HeaderMap,
-    _declared_body_size: usize,
-) -> Result<Option<ContentTypeKind>, Error> {
+pub fn validate_content_type_headers_and_classify(headers: &HeaderMap) -> Result<Option<ContentTypeKind>, Error> {
     let Some(content_type) = headers.get(axum::http::header::CONTENT_TYPE) else {
         return Ok(None);
     };
@@ -328,7 +254,7 @@ mod tests {
             let mut headers = HeaderMap::new();
             headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(content_type));
 
-            let error = validate_content_type_headers(&headers, 0).expect_err("the header is malformed");
+            let error = validate_content_type_headers_and_classify(&headers).expect_err("the header is malformed");
 
             assert_eq!(error.code(), ProblemCode::BadRequest, "{content_type}");
             assert_eq!(
@@ -346,7 +272,7 @@ mod tests {
             HeaderValue::from_static("multipart/form-data"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err());
     }
 
@@ -358,7 +284,7 @@ mod tests {
             HeaderValue::from_static("multipart/form-data; boundary=----WebKitFormBoundary"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -370,7 +296,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf-16"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err());
     }
 
@@ -382,7 +308,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -394,7 +320,7 @@ mod tests {
             HeaderValue::from_static("application/json"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -406,7 +332,7 @@ mod tests {
             HeaderValue::from_static("application/vnd.api+json"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -418,7 +344,7 @@ mod tests {
             HeaderValue::from_static("application/problem+json"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -430,7 +356,7 @@ mod tests {
             HeaderValue::from_static("application/vnd.api+json; charset=utf-16"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err());
     }
 
@@ -442,7 +368,7 @@ mod tests {
             HeaderValue::from_static("application/vnd.api+json; charset=utf-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -454,7 +380,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=UTF-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "UTF-8 in uppercase should be accepted");
     }
 
@@ -466,7 +392,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "utf8 without hyphen should be accepted");
     }
 
@@ -478,7 +404,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=iso-8859-1"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err(), "iso-8859-1 should be rejected for JSON");
     }
 
@@ -490,7 +416,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf-32"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err(), "UTF-32 should be rejected for JSON");
     }
 
@@ -502,7 +428,7 @@ mod tests {
             HeaderValue::from_static("multipart/form-data; boundary=abc123; charset=utf-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(
             result.is_ok(),
             "multipart with boundary should accept charset parameter"
@@ -560,7 +486,7 @@ mod tests {
             HeaderValue::from_static("not/a/valid/type"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err(), "Invalid mime type format should be rejected");
     }
 
@@ -572,7 +498,7 @@ mod tests {
             HeaderValue::from_static("application/xml"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(
             result.is_ok(),
             "XML should pass header validation (routing layer rejects if needed)"
@@ -584,7 +510,7 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static("text/plain"));
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "Plain text should pass header validation");
     }
 
@@ -596,7 +522,7 @@ mod tests {
             HeaderValue::from_static("multipart/form-data; charset=utf-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(
             result.is_err(),
             "multipart/form-data without boundary parameter should be rejected"
@@ -611,7 +537,7 @@ mod tests {
             HeaderValue::from_static("application/x-www-form-urlencoded"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "form-urlencoded should be accepted");
     }
 
@@ -667,35 +593,29 @@ mod tests {
     }
 
     #[test]
-    fn test_is_multipart_str_plain() {
-        assert!(
-            is_multipart_str("multipart/form-data"),
-            "should match bare multipart/form-data"
-        );
-    }
+    fn the_media_type_decides_the_kind() {
+        let cases = [
+            ("application/json", ContentTypeKind::Json),
+            ("application/problem+json; charset=utf-8", ContentTypeKind::Json),
+            (
+                "multipart/form-data; boundary=----WebKitFormBoundary",
+                ContentTypeKind::Multipart,
+            ),
+            ("Multipart/Form-Data; boundary=abc", ContentTypeKind::Multipart),
+            (
+                "Application/X-WWW-Form-Urlencoded; charset=utf-8",
+                ContentTypeKind::FormUrlencoded,
+            ),
+            ("text/plain", ContentTypeKind::Other),
+        ];
+        for (content_type, kind) in cases {
+            let mut headers = HeaderMap::new();
+            headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(content_type));
 
-    #[test]
-    fn test_is_multipart_str_with_boundary() {
-        assert!(
-            is_multipart_str("multipart/form-data; boundary=----WebKitFormBoundary"),
-            "should match multipart/form-data with boundary"
-        );
-    }
+            let found = validate_content_type_headers_and_classify(&headers).expect("a valid header");
 
-    #[test]
-    fn test_is_multipart_str_case_insensitive() {
-        assert!(
-            is_multipart_str("Multipart/Form-Data; boundary=abc"),
-            "should match case-insensitively"
-        );
-    }
-
-    #[test]
-    fn test_is_multipart_str_rejects_json() {
-        assert!(
-            !is_multipart_str("application/json"),
-            "should not match application/json"
-        );
+            assert_eq!(found, Some(kind), "{content_type}");
+        }
     }
 
     #[test]
@@ -706,7 +626,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf-8; boundary=xyz"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "Multiple parameters should be parsed correctly");
     }
 
@@ -718,7 +638,7 @@ mod tests {
             HeaderValue::from_static(r#"multipart/form-data; boundary="----WebKitFormBoundary""#),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "Quoted boundary parameter should be handled");
     }
 
@@ -730,117 +650,23 @@ mod tests {
             HeaderValue::from_static("Application/JSON"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "Content-Type type/subtype should be case-insensitive");
     }
 
     #[test]
-    fn test_is_grpc_str_bare() {
-        assert!(is_grpc_str("application/grpc"), "bare application/grpc must match");
-    }
+    fn test_validate_json_content_type_rejects_grpc() {
+        for content_type in ["application/grpc", "application/grpc+proto", "application/grpc-web"] {
+            let mut headers = HeaderMap::new();
+            headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(content_type));
 
-    #[test]
-    fn test_is_grpc_str_proto() {
-        assert!(
-            is_grpc_str("application/grpc+proto"),
-            "application/grpc+proto must match"
-        );
-    }
-
-    #[test]
-    fn test_is_grpc_str_json_subtype() {
-        assert!(is_grpc_str("application/grpc+json"), "application/grpc+json must match");
-    }
-
-    #[test]
-    fn test_is_grpc_str_web() {
-        assert!(is_grpc_str("application/grpc-web"), "application/grpc-web must match");
-    }
-
-    #[test]
-    fn test_is_grpc_str_web_proto() {
-        assert!(
-            is_grpc_str("application/grpc-web+proto"),
-            "application/grpc-web+proto must match"
-        );
-    }
-
-    #[test]
-    fn test_is_grpc_str_web_json() {
-        assert!(
-            is_grpc_str("application/grpc-web+json"),
-            "application/grpc-web+json must match"
-        );
-    }
-
-    #[test]
-    fn test_is_grpc_str_case_insensitive() {
-        assert!(is_grpc_str("Application/GRPC"), "matching must be case-insensitive");
-    }
-
-    #[test]
-    fn test_is_grpc_str_with_parameters() {
-        assert!(
-            is_grpc_str("application/grpc; charset=utf-8"),
-            "parameters after semicolon are stripped"
-        );
-    }
-
-    #[test]
-    fn test_is_grpc_str_rejects_json() {
-        assert!(!is_grpc_str("application/json"), "application/json must not match");
-    }
-
-    #[test]
-    fn test_is_grpc_str_rejects_xml() {
-        assert!(!is_grpc_str("application/xml"), "application/xml must not match");
-    }
-
-    #[test]
-    fn test_is_grpc_str_rejects_application_prefix_only() {
-        assert!(!is_grpc_str("application/"), "bare application/ must not match");
-    }
-
-    #[test]
-    fn test_validate_json_content_type_accepts_grpc() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            axum::http::header::CONTENT_TYPE,
-            HeaderValue::from_static("application/grpc"),
-        );
-
-        let result = validate_json_content_type(&headers);
-        assert!(result.is_ok(), "application/grpc must not trigger 415 on JSON routes");
-    }
-
-    #[test]
-    fn test_validate_json_content_type_accepts_grpc_proto() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            axum::http::header::CONTENT_TYPE,
-            HeaderValue::from_static("application/grpc+proto"),
-        );
-
-        let result = validate_json_content_type(&headers);
-        assert!(
-            result.is_ok(),
-            "application/grpc+proto must not trigger 415 on JSON routes"
-        );
-    }
-
-    #[test]
-    fn test_validate_json_content_type_accepts_grpc_web() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            axum::http::header::CONTENT_TYPE,
-            HeaderValue::from_static("application/grpc-web"),
-        );
-
-        let result = validate_json_content_type(&headers);
-        assert!(
-            result.is_ok(),
-            "application/grpc-web must not trigger 415 on JSON routes"
-        );
+            let result = validate_json_content_type(&headers);
+            assert_eq!(
+                result.map_err(|error| error.status()),
+                Err(StatusCode::UNSUPPORTED_MEDIA_TYPE),
+                "{content_type}"
+            );
+        }
     }
 
     #[test]

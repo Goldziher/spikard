@@ -162,7 +162,7 @@ public sealed class App : IAsyncDisposable
     /// <remarks>To cancel the token is the normal way to end a running server, so it is not an exception.</remarks>
     /// <exception cref="SpikardException">
     /// The server cannot start, failed, or stopped with requests still in flight at
-    /// <see cref="ServerConfig.ShutdownTimeout"/>.
+    /// <see cref="ServerConfig.ShutdownTimeoutMs"/>.
     /// </exception>
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
@@ -194,7 +194,7 @@ public sealed class App : IAsyncDisposable
 
     /// <summary>
     /// Stops accepting connections and waits for the requests in flight, up to
-    /// <see cref="ServerConfig.ShutdownTimeout"/>. It does nothing if the server has not started.
+    /// <see cref="ServerConfig.ShutdownTimeoutMs"/>. It does nothing if the server has not started.
     /// </summary>
     /// <param name="cancellationToken">Ends the wait. The server still stops.</param>
     /// <exception cref="SpikardException">Requests were still in flight at the timeout.</exception>

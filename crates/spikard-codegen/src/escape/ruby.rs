@@ -194,7 +194,7 @@ mod tests {
     fn string_literals_do_not_interpolate() {
         assert_eq!(
             string_literal("\"a\\\n#{b} #@c\0\u{202e}é").as_str(),
-            r##""\"a\\\n\#{b} \#@c\u{0}\u{202e}é""##
+            r#""\"a\\\n\#{b} \#@c\u{0}\u{202e}é""#
         );
     }
 

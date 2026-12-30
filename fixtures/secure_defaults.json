@@ -1,0 +1,772 @@
+[
+  {
+    "id": "secure_defaults_bind_address",
+    "description": "A server without a configured host listens on the loopback address",
+    "category": "secure_defaults",
+    "row": "Bind address",
+    "defaults": {
+      "host": "127.0.0.1"
+    },
+    "probe": {
+      "kind": "local_address",
+      "expect": "127.0.0.1"
+    },
+    "tags": [
+      "secure_defaults",
+      "address"
+    ]
+  },
+  {
+    "id": "secure_defaults_http2_is_refused",
+    "description": "The server closes a connection that starts with the HTTP/2 preface",
+    "category": "secure_defaults",
+    "row": "Transport",
+    "probe": {
+      "kind": "http2_preface"
+    },
+    "tags": [
+      "secure_defaults",
+      "transport"
+    ]
+  },
+  {
+    "id": "secure_defaults_body_size",
+    "description": "A body of 1 MiB is accepted and one byte more gets 413, with and without a declared length",
+    "category": "secure_defaults",
+    "row": "Body size limit",
+    "defaults": {
+      "max_body_size": 1048576
+    },
+    "probe": {
+      "kind": "body_size",
+      "limit": 1048576
+    },
+    "tags": [
+      "secure_defaults",
+      "body_limit"
+    ]
+  },
+  {
+    "id": "secure_defaults_decompressed_body_size",
+    "description": "The limit of 1 MiB also applies to a gzip body after decompression",
+    "category": "secure_defaults",
+    "row": "Body size limit",
+    "defaults": {
+      "max_body_size": 1048576
+    },
+    "probe": {
+      "kind": "compressed_body_size",
+      "limit": 1048576
+    },
+    "tags": [
+      "secure_defaults",
+      "body_limit",
+      "compression"
+    ]
+  },
+  {
+    "id": "secure_defaults_header_read_timeout",
+    "description": "A connection whose request head stays incomplete is closed; the default is 10 s, shortened here",
+    "category": "secure_defaults",
+    "row": "Header-read timeout",
+    "defaults": {
+      "header_read_timeout_ms": 10000
+    },
+    "probe": {
+      "kind": "partial_head",
+      "config": {
+        "header_read_timeout_ms": 300
+      },
+      "after_ms": 300
+    },
+    "tags": [
+      "secure_defaults",
+      "timeout"
+    ]
+  },
+  {
+    "id": "secure_defaults_response_headers_timeout",
+    "description": "A handler that does not answer in time gets 408; the default is 30 s, shortened here",
+    "category": "secure_defaults",
+    "row": "Response-headers timeout",
+    "defaults": {
+      "response_headers_timeout_ms": 30000
+    },
+    "probe": {
+      "kind": "slow_handler",
+      "config": {
+        "response_headers_timeout_ms": 300
+      },
+      "after_ms": 300,
+      "code": "request_timeout"
+    },
+    "tags": [
+      "secure_defaults",
+      "timeout"
+    ]
+  },
+  {
+    "id": "secure_defaults_stream_idle_timeout_sse",
+    "description": "An SSE stream without an event is closed; the default is 60 s, shortened here",
+    "category": "secure_defaults",
+    "row": "Stream idle timeout",
+    "defaults": {
+      "stream_idle_timeout_ms": 60000
+    },
+    "probe": {
+      "kind": "silent_stream",
+      "config": {
+        "stream_idle_timeout_ms": 300
+      },
+      "protocol": "sse",
+      "after_ms": 300
+    },
+    "tags": [
+      "secure_defaults",
+      "timeout",
+      "streaming"
+    ]
+  },
+  {
+    "id": "secure_defaults_stream_idle_timeout_websocket",
+    "description": "A WebSocket connection without a frame is closed; the default is 60 s, shortened here",
+    "category": "secure_defaults",
+    "row": "Stream idle timeout",
+    "defaults": {
+      "stream_idle_timeout_ms": 60000
+    },
+    "probe": {
+      "kind": "silent_stream",
+      "config": {
+        "stream_idle_timeout_ms": 300
+      },
+      "protocol": "websocket",
+      "after_ms": 300
+    },
+    "tags": [
+      "secure_defaults",
+      "timeout",
+      "streaming"
+    ]
+  },
+  {
+    "id": "secure_defaults_stream_idle_timeout_response",
+    "description": "A streamed response without a chunk is closed; the default is 60 s, shortened here",
+    "category": "secure_defaults",
+    "row": "Stream idle timeout",
+    "defaults": {
+      "stream_idle_timeout_ms": 60000
+    },
+    "probe": {
+      "kind": "silent_stream",
+      "config": {
+        "stream_idle_timeout_ms": 300
+      },
+      "protocol": "response",
+      "after_ms": 300
+    },
+    "tags": [
+      "secure_defaults",
+      "timeout",
+      "streaming"
+    ]
+  },
+  {
+    "id": "secure_defaults_multipart_parts",
+    "description": "A multipart body of 100 parts is accepted and one more part gets 413",
+    "category": "secure_defaults",
+    "row": "Multipart",
+    "defaults": {
+      "multipart": {
+        "max_parts": 100,
+        "max_part_size": 10485760,
+        "max_field_size": 1048576,
+        "max_filename_length": 255
+      }
+    },
+    "probe": {
+      "kind": "multipart",
+      "config": {
+        "max_body_size": 0
+      },
+      "part": "field",
+      "accepted": {
+        "count": 100,
+        "bytes": 1
+      },
+      "refused": {
+        "count": 101,
+        "bytes": 1
+      },
+      "code": "multipart_too_many_parts"
+    },
+    "tags": [
+      "secure_defaults",
+      "multipart"
+    ]
+  },
+  {
+    "id": "secure_defaults_multipart_part_size",
+    "description": "A file of 10 MiB is accepted and one byte more gets 413",
+    "category": "secure_defaults",
+    "row": "Multipart",
+    "probe": {
+      "kind": "multipart",
+      "config": {
+        "max_body_size": 0
+      },
+      "part": "file",
+      "accepted": {
+        "count": 1,
+        "bytes": 10485760
+      },
+      "refused": {
+        "count": 1,
+        "bytes": 10485761
+      },
+      "code": "multipart_part_too_large"
+    },
+    "tags": [
+      "secure_defaults",
+      "multipart"
+    ]
+  },
+  {
+    "id": "secure_defaults_multipart_field_size",
+    "description": "A text field of 1 MiB is accepted and one byte more gets 413",
+    "category": "secure_defaults",
+    "row": "Multipart",
+    "probe": {
+      "kind": "multipart",
+      "config": {
+        "max_body_size": 0
+      },
+      "part": "field",
+      "accepted": {
+        "count": 1,
+        "bytes": 1048576
+      },
+      "refused": {
+        "count": 1,
+        "bytes": 1048577
+      },
+      "code": "multipart_field_too_large"
+    },
+    "tags": [
+      "secure_defaults",
+      "multipart"
+    ]
+  },
+  {
+    "id": "secure_defaults_websocket_frame_size",
+    "description": "A WebSocket frame of 64 KiB is accepted and one byte more closes the connection with 1009",
+    "category": "secure_defaults",
+    "row": "WebSocket",
+    "probe": {
+      "kind": "websocket_size",
+      "accepted": [
+        65536
+      ],
+      "refused": [
+        65537
+      ]
+    },
+    "tags": [
+      "secure_defaults",
+      "websocket"
+    ]
+  },
+  {
+    "id": "secure_defaults_websocket_message_size",
+    "description": "A WebSocket message of 1 MiB is accepted and one byte more closes the connection with 1009",
+    "category": "secure_defaults",
+    "row": "WebSocket",
+    "probe": {
+      "kind": "websocket_size",
+      "accepted": [
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536
+      ],
+      "refused": [
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        1
+      ]
+    },
+    "tags": [
+      "secure_defaults",
+      "websocket"
+    ]
+  },
+  {
+    "id": "secure_defaults_websocket_origin",
+    "description": "A WebSocket handshake from a page of another origin gets 403",
+    "category": "secure_defaults",
+    "row": "WebSocket",
+    "probe": {
+      "kind": "websocket_origin",
+      "foreign": "https://attacker.example.com"
+    },
+    "tags": [
+      "secure_defaults",
+      "websocket",
+      "origin"
+    ]
+  },
+  {
+    "id": "secure_defaults_rate_limiter_is_off",
+    "description": "No request is refused until a rate limit is set",
+    "category": "secure_defaults",
+    "row": "Rate limiter",
+    "defaults": {
+      "rate_limit": null,
+      "trusted_proxies": []
+    },
+    "probe": {
+      "kind": "requests",
+      "repeat": 250,
+      "requests": [
+        {
+          "path": "/app",
+          "status": 200
+        }
+      ]
+    },
+    "tags": [
+      "secure_defaults",
+      "rate_limit"
+    ]
+  },
+  {
+    "id": "secure_defaults_rate_limit_key",
+    "description": "With a limit, the key is the socket address and not a header that the client sends",
+    "category": "secure_defaults",
+    "row": "Rate limiter",
+    "probe": {
+      "kind": "requests",
+      "config": {
+        "rate_limit": {
+          "requests": 1,
+          "period_ms": 600000
+        }
+      },
+      "requests": [
+        {
+          "path": "/app",
+          "headers": {
+            "X-Forwarded-For": "192.0.2.1"
+          },
+          "status": 200
+        },
+        {
+          "path": "/app",
+          "headers": {
+            "X-Forwarded-For": "192.0.2.2"
+          },
+          "status": 429
+        }
+      ]
+    },
+    "tags": [
+      "secure_defaults",
+      "rate_limit"
+    ]
+  },
+  {
+    "id": "secure_defaults_cors_is_off",
+    "description": "No response allows another origin until a route has a CORS policy",
+    "category": "secure_defaults",
+    "row": "CORS",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cors",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/cors",
+        "headers": {
+          "Origin": "https://attacker.example.com"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "handler": "reached"
+        },
+        "headers": {
+          "access-control-allow-origin": "<<absent>>",
+          "access-control-allow-credentials": "<<absent>>"
+        }
+      }
+    },
+    "tags": [
+      "secure_defaults",
+      "cors"
+    ]
+  },
+  {
+    "id": "secure_defaults_jwt_needs_an_expiry",
+    "description": "A correctly signed token without `exp` gets 401",
+    "category": "secure_defaults",
+    "row": "JWT",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/jwt/expiry",
+        "method": "GET",
+        "middleware": {
+          "jwt_auth": {
+            "algorithm": "HS256",
+            "key": {
+              "type": "secret",
+              "secret": "test-secret-key-do-not-use-in-production"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/jwt/expiry",
+        "headers": {
+          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIiwiaWF0IjoxNzYyNzgzOTQ2fQ.1zgooptiqD3Ib_LfD_TjBIHg0_EtbfhYdOZ14dCBVSs"
+        }
+      },
+      "expected_response": {
+        "status_code": 401,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/unauthorized",
+          "code": "unauthorized",
+          "title": "Unauthorized",
+          "status": 401,
+          "detail": "The credentials are missing or invalid"
+        }
+      }
+    },
+    "tags": [
+      "secure_defaults",
+      "jwt"
+    ]
+  },
+  {
+    "id": "secure_defaults_jwt_algorithm_is_pinned",
+    "description": "A token signed with the right secret and another algorithm gets 401",
+    "category": "secure_defaults",
+    "row": "JWT",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/jwt/algorithm",
+        "method": "GET",
+        "middleware": {
+          "jwt_auth": {
+            "algorithm": "HS256",
+            "key": {
+              "type": "secret",
+              "secret": "test-secret-key-do-not-use-in-production"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/jwt/algorithm",
+        "headers": {
+          "Authorization": "Bearer eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIiwiaWF0IjoxNzYyNzgzOTQ2LCJleHAiOjI2MjY3ODM5NDZ9.jfNsrl630u9YT8BI8ecHcnelSmjj1hVM0bd2eZ5uFgZpoesuDpWJcPC2f8iWiwYl_6J6tr46bkmjcHunWPEizg"
+        }
+      },
+      "expected_response": {
+        "status_code": 401,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/unauthorized",
+          "code": "unauthorized",
+          "title": "Unauthorized",
+          "status": 401,
+          "detail": "The credentials are missing or invalid"
+        }
+      }
+    },
+    "tags": [
+      "secure_defaults",
+      "jwt"
+    ]
+  },
+  {
+    "id": "secure_defaults_api_key_in_the_query",
+    "description": "A valid API key in the query string gets 401",
+    "category": "secure_defaults",
+    "row": "API key",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api-key",
+        "method": "GET",
+        "middleware": {
+          "api_key_auth": {
+            "keys": [
+              "sk_test_123456"
+            ],
+            "header_name": "X-API-Key"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api-key?api_key=sk_test_123456"
+      },
+      "expected_response": {
+        "status_code": 401,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/unauthorized",
+          "code": "unauthorized",
+          "title": "Unauthorized",
+          "status": 401,
+          "detail": "The credentials are missing or invalid"
+        }
+      }
+    },
+    "tags": [
+      "secure_defaults",
+      "api_key"
+    ]
+  },
+  {
+    "id": "secure_defaults_error_detail_is_hidden",
+    "description": "The text of a failed handler stays on the server",
+    "category": "secure_defaults",
+    "row": "Error responses",
+    "defaults": {
+      "expose_error_details": false,
+      "development": false
+    },
+    "behaviour": {
+      "kind": "raise",
+      "error": "RuntimeError",
+      "message": "cannot open /var/lib/app/orders.db"
+    },
+    "http": {
+      "handler": {
+        "route": "/fails",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/fails"
+      },
+      "expected_response": {
+        "status_code": 500,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
+          "code": "internal_server_error",
+          "title": "Internal Server Error",
+          "status": 500,
+          "detail": "The server failed to process the request"
+        }
+      }
+    },
+    "tags": [
+      "secure_defaults",
+      "error"
+    ]
+  },
+  {
+    "id": "secure_defaults_documentation_is_off",
+    "description": "The documentation pages and documents do not exist until they are enabled",
+    "category": "secure_defaults",
+    "row": "Documentation UIs",
+    "defaults": {
+      "openapi": null,
+      "asyncapi": null
+    },
+    "probe": {
+      "kind": "requests",
+      "requests": [
+        {
+          "path": "/docs",
+          "status": 404
+        },
+        {
+          "path": "/redoc",
+          "status": 404
+        },
+        {
+          "path": "/openapi.json",
+          "status": 404
+        },
+        {
+          "path": "/asyncapi.json",
+          "status": 404
+        }
+      ]
+    },
+    "tags": [
+      "secure_defaults",
+      "openapi"
+    ]
+  },
+  {
+    "id": "negative_control_secure_defaults",
+    "description": "Negative control for secure_defaults: every response has `nosniff`, which the handler does not set; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "secure_defaults",
+    "row": "Response headers",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/headers",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/headers"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "handler": "reached"
+        },
+        "headers": {
+          "x-content-type-options": "nosniff",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": [
+      "secure_defaults",
+      "negative-control"
+    ]
+  },
+  {
+    "id": "secure_defaults_static_files",
+    "description": "Files whose name starts with a dot and links that leave the directory answer 404",
+    "category": "secure_defaults",
+    "row": "Static files",
+    "defaults": {
+      "static_files": []
+    },
+    "probe": {
+      "kind": "static_files",
+      "files": {
+        "page.txt": "page",
+        ".env": "TOKEN=1",
+        ".git/config": "[core]"
+      },
+      "link_outside": "link.txt",
+      "requests": [
+        {
+          "path": "/static/page.txt",
+          "status": 200
+        },
+        {
+          "path": "/static/.env",
+          "status": 404
+        },
+        {
+          "path": "/static/.git/config",
+          "status": 404
+        },
+        {
+          "path": "/static/link.txt",
+          "status": 404
+        }
+      ]
+    },
+    "tags": [
+      "secure_defaults",
+      "static_files"
+    ]
+  },
+  {
+    "id": "secure_defaults_secrets_are_redacted",
+    "description": "Debug output and serialized configuration contain neither the JWT secret nor an API key",
+    "category": "secure_defaults",
+    "row": "Secrets in config",
+    "defaults": {
+      "jwt_auth": null,
+      "api_key_auth": null
+    },
+    "probe": {
+      "kind": "secret_redaction",
+      "config": {
+        "jwt_auth": {
+          "algorithm": "HS256",
+          "key": {
+            "type": "secret",
+            "secret": "test-secret-key-do-not-use-in-production"
+          }
+        },
+        "api_key_auth": {
+          "keys": [
+            "sk_test_123456"
+          ]
+        }
+      },
+      "secrets": [
+        "test-secret-key-do-not-use-in-production",
+        "sk_test_123456"
+      ]
+    },
+    "tags": [
+      "secure_defaults",
+      "secrets"
+    ]
+  }
+]

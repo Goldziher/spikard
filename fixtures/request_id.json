@@ -211,6 +211,48 @@
     "tags": ["request_id", "validation"]
   },
   {
+    "id": "request_id_is_returned_with_a_failure_when_disabled",
+    "description": "With request IDs off, the response to a failure of the server has a generated UUID that finds the cause in the log, and not the value of the client.",
+    "category": "request_id",
+    "behaviour": {
+      "kind": "raise",
+      "error": "RuntimeError",
+      "message": "internal detail that must not reach the client"
+    },
+    "http": {
+      "handler": {
+        "route": "/request-id/failure",
+        "method": "GET",
+        "middleware": {
+          "request_id": {
+            "enabled": false
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/request-id/failure",
+        "headers": {
+          "X-Request-ID": "external-id"
+        }
+      },
+      "expected_response": {
+        "status_code": 500,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
+          "title": "Internal Server Error",
+          "status": 500,
+          "detail": "The server failed to process the request",
+          "code": "internal_server_error"
+        },
+        "headers": {
+          "x-request-id": "<<uuid>>"
+        }
+      }
+    },
+    "tags": ["request_id", "disabled", "500"]
+  },
+  {
     "id": "negative_control_request_id",
     "description": "Negative control for request_id: replaying the expected response would leak the x-replayed-expectation header",
     "category": "request_id",

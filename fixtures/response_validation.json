@@ -1,0 +1,257 @@
+[
+  {
+    "id": "response_matches_schema",
+    "description": "The response matches the schema of the route and is sent unchanged",
+    "category": "response_validation",
+    "docs": {
+      "topic": "response_validation",
+      "stem": "response_matches_schema"
+    },
+    "features": ["server_config"],
+    "server_config": {
+      "response_validation": "enforce"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": 1,
+        "name": "Ada"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/users/valid",
+        "method": "GET",
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "name"]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/users/valid"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "id": 1,
+          "name": "Ada"
+        }
+      }
+    },
+    "tags": ["response_validation", "enforce"]
+  },
+  {
+    "id": "response_violates_schema",
+    "description": "The response does not match the schema of the route; the server answers with a 500 problem that does not name the mismatch",
+    "category": "response_validation",
+    "docs": {
+      "topic": "response_validation",
+      "stem": "response_violates_schema"
+    },
+    "features": ["server_config"],
+    "server_config": {
+      "response_validation": "enforce"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": "not-a-number",
+        "name": "Ada"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/users/invalid",
+        "method": "GET",
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "name"]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/users/invalid"
+      },
+      "expected_response": {
+        "status_code": 500,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/response-validation-failed",
+          "title": "Response Validation Failed",
+          "status": 500,
+          "detail": "The response does not match its schema",
+          "code": "response_validation_failed"
+        },
+        "headers": {
+          "Content-Type": "application/problem+json; charset=utf-8"
+        }
+      }
+    },
+    "tags": ["response_validation", "enforce"]
+  },
+  {
+    "id": "response_violates_schema_in_log_mode",
+    "description": "The response does not match the schema of the route; the server logs it and sends the response",
+    "category": "response_validation",
+    "docs": {
+      "topic": "response_validation",
+      "stem": "response_violates_schema_in_log_mode"
+    },
+    "features": ["server_config"],
+    "server_config": {
+      "response_validation": "log"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": "not-a-number",
+        "name": "Ada"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/users/logged",
+        "method": "GET",
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "name"]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/users/logged"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "id": "not-a-number",
+          "name": "Ada"
+        }
+      }
+    },
+    "tags": ["response_validation", "log"]
+  },
+  {
+    "id": "response_violates_schema_in_off_mode",
+    "description": "The response does not match the schema of the route; the server does not check it",
+    "category": "response_validation",
+    "docs": {
+      "topic": "response_validation",
+      "stem": "response_violates_schema_in_off_mode"
+    },
+    "features": ["server_config"],
+    "server_config": {
+      "response_validation": "off"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": "not-a-number",
+        "name": "Ada"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/users/unchecked",
+        "method": "GET",
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "name"]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/users/unchecked"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "id": "not-a-number",
+          "name": "Ada"
+        }
+      }
+    },
+    "tags": ["response_validation", "off"]
+  },
+  {
+    "id": "negative_control_response_validation",
+    "description": "Negative control for response_validation: the handler answers 200, so only the framework can produce the 500; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "response_validation",
+    "features": ["server_config"],
+    "server_config": {
+      "response_validation": "enforce"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/users/control",
+        "method": "GET",
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "name"]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/users/control"
+      },
+      "expected_response": {
+        "status_code": 500,
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
+  }
+]

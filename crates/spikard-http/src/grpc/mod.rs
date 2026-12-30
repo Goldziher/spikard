@@ -1,165 +1,137 @@
-//! gRPC runtime support for Spikard
+//! gRPC services, a preview behind the feature `unstable-grpc`.
 //!
-//! This module provides gRPC server infrastructure using Tonic, enabling
-//! Spikard to handle both HTTP/1.1 REST requests and HTTP/2 gRPC requests.
-//!
-//! # Architecture
-//!
-//! The gRPC support follows the same language-agnostic pattern as the HTTP handler:
-//!
-//! 1. **GrpcHandler trait**: Language-agnostic interface for handling gRPC requests
-//! 2. **Service bridge**: Converts between Tonic's types and our internal representation
-//! 3. **Streaming support**: Utilities for handling streaming RPCs
-//! 4. **Server integration**: Multiplexes HTTP/1.1 and HTTP/2 traffic
+//! A [`GrpcService`] names its methods, and a [`GrpcHandler`] answers the calls of a method on the serialized messages.
+//! [`RouterBuilder::grpc`](crate::RouterBuilder::grpc) adds the service to an application. Only Rust applications can
+//! register one (ADR 0037).
 //!
 //! # Example
 //!
-//! ```ignore
-//! use spikard_http::grpc::{GrpcHandler, GrpcRequestData, GrpcResponseData};
+//! ```
+//! use spikard_http::grpc::{
+//!     GrpcConfig, GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, GrpcService, RpcMode,
+//! };
+//! use spikard_http::{RouterBuilder, ServerConfig};
+//! use std::future::Future;
+//! use std::pin::Pin;
 //! use std::sync::Arc;
 //!
-//! // Implement GrpcHandler for your language binding
-//! struct MyGrpcHandler;
+//! /// Answers with the message of the request.
+//! struct Echo;
 //!
-//! impl GrpcHandler for MyGrpcHandler {
-//!     fn call(&self, request: GrpcRequestData) -> Pin<Box<dyn Future<Output = GrpcHandlerResult> + Send>> {
+//! impl GrpcHandler for Echo {
+//!     fn call(&self, request: GrpcRequestData) -> Pin<Box<dyn Future<Output = GrpcHandlerResult> + Send + '_>> {
 //!         Box::pin(async move {
-//!             // Handle the gRPC request
 //!             Ok(GrpcResponseData {
-//!                 payload: bytes::Bytes::from("response"),
+//!                 payload: request.payload,
 //!                 metadata: tonic::metadata::MetadataMap::new(),
 //!             })
 //!         })
 //!     }
 //!
 //!     fn service_name(&self) -> &str {
-//!         "mypackage.MyService"
+//!         "demo.Echo"
 //!     }
 //! }
 //!
-//! // Register with the server
-//! let handler = Arc::new(MyGrpcHandler);
-//! let config = GrpcConfig::default();
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let service = GrpcService::new("demo.Echo")?.method("Say", RpcMode::Unary, Arc::new(Echo))?;
+//! let mut builder = RouterBuilder::new(ServerConfig::default());
+//! builder.grpc(service, GrpcConfig::default());
+//! builder.build()?;
+//! # Ok(())
+//! # }
 //! ```
 
 pub(crate) mod framing;
 pub(crate) mod handler;
+mod registration;
 pub(crate) mod service;
 pub(crate) mod streaming;
 
-pub(crate) use handler::RpcMode;
-pub use handler::{GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData};
-pub(crate) use service::{GenericGrpcService, parse_grpc_path};
+pub use handler::{GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, RpcMode};
+pub use registration::{GrpcService, GrpcServiceError};
+pub use streaming::{MessageStream, StreamingRequest};
 
+use crate::error::ConfigError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 #[cfg(test)]
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 
-/// Configuration for gRPC support
+/// Settings of a gRPC service.
 ///
-/// Controls how the server handles gRPC requests, including compression,
-/// timeouts, and protocol settings.
+/// The limits for messages, streams and calls apply to the service. `max_concurrent_streams` and the keep-alive settings
+/// apply to the connection, which all services share, so every service of an application needs the same values there.
 ///
-/// # Stream Limits
-///
-/// This configuration enforces message-level size limits but delegates
-/// concurrent stream limiting to the HTTP/2 transport layer:
-///
-/// - **Message Size Limits**: The `max_message_size` field is enforced per
-///   individual message (request or response) in both unary and streaming RPCs.
-///   When a single message exceeds this limit, the request is rejected with
-///   `PAYLOAD_TOO_LARGE` (HTTP 413).
-///
-/// - **Concurrent Stream Limits**: The `max_concurrent_streams` is an advisory
-///   configuration passed to the HTTP/2 layer for connection-level stream
-///   negotiation. The HTTP/2 transport automatically enforces this limit and
-///   returns GOAWAY frames when exceeded. Applications should not rely on
-///   custom enforcement of this limit.
-///
-/// - **Stream Response Size Limits**: The `max_stream_response_bytes` field caps the
-///   total encoded bytes emitted across a server-streaming or bidi-streaming response.
-///   When the cumulative size exceeds the limit, the stream is terminated with
-///   `tonic::Status::resource_exhausted`. Defaults to `None` (unbounded).
+/// The limits of [`ServerConfig`](crate::ServerConfig) apply to a call too. `response_headers_timeout_ms` covers the
+/// arrival of the whole request for a client-streaming method, and `max_body_size` the sum of its messages.
+/// `stream_idle_timeout_ms`, 60 seconds by default, is the time that a response may stay silent between two messages. The
+/// call then ends with `DEADLINE_EXCEEDED`. When the client takes no data of a response for that long, its stream is reset.
 ///
 /// # Example
 ///
-/// ```ignore
-/// let mut config = GrpcConfig::default();
-/// config.max_message_size = 10 * 1024 * 1024; // 10MB per message
-/// config.max_concurrent_streams = 50; // Advised to HTTP/2 layer
+/// ```
+/// use spikard_http::grpc::GrpcConfig;
+///
+/// let config = GrpcConfig {
+///     max_message_size: 10 * 1024 * 1024,
+///     request_timeout: Some(5),
+///     ..GrpcConfig::default()
+/// };
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(alef, alef(skip))]
 pub struct GrpcConfig {
-    /// Enable gRPC support
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-
-    /// Maximum message size in bytes (for both sending and receiving)
+    /// Largest message of a request in bytes, before and after decompression.
     ///
-    /// This limit applies to individual messages in both unary and streaming RPCs.
-    /// When a single message exceeds this size, the request is rejected with HTTP 413
-    /// (Payload Too Large).
+    /// A larger message fails with `RESOURCE_EXHAUSTED`. The messages of a response have no limit here.
     ///
-    /// Default: 4MB (4194304 bytes)
-    ///
-    /// # Note
-    /// This limit does NOT apply to the total response size in streaming RPCs.
-    /// For multi-message streams, the total response can exceed this limit as long
-    /// as each individual message stays within the limit.
+    /// Default: 4 MiB
     #[serde(default = "default_max_message_size")]
     pub max_message_size: usize,
 
-    /// Enable gzip compression for gRPC messages
+    /// Accept requests whose messages are compressed with gzip.
+    ///
+    /// Without it, such a request fails with `UNIMPLEMENTED`. Responses are never compressed.
     #[serde(default = "default_true")]
     pub enable_compression: bool,
 
-    /// Timeout for gRPC requests in seconds (None = no timeout)
+    /// Seconds until a method must have started its response. `None` is no limit.
+    ///
+    /// A call that takes longer fails with `DEADLINE_EXCEEDED`. The time includes the arrival of the request, as far as
+    /// the method reads it before it answers. A stream that has started is not cut off.
     #[serde(default)]
     pub request_timeout: Option<u64>,
 
-    /// Maximum number of concurrent streams per connection (HTTP/2 advisory)
+    /// How many calls a client can have open on one connection.
     ///
-    /// This value is communicated to HTTP/2 clients as the server's flow control limit.
-    /// The HTTP/2 transport layer enforces this limit automatically via SETTINGS frames
-    /// and GOAWAY responses. Applications should NOT implement custom enforcement.
+    /// The server announces the number in its SETTINGS frame, and refuses a stream over it.
     ///
-    /// Default: 100 streams per connection
-    ///
-    /// # Stream Limiting Strategy
-    /// - **Per Connection**: This limit applies per HTTP/2 connection, not globally
-    /// - **Transport Enforcement**: HTTP/2 handles all stream limiting; applications
-    ///   need not implement custom checks
-    /// - **Streaming Requests**: In server streaming or bidi streaming, each logical
-    ///   RPC consumes one stream slot. Message ordering within a stream follows
-    ///   HTTP/2 frame ordering.
+    /// Default: 100
     #[serde(default = "default_max_concurrent_streams")]
     pub max_concurrent_streams: u32,
 
-    /// Enable HTTP/2 keepalive
+    /// Send a PING frame when a client was silent for `keepalive_interval`, also when no call is open.
     #[serde(default = "default_true")]
     pub enable_keepalive: bool,
 
-    /// HTTP/2 keepalive interval in seconds
+    /// Seconds of silence until the server sends a PING frame.
+    ///
+    /// Default: 75
     #[serde(default = "default_keepalive_interval")]
     pub keepalive_interval: u64,
 
-    /// HTTP/2 keepalive timeout in seconds
+    /// Seconds that a client has to answer a PING frame before the server closes the connection.
+    ///
+    /// Default: 20
     #[serde(default = "default_keepalive_timeout")]
     pub keepalive_timeout: u64,
 
-    /// Total byte cap across an entire streaming response.
+    /// Largest sum of the messages of a response in bytes, for server-streaming and bidirectional methods.
     ///
-    /// When `Some(n)`, the streaming adapter aborts the stream with
-    /// `tonic::Status::resource_exhausted` once the cumulative encoded message
-    /// bytes exceed `n`. The stream yields the error item and then terminates.
-    ///
-    /// Per-message cap remains `max_message_size`. This limit applies to
-    /// server-streaming and bidirectional-streaming RPCs only; unary RPCs are
-    /// governed solely by `max_message_size`.
-    ///
-    /// Default: `None` (unbounded total response size).
+    /// The message that exceeds it is not sent, and the call ends with `RESOURCE_EXHAUSTED`. `None` is no limit.
     #[serde(default)]
     pub max_stream_response_bytes: Option<usize>,
 }
@@ -167,7 +139,6 @@ pub struct GrpcConfig {
 impl Default for GrpcConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
             max_message_size: default_max_message_size(),
             enable_compression: true,
             request_timeout: None,
@@ -198,6 +169,57 @@ const fn default_keepalive_interval() -> u64 {
 
 const fn default_keepalive_timeout() -> u64 {
     20
+}
+
+/// The settings of [`GrpcConfig`] that apply to an HTTP/2 connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Http2Settings {
+    /// How many calls a client can have open on one connection
+    pub(crate) max_concurrent_streams: u32,
+    /// `None` when the server sends no ping
+    pub(crate) keep_alive: Option<KeepAlive>,
+}
+
+/// When the server checks that a silent client is still there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct KeepAlive {
+    /// Time between two pings
+    pub(crate) interval: Duration,
+    /// How long the client has to answer a ping before the connection is closed
+    pub(crate) timeout: Duration,
+}
+
+impl TryFrom<&GrpcConfig> for Http2Settings {
+    type Error = ConfigError;
+
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::InvalidValue`] for a limit or a time of 0, which would refuse every call or close every
+    /// connection.
+    fn try_from(config: &GrpcConfig) -> Result<Self, ConfigError> {
+        let positive = |name: &str, value: u64| {
+            if value == 0 {
+                return Err(ConfigError::InvalidValue {
+                    field: format!("grpc.{name}"),
+                    reason: "it must be greater than 0".to_string(),
+                });
+            }
+            Ok(value)
+        };
+        positive("max_concurrent_streams", config.max_concurrent_streams.into())?;
+        let keep_alive = if config.enable_keepalive {
+            Some(KeepAlive {
+                interval: Duration::from_secs(positive("keepalive_interval", config.keepalive_interval)?),
+                timeout: Duration::from_secs(positive("keepalive_timeout", config.keepalive_timeout)?),
+            })
+        } else {
+            None
+        };
+        Ok(Self {
+            max_concurrent_streams: config.max_concurrent_streams,
+            keep_alive,
+        })
+    }
 }
 
 /// Registry for gRPC handlers
@@ -237,6 +259,18 @@ impl GrpcRegistry {
         }
     }
 
+    /// Register a gRPC handler for a specific service method
+    pub fn register(
+        &mut self,
+        service_name: impl Into<String>,
+        method_name: impl Into<String>,
+        handler: Arc<dyn GrpcHandler>,
+        rpc_mode: RpcMode,
+    ) {
+        let handlers = Arc::make_mut(&mut self.handlers);
+        handlers.insert((service_name.into(), method_name.into()), (handler, rpc_mode));
+    }
+
     /// Get a handler and its RPC mode by service and method name
     ///
     /// Returns both the handler and the RPC mode it was registered with. Exact
@@ -257,25 +291,13 @@ impl GrpcRegistry {
             .keys()
             .any(|(registered_service, _)| registered_service == service_name)
     }
-
-    /// Check if the registry is empty
-    pub fn is_empty(&self) -> bool {
-        self.handlers.is_empty()
-    }
 }
 
 #[cfg(test)]
 impl GrpcRegistry {
-    /// Register a gRPC handler for a specific service method (test helper)
-    pub fn register(
-        &mut self,
-        service_name: impl Into<String>,
-        method_name: impl Into<String>,
-        handler: Arc<dyn GrpcHandler>,
-        rpc_mode: RpcMode,
-    ) {
-        let handlers = Arc::make_mut(&mut self.handlers);
-        handlers.insert((service_name.into(), method_name.into()), (handler, rpc_mode));
+    /// Check if the registry is empty
+    pub fn is_empty(&self) -> bool {
+        self.handlers.is_empty()
     }
 
     /// Register a gRPC handler for an entire service (test helper)
@@ -354,7 +376,6 @@ mod tests {
     #[test]
     fn test_grpc_config_default() {
         let config = GrpcConfig::default();
-        assert!(config.enabled);
         assert_eq!(config.max_message_size, 4 * 1024 * 1024);
         assert!(config.enable_compression);
         assert!(config.request_timeout.is_none());
@@ -371,9 +392,77 @@ mod tests {
         let json = serde_json::to_string(&config).unwrap();
         let deserialized: GrpcConfig = serde_json::from_str(&json).unwrap();
 
-        assert_eq!(config.enabled, deserialized.enabled);
         assert_eq!(config.max_message_size, deserialized.max_message_size);
         assert_eq!(config.enable_compression, deserialized.enable_compression);
+    }
+
+    #[test]
+    fn the_connection_settings_come_from_the_config() {
+        let config = GrpcConfig {
+            max_concurrent_streams: 7,
+            keepalive_interval: 11,
+            keepalive_timeout: 13,
+            ..GrpcConfig::default()
+        };
+
+        let settings = Http2Settings::try_from(&config).expect("valid settings");
+
+        assert_eq!(
+            settings,
+            Http2Settings {
+                max_concurrent_streams: 7,
+                keep_alive: Some(KeepAlive {
+                    interval: Duration::from_secs(11),
+                    timeout: Duration::from_secs(13),
+                }),
+            }
+        );
+    }
+
+    #[test]
+    fn a_connection_setting_of_zero_is_an_error() {
+        for (field, config) in [
+            (
+                "grpc.max_concurrent_streams",
+                GrpcConfig {
+                    max_concurrent_streams: 0,
+                    ..GrpcConfig::default()
+                },
+            ),
+            (
+                "grpc.keepalive_interval",
+                GrpcConfig {
+                    keepalive_interval: 0,
+                    ..GrpcConfig::default()
+                },
+            ),
+            (
+                "grpc.keepalive_timeout",
+                GrpcConfig {
+                    keepalive_timeout: 0,
+                    ..GrpcConfig::default()
+                },
+            ),
+        ] {
+            let error = Http2Settings::try_from(&config).expect_err(field);
+
+            assert_eq!(error.to_string(), format!("{field}: it must be greater than 0"));
+        }
+    }
+
+    #[test]
+    fn the_times_do_not_matter_without_keep_alive() {
+        let config = GrpcConfig {
+            enable_keepalive: false,
+            keepalive_interval: 0,
+            keepalive_timeout: 0,
+            ..GrpcConfig::default()
+        };
+
+        assert_eq!(
+            Http2Settings::try_from(&config).expect("valid settings").keep_alive,
+            None
+        );
     }
 
     #[test]

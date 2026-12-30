@@ -1,40 +1,78 @@
-use axum::{Router, routing::get};
-use http_body_util::BodyExt;
-use serde_json::json;
-use spikard_http::sse::{SseEvent, SseEventProducer, SseState, sse_handler};
-use std::sync::Arc;
+//! What the endpoint of a server-sent events route does with its factory and its schemas.
+
+#[path = "common/log_capture.rs"]
+mod log_capture;
+#[path = "common/problems.rs"]
+mod problems;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, Response, StatusCode};
+use log_capture::CapturedLogs;
+use problems::read_problem;
+use serde_json::{Value, json};
+use spikard_http::{
+    AsyncApiError, ChannelSchemas, Error, ProblemDetails, RouterBuilder, ServerConfig, SseContext, SseEvent,
+    SseEventProducer, SseProducerFactory, SseRoute,
+};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 use tokio::time::timeout;
 use tower::ServiceExt;
+use tracing::Level;
 
-struct CountingProducer {
-    connect: Arc<AtomicUsize>,
-    disconnect: Arc<AtomicUsize>,
-    remaining: AtomicUsize,
+static LOGS: LazyLock<CapturedLogs> = LazyLock::new(CapturedLogs::install_globally);
+
+const WAIT_LIMIT: Duration = Duration::from_secs(10);
+
+fn router(route: SseRoute<impl SseProducerFactory>) -> Router {
+    let mut builder = RouterBuilder::new(ServerConfig::default());
+    builder.sse(route);
+    builder.build().expect("a valid application").into_router()
 }
 
-impl CountingProducer {
-    const fn new(connect: Arc<AtomicUsize>, disconnect: Arc<AtomicUsize>, events: usize) -> Self {
-        Self {
-            connect,
-            disconnect,
-            remaining: AtomicUsize::new(events),
-        }
+async fn get_events(router: Router) -> Response<Body> {
+    let request = Request::get("/events").body(Body::empty()).expect("a valid request");
+    router.oneshot(request).await.expect("the router is infallible")
+}
+
+async fn read_all(response: Response<Body>) -> String {
+    let body = timeout(WAIT_LIMIT, to_bytes(response.into_body(), usize::MAX))
+        .await
+        .expect("the stream ends in time")
+        .expect("the stream ends without an error");
+    String::from_utf8(body.to_vec()).expect("a text stream")
+}
+
+/// Sends the values of a list.
+struct Values(std::vec::IntoIter<Value>);
+
+impl Values {
+    fn new(values: Vec<Value>) -> Self {
+        Self(values.into_iter())
     }
+}
+
+impl SseEventProducer for Values {
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        self.0.next().map(SseEvent::new)
+    }
+}
+
+struct CountingProducer {
+    disconnect: Arc<AtomicUsize>,
+    remaining: usize,
 }
 
 impl SseEventProducer for CountingProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let prev = self.remaining.fetch_sub(1, Ordering::Relaxed);
-        (prev > 0).then(|| SseEvent::new(json!({"message": "ok"})))
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        self.remaining = self.remaining.checked_sub(1)?;
+        Some(SseEvent::new(json!({"message": "ok"})))
     }
 
-    async fn on_connect(&self) {
-        self.connect.fetch_add(1, Ordering::Relaxed);
-    }
-
-    async fn on_disconnect(&self) {
-        self.disconnect.fetch_add(1, Ordering::Relaxed);
+    async fn on_disconnect(&mut self) {
+        self.disconnect.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -42,99 +80,83 @@ impl SseEventProducer for CountingProducer {
 async fn sse_handler_invokes_connect_and_disconnect_per_request() {
     let connect = Arc::new(AtomicUsize::new(0));
     let disconnect = Arc::new(AtomicUsize::new(0));
+    let (connects, disconnects) = (Arc::clone(&connect), Arc::clone(&disconnect));
+    let router = router(SseRoute::new("/events", move |_: SseContext| {
+        connects.fetch_add(1, Ordering::SeqCst);
+        let producer = CountingProducer {
+            disconnect: Arc::clone(&disconnects),
+            remaining: 1,
+        };
+        async move { Ok(producer) }
+    }));
 
-    let state = SseState::new(CountingProducer::new(Arc::clone(&connect), Arc::clone(&disconnect), 1));
-    let app = Router::new()
-        .route("/events", get(sse_handler::<CountingProducer>))
-        .with_state(state);
+    for request in 1..=2 {
+        let body = read_all(get_events(router.clone()).await).await;
 
-    let response = app
-        .oneshot(
-            axum::http::Request::builder()
-                .uri("/events")
-                .body(axum::body::Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    let bytes = timeout(std::time::Duration::from_secs(5), response.into_body().collect())
-        .await
-        .expect("response body collection timed out")
-        .unwrap()
-        .to_bytes();
-    let body = String::from_utf8_lossy(&bytes);
-
-    assert!(body.contains("data:"), "expected SSE data frame, got: {body}");
-    assert_eq!(connect.load(Ordering::Relaxed), 1);
-    assert_eq!(disconnect.load(Ordering::Relaxed), 1);
+        assert_eq!(body, "data: {\"message\":\"ok\"}\n\n");
+        assert_eq!(connect.load(Ordering::SeqCst), request);
+        // The producer runs in its own task, so it can learn of the end after the client.
+        let told = async {
+            while disconnect.load(Ordering::SeqCst) < request {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        timeout(WAIT_LIMIT, told).await.expect("the producer is told");
+        assert_eq!(disconnect.load(Ordering::SeqCst), request);
+    }
 }
 
 #[tokio::test]
-async fn sse_handler_emits_validation_error_when_schema_rejects_event() {
-    use std::sync::atomic::AtomicBool;
+async fn an_error_of_the_factory_is_a_problem_response() {
+    let not_found = router(SseRoute::new("/events", |_: SseContext| async {
+        Err::<Values, _>(Error::from(ProblemDetails::not_found("no such room")))
+    }));
+    let internal = router(SseRoute::new("/events", |_: SseContext| async {
+        Err::<Values, _>(Error::internal("the password of the database is wrong"))
+    }));
 
-    struct InvalidEventProducer {
-        sent: AtomicBool,
-    }
+    let refused = read_problem(get_events(not_found).await).await;
+    let failed = get_events(internal).await;
 
-    impl SseEventProducer for InvalidEventProducer {
-        async fn next_event(&self) -> Option<SseEvent> {
-            if self.sent.swap(true, Ordering::Relaxed) {
-                None
-            } else {
-                Some(SseEvent::new(json!({"count": "not-an-integer"})))
-            }
-        }
-    }
-
-    let schema = json!({
-        "type": "object",
-        "properties": {
-            "count": {"type": "integer"}
-        },
-        "required": ["count"]
-    });
-    let state = SseState::with_schema(
-        InvalidEventProducer {
-            sent: AtomicBool::new(false),
-        },
-        Some(schema),
-    )
-    .expect("valid schema");
-    let app = Router::new()
-        .route("/events", get(sse_handler::<InvalidEventProducer>))
-        .with_state(state);
-
-    let response = app
-        .oneshot(
-            axum::http::Request::builder()
-                .uri("/events")
-                .body(axum::body::Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    let bytes = timeout(std::time::Duration::from_secs(5), response.into_body().collect())
-        .await
-        .expect("response body collection timed out")
-        .unwrap()
-        .to_bytes();
-    let body = String::from_utf8_lossy(&bytes);
-
-    assert!(
-        body.contains("validation_error"),
-        "expected validation_error frame, got: {body}"
-    );
+    assert_eq!((refused.code.as_str(), refused.status), ("not_found", 404));
+    assert_eq!(refused.detail.as_deref(), Some("no such room"));
+    assert_eq!(failed.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let failed = read_problem(failed).await;
+    assert_eq!(failed.code, "internal_server_error");
+    assert!(!format!("{failed:?}").contains("password"), "{failed:?}");
 }
 
-struct AdversarialProducer;
+#[tokio::test]
+async fn sse_handler_drops_and_logs_an_event_that_its_schema_rejects() {
+    let logs = &*LOGS;
+    let schema = json!({
+        "type": "object",
+        "properties": {"count": {"type": "integer"}},
+        "required": ["count"]
+    });
+    let schemas = ChannelSchemas::new(None, Some(&schema)).expect("a valid schema");
+    let route = SseRoute::new("/events", |_: SseContext| async {
+        Ok(Values::new(vec![
+            json!({"count": 1}),
+            json!({"count": "not-an-integer"}),
+            json!({"count": 3}),
+        ]))
+    });
 
-impl SseEventProducer for AdversarialProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        Some(SseEvent::new(json!("a".repeat(100_000) + "!")))
-    }
+    let body = read_all(get_events(router(route.schemas(schemas))).await).await;
+
+    assert_eq!(body, "data: {\"count\":1}\n\ndata: {\"count\":3}\n\n");
+    let refused = "an event does not match the schemas of its channel and was not sent";
+    let logged = logs.wait_for(|event| event.has_message(refused)).await;
+    assert_eq!(logged.level, Level::ERROR);
+    assert_eq!(logged.field("count"), Some("1"));
+    assert!(
+        logged
+            .field("failures")
+            .is_some_and(|failures| failures.contains("count")),
+        "{logged:?}"
+    );
+    assert!(!format!("{logged:?}").contains("not-an-integer"), "{logged:?}");
 }
 
 #[test]
@@ -145,35 +167,32 @@ fn a_catastrophic_pattern_checks_an_adversarial_event_in_bounded_time() {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .unwrap();
-        let frame = runtime.block_on(async {
-            let schema = json!({ "type": "string", "pattern": "^(a+)+$" });
-            let state = SseState::with_schema(AdversarialProducer, Some(schema)).unwrap();
-            let app = Router::new()
-                .route("/events", get(sse_handler::<AdversarialProducer>))
-                .with_state(state);
-            let request = axum::http::Request::builder()
-                .uri("/events")
-                .body(axum::body::Body::empty())
-                .unwrap();
-            let mut body = app.oneshot(request).await.unwrap().into_body();
-            body.frame().await.unwrap().unwrap().into_data().unwrap()
+            .expect("a runtime");
+        let body = runtime.block_on(async {
+            let schema = json!({"type": "string", "pattern": "^(a+)+$"});
+            let schemas = ChannelSchemas::new(None, Some(&schema)).expect("a valid schema");
+            let route = SseRoute::new("/events", |_: SseContext| async {
+                Ok(Values::new(vec![json!("a".repeat(100_000) + "!"), json!("aaa")]))
+            });
+            read_all(get_events(router(route.schemas(schemas))).await).await
         });
-        sender.send(frame)
+        sender.send(body)
     });
 
-    let frame = receiver
-        .recv_timeout(std::time::Duration::from_secs(20))
+    let body = receiver
+        .recv_timeout(Duration::from_secs(20))
         .expect("the stream panicked or exceeded the time limit");
-    assert_eq!(String::from_utf8_lossy(&frame), "data: validation_error\n\n");
+    assert_eq!(body, "data: \"aaa\"\n\n");
 }
 
 #[test]
-fn a_pattern_that_needs_backtracking_is_refused_when_the_state_is_built() {
-    let schema = json!({ "type": "string", "pattern": r"^(a+)+\1$" });
+fn a_pattern_that_needs_backtracking_is_refused_when_the_route_is_described() {
+    let schema = json!({"type": "string", "pattern": r"^(a+)+\1$"});
 
-    let Err(message) = SseState::with_schema(AdversarialProducer, Some(schema)) else {
-        panic!("the schema must be refused");
-    };
-    assert!(message.contains("Invalid event schema"), "{message}");
+    let error = ChannelSchemas::new(None, Some(&schema)).expect_err("the schema must be refused");
+
+    assert!(
+        matches!(&error, AsyncApiError::InvalidSchema { message, .. } if message == "outbound"),
+        "{error}"
+    );
 }

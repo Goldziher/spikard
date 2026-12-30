@@ -56,7 +56,7 @@ struct Reference {
 /// The text of the page, or `None` for an error that has the type of a [`ProblemCode`].
 ///
 /// A new variant needs an arm here and a value in [`every_error`].
-fn reference(error: &GraphQLError) -> Option<Reference> {
+const fn reference(error: &GraphQLError) -> Option<Reference> {
     let (title, description, fix) = match error {
         GraphQLError::ParseError(_) => (
             "GraphQL Parse Error",

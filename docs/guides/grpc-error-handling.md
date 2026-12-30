@@ -1,13 +1,11 @@
 # gRPC Error Handling
 
 !!! warning "Rust-only preview"
-    gRPC is a preview in the Rust crates only, and the
+    gRPC is a preview in the Rust crates only, behind the Cargo feature `unstable-grpc`, and the
     [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding has gRPC handlers.
-    The Rust side is not complete either: `spikard-http` exports the `GrpcHandler` trait, but no public function
-    registers a handler with a server, so no package can serve a gRPC method yet.
 
 A gRPC method reports its result with a status code. In Rust, a `GrpcHandler` returns a `tonic::Status` for a
-failed call.
+failed call, and a message stream can end with one. The client gets its code and its message.
 
 --8<-- "snippets/grpc/common/status_codes_table.md"
 

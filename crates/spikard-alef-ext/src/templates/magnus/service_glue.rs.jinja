@@ -194,11 +194,11 @@ fn build_app(
 ///
 /// On SIGINT and SIGTERM the core stops the server after the open requests, and this returns without an
 /// exception. `Thread#raise`, `Thread#kill`, another signal and an exception from a signal handler stop
-/// the server at once, as does every signal when `graceful_shutdown` is off.
+/// the server at once, as does every signal when `handle_signals` is off.
 pub fn app_run(ruby: &Ruby, builders: RArray, config: Value, calls: &CallQueue) -> Result<(), Error> {
     let config = server_config(ruby, config)?;
     let mut shutdown = Shutdown {
-        is_graceful: config.as_ref().is_none_or(|config| config.graceful_shutdown),
+        is_graceful: config.as_ref().is_none_or(|config| config.handle_signals),
         resend: Resend::Unneeded,
     };
     let app = build_app(ruby, builders, config, &calls.0)?;

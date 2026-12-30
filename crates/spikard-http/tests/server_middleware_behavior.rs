@@ -7,7 +7,8 @@ use axum::http::{HeaderValue, StatusCode};
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use spikard_http::handler_trait::{Handler, HandlerResult, RequestData};
-use spikard_http::{CompressionConfig, HttpResponse, Method, ResponseBody, Route, Server, ServerConfig};
+use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::{CompressionConfig, HttpResponse, Method, ResponseBody, Route, ServerConfig};
 use std::pin::Pin;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -53,7 +54,7 @@ async fn server_applies_request_id_and_gzip_compression_when_configured() {
     };
 
     let handler: Arc<dyn Handler> = Arc::new(LargeJsonHandler);
-    let app = Server::with_handlers(config, vec![(route("/data"), handler)]).unwrap();
+    let app = build_router_with_handlers_and_config(vec![(route("/data"), handler)], config, Vec::new()).unwrap();
 
     let response = problems::checked(app)
         .oneshot(

@@ -11,8 +11,9 @@
   that alef generates is checked at its source: its template includes the tier notice, and the notice has a text for its tier.
 - README.md, docs/ and templates/readme/: every statement that gRPC or GraphQL calls are served says that this is a
   preview in the Rust crates only, or that something cannot do it. A statement that names one of the two and a language
-  binding needs such a label or denial, whatever it says, unless it is about generated code. A page about one of the two
-  protocols opens with a "Rust-only preview" notice.
+  binding needs such a label or denial, whatever it says, unless it is about generated code. No statement says that no
+  package serves the calls, because the Rust crates do. A page about one of the two protocols opens with a "Rust-only
+  preview" notice, which names the Cargo feature on a gRPC page.
 - README.md, docs/index.md, docs/comparison.md and docs/guides/deployment.md never call the project ready for
   production.
 
@@ -82,7 +83,8 @@ NOT_PREVIEW_PAGES = ("docs/adr", "docs/changelog.md", "docs/migration/", "docs/r
 # This guide says what the generators write, so it needs no label. It still cannot give handlers to a binding. ~keep
 CODEGEN_PAGE = "docs/guides/code-generation.md"
 PREVIEW_PAGE_RE = re.compile(r"(?:grpc|graphql)[^/]*\.md$")
-PREVIEW_NOTICE_RE = re.compile(r'^!!! warning "Rust-only preview"$', re.MULTILINE)
+PREVIEW_NOTICE_RE = re.compile(r'^!!! warning "Rust-only preview"$((?:\n(?: {4}.*)?)*)', re.MULTILINE)
+GRPC_FEATURE = "`unstable-grpc`"
 PROTOCOL_RE = re.compile(r"\b(?:gRPC|GraphQL)\b")
 # What the code generator reads and writes. These words say nothing about serving a call. ~keep
 CODEGEN_RE = re.compile(r"\bGraphQL SDL\b|\b(?:handler|resolver|service)s?\s+stubs\b")
@@ -99,6 +101,12 @@ LIMIT_RE = re.compile(
     r"\b(?:Rust-only|Rust crates only|only in Rust|no (?:language )?(?:binding|package)"
     r"|(?:has|have) no (?:gRPC|GraphQL)"
     r"|(?:cannot|does not|do not) (?:yet )?(?:serve|run|register|handle|answer|expose))\b|\| Planned \|",
+    re.IGNORECASE,
+)
+# The Rust crates serve both protocols, so a page that denies it is out of date. ~keep
+DENIAL_RE = re.compile(
+    r"\bno package\b[^.]*\bserves?\b[^.]*\b(?:methods?|calls?|gRPC)\b"
+    r"|\bSpikard (?:cannot|does not) serve\b|\b(?:gRPC|GraphQL)\b[^.]*\bis planned\b",
     re.IGNORECASE,
 )
 BINDING_RE = re.compile(
@@ -273,6 +281,8 @@ def preview_problem(sentence: str, labelled: bool, about_codegen: bool = False) 
     A page about code generation names a binding with a protocol to say what the generators write, so there the sentence
     must also offer to serve the protocol.
     """
+    if DENIAL_RE.search(sentence):
+        return "says that the Rust crates do not serve gRPC or GraphQL"
     rest = CODEGEN_RE.sub("", sentence)
     if GENERATE_RE.search(rest) and not SERVE_RE.search(rest):
         return None
@@ -299,10 +309,12 @@ def check_previews(root: Path) -> tuple[int, int, list[str]]:
         named = [sentence for sentence in statements(text) if PROTOCOL_RE.search(sentence)]
         pages += bool(named)
         mentions += len(named)
-        notice = PREVIEW_NOTICE_RE.search(text) is not None
+        notice = PREVIEW_NOTICE_RE.search(text)
         if PREVIEW_PAGE_RE.search(page) and not notice:
             problems.append(f'{page}: no "Rust-only preview" notice')
-        labelled = notice or page == CODEGEN_PAGE
+        elif notice and "grpc" in path.name and GRPC_FEATURE not in notice[1]:
+            problems.append(f"{page}: the preview notice does not name the feature {GRPC_FEATURE}")
+        labelled = notice is not None or page == CODEGEN_PAGE
         found = ((preview_problem(sentence, labelled, page == CODEGEN_PAGE), sentence) for sentence in named)
         problems += [f"{page}: {problem}: {sentence}" for problem, sentence in found if problem]
     return pages, mentions, problems

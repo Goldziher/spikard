@@ -41,10 +41,13 @@ defmodule Orders do
   end
 end
 
-alias Spikard.App
+alias Spikard.{App, ServerConfig}
+
+port = String.to_integer(System.get_env("PORT", "8000"))
 
 app =
   App.new()
+  |> App.config(%ServerConfig{port: port})
   |> App.get("/orders/{order_id}", &Orders.show/1)
   |> App.delete("/orders/{order_id}", &Orders.cancel/1)
 

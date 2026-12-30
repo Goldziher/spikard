@@ -4,14 +4,15 @@
 //! [`BuildError`] a route table that cannot be built, and `ServerError` a server that cannot bind,
 //! serve or drain.
 
+use crate::telemetry::names;
 use axum::body::Body;
 use axum::http::header::{ALLOW, CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, Method, Response, StatusCode};
 use spikard_core::di::DependencyError;
 use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
 use spikard_core::{
-    BodyError, HostException, LifecycleHookPhase, ProblemCode, ProblemDetails, ProblemFieldError, ToolError,
-    ValidationError,
+    BodyError, HostException, HttpResponse, LifecycleHookPhase, ProblemCode, ProblemDetails, ProblemFieldError,
+    ResponseBody, ToolError, ValidationError,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,8 +20,17 @@ use std::time::Duration;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-/// Most entries of [`Error::ResponseValidation`] that one log event lists.
+/// Most failures of a validation that one log event lists.
 const MAX_LOGGED_FAILURES: usize = 20;
+
+/// The location and the type of the first failures, for the log. The other parts of a failure can hold rejected data.
+pub(crate) fn loggable_failures(failures: &[ProblemFieldError]) -> Vec<String> {
+    failures
+        .iter()
+        .take(MAX_LOGGED_FAILURES)
+        .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
+        .collect()
+}
 
 /// Body of a response whose problem document cannot be serialized.
 const FALLBACK_PROBLEM: &str = r#"{"type":"https://goldziher.github.io/spikard/errors/internal-server-error","title":"Internal Server Error","status":500,"code":"internal_server_error"}"#;
@@ -269,26 +279,58 @@ impl Error {
         ProblemDetails::from_code(self.code()).with_detail(detail)
     }
 
-    /// Log a failure of the server with its cause, which [`to_problem`](Self::to_problem) hides. An error with
-    /// another status logs nothing.
+    /// [`to_problem`](Self::to_problem), and with `expose_details` also the cause of a failure of the server.
+    ///
+    /// This is the only place that puts a cause in a document for the client. `expose_details` is
+    /// `ServerConfig::expose_error_details`.
+    pub(crate) fn to_client_problem(&self, expose_details: bool) -> ProblemDetails {
+        let problem = self.to_problem();
+        if !expose_details || !self.status().is_server_error() || matches!(self, Self::Problem(_)) {
+            return problem;
+        }
+        let problem = problem.with_detail(self.with_causes());
+        match self {
+            Self::ResponseValidation { errors } => problem.with_errors(errors.clone()),
+            _ => problem,
+        }
+    }
+
+    /// The text of the error and of everything behind it.
+    fn with_causes(&self) -> String {
+        let mut text = self.to_string();
+        let mut source = std::error::Error::source(self);
+        while let Some(cause) = source {
+            let cause_text = cause.to_string();
+            // ~keep Some error types repeat their source in their own text.
+            if !text.ends_with(&cause_text) {
+                text.push_str(": ");
+                text.push_str(&cause_text);
+            }
+            source = cause.source();
+        }
+        text
+    }
+
+    /// Log the code of the problem and the cause that [`to_problem`](Self::to_problem) hides: at `error` level for a
+    /// failure of the server, and at `debug` level for a refused request.
     ///
     /// Every path that answers a request with an error calls it once; [`into_axum`](Self::into_axum) already does.
     pub(crate) fn log_failure(&self) {
         if !self.status().is_server_error() {
+            tracing::debug!(
+                code = self.problem_code(),
+                error = self.internal_detail(),
+                "request refused"
+            );
             return;
         }
         let failures = match self {
-            Self::ResponseValidation { errors } => Some(
-                errors
-                    .iter()
-                    .take(MAX_LOGGED_FAILURES)
-                    .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
-                    .collect::<Vec<_>>(),
-            ),
+            Self::ResponseValidation { errors } => Some(loggable_failures(errors)),
             _ => None,
         };
         tracing::error!(
-            code = self.code().as_str(),
+            code = self.problem_code(),
+            { names::EXCEPTION_TYPE.name } = self.host_exception(),
             error = %self,
             source = std::error::Error::source(self).map(tracing::field::display),
             failures = failures.map(tracing::field::debug),
@@ -296,21 +338,75 @@ impl Error {
         );
     }
 
-    /// Render the error as a problem response and keep it in the extensions as [`FailureInfo`].
-    pub(crate) fn into_axum(self) -> Response<Body> {
-        let status = self.status();
-        self.log_failure();
+    /// Record the code of the problem, the cause that the client does not receive and the type of the host exception on
+    /// the span of the request, which must declare the three fields.
+    pub(crate) fn record_on(&self, span: &tracing::Span) {
+        if span.is_disabled() {
+            return;
+        }
+        span.record(names::PROBLEM_CODE.name, self.problem_code());
+        if let Some(detail) = self.internal_detail() {
+            span.record(names::ERROR_DETAIL.name, detail);
+        }
+        if let Some(type_name) = self.host_exception() {
+            span.record(names::EXCEPTION_TYPE.name, type_name);
+        }
+    }
 
+    /// The value of the span field `error.type`: the type of the host exception, or the code of the problem.
+    pub(crate) fn error_type(&self) -> &str {
+        self.host_exception().unwrap_or_else(|| self.code().as_str())
+    }
+
+    /// The type name of the exception that a host language raised.
+    fn host_exception(&self) -> Option<&str> {
+        match self {
+            Self::Internal { host_exception, .. } => host_exception.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// The code in the problem document, which can be one that the application chose.
+    fn problem_code(&self) -> &str {
+        match self {
+            Self::Problem(problem) => &problem.code,
+            _ => self.code().as_str(),
+        }
+    }
+
+    /// The text of the error and its causes, when it says more than the client may know.
+    ///
+    /// It is `None` for most refused requests: their text can quote the request, such as a value of the body or the
+    /// `Content-Type` header, and neither a span nor the log may show that.
+    fn internal_detail(&self) -> Option<String> {
+        (self.status().is_server_error() || self.cause().is_some()).then(|| self.with_causes())
+    }
+
+    /// The internal detail of the failure, for a hook. The client never receives it.
+    ///
+    /// It is `None` when the problem document already says everything.
+    pub(crate) fn cause(&self) -> Option<&(dyn std::error::Error + Send + Sync + 'static)> {
+        match self {
+            Self::Hook { source, .. } | Self::Internal { source, .. } | Self::CallFailed { source, .. } => {
+                Some(source.as_ref())
+            }
+            Self::Dependency(source) => Some(source),
+            Self::Unauthorized { .. } | Self::ResponseValidation { .. } | Self::Panic { .. } => Some(self),
+            _ => None,
+        }
+    }
+
+    /// Render the error as a problem response.
+    pub(crate) fn to_response(&self) -> HttpResponse {
         let body = self.to_problem().to_json().unwrap_or_else(|error| {
             tracing::error!(%error, "failed to serialize a problem document");
             FALLBACK_PROBLEM.to_string()
         });
 
-        let mut response = Response::new(Body::from(body));
-        *response.status_mut() = status;
+        let mut response = HttpResponse::new(self.status()).with_body(ResponseBody::Bytes(body.into()));
         let headers = response.headers_mut();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static(CONTENT_TYPE_PROBLEM_JSON));
-        match &self {
+        match self {
             Self::Unauthorized { challenge, .. } => {
                 headers.insert(WWW_AUTHENTICATE, challenge.clone());
             }
@@ -329,6 +425,13 @@ impl Error {
             }
             _ => {}
         }
+        response
+    }
+
+    /// Render the error as a problem response and keep it in the extensions as [`FailureInfo`].
+    pub(crate) fn into_axum(self) -> Response<Body> {
+        self.log_failure();
+        let mut response = crate::response::into_axum(self.to_response());
         response.extensions_mut().insert(FailureInfo(Arc::new(self)));
         response
     }
@@ -365,7 +468,6 @@ impl From<BodyError> for Error {
 ///
 /// Outer layers read it to record the failure without looking at the body.
 #[derive(Debug, Clone)]
-#[allow(dead_code, reason = "the layers that read it do not exist yet")]
 pub(crate) struct FailureInfo(pub(crate) Arc<Error>);
 
 /// The whole seconds of a `Retry-After` header: rounded up, and never 0, which would invite an immediate retry.
@@ -538,6 +640,16 @@ pub enum BuildError {
     InvalidHeaderName {
         /// The header name
         name: String,
+    },
+    /// A route names a JSON-RPC method that a call cannot reach.
+    #[error("the JSON-RPC method `{method}` of the route {route} is not valid: {reason}")]
+    InvalidJsonRpcMethod {
+        /// Name of the JSON-RPC method
+        method: String,
+        /// Method and path of the route
+        route: String,
+        /// Why the method is rejected
+        reason: String,
     },
     /// An API document cannot be generated from the routes.
     #[error("the API documentation could not be generated: {reason}")]
@@ -781,6 +893,38 @@ mod tests {
     }
 
     #[test]
+    fn only_the_switch_adds_the_cause_of_a_server_failure() {
+        let document = |problem: ProblemDetails| serde_json::to_value(problem).expect("a problem serializes");
+        for (error, status, code) in every_variant() {
+            let hidden = document(error.to_client_problem(false));
+            let exposed = document(error.to_client_problem(true));
+
+            assert_eq!(hidden, document(error.to_problem()), "{code}");
+            assert_eq!(exposed["status"], status, "{code}");
+            assert_eq!(exposed["code"], hidden["code"], "{code}");
+            if !error.status().is_server_error() || matches!(error, Error::Problem(_)) {
+                assert_eq!(exposed, hidden, "{code}");
+            }
+        }
+
+        let problem = Error::internal("cannot open orders.db").to_client_problem(true);
+        assert_eq!(
+            problem.detail.as_deref(),
+            Some("the handler failed: cannot open orders.db")
+        );
+
+        let problem = Error::ResponseValidation {
+            errors: vec![marked_field_error()],
+        }
+        .to_client_problem(true);
+        assert_eq!(
+            problem.detail.as_deref(),
+            Some("the response does not match its schema: 1 error(s)")
+        );
+        assert_eq!(problem.errors.len(), 1);
+    }
+
+    #[test]
     fn protocol_headers_come_from_the_variant() {
         let unauthorized = Error::Unauthorized {
             reason: "no header".to_string(),
@@ -848,6 +992,51 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn only_what_the_server_hides_is_an_internal_detail() {
+        for (error, status, code) in every_variant() {
+            let is_hidden = status >= 500 || status == 401;
+            assert_eq!(error.internal_detail().is_some(), is_hidden, "{code}");
+        }
+
+        assert_eq!(
+            Error::internal("cannot open orders.db").internal_detail().as_deref(),
+            Some("the handler failed: cannot open orders.db")
+        );
+    }
+
+    #[test]
+    fn an_internal_detail_does_not_quote_the_request() {
+        let quoting = [
+            Error::BadRequest {
+                detail: MARKER.to_string(),
+            },
+            Error::MalformedBody {
+                detail: MARKER.to_string(),
+            },
+            Error::UnsupportedMediaType {
+                content_type: Some(MARKER.to_string()),
+            },
+            Error::Validation {
+                errors: vec![marked_field_error()],
+            },
+        ];
+        for error in quoting {
+            assert_eq!(error.internal_detail(), None, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn the_recorded_code_is_the_one_in_the_document() {
+        for (error, _, code) in every_variant() {
+            assert_eq!(error.problem_code(), code);
+        }
+
+        let mut problem = ProblemDetails::new("about:blank", "Payment Required", StatusCode::PAYMENT_REQUIRED);
+        problem.code = "out_of_credit".to_string();
+        assert_eq!(Error::from(problem).problem_code(), "out_of_credit");
     }
 
     #[test]

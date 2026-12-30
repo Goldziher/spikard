@@ -193,7 +193,7 @@ async fn options_with_path_params_hits_handler_when_no_cors_configured() {
 #[tokio::test]
 async fn request_timeout_returns_408() {
     let config = ServerConfig {
-        request_timeout: Some(1),
+        response_headers_timeout_ms: Some(1_000),
         ..Default::default()
     };
 

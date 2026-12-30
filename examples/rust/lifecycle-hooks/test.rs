@@ -25,11 +25,14 @@ fn the_request_hook_answers_before_the_handler() -> TestResult {
 }
 
 #[test]
-fn a_route_without_hooks_is_unchanged() -> TestResult {
-    let reply = start()?.get("/health", &[])?;
+fn the_hooks_run_on_every_route() -> TestResult {
+    let server = start()?;
 
+    assert_eq!(server.get("/health", &[])?.status, 400);
+
+    let reply = server.get("/health", &[("x-tenant", "acme")])?;
     assert_eq!(reply.status, 200);
     assert_eq!(reply.json()?, json!({ "status": "ok" }));
-    assert_eq!(reply.header("x-region"), None);
+    assert_eq!(reply.header("x-region"), Some("eu-north"));
     Ok(())
 }

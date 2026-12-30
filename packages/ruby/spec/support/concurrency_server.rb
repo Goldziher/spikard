@@ -14,7 +14,7 @@ running = 0
 peak = 0
 
 workers = ARGV[1] && Integer(ARGV[1])
-config = {port: Integer(ARGV.fetch(0)), graceful_shutdown: ENV["GRACEFUL_SHUTDOWN"] != "false"}
+config = {port: Integer(ARGV.fetch(0)), handle_signals: ENV["GRACEFUL_SHUTDOWN"] != "false"}
 app = Spikard::App.new(config: config, workers: workers)
 
 app.get("/fast") { {ok: true} }

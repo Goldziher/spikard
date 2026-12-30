@@ -59,7 +59,6 @@
 //! let config = GraphQLRouteConfig::new()
 //!     .path("/api/graphql")
 //!     .method("POST")
-//!     .enable_playground(false)
 //!     .description("Main GraphQL endpoint");
 //!
 //! assert_eq!(config.get_path(), "/api/graphql");
@@ -141,8 +140,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// let config = GraphQLRouteConfig::new()
 ///     .path("/graphql")
-///     .method("POST")
-///     .enable_playground(true);
+///     .method("POST");
 ///
 /// assert_eq!(config.get_path(), "/graphql");
 /// assert_eq!(config.get_method(), "POST");
@@ -155,9 +153,6 @@ pub struct GraphQLRouteConfig {
     /// HTTP method (typically "POST")
     method: String,
 
-    /// Enable GraphQL Playground (if supported by executor)
-    enable_playground: bool,
-
     /// Custom description for documentation
     description: Option<String>,
 }
@@ -168,13 +163,11 @@ impl GraphQLRouteConfig {
     /// Default values:
     /// - path: "/graphql"
     /// - method: "POST"
-    /// - `enable_playground`: false
     #[must_use]
     pub fn new() -> Self {
         Self {
             path: "/graphql".to_string(),
             method: "POST".to_string(),
-            enable_playground: false,
             description: None,
         }
     }
@@ -201,17 +194,6 @@ impl GraphQLRouteConfig {
         self
     }
 
-    /// Enable or disable the GraphQL Playground UI
-    ///
-    /// # Arguments
-    ///
-    /// * `enable` - Whether to enable playground
-    #[must_use]
-    pub const fn enable_playground(mut self, enable: bool) -> Self {
-        self.enable_playground = enable;
-        self
-    }
-
     /// Set a custom description for documentation
     ///
     /// # Arguments
@@ -233,12 +215,6 @@ impl GraphQLRouteConfig {
     #[must_use]
     pub fn get_method(&self) -> &str {
         &self.method
-    }
-
-    /// Check if playground is enabled
-    #[must_use]
-    pub const fn is_playground_enabled(&self) -> bool {
-        self.enable_playground
     }
 
     /// Get the description if set
@@ -263,7 +239,6 @@ mod tests {
         let config = GraphQLRouteConfig::new();
         assert_eq!(config.get_path(), "/graphql");
         assert_eq!(config.get_method(), "POST");
-        assert!(!config.is_playground_enabled());
         assert!(config.get_description().is_none());
     }
 
@@ -272,12 +247,10 @@ mod tests {
         let config = GraphQLRouteConfig::new()
             .path("/api/graphql")
             .method("POST")
-            .enable_playground(true)
             .description("Main GraphQL API");
 
         assert_eq!(config.get_path(), "/api/graphql");
         assert_eq!(config.get_method(), "POST");
-        assert!(config.is_playground_enabled());
         assert_eq!(config.get_description(), Some("Main GraphQL API"));
     }
 

@@ -225,10 +225,9 @@ fn check_command(known: &BTreeMap<Vec<String>, BTreeSet<String>>, line: &str) ->
         return Err(format!("no such command: {line}: {word}"));
     }
     let used = options(line);
-    match used.iter().find(|option| !known[command].contains(*option)) {
-        Some(option) => Err(format!("{line}: no option {option}")),
-        None => Ok(used.len()),
-    }
+    used.iter()
+        .find(|option| !known[command].contains(*option))
+        .map_or(Ok(used.len()), |option| Err(format!("{line}: no option {option}")))
 }
 
 #[test]

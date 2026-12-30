@@ -14,9 +14,11 @@ fn dependency<T: Send + Sync + 'static>(ctx: &RequestContext, key: &str) -> Resu
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
     let visits = Arc::new(AtomicU64::new(0));
 
     let config = ServerConfig::builder()
+        .port(port)
         .provide_value("shop", "Corner Shop".to_string())
         .provide_factory("visit", move |_resolved| {
             let visits = Arc::clone(&visits);

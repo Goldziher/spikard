@@ -153,6 +153,7 @@ pub struct Case {
 }
 
 /// One request for every operation that writes files.
+#[allow(clippy::too_many_lines, reason = "one table of cases")]
 pub fn generation_cases() -> Vec<Case> {
     vec![
         Case {

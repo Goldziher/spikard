@@ -290,9 +290,9 @@ pub struct ApiKeyConfig {
     /// Query parameter that can also carry the key, for a client that cannot send a header.
     /// The header wins when a request has both. Unset means the query is never read.
     ///
-    /// A key in a URL is written to access logs, proxy logs, browser history and traces, including the
-    /// `uri` field of this server's own HTTP trace. Set this only when every place that records the URL
-    /// can be trusted with the key
+    /// A key in a URL is written to access logs, proxy logs, browser history and traces. The spans of this
+    /// server show the path only. Set this only when every place that records the URL can be trusted with
+    /// the key
     pub query_parameter: Option<String>,
 }
 

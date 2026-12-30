@@ -858,7 +858,7 @@ mod tests {
         (directory, workspace)
     }
 
-    fn graphql(options: serde_json::Value) -> GenerateGraphqlRequest {
+    fn graphql(options: &serde_json::Value) -> GenerateGraphqlRequest {
         let mut request = json!({ "schema": "schema.graphql" });
         let fields = request.as_object_mut().expect("an object");
         fields.extend(options.as_object().expect("an object").clone());
@@ -872,14 +872,14 @@ mod tests {
     #[test]
     fn stdout_returns_the_content_of_the_file() {
         let (_directory, workspace) = graphql_project();
-        let written = generate_graphql(&workspace, &graphql(json!({ "language": "python", "out": "code" })))
+        let written = generate_graphql(&workspace, &graphql(&json!({ "language": "python", "out": "code" })))
             .expect("write the file");
-        let returned = generate_graphql(&workspace, &graphql(json!({ "language": "python", "stdout": true })))
+        let returned = generate_graphql(&workspace, &graphql(&json!({ "language": "python", "stdout": true })))
             .expect("return the code");
 
         assert!(returned.files.is_empty());
         let path = workspace.root().join("code/graphql_schema.py");
-        assert_eq!(paths(written), [path.clone()]);
+        assert_eq!(paths(written), std::slice::from_ref(&path));
         assert_eq!(
             returned.inline_code,
             Some(std::fs::read_to_string(path).expect("read the file"))
@@ -890,14 +890,14 @@ mod tests {
     #[test]
     fn stdout_needs_one_file_and_no_directory() {
         let (_directory, workspace) = graphql_project();
-        let error = generate_graphql(&workspace, &graphql(json!({ "language": "ruby", "stdout": true })))
+        let error = generate_graphql(&workspace, &graphql(&json!({ "language": "ruby", "stdout": true })))
             .expect_err("the code and its signatures");
         assert!(
             matches!(error, OperationError::StdoutNeedsOneFile { files: 2 }),
             "{error}"
         );
 
-        let request = graphql(json!({ "language": "python", "stdout": true, "out": "code" }));
+        let request = graphql(&json!({ "language": "python", "stdout": true, "out": "code" }));
         let error = generate_graphql(&workspace, &request).expect_err("a directory as well");
         assert!(matches!(error, OperationError::StdoutAndDirectory), "{error}");
         assert_eq!(error.code(), ErrorCode::UsageError);
@@ -906,11 +906,11 @@ mod tests {
     #[test]
     fn the_language_and_the_directory_come_from_the_project_file() {
         let (_directory, workspace) = graphql_project();
-        let error = generate_graphql(&workspace, &graphql(json!({}))).expect_err("no language");
+        let error = generate_graphql(&workspace, &graphql(&json!({}))).expect_err("no language");
         assert!(matches!(error, OperationError::MissingLanguage), "{error}");
 
         let root = workspace.root();
-        let default = generate_graphql(&workspace, &graphql(json!({ "language": "php" }))).expect("generate");
+        let default = generate_graphql(&workspace, &graphql(&json!({ "language": "php" }))).expect("generate");
         assert_eq!(paths(default), [root.join("generated/graphql_schema.php")]);
 
         std::fs::write(
@@ -918,10 +918,10 @@ mod tests {
             "[generate]\nlang = \"elixir\"\nout = \"lib\"\n",
         )
         .expect("write project file");
-        let configured = generate_graphql(&workspace, &graphql(json!({}))).expect("generate");
+        let configured = generate_graphql(&workspace, &graphql(&json!({}))).expect("generate");
         assert_eq!(paths(configured), [root.join("lib/graphql_schema.ex")]);
         let overridden =
-            generate_graphql(&workspace, &graphql(json!({ "language": "rust", "out": "src" }))).expect("generate");
+            generate_graphql(&workspace, &graphql(&json!({ "language": "rust", "out": "src" }))).expect("generate");
         assert_eq!(paths(overridden), [root.join("src/graphql_schema.rs")]);
     }
 
@@ -962,7 +962,7 @@ mod tests {
     fn the_signatures_of_ruby_do_not_replace_the_code() {
         let (_directory, workspace) = graphql_project();
         let request = |output: &str| {
-            let mut request = graphql(json!({ "language": "ruby" }));
+            let mut request = graphql(&json!({ "language": "ruby" }));
             request.options.output = Some(output.into());
             request
         };
@@ -979,8 +979,8 @@ mod tests {
     #[test]
     fn signatures_have_their_own_extension() {
         let (_directory, workspace) = graphql_project();
-        let result =
-            generate_graphql(&workspace, &graphql(json!({ "language": "ruby", "target": "rbs" }))).expect("signatures");
+        let result = generate_graphql(&workspace, &graphql(&json!({ "language": "ruby", "target": "rbs" })))
+            .expect("signatures");
         assert_eq!(paths(result), [workspace.root().join("generated/graphql_schema.rbs")]);
     }
 
@@ -1051,7 +1051,7 @@ mod tests {
     fn a_dry_run_reports_the_plan_and_writes_nothing() {
         let (directory, workspace) = graphql_project();
 
-        let request = graphql(json!({ "language": "ruby", "out": "code", "dry_run": true }));
+        let request = graphql(&json!({ "language": "ruby", "out": "code", "dry_run": true }));
         let plan = generate_graphql(&workspace, &request).expect("plan");
 
         assert!(plan.dry_run);
@@ -1074,7 +1074,7 @@ mod tests {
         };
         for check in [
             project(json!({ "check": true })),
-            generate_graphql(&workspace, &graphql(json!({ "check": true }))),
+            generate_graphql(&workspace, &graphql(&json!({ "check": true }))),
         ] {
             let error = check.expect_err("nothing is generated yet");
             assert_eq!(error.code(), ErrorCode::StaleOutput);
@@ -1084,7 +1084,7 @@ mod tests {
         project(json!({})).expect("generate");
         for check in [
             project(json!({ "check": true })),
-            generate_graphql(&workspace, &graphql(json!({ "check": true }))),
+            generate_graphql(&workspace, &graphql(&json!({ "check": true }))),
         ] {
             assert_eq!(check.expect("up to date").up_to_date, Some(true));
         }
@@ -1098,7 +1098,7 @@ mod tests {
         for option in ["check", "diff"] {
             let mut request = json!({ "language": "python", "stdout": true });
             request[option] = json!(true);
-            let error = generate_graphql(&workspace, &graphql(request)).expect_err("no files to compare");
+            let error = generate_graphql(&workspace, &graphql(&request)).expect_err("no files to compare");
             assert_eq!(error.to_string(), format!("`stdout` and `{option}` cannot be combined"));
             assert_eq!(error.code(), ErrorCode::UsageError);
         }

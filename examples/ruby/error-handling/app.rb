@@ -20,7 +20,7 @@ def not_found
   problem(404, "https://example.com/problems/no-order", "Order Not Found", "There is no such order")
 end
 
-app = Spikard::App.new
+app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
 
 app.get("/orders/{order_id}") do |order_id:|
   status = ORDERS[order_id]

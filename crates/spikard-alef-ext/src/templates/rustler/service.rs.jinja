@@ -58,7 +58,7 @@ impl RunningServer {
     /// Close the listener and return when it is closed.
     ///
     /// Open connections finish their request and then close, but only when the core does not handle
-    /// signals, as for `Spikard.App.start_link/1`. With `graceful_shutdown`, which `Spikard.App.run/1`
+    /// signals, as for `Spikard.App.start_link/1`. With `handle_signals`, which `Spikard.App.run/1`
     /// passes on, a task of axum waits for the signal and keeps idle connections open. They answer 500
     /// once the server process is gone.
     fn stop(&self) -> std::io::Result<()> {
@@ -203,7 +203,7 @@ pub fn app_run(command: Term<'_>) -> NifResult<Term<'_>> {
         return Err(rustler::Error::BadArg);
     }
     let mut config = server_config(config_json.as_deref())?;
-    config.graceful_shutdown &= handle_signals;
+    config.handle_signals &= handle_signals;
     let started = start(server, routes, config).map_err(|reason| {
         let address_in_use = is_address_in_use(&reason);
         (reason, address_in_use)

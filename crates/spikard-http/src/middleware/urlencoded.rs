@@ -3,9 +3,19 @@
 use std::collections::HashMap;
 use url::form_urlencoded;
 
+/// How the text of a form field becomes a JSON value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FormValues {
+    /// Text that reads like a number, a boolean or JSON becomes that. For a route with a schema, whose types a form
+    /// cannot express otherwise.
+    Typed,
+    /// Every value stays text, so that a value such as `007` keeps its zeros
+    Text,
+}
+
 /// Parse URL-encoded form data to JSON
 ///
-/// This handles:
+/// [`FormValues::Text`] turns the type conversion off. This handles:
 /// - Array notation: tags[]=value1&tags[]=value2 → {"tags": ["value1", "value2"]}
 /// - Nested objects: profile[name]=John → {"profile": {"name": "John"}}
 /// - Type conversion: age=30 → {"age": 30}, active=true → {"active": true}
@@ -15,27 +25,35 @@ use url::form_urlencoded;
 /// Strategy:
 /// - If brackets present → use serde_qs (handles nested objects, arrays with [])
 /// - Otherwise → use custom parser that preserves empty strings and handles duplicate keys
-pub fn parse_urlencoded_to_json(data: &[u8]) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+pub(crate) fn parse_urlencoded(
+    data: &[u8],
+    values: FormValues,
+) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     if data.contains(&b'[') {
         let body_str = std::str::from_utf8(data)?;
         let config = serde_qs::Config::new().max_depth(10).use_form_encoding(true);
         let parsed: HashMap<String, serde_json::Value> = config.deserialize_str(body_str)?;
         let mut json_value = serde_json::to_value(parsed)?;
-        convert_types_recursive(&mut json_value);
+        if values == FormValues::Typed {
+            convert_types_recursive(&mut json_value);
+        }
         Ok(json_value)
     } else {
-        Ok(parse_urlencoded_simple(data))
+        Ok(parse_urlencoded_simple(data, values))
     }
 }
 
 /// Parse simple URL-encoded data (no brackets) while preserving empty strings
-fn parse_urlencoded_simple(data: &[u8]) -> serde_json::Value {
+fn parse_urlencoded_simple(data: &[u8], values: FormValues) -> serde_json::Value {
     use rustc_hash::FxHashMap;
 
     let mut array_map: FxHashMap<String, Vec<serde_json::Value>> = FxHashMap::default();
 
     for (key, value) in form_urlencoded::parse(data) {
-        let json_value = convert_string_to_json_value(&value);
+        let json_value = match values {
+            FormValues::Typed => convert_string_to_json_value(&value),
+            FormValues::Text => serde_json::Value::String(value.into_owned()),
+        };
         array_map.entry(key.into_owned()).or_default().push(json_value);
     }
 
@@ -125,6 +143,22 @@ fn convert_types_recursive(value: &mut serde_json::Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse_urlencoded_to_json(data: &[u8]) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+        parse_urlencoded(data, FormValues::Typed)
+    }
+
+    #[test]
+    fn text_values_are_not_converted() {
+        let cases: [(&[u8], serde_json::Value); 3] = [
+            (b"zip=007&ok=true", serde_json::json!({"zip": "007", "ok": "true"})),
+            (b"tag=1&tag=2", serde_json::json!({"tag": ["1", "2"]})),
+            (b"user[age]=30", serde_json::json!({"user": {"age": "30"}})),
+        ];
+        for (data, expected) in cases {
+            assert_eq!(parse_urlencoded(data, FormValues::Text).unwrap(), expected);
+        }
+    }
 
     #[test]
     fn test_simple_key_value() {

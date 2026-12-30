@@ -1,0 +1,25 @@
+{
+  "name": "Request timeout of zero is off",
+  "description": "A route that sets its request timeout to 0 has no time limit, so a handler that takes a moment still answers.",
+  "category": "request_timeout",
+  "handler": {
+    "route": "/timeouts/off",
+    "method": "GET",
+    "middleware": {
+      "request_timeout": {
+        "seconds": 0
+      }
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/timeouts/off"
+  },
+  "expected_response": {
+    "status_code": 200,
+    "body": {
+      "status": "ok"
+    }
+  },
+  "tags": ["timeouts", "middleware"]
+}

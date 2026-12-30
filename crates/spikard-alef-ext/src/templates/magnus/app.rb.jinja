@@ -213,7 +213,7 @@ module Spikard
     # Run the HTTP server using the configured routes, and block until it stops.
     #
     # Call it on the main thread. SIGINT and SIGTERM then stop it after the open requests have their
-    # responses, unless +graceful_shutdown+ is off in the configuration. An exception raised in this
+    # responses, unless +handle_signals+ is off in the configuration. An exception raised in this
     # thread, for example by +Timeout.timeout+, stops it at once.
     #
     # A handler that raises gives a 500 response without the message; the exception goes to +warn+.

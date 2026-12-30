@@ -4,27 +4,21 @@
 
 #[path = "common/log_capture.rs"]
 mod log_capture;
+#[path = "common/websocket.rs"]
+mod websocket;
 
-use axum::routing::get;
 use axum_test::{TestWebSocket, WsMessage};
 use log_capture::{CapturedEvent, CapturedLogs};
 use serde_json::{Value, json};
-use spikard_http::{WebSocketHandler, WebSocketState, websocket_handler};
+use spikard_http::{MessageFormat, RouterBuilder, ServerConfig, WebSocketContext, WebSocketRoute};
 use tracing::Level;
 use tungstenite::protocol::frame::{
     CloseFrame, Frame,
     coding::{CloseCode, Data, OpCode},
 };
+use websocket::Echo;
 
 const SENTINEL: &str = "SENTINEL-7f3a9c";
-
-struct EchoHandler;
-
-impl WebSocketHandler for EchoHandler {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(message)
-    }
-}
 
 fn count_frames(events: &[CapturedEvent], message: &str, kind: &str, size: usize) -> usize {
     let size = size.to_string();
@@ -56,9 +50,11 @@ async fn send_text_cut_inside_a_character(socket: &mut TestWebSocket) {
 #[tokio::test]
 async fn frame_event_has_size_and_no_payload() {
     let logs = CapturedLogs::install_globally();
-    let app = axum::Router::new()
-        .route("/ws", get(websocket_handler::<EchoHandler>))
-        .with_state(WebSocketState::new(EchoHandler));
+    let mut builder = RouterBuilder::new(ServerConfig::default());
+    builder
+        .websocket(WebSocketRoute::new("/ws", |_: WebSocketContext| async { Ok(Echo) }))
+        .websocket(WebSocketRoute::new("/json", |_: WebSocketContext| async { Ok(Echo) }).format(MessageFormat::Json));
+    let app = builder.build().expect("valid routes").into_router();
     let server = axum_test::TestServer::new_with_config(
         app,
         axum_test::TestServerConfig {
@@ -77,8 +73,9 @@ async fn frame_event_has_size_and_no_payload() {
     assert_eq!(socket.receive_bytes().await.as_ref(), binary.as_slice());
 
     let invalid_json = format!("{{ not json {SENTINEL}");
-    socket.send_text(&invalid_json).await;
-    let reply: Value = socket.receive_json().await;
+    let mut json_socket = server.get_websocket("/json").await.into_websocket().await;
+    json_socket.send_text(&invalid_json).await;
+    let reply: Value = json_socket.receive_json().await;
     assert_eq!(reply["code"], "bad_request");
     assert!(!reply.to_string().contains(SENTINEL), "{reply}");
 

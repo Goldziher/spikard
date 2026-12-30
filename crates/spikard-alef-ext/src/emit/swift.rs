@@ -233,7 +233,7 @@ mod tests {
         }
     }
 
-    /// SwiftPM refuses a dependency that uses unsafe build flags.
+    /// `SwiftPM` refuses a dependency that uses unsafe build flags.
     #[test]
     fn the_published_manifest_links_the_release_bundle_without_unsafe_flags() {
         assert!(!PUBLISHED_MANIFEST.contains("unsafeFlags"));

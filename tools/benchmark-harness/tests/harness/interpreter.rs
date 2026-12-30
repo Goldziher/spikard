@@ -13,8 +13,9 @@ use axum::http::header::CONTENT_TYPE;
 use benchmark_harness::template;
 use benchmark_harness::workload::{self, Reply, WorkloadSuite};
 use serde_json::{Value, json};
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, RequestData, Route, RouteMetadata, SchemaRegistry, Server, ServerConfig,
+    Handler, HandlerResult, HttpResponse, RequestData, Route, RouteMetadata, SchemaRegistry, ServerConfig,
 };
 
 /// Changes what the app does, to show that the harness notices.
@@ -86,5 +87,5 @@ pub fn router(suite: &WorkloadSuite, fault: Fault) -> axum::Router {
             (route, handler)
         })
         .collect();
-    Server::with_handlers(ServerConfig::default(), routes).expect("the routes are valid")
+    build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new()).expect("the routes are valid")
 }

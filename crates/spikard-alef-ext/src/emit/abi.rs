@@ -215,8 +215,7 @@ mod tests {
         files
             .iter()
             .find(|file| file.path == Path::new(path))
-            .map(|file| file.content.clone())
-            .unwrap_or_default()
+            .map_or_default(|file| file.content.clone())
     }
 
     #[test]
