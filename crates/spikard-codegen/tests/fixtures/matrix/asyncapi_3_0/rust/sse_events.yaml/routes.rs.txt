@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use spikard::{App, AppError, SseEvent, SseEventProducer};
+use spikard::{App, AppError, ChannelSchemas, SseContext, SseEvent, SseEventProducer, SseRoute};
 
 #[allow(unused_imports, reason = "the payload of a message can have no name")]
 use super::models;
@@ -86,7 +86,7 @@ pub trait Handlers: Send + Sync + 'static {
 struct UserNotificationsChannel<H>(Arc<H>);
 
 impl<H: Handlers> SseEventProducer for UserNotificationsChannel<H> {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         let message = Handlers::user_notifications(&*self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
@@ -99,7 +99,7 @@ impl<H: Handlers> SseEventProducer for UserNotificationsChannel<H> {
 struct SystemEventsChannel<H>(Arc<H>);
 
 impl<H: Handlers> SseEventProducer for SystemEventsChannel<H> {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         let message = Handlers::system_events(&*self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
@@ -112,7 +112,7 @@ impl<H: Handlers> SseEventProducer for SystemEventsChannel<H> {
 struct AnalyticsEventsChannel<H>(Arc<H>);
 
 impl<H: Handlers> SseEventProducer for AnalyticsEventsChannel<H> {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         let message = Handlers::analytics_events(&*self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
@@ -125,7 +125,7 @@ impl<H: Handlers> SseEventProducer for AnalyticsEventsChannel<H> {
 struct OrderUpdatesChannel<H>(Arc<H>);
 
 impl<H: Handlers> SseEventProducer for OrderUpdatesChannel<H> {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         let message = Handlers::order_updates(&*self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
@@ -138,7 +138,7 @@ impl<H: Handlers> SseEventProducer for OrderUpdatesChannel<H> {
 struct StatusPageChannel<H>(Arc<H>);
 
 impl<H: Handlers> SseEventProducer for StatusPageChannel<H> {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         let message = Handlers::status_page(&*self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
@@ -148,8 +148,15 @@ impl<H: Handlers> SseEventProducer for StatusPageChannel<H> {
     }
 }
 
-fn message_schema(text: &str) -> Result<Value, AppError> {
-    serde_json::from_str(text).map_err(|error| AppError::Route(error.to_string()))
+/// The JSON Schemas of the messages that a channel receives and sends.
+fn channel_schemas(received: Option<&str>, sent: Option<&str>) -> Result<ChannelSchemas, AppError> {
+    let parse = |text: Option<&str>| {
+        text.map(serde_json::from_str::<Value>)
+            .transpose()
+            .map_err(|error| AppError::Route(error.to_string()))
+    };
+    ChannelSchemas::new(parse(received)?.as_ref(), parse(sent)?.as_ref())
+        .map_err(|error| AppError::Route(error.to_string()))
 }
 
 /// The application with a route for every channel.
@@ -160,30 +167,45 @@ fn message_schema(text: &str) -> Result<Value, AppError> {
 pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     let handlers = Arc::new(handlers);
     let mut app = App::new();
-    app.sse_with_schema(
-        "/user/{userId}/notifications",
-        UserNotificationsChannel(Arc::clone(&handlers)),
-        Some(message_schema("{\"$defs\":{\"Notification\":{\"properties\":{\"actionUrl\":{\"anyOf\":[{\"format\":\"uri\",\"type\":\"string\"},{\"type\":\"null\"}]},\"category\":{\"$ref\":\"#/$defs/NotificationCategory\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"isRead\":{\"type\":\"boolean\"},\"message\":{\"anyOf\":[{\"maxLength\":1000,\"type\":\"string\"},{\"type\":\"null\"}]},\"priority\":{\"$ref\":\"#/$defs/NotificationPriority\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"title\":{\"maxLength\":255,\"minLength\":1,\"type\":\"string\"},\"type\":{\"$ref\":\"#/$defs/NotificationType\"}},\"required\":[\"id\",\"title\",\"type\",\"timestamp\"],\"type\":\"object\"},\"NotificationCategory\":{\"enum\":[\"account\",\"security\",\"billing\",\"system\",\"message\"],\"type\":\"string\"},\"NotificationEvent\":{\"properties\":{\"data\":{\"$ref\":\"#/$defs/Notification\"},\"type\":{\"const\":\"notification\"},\"user\":{\"$ref\":\"#/$defs/User\"}},\"required\":[],\"type\":\"object\"},\"NotificationPriority\":{\"enum\":[\"low\",\"medium\",\"high\",\"critical\"],\"type\":\"string\"},\"NotificationType\":{\"enum\":[\"info\",\"warning\",\"error\",\"success\"],\"type\":\"string\"},\"User\":{\"properties\":{\"email\":{\"format\":\"email\",\"type\":\"string\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"name\":{\"type\":\"string\"}},\"required\":[\"id\",\"email\",\"name\"],\"type\":\"object\"}},\"anyOf\":[{\"$ref\":\"#/$defs/NotificationEvent\"}]}")?),
+    let shared = Arc::clone(&handlers);
+    app.sse_route(
+        SseRoute::new("/user/{userId}/notifications", move |_: SseContext| {
+            let channel = UserNotificationsChannel(Arc::clone(&shared));
+            async move { Ok(channel) }
+        })
+        .schemas(channel_schemas(None, Some("{\"$defs\":{\"Notification\":{\"properties\":{\"actionUrl\":{\"anyOf\":[{\"format\":\"uri\",\"type\":\"string\"},{\"type\":\"null\"}]},\"category\":{\"$ref\":\"#/$defs/NotificationCategory\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"isRead\":{\"type\":\"boolean\"},\"message\":{\"anyOf\":[{\"maxLength\":1000,\"type\":\"string\"},{\"type\":\"null\"}]},\"priority\":{\"$ref\":\"#/$defs/NotificationPriority\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"title\":{\"maxLength\":255,\"minLength\":1,\"type\":\"string\"},\"type\":{\"$ref\":\"#/$defs/NotificationType\"}},\"required\":[\"id\",\"title\",\"type\",\"timestamp\"],\"type\":\"object\"},\"NotificationCategory\":{\"enum\":[\"account\",\"security\",\"billing\",\"system\",\"message\"],\"type\":\"string\"},\"NotificationEvent\":{\"properties\":{\"data\":{\"$ref\":\"#/$defs/Notification\"},\"type\":{\"const\":\"notification\"},\"user\":{\"$ref\":\"#/$defs/User\"}},\"required\":[],\"type\":\"object\"},\"NotificationPriority\":{\"enum\":[\"low\",\"medium\",\"high\",\"critical\"],\"type\":\"string\"},\"NotificationType\":{\"enum\":[\"info\",\"warning\",\"error\",\"success\"],\"type\":\"string\"},\"User\":{\"properties\":{\"email\":{\"format\":\"email\",\"type\":\"string\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"name\":{\"type\":\"string\"}},\"required\":[\"id\",\"email\",\"name\"],\"type\":\"object\"}},\"anyOf\":[{\"$ref\":\"#/$defs/NotificationEvent\"}]}"))?),
     )?;
-    app.sse_with_schema(
-        "/system/events",
-        SystemEventsChannel(Arc::clone(&handlers)),
-        Some(message_schema("{\"$defs\":{\"SystemEvent\":{\"properties\":{\"eventId\":{\"format\":\"uuid\",\"type\":\"string\"},\"severity\":{\"$ref\":\"#/$defs/SystemEventSeverity\"},\"status\":{\"$ref\":\"#/$defs/SystemStatus\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"const\":\"system_event\"}},\"required\":[],\"type\":\"object\"},\"SystemEventSeverity\":{\"enum\":[\"info\",\"warning\",\"critical\"],\"type\":\"string\"},\"SystemStatus\":{\"properties\":{\"affectedServices\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"component\":{\"type\":\"string\"},\"estimatedDuration\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},\"message\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"status\":{\"$ref\":\"#/$defs/SystemStatusStatus\"}},\"required\":[],\"type\":\"object\"},\"SystemStatusStatus\":{\"enum\":[\"operational\",\"degraded\",\"partial_outage\",\"major_outage\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/SystemEvent\"}]}")?),
+    let shared = Arc::clone(&handlers);
+    app.sse_route(
+        SseRoute::new("/system/events", move |_: SseContext| {
+            let channel = SystemEventsChannel(Arc::clone(&shared));
+            async move { Ok(channel) }
+        })
+        .schemas(channel_schemas(None, Some("{\"$defs\":{\"SystemEvent\":{\"properties\":{\"eventId\":{\"format\":\"uuid\",\"type\":\"string\"},\"severity\":{\"$ref\":\"#/$defs/SystemEventSeverity\"},\"status\":{\"$ref\":\"#/$defs/SystemStatus\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"const\":\"system_event\"}},\"required\":[],\"type\":\"object\"},\"SystemEventSeverity\":{\"enum\":[\"info\",\"warning\",\"critical\"],\"type\":\"string\"},\"SystemStatus\":{\"properties\":{\"affectedServices\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"component\":{\"type\":\"string\"},\"estimatedDuration\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},\"message\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"status\":{\"$ref\":\"#/$defs/SystemStatusStatus\"}},\"required\":[],\"type\":\"object\"},\"SystemStatusStatus\":{\"enum\":[\"operational\",\"degraded\",\"partial_outage\",\"major_outage\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/SystemEvent\"}]}"))?),
     )?;
-    app.sse_with_schema(
-        "/analytics/{accountId}/events",
-        AnalyticsEventsChannel(Arc::clone(&handlers)),
-        Some(message_schema("{\"$defs\":{\"AnalyticsData\":{\"properties\":{\"event\":{\"type\":\"string\"},\"properties\":{\"anyOf\":[{\"additionalProperties\":{},\"type\":\"object\"},{\"type\":\"null\"}]},\"sessionId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"},\"AnalyticsEvent\":{\"properties\":{\"data\":{\"$ref\":\"#/$defs/AnalyticsData\"},\"type\":{\"const\":\"analytics_event\"}},\"required\":[],\"type\":\"object\"}},\"anyOf\":[{\"$ref\":\"#/$defs/AnalyticsEvent\"}]}")?),
+    let shared = Arc::clone(&handlers);
+    app.sse_route(
+        SseRoute::new("/analytics/{accountId}/events", move |_: SseContext| {
+            let channel = AnalyticsEventsChannel(Arc::clone(&shared));
+            async move { Ok(channel) }
+        })
+        .schemas(channel_schemas(None, Some("{\"$defs\":{\"AnalyticsData\":{\"properties\":{\"event\":{\"type\":\"string\"},\"properties\":{\"anyOf\":[{\"additionalProperties\":{},\"type\":\"object\"},{\"type\":\"null\"}]},\"sessionId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"},\"AnalyticsEvent\":{\"properties\":{\"data\":{\"$ref\":\"#/$defs/AnalyticsData\"},\"type\":{\"const\":\"analytics_event\"}},\"required\":[],\"type\":\"object\"}},\"anyOf\":[{\"$ref\":\"#/$defs/AnalyticsEvent\"}]}"))?),
     )?;
-    app.sse_with_schema(
-        "/orders/{orderId}/status",
-        OrderUpdatesChannel(Arc::clone(&handlers)),
-        Some(message_schema("{\"$defs\":{\"Order\":{\"properties\":{\"carrier\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"estimatedDelivery\":{\"anyOf\":[{\"format\":\"date\",\"type\":\"string\"},{\"type\":\"null\"}]},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"items\":{\"items\":{\"$ref\":\"#/$defs/OrderItemsItem\"},\"type\":\"array\"},\"status\":{\"$ref\":\"#/$defs/OrderStatus\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"trackingNumber\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}},\"required\":[\"id\",\"status\",\"timestamp\"],\"type\":\"object\"},\"OrderItemsItem\":{\"properties\":{\"id\":{\"type\":\"string\"},\"price\":{\"type\":\"number\"},\"quantity\":{\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"},\"OrderStatus\":{\"enum\":[\"pending\",\"confirmed\",\"processing\",\"shipped\",\"delivered\",\"cancelled\"],\"type\":\"string\"},\"OrderStatusEvent\":{\"properties\":{\"order\":{\"$ref\":\"#/$defs/Order\"},\"previousStatus\":{\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"const\":\"order_status\"}},\"required\":[],\"type\":\"object\"}},\"anyOf\":[{\"$ref\":\"#/$defs/OrderStatusEvent\"}]}")?),
+    let shared = Arc::clone(&handlers);
+    app.sse_route(
+        SseRoute::new("/orders/{orderId}/status", move |_: SseContext| {
+            let channel = OrderUpdatesChannel(Arc::clone(&shared));
+            async move { Ok(channel) }
+        })
+        .schemas(channel_schemas(None, Some("{\"$defs\":{\"Order\":{\"properties\":{\"carrier\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"estimatedDelivery\":{\"anyOf\":[{\"format\":\"date\",\"type\":\"string\"},{\"type\":\"null\"}]},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"items\":{\"items\":{\"$ref\":\"#/$defs/OrderItemsItem\"},\"type\":\"array\"},\"status\":{\"$ref\":\"#/$defs/OrderStatus\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"trackingNumber\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}},\"required\":[\"id\",\"status\",\"timestamp\"],\"type\":\"object\"},\"OrderItemsItem\":{\"properties\":{\"id\":{\"type\":\"string\"},\"price\":{\"type\":\"number\"},\"quantity\":{\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"},\"OrderStatus\":{\"enum\":[\"pending\",\"confirmed\",\"processing\",\"shipped\",\"delivered\",\"cancelled\"],\"type\":\"string\"},\"OrderStatusEvent\":{\"properties\":{\"order\":{\"$ref\":\"#/$defs/Order\"},\"previousStatus\":{\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"const\":\"order_status\"}},\"required\":[],\"type\":\"object\"}},\"anyOf\":[{\"$ref\":\"#/$defs/OrderStatusEvent\"}]}"))?),
     )?;
-    app.sse_with_schema(
-        "/status/feed",
-        StatusPageChannel(Arc::clone(&handlers)),
-        Some(message_schema("{\"$defs\":{\"StatusUpdate\":{\"properties\":{\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"const\":\"status_update\"},\"updates\":{\"items\":{\"$ref\":\"#/$defs/SystemStatus\"},\"type\":\"array\"}},\"required\":[],\"type\":\"object\"},\"SystemStatus\":{\"properties\":{\"affectedServices\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"component\":{\"type\":\"string\"},\"estimatedDuration\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},\"message\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"status\":{\"$ref\":\"#/$defs/SystemStatusStatus\"}},\"required\":[],\"type\":\"object\"},\"SystemStatusStatus\":{\"enum\":[\"operational\",\"degraded\",\"partial_outage\",\"major_outage\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/StatusUpdate\"}]}")?),
+    let shared = Arc::clone(&handlers);
+    app.sse_route(
+        SseRoute::new("/status/feed", move |_: SseContext| {
+            let channel = StatusPageChannel(Arc::clone(&shared));
+            async move { Ok(channel) }
+        })
+        .schemas(channel_schemas(None, Some("{\"$defs\":{\"StatusUpdate\":{\"properties\":{\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"const\":\"status_update\"},\"updates\":{\"items\":{\"$ref\":\"#/$defs/SystemStatus\"},\"type\":\"array\"}},\"required\":[],\"type\":\"object\"},\"SystemStatus\":{\"properties\":{\"affectedServices\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"component\":{\"type\":\"string\"},\"estimatedDuration\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},\"message\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"status\":{\"$ref\":\"#/$defs/SystemStatusStatus\"}},\"required\":[],\"type\":\"object\"},\"SystemStatusStatus\":{\"enum\":[\"operational\",\"degraded\",\"partial_outage\",\"major_outage\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/StatusUpdate\"}]}"))?),
     )?;
     Ok(app)
 }

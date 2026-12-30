@@ -87,5 +87,10 @@ pub fn router(suite: &WorkloadSuite, fault: Fault) -> axum::Router {
             (route, handler)
         })
         .collect();
-    build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new()).expect("the routes are valid")
+    // The upload of `multipart-1mb` is over the default body limit of 1 MiB. ~keep
+    let config = ServerConfig {
+        max_body_size: Some(2 * 1024 * 1024),
+        ..ServerConfig::default()
+    };
+    build_router_with_handlers_and_config(routes, config, Vec::new()).expect("the routes are valid")
 }

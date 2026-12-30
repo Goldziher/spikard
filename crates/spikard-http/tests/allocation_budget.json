@@ -1,0 +1,29 @@
+{
+  "commit": "f349ecd5042b2cda78ebfbd74e7b8de5b976b46c",
+  "requests": {
+    "json_get": {
+      "count": 254,
+      "bytes": 37068
+    },
+    "path_parameters": {
+      "count": 272,
+      "bytes": 38543
+    },
+    "plain_text_get": {
+      "count": 253,
+      "bytes": 36937
+    },
+    "query_parameters_15": {
+      "count": 405,
+      "bytes": 51190
+    },
+    "validated_json_post_100kb": {
+      "count": 10145,
+      "bytes": 1524633
+    },
+    "validated_json_post_1kb": {
+      "count": 371,
+      "bytes": 55043
+    }
+  }
+}
