@@ -917,6 +917,7 @@ const TS_CONFIG: &str = r#"{
 "#;
 
 const TS_SPIKARD_STUB: &str = r#"declare const process: { env: Record<string, string | undefined> };
+interface Buffer extends Uint8Array {}
 
 declare module "spikard" {
   export type RouteMetadata = {
@@ -1417,6 +1418,8 @@ const PY_SPIKARD_INIT_STUB: &str = r#"from __future__ import annotations
 from collections.abc import Callable
 from typing import Generic, TypeVar
 
+from spikard.config import ServerConfig as ServerConfig
+
 F = TypeVar("F", bound=Callable[..., object])
 T = TypeVar("T")
 
@@ -1463,6 +1466,9 @@ class App:
         return decorator
 
     get = post = put = patch = delete = head = options = trace = _route
+
+    def config(self, config: ServerConfig) -> App:
+        return self
 
     def run(self) -> None:
         return None
