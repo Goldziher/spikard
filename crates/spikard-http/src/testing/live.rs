@@ -11,6 +11,7 @@ use http_body_util::{BodyExt, Empty};
 use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use std::net::SocketAddr;
+use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -26,6 +27,9 @@ const CLOSED: &str = "the connection is closed";
 
 /// The most bytes of one event that the client keeps.
 const MAX_EVENT_BYTES: usize = 16 * 1024 * 1024;
+
+/// How long [`LiveSocket::close`] waits for the close frame to be written.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// One event as the client received it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -131,12 +135,8 @@ impl LiveSse {
 impl SseReader {
     async fn next_event(&mut self) -> Result<Option<LiveSseEvent>, String> {
         loop {
-            while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
-                let line: Vec<u8> = self.pending.drain(..=end).collect();
-                let line = String::from_utf8_lossy(&line);
-                if let Some(event) = self.line(line.trim_end_matches(['\r', '\n'])) {
-                    return Ok(Some(event));
-                }
+            if let Some(event) = self.buffered_event()? {
+                return Ok(Some(event));
             }
             let Some(body) = self.body.as_mut() else {
                 return Ok(None);
@@ -147,11 +147,33 @@ impl SseReader {
             };
             if let Ok(data) = frame.map_err(|error| error.to_string())?.into_data() {
                 self.pending.extend_from_slice(&data);
-                if self.pending.len() + self.event.data.len() > MAX_EVENT_BYTES {
-                    return Err("an event is too large".to_owned());
-                }
             }
         }
+    }
+
+    /// The next event that the bytes received so far complete.
+    ///
+    /// A frame can hold several events, so the size limit applies line by line to the event that is being read, not to
+    /// all the bytes that wait.
+    fn buffered_event(&mut self) -> Result<Option<LiveSseEvent>, String> {
+        while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
+            self.check_size(end + 1)?;
+            let line: Vec<u8> = self.pending.drain(..=end).collect();
+            let line = String::from_utf8_lossy(&line);
+            if let Some(event) = self.line(line.trim_end_matches(['\r', '\n'])) {
+                return Ok(Some(event));
+            }
+        }
+        self.check_size(self.pending.len())?;
+        Ok(None)
+    }
+
+    /// Fail when the current event and `more` bytes of it exceed the limit.
+    fn check_size(&self, more: usize) -> Result<(), String> {
+        if self.event.data.len() + more > MAX_EVENT_BYTES {
+            return Err("an event is too large".to_owned());
+        }
+        Ok(())
     }
 
     /// Read one line. A blank line completes an event.
@@ -304,6 +326,8 @@ impl LiveSocket {
     }
 
     /// Close the connection. A call of [`receive`](Self::receive) that waits returns. A second call does nothing.
+    ///
+    /// It returns after at most a second, also when the server takes no data.
     pub async fn close(&self, code: u16, reason: String) {
         if self.closed.is_cancelled() {
             return;
@@ -312,8 +336,80 @@ impl LiveSocket {
             code: CloseCode::from(code),
             reason: reason.into(),
         };
-        // This fails when the server has closed the connection already.
-        let _ = self.send(Message::Close(Some(frame))).await;
+        // First, so that a waiting `receive` returns although the write may not. ~keep
         self.closed.cancel();
+        // This fails when the server has closed the connection already, or takes no data.
+        let _ = tokio::time::timeout(CLOSE_TIMEOUT, self.send(Message::Close(Some(frame)))).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reader(pending: Vec<u8>) -> SseReader {
+        SseReader {
+            body: None,
+            pending,
+            event: LiveSseEvent::default(),
+            has_data: false,
+            last_id: None,
+            _connection: None,
+        }
+    }
+
+    #[test]
+    fn the_size_limit_ignores_the_events_that_follow() {
+        let data = "a".repeat(MAX_EVENT_BYTES - 32);
+        let next = "b".repeat(64);
+        let mut reader = reader(format!("data: {data}\n\ndata: {next}\n\n").into_bytes());
+
+        let first = reader.buffered_event().expect("within the limit").expect("an event");
+        let second = reader.buffered_event().expect("within the limit").expect("an event");
+
+        assert_eq!(first.data.len(), data.len());
+        assert_eq!(second.data, next);
+    }
+
+    #[test]
+    fn an_event_over_the_size_limit_fails_complete_or_not() {
+        let line = format!("data: {}\n", "a".repeat(MAX_EVENT_BYTES / 2));
+        let complete = format!("{line}{line}\n");
+        let unfinished = "a".repeat(MAX_EVENT_BYTES + 1);
+
+        for bytes in [complete, unfinished] {
+            assert!(reader(bytes.into_bytes()).buffered_event().is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_close_returns_when_the_server_takes_no_data() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+        let address = listener.local_addr().expect("an address");
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("a connection");
+            let socket = tokio_tungstenite::accept_async(stream).await.expect("a handshake");
+            std::future::pending::<()>().await;
+            drop(socket);
+        });
+        let socket = LiveSocket::connect(address, "/", &[]).await.expect("an open socket");
+
+        let calls = async {
+            tokio::join!(
+                // More than the socket buffers hold, so the write waits and keeps the sink. ~keep
+                tokio::time::timeout(Duration::from_secs(5), socket.send_binary(vec![0; 64 * 1024 * 1024])),
+                socket.receive(),
+                async {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    socket.close(1000, String::new()).await;
+                },
+            )
+        };
+        let (_, received, ()) = tokio::time::timeout(Duration::from_secs(10), calls)
+            .await
+            .expect("close and receive return");
+
+        assert_eq!(received, Err(CLOSED.to_owned()));
+        server.abort();
     }
 }
