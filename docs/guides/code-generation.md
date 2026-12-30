@@ -364,16 +364,34 @@ channels:
               format: date-time
 ```
 
-A channel without operations carries its messages in both directions. The generated `Handlers` trait has one method for
-the channel, which gets a message of a client and returns the answer:
+A channel without operations carries its messages in both directions. The generated `Handlers` trait creates one
+handler for each connection of the channel:
 
 ```rust
-fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Send;
+type ChatConnection: ChatHandler;
+
+fn chat(
+    &self,
+    context: WebSocketContext,
+) -> impl Future<Output = Result<Self::ChatConnection, HandlerError>> + Send;
 ```
 
-The runtime checks messages in both directions against the schemas. A Rust handler sees neither the parameters of the
-address nor the request, so no code is generated for a channel that has security requirements, or for a WebSocket
-channel on which the application only sends. A warning says so.
+`context.request()` has the path parameters, the query, the headers, the cookies and the claims of the request. An error
+refuses the client with that response. The handler is a value of its own, so its fields are the state of the connection.
+`ChatHandler` gets each message of the client and returns the answer. Its `WebSocketSender` sends at any time, also from
+`on_open` before the client sends something, or from a task that holds a clone:
+
+```rust
+fn on_message(
+    &mut self,
+    socket: &WebSocketSender,
+    message: Value,
+) -> impl Future<Output = Option<ChatMessage>> + Send;
+```
+
+The runtime checks messages in both directions against the schemas. The parameters of the address are not checked. No
+code is generated for a channel that has security requirements, or for a WebSocket channel on which the application only
+sends. A warning says so.
 
 ### Channels That Share an Address
 
@@ -401,9 +419,10 @@ other one. The other channels with the same address as the refused one get no co
 spikard generate asyncapi events-stream.asyncapi.yaml --lang rust --out ./src/events
 ```
 
-Each method of `Handlers` returns the next event of its channel, or `None` to end the stream. All clients of a channel
-share the source, so a client gets the events that no other client got. See the
-[Rust SSE API](../playbooks/streaming.md).
+For a channel of server-sent events, `Handlers` creates a handler for each client from an `SseContext`, so every client
+gets all events of its own handler. `next_event` returns the next event, or `None` to end the stream. A browser then
+connects again and sends the ID of its last event, which `context.last_event_id()` returns. Implement `event_id` to give
+your events IDs. See the [Rust SSE API](../playbooks/streaming.md).
 
 ## GraphQL Code Generation
 
