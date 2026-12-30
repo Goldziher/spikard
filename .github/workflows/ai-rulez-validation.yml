@@ -26,6 +26,14 @@ jobs:
           python3 scripts/sync_plugin_version.py --check
           python3 scripts/sync_public_skills.py --check
           python3 scripts/tests/test_public_skills.py
+      - uses: xberg-io/actions/install-bats@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - name: Test the MCP launcher and the npm packages of the CLI
+        run: |
+          node --test scripts/tests/plugin-launchers.test.mjs
+          bats crates/spikard-cli/scripts/tests/check_installation.bats
+          python3 crates/spikard-cli/scripts/tests/test_build_npm_packages.py
+          python3 crates/spikard-cli/scripts/tests/test_check_scaffold_registry.py
+          node --test crates/spikard-cli/npm/test/launcher.test.js
       - name: Verify native Pi and OpenCode SDK contracts
         run: |
           npm install --prefix .native/sdk --ignore-scripts --no-package-lock @opencode/plugin@2.0.26 @earendil-works/pi-coding-agent@1.2.0 effect@4.0.0-rc.112
@@ -71,4 +79,4 @@ jobs:
         run: |
           binary="$(python3 scripts/install_plugin_cli_fixture.py .native/cli)"
           test -n "$binary"
-          SPIKARD_TEST_BIN="$binary" uv run --no-project --python 3.11 --with mcp==1.28.1 --with PyYAML==6.0.3 python scripts/tests/test_native_mcp.py
+          SPIKARD_TEST_PUBLISHED=1 SPIKARD_TEST_BIN="$binary" uv run --no-project --python 3.11 --with mcp==1.28.1 --with PyYAML==6.0.3 python scripts/tests/test_native_mcp.py

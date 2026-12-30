@@ -134,6 +134,15 @@ async fn a_host_exception_hides_its_type_and_message_from_the_client() {
     );
 }
 
+#[tokio::test]
+async fn a_boxed_host_failure_answers_a_fixed_problem() {
+    let response =
+        respond_with(|| handler_result_from_response(Err("ValueError: refused by the handler".into()))).await;
+
+    let body = assert_problem(response, ProblemCode::InternalServerError, FIXED_DETAIL).await;
+    assert!(!body.contains("refused"), "{body}");
+}
+
 #[test]
 fn a_host_failure_is_an_internal_error_with_the_name_of_the_exception() {
     let exception = HostException {

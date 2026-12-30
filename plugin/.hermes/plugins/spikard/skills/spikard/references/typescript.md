@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:d20f71721040b6b574d050335a894e0275df219373d46edc09965e87dd7cdf71
-Source-Hash: blake3:20c089022da840c805ae014b658b2c26d62bcebee4c0fdb6129680d3414b2c9e
+Content-Hash: blake3:441510edc326a3410d3921e990f825573498d778a28c18c90ba63202d2452201
+Source-Hash: blake3:a978e6f95c9c56773bac580db4fa31853096e661fce71f5256492f5f7aeffd93
 Schema-Version: v1
 -->
 
@@ -18,9 +18,12 @@ The package is `@spikard/node`. A program is an ES module. Node.js 22.18 or late
 <!-- example: typescript/hello-world/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 app.get("/hello/{name}", async (request) => {
   return { content: { message: `Hello, ${request.params.name}!` } };
@@ -32,14 +35,13 @@ await app.run();
 - `app.get`, `app.post`, `app.put`, `app.patch`, `app.delete`, `app.head` and `app.options` take the path, an optional configuration of the route, and the handler.
 - The handler gets one request with `body`, `params`, `query`, `headers` and `cookies`. Path and query parameters are strings: convert and check them.
 - It returns `{ statusCode, content, headers }`. Every field is optional, and the status is 200 by default. A value without `content` gives an empty body.
-- The type declarations of the package describe another class `App`, without `get`, `post`, `config` and `run`. `tsc` reports these names as errors, but Node.js runs the program. Do not change a working program because of these errors.
 
 ## Validation
 
 <!-- example: typescript/validation/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 import { z } from "zod";
 
 const Order = z.object({
@@ -48,6 +50,9 @@ const Order = z.object({
 });
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 // An invalid body gets a 422 response and never reaches the handler.
 app.post("/orders", { body: Order }, async (request) => {
@@ -65,7 +70,7 @@ Only `body` is validated. The options `query` and `params` of a route have no ef
 <!-- example: typescript/auth/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -82,6 +87,9 @@ const apiKeyAuth = { keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
 const authorization = { requiredRoles: ["admin"] };
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 app.get("/account", { jwtAuth }, () => ({ content: { plan: "free" } }));
 
@@ -105,7 +113,7 @@ The configuration of a route also takes `cors`, `compression`, `bodyLimit`, `req
 <!-- example: typescript/error-handling/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 
 const orders = new Map([
   ["1", "open"],
@@ -125,6 +133,9 @@ function notFound() {
 }
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 // A handler that answers with bodies of different shapes needs the explicit response type `unknown`.
 app.get<unknown>("/orders/{order_id}", async (request) => {
@@ -175,10 +186,13 @@ The program registers them:
 <!-- example: typescript/testing/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 import { add, Numbers } from "./handlers.ts";
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 app.post("/sum", { body: Numbers }, add);
 
@@ -217,7 +231,7 @@ async function freePort(): Promise<number> {
 async function startApp(): Promise<string> {
   const port = await freePort();
   const app = spawn(process.execPath, [join(import.meta.dirname, "app.ts")], {
-    env: { ...process.env, SPIKARD_SERVER_PORT: String(port) },
+    env: { ...process.env, PORT: String(port) },
     stdio: "inherit",
   });
   const exited = once(app, "exit");

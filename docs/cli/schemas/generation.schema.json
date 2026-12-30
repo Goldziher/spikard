@@ -6,10 +6,7 @@
   "properties": {
     "diff": {
       "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"]
     },
     "dry_run": {
       "description": "Whether this is only the plan and nothing was written",
@@ -23,18 +20,12 @@
       }
     },
     "inline_code": {
-      "description": "Generated code, if no output file was requested",
-      "type": [
-        "string",
-        "null"
-      ]
+      "description": "Generated code, if it was requested instead of a file",
+      "type": ["string", "null"]
     },
     "up_to_date": {
       "description": "`true` after a successful `check`: a run would change no file",
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "type": ["boolean", "null"]
     },
     "warnings": {
       "description": "What to check although the run succeeded, such as files that were left as they are",
@@ -44,22 +35,12 @@
       }
     }
   },
-  "required": [
-    "dry_run",
-    "files",
-    "warnings"
-  ],
+  "required": ["dry_run", "files", "warnings"],
   "$defs": {
     "FileAction": {
       "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
       "type": "string",
-      "enum": [
-        "create",
-        "overwrite-generated",
-        "skip-user-owned",
-        "conflict",
-        "overwrite-forced"
-      ]
+      "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"]
     },
     "FileReport": {
       "description": "One file of a run or of its plan.",
@@ -78,11 +59,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "path",
-        "action",
-        "description"
-      ]
+      "required": ["path", "action", "description"]
     }
   }
 }

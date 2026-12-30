@@ -6,17 +6,19 @@ keeps that single source pinned to the crate version in ``Cargo.toml`` (the repo
 version source of truth), the same way ``alef sync-versions`` pins the alef-managed
 binding manifests. Run via ``mise run version:sync`` (which then regenerates the bundles);
 freshness of the generated bundles themselves is enforced by ``ai-rulez verify
---plugin`` in CI, so this script only touches the config source.
+--plugin`` in CI, so this script only writes the sources.
+
+The skill, and the npm package that the MCP launcher and the Hermes bridge run, carry the same version.
 
 Usage:
     python3 scripts/sync_plugin_version.py                 # apply
     python3 scripts/sync_plugin_version.py --check         # verify against Cargo.toml
-    python3 scripts/sync_plugin_version.py --expect X.Y.Z  # verify both equal X.Y.Z
+    python3 scripts/sync_plugin_version.py --expect X.Y.Z  # verify all of them equal X.Y.Z
 
 ``--check`` answers "does plugin/ track core?" and is the gate CI runs on `main`.
-``--expect`` additionally pins both to the version actually being released, so a
-release cannot ship a plugin bundle that lags the tag it is built from. Both exit 1
-on drift.
+``--expect`` additionally pins them to the version actually being released, and reads the
+generated bundles too, so a release cannot ship a plugin, launcher or skill that lags the
+tag it is built from. Both exit 1 on drift.
 """
 
 from __future__ import annotations
@@ -32,6 +34,22 @@ if not PLUGIN_CONFIG.exists():
 # ~keep Matches the `version` key of the `[plugin]` table only. The file also has a
 # top-level ai-rulez schema `version = "4.0"` that must never be rewritten.
 PLUGIN_VERSION_RE = re.compile(r'(\[plugin\][^\[]*?\nversion = ")([^"]*)(")', re.DOTALL)
+PLUGIN = ROOT / "plugin"
+SKILL_VERSION_RE = re.compile(r'(\n +version: ")([^"]*)(")')
+LAUNCHER_VERSION_RE = re.compile(r"(--package=@spikard/cli@)(\S+)( )")
+BRIDGE_VERSION_RE = re.compile(r'(\nCLI_PACKAGE = "@spikard/cli@)([^"]*)(")')
+SOURCES = (
+    (PLUGIN_CONFIG, PLUGIN_VERSION_RE),
+    (PLUGIN / ".ai-rulez/skills/spikard/SKILL.md", SKILL_VERSION_RE),
+    (PLUGIN_CONFIG, LAUNCHER_VERSION_RE),
+    (PLUGIN / ".ai-rulez/hermes/index.py", BRIDGE_VERSION_RE),
+)
+GENERATED = (
+    (PLUGIN / "plugin.json", re.compile(r'(\n  "version": ")([^"]*)(")')),
+    (PLUGIN / ".mcp.json", LAUNCHER_VERSION_RE),
+    (PLUGIN / ".hermes/plugins/spikard/hermes.py", BRIDGE_VERSION_RE),
+    (ROOT / "skills/spikard/SKILL.md", re.compile(r'(\n +version: "?)([^"\s]*)("?)')),
+)
 SYNC_HINT = "run `mise run version:sync` to re-pin the plugin and regenerate its bundles"
 
 
@@ -44,35 +62,32 @@ def core_version() -> str:
     return match.group(1)
 
 
-def plugin_version() -> str:
-    """Read ``[plugin].version`` from the plugin config."""
-    match = PLUGIN_VERSION_RE.search(PLUGIN_CONFIG.read_text(encoding="utf-8"))
+def find_version(path: Path, pattern: re.Pattern[str]) -> str:
+    """Read the version that ``pattern`` finds in ``path``."""
+    match = pattern.search(path.read_text(encoding="utf-8"))
     if not match:
-        sys.exit(f"could not read [plugin].version from {PLUGIN_CONFIG.relative_to(ROOT)}")
+        sys.exit(f"could not read the version from {path.relative_to(ROOT)}")
     return match.group(2)
 
 
-def transform(version: str) -> tuple[str, str]:
-    """Rewrite ``version`` inside the ``[plugin]`` table (not the top-level ai-rulez
-    schema ``version = "4.0"``) of the plugin config. Uses the native/semver form,
-    which is also what ai-rulez expects; ai-rulez renders the PEP 440 form for the
-    Hermes wheel.
+def transform(version: str, path: Path, pattern: re.Pattern[str]) -> tuple[str, str]:
+    """Return the content of ``path`` and the same content with ``version``.
+
+    In the plugin config, the pattern matches the ``[plugin]`` table and not the top-level ai-rulez
+    schema ``version = "4.0"``. The version is the native/semver form, which is also what ai-rulez
+    expects; ai-rulez renders the PEP 440 form for the Hermes wheel.
     """
-    original = PLUGIN_CONFIG.read_text(encoding="utf-8")
+    original = path.read_text(encoding="utf-8")
     # ~keep Assert the pattern matched something. ``main`` reads an unchanged file as
     # "already in sync", and a substitution that matched nothing produces exactly the same
-    # unchanged file -- so if the ``[plugin]`` table is ever reshaped, ``--check`` would keep
-    # passing while the plugin version silently stopped tracking core, and the release would
-    # ship a plugin bundle pinned to whatever version was last written by hand. Fail here
-    # instead. Do not replace this with an after-the-fact check that the file contains the
-    # expected version: that is satisfied both by a successful rewrite and by a file that was
-    # already correct for the wrong reason.
-    updated, count = PLUGIN_VERSION_RE.subn(rf"\g<1>{version}\g<3>", original, count=1)
+    # unchanged file -- so if a file is ever reshaped, ``--check`` would keep passing while
+    # its version silently stopped tracking core, and the release would ship whatever version
+    # was last written by hand. Fail here instead. Do not replace this with an after-the-fact
+    # check that the file contains the expected version: that is satisfied both by a successful
+    # rewrite and by a file that was already correct for the wrong reason.
+    updated, count = pattern.subn(rf"\g<1>{version}\g<3>", original, count=1)
     if count != 1:
-        sys.exit(
-            f"{PLUGIN_CONFIG.relative_to(ROOT)}: no [plugin].version key matched — the config "
-            f"shape changed and the plugin version is no longer being synced. {SYNC_HINT}"
-        )
+        sys.exit(f"{path.relative_to(ROOT)}: no version matched, so it is no longer being synced. {SYNC_HINT}")
     return original, updated
 
 
@@ -88,37 +103,35 @@ def parse_expect(argv: list[str]) -> str | None:
     return None
 
 
-def report_drift(expected: str, core: str, plugin: str) -> int:
-    """Print every version that disagrees with ``expected`` and fail."""
+def report_drift(expected: str, found: list[tuple[str, str]]) -> int:
+    """Print every version that disagrees with ``expected`` and return the exit code."""
+    drift = [(name, version) for name, version in found if version != expected]
+    if not drift:
+        print(f"{len(found)} versions are {expected}")
+        return 0
     print(f"plugin/core version drift — expected {expected}")
-    if core != expected:
-        print(f"  Cargo.toml [package].version -> {core}")
-    if plugin != expected:
-        print(f"  {PLUGIN_CONFIG.relative_to(ROOT)} [plugin].version -> {plugin}")
+    for name, version in drift:
+        print(f"  {name} -> {version}")
     print(SYNC_HINT)
     return 1
 
 
 def main() -> int:
-    """Synchronize or verify the plugin version against the core and release tag."""
+    """Synchronize or verify the plugin versions against the core and release tag."""
     argv = sys.argv[1:]
     expect = parse_expect(argv)
     core = core_version()
 
-    if expect is not None:
-        plugin = plugin_version()
-        if core == expect and plugin == expect:
-            print(f"plugin and core both at {expect}")
-            return 0
-        return report_drift(expect, core, plugin)
+    if expect is not None or "--check" in argv:
+        files = SOURCES if expect is None else (*SOURCES, *GENERATED)
+        found = [(str(path.relative_to(ROOT)), find_version(path, pattern)) for path, pattern in files]
+        return report_drift(expect or core, [("Cargo.toml", core), *found])
 
-    original, updated = transform(core)
-    if original == updated:
-        return 0
-    if "--check" in argv:
-        return report_drift(core, core, plugin_version())
-    PLUGIN_CONFIG.write_text(updated, encoding="utf-8")
-    print(f"synced plugin version -> {core}")
+    for path, pattern in SOURCES:
+        original, updated = transform(core, path, pattern)
+        if original != updated:
+            path.write_text(updated, encoding="utf-8")
+            print(f"synced {path.relative_to(ROOT)} -> {core}")
     return 0
 
 

@@ -13,7 +13,7 @@ pub(crate) use resolve::ServerLimits;
 
 use crate::{ApiKeyConfig, CompressionConfig, JwtConfig, LifecycleHooks, MultipartConfig, RateLimitConfig, middleware};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{BackgroundTaskConfig, HealthConfig, SecurityHeadersConfig, SseConfig, WebSocketConfig, telemetry};
+use crate::{BackgroundTaskConfig, HealthConfig, SecurityHeadersConfig, SseConfig, WebSocketConfig};
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
 use tokio::runtime::Runtime;
@@ -249,7 +249,13 @@ impl Default for ServerConfig {
             #[cfg(not(target_arch = "wasm32"))]
             health: None,
             #[cfg(not(target_arch = "wasm32"))]
-            recorded_headers: telemetry::redact::DEFAULT_RECORDED_HEADERS.map(String::from).to_vec(),
+            recorded_headers: vec![
+                "accept".to_string(),
+                "content-length".to_string(),
+                "content-type".to_string(),
+                "host".to_string(),
+                "user-agent".to_string(),
+            ],
             expose_error_details: false,
             development: false,
             response_validation: ResponseValidationMode::Off,

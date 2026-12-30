@@ -20,20 +20,22 @@ if TYPE_CHECKING:
 
 PLUGIN_NAME = "spikard"
 CLI_COMMAND = "spikard"
+# scripts/sync_plugin_version.py keeps this at the version of the plugin.
+CLI_PACKAGE = "@spikard/cli@0.18.0"
 SERVER_ARGUMENTS = ["mcp"]
 TOOL_NAMES = [
     "init_project",
+    "generate_project",
     "generate_openapi",
     "generate_asyncapi_handlers",
     "generate_jsonrpc",
     "generate_graphql",
     "generate_protobuf",
-    "generate_php_dto",
     "generate_sql",
-    "generate_asyncapi_fixtures",
-    "validate_asyncapi",
+    "validate",
     "doctor",
     "get_features",
+    "explain_error",
 ]
 DISCOVERY_TOOL = "list_tools"
 REQUEST_TIMEOUT_SECONDS = 300
@@ -46,6 +48,15 @@ def error_details(error: BaseException) -> str:
     return str(error)[:1024]
 
 
+def cli_command() -> list[str] | None:
+    """Find the CLI on PATH, else run its npm package."""
+    if command := shutil.which(CLI_COMMAND):
+        return [command]
+    if npx := shutil.which("npx"):
+        return [npx, "--yes", f"--package={CLI_PACKAGE}", "--", CLI_COMMAND]
+    return None
+
+
 async def call_tool(arguments: dict[str, object], **_kwargs: object) -> dict[str, object]:
     """Call one supported MCP tool using the installed local CLI."""
     if not isinstance(arguments, dict) or set(arguments) - {"tool", "tool_arguments"}:
@@ -54,11 +65,14 @@ async def call_tool(arguments: dict[str, object], **_kwargs: object) -> dict[str
     parameters = arguments.get("tool_arguments", {})
     if tool not in [*TOOL_NAMES, DISCOVERY_TOOL] or not isinstance(parameters, dict):
         return {"error": "Choose a supported tool and provide an object of tool_arguments."}
-    command = shutil.which(CLI_COMMAND)
+    command = cli_command()
     if command is None:
-        return {"error": f"Install {CLI_COMMAND} with MCP support and put it on PATH; see the plugin README."}
+        return {
+            "error": "Install the Spikard CLI: brew install goldziher/tap/spikard, or cargo binstall spikard-cli. "
+            "The plugin README lists other ways."
+        }
 
-    server = StdioServerParameters(command=command, args=SERVER_ARGUMENTS, env=os.environ.copy())
+    server = StdioServerParameters(command=command[0], args=[*command[1:], *SERVER_ARGUMENTS], env=os.environ.copy())
     try:
         async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
             async with (
@@ -89,7 +103,7 @@ def register(ctx: PluginContext) -> None:
         metadata = yaml.safe_load(frontmatter)
         ctx.register_skill(metadata["name"], path, description=metadata["description"])
     name = PLUGIN_NAME.replace("-", "_") + "_call"
-    description = f"Call a {PLUGIN_NAME} tool on the installed local MCP server. Select list_tools to inspect request schemas; use namespaced skills for workflows."
+    description = f"Call a {PLUGIN_NAME} tool on the local MCP server. Select list_tools to inspect request schemas; use namespaced skills for workflows."
     schema = {
         "name": name,
         "description": description,

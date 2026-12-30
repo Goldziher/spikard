@@ -178,6 +178,19 @@ def extract_schemas(
     return request_schema, response_schema
 
 
+def _field_schema(field_type: Any) -> dict[str, Any]:
+    """Return the schema of one field of a dataclass or NamedTuple, ``{}`` when its type has none.
+
+    :func:`extract_json_schema` returns ``None`` for a primitive, because a handler that returns one
+    has no schema. A field needs its type, or the core accepts any value for it. ~keep
+    """
+    primitives = ((str, "string"), (int, "integer"), (float, "number"), (bool, "boolean"))
+    for primitive, name in primitives:
+        if field_type is primitive:
+            return {"type": name}
+    return extract_json_schema(field_type) or {}
+
+
 def extract_json_schema(schema_source: Any) -> dict[str, Any] | None:  # noqa: C901, PLR0911, PLR0912, PLR0915
     """Extract JSON Schema from various Python schema sources.
 
@@ -293,9 +306,7 @@ def extract_json_schema(schema_source: Any) -> dict[str, Any] | None:  # noqa: C
                     args = get_args(field_type)
                     is_optional_type = type(None) in args
 
-                field_schema = extract_json_schema(field_type)
-                if field_schema:
-                    properties[field.name] = field_schema
+                properties[field.name] = _field_schema(field_type)
 
                 if not has_default and not is_optional_type:
                     required.append(field.name)
@@ -317,24 +328,7 @@ def extract_json_schema(schema_source: Any) -> dict[str, Any] | None:  # noqa: C
             required = [f for f in schema_source._fields if f not in field_defaults]
 
             for field_name in schema_source._fields:
-                field_type = type_hints.get(field_name)
-                if field_type:
-                    if field_type is str:
-                        properties[field_name] = {"type": "string"}
-                    elif field_type is int:
-                        properties[field_name] = {"type": "integer"}
-                    elif field_type is float:
-                        properties[field_name] = {"type": "number"}
-                    elif field_type is bool:
-                        properties[field_name] = {"type": "boolean"}
-                    else:
-                        field_schema = extract_json_schema(field_type)
-                        if field_schema:
-                            properties[field_name] = field_schema
-                        else:
-                            properties[field_name] = {}
-                else:
-                    properties[field_name] = {}
+                properties[field_name] = _field_schema(type_hints.get(field_name))
 
             return {
                 "type": "object",

@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:a1ff4f7ac44e85c08f32557e9dad2eac933998680d8d87468951926514294ded
-Source-Hash: blake3:20c089022da840c805ae014b658b2c26d62bcebee4c0fdb6129680d3414b2c9e
+Content-Hash: blake3:effc655d3ddb75374c537ef8f244677ec60ffb7b49d0cd3da6e1f90616bb20e3
+Source-Hash: blake3:a978e6f95c9c56773bac580db4fa31853096e661fce71f5256492f5f7aeffd93
 Schema-Version: v1
 -->
 
@@ -20,7 +20,7 @@ Run a program with `ruby app.rb`. It listens on `http://127.0.0.1:8000`.
 ```ruby
 require "spikard"
 
-app = Spikard::App.new
+app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
 
 app.get("/hello/{name}") do |name:|
   {message: "Hello, #{name}!"}
@@ -53,7 +53,7 @@ class Order < Dry::Struct
   attribute :quantity, Types::Integer
 end
 
-app = Spikard::App.new
+app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
 
 # An invalid body gets a 422 response and never reaches the handler.
 app.post("/orders", body: Order) do |order|
@@ -84,7 +84,7 @@ jwt = Spikard::JwtConfig.new(key: Spikard::JwtKeySourceSecret.new(secret: requir
 api_key = Spikard::ApiKeyConfig.new(keys: [required_env("API_KEY")], header_name: "x-api-key")
 admins = Spikard::AuthorizationConfig.new(required_roles: ["admin"])
 
-app = Spikard::App.new
+app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
 
 app.get("/account", middleware: {jwt_auth: jwt}) do
   {plan: "free"}
@@ -105,7 +105,7 @@ app.run
 
 ## Configuration
 
-Pass a `Spikard::ServerConfig` to the constructor, for example `Spikard::App.new(Spikard::ServerConfig.new(host: "0.0.0.0", port: 8080))`. `max_body_size` and `request_timeout` are options of the same class.
+Pass a `Spikard::ServerConfig` to the constructor, for example `Spikard::App.new(Spikard::ServerConfig.new(host: "0.0.0.0", port: 8080))`. `max_body_size` and `response_headers_timeout_ms` are options of the same class.
 
 ## Errors
 
@@ -129,7 +129,7 @@ def not_found
   problem(404, "https://example.com/problems/no-order", "Order Not Found", "There is no such order")
 end
 
-app = Spikard::App.new
+app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
 
 app.get("/orders/{order_id}") do |order_id:|
   status = ORDERS[order_id]
@@ -182,7 +182,7 @@ module Calculator
   end
 end
 
-app = Spikard::App.new
+app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
 
 app.post("/sum", body: Numbers, &Calculator.method(:add))
 
@@ -215,7 +215,7 @@ RSpec.describe Calculator do
 
     around do |example|
       app = File.expand_path("../app.rb", __dir__)
-      pid = Process.spawn({"SPIKARD_SERVER_PORT" => port.to_s}, RbConfig.ruby, app)
+      pid = Process.spawn({"PORT" => port.to_s}, RbConfig.ruby, app)
       wait_for_server
       example.run
     ensure

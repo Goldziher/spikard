@@ -319,7 +319,7 @@ mod tests {
     };
     use std::collections::BTreeMap;
 
-    /// Create a basic ProtobufSchema for testing
+    /// Create a basic `ProtobufSchema` for testing
     fn create_test_schema(package: &str) -> ProtobufSchema {
         ProtobufSchema {
             package: Some(package.to_string()),
@@ -341,7 +341,7 @@ mod tests {
                 .enumerate()
                 .map(|(i, (field_name, field_type, label))| FieldDef {
                     name: field_name.to_string(),
-                    number: (i + 1) as u32,
+                    number: u32::try_from(i + 1).expect("a test message has few fields"),
                     field_type,
                     label,
                     oneof: None,
@@ -671,6 +671,7 @@ mod tests {
 
     /// Verify that protobuf types are correctly mapped to Python types.
     /// Tests all scalar types and complex types with various field labels.
+    #[allow(clippy::too_many_lines, reason = "one table of types")]
     #[test]
     fn test_type_mapping_correctness() {
         let message = MessageDef {

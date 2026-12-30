@@ -33,6 +33,12 @@ use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use spikard_core::{RouteTool, ToolError, di, tool_definitions};
 pub use spikard_core::{ToolAnnotations, ToolDefinition, ToolInfo};
+
+/// The path under which the generated bindings name [`SecretString`] (xberg-io/alef#1429).
+#[doc(hidden)]
+pub mod secret {
+    pub use super::SecretString;
+}
 pub use spikard_graphql::{
     FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig, SchemaConfig, schema_full,
     schema_query_mutation, schema_query_only,
@@ -1303,7 +1309,7 @@ mod tests {
         let mut app = App::new();
         app.grpc_service(service, config).expect("a new service");
 
-        let error = app.into_router().err().expect("no call is possible");
+        let error = app.into_router().expect_err("no call is possible");
 
         assert!(error.to_string().contains("grpc.max_concurrent_streams"), "{error}");
     }

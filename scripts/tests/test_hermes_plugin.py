@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 SERVER_SOURCE = 'from mcp.server.fastmcp import FastMCP\nserver = FastMCP("plugin-contract")\n@server.tool()\ndef echo(value: str) -> str:\n    return value\nserver.run(transport="stdio")\n'
 
@@ -21,6 +22,7 @@ class HermesBridgeTests(unittest.IsolatedAsyncioTestCase):
         server = Path(self.directory.name) / "server.py"
         server.write_text(SERVER_SOURCE)
         root = Path(__file__).resolve().parents[2]
+        self.plugin_version = json.loads((root / "plugin/plugin.json").read_text())["version"]
         adapter = root / "plugin/.hermes/plugins/spikard/hermes.py"
         spec = importlib.util.spec_from_file_location("tested_hermes_adapter", adapter)
         assert spec is not None and spec.loader is not None
@@ -79,11 +81,27 @@ class HermesBridgeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_should_report_the_missing_cli(self) -> None:
         """Report an actionable installation error without spawning a process."""
-        self.adapter.CLI_COMMAND = "missing-cli-for-plugin-contract"
-        result = await self.adapter.call_tool({"tool": "echo"})
+        with mock.patch.object(self.adapter.shutil, "which", return_value=None):
+            result = await self.adapter.call_tool({"tool": "echo"})
         assert result == {
-            "error": "Install missing-cli-for-plugin-contract with MCP support and put it on PATH; see the plugin README."
+            "error": "Install the Spikard CLI: brew install goldziher/tap/spikard, or cargo binstall spikard-cli. "
+            "The plugin README lists other ways."
         }
+
+    async def test_should_run_the_npm_package_without_a_cli_on_path(self) -> None:
+        """A user without the CLI needs Node.js only, and gets the version of the plugin."""
+        self.adapter.CLI_COMMAND = "spikard"
+        on_path = {"npx": "/bin/npx"}
+        with mock.patch.object(self.adapter.shutil, "which", side_effect=on_path.get):
+            command = self.adapter.cli_command()
+        assert command == ["/bin/npx", "--yes", f"--package={self.adapter.CLI_PACKAGE}", "--", "spikard"]
+        assert f"@spikard/cli@{self.plugin_version}" == self.adapter.CLI_PACKAGE
+
+    async def test_should_prefer_the_cli_on_path(self) -> None:
+        """The version a user installed wins."""
+        self.adapter.CLI_COMMAND = "spikard"
+        with mock.patch.object(self.adapter.shutil, "which", side_effect=lambda name: f"/bin/{name}"):
+            assert self.adapter.cli_command() == ["/bin/spikard"]
 
 
 if __name__ == "__main__":

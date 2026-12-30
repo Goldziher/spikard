@@ -19,9 +19,6 @@ public func graphQlRouteConfigPath<GenericIntoRustString: IntoRustString>(_ clie
 public func graphQlRouteConfigMethod<GenericIntoRustString: IntoRustString>(_ client: GraphQLRouteConfigRef, _ method: GenericIntoRustString) -> GraphQLRouteConfig {
     GraphQLRouteConfig(ptr: __swift_bridge__$graph_ql_route_config_method(client.ptr, { let rustString = method.intoRustString(); rustString.isOwned = false; return rustString.ptr }()))
 }
-public func graphQlRouteConfigEnablePlayground(_ client: GraphQLRouteConfigRef, _ enable: Bool) -> GraphQLRouteConfig {
-    GraphQLRouteConfig(ptr: __swift_bridge__$graph_ql_route_config_enable_playground(client.ptr, enable))
-}
 public func graphQlRouteConfigDescription<GenericIntoRustString: IntoRustString>(_ client: GraphQLRouteConfigRef, _ description: GenericIntoRustString) -> GraphQLRouteConfig {
     GraphQLRouteConfig(ptr: __swift_bridge__$graph_ql_route_config_description(client.ptr, { let rustString = description.intoRustString(); rustString.isOwned = false; return rustString.ptr }()))
 }
@@ -31,23 +28,20 @@ public func graphQlRouteConfigGetPath(_ client: GraphQLRouteConfigRef) -> RustSt
 public func graphQlRouteConfigGetMethod(_ client: GraphQLRouteConfigRef) -> RustString {
     RustString(ptr: __swift_bridge__$graph_ql_route_config_get_method(client.ptr))
 }
-public func graphQlRouteConfigIsPlaygroundEnabled(_ client: GraphQLRouteConfigRef) -> Bool {
-    __swift_bridge__$graph_ql_route_config_is_playground_enabled(client.ptr)
-}
 public func graphQlRouteConfigGetDescription(_ client: GraphQLRouteConfigRef) -> RustString {
     RustString(ptr: __swift_bridge__$graph_ql_route_config_get_description(client.ptr))
 }
-public func handler_result_noop(_ client: HandlerResultRef) {
-    __swift_bridge__$handler_result_noop(client.ptr)
+public func problemDetailsWithDetailFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString, _ detail: GenericIntoRustString) throws -> RustString {
+    try { let val = __swift_bridge__$problem_details_with_detail_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = detail.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return RustString(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
-public func hook_registry_noop(_ client: HookRegistryRef) {
-    __swift_bridge__$hook_registry_noop(client.ptr)
+public func problemDetailsWithInstanceFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString, _ instance: GenericIntoRustString) throws -> RustString {
+    try { let val = __swift_bridge__$problem_details_with_instance_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = instance.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return RustString(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
-public func request_noop(_ client: RequestRef) {
-    __swift_bridge__$request_noop(client.ptr)
+public func problemDetailsToJsonFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> RustString {
+    try { let val = __swift_bridge__$problem_details_to_json_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return RustString(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
-public func request_data_noop(_ client: RequestDataRef) {
-    __swift_bridge__$request_data_noop(client.ptr)
+public func problemDetailsToJsonPrettyFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> RustString {
+    try { let val = __swift_bridge__$problem_details_to_json_pretty_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return RustString(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func responseSetHeaderFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString, _ key: GenericIntoRustString, _ value: GenericIntoRustString) throws -> RustString {
     try { let val = __swift_bridge__$response_set_header_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = key.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = value.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return RustString(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
@@ -79,8 +73,14 @@ public func routeBuilderCompression(_ client: RouteBuilderRef, _ compression: Co
 public func routeBuilderBodyLimit(_ client: RouteBuilderRef, _ max_bytes: UInt) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_body_limit(client.ptr, max_bytes))
 }
+public func routeBuilderMultipart(_ client: RouteBuilderRef, _ multipart: MultipartConfig) -> RouteBuilder {
+    RouteBuilder(ptr: __swift_bridge__$route_builder_multipart(client.ptr, {multipart.isOwned = false; return multipart.ptr;}()))
+}
 public func routeBuilderRequestTimeout(_ client: RouteBuilderRef, _ seconds: UInt64) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_request_timeout(client.ptr, seconds))
+}
+public func routeBuilderStreamIdleTimeoutMs(_ client: RouteBuilderRef, _ millis: UInt64) -> RouteBuilder {
+    RouteBuilder(ptr: __swift_bridge__$route_builder_stream_idle_timeout_ms(client.ptr, millis))
 }
 public func routeBuilderRateLimit(_ client: RouteBuilderRef, _ rate_limit: RateLimitConfig) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_rate_limit(client.ptr, {rate_limit.isOwned = false; return rate_limit.ptr;}()))
@@ -88,10 +88,10 @@ public func routeBuilderRateLimit(_ client: RouteBuilderRef, _ rate_limit: RateL
 public func routeBuilderRequestId(_ client: RouteBuilderRef, _ enabled: Bool) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_request_id(client.ptr, enabled))
 }
-public func routeBuilderJwtAuth(_ client: RouteBuilderRef, _ config: JwtAuthConfig) -> RouteBuilder {
+public func routeBuilderJwtAuth(_ client: RouteBuilderRef, _ config: JwtConfig) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_jwt_auth(client.ptr, {config.isOwned = false; return config.ptr;}()))
 }
-public func routeBuilderApiKeyAuth(_ client: RouteBuilderRef, _ config: ApiKeyAuthConfig) -> RouteBuilder {
+public func routeBuilderApiKeyAuth(_ client: RouteBuilderRef, _ config: ApiKeyConfig) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_api_key_auth(client.ptr, {config.isOwned = false; return config.ptr;}()))
 }
 public func routeBuilderAuthorization(_ client: RouteBuilderRef, _ config: AuthorizationConfig) -> RouteBuilder {
@@ -106,17 +106,14 @@ public func routeBuilderJsonrpcMethod(_ client: RouteBuilderRef, _ info: JsonRpc
 public func routeBuilderOpenrpcSpec<GenericIntoRustString: IntoRustString>(_ client: RouteBuilderRef, _ spec: GenericIntoRustString) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_openrpc_spec(client.ptr, { let rustString = spec.intoRustString(); rustString.isOwned = false; return rustString.ptr }()))
 }
+public func routeBuilderTool(_ client: RouteBuilderRef, _ tool: ToolInfo) -> RouteBuilder {
+    RouteBuilder(ptr: __swift_bridge__$route_builder_tool(client.ptr, {tool.isOwned = false; return tool.ptr;}()))
+}
 public func routeBuilderSync(_ client: RouteBuilderRef) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_sync(client.ptr))
 }
 public func routeBuilderHandlerDependencies<GenericIntoRustString: IntoRustString>(_ client: RouteBuilderRef, _ dependencies: RustVec<GenericIntoRustString>) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_handler_dependencies(client.ptr, { let val = dependencies; val.isOwned = false; return val.ptr }()))
-}
-public func sseEventWithIdFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString, _ id: GenericIntoRustString) throws -> RustString {
-    try { let val = __swift_bridge__$sse_event_with_id_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = id.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return RustString(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
-}
-public func sseEventWithRetryFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString, _ retry_ms: UInt64) throws -> RustString {
-    try { let val = __swift_bridge__$sse_event_with_retry_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), retry_ms); if val.is_ok { return RustString(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func uploadFileAsBytesFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> RustString {
     try { let val = __swift_bridge__$upload_file_as_bytes_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return RustString(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
@@ -151,9 +148,6 @@ public func routeBuilderNew<GenericIntoRustString: IntoRustString>(_ method: Met
 public func routeBuilderRawPtr(_ client: RouteBuilderRefMut) -> UInt {
     __swift_bridge__$route_builder_raw_ptr(client.ptr)
 }
-public func apiKeyAuthConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ApiKeyAuthConfig {
-    try { let val = __swift_bridge__$api_key_auth_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ApiKeyAuthConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
-}
 public func apiKeyConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ApiKeyConfig {
     try { let val = __swift_bridge__$api_key_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ApiKeyConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
@@ -178,26 +172,23 @@ public func contactInfoFromJson<GenericIntoRustString: IntoRustString>(_ json: G
 public func corsConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> CorsConfig {
     try { let val = __swift_bridge__$cors_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return CorsConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
-public func fieldErrorSpecFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> FieldErrorSpec {
-    try { let val = __swift_bridge__$field_error_spec_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return FieldErrorSpec(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
-}
 public func fullSchemaConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> FullSchemaConfig {
     try { let val = __swift_bridge__$full_schema_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return FullSchemaConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func graphQlRouteConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> GraphQLRouteConfig {
     try { let val = __swift_bridge__$graph_ql_route_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return GraphQLRouteConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
-public func grpcConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> GrpcConfig {
-    try { let val = __swift_bridge__$grpc_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return GrpcConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+public func healthConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> HealthConfig {
+    try { let val = __swift_bridge__$health_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return HealthConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func hstsConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> HstsConfig {
+    try { let val = __swift_bridge__$hsts_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return HstsConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func jsonRpcConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> JsonRpcConfig {
     try { let val = __swift_bridge__$json_rpc_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return JsonRpcConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func jsonRpcMethodInfoFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> JsonRpcMethodInfo {
     try { let val = __swift_bridge__$json_rpc_method_info_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return JsonRpcMethodInfo(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
-}
-public func jwtAuthConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> JwtAuthConfig {
-    try { let val = __swift_bridge__$jwt_auth_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return JwtAuthConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func jwtConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> JwtConfig {
     try { let val = __swift_bridge__$jwt_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return JwtConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
@@ -211,6 +202,9 @@ public func lifecycleHookRefFromJson<GenericIntoRustString: IntoRustString>(_ js
 public func lifecycleHooksConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> LifecycleHooksConfig {
     try { let val = __swift_bridge__$lifecycle_hooks_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return LifecycleHooksConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
+public func multipartConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> MultipartConfig {
+    try { let val = __swift_bridge__$multipart_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return MultipartConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
 public func openApiConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> OpenApiConfig {
     try { let val = __swift_bridge__$open_api_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return OpenApiConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
@@ -222,6 +216,12 @@ public func parsedMessageFromJson<GenericIntoRustString: IntoRustString>(_ json:
 }
 public func parsedOperationFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ParsedOperation {
     try { let val = __swift_bridge__$parsed_operation_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ParsedOperation(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func problemDetailsFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ProblemDetails {
+    try { let val = __swift_bridge__$problem_details_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ProblemDetails(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func problemFieldErrorFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ProblemFieldError {
+    try { let val = __swift_bridge__$problem_field_error_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ProblemFieldError(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func queryMutationConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> QueryMutationConfig {
     try { let val = __swift_bridge__$query_mutation_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return QueryMutationConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
@@ -238,20 +238,26 @@ public func responseFromJson<GenericIntoRustString: IntoRustString>(_ json: Gene
 public func schemaConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> SchemaConfig {
     try { let val = __swift_bridge__$schema_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return SchemaConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
+public func securityHeadersConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> SecurityHeadersConfig {
+    try { let val = __swift_bridge__$security_headers_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return SecurityHeadersConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
 public func serverConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ServerConfig {
     try { let val = __swift_bridge__$server_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ServerConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func serverInfoFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ServerInfo {
     try { let val = __swift_bridge__$server_info_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ServerInfo(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
-public func sseEventFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> SseEvent {
-    try { let val = __swift_bridge__$sse_event_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return SseEvent(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+public func sseConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> SseConfig {
+    try { let val = __swift_bridge__$sse_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return SseConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func staticFilesConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> StaticFilesConfig {
     try { let val = __swift_bridge__$static_files_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return StaticFilesConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
-public func dynamicSchemaConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> DynamicSchemaConfig {
-    try { let val = __swift_bridge__$dynamic_schema_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return DynamicSchemaConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+public func toolInfoFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ToolInfo {
+    try { let val = __swift_bridge__$tool_info_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ToolInfo(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func webSocketConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> WebSocketConfig {
+    try { let val = __swift_bridge__$web_socket_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return WebSocketConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func parseResultFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ParseResult {
     try { let val = __swift_bridge__$parse_result_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ParseResult(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
@@ -262,14 +268,29 @@ public func requestIdConfigFromJson<GenericIntoRustString: IntoRustString>(_ jso
 public func uploadFileFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> UploadFile {
     try { let val = __swift_bridge__$upload_file_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return UploadFile(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
+public func frameOptionsFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> FrameOptions {
+    try { let val = __swift_bridge__$frame_options_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return FrameOptions(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func jwtAlgorithmFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> JwtAlgorithm {
+    try { let val = __swift_bridge__$jwt_algorithm_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return JwtAlgorithm(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func jwtKeySourceFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> JwtKeySource {
+    try { let val = __swift_bridge__$jwt_key_source_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return JwtKeySource(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
 public func methodFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> Method {
     try { let val = __swift_bridge__$method_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return Method(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
+public func rateLimitKeyFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> RateLimitKey {
+    try { let val = __swift_bridge__$rate_limit_key_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return RateLimitKey(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func referrerPolicyFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ReferrerPolicy {
+    try { let val = __swift_bridge__$referrer_policy_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ReferrerPolicy(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func responseValidationModeFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ResponseValidationMode {
+    try { let val = __swift_bridge__$response_validation_mode_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ResponseValidationMode(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
 public func securitySchemeInfoFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> SecuritySchemeInfo {
     try { let val = __swift_bridge__$security_scheme_info_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return SecuritySchemeInfo(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
-}
-public func __alef_phantom_vec_api_key_auth_config() -> RustVec<ApiKeyAuthConfig> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_api_key_auth_config())
 }
 public func __alef_phantom_vec_api_key_config() -> RustVec<ApiKeyConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_api_key_config())
@@ -295,35 +316,20 @@ public func __alef_phantom_vec_contact_info() -> RustVec<ContactInfo> {
 public func __alef_phantom_vec_cors_config() -> RustVec<CorsConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_cors_config())
 }
-public func __alef_phantom_vec_dynamic_schema_config() -> RustVec<DynamicSchemaConfig> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_dynamic_schema_config())
-}
-public func __alef_phantom_vec_field_error_spec() -> RustVec<FieldErrorSpec> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_field_error_spec())
-}
 public func __alef_phantom_vec_full_schema_config() -> RustVec<FullSchemaConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_full_schema_config())
 }
 public func __alef_phantom_vec_graph_ql_route_config() -> RustVec<GraphQLRouteConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_graph_ql_route_config())
 }
-public func __alef_phantom_vec_grpc_config() -> RustVec<GrpcConfig> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_grpc_config())
-}
-public func __alef_phantom_vec_handler_result() -> RustVec<HandlerResult> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_handler_result())
-}
-public func __alef_phantom_vec_hook_registry() -> RustVec<HookRegistry> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_hook_registry())
+public func __alef_phantom_vec_hsts_config() -> RustVec<HstsConfig> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_hsts_config())
 }
 public func __alef_phantom_vec_json_rpc_config() -> RustVec<JsonRpcConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_json_rpc_config())
 }
 public func __alef_phantom_vec_json_rpc_method_info() -> RustVec<JsonRpcMethodInfo> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_json_rpc_method_info())
-}
-public func __alef_phantom_vec_jwt_auth_config() -> RustVec<JwtAuthConfig> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_jwt_auth_config())
 }
 public func __alef_phantom_vec_jwt_config() -> RustVec<JwtConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_jwt_config())
@@ -337,11 +343,11 @@ public func __alef_phantom_vec_lifecycle_hook_ref() -> RustVec<LifecycleHookRef>
 public func __alef_phantom_vec_lifecycle_hooks_config() -> RustVec<LifecycleHooksConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_lifecycle_hooks_config())
 }
+public func __alef_phantom_vec_multipart_config() -> RustVec<MultipartConfig> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_multipart_config())
+}
 public func __alef_phantom_vec_open_api_config() -> RustVec<OpenApiConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_open_api_config())
-}
-public func __alef_phantom_vec_parse_request() -> RustVec<ParseRequest> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_parse_request())
 }
 public func __alef_phantom_vec_parse_result() -> RustVec<ParseResult> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_parse_result())
@@ -355,6 +361,12 @@ public func __alef_phantom_vec_parsed_message() -> RustVec<ParsedMessage> {
 public func __alef_phantom_vec_parsed_operation() -> RustVec<ParsedOperation> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_parsed_operation())
 }
+public func __alef_phantom_vec_problem_details() -> RustVec<ProblemDetails> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_problem_details())
+}
+public func __alef_phantom_vec_problem_field_error() -> RustVec<ProblemFieldError> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_problem_field_error())
+}
 public func __alef_phantom_vec_query_mutation_config() -> RustVec<QueryMutationConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_query_mutation_config())
 }
@@ -363,12 +375,6 @@ public func __alef_phantom_vec_query_only_config() -> RustVec<QueryOnlyConfig> {
 }
 public func __alef_phantom_vec_rate_limit_config() -> RustVec<RateLimitConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_rate_limit_config())
-}
-public func __alef_phantom_vec_request() -> RustVec<Request> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_request())
-}
-public func __alef_phantom_vec_request_data() -> RustVec<RequestData> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_request_data())
 }
 public func __alef_phantom_vec_request_id_config() -> RustVec<RequestIdConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_request_id_config())
@@ -382,26 +388,38 @@ public func __alef_phantom_vec_route_builder() -> RustVec<RouteBuilder> {
 public func __alef_phantom_vec_schema_config() -> RustVec<SchemaConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_schema_config())
 }
+public func __alef_phantom_vec_security_headers_config() -> RustVec<SecurityHeadersConfig> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_security_headers_config())
+}
 public func __alef_phantom_vec_server_config() -> RustVec<ServerConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_server_config())
 }
 public func __alef_phantom_vec_server_info() -> RustVec<ServerInfo> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_server_info())
 }
-public func __alef_phantom_vec_sse_event() -> RustVec<SseEvent> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_sse_event())
+public func __alef_phantom_vec_sse_config() -> RustVec<SseConfig> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_sse_config())
 }
 public func __alef_phantom_vec_static_files_config() -> RustVec<StaticFilesConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_static_files_config())
 }
+public func __alef_phantom_vec_tool_info() -> RustVec<ToolInfo> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_tool_info())
+}
 public func __alef_phantom_vec_upload_file() -> RustVec<UploadFile> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_upload_file())
 }
-public func __alef_phantom_vec_validate_request() -> RustVec<ValidateRequest> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_validate_request())
+public func __alef_phantom_vec_web_socket_config() -> RustVec<WebSocketConfig> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_web_socket_config())
 }
-public func __alef_phantom_vec_validation_response() -> RustVec<ValidationResponse> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_validation_response())
+public func __alef_phantom_vec_frame_options() -> RustVec<FrameOptions> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_frame_options())
+}
+public func __alef_phantom_vec_jwt_algorithm() -> RustVec<JwtAlgorithm> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_jwt_algorithm())
+}
+public func __alef_phantom_vec_jwt_key_source() -> RustVec<JwtKeySource> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_jwt_key_source())
 }
 public func __alef_phantom_vec_lifecycle_hook_phase() -> RustVec<LifecycleHookPhase> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_lifecycle_hook_phase())
@@ -409,11 +427,20 @@ public func __alef_phantom_vec_lifecycle_hook_phase() -> RustVec<LifecycleHookPh
 public func __alef_phantom_vec_method() -> RustVec<Method> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_method())
 }
+public func __alef_phantom_vec_rate_limit_key() -> RustVec<RateLimitKey> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_rate_limit_key())
+}
+public func __alef_phantom_vec_referrer_policy() -> RustVec<ReferrerPolicy> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_referrer_policy())
+}
+public func __alef_phantom_vec_response_validation_mode() -> RustVec<ResponseValidationMode> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_response_validation_mode())
+}
 public func __alef_phantom_vec_security_scheme_info() -> RustVec<SecuritySchemeInfo> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_security_scheme_info())
 }
-public func __alef_phantom_vec_testing_sse_event() -> RustVec<TestingSseEvent> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_testing_sse_event())
+public func __alef_phantom_vec_health_config() -> RustVec<HealthConfig> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_health_config())
 }
 
 public class AlefBridgeError: AlefBridgeErrorRefMut {
@@ -516,94 +543,6 @@ extension AlefBridgeError: Vectorizable {
 }
 
 
-public class ApiKeyAuthConfig: ApiKeyAuthConfigRefMut {
-    public var isOwned: Bool = true
-
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-
-    deinit {
-        if isOwned {
-            __swift_bridge__$ApiKeyAuthConfig$_free(ptr)
-        }
-    }
-}
-public class ApiKeyAuthConfigRefMut: ApiKeyAuthConfigRef {
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-}
-public class ApiKeyAuthConfigRef {
-    public var ptr: UnsafeMutableRawPointer
-
-    public init(ptr: UnsafeMutableRawPointer) {
-        self.ptr = ptr
-    }
-}
-extension ApiKeyAuthConfigRef {
-    public func enabled() -> Bool {
-        __swift_bridge__$ApiKeyAuthConfig$enabled(ptr)
-    }
-
-    public func __alef_owned_vec_keys() -> RustVec<RustString> {
-        RustVec(ptr: __swift_bridge__$ApiKeyAuthConfig$keys(ptr))
-    }
-
-    public func headerName() -> RustString {
-        RustString(ptr: __swift_bridge__$ApiKeyAuthConfig$header_name(ptr))
-    }
-}
-extension ApiKeyAuthConfig: Vectorizable {
-    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_ApiKeyAuthConfig$new()
-    }
-
-    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_ApiKeyAuthConfig$drop(vecPtr)
-    }
-
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ApiKeyAuthConfig) {
-        __swift_bridge__$Vec_ApiKeyAuthConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
-    }
-
-    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_ApiKeyAuthConfig$pop(vecPtr)
-        if pointer == nil {
-            return nil
-        } else {
-            return (ApiKeyAuthConfig(ptr: pointer!) as! Self)
-        }
-    }
-
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ApiKeyAuthConfigRef> {
-        let pointer = __swift_bridge__$Vec_ApiKeyAuthConfig$get(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return ApiKeyAuthConfigRef(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ApiKeyAuthConfigRefMut> {
-        let pointer = __swift_bridge__$Vec_ApiKeyAuthConfig$get_mut(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return ApiKeyAuthConfigRefMut(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ApiKeyAuthConfigRef> {
-        UnsafePointer<ApiKeyAuthConfigRef>(OpaquePointer(__swift_bridge__$Vec_ApiKeyAuthConfig$as_ptr(vecPtr)))
-    }
-
-    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_ApiKeyAuthConfig$len(vecPtr)
-    }
-}
-
-
 public class ApiKeyConfig: ApiKeyConfigRefMut {
     public var isOwned: Bool = true
 
@@ -615,6 +554,11 @@ public class ApiKeyConfig: ApiKeyConfigRefMut {
         if isOwned {
             __swift_bridge__$ApiKeyConfig$_free(ptr)
         }
+    }
+}
+extension ApiKeyConfig {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ keys: RustVec<GenericIntoRustString>, _ header_name: Optional<GenericIntoRustString>, _ query_parameter: Optional<GenericIntoRustString>) {
+        self.init(ptr: __swift_bridge__$ApiKeyConfig$new({ let val = keys; val.isOwned = false; return val.ptr }(), { if let rustString = optionalStringIntoRustString(header_name) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let rustString = optionalStringIntoRustString(query_parameter) { rustString.isOwned = false; return rustString.ptr } else { return nil } }()))
     }
 }
 public class ApiKeyConfigRefMut: ApiKeyConfigRef {
@@ -634,8 +578,12 @@ extension ApiKeyConfigRef {
         RustVec(ptr: __swift_bridge__$ApiKeyConfig$keys(ptr))
     }
 
-    public func headerName() -> RustString {
-        RustString(ptr: __swift_bridge__$ApiKeyConfig$header_name(ptr))
+    public func headerName() -> Optional<RustString> {
+        { let val = __swift_bridge__$ApiKeyConfig$header_name(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func queryParameter() -> Optional<RustString> {
+        { let val = __swift_bridge__$ApiKeyConfig$query_parameter(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
     }
 }
 extension ApiKeyConfig: Vectorizable {
@@ -702,8 +650,8 @@ public class AsyncApiConfig: AsyncApiConfigRefMut {
     }
 }
 extension AsyncApiConfig {
-    public convenience init<GenericIntoRustString: IntoRustString>(_ enabled: Bool, _ spec: Optional<GenericIntoRustString>) {
-        self.init(ptr: __swift_bridge__$AsyncApiConfig$new(enabled, { if let rustString = optionalStringIntoRustString(spec) { rustString.isOwned = false; return rustString.ptr } else { return nil } }()))
+    public convenience init<GenericIntoRustString: IntoRustString>(_ enabled: Bool, _ spec: Optional<GenericIntoRustString>, _ enable_dev_endpoints: Bool) {
+        self.init(ptr: __swift_bridge__$AsyncApiConfig$new(enabled, { if let rustString = optionalStringIntoRustString(spec) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), enable_dev_endpoints))
     }
 }
 public class AsyncApiConfigRefMut: AsyncApiConfigRef {
@@ -725,6 +673,10 @@ extension AsyncApiConfigRef {
 
     public func spec() -> Optional<RustString> {
         { let val = __swift_bridge__$AsyncApiConfig$spec(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func enableDevEndpoints() -> Bool {
+        __swift_bridge__$AsyncApiConfig$enable_dev_endpoints(ptr)
     }
 }
 extension AsyncApiConfig: Vectorizable {
@@ -1345,187 +1297,6 @@ extension CorsConfig: Vectorizable {
 }
 
 
-public class DynamicSchemaConfig: DynamicSchemaConfigRefMut {
-    public var isOwned: Bool = true
-
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-
-    deinit {
-        if isOwned {
-            __swift_bridge__$DynamicSchemaConfig$_free(ptr)
-        }
-    }
-}
-extension DynamicSchemaConfig {
-    public convenience init(_ introspection_enabled: Bool, _ max_complexity: Optional<UInt>, _ max_depth: Optional<UInt>, _ field_errors: RustVec<FieldErrorSpec>) {
-        self.init(ptr: __swift_bridge__$DynamicSchemaConfig$new(introspection_enabled, max_complexity.intoFfiRepr(), max_depth.intoFfiRepr(), { let val = field_errors; val.isOwned = false; return val.ptr }()))
-    }
-}
-public class DynamicSchemaConfigRefMut: DynamicSchemaConfigRef {
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-}
-public class DynamicSchemaConfigRef {
-    public var ptr: UnsafeMutableRawPointer
-
-    public init(ptr: UnsafeMutableRawPointer) {
-        self.ptr = ptr
-    }
-}
-extension DynamicSchemaConfigRef {
-    public func introspectionEnabled() -> Bool {
-        __swift_bridge__$DynamicSchemaConfig$introspection_enabled(ptr)
-    }
-
-    public func maxComplexity() -> Optional<UInt> {
-        __swift_bridge__$DynamicSchemaConfig$max_complexity(ptr).intoSwiftRepr()
-    }
-
-    public func maxDepth() -> Optional<UInt> {
-        __swift_bridge__$DynamicSchemaConfig$max_depth(ptr).intoSwiftRepr()
-    }
-
-    public func __alef_owned_vec_field_errors() -> RustVec<FieldErrorSpec> {
-        RustVec(ptr: __swift_bridge__$DynamicSchemaConfig$field_errors(ptr))
-    }
-}
-extension DynamicSchemaConfig: Vectorizable {
-    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_DynamicSchemaConfig$new()
-    }
-
-    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_DynamicSchemaConfig$drop(vecPtr)
-    }
-
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: DynamicSchemaConfig) {
-        __swift_bridge__$Vec_DynamicSchemaConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
-    }
-
-    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_DynamicSchemaConfig$pop(vecPtr)
-        if pointer == nil {
-            return nil
-        } else {
-            return (DynamicSchemaConfig(ptr: pointer!) as! Self)
-        }
-    }
-
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<DynamicSchemaConfigRef> {
-        let pointer = __swift_bridge__$Vec_DynamicSchemaConfig$get(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return DynamicSchemaConfigRef(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<DynamicSchemaConfigRefMut> {
-        let pointer = __swift_bridge__$Vec_DynamicSchemaConfig$get_mut(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return DynamicSchemaConfigRefMut(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<DynamicSchemaConfigRef> {
-        UnsafePointer<DynamicSchemaConfigRef>(OpaquePointer(__swift_bridge__$Vec_DynamicSchemaConfig$as_ptr(vecPtr)))
-    }
-
-    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_DynamicSchemaConfig$len(vecPtr)
-    }
-}
-
-
-public class FieldErrorSpec: FieldErrorSpecRefMut {
-    public var isOwned: Bool = true
-
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-
-    deinit {
-        if isOwned {
-            __swift_bridge__$FieldErrorSpec$_free(ptr)
-        }
-    }
-}
-public class FieldErrorSpecRefMut: FieldErrorSpecRef {
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-}
-public class FieldErrorSpecRef {
-    public var ptr: UnsafeMutableRawPointer
-
-    public init(ptr: UnsafeMutableRawPointer) {
-        self.ptr = ptr
-    }
-}
-extension FieldErrorSpecRef {
-    public func path() -> RustString {
-        RustString(ptr: __swift_bridge__$FieldErrorSpec$path(ptr))
-    }
-
-    public func message() -> RustString {
-        RustString(ptr: __swift_bridge__$FieldErrorSpec$message(ptr))
-    }
-}
-extension FieldErrorSpec: Vectorizable {
-    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_FieldErrorSpec$new()
-    }
-
-    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_FieldErrorSpec$drop(vecPtr)
-    }
-
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: FieldErrorSpec) {
-        __swift_bridge__$Vec_FieldErrorSpec$push(vecPtr, {value.isOwned = false; return value.ptr;}())
-    }
-
-    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_FieldErrorSpec$pop(vecPtr)
-        if pointer == nil {
-            return nil
-        } else {
-            return (FieldErrorSpec(ptr: pointer!) as! Self)
-        }
-    }
-
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<FieldErrorSpecRef> {
-        let pointer = __swift_bridge__$Vec_FieldErrorSpec$get(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return FieldErrorSpecRef(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<FieldErrorSpecRefMut> {
-        let pointer = __swift_bridge__$Vec_FieldErrorSpec$get_mut(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return FieldErrorSpecRefMut(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<FieldErrorSpecRef> {
-        UnsafePointer<FieldErrorSpecRef>(OpaquePointer(__swift_bridge__$Vec_FieldErrorSpec$as_ptr(vecPtr)))
-    }
-
-    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_FieldErrorSpec$len(vecPtr)
-    }
-}
-
-
 public class FullSchemaConfig: FullSchemaConfigRefMut {
     public var isOwned: Bool = true
 
@@ -1694,7 +1465,7 @@ extension GraphQLRouteConfig: Vectorizable {
 }
 
 
-public class GrpcConfig: GrpcConfigRefMut {
+public class HealthConfig: HealthConfigRefMut {
     public var isOwned: Bool = true
 
     public override init(ptr: UnsafeMutableRawPointer) {
@@ -1703,115 +1474,91 @@ public class GrpcConfig: GrpcConfigRefMut {
 
     deinit {
         if isOwned {
-            __swift_bridge__$GrpcConfig$_free(ptr)
+            __swift_bridge__$HealthConfig$_free(ptr)
         }
     }
 }
-extension GrpcConfig {
-    public convenience init(_ enabled: Bool, _ max_message_size: UInt, _ enable_compression: Bool, _ request_timeout: Optional<UInt64>, _ max_concurrent_streams: UInt32, _ enable_keepalive: Bool, _ keepalive_interval: UInt64, _ keepalive_timeout: UInt64, _ max_stream_response_bytes: Optional<UInt>) {
-        self.init(ptr: __swift_bridge__$GrpcConfig$new(enabled, max_message_size, enable_compression, request_timeout.intoFfiRepr(), max_concurrent_streams, enable_keepalive, keepalive_interval, keepalive_timeout, max_stream_response_bytes.intoFfiRepr()))
+extension HealthConfig {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ liveness_path: GenericIntoRustString, _ readiness_path: GenericIntoRustString, _ check_timeout_ms: Optional<UInt64>) {
+        self.init(ptr: __swift_bridge__$HealthConfig$new({ let rustString = liveness_path.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = readiness_path.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), check_timeout_ms.intoFfiRepr()))
     }
 }
-public class GrpcConfigRefMut: GrpcConfigRef {
+public class HealthConfigRefMut: HealthConfigRef {
     public override init(ptr: UnsafeMutableRawPointer) {
         super.init(ptr: ptr)
     }
 }
-public class GrpcConfigRef {
+public class HealthConfigRef {
     public var ptr: UnsafeMutableRawPointer
 
     public init(ptr: UnsafeMutableRawPointer) {
         self.ptr = ptr
     }
 }
-extension GrpcConfigRef {
-    public func enabled() -> Bool {
-        __swift_bridge__$GrpcConfig$enabled(ptr)
+extension HealthConfigRef {
+    public func livenessPath() -> RustString {
+        RustString(ptr: __swift_bridge__$HealthConfig$liveness_path(ptr))
     }
 
-    public func maxMessageSize() -> UInt {
-        __swift_bridge__$GrpcConfig$max_message_size(ptr)
+    public func readinessPath() -> RustString {
+        RustString(ptr: __swift_bridge__$HealthConfig$readiness_path(ptr))
     }
 
-    public func enableCompression() -> Bool {
-        __swift_bridge__$GrpcConfig$enable_compression(ptr)
-    }
-
-    public func requestTimeout() -> Optional<UInt64> {
-        __swift_bridge__$GrpcConfig$request_timeout(ptr).intoSwiftRepr()
-    }
-
-    public func maxConcurrentStreams() -> UInt32 {
-        __swift_bridge__$GrpcConfig$max_concurrent_streams(ptr)
-    }
-
-    public func enableKeepalive() -> Bool {
-        __swift_bridge__$GrpcConfig$enable_keepalive(ptr)
-    }
-
-    public func keepaliveInterval() -> UInt64 {
-        __swift_bridge__$GrpcConfig$keepalive_interval(ptr)
-    }
-
-    public func keepaliveTimeout() -> UInt64 {
-        __swift_bridge__$GrpcConfig$keepalive_timeout(ptr)
-    }
-
-    public func maxStreamResponseBytes() -> Optional<UInt> {
-        __swift_bridge__$GrpcConfig$max_stream_response_bytes(ptr).intoSwiftRepr()
+    public func checkTimeoutMs() -> Optional<UInt64> {
+        __swift_bridge__$HealthConfig$check_timeout_ms(ptr).intoSwiftRepr()
     }
 }
-extension GrpcConfig: Vectorizable {
+extension HealthConfig: Vectorizable {
     public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_GrpcConfig$new()
+        __swift_bridge__$Vec_HealthConfig$new()
     }
 
     public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_GrpcConfig$drop(vecPtr)
+        __swift_bridge__$Vec_HealthConfig$drop(vecPtr)
     }
 
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: GrpcConfig) {
-        __swift_bridge__$Vec_GrpcConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: HealthConfig) {
+        __swift_bridge__$Vec_HealthConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
     }
 
     public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_GrpcConfig$pop(vecPtr)
+        let pointer = __swift_bridge__$Vec_HealthConfig$pop(vecPtr)
         if pointer == nil {
             return nil
         } else {
-            return (GrpcConfig(ptr: pointer!) as! Self)
+            return (HealthConfig(ptr: pointer!) as! Self)
         }
     }
 
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<GrpcConfigRef> {
-        let pointer = __swift_bridge__$Vec_GrpcConfig$get(vecPtr, index)
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<HealthConfigRef> {
+        let pointer = __swift_bridge__$Vec_HealthConfig$get(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return GrpcConfigRef(ptr: pointer!)
+            return HealthConfigRef(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<GrpcConfigRefMut> {
-        let pointer = __swift_bridge__$Vec_GrpcConfig$get_mut(vecPtr, index)
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<HealthConfigRefMut> {
+        let pointer = __swift_bridge__$Vec_HealthConfig$get_mut(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return GrpcConfigRefMut(ptr: pointer!)
+            return HealthConfigRefMut(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<GrpcConfigRef> {
-        UnsafePointer<GrpcConfigRef>(OpaquePointer(__swift_bridge__$Vec_GrpcConfig$as_ptr(vecPtr)))
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<HealthConfigRef> {
+        UnsafePointer<HealthConfigRef>(OpaquePointer(__swift_bridge__$Vec_HealthConfig$as_ptr(vecPtr)))
     }
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_GrpcConfig$len(vecPtr)
+        __swift_bridge__$Vec_HealthConfig$len(vecPtr)
     }
 }
 
 
-public class HandlerResult: HandlerResultRefMut {
+public class HstsConfig: HstsConfigRefMut {
     public var isOwned: Bool = true
 
     public override init(ptr: UnsafeMutableRawPointer) {
@@ -1820,143 +1567,86 @@ public class HandlerResult: HandlerResultRefMut {
 
     deinit {
         if isOwned {
-            __swift_bridge__$HandlerResult$_free(ptr)
+            __swift_bridge__$HstsConfig$_free(ptr)
         }
     }
 }
-public class HandlerResultRefMut: HandlerResultRef {
+extension HstsConfig {
+    public convenience init(_ max_age_secs: UInt64, _ include_subdomains: Bool, _ preload: Bool) {
+        self.init(ptr: __swift_bridge__$HstsConfig$new(max_age_secs, include_subdomains, preload))
+    }
+}
+public class HstsConfigRefMut: HstsConfigRef {
     public override init(ptr: UnsafeMutableRawPointer) {
         super.init(ptr: ptr)
     }
 }
-public class HandlerResultRef {
+public class HstsConfigRef {
     public var ptr: UnsafeMutableRawPointer
 
     public init(ptr: UnsafeMutableRawPointer) {
         self.ptr = ptr
     }
 }
-extension HandlerResult: Vectorizable {
+extension HstsConfigRef {
+    public func maxAgeSecs() -> UInt64 {
+        __swift_bridge__$HstsConfig$max_age_secs(ptr)
+    }
+
+    public func includeSubdomains() -> Bool {
+        __swift_bridge__$HstsConfig$include_subdomains(ptr)
+    }
+
+    public func preload() -> Bool {
+        __swift_bridge__$HstsConfig$preload(ptr)
+    }
+}
+extension HstsConfig: Vectorizable {
     public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_HandlerResult$new()
+        __swift_bridge__$Vec_HstsConfig$new()
     }
 
     public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_HandlerResult$drop(vecPtr)
+        __swift_bridge__$Vec_HstsConfig$drop(vecPtr)
     }
 
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: HandlerResult) {
-        __swift_bridge__$Vec_HandlerResult$push(vecPtr, {value.isOwned = false; return value.ptr;}())
-    }
-
-    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_HandlerResult$pop(vecPtr)
-        if pointer == nil {
-            return nil
-        } else {
-            return (HandlerResult(ptr: pointer!) as! Self)
-        }
-    }
-
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<HandlerResultRef> {
-        let pointer = __swift_bridge__$Vec_HandlerResult$get(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return HandlerResultRef(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<HandlerResultRefMut> {
-        let pointer = __swift_bridge__$Vec_HandlerResult$get_mut(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return HandlerResultRefMut(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<HandlerResultRef> {
-        UnsafePointer<HandlerResultRef>(OpaquePointer(__swift_bridge__$Vec_HandlerResult$as_ptr(vecPtr)))
-    }
-
-    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_HandlerResult$len(vecPtr)
-    }
-}
-
-
-public class HookRegistry: HookRegistryRefMut {
-    public var isOwned: Bool = true
-
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-
-    deinit {
-        if isOwned {
-            __swift_bridge__$HookRegistry$_free(ptr)
-        }
-    }
-}
-public class HookRegistryRefMut: HookRegistryRef {
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-}
-public class HookRegistryRef {
-    public var ptr: UnsafeMutableRawPointer
-
-    public init(ptr: UnsafeMutableRawPointer) {
-        self.ptr = ptr
-    }
-}
-extension HookRegistry: Vectorizable {
-    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_HookRegistry$new()
-    }
-
-    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_HookRegistry$drop(vecPtr)
-    }
-
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: HookRegistry) {
-        __swift_bridge__$Vec_HookRegistry$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: HstsConfig) {
+        __swift_bridge__$Vec_HstsConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
     }
 
     public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_HookRegistry$pop(vecPtr)
+        let pointer = __swift_bridge__$Vec_HstsConfig$pop(vecPtr)
         if pointer == nil {
             return nil
         } else {
-            return (HookRegistry(ptr: pointer!) as! Self)
+            return (HstsConfig(ptr: pointer!) as! Self)
         }
     }
 
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<HookRegistryRef> {
-        let pointer = __swift_bridge__$Vec_HookRegistry$get(vecPtr, index)
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<HstsConfigRef> {
+        let pointer = __swift_bridge__$Vec_HstsConfig$get(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return HookRegistryRef(ptr: pointer!)
+            return HstsConfigRef(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<HookRegistryRefMut> {
-        let pointer = __swift_bridge__$Vec_HookRegistry$get_mut(vecPtr, index)
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<HstsConfigRefMut> {
+        let pointer = __swift_bridge__$Vec_HstsConfig$get_mut(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return HookRegistryRefMut(ptr: pointer!)
+            return HstsConfigRefMut(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<HookRegistryRef> {
-        UnsafePointer<HookRegistryRef>(OpaquePointer(__swift_bridge__$Vec_HookRegistry$as_ptr(vecPtr)))
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<HstsConfigRef> {
+        UnsafePointer<HstsConfigRef>(OpaquePointer(__swift_bridge__$Vec_HstsConfig$as_ptr(vecPtr)))
     }
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_HookRegistry$len(vecPtr)
+        __swift_bridge__$Vec_HstsConfig$len(vecPtr)
     }
 }
 
@@ -2158,110 +1848,6 @@ extension JsonRpcMethodInfo: Vectorizable {
 }
 
 
-public class JwtAuthConfig: JwtAuthConfigRefMut {
-    public var isOwned: Bool = true
-
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-
-    deinit {
-        if isOwned {
-            __swift_bridge__$JwtAuthConfig$_free(ptr)
-        }
-    }
-}
-public class JwtAuthConfigRefMut: JwtAuthConfigRef {
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-}
-public class JwtAuthConfigRef {
-    public var ptr: UnsafeMutableRawPointer
-
-    public init(ptr: UnsafeMutableRawPointer) {
-        self.ptr = ptr
-    }
-}
-extension JwtAuthConfigRef {
-    public func enabled() -> Bool {
-        __swift_bridge__$JwtAuthConfig$enabled(ptr)
-    }
-
-    public func secret() -> Optional<RustString> {
-        { let val = __swift_bridge__$JwtAuthConfig$secret(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
-    }
-
-    public func publicKey() -> Optional<RustString> {
-        { let val = __swift_bridge__$JwtAuthConfig$public_key(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
-    }
-
-    public func algorithm() -> RustString {
-        RustString(ptr: __swift_bridge__$JwtAuthConfig$algorithm(ptr))
-    }
-
-    public func audience() -> RustString {
-        RustString(ptr: __swift_bridge__$JwtAuthConfig$audience(ptr))
-    }
-
-    public func issuer() -> Optional<RustString> {
-        { let val = __swift_bridge__$JwtAuthConfig$issuer(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
-    }
-
-    public func leeway() -> UInt64 {
-        __swift_bridge__$JwtAuthConfig$leeway(ptr)
-    }
-}
-extension JwtAuthConfig: Vectorizable {
-    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_JwtAuthConfig$new()
-    }
-
-    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_JwtAuthConfig$drop(vecPtr)
-    }
-
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: JwtAuthConfig) {
-        __swift_bridge__$Vec_JwtAuthConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
-    }
-
-    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_JwtAuthConfig$pop(vecPtr)
-        if pointer == nil {
-            return nil
-        } else {
-            return (JwtAuthConfig(ptr: pointer!) as! Self)
-        }
-    }
-
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<JwtAuthConfigRef> {
-        let pointer = __swift_bridge__$Vec_JwtAuthConfig$get(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return JwtAuthConfigRef(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<JwtAuthConfigRefMut> {
-        let pointer = __swift_bridge__$Vec_JwtAuthConfig$get_mut(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return JwtAuthConfigRefMut(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<JwtAuthConfigRef> {
-        UnsafePointer<JwtAuthConfigRef>(OpaquePointer(__swift_bridge__$Vec_JwtAuthConfig$as_ptr(vecPtr)))
-    }
-
-    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_JwtAuthConfig$len(vecPtr)
-    }
-}
-
-
 public class JwtConfig: JwtConfigRefMut {
     public var isOwned: Bool = true
 
@@ -2273,6 +1859,11 @@ public class JwtConfig: JwtConfigRefMut {
         if isOwned {
             __swift_bridge__$JwtConfig$_free(ptr)
         }
+    }
+}
+extension JwtConfig {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ algorithm: JwtAlgorithm, _ key: Optional<JwtKeySource>, _ audience: RustVec<GenericIntoRustString>, _ issuer: Optional<GenericIntoRustString>, _ leeway_secs: UInt64) {
+        self.init(ptr: __swift_bridge__$JwtConfig$new({algorithm.isOwned = false; return algorithm.ptr;}(), { if let val = key { val.isOwned = false; return val.ptr } else { return nil } }(), { let val = audience; val.isOwned = false; return val.ptr }(), { if let rustString = optionalStringIntoRustString(issuer) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), leeway_secs))
     }
 }
 public class JwtConfigRefMut: JwtConfigRef {
@@ -2288,24 +1879,24 @@ public class JwtConfigRef {
     }
 }
 extension JwtConfigRef {
-    public func secret() -> RustString {
-        RustString(ptr: __swift_bridge__$JwtConfig$secret(ptr))
-    }
-
     public func algorithm() -> RustString {
         RustString(ptr: __swift_bridge__$JwtConfig$algorithm(ptr))
     }
 
-    public func audience() -> RustString {
-        RustString(ptr: __swift_bridge__$JwtConfig$audience(ptr))
+    public func key() -> Optional<RustString> {
+        { let val = __swift_bridge__$JwtConfig$key(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func __alef_owned_vec_audience() -> RustVec<RustString> {
+        RustVec(ptr: __swift_bridge__$JwtConfig$audience(ptr))
     }
 
     public func issuer() -> Optional<RustString> {
         { let val = __swift_bridge__$JwtConfig$issuer(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
     }
 
-    public func leeway() -> UInt64 {
-        __swift_bridge__$JwtConfig$leeway(ptr)
+    public func leewaySecs() -> UInt64 {
+        __swift_bridge__$JwtConfig$leeway_secs(ptr)
     }
 }
 extension JwtConfig: Vectorizable {
@@ -2644,6 +2235,103 @@ extension LifecycleHooksConfig: Vectorizable {
 }
 
 
+public class MultipartConfig: MultipartConfigRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$MultipartConfig$_free(ptr)
+        }
+    }
+}
+extension MultipartConfig {
+    public convenience init(_ max_parts: Optional<UInt32>, _ max_part_size: Optional<UInt64>, _ max_field_size: Optional<UInt64>, _ max_filename_length: Optional<UInt32>) {
+        self.init(ptr: __swift_bridge__$MultipartConfig$new(max_parts.intoFfiRepr(), max_part_size.intoFfiRepr(), max_field_size.intoFfiRepr(), max_filename_length.intoFfiRepr()))
+    }
+}
+public class MultipartConfigRefMut: MultipartConfigRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class MultipartConfigRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension MultipartConfigRef {
+    public func maxParts() -> Optional<UInt32> {
+        __swift_bridge__$MultipartConfig$max_parts(ptr).intoSwiftRepr()
+    }
+
+    public func maxPartSize() -> Optional<UInt64> {
+        __swift_bridge__$MultipartConfig$max_part_size(ptr).intoSwiftRepr()
+    }
+
+    public func maxFieldSize() -> Optional<UInt64> {
+        __swift_bridge__$MultipartConfig$max_field_size(ptr).intoSwiftRepr()
+    }
+
+    public func maxFilenameLength() -> Optional<UInt32> {
+        __swift_bridge__$MultipartConfig$max_filename_length(ptr).intoSwiftRepr()
+    }
+}
+extension MultipartConfig: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_MultipartConfig$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_MultipartConfig$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: MultipartConfig) {
+        __swift_bridge__$Vec_MultipartConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_MultipartConfig$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (MultipartConfig(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<MultipartConfigRef> {
+        let pointer = __swift_bridge__$Vec_MultipartConfig$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return MultipartConfigRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<MultipartConfigRefMut> {
+        let pointer = __swift_bridge__$Vec_MultipartConfig$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return MultipartConfigRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<MultipartConfigRef> {
+        UnsafePointer<MultipartConfigRef>(OpaquePointer(__swift_bridge__$Vec_MultipartConfig$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_MultipartConfig$len(vecPtr)
+    }
+}
+
+
 public class OpenApiConfig: OpenApiConfigRefMut {
     public var isOwned: Bool = true
 
@@ -2760,86 +2448,6 @@ extension OpenApiConfig: Vectorizable {
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
         __swift_bridge__$Vec_OpenApiConfig$len(vecPtr)
-    }
-}
-
-
-public class ParseRequest: ParseRequestRefMut {
-    public var isOwned: Bool = true
-
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-
-    deinit {
-        if isOwned {
-            __swift_bridge__$ParseRequest$_free(ptr)
-        }
-    }
-}
-public class ParseRequestRefMut: ParseRequestRef {
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-}
-public class ParseRequestRef {
-    public var ptr: UnsafeMutableRawPointer
-
-    public init(ptr: UnsafeMutableRawPointer) {
-        self.ptr = ptr
-    }
-}
-extension ParseRequestRef {
-    public func spec() -> RustString {
-        RustString(ptr: __swift_bridge__$ParseRequest$spec(ptr))
-    }
-}
-extension ParseRequest: Vectorizable {
-    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_ParseRequest$new()
-    }
-
-    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_ParseRequest$drop(vecPtr)
-    }
-
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ParseRequest) {
-        __swift_bridge__$Vec_ParseRequest$push(vecPtr, {value.isOwned = false; return value.ptr;}())
-    }
-
-    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_ParseRequest$pop(vecPtr)
-        if pointer == nil {
-            return nil
-        } else {
-            return (ParseRequest(ptr: pointer!) as! Self)
-        }
-    }
-
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ParseRequestRef> {
-        let pointer = __swift_bridge__$Vec_ParseRequest$get(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return ParseRequestRef(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ParseRequestRefMut> {
-        let pointer = __swift_bridge__$Vec_ParseRequest$get_mut(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return ParseRequestRefMut(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ParseRequestRef> {
-        UnsafePointer<ParseRequestRef>(OpaquePointer(__swift_bridge__$Vec_ParseRequest$as_ptr(vecPtr)))
-    }
-
-    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_ParseRequest$len(vecPtr)
     }
 }
 
@@ -3208,6 +2816,215 @@ extension ParsedOperation: Vectorizable {
 }
 
 
+public class ProblemDetails: ProblemDetailsRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$ProblemDetails$_free(ptr)
+        }
+    }
+}
+public class ProblemDetailsRefMut: ProblemDetailsRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class ProblemDetailsRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension ProblemDetailsRef {
+    public func typeUri() -> RustString {
+        RustString(ptr: __swift_bridge__$ProblemDetails$type_uri(ptr))
+    }
+
+    public func title() -> RustString {
+        RustString(ptr: __swift_bridge__$ProblemDetails$title(ptr))
+    }
+
+    public func status() -> UInt16 {
+        __swift_bridge__$ProblemDetails$status(ptr)
+    }
+
+    public func detail() -> Optional<RustString> {
+        { let val = __swift_bridge__$ProblemDetails$detail(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func instance() -> Optional<RustString> {
+        { let val = __swift_bridge__$ProblemDetails$instance(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func code() -> RustString {
+        RustString(ptr: __swift_bridge__$ProblemDetails$code(ptr))
+    }
+
+    public func __alef_owned_vec_errors() -> RustVec<ProblemFieldError> {
+        RustVec(ptr: __swift_bridge__$ProblemDetails$errors(ptr))
+    }
+
+    public func extensions() -> RustString {
+        RustString(ptr: __swift_bridge__$ProblemDetails$extensions(ptr))
+    }
+}
+extension ProblemDetails: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_ProblemDetails$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_ProblemDetails$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ProblemDetails) {
+        __swift_bridge__$Vec_ProblemDetails$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_ProblemDetails$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (ProblemDetails(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ProblemDetailsRef> {
+        let pointer = __swift_bridge__$Vec_ProblemDetails$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ProblemDetailsRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ProblemDetailsRefMut> {
+        let pointer = __swift_bridge__$Vec_ProblemDetails$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ProblemDetailsRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ProblemDetailsRef> {
+        UnsafePointer<ProblemDetailsRef>(OpaquePointer(__swift_bridge__$Vec_ProblemDetails$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_ProblemDetails$len(vecPtr)
+    }
+}
+
+
+public class ProblemFieldError: ProblemFieldErrorRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$ProblemFieldError$_free(ptr)
+        }
+    }
+}
+extension ProblemFieldError {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ error_type: GenericIntoRustString, _ loc: RustVec<GenericIntoRustString>, _ msg: GenericIntoRustString, _ input: Optional<GenericIntoRustString>, _ ctx: Optional<GenericIntoRustString>) {
+        self.init(ptr: __swift_bridge__$ProblemFieldError$new({ let rustString = error_type.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let val = loc; val.isOwned = false; return val.ptr }(), { let rustString = msg.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(input) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let rustString = optionalStringIntoRustString(ctx) { rustString.isOwned = false; return rustString.ptr } else { return nil } }()))
+    }
+}
+public class ProblemFieldErrorRefMut: ProblemFieldErrorRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class ProblemFieldErrorRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension ProblemFieldErrorRef {
+    public func errorType() -> RustString {
+        RustString(ptr: __swift_bridge__$ProblemFieldError$error_type(ptr))
+    }
+
+    public func __alef_owned_vec_loc() -> RustVec<RustString> {
+        RustVec(ptr: __swift_bridge__$ProblemFieldError$loc(ptr))
+    }
+
+    public func msg() -> RustString {
+        RustString(ptr: __swift_bridge__$ProblemFieldError$msg(ptr))
+    }
+
+    public func input() -> Optional<RustString> {
+        { let val = __swift_bridge__$ProblemFieldError$input(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func ctx() -> Optional<RustString> {
+        { let val = __swift_bridge__$ProblemFieldError$ctx(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+}
+extension ProblemFieldError: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_ProblemFieldError$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_ProblemFieldError$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ProblemFieldError) {
+        __swift_bridge__$Vec_ProblemFieldError$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_ProblemFieldError$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (ProblemFieldError(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ProblemFieldErrorRef> {
+        let pointer = __swift_bridge__$Vec_ProblemFieldError$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ProblemFieldErrorRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ProblemFieldErrorRefMut> {
+        let pointer = __swift_bridge__$Vec_ProblemFieldError$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ProblemFieldErrorRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ProblemFieldErrorRef> {
+        UnsafePointer<ProblemFieldErrorRef>(OpaquePointer(__swift_bridge__$Vec_ProblemFieldError$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_ProblemFieldError$len(vecPtr)
+    }
+}
+
+
 public class QueryMutationConfig: QueryMutationConfigRefMut {
     public var isOwned: Bool = true
 
@@ -3408,8 +3225,8 @@ public class RateLimitConfig: RateLimitConfigRefMut {
     }
 }
 extension RateLimitConfig {
-    public convenience init(_ per_second: UInt64, _ burst: UInt32, _ ip_based: Bool) {
-        self.init(ptr: __swift_bridge__$RateLimitConfig$new(per_second, burst, ip_based))
+    public convenience init(_ requests: UInt32, _ period_ms: UInt64, _ burst: Optional<UInt32>, _ key: RateLimitKey, _ max_keys: Optional<UInt32>) {
+        self.init(ptr: __swift_bridge__$RateLimitConfig$new(requests, period_ms, burst.intoFfiRepr(), {key.isOwned = false; return key.ptr;}(), max_keys.intoFfiRepr()))
     }
 }
 public class RateLimitConfigRefMut: RateLimitConfigRef {
@@ -3425,16 +3242,24 @@ public class RateLimitConfigRef {
     }
 }
 extension RateLimitConfigRef {
-    public func perSecond() -> UInt64 {
-        __swift_bridge__$RateLimitConfig$per_second(ptr)
+    public func requests() -> UInt32 {
+        __swift_bridge__$RateLimitConfig$requests(ptr)
     }
 
-    public func burst() -> UInt32 {
-        __swift_bridge__$RateLimitConfig$burst(ptr)
+    public func periodMs() -> UInt64 {
+        __swift_bridge__$RateLimitConfig$period_ms(ptr)
     }
 
-    public func ipBased() -> Bool {
-        __swift_bridge__$RateLimitConfig$ip_based(ptr)
+    public func burst() -> Optional<UInt32> {
+        __swift_bridge__$RateLimitConfig$burst(ptr).intoSwiftRepr()
+    }
+
+    public func key() -> RustString {
+        RustString(ptr: __swift_bridge__$RateLimitConfig$key(ptr))
+    }
+
+    public func maxKeys() -> Optional<UInt32> {
+        __swift_bridge__$RateLimitConfig$max_keys(ptr).intoSwiftRepr()
     }
 }
 extension RateLimitConfig: Vectorizable {
@@ -3483,156 +3308,6 @@ extension RateLimitConfig: Vectorizable {
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
         __swift_bridge__$Vec_RateLimitConfig$len(vecPtr)
-    }
-}
-
-
-public class Request: RequestRefMut {
-    public var isOwned: Bool = true
-
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-
-    deinit {
-        if isOwned {
-            __swift_bridge__$Request$_free(ptr)
-        }
-    }
-}
-public class RequestRefMut: RequestRef {
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-}
-public class RequestRef {
-    public var ptr: UnsafeMutableRawPointer
-
-    public init(ptr: UnsafeMutableRawPointer) {
-        self.ptr = ptr
-    }
-}
-extension Request: Vectorizable {
-    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_Request$new()
-    }
-
-    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_Request$drop(vecPtr)
-    }
-
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: Request) {
-        __swift_bridge__$Vec_Request$push(vecPtr, {value.isOwned = false; return value.ptr;}())
-    }
-
-    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_Request$pop(vecPtr)
-        if pointer == nil {
-            return nil
-        } else {
-            return (Request(ptr: pointer!) as! Self)
-        }
-    }
-
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<RequestRef> {
-        let pointer = __swift_bridge__$Vec_Request$get(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return RequestRef(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<RequestRefMut> {
-        let pointer = __swift_bridge__$Vec_Request$get_mut(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return RequestRefMut(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<RequestRef> {
-        UnsafePointer<RequestRef>(OpaquePointer(__swift_bridge__$Vec_Request$as_ptr(vecPtr)))
-    }
-
-    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_Request$len(vecPtr)
-    }
-}
-
-
-public class RequestData: RequestDataRefMut {
-    public var isOwned: Bool = true
-
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-
-    deinit {
-        if isOwned {
-            __swift_bridge__$RequestData$_free(ptr)
-        }
-    }
-}
-public class RequestDataRefMut: RequestDataRef {
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-}
-public class RequestDataRef {
-    public var ptr: UnsafeMutableRawPointer
-
-    public init(ptr: UnsafeMutableRawPointer) {
-        self.ptr = ptr
-    }
-}
-extension RequestData: Vectorizable {
-    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_RequestData$new()
-    }
-
-    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_RequestData$drop(vecPtr)
-    }
-
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: RequestData) {
-        __swift_bridge__$Vec_RequestData$push(vecPtr, {value.isOwned = false; return value.ptr;}())
-    }
-
-    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_RequestData$pop(vecPtr)
-        if pointer == nil {
-            return nil
-        } else {
-            return (RequestData(ptr: pointer!) as! Self)
-        }
-    }
-
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<RequestDataRef> {
-        let pointer = __swift_bridge__$Vec_RequestData$get(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return RequestDataRef(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<RequestDataRefMut> {
-        let pointer = __swift_bridge__$Vec_RequestData$get_mut(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return RequestDataRefMut(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<RequestDataRef> {
-        UnsafePointer<RequestDataRef>(OpaquePointer(__swift_bridge__$Vec_RequestData$as_ptr(vecPtr)))
-    }
-
-    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_RequestData$len(vecPtr)
     }
 }
 
@@ -3978,6 +3653,103 @@ extension SchemaConfig: Vectorizable {
 }
 
 
+public class SecurityHeadersConfig: SecurityHeadersConfigRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$SecurityHeadersConfig$_free(ptr)
+        }
+    }
+}
+extension SecurityHeadersConfig {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ hsts: Optional<HstsConfig>, _ frame_options: Optional<FrameOptions>, _ frame_ancestors: RustVec<GenericIntoRustString>, _ referrer_policy: Optional<ReferrerPolicy>) {
+        self.init(ptr: __swift_bridge__$SecurityHeadersConfig$new({ if let val = hsts { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = frame_options { val.isOwned = false; return val.ptr } else { return nil } }(), { let val = frame_ancestors; val.isOwned = false; return val.ptr }(), { if let val = referrer_policy { val.isOwned = false; return val.ptr } else { return nil } }()))
+    }
+}
+public class SecurityHeadersConfigRefMut: SecurityHeadersConfigRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class SecurityHeadersConfigRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension SecurityHeadersConfigRef {
+    public func hsts() -> Optional<HstsConfig> {
+        { let val = __swift_bridge__$SecurityHeadersConfig$hsts(ptr); if val != nil { return HstsConfig(ptr: val!) } else { return nil } }()
+    }
+
+    public func frameOptions() -> Optional<RustString> {
+        { let val = __swift_bridge__$SecurityHeadersConfig$frame_options(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func __alef_owned_vec_frame_ancestors() -> RustVec<RustString> {
+        RustVec(ptr: __swift_bridge__$SecurityHeadersConfig$frame_ancestors(ptr))
+    }
+
+    public func referrerPolicy() -> Optional<RustString> {
+        { let val = __swift_bridge__$SecurityHeadersConfig$referrer_policy(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+}
+extension SecurityHeadersConfig: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_SecurityHeadersConfig$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_SecurityHeadersConfig$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: SecurityHeadersConfig) {
+        __swift_bridge__$Vec_SecurityHeadersConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_SecurityHeadersConfig$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (SecurityHeadersConfig(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<SecurityHeadersConfigRef> {
+        let pointer = __swift_bridge__$Vec_SecurityHeadersConfig$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return SecurityHeadersConfigRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<SecurityHeadersConfigRefMut> {
+        let pointer = __swift_bridge__$Vec_SecurityHeadersConfig$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return SecurityHeadersConfigRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<SecurityHeadersConfigRef> {
+        UnsafePointer<SecurityHeadersConfigRef>(OpaquePointer(__swift_bridge__$Vec_SecurityHeadersConfig$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_SecurityHeadersConfig$len(vecPtr)
+    }
+}
+
+
 public class ServerConfig: ServerConfigRefMut {
     public var isOwned: Bool = true
 
@@ -3992,8 +3764,8 @@ public class ServerConfig: ServerConfigRefMut {
     }
 }
 extension ServerConfig {
-    public convenience init<GenericIntoRustString: IntoRustString>(_ host: GenericIntoRustString, _ port: UInt16, _ workers: UInt, _ enable_request_id: Bool, _ max_body_size: Optional<UInt>, _ request_timeout: Optional<UInt64>, _ compression: Optional<CompressionConfig>, _ rate_limit: Optional<RateLimitConfig>, _ jwt_auth: Optional<JwtConfig>, _ api_key_auth: Optional<ApiKeyConfig>, _ static_files: RustVec<StaticFilesConfig>, _ graceful_shutdown: Bool, _ shutdown_timeout: UInt64, _ asyncapi: Optional<AsyncApiConfig>, _ openapi: Optional<OpenApiConfig>, _ jsonrpc: Optional<JsonRpcConfig>, _ grpc: Optional<GrpcConfig>, _ background_tasks: BackgroundTaskConfig, _ enable_http_trace: Bool) {
-        self.init(ptr: __swift_bridge__$ServerConfig$new({ let rustString = host.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), port, workers, enable_request_id, max_body_size.intoFfiRepr(), request_timeout.intoFfiRepr(), { if let val = compression { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = rate_limit { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = jwt_auth { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = api_key_auth { val.isOwned = false; return val.ptr } else { return nil } }(), { let val = static_files; val.isOwned = false; return val.ptr }(), graceful_shutdown, shutdown_timeout, { if let val = asyncapi { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = openapi { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = jsonrpc { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = grpc { val.isOwned = false; return val.ptr } else { return nil } }(), {background_tasks.isOwned = false; return background_tasks.ptr;}(), enable_http_trace))
+    public convenience init<GenericIntoRustString: IntoRustString>(_ host: GenericIntoRustString, _ port: UInt16, _ workers: UInt, _ enable_request_id: Bool, _ max_body_size: Optional<UInt>, _ header_read_timeout_ms: Optional<UInt64>, _ response_headers_timeout_ms: Optional<UInt64>, _ stream_idle_timeout_ms: Optional<UInt64>, _ max_connections: Optional<UInt32>, _ multipart: MultipartConfig, _ compression: Optional<CompressionConfig>, _ rate_limit: Optional<RateLimitConfig>, _ trusted_proxies: RustVec<GenericIntoRustString>, _ jwt_auth: Optional<JwtConfig>, _ api_key_auth: Optional<ApiKeyConfig>, _ public_routes: RustVec<GenericIntoRustString>, _ static_files: RustVec<StaticFilesConfig>, _ shutdown_timeout_ms: Optional<UInt64>, _ stop_accept_window_ms: Optional<UInt64>, _ handle_signals: Bool, _ asyncapi: Optional<AsyncApiConfig>, _ openapi: Optional<OpenApiConfig>, _ jsonrpc: Optional<JsonRpcConfig>, _ background_tasks: BackgroundTaskConfig, _ health: Optional<HealthConfig>, _ recorded_headers: RustVec<GenericIntoRustString>, _ expose_error_details: Bool, _ development: Bool, _ response_validation: ResponseValidationMode, _ security_headers: SecurityHeadersConfig, _ websocket: WebSocketConfig, _ sse: SseConfig) {
+        self.init(ptr: __swift_bridge__$ServerConfig$new({ let rustString = host.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), port, workers, enable_request_id, max_body_size.intoFfiRepr(), header_read_timeout_ms.intoFfiRepr(), response_headers_timeout_ms.intoFfiRepr(), stream_idle_timeout_ms.intoFfiRepr(), max_connections.intoFfiRepr(), {multipart.isOwned = false; return multipart.ptr;}(), { if let val = compression { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = rate_limit { val.isOwned = false; return val.ptr } else { return nil } }(), { let val = trusted_proxies; val.isOwned = false; return val.ptr }(), { if let val = jwt_auth { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = api_key_auth { val.isOwned = false; return val.ptr } else { return nil } }(), { let val = public_routes; val.isOwned = false; return val.ptr }(), { let val = static_files; val.isOwned = false; return val.ptr }(), shutdown_timeout_ms.intoFfiRepr(), stop_accept_window_ms.intoFfiRepr(), handle_signals, { if let val = asyncapi { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = openapi { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = jsonrpc { val.isOwned = false; return val.ptr } else { return nil } }(), {background_tasks.isOwned = false; return background_tasks.ptr;}(), { if let val = health { val.isOwned = false; return val.ptr } else { return nil } }(), { let val = recorded_headers; val.isOwned = false; return val.ptr }(), expose_error_details, development, {response_validation.isOwned = false; return response_validation.ptr;}(), {security_headers.isOwned = false; return security_headers.ptr;}(), {websocket.isOwned = false; return websocket.ptr;}(), {sse.isOwned = false; return sse.ptr;}()))
     }
 }
 public class ServerConfigRefMut: ServerConfigRef {
@@ -4029,8 +3801,24 @@ extension ServerConfigRef {
         __swift_bridge__$ServerConfig$max_body_size(ptr).intoSwiftRepr()
     }
 
-    public func requestTimeout() -> Optional<UInt64> {
-        __swift_bridge__$ServerConfig$request_timeout(ptr).intoSwiftRepr()
+    public func headerReadTimeoutMs() -> Optional<UInt64> {
+        __swift_bridge__$ServerConfig$header_read_timeout_ms(ptr).intoSwiftRepr()
+    }
+
+    public func responseHeadersTimeoutMs() -> Optional<UInt64> {
+        __swift_bridge__$ServerConfig$response_headers_timeout_ms(ptr).intoSwiftRepr()
+    }
+
+    public func streamIdleTimeoutMs() -> Optional<UInt64> {
+        __swift_bridge__$ServerConfig$stream_idle_timeout_ms(ptr).intoSwiftRepr()
+    }
+
+    public func maxConnections() -> Optional<UInt32> {
+        __swift_bridge__$ServerConfig$max_connections(ptr).intoSwiftRepr()
+    }
+
+    public func multipart() -> MultipartConfig {
+        MultipartConfig(ptr: __swift_bridge__$ServerConfig$multipart(ptr))
     }
 
     public func compression() -> Optional<CompressionConfig> {
@@ -4041,6 +3829,10 @@ extension ServerConfigRef {
         { let val = __swift_bridge__$ServerConfig$rate_limit(ptr); if val != nil { return RateLimitConfig(ptr: val!) } else { return nil } }()
     }
 
+    public func __alef_owned_vec_trusted_proxies() -> RustVec<RustString> {
+        RustVec(ptr: __swift_bridge__$ServerConfig$trusted_proxies(ptr))
+    }
+
     public func jwtAuth() -> Optional<JwtConfig> {
         { let val = __swift_bridge__$ServerConfig$jwt_auth(ptr); if val != nil { return JwtConfig(ptr: val!) } else { return nil } }()
     }
@@ -4049,16 +3841,24 @@ extension ServerConfigRef {
         { let val = __swift_bridge__$ServerConfig$api_key_auth(ptr); if val != nil { return ApiKeyConfig(ptr: val!) } else { return nil } }()
     }
 
+    public func __alef_owned_vec_public_routes() -> RustVec<RustString> {
+        RustVec(ptr: __swift_bridge__$ServerConfig$public_routes(ptr))
+    }
+
     public func __alef_owned_vec_static_files() -> RustVec<StaticFilesConfig> {
         RustVec(ptr: __swift_bridge__$ServerConfig$static_files(ptr))
     }
 
-    public func gracefulShutdown() -> Bool {
-        __swift_bridge__$ServerConfig$graceful_shutdown(ptr)
+    public func shutdownTimeoutMs() -> Optional<UInt64> {
+        __swift_bridge__$ServerConfig$shutdown_timeout_ms(ptr).intoSwiftRepr()
     }
 
-    public func shutdownTimeout() -> UInt64 {
-        __swift_bridge__$ServerConfig$shutdown_timeout(ptr)
+    public func stopAcceptWindowMs() -> Optional<UInt64> {
+        __swift_bridge__$ServerConfig$stop_accept_window_ms(ptr).intoSwiftRepr()
+    }
+
+    public func handleSignals() -> Bool {
+        __swift_bridge__$ServerConfig$handle_signals(ptr)
     }
 
     public func asyncapi() -> Optional<AsyncApiConfig> {
@@ -4073,16 +3873,40 @@ extension ServerConfigRef {
         { let val = __swift_bridge__$ServerConfig$jsonrpc(ptr); if val != nil { return JsonRpcConfig(ptr: val!) } else { return nil } }()
     }
 
-    public func grpc() -> Optional<GrpcConfig> {
-        { let val = __swift_bridge__$ServerConfig$grpc(ptr); if val != nil { return GrpcConfig(ptr: val!) } else { return nil } }()
-    }
-
     public func backgroundTasks() -> BackgroundTaskConfig {
         BackgroundTaskConfig(ptr: __swift_bridge__$ServerConfig$background_tasks(ptr))
     }
 
-    public func enableHttpTrace() -> Bool {
-        __swift_bridge__$ServerConfig$enable_http_trace(ptr)
+    public func health() -> Optional<HealthConfig> {
+        { let val = __swift_bridge__$ServerConfig$health(ptr); if val != nil { return HealthConfig(ptr: val!) } else { return nil } }()
+    }
+
+    public func __alef_owned_vec_recorded_headers() -> RustVec<RustString> {
+        RustVec(ptr: __swift_bridge__$ServerConfig$recorded_headers(ptr))
+    }
+
+    public func exposeErrorDetails() -> Bool {
+        __swift_bridge__$ServerConfig$expose_error_details(ptr)
+    }
+
+    public func development() -> Bool {
+        __swift_bridge__$ServerConfig$development(ptr)
+    }
+
+    public func responseValidation() -> RustString {
+        RustString(ptr: __swift_bridge__$ServerConfig$response_validation(ptr))
+    }
+
+    public func securityHeaders() -> SecurityHeadersConfig {
+        SecurityHeadersConfig(ptr: __swift_bridge__$ServerConfig$security_headers(ptr))
+    }
+
+    public func websocket() -> WebSocketConfig {
+        WebSocketConfig(ptr: __swift_bridge__$ServerConfig$websocket(ptr))
+    }
+
+    public func sse() -> SseConfig {
+        SseConfig(ptr: __swift_bridge__$ServerConfig$sse(ptr))
     }
 }
 extension ServerConfig: Vectorizable {
@@ -4219,7 +4043,7 @@ extension ServerInfo: Vectorizable {
 }
 
 
-public class SseEvent: SseEventRefMut {
+public class SseConfig: SseConfigRefMut {
     public var isOwned: Bool = true
 
     public override init(ptr: UnsafeMutableRawPointer) {
@@ -4228,85 +4052,90 @@ public class SseEvent: SseEventRefMut {
 
     deinit {
         if isOwned {
-            __swift_bridge__$SseEvent$_free(ptr)
+            __swift_bridge__$SseConfig$_free(ptr)
         }
     }
 }
-public class SseEventRefMut: SseEventRef {
+extension SseConfig {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ keep_alive_ms: Optional<UInt64>, _ keep_alive_text: Optional<GenericIntoRustString>, _ buffer: Optional<UInt32>, _ max_connections: Optional<UInt32>) {
+        self.init(ptr: __swift_bridge__$SseConfig$new(keep_alive_ms.intoFfiRepr(), { if let rustString = optionalStringIntoRustString(keep_alive_text) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), buffer.intoFfiRepr(), max_connections.intoFfiRepr()))
+    }
+}
+public class SseConfigRefMut: SseConfigRef {
     public override init(ptr: UnsafeMutableRawPointer) {
         super.init(ptr: ptr)
     }
 }
-public class SseEventRef {
+public class SseConfigRef {
     public var ptr: UnsafeMutableRawPointer
 
     public init(ptr: UnsafeMutableRawPointer) {
         self.ptr = ptr
     }
 }
-extension SseEventRef {
-    public func eventType() -> Optional<RustString> {
-        { let val = __swift_bridge__$SseEvent$event_type(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+extension SseConfigRef {
+    public func keepAliveMs() -> Optional<UInt64> {
+        __swift_bridge__$SseConfig$keep_alive_ms(ptr).intoSwiftRepr()
     }
 
-    public func data() -> RustString {
-        RustString(ptr: __swift_bridge__$SseEvent$data(ptr))
+    public func keepAliveText() -> Optional<RustString> {
+        { let val = __swift_bridge__$SseConfig$keep_alive_text(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
     }
 
-    public func id() -> Optional<RustString> {
-        { let val = __swift_bridge__$SseEvent$id(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    public func buffer() -> Optional<UInt32> {
+        __swift_bridge__$SseConfig$buffer(ptr).intoSwiftRepr()
     }
 
-    public func retry() -> Optional<UInt64> {
-        __swift_bridge__$SseEvent$retry(ptr).intoSwiftRepr()
+    public func maxConnections() -> Optional<UInt32> {
+        __swift_bridge__$SseConfig$max_connections(ptr).intoSwiftRepr()
     }
 }
-extension SseEvent: Vectorizable {
+extension SseConfig: Vectorizable {
     public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_SseEvent$new()
+        __swift_bridge__$Vec_SseConfig$new()
     }
 
     public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_SseEvent$drop(vecPtr)
+        __swift_bridge__$Vec_SseConfig$drop(vecPtr)
     }
 
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: SseEvent) {
-        __swift_bridge__$Vec_SseEvent$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: SseConfig) {
+        __swift_bridge__$Vec_SseConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
     }
 
     public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_SseEvent$pop(vecPtr)
+        let pointer = __swift_bridge__$Vec_SseConfig$pop(vecPtr)
         if pointer == nil {
             return nil
         } else {
-            return (SseEvent(ptr: pointer!) as! Self)
+            return (SseConfig(ptr: pointer!) as! Self)
         }
     }
 
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<SseEventRef> {
-        let pointer = __swift_bridge__$Vec_SseEvent$get(vecPtr, index)
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<SseConfigRef> {
+        let pointer = __swift_bridge__$Vec_SseConfig$get(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return SseEventRef(ptr: pointer!)
+            return SseConfigRef(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<SseEventRefMut> {
-        let pointer = __swift_bridge__$Vec_SseEvent$get_mut(vecPtr, index)
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<SseConfigRefMut> {
+        let pointer = __swift_bridge__$Vec_SseConfig$get_mut(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return SseEventRefMut(ptr: pointer!)
+            return SseConfigRefMut(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<SseEventRef> {
-        UnsafePointer<SseEventRef>(OpaquePointer(__swift_bridge__$Vec_SseEvent$as_ptr(vecPtr)))
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<SseConfigRef> {
+        UnsafePointer<SseConfigRef>(OpaquePointer(__swift_bridge__$Vec_SseConfig$as_ptr(vecPtr)))
     }
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_SseEvent$len(vecPtr)
+        __swift_bridge__$Vec_SseConfig$len(vecPtr)
     }
 }
 
@@ -4322,6 +4151,11 @@ public class StaticFilesConfig: StaticFilesConfigRefMut {
         if isOwned {
             __swift_bridge__$StaticFilesConfig$_free(ptr)
         }
+    }
+}
+extension StaticFilesConfig {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ directory: GenericIntoRustString, _ route_prefix: GenericIntoRustString, _ index_file: Bool, _ cache_control: Optional<GenericIntoRustString>, _ allow_well_known: Bool, _ allow_external_symlinks: Bool) {
+        self.init(ptr: __swift_bridge__$StaticFilesConfig$new({ let rustString = directory.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = route_prefix.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), index_file, { if let rustString = optionalStringIntoRustString(cache_control) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), allow_well_known, allow_external_symlinks))
     }
 }
 public class StaticFilesConfigRefMut: StaticFilesConfigRef {
@@ -4351,6 +4185,14 @@ extension StaticFilesConfigRef {
 
     public func cacheControl() -> Optional<RustString> {
         { let val = __swift_bridge__$StaticFilesConfig$cache_control(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func allowWellKnown() -> Bool {
+        __swift_bridge__$StaticFilesConfig$allow_well_known(ptr)
+    }
+
+    public func allowExternalSymlinks() -> Bool {
+        __swift_bridge__$StaticFilesConfig$allow_external_symlinks(ptr)
     }
 }
 extension StaticFilesConfig: Vectorizable {
@@ -4403,7 +4245,7 @@ extension StaticFilesConfig: Vectorizable {
 }
 
 
-public class TestingSseEvent: TestingSseEventRefMut {
+public class ToolInfo: ToolInfoRefMut {
     public var isOwned: Bool = true
 
     public override init(ptr: UnsafeMutableRawPointer) {
@@ -4412,73 +4254,97 @@ public class TestingSseEvent: TestingSseEventRefMut {
 
     deinit {
         if isOwned {
-            __swift_bridge__$TestingSseEvent$_free(ptr)
+            __swift_bridge__$ToolInfo$_free(ptr)
         }
     }
 }
-public class TestingSseEventRefMut: TestingSseEventRef {
+public class ToolInfoRefMut: ToolInfoRef {
     public override init(ptr: UnsafeMutableRawPointer) {
         super.init(ptr: ptr)
     }
 }
-public class TestingSseEventRef {
+public class ToolInfoRef {
     public var ptr: UnsafeMutableRawPointer
 
     public init(ptr: UnsafeMutableRawPointer) {
         self.ptr = ptr
     }
 }
-extension TestingSseEventRef {
-    public func data() -> RustString {
-        RustString(ptr: __swift_bridge__$TestingSseEvent$data(ptr))
+extension ToolInfoRef {
+    public func name() -> RustString {
+        RustString(ptr: __swift_bridge__$ToolInfo$name(ptr))
+    }
+
+    public func description() -> RustString {
+        RustString(ptr: __swift_bridge__$ToolInfo$description(ptr))
+    }
+
+    public func title() -> Optional<RustString> {
+        { let val = __swift_bridge__$ToolInfo$title(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func readOnly() -> Optional<Bool> {
+        __swift_bridge__$ToolInfo$read_only(ptr).intoSwiftRepr()
+    }
+
+    public func destructive() -> Optional<Bool> {
+        __swift_bridge__$ToolInfo$destructive(ptr).intoSwiftRepr()
+    }
+
+    public func idempotent() -> Optional<Bool> {
+        __swift_bridge__$ToolInfo$idempotent(ptr).intoSwiftRepr()
+    }
+
+    public func flattenInput() -> Optional<Bool> {
+        __swift_bridge__$ToolInfo$flatten_input(ptr).intoSwiftRepr()
     }
 }
-extension TestingSseEvent: Vectorizable {
+extension ToolInfo: Vectorizable {
     public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_TestingSseEvent$new()
+        __swift_bridge__$Vec_ToolInfo$new()
     }
 
     public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_TestingSseEvent$drop(vecPtr)
+        __swift_bridge__$Vec_ToolInfo$drop(vecPtr)
     }
 
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: TestingSseEvent) {
-        __swift_bridge__$Vec_TestingSseEvent$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ToolInfo) {
+        __swift_bridge__$Vec_ToolInfo$push(vecPtr, {value.isOwned = false; return value.ptr;}())
     }
 
     public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_TestingSseEvent$pop(vecPtr)
+        let pointer = __swift_bridge__$Vec_ToolInfo$pop(vecPtr)
         if pointer == nil {
             return nil
         } else {
-            return (TestingSseEvent(ptr: pointer!) as! Self)
+            return (ToolInfo(ptr: pointer!) as! Self)
         }
     }
 
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<TestingSseEventRef> {
-        let pointer = __swift_bridge__$Vec_TestingSseEvent$get(vecPtr, index)
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ToolInfoRef> {
+        let pointer = __swift_bridge__$Vec_ToolInfo$get(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return TestingSseEventRef(ptr: pointer!)
+            return ToolInfoRef(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<TestingSseEventRefMut> {
-        let pointer = __swift_bridge__$Vec_TestingSseEvent$get_mut(vecPtr, index)
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ToolInfoRefMut> {
+        let pointer = __swift_bridge__$Vec_ToolInfo$get_mut(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return TestingSseEventRefMut(ptr: pointer!)
+            return ToolInfoRefMut(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<TestingSseEventRef> {
-        UnsafePointer<TestingSseEventRef>(OpaquePointer(__swift_bridge__$Vec_TestingSseEvent$as_ptr(vecPtr)))
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ToolInfoRef> {
+        UnsafePointer<ToolInfoRef>(OpaquePointer(__swift_bridge__$Vec_ToolInfo$as_ptr(vecPtr)))
     }
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_TestingSseEvent$len(vecPtr)
+        __swift_bridge__$Vec_ToolInfo$len(vecPtr)
     }
 }
 
@@ -4579,7 +4445,7 @@ extension UploadFile: Vectorizable {
 }
 
 
-public class ValidateRequest: ValidateRequestRefMut {
+public class WebSocketConfig: WebSocketConfigRefMut {
     public var isOwned: Bool = true
 
     public override init(ptr: UnsafeMutableRawPointer) {
@@ -4588,90 +4454,102 @@ public class ValidateRequest: ValidateRequestRefMut {
 
     deinit {
         if isOwned {
-            __swift_bridge__$ValidateRequest$_free(ptr)
+            __swift_bridge__$WebSocketConfig$_free(ptr)
         }
     }
 }
-public class ValidateRequestRefMut: ValidateRequestRef {
+public class WebSocketConfigRefMut: WebSocketConfigRef {
     public override init(ptr: UnsafeMutableRawPointer) {
         super.init(ptr: ptr)
     }
 }
-public class ValidateRequestRef {
+public class WebSocketConfigRef {
     public var ptr: UnsafeMutableRawPointer
 
     public init(ptr: UnsafeMutableRawPointer) {
         self.ptr = ptr
     }
 }
-extension ValidateRequestRef {
-    public func spec() -> RustString {
-        RustString(ptr: __swift_bridge__$ValidateRequest$spec(ptr))
+extension WebSocketConfigRef {
+    public func maxFrameSize() -> Optional<UInt32> {
+        __swift_bridge__$WebSocketConfig$max_frame_size(ptr).intoSwiftRepr()
     }
 
-    public func channel() -> RustString {
-        RustString(ptr: __swift_bridge__$ValidateRequest$channel(ptr))
+    public func maxMessageSize() -> Optional<UInt32> {
+        __swift_bridge__$WebSocketConfig$max_message_size(ptr).intoSwiftRepr()
     }
 
-    public func message() -> RustString {
-        RustString(ptr: __swift_bridge__$ValidateRequest$message(ptr))
+    public func sendBuffer() -> Optional<UInt32> {
+        __swift_bridge__$WebSocketConfig$send_buffer(ptr).intoSwiftRepr()
     }
 
-    public func payload() -> RustString {
-        RustString(ptr: __swift_bridge__$ValidateRequest$payload(ptr))
+    public func pingIntervalMs() -> Optional<UInt64> {
+        __swift_bridge__$WebSocketConfig$ping_interval_ms(ptr).intoSwiftRepr()
+    }
+
+    public func maxConnections() -> Optional<UInt32> {
+        __swift_bridge__$WebSocketConfig$max_connections(ptr).intoSwiftRepr()
+    }
+
+    public func allowedOrigins() -> RustString {
+        RustString(ptr: __swift_bridge__$WebSocketConfig$allowed_origins(ptr))
+    }
+
+    public func __alef_owned_vec_subprotocols() -> RustVec<RustString> {
+        RustVec(ptr: __swift_bridge__$WebSocketConfig$subprotocols(ptr))
     }
 }
-extension ValidateRequest: Vectorizable {
+extension WebSocketConfig: Vectorizable {
     public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_ValidateRequest$new()
+        __swift_bridge__$Vec_WebSocketConfig$new()
     }
 
     public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_ValidateRequest$drop(vecPtr)
+        __swift_bridge__$Vec_WebSocketConfig$drop(vecPtr)
     }
 
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ValidateRequest) {
-        __swift_bridge__$Vec_ValidateRequest$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: WebSocketConfig) {
+        __swift_bridge__$Vec_WebSocketConfig$push(vecPtr, {value.isOwned = false; return value.ptr;}())
     }
 
     public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_ValidateRequest$pop(vecPtr)
+        let pointer = __swift_bridge__$Vec_WebSocketConfig$pop(vecPtr)
         if pointer == nil {
             return nil
         } else {
-            return (ValidateRequest(ptr: pointer!) as! Self)
+            return (WebSocketConfig(ptr: pointer!) as! Self)
         }
     }
 
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ValidateRequestRef> {
-        let pointer = __swift_bridge__$Vec_ValidateRequest$get(vecPtr, index)
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<WebSocketConfigRef> {
+        let pointer = __swift_bridge__$Vec_WebSocketConfig$get(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return ValidateRequestRef(ptr: pointer!)
+            return WebSocketConfigRef(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ValidateRequestRefMut> {
-        let pointer = __swift_bridge__$Vec_ValidateRequest$get_mut(vecPtr, index)
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<WebSocketConfigRefMut> {
+        let pointer = __swift_bridge__$Vec_WebSocketConfig$get_mut(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return ValidateRequestRefMut(ptr: pointer!)
+            return WebSocketConfigRefMut(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ValidateRequestRef> {
-        UnsafePointer<ValidateRequestRef>(OpaquePointer(__swift_bridge__$Vec_ValidateRequest$as_ptr(vecPtr)))
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<WebSocketConfigRef> {
+        UnsafePointer<WebSocketConfigRef>(OpaquePointer(__swift_bridge__$Vec_WebSocketConfig$as_ptr(vecPtr)))
     }
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_ValidateRequest$len(vecPtr)
+        __swift_bridge__$Vec_WebSocketConfig$len(vecPtr)
     }
 }
 
 
-public class ValidationResponse: ValidationResponseRefMut {
+public class FrameOptions: FrameOptionsRefMut {
     public var isOwned: Bool = true
 
     public override init(ptr: UnsafeMutableRawPointer) {
@@ -4680,73 +4558,233 @@ public class ValidationResponse: ValidationResponseRefMut {
 
     deinit {
         if isOwned {
-            __swift_bridge__$ValidationResponse$_free(ptr)
+            __swift_bridge__$FrameOptions$_free(ptr)
         }
     }
 }
-public class ValidationResponseRefMut: ValidationResponseRef {
+public class FrameOptionsRefMut: FrameOptionsRef {
     public override init(ptr: UnsafeMutableRawPointer) {
         super.init(ptr: ptr)
     }
 }
-public class ValidationResponseRef {
+public class FrameOptionsRef {
     public var ptr: UnsafeMutableRawPointer
 
     public init(ptr: UnsafeMutableRawPointer) {
         self.ptr = ptr
     }
 }
-extension ValidationResponseRef {
-    public func valid() -> Bool {
-        __swift_bridge__$ValidationResponse$valid(ptr)
+extension FrameOptionsRef {
+    public func to_string() -> RustString {
+        RustString(ptr: __swift_bridge__$FrameOptions$to_string(ptr))
     }
 }
-extension ValidationResponse: Vectorizable {
+extension FrameOptions: Vectorizable {
     public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_ValidationResponse$new()
+        __swift_bridge__$Vec_FrameOptions$new()
     }
 
     public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_ValidationResponse$drop(vecPtr)
+        __swift_bridge__$Vec_FrameOptions$drop(vecPtr)
     }
 
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ValidationResponse) {
-        __swift_bridge__$Vec_ValidationResponse$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: FrameOptions) {
+        __swift_bridge__$Vec_FrameOptions$push(vecPtr, {value.isOwned = false; return value.ptr;}())
     }
 
     public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_ValidationResponse$pop(vecPtr)
+        let pointer = __swift_bridge__$Vec_FrameOptions$pop(vecPtr)
         if pointer == nil {
             return nil
         } else {
-            return (ValidationResponse(ptr: pointer!) as! Self)
+            return (FrameOptions(ptr: pointer!) as! Self)
         }
     }
 
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ValidationResponseRef> {
-        let pointer = __swift_bridge__$Vec_ValidationResponse$get(vecPtr, index)
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<FrameOptionsRef> {
+        let pointer = __swift_bridge__$Vec_FrameOptions$get(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return ValidationResponseRef(ptr: pointer!)
+            return FrameOptionsRef(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ValidationResponseRefMut> {
-        let pointer = __swift_bridge__$Vec_ValidationResponse$get_mut(vecPtr, index)
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<FrameOptionsRefMut> {
+        let pointer = __swift_bridge__$Vec_FrameOptions$get_mut(vecPtr, index)
         if pointer == nil {
             return nil
         } else {
-            return ValidationResponseRefMut(ptr: pointer!)
+            return FrameOptionsRefMut(ptr: pointer!)
         }
     }
 
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ValidationResponseRef> {
-        UnsafePointer<ValidationResponseRef>(OpaquePointer(__swift_bridge__$Vec_ValidationResponse$as_ptr(vecPtr)))
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<FrameOptionsRef> {
+        UnsafePointer<FrameOptionsRef>(OpaquePointer(__swift_bridge__$Vec_FrameOptions$as_ptr(vecPtr)))
     }
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_ValidationResponse$len(vecPtr)
+        __swift_bridge__$Vec_FrameOptions$len(vecPtr)
+    }
+}
+
+
+public class JwtAlgorithm: JwtAlgorithmRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$JwtAlgorithm$_free(ptr)
+        }
+    }
+}
+public class JwtAlgorithmRefMut: JwtAlgorithmRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class JwtAlgorithmRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension JwtAlgorithmRef {
+    public func to_string() -> RustString {
+        RustString(ptr: __swift_bridge__$JwtAlgorithm$to_string(ptr))
+    }
+}
+extension JwtAlgorithm: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_JwtAlgorithm$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_JwtAlgorithm$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: JwtAlgorithm) {
+        __swift_bridge__$Vec_JwtAlgorithm$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_JwtAlgorithm$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (JwtAlgorithm(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<JwtAlgorithmRef> {
+        let pointer = __swift_bridge__$Vec_JwtAlgorithm$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return JwtAlgorithmRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<JwtAlgorithmRefMut> {
+        let pointer = __swift_bridge__$Vec_JwtAlgorithm$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return JwtAlgorithmRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<JwtAlgorithmRef> {
+        UnsafePointer<JwtAlgorithmRef>(OpaquePointer(__swift_bridge__$Vec_JwtAlgorithm$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_JwtAlgorithm$len(vecPtr)
+    }
+}
+
+
+public class JwtKeySource: JwtKeySourceRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$JwtKeySource$_free(ptr)
+        }
+    }
+}
+public class JwtKeySourceRefMut: JwtKeySourceRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class JwtKeySourceRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension JwtKeySourceRef {
+    public func to_string() -> RustString {
+        RustString(ptr: __swift_bridge__$JwtKeySource$to_string(ptr))
+    }
+}
+extension JwtKeySource: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_JwtKeySource$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_JwtKeySource$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: JwtKeySource) {
+        __swift_bridge__$Vec_JwtKeySource$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_JwtKeySource$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (JwtKeySource(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<JwtKeySourceRef> {
+        let pointer = __swift_bridge__$Vec_JwtKeySource$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return JwtKeySourceRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<JwtKeySourceRefMut> {
+        let pointer = __swift_bridge__$Vec_JwtKeySource$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return JwtKeySourceRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<JwtKeySourceRef> {
+        UnsafePointer<JwtKeySourceRef>(OpaquePointer(__swift_bridge__$Vec_JwtKeySource$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_JwtKeySource$len(vecPtr)
     }
 }
 
@@ -4907,6 +4945,246 @@ extension Method: Vectorizable {
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
         __swift_bridge__$Vec_Method$len(vecPtr)
+    }
+}
+
+
+public class RateLimitKey: RateLimitKeyRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$RateLimitKey$_free(ptr)
+        }
+    }
+}
+public class RateLimitKeyRefMut: RateLimitKeyRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class RateLimitKeyRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension RateLimitKeyRef {
+    public func to_string() -> RustString {
+        RustString(ptr: __swift_bridge__$RateLimitKey$to_string(ptr))
+    }
+}
+extension RateLimitKey: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_RateLimitKey$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_RateLimitKey$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: RateLimitKey) {
+        __swift_bridge__$Vec_RateLimitKey$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_RateLimitKey$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (RateLimitKey(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<RateLimitKeyRef> {
+        let pointer = __swift_bridge__$Vec_RateLimitKey$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return RateLimitKeyRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<RateLimitKeyRefMut> {
+        let pointer = __swift_bridge__$Vec_RateLimitKey$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return RateLimitKeyRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<RateLimitKeyRef> {
+        UnsafePointer<RateLimitKeyRef>(OpaquePointer(__swift_bridge__$Vec_RateLimitKey$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_RateLimitKey$len(vecPtr)
+    }
+}
+
+
+public class ReferrerPolicy: ReferrerPolicyRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$ReferrerPolicy$_free(ptr)
+        }
+    }
+}
+public class ReferrerPolicyRefMut: ReferrerPolicyRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class ReferrerPolicyRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension ReferrerPolicyRef {
+    public func to_string() -> RustString {
+        RustString(ptr: __swift_bridge__$ReferrerPolicy$to_string(ptr))
+    }
+}
+extension ReferrerPolicy: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_ReferrerPolicy$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_ReferrerPolicy$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ReferrerPolicy) {
+        __swift_bridge__$Vec_ReferrerPolicy$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_ReferrerPolicy$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (ReferrerPolicy(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ReferrerPolicyRef> {
+        let pointer = __swift_bridge__$Vec_ReferrerPolicy$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ReferrerPolicyRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ReferrerPolicyRefMut> {
+        let pointer = __swift_bridge__$Vec_ReferrerPolicy$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ReferrerPolicyRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ReferrerPolicyRef> {
+        UnsafePointer<ReferrerPolicyRef>(OpaquePointer(__swift_bridge__$Vec_ReferrerPolicy$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_ReferrerPolicy$len(vecPtr)
+    }
+}
+
+
+public class ResponseValidationMode: ResponseValidationModeRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$ResponseValidationMode$_free(ptr)
+        }
+    }
+}
+public class ResponseValidationModeRefMut: ResponseValidationModeRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class ResponseValidationModeRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension ResponseValidationModeRef {
+    public func to_string() -> RustString {
+        RustString(ptr: __swift_bridge__$ResponseValidationMode$to_string(ptr))
+    }
+}
+extension ResponseValidationMode: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_ResponseValidationMode$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_ResponseValidationMode$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ResponseValidationMode) {
+        __swift_bridge__$Vec_ResponseValidationMode$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_ResponseValidationMode$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (ResponseValidationMode(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ResponseValidationModeRef> {
+        let pointer = __swift_bridge__$Vec_ResponseValidationMode$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ResponseValidationModeRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ResponseValidationModeRefMut> {
+        let pointer = __swift_bridge__$Vec_ResponseValidationMode$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ResponseValidationModeRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ResponseValidationModeRef> {
+        UnsafePointer<ResponseValidationModeRef>(OpaquePointer(__swift_bridge__$Vec_ResponseValidationMode$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_ResponseValidationMode$len(vecPtr)
     }
 }
 

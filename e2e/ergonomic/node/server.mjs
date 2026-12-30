@@ -12,14 +12,17 @@ import { z } from "zod";
 const require = createRequire(import.meta.url);
 const { App } = require("../../../crates/spikard-node/app.cjs");
 
-const CreateUser = z.object({
-  name: z.string(),
-  age: z.number(),
-});
+// JSON Schema cannot express the refinement, so only the zod parse can reject "root".
+const CreateUser = z
+  .object({
+    name: z.string(),
+    age: z.number(),
+  })
+  .refine((user) => user.name !== "root", { message: "reserved name", path: ["name"] });
 
 const app = new App();
 
-app.post("/users", { body: CreateUser }, async (req) => {
+app.post("/users", { body: CreateUser, bodyLimit: 1024 }, async (req) => {
   // The ergonomic layer must hand us the validated, typed request.
   // req.body is already a validated { name: string, age: number }
   console.log("Handler received:", req.body);

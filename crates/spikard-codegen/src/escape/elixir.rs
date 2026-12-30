@@ -183,7 +183,7 @@ mod tests {
     fn string_literals_do_not_interpolate() {
         assert_eq!(
             string_literal("\"a\\\n#{b}\0\u{202e}é").as_str(),
-            r##""\"a\\\n\#{b}\u{0}\u{202e}é""##
+            r#""\"a\\\n\#{b}\u{0}\u{202e}é""#
         );
     }
 

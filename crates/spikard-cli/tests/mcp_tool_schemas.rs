@@ -19,14 +19,15 @@ use tempfile::tempdir;
 const UPDATE_SCHEMAS: &str = "SPIKARD_UPDATE_SCHEMAS";
 
 /// Parameters with a closed set of values.
-const CLOSED_SETS: [&str; 7] = [
+const CLOSED_SETS: [&str; 8] = [
+    "code",
     "language",
     "languages",
-    "lang",
     "dto",
     "target",
     "dialect",
     "decimal_mode",
+    "kind",
 ];
 
 /// Strings that are neither a path nor one of a closed set.
@@ -215,7 +216,7 @@ fn every_result_matches_the_output_schema_of_its_tool() {
             .expect("the tool is listed");
         let document = server.call_tool(case.tool, &case.arguments);
         assert_valid(tool, &document);
-        if case.command.starts_with("generate") || case.command.starts_with("testing") {
+        if case.command.starts_with("generate") {
             assert!(document["files"].is_array(), "{}: {document}", case.tool);
             assert!(document["warnings"].is_array(), "{}: {document}", case.tool);
         }
@@ -270,6 +271,89 @@ fn the_tool_schemas_are_those_of_the_snapshot() {
         );
     }
     assert_eq!(current, snapshot, "a tool was removed");
+}
+
+/// Documents that say how many tools the server has.
+const TOOL_COUNTS: [&str; 4] = [
+    "README.md",
+    "templates/readme/root.md",
+    "docs/mcp.md",
+    "docs/guides/agent-plugins.md",
+];
+
+const NUMBERS: [&str; 21] = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+    "twenty",
+];
+
+/// The numbers in front of the word "tools", as digits or as a word.
+fn stated_tool_counts(page: &str) -> Vec<usize> {
+    let words: Vec<String> = page
+        .split_whitespace()
+        .map(|word| {
+            word.trim_matches(|character: char| !character.is_alphanumeric())
+                .to_lowercase()
+        })
+        .collect();
+    words
+        .windows(2)
+        .filter(|pair| pair[1] == "tools")
+        .filter_map(|pair| {
+            let word = pair[0].as_str();
+            word.parse()
+                .ok()
+                .or_else(|| NUMBERS.iter().position(|number| *number == word))
+        })
+        .collect()
+}
+
+#[test]
+fn the_documents_state_the_number_of_tools() {
+    let count = tools().len();
+    for document in TOOL_COUNTS {
+        let page = std::fs::read_to_string(crate_path("../..").join(document)).expect(document);
+        assert_eq!(stated_tool_counts(&page), [count], "{document}");
+    }
+}
+
+#[test]
+fn a_tool_count_is_found_as_a_word_and_as_a_number() {
+    assert_eq!(
+        stated_tool_counts("**Thirteen** tools are exposed, and 2 tools. The tools stay."),
+        [13, 2]
+    );
+}
+
+/// The Hermes plugin accepts only the tools that it lists, so its list has to follow the server.
+#[test]
+fn the_hermes_bridge_knows_every_tool() {
+    let path = crate_path("../../plugin/.ai-rulez/hermes/index.py");
+    let bridge = std::fs::read_to_string(path).expect("read the bridge");
+    let (_, list) = bridge.split_once("TOOL_NAMES = [").expect("the bridge lists its tools");
+    let (list, _) = list.split_once(']').expect("the list ends");
+    let listed: BTreeSet<&str> = list.split('"').skip(1).step_by(2).collect();
+    let tools = tools();
+    let served: BTreeSet<&str> = tools.iter().map(|tool| text(tool, "name")).collect();
+    assert_eq!(listed, served);
 }
 
 /// Text for a cell of a Markdown table.

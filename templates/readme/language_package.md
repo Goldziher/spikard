@@ -7,6 +7,8 @@
 
 {{ description }}
 
+{% include 'partials/tier.md.jinja' %}
+
 {% include 'partials/badges.html.jinja' %}
 
 [Install](#installation) · [Quick example](#quick-example) · [Features](#features) · [Docs]({{ docs_url }})
@@ -15,13 +17,20 @@
 
 ---
 
+{% if tier is defined and tier == 3 %}
+> [!IMPORTANT]
+> **This package is experimental.** Its API changes between releases, without a migration path. Feedback is
+> wanted: [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong, awkward, or
+> missing.
+
+{% else %}
 > [!IMPORTANT]
 > **spikard is experimental and pre-1.0.** APIs change between releases and not every binding is at the
 > same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
 > this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
 > awkward, or missing.
-{% include 'partials/tier.md.jinja' %}
 
+{% endif %}
 ## What this package provides
 
 {% if language == "typescript" %}
@@ -41,37 +50,39 @@
 {% elif language == "go" %}
 - **CGO-backed Go module** — links the `spikard-ffi` native library, prebuilt or built from source
 {% elif language == "java" %}
-- **JVM binding** — Panama FFM over the C FFI
+- **JVM binding** — foreign function and memory API over the C FFI, no JNI
 {% elif language == "csharp" %}
-- **.NET binding** — P/Invoke over the C FFI
-{% elif language == "kotlin" %}
-- **Kotlin coroutines** — JVM binding with data classes and suspend functions
+- **.NET binding** — P/Invoke over the C FFI, with async handlers
 {% elif language == "dart" %}
 - **Flutter-compatible FFI** — Future and Stream APIs
+- **Typed server API** — `App` takes `Request` to `Response` handlers and throws a `SpikardException` on failure
 {% elif language == "wasm" %}
-- **WebAssembly module** — wasm-bindgen for browsers, Node.js and Deno
+- **WebAssembly module** — wasm-bindgen classes for browsers, Node.js and Deno
 {% elif language == "swift" %}
-- **SwiftPM package** — swift-bridge over the shared HTTP core
+- **SwiftPM package** — swift-bridge over the shared HTTP core; Apple Silicon only on macOS and in the iOS simulator
 {% elif language == "zig" %}
 - **Zig wrapper** — explicit memory management over the C FFI
+- **Module root** — `@import("spikard")` exports `App` (with `App.Request`, `App.Response` and `App.Error`), `RouteBuilder`, and the configuration and data types
 {% else %}
 - **{{ name }}** — compiled from the shared Rust HTTP core via alef-generated bindings
 {% endif %}
 
-{% if language == "wasm" %}
-- **Codecs, validation and configuration types** — this package has no server
+{% if server is defined and not server %}
+- **Configuration types** — server, CORS, compression, rate limit, authentication, and OpenAPI settings
+- **Validation** — the CORS origin and method checks of the Rust core
+- **Problem details** — build and serialize RFC 9457 errors
+
+There is no server in this package: it has no application, route, or handler API.
 {% else %}
 - **Routing** — path, query, header and body validation in the Rust core
-{% endif %}
-{% if language in ["typescript", "ruby", "php", "elixir", "rust"] %}
+{% if codegen is defined and codegen %}
 - **Spec-driven codegen** — the `spikard` CLI generates code from OpenAPI 3.0 and 3.1, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
 {% endif %}
 - **Shared fixtures** — the [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
-{% if language != "wasm" %}
 - **Middleware** — compression, rate limiting, timeouts and auth (JWT/API key) from the Rust core
-{% endif %}
-{% if language == "rust" %}
+{% if lifecycle_hooks is defined and lifecycle_hooks %}
 - **Lifecycle hooks** — `on_request`, `pre_validation`, `pre_handler`, `on_response`, `on_error`
+{% endif %}
 {% endif %}
 
 ## Installation
@@ -83,8 +94,17 @@
 {% if snippets.quickstart %}
 {{ snippets.quickstart | include_snippet(language) }}
 
+{% if language == "csharp" %}
+A handler that throws a `SpikardHttpException` answers with an RFC 9457 problem. Any other exception
+answers with a 500 problem without its message. The token of a handler is cancelled when the client
+disconnects.
+
+{% endif %}
 {% elif snippets.hello_route %}
 {{ snippets.hello_route | include_snippet(language) }}
+
+{% elif server is defined and not server %}
+See the [API reference]({{ docs_url }}/reference/api-{{ language | replace("_", "-") }}/).
 
 {% else %}
 This package has no tested example yet. The [support matrix]({{ docs_url }}/reference/support-matrix/) shows what it
@@ -94,19 +114,31 @@ exports and which tests it passes.
 
 ## Features
 
-{% if language == "wasm" %}
-The [support matrix]({{ docs_url }}/reference/support-matrix/) lists what this package exports.
+{% if server is defined and not server %}
+| Feature | Support |
+|---|---|
+| **Configuration types** | Server, CORS, compression, rate limit, authentication, and OpenAPI settings |
+| **Validation** | CORS origin and method checks |
+| **Problem details** | RFC 9457 errors, serialized to JSON |
+
 {% else %}
 | Feature | Support |
 |---|---|
 | **Routing** | Path, query, body, and header parameter validation |
-{% if language in ["typescript", "ruby", "php", "elixir", "rust"] %}
+{% if request_data is defined %}
+| **Request data** | {{ request_data }} |
+{% endif %}
+{% if codegen is defined and codegen %}
 | **Code generation** | OpenAPI 3.0 and 3.1 · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
 {% endif %}
 | **Middleware** | Compression, rate limiting, timeouts, authentication |
 {% if language == "rust" %}
 | **Static files** | Directories served by the HTTP server |
+{% endif %}
+{% if lifecycle_hooks is defined and lifecycle_hooks %}
 | **Lifecycle hooks** | Request, pre-validation, pre-handler, response, and error hooks |
+{% endif %}
+{% if websocket_sse is defined and websocket_sse %}
 | **WebSocket & SSE** | Answers to WebSocket messages, and server-sent events |
 {% endif %}
 | **Validation errors** | `422` responses with RFC 9457 problem details |
@@ -146,8 +178,8 @@ See the [middleware guide]({{ docs_url }}/guides/middleware/).
 {% endif %}
 
 </details>
-{% endif %}
 
+{% endif %}
 ## Resources
 
 - **[Repository]({{ repository }})** — source code, examples, and issues

@@ -2,7 +2,7 @@
   "name": "@spikard/node-wasm",
   "version": "0.18.0",
   "private": false,
-  "description": "Codegen-first polyglot web toolkit with a Rust core and bindings for 14 languages",
+  "description": "Spikard for WebAssembly (experimental), with types, validation and configuration but no server",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -43,6 +43,7 @@
     "build:wasm:deno": "wasm-pack build --release --target deno --out-dir pkg/deno",
     "build:all": "pnpm run build:wasm:web && pnpm run build:wasm:bundler && pnpm run build:wasm:nodejs && pnpm run build:wasm:deno && find pkg -name .gitignore -delete",
     "test": "vitest run",
+    "test:deno": "deno test --no-check --allow-read tests/package_deno_test.ts",
     "test:watch": "vitest watch",
     "test:coverage": "vitest run --coverage",
     "clean": "rm -rf pkg dist"

@@ -3,6 +3,8 @@
 //! They stop the build of the application, before a socket is bound. The exception is `field_unsupported_by_binding`: it
 //! tests the check alone, which no binding calls yet.
 
+#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
+
 #[path = "common/log_capture.rs"]
 mod log_capture;
 

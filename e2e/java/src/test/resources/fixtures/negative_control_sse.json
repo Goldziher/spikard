@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":null,"headers":{"Cache-Control":"no-cache","Content-Type":"text/event-stream","x-replayed-expectation":"<<absent>>"},"status_code":200},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/events"},"request":{"path":"/events"}}}

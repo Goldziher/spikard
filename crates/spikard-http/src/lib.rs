@@ -101,8 +101,12 @@ pub use server::security_headers::{FrameOptions, HstsConfig, ReferrerPolicy, Sec
 pub use server::{Server, ServerHandle, ServerState};
 #[cfg(not(target_arch = "wasm32"))]
 pub use service::AppService;
+pub use spikard_core::ToolInfo;
 pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig};
 pub use spikard_core::parameters::ParameterSource;
+/// The module path under which the generated bindings name [`RequestData`].
+#[doc(hidden)]
+pub use spikard_core::request_data;
 pub use spikard_core::router::JsonRpcMethodInfo;
 pub use spikard_core::{
     ApiKeyConfig, CompressionConfig, CorsConfig, JwtAlgorithm, JwtConfig, JwtKeySource, Method, MultipartConfig,

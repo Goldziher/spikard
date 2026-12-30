@@ -9,7 +9,8 @@ use std::sync::Arc;
 /// What takes the place of a value that is marked as sensitive.
 pub(crate) const REDACTED: &str = "[redacted]";
 
-/// The default of `ServerConfig::recorded_headers`.
+/// The default of `ServerConfig::recorded_headers`, which spells the names out because alef reads only literals.
+#[cfg(test)]
 pub(crate) const DEFAULT_RECORDED_HEADERS: [&str; 5] =
     ["accept", "content-length", "content-type", "host", "user-agent"];
 
@@ -119,6 +120,14 @@ mod tests {
         headers.append("x-tag", HeaderValue::from_static("b"));
         headers.insert("x-key", key);
         headers
+    }
+
+    #[test]
+    fn the_configuration_records_the_default_headers() {
+        assert_eq!(
+            crate::ServerConfig::default().recorded_headers,
+            DEFAULT_RECORDED_HEADERS
+        );
     }
 
     #[test]

@@ -219,6 +219,9 @@ importers:
       '@napi-rs/cli':
         specifier: ^3.13.0
         version: 3.13.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(@types/node@26.6.12)
+      vitest:
+        specifier: ^5.0.3
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12))
 
   e2e/node:
     devDependencies:

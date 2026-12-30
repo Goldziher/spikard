@@ -174,42 +174,6 @@ fn cli_validate_asyncapi_command_runs() -> Result<()> {
 }
 
 #[test]
-fn cli_testing_asyncapi_fixtures_generates_output() -> Result<()> {
-    let tmp = TempDir::new()?;
-    let schema = copy_schema(tmp.path(), "chat-service.asyncapi.yaml");
-    spikard_cli::cli::run_from([
-        "spikard",
-        "testing",
-        "asyncapi",
-        "fixtures",
-        schema.to_string_lossy().as_ref(),
-        "-o",
-        tmp.path().to_string_lossy().as_ref(),
-        "--root",
-        tmp.path().to_string_lossy().as_ref(),
-    ])?;
-
-    fn count_json_files(root: &std::path::Path) -> std::io::Result<usize> {
-        let mut count = 0usize;
-        for entry in std::fs::read_dir(root)? {
-            let entry = entry?;
-            let path = entry.path();
-            if path.is_dir() {
-                count += count_json_files(&path)?;
-            } else if path.extension().and_then(|s| s.to_str()) == Some("json") {
-                count += 1;
-            }
-        }
-        Ok(count)
-    }
-
-    let json_files = count_json_files(tmp.path())?;
-
-    assert!(json_files > 0, "expected fixture JSON files to be generated");
-    Ok(())
-}
-
-#[test]
 fn cli_generate_asyncapi_writes_a_project() -> Result<()> {
     let tmp = TempDir::new()?;
     let schema = copy_schema(tmp.path(), "chat-service.asyncapi.yaml");
@@ -325,26 +289,6 @@ fn cli_generate_jsonrpc_writes_files() -> Result<()> {
     for file in ["__init__.py", "models.py", "routes.py", "handlers.py"] {
         assert!(output.join(file).metadata()?.len() > 0, "{file}");
     }
-    Ok(())
-}
-
-#[test]
-fn cli_generate_php_dto_writes_files() -> Result<()> {
-    let tmp = TempDir::new()?;
-    spikard_cli::cli::run_from([
-        "spikard",
-        "generate",
-        "php-dto",
-        "-o",
-        tmp.path().to_string_lossy().as_ref(),
-        "--root",
-        tmp.path().to_string_lossy().as_ref(),
-    ])?;
-
-    let request = tmp.path().join("Request.php");
-    let response = tmp.path().join("Response.php");
-    assert!(request.exists());
-    assert!(response.exists());
     Ok(())
 }
 

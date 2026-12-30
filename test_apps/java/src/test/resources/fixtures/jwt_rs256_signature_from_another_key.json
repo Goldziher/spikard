@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"code":"unauthorized","detail":"The credentials are missing or invalid","status":401,"title":"Unauthorized","type":"https://goldziher.github.io/spikard/errors/unauthorized"},"headers":{},"status_code":401},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/api/secure"},"request":{"path":"/api/secure"}}}

@@ -66,7 +66,7 @@ x-ai-rulez:
 - `mise run alef:generate`: `alef all --clean`, which also formats, then `mise run alef:replace`, which applies the `text_replacements` of `alef.toml` and formats the Elixir suites again (it needs `mix`), then a build of the Dart bridge crate. It warns about a formatter that is not installed and skips it.
 - `mise run alef:format`: format alef output, for example after installing a missing formatter.
 - `mise run alef:verify`: check that alef output is current.
-- `mise run plugin:generate`: agent plugin and public skills from `plugin/.ai-rulez/`.
+- `mise run plugin:generate`: agent plugin and public skills from `plugin/.ai-rulez/`. The rule `agent-plugin` covers the source.
 - `mise run ai:check`: validate both ai-rulez configurations and their output.
 
 **Versions**:

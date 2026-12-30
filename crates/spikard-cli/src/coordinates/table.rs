@@ -48,7 +48,7 @@ pub const PHP: PackageCoordinate = PackageCoordinate {
     name: "PHP",
     registry: "Packagist",
     package: "goldziher/spikard",
-    install: "composer require goldziher/spikard",
+    install: "pie install goldziher/spikard",
     tier: Some(SupportTier::Preview),
 };
 

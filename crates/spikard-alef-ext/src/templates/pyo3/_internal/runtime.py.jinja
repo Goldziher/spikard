@@ -1,0 +1,137 @@
+"""The asyncio event loop that runs the async handlers of an application."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import inspect
+import json
+import logging
+import signal
+import threading
+from concurrent.futures import Future
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Iterable
+
+    AsyncAdapter = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
+
+__all__ = ["HandlerRuntime"]
+
+_logger = logging.getLogger(__name__)
+
+
+class _Reply(Protocol):
+    """The answer to one call. The request fails if it is dropped without one."""
+
+    def resolve(self, response_json: str) -> None: ...
+
+    def fail(self, error: BaseException) -> None: ...
+
+
+class HandlerRuntime:
+    """One event loop in the thread ``spikard-loop``, and the calls that run on it.
+
+    The startup callbacks and every ``async def`` handler run on this loop, so an asyncio object that
+    a callback creates works in a handler. The Rust bridge reads ``loop``, ``run_batch`` and
+    ``sync_workers``.
+    """
+
+    def __init__(self, sync_workers: int, startup: Iterable[Callable[[], object]]) -> None:
+        """Prepare the thread and the ``startup`` callbacks. Nothing runs before :meth:`start`."""
+        self.sync_workers = sync_workers
+        self._startup = tuple(startup)
+        self._thread = threading.Thread(target=self._run, name="spikard-loop", daemon=True)
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._serving: asyncio.Task[Any] | None = None
+        self._ready: Future[None] = Future()
+        self._stopping = False
+        self._failure: BaseException | None = None
+        # The loop keeps only weak references to its tasks. ~keep
+        self._tasks: dict[int, asyncio.Task[None]] = {}
+
+    @property
+    def loop(self) -> asyncio.AbstractEventLoop:
+        """The event loop.
+
+        Raises:
+            RuntimeError: Before :meth:`start` has created it.
+        """
+        if self._loop is None:
+            raise RuntimeError("the event loop of the application is not running")
+        return self._loop
+
+    def start(self) -> None:
+        """Start the loop and run the startup callbacks on it, one after the other.
+
+        Returns when the last one has finished. An exception from a callback is raised here, and the
+        callbacks after it do not run.
+        """
+        self._thread.start()
+        self._ready.result()
+
+    def stop(self) -> None:
+        """Cancel every task on the loop, close it and wait for its thread."""
+        self._stopping = True
+        if self._serving is None:
+            return
+        # The loop is already closed when a startup callback failed. ~keep
+        with contextlib.suppress(RuntimeError):
+            self.loop.call_soon_threadsafe(self._serving.cancel)
+        self._thread.join()
+
+    def raise_failure(self) -> None:
+        """Raise the exception that ended the loop, if it ended before :meth:`stop`."""
+        if self._failure is not None:
+            raise self._failure
+
+    def run_batch(self, calls: list[tuple[int, AsyncAdapter, str, _Reply]], cancelled: list[int]) -> None:
+        """Start a task for each call, then cancel the calls whose request is over. Runs on the loop."""
+        for call_id, adapter, request_json, reply in calls:
+            task = self.loop.create_task(_answer(adapter, request_json, reply))
+            self._tasks[call_id] = task
+            task.add_done_callback(lambda _task, call_id=call_id: self._tasks.pop(call_id, None))
+        for call_id in cancelled:
+            pending = self._tasks.get(call_id)
+            if pending is not None:
+                pending.cancel()
+
+    def _run(self) -> None:
+        """Body of the loop thread."""
+        try:
+            # On exit the runner cancels the remaining tasks and closes the loop. ~keep
+            with asyncio.Runner() as runner:
+                self._loop = runner.get_loop()
+                runner.run(self._serve())
+        except BaseException as error:
+            if not self._ready.done():
+                self._ready.set_exception(error)
+            elif not self._stopping:
+                # Without the loop every async request would fail, so the server must not outlive it. ~keep
+                self._failure = error
+                _logger.critical("the event loop of the application ended, stopping the server", exc_info=error)
+                signal.raise_signal(signal.SIGTERM)
+            elif not isinstance(error, asyncio.CancelledError):
+                raise
+
+    async def _serve(self) -> None:
+        """Run the startup callbacks, then keep the loop running until :meth:`stop` cancels this task."""
+        self._serving = asyncio.current_task()
+        for callback in self._startup:
+            result = callback()
+            if inspect.isawaitable(result):
+                await result
+        self._ready.set_result(None)
+        await self.loop.create_future()
+
+
+async def _answer(adapter: AsyncAdapter, request_json: str, reply: _Reply) -> None:
+    """Run one handler and answer its request."""
+    try:
+        response_json = json.dumps(await adapter(json.loads(request_json)))
+    except BaseException as error:
+        # SystemExit and KeyboardInterrupt would leave the task and stop the loop for every request. ~keep
+        reply.fail(error)
+    else:
+        reply.resolve(response_json)

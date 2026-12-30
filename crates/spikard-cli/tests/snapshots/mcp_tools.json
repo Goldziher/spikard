@@ -4,14 +4,7 @@
       "$defs": {
         "Language": {
           "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
           "type": "string"
         },
         "ProjectPath": {
@@ -51,9 +44,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "status"
-              ],
+              "required": ["status"],
               "type": "object"
             },
             {
@@ -68,10 +59,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "status",
-                "output"
-              ],
+              "required": ["status", "output"],
               "type": "object"
             },
             {
@@ -86,10 +74,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "status",
-                "reason"
-              ],
+              "required": ["status", "reason"],
               "type": "object"
             }
           ],
@@ -99,9 +84,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "command"
-          ],
+          "required": ["command"],
           "type": "object"
         },
         "DoctorReport": {
@@ -119,10 +102,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "project_dir",
-            "languages"
-          ],
+          "required": ["project_dir", "languages"],
           "type": "object"
         },
         "ErrorCode": {
@@ -148,42 +128,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -202,10 +174,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -223,25 +192,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "Language": {
           "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
           "type": "string"
         },
         "LanguageReport": {
@@ -266,11 +222,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "language",
-            "tools",
-            "checks"
-          ],
+          "required": ["language", "tools", "checks"],
           "type": "object"
         },
         "ToolStatus": {
@@ -282,16 +234,10 @@
             },
             "path": {
               "description": "Where it was found, or `None` if it is not available",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "name",
-            "path"
-          ],
+          "required": ["name", "path"],
           "type": "object"
         }
       },
@@ -307,53 +253,34 @@
       "type": "object"
     }
   },
-  "generate_asyncapi_fixtures": {
+  "explain_error": {
     "inputSchema": {
       "$defs": {
-        "ProjectPath": {
-          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "stale_output",
+            "write_conflict",
+            "internal_error"
+          ],
           "type": "string"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
-        "check": {
-          "default": false,
-          "description": "Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,\nif a run would change a file.",
-          "type": "boolean"
-        },
-        "diff": {
-          "default": false,
-          "description": "Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing",
-          "type": "boolean"
-        },
-        "dry_run": {
-          "default": false,
-          "description": "Report what would be written and write nothing",
-          "type": "boolean"
-        },
-        "force": {
-          "default": false,
-          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
-          "type": "boolean"
-        },
-        "output": {
-          "$ref": "#/$defs/ProjectPath",
-          "default": "testing_data",
-          "description": "Directory to write the fixtures to"
-        },
-        "schema": {
-          "$ref": "#/$defs/ProjectPath",
-          "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
-          "examples": [
-            "api/asyncapi.yaml"
-          ]
+        "code": {
+          "$ref": "#/$defs/ErrorCode",
+          "description": "The `code` of an error report"
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["code"],
       "type": "object"
     },
     "outputSchema": {
@@ -381,42 +308,67 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
+          "type": "object"
+        },
+        "ErrorExplanation": {
+          "description": "What an error code means and what to do about it.",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "The explained code"
+            },
+            "exit_code": {
+              "description": "Exit code of the CLI for a failure of this kind",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "explanation": {
+              "description": "When it occurs, and what the failed call left behind",
+              "type": "string"
+            },
+            "fixes": {
+              "description": "Suggested fixes; the `hint` of the error report says which one applies, if it is not null",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "meaning": {
+              "description": "What the code means",
+              "type": "string"
+            }
+          },
+          "required": ["code", "exit_code", "meaning", "explanation", "fixes"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -435,10 +387,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -456,104 +405,14 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
-          "type": "object"
-        },
-        "FileAction": {
-          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
-          "type": "string"
-        },
-        "FileReport": {
-          "description": "One file of a run or of its plan.",
-          "properties": {
-            "action": {
-              "$ref": "#/$defs/FileAction",
-              "description": "What happened to the file or, in a dry run, what would happen"
-            },
-            "description": {
-              "description": "What the file is",
-              "type": "string"
-            },
-            "path": {
-              "description": "Absolute path of the file",
-              "type": "string"
-            }
-          },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
-          "type": "object"
-        },
-        "GenerationResult": {
-          "description": "Result of a generation.",
-          "properties": {
-            "diff": {
-              "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "dry_run": {
-              "description": "Whether this is only the plan and nothing was written",
-              "type": "boolean"
-            },
-            "files": {
-              "description": "Every file of the run, sorted by path",
-              "items": {
-                "$ref": "#/$defs/FileReport"
-              },
-              "type": "array"
-            },
-            "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "up_to_date": {
-              "description": "`true` after a successful `check`: a run would change no file",
-              "type": [
-                "boolean",
-                "null"
-              ]
-            },
-            "warnings": {
-              "description": "What to check although the run succeeded, such as files that were left as they are",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "anyOf": [
         {
-          "$ref": "#/$defs/GenerationResult"
+          "$ref": "#/$defs/ErrorExplanation"
         },
         {
           "$ref": "#/$defs/ErrorDocument"
@@ -567,26 +426,12 @@
       "$defs": {
         "DtoStyle": {
           "description": "How request and response models are declared; each value belongs to one language.\n\n`dataclass` and `msgspec` belong to Python, `zod` to TypeScript, `dry-schema` to Ruby, `serde` to\nRust and `readonly-class` to PHP.",
-          "enum": [
-            "dataclass",
-            "msgspec",
-            "zod",
-            "dry-schema",
-            "serde",
-            "readonly-class"
-          ],
+          "enum": ["dataclass", "msgspec", "zod", "dry-schema", "serde", "readonly-class"],
           "type": "string"
         },
         "Language": {
           "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
           "type": "string"
         },
         "ProjectPath": {
@@ -629,29 +474,35 @@
           "type": "boolean"
         },
         "language": {
-          "$ref": "#/$defs/Language",
-          "description": "Language to generate code for"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for. Required unless `generate.lang` in spikard.toml names one"
         },
-        "output": {
-          "$ref": "#/$defs/ProjectPath",
-          "description": "Directory to write the models, the routes, a file for your handlers and a test of every channel to.\nLater runs keep the handlers",
-          "examples": [
-            "src/events"
-          ]
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else\n`generated`",
+          "examples": ["src/generated"]
         },
         "schema": {
           "$ref": "#/$defs/ProjectPath",
           "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
-          "examples": [
-            "api/asyncapi.yaml"
-          ]
+          "examples": ["api/asyncapi.yaml"]
         }
       },
-      "required": [
-        "schema",
-        "language",
-        "output"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "outputSchema": {
@@ -679,42 +530,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -733,10 +576,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -754,24 +594,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "FileAction": {
           "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
+          "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"],
           "type": "string"
         },
         "FileReport": {
@@ -790,11 +618,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
+          "required": ["path", "action", "description"],
           "type": "object"
         },
         "GenerationResult": {
@@ -802,10 +626,7 @@
           "properties": {
             "diff": {
               "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
@@ -819,18 +640,12 @@
               "type": "array"
             },
             "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
-                "null"
-              ]
+              "description": "Generated code, if it was requested instead of a file",
+              "type": ["string", "null"]
             },
             "up_to_date": {
               "description": "`true` after a successful `check`: a run would change no file",
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": ["boolean", "null"]
             },
             "warnings": {
               "description": "What to check although the run succeeded, such as files that were left as they are",
@@ -840,11 +655,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
+          "required": ["dry_run", "files", "warnings"],
           "type": "object"
         }
       },
@@ -865,25 +676,12 @@
       "$defs": {
         "GraphqlTarget": {
           "description": "Part of a GraphQL schema to generate code for. `rbs` generates type signatures and exists for Ruby\nonly.",
-          "enum": [
-            "all",
-            "types",
-            "resolvers",
-            "schema",
-            "rbs"
-          ],
+          "enum": ["all", "types", "resolvers", "schema", "rbs"],
           "type": "string"
         },
         "Language": {
           "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
           "type": "string"
         },
         "ProjectPath": {
@@ -915,11 +713,17 @@
           "type": "boolean"
         },
         "language": {
-          "$ref": "#/$defs/Language",
-          "default": "python",
-          "description": "Language to generate code for"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for. Required unless `generate.lang` in spikard.toml names one"
         },
-        "output": {
+        "out": {
           "anyOf": [
             {
               "$ref": "#/$defs/ProjectPath"
@@ -928,17 +732,18 @@
               "type": "null"
             }
           ],
-          "description": "File to write (default: `generated.<extension of the language>` in the project root)",
-          "examples": [
-            "src/graphql.py"
-          ]
+          "description": "Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else\n`generated`",
+          "examples": ["src/generated"]
         },
         "schema": {
           "$ref": "#/$defs/ProjectPath",
           "description": "Path to the GraphQL schema file (.graphql, .gql, or .json for introspection)",
-          "examples": [
-            "api/schema.graphql"
-          ]
+          "examples": ["api/schema.graphql"]
+        },
+        "stdout": {
+          "default": false,
+          "description": "Return the code instead of writing it to a file; the CLI prints it. Not together with a directory",
+          "type": "boolean"
         },
         "target": {
           "$ref": "#/$defs/GraphqlTarget",
@@ -946,9 +751,7 @@
           "description": "Part of the schema to generate code for; `rbs` exists for Ruby only"
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "outputSchema": {
@@ -976,42 +779,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -1030,10 +825,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -1051,24 +843,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "FileAction": {
           "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
+          "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"],
           "type": "string"
         },
         "FileReport": {
@@ -1087,11 +867,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
+          "required": ["path", "action", "description"],
           "type": "object"
         },
         "GenerationResult": {
@@ -1099,10 +875,7 @@
           "properties": {
             "diff": {
               "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
@@ -1116,18 +889,12 @@
               "type": "array"
             },
             "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
-                "null"
-              ]
+              "description": "Generated code, if it was requested instead of a file",
+              "type": ["string", "null"]
             },
             "up_to_date": {
               "description": "`true` after a successful `check`: a run would change no file",
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": ["boolean", "null"]
             },
             "warnings": {
               "description": "What to check although the run succeeded, such as files that were left as they are",
@@ -1137,11 +904,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
+          "required": ["dry_run", "files", "warnings"],
           "type": "object"
         }
       },
@@ -1162,14 +925,7 @@
       "$defs": {
         "Language": {
           "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
           "type": "string"
         },
         "ProjectPath": {
@@ -1201,11 +957,17 @@
           "type": "boolean"
         },
         "language": {
-          "$ref": "#/$defs/Language",
-          "default": "python",
-          "description": "Language to generate code for"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for. Required unless `generate.lang` in spikard.toml names one"
         },
-        "output": {
+        "out": {
           "anyOf": [
             {
               "$ref": "#/$defs/ProjectPath"
@@ -1214,22 +976,16 @@
               "type": "null"
             }
           ],
-          "description": "Directory to write the models, the dispatcher and a file for your handlers to (default: `rpc` in the\nproject root). Later runs keep the handlers",
-          "examples": [
-            "src/rpc"
-          ]
+          "description": "Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else\n`generated`",
+          "examples": ["src/generated"]
         },
         "schema": {
           "$ref": "#/$defs/ProjectPath",
           "description": "Path to the `OpenRPC` schema file (JSON or YAML)",
-          "examples": [
-            "api/openrpc.json"
-          ]
+          "examples": ["api/openrpc.json"]
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "outputSchema": {
@@ -1257,42 +1013,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -1311,10 +1059,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -1332,24 +1077,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "FileAction": {
           "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
+          "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"],
           "type": "string"
         },
         "FileReport": {
@@ -1368,11 +1101,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
+          "required": ["path", "action", "description"],
           "type": "object"
         },
         "GenerationResult": {
@@ -1380,10 +1109,7 @@
           "properties": {
             "diff": {
               "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
@@ -1397,18 +1123,12 @@
               "type": "array"
             },
             "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
-                "null"
-              ]
+              "description": "Generated code, if it was requested instead of a file",
+              "type": ["string", "null"]
             },
             "up_to_date": {
               "description": "`true` after a successful `check`: a run would change no file",
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": ["boolean", "null"]
             },
             "warnings": {
               "description": "What to check although the run succeeded, such as files that were left as they are",
@@ -1418,11 +1138,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
+          "required": ["dry_run", "files", "warnings"],
           "type": "object"
         }
       },
@@ -1443,26 +1159,12 @@
       "$defs": {
         "DtoStyle": {
           "description": "How request and response models are declared; each value belongs to one language.\n\n`dataclass` and `msgspec` belong to Python, `zod` to TypeScript, `dry-schema` to Ruby, `serde` to\nRust and `readonly-class` to PHP.",
-          "enum": [
-            "dataclass",
-            "msgspec",
-            "zod",
-            "dry-schema",
-            "serde",
-            "readonly-class"
-          ],
+          "enum": ["dataclass", "msgspec", "zod", "dry-schema", "serde", "readonly-class"],
           "type": "string"
         },
         "Language": {
           "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
           "type": "string"
         },
         "ProjectPath": {
@@ -1505,11 +1207,17 @@
           "type": "boolean"
         },
         "language": {
-          "$ref": "#/$defs/Language",
-          "default": "python",
-          "description": "Language to generate code for"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for. Required unless `generate.lang` in spikard.toml names one"
         },
-        "output": {
+        "out": {
           "anyOf": [
             {
               "$ref": "#/$defs/ProjectPath"
@@ -1518,17 +1226,18 @@
               "type": "null"
             }
           ],
-          "description": "Directory to write the models, the routes and a file for your handlers to. Later runs keep the\nhandlers. Without it the code is returned as one text instead (the CLI prints it)",
-          "examples": [
-            "src/api"
-          ]
+          "description": "Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else\n`generated`",
+          "examples": ["src/generated"]
         },
         "schema": {
           "$ref": "#/$defs/ProjectPath",
           "description": "Path to the `OpenAPI` schema file (JSON or YAML)",
-          "examples": [
-            "api/openapi.yaml"
-          ]
+          "examples": ["api/openapi.yaml"]
+        },
+        "stdout": {
+          "default": false,
+          "description": "Return the models, the routes and the handlers as one text instead of writing them to files; the CLI\nprints it. Not together with a directory",
+          "type": "boolean"
         },
         "strict": {
           "default": false,
@@ -1536,9 +1245,7 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "outputSchema": {
@@ -1566,42 +1273,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -1620,10 +1319,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -1641,24 +1337,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "FileAction": {
           "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
+          "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"],
           "type": "string"
         },
         "FileReport": {
@@ -1677,11 +1361,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
+          "required": ["path", "action", "description"],
           "type": "object"
         },
         "GenerationResult": {
@@ -1689,10 +1369,7 @@
           "properties": {
             "diff": {
               "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
@@ -1706,18 +1383,12 @@
               "type": "array"
             },
             "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
-                "null"
-              ]
+              "description": "Generated code, if it was requested instead of a file",
+              "type": ["string", "null"]
             },
             "up_to_date": {
               "description": "`true` after a successful `check`: a run would change no file",
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": ["boolean", "null"]
             },
             "warnings": {
               "description": "What to check although the run succeeded, such as files that were left as they are",
@@ -1727,11 +1398,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
+          "required": ["dry_run", "files", "warnings"],
           "type": "object"
         }
       },
@@ -1747,14 +1414,8 @@
       "type": "object"
     }
   },
-  "generate_php_dto": {
+  "generate_project": {
     "inputSchema": {
-      "$defs": {
-        "ProjectPath": {
-          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
-          "type": "string"
-        }
-      },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
@@ -1777,11 +1438,6 @@
           "default": false,
           "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
           "type": "boolean"
-        },
-        "output": {
-          "$ref": "#/$defs/ProjectPath",
-          "default": "src/Generated",
-          "description": "Directory to write the DTO classes to"
         }
       },
       "type": "object"
@@ -1811,42 +1467,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -1865,10 +1513,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -1886,24 +1531,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "FileAction": {
           "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
+          "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"],
           "type": "string"
         },
         "FileReport": {
@@ -1922,11 +1555,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
+          "required": ["path", "action", "description"],
           "type": "object"
         },
         "GenerationResult": {
@@ -1934,10 +1563,7 @@
           "properties": {
             "diff": {
               "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
@@ -1951,18 +1577,12 @@
               "type": "array"
             },
             "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
-                "null"
-              ]
+              "description": "Generated code, if it was requested instead of a file",
+              "type": ["string", "null"]
             },
             "up_to_date": {
               "description": "`true` after a successful `check`: a run would change no file",
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": ["boolean", "null"]
             },
             "warnings": {
               "description": "What to check although the run succeeded, such as files that were left as they are",
@@ -1972,11 +1592,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
+          "required": ["dry_run", "files", "warnings"],
           "type": "object"
         }
       },
@@ -1997,14 +1613,7 @@
       "$defs": {
         "Language": {
           "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
           "type": "string"
         },
         "ProjectPath": {
@@ -2013,11 +1622,7 @@
         },
         "ProtobufTarget": {
           "description": "Part of a Protobuf schema to generate code for.",
-          "enum": [
-            "all",
-            "messages",
-            "services"
-          ],
+          "enum": ["all", "messages", "services"],
           "type": "string"
         }
       },
@@ -2047,34 +1652,44 @@
         "include": {
           "default": [],
           "description": "Additional directory used to resolve imported .proto files. Repeat for multiple.",
-          "examples": [
-            [
-              "proto/include"
-            ]
-          ],
+          "examples": [["proto/include"]],
           "items": {
             "$ref": "#/$defs/ProjectPath"
           },
           "type": "array"
         },
         "language": {
-          "$ref": "#/$defs/Language",
-          "default": "python",
-          "description": "Language to generate code for"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for. Required unless `generate.lang` in spikard.toml names one"
         },
-        "output": {
-          "$ref": "#/$defs/ProjectPath",
-          "description": "File to write",
-          "examples": [
-            "src/service.py"
-          ]
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else\n`generated`",
+          "examples": ["src/generated"]
         },
         "schema": {
           "$ref": "#/$defs/ProjectPath",
           "description": "Path to the .proto schema file",
-          "examples": [
-            "proto/service.proto"
-          ]
+          "examples": ["proto/service.proto"]
+        },
+        "stdout": {
+          "default": false,
+          "description": "Return the code instead of writing it to a file; the CLI prints it. Not together with a directory",
+          "type": "boolean"
         },
         "target": {
           "$ref": "#/$defs/ProtobufTarget",
@@ -2082,10 +1697,7 @@
           "description": "Part of the schema to generate code for"
         }
       },
-      "required": [
-        "schema",
-        "output"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "outputSchema": {
@@ -2113,42 +1725,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -2167,10 +1771,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -2188,24 +1789,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "FileAction": {
           "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
+          "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"],
           "type": "string"
         },
         "FileReport": {
@@ -2224,11 +1813,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
+          "required": ["path", "action", "description"],
           "type": "object"
         },
         "GenerationResult": {
@@ -2236,10 +1821,7 @@
           "properties": {
             "diff": {
               "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
@@ -2253,18 +1835,12 @@
               "type": "array"
             },
             "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
-                "null"
-              ]
+              "description": "Generated code, if it was requested instead of a file",
+              "type": ["string", "null"]
             },
             "up_to_date": {
               "description": "`true` after a successful `check`: a run would change no file",
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": ["boolean", "null"]
             },
             "warnings": {
               "description": "What to check although the run succeeded, such as files that were left as they are",
@@ -2274,11 +1850,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
+          "required": ["dry_run", "files", "warnings"],
           "type": "object"
         }
       },
@@ -2299,22 +1871,12 @@
       "$defs": {
         "DecimalMode": {
           "description": "How SQL decimals appear in JSON: `string-pattern` is lossless, `number` loses precision.",
-          "enum": [
-            "string-pattern",
-            "number"
-          ],
+          "enum": ["string-pattern", "number"],
           "type": "string"
         },
         "Language": {
           "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
           "type": "string"
         },
         "ProjectPath": {
@@ -2323,14 +1885,7 @@
         },
         "SqlDialect": {
           "description": "SQL dialect of the schema and the queries. Use `postgresql` for engines that share its syntax, such\nas `CockroachDB` and Redshift, and `mysql` for `MariaDB`.",
-          "enum": [
-            "postgresql",
-            "mysql",
-            "sqlite",
-            "mssql",
-            "oracle",
-            "snowflake"
-          ],
+          "enum": ["postgresql", "mysql", "sqlite", "mssql", "oracle", "snowflake"],
           "type": "string"
         }
       },
@@ -2377,43 +1932,42 @@
           "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
           "type": "boolean"
         },
-        "lang": {
-          "description": "Language to write sidecar entries for. Repeat for multiple; at least one is required.",
-          "examples": [
-            [
-              "python",
-              "typescript"
-            ]
+        "language": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "items": {
-            "$ref": "#/$defs/Language"
-          },
-          "type": "array"
+          "description": "Language to generate code for. Required unless `generate.lang` in spikard.toml names one"
         },
         "no_openapi": {
           "default": false,
           "description": "Do not write the `OpenAPI` 3.1 spec",
           "type": "boolean"
         },
-        "output": {
-          "$ref": "#/$defs/ProjectPath",
-          "default": "generated",
-          "description": "Output directory, created if missing"
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else\n`generated`",
+          "examples": ["src/generated"]
         },
         "queries": {
           "$ref": "#/$defs/ProjectPath",
           "description": "Directory or single file with `.sql` queries annotated with `-- @http <METHOD> <PATH>` etc.",
-          "examples": [
-            "sql/queries"
-          ]
+          "examples": ["sql/queries"]
         },
         "schema": {
           "description": "Path to schema DDL, a file or a directory. Repeat for multiple; at least one is required.",
-          "examples": [
-            [
-              "sql/schema.sql"
-            ]
-          ],
+          "examples": [["sql/schema.sql"]],
           "items": {
             "$ref": "#/$defs/ProjectPath"
           },
@@ -2425,11 +1979,7 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "queries",
-        "schema",
-        "lang"
-      ],
+      "required": ["queries", "schema"],
       "type": "object"
     },
     "outputSchema": {
@@ -2457,42 +2007,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -2511,10 +2053,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -2532,24 +2071,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "FileAction": {
           "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
+          "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"],
           "type": "string"
         },
         "FileReport": {
@@ -2568,11 +2095,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
+          "required": ["path", "action", "description"],
           "type": "object"
         },
         "GenerationResult": {
@@ -2580,10 +2103,7 @@
           "properties": {
             "diff": {
               "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "dry_run": {
               "description": "Whether this is only the plan and nothing was written",
@@ -2597,18 +2117,12 @@
               "type": "array"
             },
             "inline_code": {
-              "description": "Generated code, if no output file was requested",
-              "type": [
-                "string",
-                "null"
-              ]
+              "description": "Generated code, if it was requested instead of a file",
+              "type": ["string", "null"]
             },
             "up_to_date": {
               "description": "`true` after a successful `check`: a run would change no file",
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": ["boolean", "null"]
             },
             "warnings": {
               "description": "What to check although the run succeeded, such as files that were left as they are",
@@ -2618,11 +2132,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "dry_run",
-            "files",
-            "warnings"
-          ],
+          "required": ["dry_run", "files", "warnings"],
           "type": "object"
         }
       },
@@ -2669,42 +2179,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -2723,10 +2225,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -2744,13 +2243,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "FeatureSummary": {
@@ -2776,19 +2269,13 @@
               "type": "string"
             }
           },
-          "required": [
-            "version",
-            "core",
-            "language_bindings",
-            "documentation_url"
-          ],
+          "required": ["version", "core", "language_bindings", "documentation_url"],
           "type": "object"
         },
         "GeneratedOutput": {
           "description": "Generated artifact.",
           "enum": [
             "handlers",
-            "fixtures",
             "types",
             "resolvers",
             "schema",
@@ -2816,10 +2303,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "input",
-            "outputs"
-          ],
+          "required": ["input", "outputs"],
           "type": "object"
         },
         "LanguageSupport": {
@@ -2872,37 +2356,17 @@
               "description": "Support tier of the binding for 1.0; absent for the Rust core"
             }
           },
-          "required": [
-            "id",
-            "name",
-            "registry",
-            "package",
-            "install",
-            "has_generator",
-            "has_scaffold",
-            "generates"
-          ],
+          "required": ["id", "name", "registry", "package", "install", "has_generator", "has_scaffold", "generates"],
           "type": "object"
         },
         "SpecInput": {
           "description": "Kind of schema that code is generated from.",
-          "enum": [
-            "openapi",
-            "asyncapi",
-            "openrpc",
-            "graphql",
-            "protobuf",
-            "sql"
-          ],
+          "enum": ["openapi", "asyncapi", "openrpc", "graphql", "protobuf", "sql"],
           "type": "string"
         },
         "SupportTier": {
           "description": "Support tier of a binding for 1.0 (ADR 0026).",
-          "enum": [
-            "stable",
-            "preview",
-            "experimental"
-          ],
+          "enum": ["stable", "preview", "experimental"],
           "type": "string"
         }
       },
@@ -2923,14 +2387,7 @@
       "$defs": {
         "Language": {
           "description": "A language that the CLI scaffolds projects and generates code for.",
-          "enum": [
-            "python",
-            "typescript",
-            "rust",
-            "ruby",
-            "php",
-            "elixir"
-          ],
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
           "type": "string"
         },
         "ProjectPath": {
@@ -2956,6 +2413,23 @@
           "description": "Replace files that exist in the project directory",
           "type": "boolean"
         },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Schema to make the project from: `OpenAPI`, `AsyncAPI`, `OpenRPC`, GraphQL or Protobuf. It is copied to\n`api/` unless it is in the project directory, and its code is generated in the same run",
+          "examples": ["specs/openapi.yaml"]
+        },
+        "here": {
+          "default": false,
+          "description": "Create the project in the directory itself, such as a cloned repository, not in a new one named after\nthe project",
+          "type": "boolean"
+        },
         "language": {
           "$ref": "#/$defs/Language",
           "default": "python",
@@ -2963,15 +2437,11 @@
         },
         "name": {
           "description": "Name of the project to create",
-          "examples": [
-            "my_api"
-          ],
+          "examples": ["my_api"],
           "type": "string"
         }
       },
-      "required": [
-        "name"
-      ],
+      "required": ["name"],
       "type": "object"
     },
     "outputSchema": {
@@ -2999,42 +2469,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -3053,10 +2515,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -3074,24 +2533,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
           "type": "object"
         },
         "FileAction": {
           "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
-          "enum": [
-            "create",
-            "overwrite-generated",
-            "skip-user-owned",
-            "conflict",
-            "overwrite-forced"
-          ],
+          "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"],
           "type": "string"
         },
         "FileReport": {
@@ -3110,11 +2557,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "path",
-            "action",
-            "description"
-          ],
+          "required": ["path", "action", "description"],
           "type": "object"
         },
         "InitResult": {
@@ -3146,12 +2589,7 @@
               "type": "array"
             }
           },
-          "required": [
-            "dry_run",
-            "files",
-            "next_steps",
-            "warnings"
-          ],
+          "required": ["dry_run", "files", "next_steps", "warnings"],
           "type": "object"
         }
       },
@@ -3167,67 +2605,87 @@
       "type": "object"
     }
   },
-  "validate_asyncapi": {
+  "validate": {
     "inputSchema": {
       "$defs": {
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
+          "type": "string"
+        },
         "ProjectPath": {
           "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        },
+        "SpecInput": {
+          "description": "Kind of schema that code is generated from.",
+          "enum": ["openapi", "asyncapi", "openrpc", "graphql", "protobuf", "sql"],
+          "type": "string"
+        },
+        "SqlDialect": {
+          "description": "SQL dialect of the schema and the queries. Use `postgresql` for engines that share its syntax, such\nas `CockroachDB` and Redshift, and `mysql` for `MariaDB`.",
+          "enum": ["postgresql", "mysql", "sqlite", "mssql", "oracle", "snowflake"],
           "type": "string"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "dialect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SqlDialect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SQL dialect of the DDL and the queries. For `sql` only (default: `postgresql`)"
+        },
+        "include": {
+          "default": [],
+          "description": "Additional directory used to resolve imported .proto files. For `protobuf` only",
+          "examples": [["proto/include"]],
+          "items": {
+            "$ref": "#/$defs/ProjectPath"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/SpecInput",
+          "description": "Kind of the schema"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Check the generator of this language only (default: those of every language that has one\nfor the kind)"
+        },
         "schema": {
+          "default": [],
+          "description": "Path to schema DDL, a file or a directory. For `sql` only, where at least one is required",
+          "examples": [["sql/schema.sql"]],
+          "items": {
+            "$ref": "#/$defs/ProjectPath"
+          },
+          "type": "array"
+        },
+        "spec": {
           "$ref": "#/$defs/ProjectPath",
-          "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
-          "examples": [
-            "api/asyncapi.yaml"
-          ]
+          "description": "Path to the schema file; for `sql`, to a file or directory with annotated queries",
+          "examples": ["api/openapi.yaml"]
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["kind", "spec"],
       "type": "object"
     },
     "outputSchema": {
       "$defs": {
-        "AsyncApiValidationSummary": {
-          "description": "Summary of a valid `AsyncAPI` schema.",
-          "properties": {
-            "api_version": {
-              "description": "Version of the API",
-              "type": "string"
-            },
-            "channel_count": {
-              "description": "Number of channels",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "primary_protocol": {
-              "description": "Protocol of the first server",
-              "type": "string"
-            },
-            "spec_version": {
-              "description": "Version of the `AsyncAPI` specification",
-              "type": "string"
-            },
-            "title": {
-              "description": "Title of the API",
-              "type": "string"
-            }
-          },
-          "required": [
-            "spec_version",
-            "title",
-            "api_version",
-            "primary_protocol",
-            "channel_count"
-          ],
-          "type": "object"
-        },
         "ErrorCode": {
           "description": "Kind of a failure. The names are part of the output format and do not change.",
           "enum": [
@@ -3251,42 +2709,34 @@
               "description": "The failure"
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "type": "object"
         },
         "ErrorLocation": {
           "description": "Place in a file that an error refers to.",
           "properties": {
             "column": {
-              "description": "Column in the line, starting at 1, if the parser reported one",
+              "description": "Column in the line, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "line": {
-              "description": "Line in the file, starting at 1, if the parser reported one",
+              "description": "Line in the file, starting at 1, if it is known",
               "format": "uint64",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": ["integer", "null"]
             },
             "path": {
               "description": "File or directory",
               "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "line",
-            "column"
-          ],
+          "required": ["path", "line", "column", "pointer"],
           "type": "object"
         },
         "ErrorReport": {
@@ -3305,10 +2755,7 @@
             },
             "hint": {
               "description": "What to do about it",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "location": {
               "anyOf": [
@@ -3326,20 +2773,119 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "message",
-            "causes",
-            "location",
-            "hint"
-          ],
+          "required": ["code", "message", "causes", "location", "hint"],
+          "type": "object"
+        },
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
+          "type": "string"
+        },
+        "Severity": {
+          "description": "How much a diagnostic matters.",
+          "enum": ["error", "warning"],
+          "type": "string"
+        },
+        "SpecDiagnostic": {
+          "description": "One finding in a schema.",
+          "properties": {
+            "languages": {
+              "description": "Languages whose generated code is affected",
+              "items": {
+                "$ref": "#/$defs/Language"
+              },
+              "type": "array"
+            },
+            "location": {
+              "$ref": "#/$defs/SpecLocation",
+              "description": "Where it is"
+            },
+            "message": {
+              "description": "What is wrong",
+              "type": "string"
+            },
+            "severity": {
+              "$ref": "#/$defs/Severity",
+              "description": "How much it matters: `error` means that no code can be generated, `warning` that the generated code\nleaves something out"
+            }
+          },
+          "required": ["severity", "message", "location", "languages"],
+          "type": "object"
+        },
+        "SpecInput": {
+          "description": "Kind of schema that code is generated from.",
+          "enum": ["openapi", "asyncapi", "openrpc", "graphql", "protobuf", "sql"],
+          "type": "string"
+        },
+        "SpecLocation": {
+          "description": "Place in a schema: a line and a column, or a JSON Pointer.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1; absent if there is a pointer",
+              "format": "uint64",
+              "minimum": 0,
+              "type": ["integer", "null"]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1; absent if there is a pointer",
+              "format": "uint64",
+              "minimum": 0,
+              "type": ["integer", "null"]
+            },
+            "path": {
+              "description": "File with the finding, which can be an import or a DDL file",
+              "type": "string"
+            },
+            "pointer": {
+              "description": "JSON Pointer to the value, empty for the whole document; absent if there is a line",
+              "type": ["string", "null"]
+            }
+          },
+          "required": ["path", "line", "column", "pointer"],
+          "type": "object"
+        },
+        "ValidationResult": {
+          "description": "Result of a validation.",
+          "properties": {
+            "diagnostics": {
+              "description": "What is wrong with the schema, errors first",
+              "items": {
+                "$ref": "#/$defs/SpecDiagnostic"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "$ref": "#/$defs/SpecInput",
+              "description": "Kind of the schema"
+            },
+            "languages": {
+              "description": "Languages whose generators were checked",
+              "items": {
+                "$ref": "#/$defs/Language"
+              },
+              "type": "array"
+            },
+            "path": {
+              "description": "Absolute path of the schema",
+              "type": "string"
+            },
+            "spec_version": {
+              "description": "Version of the specification that the document names, if its kind has such a field and it is there",
+              "type": ["string", "null"]
+            },
+            "valid": {
+              "description": "Whether code can be generated for every checked language, which is so if no diagnostic is an error",
+              "type": "boolean"
+            }
+          },
+          "required": ["kind", "path", "valid", "spec_version", "languages", "diagnostics"],
           "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "anyOf": [
         {
-          "$ref": "#/$defs/AsyncApiValidationSummary"
+          "$ref": "#/$defs/ValidationResult"
         },
         {
           "$ref": "#/$defs/ErrorDocument"

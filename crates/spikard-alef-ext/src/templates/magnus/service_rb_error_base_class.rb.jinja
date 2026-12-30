@@ -10,7 +10,7 @@ class Error < StandardError
   def to_problem_details
     {
       type: @problem_details_type || "about:blank",
-      title: self.class.name.split("::").last,
+      title: self.class.name.to_s.split("::").last,
       status: @status_code || 500,
       detail: message
     }

@@ -742,9 +742,8 @@ mod tests {
             }
         });
 
-        let spec = match serde_json::from_value::<AsyncApiSpec>(spec_value).expect("valid asyncapi spec") {
-            AsyncApiSpec::V3_0_0(v3) => v3,
-        };
+        let AsyncApiSpec::V3_0_0(spec) =
+            serde_json::from_value::<AsyncApiSpec>(spec_value).expect("valid asyncapi spec");
 
         let protocol = detect_primary_protocol(&spec).expect("protocol detection");
         assert_eq!(protocol, Protocol::WebSocket);
@@ -783,7 +782,7 @@ mod tests {
         assert_eq!(count.expect("inline message").examples, [json!(3)]);
     }
 
-    fn spec_with_servers(servers: Value) -> AsyncApiV3Spec {
+    fn spec_with_servers(servers: &Value) -> AsyncApiV3Spec {
         let AsyncApiSpec::V3_0_0(spec) = serde_json::from_value::<AsyncApiSpec>(serde_json::json!({
             "asyncapi": "3.0.0",
             "info": { "title": "Test", "version": "1.0.0" },
@@ -796,7 +795,7 @@ mod tests {
 
     #[test]
     fn an_unknown_protocol_names_the_channel_and_the_protocol() {
-        let spec = spec_with_servers(serde_json::json!({
+        let spec = spec_with_servers(&serde_json::json!({
             "main": { "host": "example.com", "protocol": "carrier-pigeon" }
         }));
         let message = detect_primary_protocol(&spec)
@@ -808,7 +807,7 @@ mod tests {
 
     #[test]
     fn a_document_without_servers_is_not_assumed_to_use_websockets() {
-        let message = detect_primary_protocol(&spec_with_servers(serde_json::json!({})))
+        let message = detect_primary_protocol(&spec_with_servers(&serde_json::json!({})))
             .expect_err("no protocol is declared")
             .to_string();
         assert!(message.contains("`loft`"), "{message}");

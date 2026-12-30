@@ -21,8 +21,8 @@ Create a schema DDL and at least one annotated query file. Then run:
 ```bash
 spikard generate sql queries.sql \
     --schema schema.sql \
-    --output ./generated \
-    --lang python --lang typescript --lang rust
+    --out ./generated \
+    --lang python
 ```
 
 This writes three files to `./generated/`:
@@ -33,12 +33,14 @@ This writes three files to `./generated/`:
 | `openapi.json`     | OpenAPI 3.1 document without `x-*` extensions                      |
 | `spikard-sql.json` | Per-language sidecar: function names, argument sources, lang types |
 
+Each run writes the sidecar of one language. Give every language its own `--out` directory.
+
 Pass `--no-openapi` to leave out the OpenAPI document. `--lang` accepts `python`, `typescript`, `rust`, `ruby`, `php` and `elixir`, and changes only the sidecar.
 
 Then generate handler stubs from the OpenAPI document:
 
 ```bash
-spikard generate openapi ./generated/openapi.json --lang python --output ./generated/api
+spikard generate openapi ./generated/openapi.json --lang python --out ./generated/api
 ```
 
 `spikard generate sql --help` lists the other options: `--dialect` (default `postgresql`), `--api-title`, `--api-version`, `--decimal-mode`, `--strict`, and `--dry-run`, `--check`, `--diff` and `--force`, which work as in [the other generators](code-generation.md#existing-files).
@@ -175,7 +177,7 @@ WHERE active = $1;
 Run the CLI:
 
 ```bash
-spikard generate sql users.sql --schema schema.sql -o ./out --lang python
+spikard generate sql users.sql --schema schema.sql --out ./out --lang python
 ```
 
 The files `expected_handlers.json`, `expected_openapi.json` and `expected_sidecar.json` in `testing_data/sql_handlers/` show the output for these queries. The sidecar that you generate also starts with the members `x-generated-by`, `x-generated-from` and `x-generated-files`.

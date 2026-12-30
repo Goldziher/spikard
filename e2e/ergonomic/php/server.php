@@ -23,7 +23,7 @@ final readonly class CreateUser
 
 $app = new App();
 $app->config(ServerConfig::from_json($argv[1]));
-$app->post('/users', CreateUser::class, static fn(CreateUser $user): CreateUser => $user);
+$app->post('/users', static fn(CreateUser $user): CreateUser => $user, body: CreateUser::class);
 $app->get('/throw', static fn(): never => throw new DomainException('no such user'));
 $app->get('/exit', static fn(): never => exit(3));
 

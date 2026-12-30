@@ -64,15 +64,15 @@ fn generate(target: &str) -> Result<String> {
     Ok(std::fs::read_to_string(&output)?)
 }
 
-fn assert_valid(code: &str) -> Result<()> {
-    let report = QualityValidator::new(TargetLanguage::Rust).validate_all(code)?;
+fn assert_valid(code: &str) {
+    let report = QualityValidator::new(TargetLanguage::Rust).validate_all(code);
     assert!(report.is_valid(), "the code should validate cleanly: {report}\n{code}");
-    Ok(())
 }
 
 #[test]
 fn the_complete_output_compiles() -> Result<()> {
-    assert_valid(&generate("all")?)
+    assert_valid(&generate("all")?);
+    Ok(())
 }
 
 #[test]
@@ -80,5 +80,6 @@ fn the_partial_outputs_compile_as_sibling_modules() -> Result<()> {
     let (messages, services) = (generate("messages")?, generate("services")?);
     assert_valid(&format!(
         "pub mod messages {{\n{messages}}}\npub mod services {{\n{services}}}\n"
-    ))
+    ));
+    Ok(())
 }

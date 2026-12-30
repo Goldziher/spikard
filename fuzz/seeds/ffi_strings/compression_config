@@ -1,0 +1,2 @@
+compression_config
+{"gzip": true, "min_size": 1024}
