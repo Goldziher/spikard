@@ -127,6 +127,15 @@ pub enum GraphQLError {
     InternalError(String),
 }
 
+    /// How long the caller must wait before a retry, for an error that says so
+    #[must_use]
+    pub const fn retry_after(&self) -> Option<Duration> {
+        match self {
+            Self::RateLimitExceeded { retry_after, .. } => *retry_after,
+            _ => None,
+        }
+    }
+
 impl GraphQLError {
     /// Convert error to HTTP status code
     ///
