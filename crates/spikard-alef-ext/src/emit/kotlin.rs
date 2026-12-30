@@ -77,9 +77,48 @@ pub fn share_value_method_mapper(files: &mut [GeneratedFile]) -> Result<()> {
     Ok(())
 }
 
+/// The flattened map of `ProblemDetails` as alef declares it.
+const NULLABLE_FLATTENED_MAP: &str = "\
+    @param:com.fasterxml.jackson.annotation.JsonAnySetter
+    val extensions: Map<String, Any>? = null,
+";
+
+/// The declaration whose default is what Jackson reads from a document without extension members.
+const EMPTY_FLATTENED_MAP: &str = "\
+    @param:com.fasterxml.jackson.annotation.JsonAnySetter
+    val extensions: Map<String, Any> = emptyMap(),
+";
+
+/// Make the flattened map of the Kotlin Android `ProblemDetails` empty by default.
+///
+/// Jackson passes an empty map to a `@JsonAnySetter` parameter when the document has no other member.
+/// With alef's default of `null`, a value that crossed the native library was not equal to the one that
+/// was sent.
+///
+/// # Errors
+///
+/// Returns an error if alef declares the any-setter in a form this does not recognize.
+pub fn default_flattened_map(files: &mut [GeneratedFile]) -> Result<()> {
+    for file in files.iter_mut() {
+        if !file.content.contains("JsonAnySetter\n") || file.content.contains(EMPTY_FLATTENED_MAP) {
+            continue;
+        }
+        ensure!(
+            file.content.contains(NULLABLE_FLATTENED_MAP),
+            "{}: alef changed how it emits a flattened map; update or remove default_flattened_map",
+            file.path.display()
+        );
+        file.content = file.content.replace(NULLABLE_FLATTENED_MAP, EMPTY_FLATTENED_MAP);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{SAMPLE, SHARED_MAPPER, drop_generated_bindings, drop_sample, share_value_method_mapper};
+    use super::{
+        EMPTY_FLATTENED_MAP, NULLABLE_FLATTENED_MAP, SAMPLE, SHARED_MAPPER, default_flattened_map,
+        drop_generated_bindings, drop_sample, share_value_method_mapper,
+    };
     use crate::emit::service_api::{crate_config, render_named, surface_with_app};
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
@@ -194,6 +233,28 @@ mod tests {
 
         assert_eq!(files[0].content, format!("{SHARED_MAPPER}    .registerModule(m)\n"));
         assert_eq!(files[1].content, "data class Plain(val a: Int)\n");
+    }
+
+    #[test]
+    fn a_flattened_map_is_empty_by_default() {
+        let mut files = [
+            kotlin_file(NULLABLE_FLATTENED_MAP),
+            kotlin_file("data class Plain(val a: Map<String, Any>? = null)\n"),
+        ];
+
+        default_flattened_map(&mut files).unwrap();
+        default_flattened_map(&mut files).unwrap();
+
+        assert_eq!(files[0].content, EMPTY_FLATTENED_MAP);
+        assert_eq!(files[1].content, "data class Plain(val a: Map<String, Any>? = null)\n");
+    }
+
+    #[test]
+    fn an_unrecognized_flattened_map_is_an_error() {
+        let mut files = [kotlin_file(
+            "@param:JsonAnySetter\n    val extra: Map<String, Any?>? = null,\n",
+        )];
+        assert!(default_flattened_map(&mut files).is_err());
     }
 
     #[test]
