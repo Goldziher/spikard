@@ -520,7 +520,9 @@ class _TestRuntime:
 
     def stop(self) -> None:
         self._runtime.stop()
-        self._app._runtime = None
+        # A second close must not forget the runtime of a server that started since. ~keep
+        if self._app._runtime is self._runtime:
+            self._app._runtime = None
 
 
 class App:
@@ -795,13 +797,15 @@ class App:
             raise RuntimeError("the application is running already")
         start: Callable[..., Any] = _native.test_server_start
         runtime = HandlerRuntime(self._sync_workers, self._startup)
+        # Set before the startup callbacks run, which may use `loop`. ~keep
+        self._runtime = runtime
         try:
             runtime.start()
             server = start(self._registrations, _config_json(self._config), runtime)
         except BaseException:
             runtime.stop()
+            self._runtime = None
             raise
-        self._runtime = runtime
         return server, _TestRuntime(self, runtime)
 
     def run(self) -> None:

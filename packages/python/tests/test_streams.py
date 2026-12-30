@@ -124,3 +124,26 @@ def test_the_handler_learns_the_close_code_of_the_client() -> None:
 def test_a_path_without_a_route_does_not_upgrade() -> None:
     with TestClient.from_app(App()) as client, pytest.raises(Exception, match="404"):
         client.websocket("/echo")
+
+
+def test_a_startup_callback_of_a_test_server_can_use_the_loop() -> None:
+    app = App()
+    loops: list[asyncio.AbstractEventLoop] = []
+
+    @app.on_startup
+    def remember() -> None:
+        loops.append(app.loop)
+
+    with TestClient.from_app(app):
+        assert loops == [app.loop]
+
+
+def test_closing_an_old_client_again_keeps_the_new_server() -> None:
+    app = App()
+    first = TestClient.from_app(app)
+    first.close()
+
+    with TestClient.from_app(app):
+        first.close()
+
+        assert app.loop.is_running()
