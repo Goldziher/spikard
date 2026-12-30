@@ -566,9 +566,11 @@ impl AlefPhpRuntime {
             include_str!("../../../spikard-core/src/security.rs"),
             include_str!("../../../spikard-http/src/openapi/mod.rs"),
         ] {
+            // `tag` need not be the first argument: a remote derive puts `remote = "Self"` before it. ~keep
             for (_, after) in source
-                .match_indices("\n#[serde(tag = ")
+                .match_indices("\n#[serde(")
                 .map(|(at, _)| source.split_at(at))
+                .filter(|(_, after)| after[1..].lines().next().is_some_and(|line| line.contains("tag = \"")))
             {
                 let (_, declaration) = after.split_once("\npub enum ").unwrap();
                 enums.push(declaration.split_once(" {").unwrap().0);
