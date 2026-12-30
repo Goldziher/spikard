@@ -9,8 +9,8 @@ name: spikard
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:9ac0993e16782e0d2b6aacda2996e6af1e77fa4afa8c341d2bfe94774ef8ffbb
-Source-Hash: blake3:254c9c3e9bda5c95a10c653459a3bb5999213aaac072757c667c6e643a020f4b
+Content-Hash: blake3:1a2ecdfebf2dbb82c79be072a96bec87f0e846b59df06bd839d26484da12a8e9
+Source-Hash: blake3:a978e6f95c9c56773bac580db4fa31853096e661fce71f5256492f5f7aeffd93
 Schema-Version: v1
 -->
 
@@ -58,7 +58,7 @@ An exception that leaves a handler becomes a 500. Catch the failures you expect,
 
 ## Server settings
 
-- The server listens on `127.0.0.1:8000`. The environment variable `SPIKARD_SERVER_PORT` overrides the port of the configuration.
+- The server listens on `127.0.0.1:8000`. Set `host` and `port` of the server configuration to change it. The server reads no environment variable.
 - The host has to be an IP address. The server does not start with `localhost`.
 - There is no TLS option. Put a reverse proxy in front of the server.
 
