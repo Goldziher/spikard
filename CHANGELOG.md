@@ -132,6 +132,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The spans `resolve_dependencies`, `cleanup_dependencies` and `call` are gone. `spikard.dependencies` and `spikard.handler` take their place; the cleanup has no span. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
 - `ServerConfig::max_connections` is 20,000 by default; it had no limit. At the limit a new client waits until another connection closes. Set it to 0 for no limit. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
 - A CORS policy of `*` no longer opens a WebSocket route to every origin. Without `allowed_origins` such a route accepts its own origin only; a policy that lists origins works as before. Set `allowed_origins` to `["*"]` to accept every page. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-limits-and-origins))
+- The JSON-RPC endpoint answers 415 `unsupported_media_type` to a request without a `Content-Type` header, which it read as JSON before. Send `Content-Type: application/json`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-graphql-json-rpc-and-grpc))
 
 ### Added
 

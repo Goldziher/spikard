@@ -51,7 +51,7 @@ headers = 34
 health = 7
 http_methods = 12
 json_bodies = 51
-jsonrpc = 19
+jsonrpc = 20
 lifecycle_hooks = 16
 multipart = 27
 openapi = 11
@@ -282,6 +282,33 @@ languages = [
 ]
 how = "omitted"
 reason = "The fixture has a `probe`, which crates/spikard-http/tests/sse_connections.rs runs. alef generates no test for it."
+
+[[skip]]
+fixtures = ["jsonrpc_missing_content_type"]
+languages = ["rust"]
+how = "empty"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/jsonrpc_content_type.rs runs. alef generates no test for it."
+
+[[skip]]
+fixtures = ["jsonrpc_missing_content_type"]
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+  "wasm",
+]
+how = "omitted"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/jsonrpc_content_type.rs runs. alef generates no test for it."
 
 [[skip]]
 category = "trace_context"

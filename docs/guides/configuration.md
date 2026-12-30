@@ -174,6 +174,12 @@ Pings and keep-alive comments do not reset `stream_idle_timeout_ms`.
   `api_key_auth` set there, each of them needs credentials. To keep a route open, list it in
   [`public_routes`](../concepts/middleware.md#public-routes)
 
+## JSON-RPC endpoint
+
+With `jsonrpc` set, `POST /rpc` answers JSON-RPC 2.0 calls; `endpoint_path` changes the path. A request must have the
+`Content-Type` `application/json`, with or without parameters such as `charset=utf-8`. A request with another content
+type, or with none, answers 415 `unsupported_media_type`, and no method runs.
+
 ## Request spans
 
 The server opens one `tracing` span for every request, at `info` level and with the target `spikard_http::request`. There
