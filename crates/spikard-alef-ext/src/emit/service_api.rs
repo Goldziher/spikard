@@ -29,7 +29,7 @@ const ALEF_MODULE: &str = "pub mod service;";
 
 /// The replacement for [`ALEF_MODULE`]. The module keeps its name, so the registrations in `lib.rs`
 /// do not change.
-const MODULE: &str = "#[path = \"service_configured.rs\"]\npub mod service;";
+pub(super) const MODULE: &str = "#[path = \"service_configured.rs\"]\npub mod service;";
 
 /// Add [`SERVICE_FILE`] to `files` and make `lib.rs` compile it as the `service` module.
 ///
@@ -132,7 +132,10 @@ pub(super) fn surface_with_route() -> ApiSurface {
         handler_contracts: vec![HandlerContractDef {
             trait_name: "Handler".to_owned(),
             rust_path: "spikard::Handler".to_owned(),
-            dispatch: MethodDef::default(),
+            dispatch: MethodDef {
+                name: "call".to_owned(),
+                ..MethodDef::default()
+            },
             optional_methods: Vec::new(),
             wire_request_type: Some("RequestData".to_owned()),
             wire_response_type: Some("Response".to_owned()),

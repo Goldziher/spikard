@@ -11,5 +11,5 @@ target(:lib) do
   # for the same surface lives in `sig/types.rbs`, so we steer Steep to the
   # RBS file by ignoring the .rb.
   ignore("lib/spikard/native.rb")
-  library "json"
+  library("json")
 end

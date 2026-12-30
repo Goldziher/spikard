@@ -42,29 +42,17 @@
           "description": "Path to the schema file (JSON or YAML)"
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "DecimalMode": {
       "description": "How SQL decimals appear in JSON: `string-pattern` is lossless, `number` loses precision.",
-      "enum": [
-        "string-pattern",
-        "number"
-      ],
+      "enum": ["string-pattern", "number"],
       "type": "string"
     },
     "DtoStyle": {
       "description": "How request and response models are declared; each value belongs to one language.\n\n`dataclass` and `msgspec` belong to Python, `zod` to TypeScript, `dry-schema` to Ruby, `serde` to\nRust and `readonly-class` to PHP.",
-      "enum": [
-        "dataclass",
-        "msgspec",
-        "zod",
-        "dry-schema",
-        "serde",
-        "readonly-class"
-      ],
+      "enum": ["dataclass", "msgspec", "zod", "dry-schema", "serde", "readonly-class"],
       "type": "string"
     },
     "GenerateConfig": {
@@ -180,20 +168,12 @@
           "description": "Part of the schema to generate code for (default: `all`)"
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "GraphqlTarget": {
       "description": "Part of a GraphQL schema to generate code for. `rbs` generates type signatures and exists for Ruby\nonly.",
-      "enum": [
-        "all",
-        "types",
-        "resolvers",
-        "schema",
-        "rbs"
-      ],
+      "enum": ["all", "types", "resolvers", "schema", "rbs"],
       "type": "string"
     },
     "JsonrpcTarget": {
@@ -227,21 +207,12 @@
           "description": "Path to the schema file (JSON or YAML)"
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "Language": {
       "description": "A language that the CLI scaffolds projects and generates code for.",
-      "enum": [
-        "python",
-        "typescript",
-        "rust",
-        "ruby",
-        "php",
-        "elixir"
-      ],
+      "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"],
       "type": "string"
     },
     "OpenapiTarget": {
@@ -291,9 +262,7 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "ProjectPath": {
@@ -350,30 +319,17 @@
           "description": "Part of the schema to generate code for (default: `all`)"
         }
       },
-      "required": [
-        "schema"
-      ],
+      "required": ["schema"],
       "type": "object"
     },
     "ProtobufTarget": {
       "description": "Part of a Protobuf schema to generate code for.",
-      "enum": [
-        "all",
-        "messages",
-        "services"
-      ],
+      "enum": ["all", "messages", "services"],
       "type": "string"
     },
     "SqlDialect": {
       "description": "SQL dialect of the schema and the queries. Use `postgresql` for engines that share its syntax, such\nas `CockroachDB` and Redshift, and `mysql` for `MariaDB`.",
-      "enum": [
-        "postgresql",
-        "mysql",
-        "sqlite",
-        "mssql",
-        "oracle",
-        "snowflake"
-      ],
+      "enum": ["postgresql", "mysql", "sqlite", "mssql", "oracle", "snowflake"],
       "type": "string"
     },
     "SqlTarget": {
@@ -382,17 +338,11 @@
       "properties": {
         "api-title": {
           "description": "API title in the `OpenAPI` spec (default: `Generated API`)",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": ["string", "null"]
         },
         "api-version": {
           "description": "API version in the `OpenAPI` spec (default: `0.1.0`)",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": ["string", "null"]
         },
         "decimal-mode": {
           "anyOf": [
@@ -461,10 +411,7 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "queries",
-        "schema"
-      ],
+      "required": ["queries", "schema"],
       "type": "object"
     }
   },

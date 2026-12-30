@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":[{"id":1,"jsonrpc":"2.0","result":{"minuend":42,"subtrahend":23}},{"id":2,"jsonrpc":"2.0","result":[10,4]}],"headers":{},"status_code":200},"handler":{"body_schema":{"type":"array"},"method":"POST","middleware":null,"route":"/rpc"},"request":{"path":"/rpc"}}}

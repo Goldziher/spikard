@@ -7,7 +7,7 @@
 
 use super::rewrite::replace_exactly;
 use alef::core::backend::GeneratedFile;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use std::path::Path;
 
 const LIB: &str = "crates/spikard-jni/src/lib.rs";
@@ -53,6 +53,33 @@ const HANDLE_USES: [&str; 5] = [
     " as *const ",
     ".into_raw() as jlong",
 ];
+
+/// The excluded types for which alef still writes a destructor (xberg-io/alef#1424).
+const UNREACHABLE_DESTRUCTORS: [&str; 2] = ["GraphQlRouteConfig", "RouteBuilder"];
+
+/// Remove the destructors of types that the Android package excludes. Nothing creates their handles.
+///
+/// # Errors
+///
+/// Returns an error if a destructor is missing, so this list goes away when alef stops writing them.
+pub fn remove_unreachable_destructors(files: &mut [GeneratedFile]) -> Result<()> {
+    let lib = files
+        .iter_mut()
+        .find(|file| file.path == Path::new(LIB))
+        .context("alef rendered no JNI library")?;
+    for name in UNREACHABLE_DESTRUCTORS {
+        let start = format!("{EXPORT_START}dev_spikard_SpikardBridge_nativeFree{name}(");
+        let from = lib
+            .content
+            .find(&start)
+            .with_context(|| format!("alef no longer writes the destructor of {name}; remove it from this list"))?;
+        let length = lib.content[from..]
+            .find(FN_END)
+            .with_context(|| format!("the destructor of {name} has no end"))?;
+        lib.content.replace_range(from..from + length + FN_END.len(), "");
+    }
+    Ok(())
+}
 
 /// Check that no export of the JNI crate uses a native handle or lets a panic through.
 ///

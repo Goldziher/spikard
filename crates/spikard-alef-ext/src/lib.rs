@@ -229,6 +229,7 @@ impl Extension for HttpExtension {
                 emit::ffi::transform(api, files)?;
                 emit::ffi_string::export_alloc_string(files)?;
             }
+            Language::Wasm => emit::wasm::name_reachable_crates(files)?,
             Language::Java => {
                 emit::java::accept_int_port(files)?;
                 emit::java_ffi::hide_ffi_class(files)?;
@@ -252,6 +253,7 @@ impl Extension for HttpExtension {
             }
             Language::Ruby => {
                 emit::magnus::transform(api, files)?;
+                emit::magnus::default_jwt_key_source(files)?;
                 emit::panics::remove_from_ruby(files)?;
             }
             Language::Php => {
@@ -263,6 +265,7 @@ impl Extension for HttpExtension {
                 emit::panics::remove_from_elixir(files)?;
             }
             Language::Jni => {
+                emit::jni::remove_unreachable_destructors(files)?;
                 emit::jni::check_exports(files)?;
                 emit::jni::check_unsafe_code(files)?;
             }

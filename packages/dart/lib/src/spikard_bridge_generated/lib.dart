@@ -9,9 +9,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'lib.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `alef_dart_runtime`, `try_convert_method_from_core`, `try_convert_security_scheme_info_from_core`, `try_convert_snapshot_error_from_core`, `try_convert_web_socket_message_from_core`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AlefAsyncRuntime`, `AlefBridgeErrorWire`, `FLUTTER_RUST_BRIDGE_HANDLER`, `HandlerResult`, `HookRegistry`, `ParseRequest`, `RequestData`, `Request`, `TestingSseEvent`, `ValidateRequest`, `ValidationResponse`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `initialize`, `spawn`, `try_from`, `try_from`, `try_from`
+// These functions are ignored because they are not marked as `pub`: `alef_dart_runtime`, `try_convert_frame_options_from_core`, `try_convert_jwt_algorithm_from_core`, `try_convert_jwt_key_source_from_core`, `try_convert_method_from_core`, `try_convert_rate_limit_key_from_core`, `try_convert_referrer_policy_from_core`, `try_convert_response_validation_mode_from_core`, `try_convert_security_scheme_info_from_core`, `try_convert_snapshot_error_from_core`, `try_convert_web_socket_message_from_core`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AlefAsyncRuntime`, `AlefBridgeErrorWire`, `FLUTTER_RUST_BRIDGE_HANDLER`, `HandlerResult`, `ParseRequest`, `RequestData`, `TestingSseEvent`, `ValidateRequest`, `ValidationResponse`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `initialize`, `spawn`, `try_from`, `try_from`, `try_from`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `default`, `sync`
 
 /// Create a simple schema configuration with only Query type.
 ///
@@ -45,12 +46,8 @@ Future<FullSchemaConfig> schemaFull() => RustLib.instance.api.crateSchemaFull();
 Future<UploadFile> createUploadFileFromJson({required String json}) =>
     RustLib.instance.api.crateCreateUploadFileFromJson(json: json);
 
-Future<FieldErrorSpec> createFieldErrorSpecFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateFieldErrorSpecFromJson(json: json);
-
-Future<DynamicSchemaConfig> createDynamicSchemaConfigFromJson({
-  required String json,
-}) => RustLib.instance.api.crateCreateDynamicSchemaConfigFromJson(json: json);
+Future<ToolInfo> createToolInfoFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateToolInfoFromJson(json: json);
 
 Future<SchemaConfig> createSchemaConfigFromJson({required String json}) =>
     RustLib.instance.api.crateCreateSchemaConfigFromJson(json: json);
@@ -77,18 +74,12 @@ Future<BackgroundJobMetadata> createBackgroundJobMetadataFromJson({
   required String json,
 }) => RustLib.instance.api.crateCreateBackgroundJobMetadataFromJson(json: json);
 
-Future<CorsConfig> createCorsConfigFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateCorsConfigFromJson(json: json);
-
-Future<CompressionConfig> createCompressionConfigFromJson({
+Future<StaticFilesConfig> createStaticFilesConfigFromJson({
   required String json,
-}) => RustLib.instance.api.crateCreateCompressionConfigFromJson(json: json);
+}) => RustLib.instance.api.crateCreateStaticFilesConfigFromJson(json: json);
 
-Future<RateLimitConfig> createRateLimitConfigFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateRateLimitConfigFromJson(json: json);
-
-Future<GrpcConfig> createGrpcConfigFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateGrpcConfigFromJson(json: json);
+Future<ServerConfig> createServerConfigFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateServerConfigFromJson(json: json);
 
 Future<JsonRpcConfig> createJsonRpcConfigFromJson({required String json}) =>
     RustLib.instance.api.crateCreateJsonRpcConfigFromJson(json: json);
@@ -99,8 +90,18 @@ Future<OpenApiConfig> createOpenApiConfigFromJson({required String json}) =>
 Future<Response> createResponseFromJson({required String json}) =>
     RustLib.instance.api.crateCreateResponseFromJson(json: json);
 
-Future<SseEvent> createSseEventFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateSseEventFromJson(json: json);
+Future<CorsConfig> createCorsConfigFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateCorsConfigFromJson(json: json);
+
+Future<CompressionConfig> createCompressionConfigFromJson({
+  required String json,
+}) => RustLib.instance.api.crateCreateCompressionConfigFromJson(json: json);
+
+Future<MultipartConfig> createMultipartConfigFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateMultipartConfigFromJson(json: json);
+
+Future<RateLimitConfig> createRateLimitConfigFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateRateLimitConfigFromJson(json: json);
 
 Future<JwtConfig> createJwtConfigFromJson({required String json}) =>
     RustLib.instance.api.crateCreateJwtConfigFromJson(json: json);
@@ -108,19 +109,32 @@ Future<JwtConfig> createJwtConfigFromJson({required String json}) =>
 Future<ApiKeyConfig> createApiKeyConfigFromJson({required String json}) =>
     RustLib.instance.api.crateCreateApiKeyConfigFromJson(json: json);
 
-Future<StaticFilesConfig> createStaticFilesConfigFromJson({
+Future<SseConfig> createSseConfigFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateSseConfigFromJson(json: json);
+
+Future<WebSocketConfig> createWebSocketConfigFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateWebSocketConfigFromJson(json: json);
+
+Future<SecurityHeadersConfig> createSecurityHeadersConfigFromJson({
   required String json,
-}) => RustLib.instance.api.crateCreateStaticFilesConfigFromJson(json: json);
+}) => RustLib.instance.api.crateCreateSecurityHeadersConfigFromJson(json: json);
 
-Future<ServerConfig> createServerConfigFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateServerConfigFromJson(json: json);
+Future<HstsConfig> createHstsConfigFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateHstsConfigFromJson(json: json);
 
-Future<ProblemDetails> createProblemDetailsFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateProblemDetailsFromJson(json: json);
+Future<HealthConfig> createHealthConfigFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateHealthConfigFromJson(json: json);
 
 Future<JsonRpcMethodInfo> createJsonRpcMethodInfoFromJson({
   required String json,
 }) => RustLib.instance.api.crateCreateJsonRpcMethodInfoFromJson(json: json);
+
+Future<ProblemDetails> createProblemDetailsFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateProblemDetailsFromJson(json: json);
+
+Future<ProblemFieldError> createProblemFieldErrorFromJson({
+  required String json,
+}) => RustLib.instance.api.crateCreateProblemFieldErrorFromJson(json: json);
 
 Future<ResponseSnapshot> createResponseSnapshotFromJson({
   required String json,
@@ -128,13 +142,6 @@ Future<ResponseSnapshot> createResponseSnapshotFromJson({
 
 Future<RequestIdConfig> createRequestIdConfigFromJson({required String json}) =>
     RustLib.instance.api.crateCreateRequestIdConfigFromJson(json: json);
-
-Future<JwtAuthConfig> createJwtAuthConfigFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateJwtAuthConfigFromJson(json: json);
-
-Future<ApiKeyAuthConfig> createApiKeyAuthConfigFromJson({
-  required String json,
-}) => RustLib.instance.api.crateCreateApiKeyAuthConfigFromJson(json: json);
 
 Future<AuthorizationConfig> createAuthorizationConfigFromJson({
   required String json,
@@ -169,8 +176,28 @@ Future<LicenseInfo> createLicenseInfoFromJson({required String json}) =>
 Future<ServerInfo> createServerInfoFromJson({required String json}) =>
     RustLib.instance.api.crateCreateServerInfoFromJson(json: json);
 
+Future<ResponseValidationMode> createResponseValidationModeFromJson({
+  required String json,
+}) =>
+    RustLib.instance.api.crateCreateResponseValidationModeFromJson(json: json);
+
 Future<Method> createMethodFromJson({required String json}) =>
     RustLib.instance.api.crateCreateMethodFromJson(json: json);
+
+Future<RateLimitKey> createRateLimitKeyFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateRateLimitKeyFromJson(json: json);
+
+Future<JwtAlgorithm> createJwtAlgorithmFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateJwtAlgorithmFromJson(json: json);
+
+Future<JwtKeySource> createJwtKeySourceFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateJwtKeySourceFromJson(json: json);
+
+Future<FrameOptions> createFrameOptionsFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateFrameOptionsFromJson(json: json);
+
+Future<ReferrerPolicy> createReferrerPolicyFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateReferrerPolicyFromJson(json: json);
 
 Future<SnapshotError> createSnapshotErrorFromJson({required String json}) =>
     RustLib.instance.api.crateCreateSnapshotErrorFromJson(json: json);
@@ -185,20 +212,13 @@ Future<SecuritySchemeInfo> createSecuritySchemeInfoFromJson({
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GraphQLRouteConfig>>
 abstract class GraphQlRouteConfig implements RustOpaqueInterface {
-  static Future<GraphQlRouteConfig> default_() =>
-      RustLib.instance.api.crateGraphQlRouteConfigDefault();
-
   Future<GraphQlRouteConfig> description({required String description});
-
-  Future<GraphQlRouteConfig> enablePlayground({required bool enable});
 
   Future<String?> getDescription();
 
   Future<String> getMethod();
 
   Future<String> getPath();
-
-  Future<bool> isPlaygroundEnabled();
 
   Future<GraphQlRouteConfig> method({required String method});
 
@@ -211,7 +231,7 @@ abstract class GraphQlRouteConfig implements RustOpaqueInterface {
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<RouteBuilder>>
 abstract class RouteBuilder implements RustOpaqueInterface {
-  Future<RouteBuilder> apiKeyAuth({required ApiKeyAuthConfig config});
+  Future<RouteBuilder> apiKeyAuth({required ApiKeyConfig config});
 
   Future<RouteBuilder> authorization({required AuthorizationConfig config});
 
@@ -231,9 +251,11 @@ abstract class RouteBuilder implements RustOpaqueInterface {
 
   Future<RouteBuilder> jsonrpcMethod({required JsonRpcMethodInfo info});
 
-  Future<RouteBuilder> jwtAuth({required JwtAuthConfig config});
+  Future<RouteBuilder> jwtAuth({required JwtConfig config});
 
   Future<RouteBuilder> lifecycleHooks({required LifecycleHooksConfig hooks});
+
+  Future<RouteBuilder> multipart({required MultipartConfig multipart});
 
   // HINT: Make it `#[frb(sync)]` to let it become the default constructor of Dart class.
   static Future<RouteBuilder> newInstance({
@@ -255,7 +277,9 @@ abstract class RouteBuilder implements RustOpaqueInterface {
 
   Future<RouteBuilder> responseSchemaJson({required String schema});
 
-  Future<RouteBuilder> sync_();
+  Future<RouteBuilder> streamIdleTimeoutMs({required BigInt millis});
+
+  Future<RouteBuilder> tool({required ToolInfo tool});
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TestClient>>
@@ -287,58 +311,33 @@ abstract class TestClient implements RustOpaqueInterface {
   });
 }
 
-/// Per-route API key authentication requirement.
+/// API key authentication. A server or a route that has this value requires one of the keys.
 ///
-/// Mirrors `spikard_http::ApiKeyConfig` for the same reason `JwtAuthConfig` mirrors
-/// `spikard_http::JwtConfig`: `spikard-core` cannot depend on `spikard-http`.
-class ApiKeyAuthConfig {
-  /// Whether this per-route API key auth requirement is active. Present on 10/10 `api_key_auth`
-  /// fixture payloads in the corpus; defaults to `true` for the same reason as
-  /// [`JwtAuthConfig::enabled`].
-  final bool enabled;
-
-  /// Valid API keys. Defaults to empty (rather than being a required field) so that
-  /// `fixtures/server_config.json`'s `server_jwt_and_api_key_auth_combined` payload
-  /// (`{"enabled": true, "header": "X-API-Key"}`, no `keys` at all) deserializes instead of
-  /// hard-failing with "missing field `keys`". An empty list is NOT "allow everyone": a later
-  /// enforcement phase MUST treat an empty `keys` list as a hard misconfiguration error, never
-  /// as an open gate.
+/// Serialization omits `keys`, so a serialized value is not a complete configuration.
+class ApiKeyConfig {
+  /// Accepted keys. With an empty list the server does not start
   final List<String> keys;
 
-  /// Header name to check (e.g., "X-API-Key")
-  final String headerName;
+  /// Header that carries the key, `X-API-Key` when unset
+  final String? headerName;
 
-  const ApiKeyAuthConfig({
-    required this.enabled,
+  /// Query parameter that can also carry the key, for a client that cannot send a header.
+  /// The header wins when a request has both. Unset means the query is never read.
+  ///
+  /// A key in a URL is written to access logs, proxy logs, browser history and traces. The spans of this
+  /// server show the path only. Set this only when every place that records the URL can be trusted with
+  /// the key
+  final String? queryParameter;
+
+  const ApiKeyConfig({
     required this.keys,
-    required this.headerName,
+    this.headerName,
+    this.queryParameter,
   });
 
   @override
-  int get hashCode => enabled.hashCode ^ keys.hashCode ^ headerName.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ApiKeyAuthConfig &&
-          runtimeType == other.runtimeType &&
-          enabled == other.enabled &&
-          keys == other.keys &&
-          headerName == other.headerName;
-}
-
-/// API Key authentication configuration
-class ApiKeyConfig {
-  /// Valid API keys
-  final List<String> keys;
-
-  /// Header name to check (e.g., "X-API-Key")
-  final String headerName;
-
-  const ApiKeyConfig({required this.keys, required this.headerName});
-
-  @override
-  int get hashCode => keys.hashCode ^ headerName.hashCode;
+  int get hashCode =>
+      keys.hashCode ^ headerName.hashCode ^ queryParameter.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -346,7 +345,8 @@ class ApiKeyConfig {
       other is ApiKeyConfig &&
           runtimeType == other.runtimeType &&
           keys == other.keys &&
-          headerName == other.headerName;
+          headerName == other.headerName &&
+          queryParameter == other.queryParameter;
 }
 
 @freezed
@@ -361,23 +361,31 @@ sealed class AppError with _$AppError {
 
   /// Failed to extract DTO from the request context.
   const factory AppError.decode({required String field0}) = AppError_Decode;
-
-  /// GraphQL route registration failed (e.g. an unrecognized `schema_type`).
-  const factory AppError.graphQl({required String field0}) = AppError_GraphQL;
 }
 
 /// AsyncAPI HTTP endpoint configuration
 class AsyncApiConfig {
-  /// Enable AsyncAPI endpoints (default: false)
+  /// Serve GET /asyncapi.json (default: false)
   final bool enabled;
 
   /// Pre-registered AsyncAPI spec to serve from GET /asyncapi.json
   final String? spec;
 
-  const AsyncApiConfig({required this.enabled, this.spec});
+  /// Also serve POST /asyncapi/parse and POST /asyncapi/validate (default: false)
+  ///
+  /// They are development tools: they parse a spec, and compile a schema, that the caller sends. They
+  /// have no effect unless `enabled` is set.
+  final bool enableDevEndpoints;
+
+  const AsyncApiConfig({
+    required this.enabled,
+    this.spec,
+    required this.enableDevEndpoints,
+  });
 
   @override
-  int get hashCode => enabled.hashCode ^ spec.hashCode;
+  int get hashCode =>
+      enabled.hashCode ^ spec.hashCode ^ enableDevEndpoints.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -385,17 +393,16 @@ class AsyncApiConfig {
       other is AsyncApiConfig &&
           runtimeType == other.runtimeType &&
           enabled == other.enabled &&
-          spec == other.spec;
+          spec == other.spec &&
+          enableDevEndpoints == other.enableDevEndpoints;
 }
 
 /// Per-route roles/scopes/permissions authorization requirement.
 ///
-/// `spikard_http::auth::Claims` does not yet carry roles, scopes, or permissions, so nothing can
-/// enforce this today. This type only defines the requirement shape; a later phase must extend
-/// `Claims` (or an equivalent claims-decoding path) to populate them before enforcement is
-/// possible.
+/// The server checks it against the `roles`, `scopes` and `permissions` claims of a token that
+/// passed JWT authentication, so a route also needs `jwt_auth`, its own or the server's.
 ///
-/// Deserialization goes through [`AuthorizationConfigRepr`] rather than a derive so the fixture's
+/// Deserialization goes through `AuthorizationConfigRepr` rather than a derive so the fixture's
 /// singular `{"required_role": "admin"}` shape (`fixtures/problem_details.json`'s
 /// `problem_details_403_forbidden`) populates `required_roles` instead of being silently dropped
 /// as an unrecognized field — a config that parses to "no constraint" from real authorization
@@ -469,7 +476,11 @@ class BackgroundTaskConfig {
   /// have. Defaults to `false` so opting in is explicit, and matches the corpus vocabulary:
   /// `fixtures/background_tasks.json` spells its per-route payloads `{"enabled": true, ...}`.
   final bool enabled;
+
+  /// Tasks that can wait while `max_concurrent_tasks` others run, at least 1. One more is refused.
   final PlatformInt64 maxQueueSize;
+
+  /// Tasks that run at the same time, at least 1
   final PlatformInt64 maxConcurrentTasks;
   final BigInt drainTimeoutSecs;
 
@@ -509,7 +520,11 @@ class CompressionConfig {
   /// Minimum response size to compress (bytes)
   final PlatformInt64 minSize;
 
-  /// Compression quality (0-11 for brotli, 0-9 for gzip)
+  /// Compression quality, from 0 to 11 for brotli and from 0 to 9 for gzip (default: 6). A higher
+  /// value takes more time and usually makes a smaller response.
+  ///
+  /// With both encodings on, gzip uses 9 for 10 and 11. A value over the maximum is an error when
+  /// the server is built.
   final PlatformInt64 quality;
 
   const CompressionConfig({
@@ -600,68 +615,13 @@ class CorsConfig {
           allowCredentials == other.allowCredentials;
 }
 
-/// Configuration for building and executing a dynamic-SDL schema.
-class DynamicSchemaConfig {
-  /// Whether introspection queries (`__schema`, `__type`) are permitted.
-  final bool introspectionEnabled;
+/// Values of `X-Frame-Options`.
+enum FrameOptions {
+  /// No page may embed the response
+  deny,
 
-  /// Maximum query complexity (`None` = unlimited).
-  final PlatformInt64? maxComplexity;
-
-  /// Maximum query depth (`None` = unlimited).
-  final PlatformInt64? maxDepth;
-
-  /// Field-level errors to inject at specific response paths.
-  final List<FieldErrorSpec> fieldErrors;
-
-  const DynamicSchemaConfig({
-    required this.introspectionEnabled,
-    this.maxComplexity,
-    this.maxDepth,
-    required this.fieldErrors,
-  });
-
-  @override
-  int get hashCode =>
-      introspectionEnabled.hashCode ^
-      maxComplexity.hashCode ^
-      maxDepth.hashCode ^
-      fieldErrors.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is DynamicSchemaConfig &&
-          runtimeType == other.runtimeType &&
-          introspectionEnabled == other.introspectionEnabled &&
-          maxComplexity == other.maxComplexity &&
-          maxDepth == other.maxDepth &&
-          fieldErrors == other.fieldErrors;
-}
-
-/// A field-level error to inject at a specific response path.
-///
-/// `path` is the dot-separated sequence of field names from the operation root to the field
-/// that should fail, e.g. `"user"` for a top-level field or `"order.customer"` for a nested one.
-class FieldErrorSpec {
-  /// Dot-separated path to the field that should error.
-  final String path;
-
-  /// The error message to surface for that field.
-  final String message;
-
-  const FieldErrorSpec({required this.path, required this.message});
-
-  @override
-  int get hashCode => path.hashCode ^ message.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is FieldErrorSpec &&
-          runtimeType == other.runtimeType &&
-          path == other.path &&
-          message == other.message;
+  /// Only pages of the same origin may embed the response
+  sameOrigin,
 }
 
 /// Configuration for fully-featured schemas with Query, Mutation, and Subscription types
@@ -817,7 +777,9 @@ sealed class GraphQLError with _$GraphQLError {
   /// Convert error to HTTP status code
   ///
   /// Maps GraphQL error types to appropriate HTTP status codes:
-  /// - 400: Bad Request for request-handling errors (malformed HTTP request body)
+  /// - 400: Bad Request for request-handling errors. Only callers of
+  ///   `GraphQLHandler::handle_graphql` see it; the HTTP handlers answer a body that is not a GraphQL request
+  ///   with a problem that has the status 400, 413 or 422
   /// - 401: Unauthorized for authentication errors
   /// - 403: Forbidden for authorization errors
   /// - 429: Too Many Requests for rate limit errors
@@ -891,140 +853,71 @@ class GraphQLSubscriptionSnapshot {
           completeReceived == other.completeReceived;
 }
 
-/// Configuration for gRPC support
+/// Settings of the liveness and the readiness endpoint
 ///
-/// Controls how the server handles gRPC requests, including compression,
-/// timeouts, and protocol settings.
-///
-/// # Stream Limits
-///
-/// This configuration enforces message-level size limits but delegates
-/// concurrent stream limiting to the HTTP/2 transport layer:
-///
-/// - **Message Size Limits**: The `max_message_size` field is enforced per
-///   individual message (request or response) in both unary and streaming RPCs.
-///   When a single message exceeds this limit, the request is rejected with
-///   `PAYLOAD_TOO_LARGE` (HTTP 413).
-///
-/// - **Concurrent Stream Limits**: The `max_concurrent_streams` is an advisory
-///   configuration passed to the HTTP/2 layer for connection-level stream
-///   negotiation. The HTTP/2 transport automatically enforces this limit and
-///   returns GOAWAY frames when exceeded. Applications should not rely on
-///   custom enforcement of this limit.
-///
-/// - **Stream Response Size Limits**: The `max_stream_response_bytes` field caps the
-///   total encoded bytes emitted across a server-streaming or bidi-streaming response.
-///   When the cumulative size exceeds the limit, the stream is terminated with
-///   `tonic::Status::resource_exhausted`. Defaults to `None` (unbounded).
-///
-/// # Example
-///
-/// ```ignore
-/// let mut config = GrpcConfig::default();
-/// config.max_message_size = 10 * 1024 * 1024; // 10MB per message
-/// config.max_concurrent_streams = 50; // Advised to HTTP/2 layer
-/// ```
-class GrpcConfig {
-  /// Enable gRPC support
-  final bool enabled;
+/// Both answer `GET` without credentials. An orchestrator asks the first one whether to restart the server, and the second
+/// one whether to send it requests.
+class HealthConfig {
+  /// Path that answers 200 for as long as the server runs (default: `/livez`)
+  final String livenessPath;
 
-  /// Maximum message size in bytes (for both sending and receiving)
-  ///
-  /// This limit applies to individual messages in both unary and streaming RPCs.
-  /// When a single message exceeds this size, the request is rejected with HTTP 413
-  /// (Payload Too Large).
-  ///
-  /// Default: 4MB (4194304 bytes)
-  ///
-  /// # Note
-  /// This limit does NOT apply to the total response size in streaming RPCs.
-  /// For multi-message streams, the total response can exceed this limit as long
-  /// as each individual message stays within the limit.
-  final PlatformInt64 maxMessageSize;
+  /// Path that answers 200 when the server takes requests, and 503 before that, after the server was told to stop and
+  /// when a readiness check fails (default: `/readyz`)
+  final String readinessPath;
 
-  /// Enable gzip compression for gRPC messages
-  final bool enableCompression;
+  /// Milliseconds that a readiness check may take (default: 2000). A slower one counts as failed. 0 turns the limit off
+  final BigInt? checkTimeoutMs;
 
-  /// Timeout for gRPC requests in seconds (None = no timeout)
-  final BigInt? requestTimeout;
-
-  /// Maximum number of concurrent streams per connection (HTTP/2 advisory)
-  ///
-  /// This value is communicated to HTTP/2 clients as the server's flow control limit.
-  /// The HTTP/2 transport layer enforces this limit automatically via SETTINGS frames
-  /// and GOAWAY responses. Applications should NOT implement custom enforcement.
-  ///
-  /// Default: 100 streams per connection
-  ///
-  /// # Stream Limiting Strategy
-  /// - **Per Connection**: This limit applies per HTTP/2 connection, not globally
-  /// - **Transport Enforcement**: HTTP/2 handles all stream limiting; applications
-  ///   need not implement custom checks
-  /// - **Streaming Requests**: In server streaming or bidi streaming, each logical
-  ///   RPC consumes one stream slot. Message ordering within a stream follows
-  ///   HTTP/2 frame ordering.
-  final PlatformInt64 maxConcurrentStreams;
-
-  /// Enable HTTP/2 keepalive
-  final bool enableKeepalive;
-
-  /// HTTP/2 keepalive interval in seconds
-  final BigInt keepaliveInterval;
-
-  /// HTTP/2 keepalive timeout in seconds
-  final BigInt keepaliveTimeout;
-
-  /// Total byte cap across an entire streaming response.
-  ///
-  /// When `Some(n)`, the streaming adapter aborts the stream with
-  /// `tonic::Status::resource_exhausted` once the cumulative encoded message
-  /// bytes exceed `n`. The stream yields the error item and then terminates.
-  ///
-  /// Per-message cap remains `max_message_size`. This limit applies to
-  /// server-streaming and bidirectional-streaming RPCs only; unary RPCs are
-  /// governed solely by `max_message_size`.
-  ///
-  /// Default: `None` (unbounded total response size).
-  final PlatformInt64? maxStreamResponseBytes;
-
-  const GrpcConfig({
-    required this.enabled,
-    required this.maxMessageSize,
-    required this.enableCompression,
-    this.requestTimeout,
-    required this.maxConcurrentStreams,
-    required this.enableKeepalive,
-    required this.keepaliveInterval,
-    required this.keepaliveTimeout,
-    this.maxStreamResponseBytes,
+  const HealthConfig({
+    required this.livenessPath,
+    required this.readinessPath,
+    this.checkTimeoutMs,
   });
 
   @override
   int get hashCode =>
-      enabled.hashCode ^
-      maxMessageSize.hashCode ^
-      enableCompression.hashCode ^
-      requestTimeout.hashCode ^
-      maxConcurrentStreams.hashCode ^
-      enableKeepalive.hashCode ^
-      keepaliveInterval.hashCode ^
-      keepaliveTimeout.hashCode ^
-      maxStreamResponseBytes.hashCode;
+      livenessPath.hashCode ^ readinessPath.hashCode ^ checkTimeoutMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is GrpcConfig &&
+      other is HealthConfig &&
           runtimeType == other.runtimeType &&
-          enabled == other.enabled &&
-          maxMessageSize == other.maxMessageSize &&
-          enableCompression == other.enableCompression &&
-          requestTimeout == other.requestTimeout &&
-          maxConcurrentStreams == other.maxConcurrentStreams &&
-          enableKeepalive == other.enableKeepalive &&
-          keepaliveInterval == other.keepaliveInterval &&
-          keepaliveTimeout == other.keepaliveTimeout &&
-          maxStreamResponseBytes == other.maxStreamResponseBytes;
+          livenessPath == other.livenessPath &&
+          readinessPath == other.readinessPath &&
+          checkTimeoutMs == other.checkTimeoutMs;
+}
+
+/// HTTP Strict Transport Security settings.
+class HstsConfig {
+  /// How long a browser uses HTTPS only, in seconds. `0` makes it forget the host.
+  final BigInt maxAgeSecs;
+
+  /// Apply the policy to every subdomain
+  final bool includeSubdomains;
+
+  /// Consent to the preload lists of browsers. Requires `include_subdomains` and a
+  /// `max_age_secs` of at least one year.
+  final bool preload;
+
+  const HstsConfig({
+    required this.maxAgeSecs,
+    required this.includeSubdomains,
+    required this.preload,
+  });
+
+  @override
+  int get hashCode =>
+      maxAgeSecs.hashCode ^ includeSubdomains.hashCode ^ preload.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HstsConfig &&
+          runtimeType == other.runtimeType &&
+          maxAgeSecs == other.maxAgeSecs &&
+          includeSubdomains == other.includeSubdomains &&
+          preload == other.preload;
 }
 
 /// JSON-RPC server configuration
@@ -1120,8 +1013,8 @@ class JsonRpcMethodInfo {
     this.description,
     this.paramsSchema,
     this.resultSchema,
-    required this.deprecated,
-    required this.tags,
+    this.deprecated = false,
+    this.tags = const [],
   });
 
   @override
@@ -1146,120 +1039,128 @@ class JsonRpcMethodInfo {
           tags == other.tags;
 }
 
-/// Per-route JWT authentication requirement.
-///
-/// `spikard-http` defines the canonical `JwtConfig` used by `ServerConfig.jwt_auth`, but
-/// `spikard-core` cannot depend on `spikard-http` (the dependency runs the other way), so that
-/// type cannot be reused here. This mirrors its fields so a later enforcement phase in
-/// `spikard-http` can convert between the two without losing information.
-///
-/// `secret` and `public_key` are both optional because asymmetric algorithms (RS256, ES256, ...)
-/// verify against a public key rather than a shared secret; see `fixtures/auth.json`'s
-/// `jwt_config_algorithm_rs256`, which carries `public_key` and no `secret` at all. Exactly one is
-/// expected to be populated for a given `algorithm`, but that cross-field invariant is left to a
-/// later enforcement phase rather than the type itself.
-class JwtAuthConfig {
-  /// Whether this per-route JWT auth requirement is active. Present on 21/21 `jwt_auth` fixture
-  /// payloads in the corpus; defaults to `true` because presence of a `jwt_auth` block has always
-  /// meant "enabled" up to now. Without this field a fixture setting `"enabled": false` would
-  /// silently keep auth on while the fixture's parse still succeeds — a vacuous pass.
-  final bool enabled;
+/// Signature algorithm of a JWT, serialized under its JWA name.
+enum JwtAlgorithm {
+  /// HMAC with SHA-256
+  hs256,
 
-  /// Symmetric secret key for JWT verification (HS256, HS384, HS512)
-  final String? secret;
+  /// HMAC with SHA-384
+  hs384,
 
-  /// Asymmetric public key for JWT verification (RS256, ES256, etc.)
-  final String? publicKey;
+  /// HMAC with SHA-512
+  hs512,
 
-  /// Required algorithm (HS256, HS384, HS512, RS256, etc.)
-  final String algorithm;
+  /// RSA PKCS#1 v1.5 with SHA-256
+  rs256,
 
-  /// Required audience claim
-  final List<String>? audience;
+  /// RSA PKCS#1 v1.5 with SHA-384
+  rs384,
 
-  /// Required issuer claim
-  final String? issuer;
+  /// RSA PKCS#1 v1.5 with SHA-512
+  rs512,
 
-  /// Leeway for expiration checks (seconds)
-  final BigInt leeway;
+  /// RSA PSS with SHA-256
+  ps256,
 
-  const JwtAuthConfig({
-    required this.enabled,
-    this.secret,
-    this.publicKey,
-    required this.algorithm,
-    this.audience,
-    this.issuer,
-    required this.leeway,
-  });
+  /// RSA PSS with SHA-384
+  ps384,
 
-  @override
-  int get hashCode =>
-      enabled.hashCode ^
-      secret.hashCode ^
-      publicKey.hashCode ^
-      algorithm.hashCode ^
-      audience.hashCode ^
-      issuer.hashCode ^
-      leeway.hashCode;
+  /// RSA PSS with SHA-512
+  ps512,
 
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is JwtAuthConfig &&
-          runtimeType == other.runtimeType &&
-          enabled == other.enabled &&
-          secret == other.secret &&
-          publicKey == other.publicKey &&
-          algorithm == other.algorithm &&
-          audience == other.audience &&
-          issuer == other.issuer &&
-          leeway == other.leeway;
+  /// ECDSA on P-256 with SHA-256
+  es256,
+
+  /// ECDSA on P-384 with SHA-384
+  es384,
+
+  /// Edwards-curve signatures
+  edDsa,
 }
 
-/// JWT authentication configuration
+/// JWT bearer authentication. A server or a route that has this value requires a valid token.
+///
+/// Serialization omits `key`, so a serialized value is not a complete configuration.
+///
+/// ```
+/// use spikard_core::JwtConfig;
+///
+/// let config = JwtConfig::from_secret("a-32-byte-secret-from-the-environment")
+///     .with_audience(["https://api.example.com"])
+///     .with_issuer("https://auth.example.com");
+/// assert!(!format!("{config:?}").contains("a-32-byte-secret-from-the-environment"));
+/// ```
 class JwtConfig {
-  /// Secret key for JWT verification
-  final String secret;
+  /// Signature algorithm a token must use
+  final JwtAlgorithm algorithm;
 
-  /// Required algorithm (HS256, HS384, HS512, RS256, etc.)
-  final String algorithm;
+  /// Key that verifies the signature. Without one the server does not start
+  final JwtKeySource? key;
 
-  /// Required audience claim
-  final List<String>? audience;
+  /// Accepted audiences. A token must name one of them; empty means the audience is not checked
+  final List<String> audience;
 
-  /// Required issuer claim
+  /// Issuer a token must name. Without one the issuer is not checked
   final String? issuer;
 
-  /// Leeway for expiration checks (seconds)
-  final BigInt leeway;
+  /// Clock difference in seconds to tolerate for the expiry and not-before times
+  final BigInt leewaySecs;
 
   const JwtConfig({
-    required this.secret,
     required this.algorithm,
-    this.audience,
+    this.key,
+    required this.audience,
     this.issuer,
-    required this.leeway,
+    required this.leewaySecs,
   });
 
   @override
   int get hashCode =>
-      secret.hashCode ^
       algorithm.hashCode ^
+      key.hashCode ^
       audience.hashCode ^
       issuer.hashCode ^
-      leeway.hashCode;
+      leewaySecs.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is JwtConfig &&
           runtimeType == other.runtimeType &&
-          secret == other.secret &&
           algorithm == other.algorithm &&
+          key == other.key &&
           audience == other.audience &&
           issuer == other.issuer &&
-          leeway == other.leeway;
+          leewaySecs == other.leewaySecs;
+}
+
+@freezed
+sealed class JwtKeySource with _$JwtKeySource {
+  const JwtKeySource._();
+
+  /// A secret that the issuer and the server share, for HS256, HS384 and HS512
+  const factory JwtKeySource.secret({
+    /// The secret, at least 32 bytes
+    required String secret,
+  }) = JwtKeySource_Secret;
+
+  /// The public key of the issuer in PEM format, for the RS, PS and ES algorithms and `EdDSA`
+  const factory JwtKeySource.publicKeyPem({
+    /// The text of the key, with the `BEGIN PUBLIC KEY` and `END PUBLIC KEY` lines
+    required String pem,
+  }) = JwtKeySource_PublicKeyPem;
+
+  /// The address of a JSON Web Key Set, for the RS, PS and ES algorithms and `EdDSA`. The `kid` of a token names its key
+  const factory JwtKeySource.jwks({
+    /// The `https` address of the key set. A loopback address may use `http`
+    required String url,
+
+    /// How long the fetched keys are used before the server fetches the set again, in milliseconds. Default: 600000
+    BigInt? cacheTtlMs,
+
+    /// Shortest time between two fetches, in milliseconds. It also limits fetches for an unknown `kid`. Default: 30000
+    BigInt? minRefreshIntervalMs,
+  }) = JwtKeySource_Jwks;
 }
 
 /// License information
@@ -1352,13 +1253,13 @@ class LifecycleHookRef {
 
 /// Per-route selection of registered lifecycle hooks.
 ///
-/// `ServerConfig.lifecycle_hooks` holds `Arc<dyn LifecycleHook>` function pointers and is marked
+/// `ServerConfig.lifecycle_hooks` holds trait objects such as `Arc<dyn RequestHook>` and is marked
 /// `#[serde(skip)]` / `#[alef(skip)]` because closures cannot be serialized or cross the FFI
 /// boundary. A per-route field with that same shape would be invisible to alef, and therefore
 /// invisible to every binding — defeating the purpose of exposing it here. This descriptor
 /// carries [`LifecycleHookRef`] entries instead: each one names a registered hook (plus its
-/// declared dependencies and optional config), so a later enforcement phase can resolve those
-/// names against the server's registered `LifecycleHooks` and run the matches for this route. The
+/// declared dependencies and optional config). The server resolves those names against its
+/// registered `LifecycleHooks` and runs the matches for this route. The
 /// five fields mirror the five hook phases documented in the `tower-middleware-and-lifecycle`
 /// project convention (onRequest, preValidation, preHandler, onResponse, onError).
 class LifecycleHooksConfig {
@@ -1407,6 +1308,50 @@ class LifecycleHooksConfig {
 
 /// HTTP method
 enum Method { get_, post, put, patch, delete, head, options, connect, trace }
+
+/// Limits for `multipart/form-data` bodies.
+///
+/// On the server configuration a limit that is `None` has the default below. On a route it has the
+/// limit of the server. `Some(0)` turns a limit off.
+class MultipartConfig {
+  /// Maximum number of parts, files and text fields together (default: 100). More answer 413
+  final PlatformInt64? maxParts;
+
+  /// Maximum size in bytes of a file, which is a part with a filename (default: 10485760, 10 MiB).
+  /// A larger one answers 413
+  final BigInt? maxPartSize;
+
+  /// Maximum size in bytes of a text field, which is a part without a filename (default: 1048576,
+  /// 1 MiB). A larger one answers 413
+  final BigInt? maxFieldSize;
+
+  /// Maximum length in bytes of a filename (default: 255). A longer one answers 400
+  final PlatformInt64? maxFilenameLength;
+
+  const MultipartConfig({
+    this.maxParts,
+    this.maxPartSize,
+    this.maxFieldSize,
+    this.maxFilenameLength,
+  });
+
+  @override
+  int get hashCode =>
+      maxParts.hashCode ^
+      maxPartSize.hashCode ^
+      maxFieldSize.hashCode ^
+      maxFilenameLength.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MultipartConfig &&
+          runtimeType == other.runtimeType &&
+          maxParts == other.maxParts &&
+          maxPartSize == other.maxPartSize &&
+          maxFieldSize == other.maxFieldSize &&
+          maxFilenameLength == other.maxFilenameLength;
+}
 
 /// OpenAPI configuration
 class OpenApiConfig {
@@ -1634,10 +1579,13 @@ class ParsedOperation {
 ///   "type": "https://goldziher.github.io/spikard/errors/validation-error",
 ///   "title": "Request Validation Failed",
 ///   "status": 422,
-///   "detail": "2 validation errors in request body",
+///   "detail": "2 validation errors in request",
+///   "code": "validation_error",
 ///   "errors": [...]
 /// }
 /// ```
+///
+/// Every problem that Spikard builds has a registered [`ProblemCode`] in `code`.
 class ProblemDetails {
   /// A URI reference that identifies the problem type.
   /// Defaults to "about:blank" when absent.
@@ -1659,8 +1607,17 @@ class ProblemDetails {
   /// It may or may not yield further information if dereferenced.
   final String? instance;
 
+  /// Stable machine identifier of the problem.
+  ///
+  /// The codes that Spikard uses are listed by [`ProblemCode`]. An application that defines its own problem
+  /// type sets its own code; without one the value is `about_blank`.
+  final String code;
+
+  /// One entry for each part of the request that failed validation.
+  final List<ProblemFieldError> errors;
+
   /// Extension members - problem-type-specific data.
-  /// For validation errors, this typically contains an "errors" array.
+  /// A key must not repeat the name of another member of the document.
   final Map<String, String> extensions;
 
   const ProblemDetails({
@@ -1669,6 +1626,8 @@ class ProblemDetails {
     required this.status,
     this.detail,
     this.instance,
+    required this.code,
+    required this.errors,
     required this.extensions,
   });
 
@@ -1679,6 +1638,8 @@ class ProblemDetails {
       status.hashCode ^
       detail.hashCode ^
       instance.hashCode ^
+      code.hashCode ^
+      errors.hashCode ^
       extensions.hashCode;
 
   @override
@@ -1691,7 +1652,54 @@ class ProblemDetails {
           status == other.status &&
           detail == other.detail &&
           instance == other.instance &&
+          code == other.code &&
+          errors == other.errors &&
           extensions == other.extensions;
+}
+
+/// One part of a request that failed validation.
+class ProblemFieldError {
+  /// Kind of the failure, for example `missing` or `string_too_short`
+  final String errorType;
+
+  /// Path to the rejected value, starting with the part of the request, for example `body`
+  final List<String> loc;
+
+  /// Human-readable message
+  final String msg;
+
+  /// The rejected value
+  final String? input;
+
+  /// Limits of the rule that failed, for example `{"min_length": 8}`
+  final String? ctx;
+
+  const ProblemFieldError({
+    required this.errorType,
+    required this.loc,
+    required this.msg,
+    this.input,
+    this.ctx,
+  });
+
+  @override
+  int get hashCode =>
+      errorType.hashCode ^
+      loc.hashCode ^
+      msg.hashCode ^
+      input.hashCode ^
+      ctx.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProblemFieldError &&
+          runtimeType == other.runtimeType &&
+          errorType == other.errorType &&
+          loc == other.loc &&
+          msg == other.msg &&
+          input == other.input &&
+          ctx == other.ctx;
 }
 
 /// Configuration for schemas with Query and Mutation types
@@ -1760,34 +1768,86 @@ class QueryOnlyConfig {
           depthLimit == other.depthLimit;
 }
 
-/// Rate limiting configuration shared across runtimes
+/// Rate limit: `requests` requests per `period_ms` milliseconds for each client.
+///
+/// Every key owns a bucket that holds `burst` requests. A request takes one, and the bucket refills
+/// evenly, one request every `period_ms / requests` milliseconds. A request that finds the bucket
+/// empty is answered with 429 and a `Retry-After` header. The default allows 100 requests per
+/// second, all of which may arrive at once.
+///
+/// The server refuses to start when a value is zero, or when the period is too short or too long for
+/// the number of requests.
 class RateLimitConfig {
-  /// Requests per second
-  final BigInt perSecond;
+  /// Number of requests that one key may send per `period_ms`. The default is 100.
+  final PlatformInt64 requests;
 
-  /// Burst allowance
-  final PlatformInt64 burst;
+  /// Length of the period in milliseconds. The default is 1000, one second.
+  final BigInt periodMs;
 
-  /// Use IP-based rate limiting
-  final bool ipBased;
+  /// Number of requests that one key may send at once. When it is not set, it equals `requests`.
+  final PlatformInt64? burst;
+
+  /// What a bucket belongs to. The default is one bucket per client address.
+  final RateLimitKey key;
+
+  /// Largest number of client addresses tracked at the same time. When it is not set, it is
+  /// 100,000. A new address that arrives when the table is full shares one bucket with every other
+  /// address that does not fit. Addresses already in the table keep their own bucket, and an
+  /// address leaves the table once it has been idle long enough for its bucket to be full again.
+  final PlatformInt64? maxKeys;
 
   const RateLimitConfig({
-    required this.perSecond,
-    required this.burst,
-    required this.ipBased,
+    required this.requests,
+    required this.periodMs,
+    this.burst,
+    required this.key,
+    this.maxKeys,
   });
 
   @override
-  int get hashCode => perSecond.hashCode ^ burst.hashCode ^ ipBased.hashCode;
+  int get hashCode =>
+      requests.hashCode ^
+      periodMs.hashCode ^
+      burst.hashCode ^
+      key.hashCode ^
+      maxKeys.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is RateLimitConfig &&
           runtimeType == other.runtimeType &&
-          perSecond == other.perSecond &&
+          requests == other.requests &&
+          periodMs == other.periodMs &&
           burst == other.burst &&
-          ipBased == other.ipBased;
+          key == other.key &&
+          maxKeys == other.maxKeys;
+}
+
+/// What a rate limit bucket belongs to.
+enum RateLimitKey {
+  /// One bucket per client address. The address is the peer of the connection. When the server's
+  /// `trusted_proxies` setting lists that peer, it is the client that the `X-Forwarded-For` header
+  /// names. Requests without a peer address, such as in-process test requests, share one bucket.
+  clientAddress,
+
+  /// One bucket for all requests.
+  global,
+}
+
+/// Values of `Referrer-Policy`.
+enum ReferrerPolicy {
+  /// Never send a referrer
+  noReferrer,
+
+  /// Send the referrer to the same origin only
+  sameOrigin,
+
+  /// Send the origin only, and nothing from HTTPS to HTTP
+  strictOrigin,
+
+  /// Send the full URL to the same origin and the origin elsewhere, and nothing from HTTPS to HTTP
+  strictOriginWhenCrossOrigin,
 }
 
 /// Per-route request-id generation/propagation override.
@@ -1874,10 +1934,27 @@ class ResponseSnapshot {
           body == other.body;
 }
 
+/// What the server does with a response that does not match the response schema of its route.
+///
+/// It applies to a complete JSON body with a 2xx status. A stream is not validated.
+enum ResponseValidationMode {
+  /// Responses are not validated
+  off,
+
+  /// The response is sent and the mismatch is logged
+  log,
+
+  /// The client receives a 500 problem and the mismatch is logged
+  enforce,
+}
+
 /// Configuration for GraphQL schema building.
 ///
 /// Encapsulates all schema-level configuration options including
 /// introspection control, complexity limits, and depth limits.
+///
+/// By default introspection is off, queries may nest 15 fields deep and cost at most 1000.
+/// Deserializing keeps those defaults for missing fields; an explicit `null` limit is unlimited.
 class SchemaConfig {
   /// Enable introspection queries
   final bool introspectionEnabled;
@@ -1935,6 +2012,50 @@ sealed class SchemaError with _$SchemaError {
   }) = SchemaError_DepthLimitExceeded;
 }
 
+/// Optional security headers of every response.
+///
+/// The server always sends `X-Content-Type-Options: nosniff`, whatever this configuration says. A
+/// header listed here is sent only when it is set, and never replaces one that a handler has set.
+class SecurityHeadersConfig {
+  /// `Strict-Transport-Security`. Browsers ignore it on plain HTTP, so it needs a proxy that
+  /// terminates TLS.
+  final HstsConfig? hsts;
+
+  /// `X-Frame-Options`
+  final FrameOptions? frameOptions;
+
+  /// Sources of the `frame-ancestors` directive of `Content-Security-Policy`, for example
+  /// `'self'` or `https://example.com`. Empty sends no directive.
+  final List<String> frameAncestors;
+
+  /// `Referrer-Policy`
+  final ReferrerPolicy? referrerPolicy;
+
+  const SecurityHeadersConfig({
+    this.hsts,
+    this.frameOptions,
+    required this.frameAncestors,
+    this.referrerPolicy,
+  });
+
+  @override
+  int get hashCode =>
+      hsts.hashCode ^
+      frameOptions.hashCode ^
+      frameAncestors.hashCode ^
+      referrerPolicy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SecurityHeadersConfig &&
+          runtimeType == other.runtimeType &&
+          hsts == other.hsts &&
+          frameOptions == other.frameOptions &&
+          frameAncestors == other.frameAncestors &&
+          referrerPolicy == other.referrerPolicy;
+}
+
 @freezed
 sealed class SecuritySchemeInfo with _$SecuritySchemeInfo {
   const SecuritySchemeInfo._();
@@ -1950,6 +2071,13 @@ sealed class SecuritySchemeInfo with _$SecuritySchemeInfo {
 }
 
 /// Server configuration
+///
+/// Every request passes the same steps in the same order, whatever route it is for; see
+/// [the request pipeline](https://goldziher.github.io/spikard/concepts/middleware/#request-pipeline). A setting of a
+/// route replaces the one of the server at the same step.
+///
+/// For a size, a timeout or `max_connections`, `None` stands for the documented default and `Some(0)` turns the limit
+/// off.
 class ServerConfig {
   /// Host to bind to
   final String host;
@@ -1960,20 +2088,54 @@ class ServerConfig {
   /// Number of Tokio runtime worker threads used by binding-managed server runtimes
   final PlatformInt64 workers;
 
-  /// Enable request ID generation and propagation
+  /// Enable request ID generation and propagation (default: false)
+  ///
+  /// When it is off, only the response to a failure of the server has an `x-request-id`, a new one that is also in the
+  /// log.
   final bool enableRequestId;
 
-  /// Maximum request body size in bytes (None = unlimited, not recommended)
+  /// Maximum request body size in bytes (default: 1048576, 1 MiB). A larger body answers 413. 0 turns the limit off
   final PlatformInt64? maxBodySize;
 
-  /// Request timeout in seconds (None = no timeout)
-  final BigInt? requestTimeout;
+  /// Milliseconds a client has to send the head of a request (default: 10000). The connection is closed after that. 0
+  /// turns the limit off
+  ///
+  /// It counts from the start of the connection, and after a response from the end of it, so it also ends an idle
+  /// connection.
+  final BigInt? headerReadTimeoutMs;
+
+  /// Milliseconds from the request to the head of the response (default: 30000). A slower one answers 408. 0 turns the
+  /// limit off
+  ///
+  /// It covers the arrival of the request body and does not cover the response body.
+  final BigInt? responseHeadersTimeoutMs;
+
+  /// Milliseconds that a response stream, an SSE stream or a WebSocket connection may stay silent (default: 60000). It
+  /// is closed after that. 0 turns the limit off
+  ///
+  /// Keep-alive comments, pings and pongs do not count as activity. A connection is also closed when its client takes
+  /// no data of a response for that long. Over HTTP/2, only the stream of that response is.
+  final BigInt? streamIdleTimeoutMs;
+
+  /// Maximum number of open connections (default: 0, no limit). More connections wait until one is closed
+  final PlatformInt64? maxConnections;
+
+  /// Limits for `multipart/form-data` bodies. A route can override them
+  final MultipartConfig multipart;
 
   /// Enable compression middleware
   final CompressionConfig? compression;
 
-  /// Enable rate limiting
+  /// Rate limit shared by every route, the built-in ones included. Off unless it is set.
   final RateLimitConfig? rateLimit;
+
+  /// Addresses of the reverse proxies in front of the server, each an IP address or a CIDR block
+  /// such as `10.0.0.0/8`. When a listed proxy sends a request, the rate limiter takes the client
+  /// address from the `X-Forwarded-For` header: the last address that is not itself listed. When
+  /// the list is empty, which is the default, or the peer is not listed, the header is ignored.
+  /// List only addresses that your proxies use: a client on a listed address can choose its own
+  /// key.
+  final List<String> trustedProxies;
 
   /// JWT authentication configuration
   final JwtConfig? jwtAuth;
@@ -1981,14 +2143,33 @@ class ServerConfig {
   /// API Key authentication configuration
   final ApiKeyConfig? apiKeyAuth;
 
+  /// Paths that a client reaches without the credentials of `jwt_auth` and `api_key_auth` above.
+  ///
+  /// An entry is the path of a route as it was registered, such as `/health` or `/orders/{id}`, or a
+  /// prefix that ends with `/*`. `/docs/*` stands for every route below `/docs/`, and not for `/docs`
+  /// itself. An entry that matches no route is an error when the server is built. The routes of an
+  /// attached Axum router are not known by path, so they cannot be listed.
+  ///
+  /// A route that has its own `jwt_auth`, `api_key_auth` or `authorization` still requires it. A route with
+  /// `authorization` and no `jwt_auth` of its own reads the claims of the token that `jwt_auth` above checks.
+  final List<String> publicRoutes;
+
   /// Static file serving configuration
   final List<StaticFilesConfig> staticFiles;
 
-  /// Enable graceful shutdown on SIGTERM/SIGINT
-  final bool gracefulShutdown;
+  /// Milliseconds from the stop of the server to its end (default: 30000). Requests, streams and background tasks that
+  /// are still running after that are aborted. 0 turns the limit off
+  final BigInt? shutdownTimeoutMs;
 
-  /// Graceful shutdown timeout (seconds)
-  final BigInt shutdownTimeout;
+  /// Milliseconds for which the server still accepts connections after it was stopped (default: 1000 with `health`, and
+  /// 0 without it)
+  ///
+  /// It gives a load balancer the time to notice, from the readiness endpoint if there is one. The time is part of
+  /// `shutdown_timeout_ms`.
+  final BigInt? stopAcceptWindowMs;
+
+  /// Stop the server on SIGINT and SIGTERM (default: true). Turn it off when the application handles signals itself
+  final bool handleSignals;
 
   /// AsyncAPI HTTP endpoint configuration
   final AsyncApiConfig? asyncapi;
@@ -1999,14 +2180,42 @@ class ServerConfig {
   /// JSON-RPC configuration
   final JsonRpcConfig? jsonrpc;
 
-  /// gRPC configuration
-  final GrpcConfig? grpc;
-
   /// Background task executor configuration
   final BackgroundTaskConfig backgroundTasks;
 
-  /// Enable per-request HTTP tracing (tower-http `TraceLayer`)
-  final bool enableHttpTrace;
+  /// Liveness and readiness endpoints (default: none)
+  ///
+  /// A client reaches them without credentials, as if `public_routes` listed their paths.
+  final HealthConfig? health;
+
+  /// Names of the request headers that the span of a request shows (default: `accept`, `content-length`,
+  /// `content-type`, `host` and `user-agent`). An empty list shows none
+  ///
+  /// The names of `authorization`, `proxy-authorization`, `cookie`, `set-cookie` and of a header that carries an API key
+  /// are errors.
+  final List<String> recordedHeaders;
+
+  /// Send the cause of a failure of the server to the client (default: false)
+  ///
+  /// The cause can hold file paths, queries or other internal data. The server logs a warning when this is on.
+  final bool exposeErrorDetails;
+
+  /// Marks a configuration for local development (default: false); see `ServerConfig::development`
+  ///
+  /// The server logs a warning when this is on. The field changes no other setting.
+  final bool development;
+
+  /// What happens to a response that does not match the response schema of its route (default: `Off`)
+  final ResponseValidationMode responseValidation;
+
+  /// Optional security response headers. `X-Content-Type-Options: nosniff` is always sent.
+  final SecurityHeadersConfig securityHeaders;
+
+  /// Settings of the WebSocket routes. A route with settings of its own uses none of these.
+  final WebSocketConfig websocket;
+
+  /// Settings of the routes that send server-sent events. A route with settings of its own uses none of these.
+  final SseConfig sse;
 
   const ServerConfig({
     required this.host,
@@ -2014,20 +2223,33 @@ class ServerConfig {
     required this.workers,
     required this.enableRequestId,
     this.maxBodySize,
-    this.requestTimeout,
+    this.headerReadTimeoutMs,
+    this.responseHeadersTimeoutMs,
+    this.streamIdleTimeoutMs,
+    this.maxConnections,
+    required this.multipart,
     this.compression,
     this.rateLimit,
+    required this.trustedProxies,
     this.jwtAuth,
     this.apiKeyAuth,
+    required this.publicRoutes,
     required this.staticFiles,
-    required this.gracefulShutdown,
-    required this.shutdownTimeout,
+    this.shutdownTimeoutMs,
+    this.stopAcceptWindowMs,
+    required this.handleSignals,
     this.asyncapi,
     this.openapi,
     this.jsonrpc,
-    this.grpc,
     required this.backgroundTasks,
-    required this.enableHttpTrace,
+    this.health,
+    required this.recordedHeaders,
+    required this.exposeErrorDetails,
+    required this.development,
+    required this.responseValidation,
+    required this.securityHeaders,
+    required this.websocket,
+    required this.sse,
   });
 
   @override
@@ -2037,20 +2259,33 @@ class ServerConfig {
       workers.hashCode ^
       enableRequestId.hashCode ^
       maxBodySize.hashCode ^
-      requestTimeout.hashCode ^
+      headerReadTimeoutMs.hashCode ^
+      responseHeadersTimeoutMs.hashCode ^
+      streamIdleTimeoutMs.hashCode ^
+      maxConnections.hashCode ^
+      multipart.hashCode ^
       compression.hashCode ^
       rateLimit.hashCode ^
+      trustedProxies.hashCode ^
       jwtAuth.hashCode ^
       apiKeyAuth.hashCode ^
+      publicRoutes.hashCode ^
       staticFiles.hashCode ^
-      gracefulShutdown.hashCode ^
-      shutdownTimeout.hashCode ^
+      shutdownTimeoutMs.hashCode ^
+      stopAcceptWindowMs.hashCode ^
+      handleSignals.hashCode ^
       asyncapi.hashCode ^
       openapi.hashCode ^
       jsonrpc.hashCode ^
-      grpc.hashCode ^
       backgroundTasks.hashCode ^
-      enableHttpTrace.hashCode;
+      health.hashCode ^
+      recordedHeaders.hashCode ^
+      exposeErrorDetails.hashCode ^
+      development.hashCode ^
+      responseValidation.hashCode ^
+      securityHeaders.hashCode ^
+      websocket.hashCode ^
+      sse.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -2062,20 +2297,33 @@ class ServerConfig {
           workers == other.workers &&
           enableRequestId == other.enableRequestId &&
           maxBodySize == other.maxBodySize &&
-          requestTimeout == other.requestTimeout &&
+          headerReadTimeoutMs == other.headerReadTimeoutMs &&
+          responseHeadersTimeoutMs == other.responseHeadersTimeoutMs &&
+          streamIdleTimeoutMs == other.streamIdleTimeoutMs &&
+          maxConnections == other.maxConnections &&
+          multipart == other.multipart &&
           compression == other.compression &&
           rateLimit == other.rateLimit &&
+          trustedProxies == other.trustedProxies &&
           jwtAuth == other.jwtAuth &&
           apiKeyAuth == other.apiKeyAuth &&
+          publicRoutes == other.publicRoutes &&
           staticFiles == other.staticFiles &&
-          gracefulShutdown == other.gracefulShutdown &&
-          shutdownTimeout == other.shutdownTimeout &&
+          shutdownTimeoutMs == other.shutdownTimeoutMs &&
+          stopAcceptWindowMs == other.stopAcceptWindowMs &&
+          handleSignals == other.handleSignals &&
           asyncapi == other.asyncapi &&
           openapi == other.openapi &&
           jsonrpc == other.jsonrpc &&
-          grpc == other.grpc &&
           backgroundTasks == other.backgroundTasks &&
-          enableHttpTrace == other.enableHttpTrace;
+          health == other.health &&
+          recordedHeaders == other.recordedHeaders &&
+          exposeErrorDetails == other.exposeErrorDetails &&
+          development == other.development &&
+          responseValidation == other.responseValidation &&
+          securityHeaders == other.securityHeaders &&
+          websocket == other.websocket &&
+          sse == other.sse;
 }
 
 /// Server information
@@ -2113,63 +2361,64 @@ sealed class SnapshotError with _$SnapshotError {
       SnapshotError_Decompression;
 }
 
-/// An individual SSE event
+/// Settings of the routes that send server-sent events.
 ///
-/// Represents a single Server-Sent Event to be sent to a connected client.
-/// Events can have an optional type, ID, and retry timeout for advanced scenarios.
-///
-/// # Fields
-///
-/// * `event_type` - Optional event type string (used for client-side event filtering)
-/// * `data` - JSON data payload to send to the client
-/// * `id` - Optional event ID (clients can use this to resume after disconnect)
-/// * `retry` - Optional retry timeout in milliseconds (tells client when to reconnect)
-///
-/// # SSE Format
-///
-/// Events are serialized to the following text format:
-/// ```text
-/// event: event_type
-/// data: {"json":"value"}
-/// id: event-123
-/// retry: 3000
-/// ```
-class SseEvent {
-  /// Event type (optional)
-  final String? eventType;
+/// `ServerConfig::sse` applies to each route that has no settings of its own.
+class SseConfig {
+  /// Time without an event in milliseconds after which the server sends a comment, so that a proxy keeps the connection
+  /// open. `None` is 15 seconds, `Some(0)` sends none. A comment does not reset `ServerConfig::stream_idle_timeout_ms`.
+  final BigInt? keepAliveMs;
 
-  /// Event data (JSON value)
-  final String data;
+  /// The text of that comment, without a line break. `None` is `keep-alive`.
+  final String? keepAliveText;
 
-  /// Event ID (optional, for client-side reconnection)
-  final String? id;
+  /// Events that wait in memory while the client is slow. `None` is 16; `Some(0)` is an error.
+  final PlatformInt64? buffer;
 
-  /// Retry timeout in milliseconds (optional)
-  final BigInt? retry;
+  /// Most connections of one route that are open at the same time; one more gets 503. `None` is 10,000, `Some(0)` is
+  /// no limit.
+  final PlatformInt64? maxConnections;
 
-  const SseEvent({this.eventType, required this.data, this.id, this.retry});
+  const SseConfig({
+    this.keepAliveMs,
+    this.keepAliveText,
+    this.buffer,
+    this.maxConnections,
+  });
 
   @override
   int get hashCode =>
-      eventType.hashCode ^ data.hashCode ^ id.hashCode ^ retry.hashCode;
+      keepAliveMs.hashCode ^
+      keepAliveText.hashCode ^
+      buffer.hashCode ^
+      maxConnections.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is SseEvent &&
+      other is SseConfig &&
           runtimeType == other.runtimeType &&
-          eventType == other.eventType &&
-          data == other.data &&
-          id == other.id &&
-          retry == other.retry;
+          keepAliveMs == other.keepAliveMs &&
+          keepAliveText == other.keepAliveText &&
+          buffer == other.buffer &&
+          maxConnections == other.maxConnections;
 }
 
 /// Static file serving configuration
+///
+/// Two rules apply to every request, and a file they exclude is answered with 404 as if it did not exist:
+///
+/// - A path with a segment that starts with a dot, such as `.env` or `.git/config`, is not served. The rule reads the
+///   request path, and on Windows also the target of a symlink. See `allow_well_known`.
+/// - A symlink is followed only if its target is inside `directory`. See `allow_external_symlinks`.
 class StaticFilesConfig {
   /// Directory path to serve
+  ///
+  /// The directory must exist when the server is built. If the path is a symlink, it is resolved then, and a later
+  /// change of the link takes effect at the next start.
   final String directory;
 
-  /// URL path prefix (e.g., "/static")
+  /// URL path prefix (e.g., "/static"); it starts with `/` and is not `/` itself
   final String routePrefix;
 
   /// Fallback to index.html for directories
@@ -2178,11 +2427,25 @@ class StaticFilesConfig {
   /// Cache-Control header value
   final String? cacheControl;
 
+  /// Serve the `.well-known` directory at the top of `directory` (default: false)
+  ///
+  /// Every other segment that starts with a dot stays excluded, also below `.well-known`. To serve
+  /// `/.well-known/` at the origin instead, use it as the `route_prefix` of a directory of its own; that does not
+  /// need this setting.
+  final bool allowWellKnown;
+
+  /// Follow symlinks whose target is outside `directory` (default: false)
+  ///
+  /// With this setting, everyone who can create a symlink in the directory decides which files the server publishes.
+  final bool allowExternalSymlinks;
+
   const StaticFilesConfig({
     required this.directory,
     required this.routePrefix,
     required this.indexFile,
     this.cacheControl,
+    required this.allowWellKnown,
+    required this.allowExternalSymlinks,
   });
 
   @override
@@ -2190,7 +2453,9 @@ class StaticFilesConfig {
       directory.hashCode ^
       routePrefix.hashCode ^
       indexFile.hashCode ^
-      cacheControl.hashCode;
+      cacheControl.hashCode ^
+      allowWellKnown.hashCode ^
+      allowExternalSymlinks.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -2200,7 +2465,70 @@ class StaticFilesConfig {
           directory == other.directory &&
           routePrefix == other.routePrefix &&
           indexFile == other.indexFile &&
-          cacheControl == other.cacheControl;
+          cacheControl == other.cacheControl &&
+          allowWellKnown == other.allowWellKnown &&
+          allowExternalSymlinks == other.allowExternalSymlinks;
+}
+
+/// Exposes a route as a tool.
+///
+/// The annotations are hints for the caller. A route with the method `GET` or `HEAD` is read-only, not destructive
+/// and idempotent unless this type says otherwise; a route with another method is the opposite of all three.
+class ToolInfo {
+  /// Name of the tool: 1 to 128 ASCII letters, digits, `_`, `.` or `-`, unique in the application
+  final String name;
+
+  /// What the tool does, for the model that chooses it
+  final String description;
+
+  /// Name to show to a person
+  final String? title;
+
+  /// Whether a call changes nothing. Unset: true for `GET` and `HEAD`, false for other methods
+  final bool? readOnly;
+
+  /// Whether a call can delete or overwrite data. Unset: false for `GET` and `HEAD`, true for other methods
+  final bool? destructive;
+
+  /// Whether a repeated call has no further effect. Unset: true for `GET` and `HEAD`, false for other methods
+  final bool? idempotent;
+
+  /// Whether the arguments are one object with the path, query, header and body properties side by side. Unset or
+  /// false: one property for each part, `path`, `query`, `headers` and `body`
+  final bool? flattenInput;
+
+  const ToolInfo({
+    required this.name,
+    required this.description,
+    this.title = null,
+    this.readOnly = null,
+    this.destructive = null,
+    this.idempotent = null,
+    this.flattenInput = null,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      description.hashCode ^
+      title.hashCode ^
+      readOnly.hashCode ^
+      destructive.hashCode ^
+      idempotent.hashCode ^
+      flattenInput.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ToolInfo &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          description == other.description &&
+          title == other.title &&
+          readOnly == other.readOnly &&
+          destructive == other.destructive &&
+          idempotent == other.idempotent &&
+          flattenInput == other.flattenInput;
 }
 
 /// Represents an uploaded file from multipart/form-data requests.
@@ -2235,10 +2563,10 @@ class UploadFile {
   /// Size of the file in bytes
   final PlatformInt64? size;
 
-  /// File content (may be base64 encoded)
+  /// Raw file content, already decoded when it was received as base64
   final Uint8List content;
 
-  /// Content encoding type
+  /// Encoding the content was received in (e.g. "base64")
   final String? contentEncoding;
 
   const UploadFile({
@@ -2267,6 +2595,72 @@ class UploadFile {
           size == other.size &&
           content == other.content &&
           contentEncoding == other.contentEncoding;
+}
+
+/// Settings of the WebSocket routes.
+///
+/// `ServerConfig::websocket` applies to each route that has no settings of its own.
+class WebSocketConfig {
+  /// Largest frame from a client in bytes; a larger one closes the connection with code 1009. `None` is 64 KiB,
+  /// `Some(0)` is no limit.
+  final PlatformInt64? maxFrameSize;
+
+  /// Largest message from a client in bytes; a larger one closes the connection with code 1009. `None` is 1 MiB,
+  /// `Some(0)` is no limit.
+  final PlatformInt64? maxMessageSize;
+
+  /// Messages to a client that wait in memory while the client is slow. `None` is 64; `Some(0)` is an error.
+  final PlatformInt64? sendBuffer;
+
+  /// Time between two pings to a client in milliseconds. `None` is 30 seconds, `Some(0)` sends none. A ping and its
+  /// answer do not reset `ServerConfig::stream_idle_timeout_ms`.
+  final BigInt? pingIntervalMs;
+
+  /// Most connections of one route that are open at the same time; one more gets 503. `None` is 10,000, `Some(0)` is
+  /// no limit.
+  final PlatformInt64? maxConnections;
+
+  /// Origins of the pages that may connect, for example `https://app.example.com`; `*` accepts every page. Any
+  /// other page gets 403. `None` is the CORS policy, or the same origin if there is none. A client that sends no
+  /// `Origin` header, which is any client but a browser, is always accepted.
+  final List<String>? allowedOrigins;
+
+  /// Subprotocols that the server speaks, the preferred one first. A client that offers none of them is still
+  /// accepted, without a subprotocol.
+  final List<String> subprotocols;
+
+  const WebSocketConfig({
+    this.maxFrameSize,
+    this.maxMessageSize,
+    this.sendBuffer,
+    this.pingIntervalMs,
+    this.maxConnections,
+    this.allowedOrigins,
+    required this.subprotocols,
+  });
+
+  @override
+  int get hashCode =>
+      maxFrameSize.hashCode ^
+      maxMessageSize.hashCode ^
+      sendBuffer.hashCode ^
+      pingIntervalMs.hashCode ^
+      maxConnections.hashCode ^
+      allowedOrigins.hashCode ^
+      subprotocols.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WebSocketConfig &&
+          runtimeType == other.runtimeType &&
+          maxFrameSize == other.maxFrameSize &&
+          maxMessageSize == other.maxMessageSize &&
+          sendBuffer == other.sendBuffer &&
+          pingIntervalMs == other.pingIntervalMs &&
+          maxConnections == other.maxConnections &&
+          allowedOrigins == other.allowedOrigins &&
+          subprotocols == other.subprotocols;
 }
 
 @freezed

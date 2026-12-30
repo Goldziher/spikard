@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":null,"headers":{"x-replayed-expectation":"<<absent>>"},"status_code":401},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/secure"},"request":{"path":"/secure"}}}

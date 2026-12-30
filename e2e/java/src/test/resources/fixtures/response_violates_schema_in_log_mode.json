@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"id":"not-a-number","name":"Ada"},"headers":{},"status_code":200},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/users/logged"},"request":{"path":"/users/logged"}}}

@@ -27,7 +27,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
- "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -4257,16 +4256,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serde_bytes"
-version = "0.11.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5d440709e79d88e51ac01c4b72fc6cb7314017bb7da9eeff678aa94c10e3ea8"
-dependencies = [
- "serde",
- "serde_core",
-]
-
-[[package]]
 name = "serde_core"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4820,19 +4809,16 @@ dependencies = [
 name = "spikard-wasm"
 version = "0.18.0"
 dependencies = [
- "axum",
  "futures-util",
  "getrandom 0.2.17",
  "getrandom 0.3.4",
  "getrandom 0.4.4",
- "http-body-util",
  "js-sys",
  "serde",
  "serde-wasm-bindgen",
- "serde_bytes",
  "serde_json",
+ "spikard-core",
  "spikard-http",
- "tower",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]

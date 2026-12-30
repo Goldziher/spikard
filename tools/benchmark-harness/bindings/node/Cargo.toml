@@ -13,6 +13,9 @@ autoexamples = false
 autotests = false
 autobenches = false
 
+[package.metadata.cargo-machete]
+ignored = ["axum", "serde", "spikard-core", "spikard-graphql", "spikard-http"]
+
 # The generated binding, compiled as a library: crates/spikard-node builds a cdylib only, which no crate can
 # link. The dependencies below are therefore those of crates/spikard-node/Cargo.toml. ~keep
 [lib]
@@ -21,11 +24,6 @@ path = "../../../../crates/spikard-node/src/lib.rs"
 crate-type = ["rlib"]
 test = false
 doctest = false
-
-[[example]]
-name = "spikard_bench_node"
-path = "src/addon.rs"
-crate-type = ["cdylib"]
 
 [dependencies]
 axum = { default-features = false, version = "0.8" }
@@ -40,8 +38,10 @@ spikard-graphql.workspace = true
 spikard-http.workspace = true
 tokio = { features = ["full"], version = "1" }
 
-[package.metadata.cargo-machete]
-ignored = ["axum", "serde", "spikard-core", "spikard-graphql", "spikard-http"]
+[[example]]
+name = "spikard_bench_node"
+path = "src/addon.rs"
+crate-type = ["cdylib"]
 
 [lints.clippy]
 dbg_macro = "deny"

@@ -7,9 +7,9 @@
 # whose body is a Dry::Struct, hydrated by the ergonomic layer, with request
 # validation delegated to the Rust core (invalid bodies -> 422 ProblemDetails).
 
-require "dry-struct"
-require "dry-types"
-require "spikard"
+require 'dry-struct'
+require 'dry-types'
+require 'spikard'
 
 # Define a Types module with Dry::Types primitives
 module Types
@@ -27,7 +27,7 @@ app = Spikard::App.new
 
 # Register a POST /users handler with explicit body: CreateUser
 # The handler receives the hydrated CreateUser instance as its first positional param
-app.post("/users", body: CreateUser) do |user|
+app.post('/users', body: CreateUser) do |user|
   # Verify we got a real CreateUser instance
   raise "expected CreateUser, got #{user.class}" unless user.is_a?(CreateUser)
 
