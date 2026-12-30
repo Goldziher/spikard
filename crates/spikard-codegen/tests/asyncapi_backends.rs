@@ -581,7 +581,10 @@ fn a_channel_that_only_sends_shares_its_refusal() {
         assert_eq!(about(&rust, sending, REFUSED), [format!("{REFUSED}{reason}")]);
         assert_eq!(
             about(&rust, other, REFUSED),
-            [format!("{REFUSED}{reason} on another channel with the same address")]
+            [format!(
+                "{REFUSED}the Rust generator does not support another channel with the same address, on which the \
+                 application only sends"
+            )]
         );
     }
 }
