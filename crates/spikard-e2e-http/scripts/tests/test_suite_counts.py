@@ -425,8 +425,11 @@ def replaced_suites(target: Path) -> list[dict[str, str]]:
     alef = tomllib.loads((REPO_ROOT / "alef.toml").read_text(encoding="utf-8"))
     rules = alef["workspace"]["sync"]["text_replacements"]
     for rule in rules:
-        # The regex crate writes a group as `${1}`. ~keep
-        replacement = re.sub(r"\$\{(\d+)\}", r"\\g<\1>", rule["replace"])
+        # The regex crate writes a group as `${1}` and a dollar sign as `$$`; a backslash stands for itself. ~keep
+        template = rule["replace"].replace("\\", "\\\\")
+        replacement = re.sub(
+            r"\$(\$)|\$\{(\d+)\}", lambda found: found[1] or rf"\g<{found[2]}>", template
+        )
         matches = 0
         for source in REPO_ROOT.glob(rule["path"]):
             copy = target / source.relative_to(REPO_ROOT)
