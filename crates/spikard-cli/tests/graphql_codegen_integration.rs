@@ -19,6 +19,7 @@ use spikard_cli::codegen::{
     TargetLanguage, TypeKind, generate_elixir_graphql, generate_php_graphql, generate_python_graphql,
     generate_ruby_graphql, generate_rust_graphql, generate_typescript_graphql, parse_graphql_sdl_string,
 };
+use std::fmt::Write as _;
 
 /// Serializes Rust `validate_all` calls across the integration suite.
 ///
@@ -154,9 +155,7 @@ fn test_rust_generated_graphql_validates() -> Result<()> {
     let _guard = RUST_CARGO_VALIDATION_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let report = QualityValidator::new(TargetLanguage::Rust)
-        .validate_all(&result)
-        .expect("Rust GraphQL validation should run");
+    let report = QualityValidator::new(TargetLanguage::Rust).validate_all(&result);
 
     assert!(
         report.is_valid(),
@@ -187,9 +186,7 @@ fn test_rust_generated_graphql_with_interface_validates() -> Result<()> {
     let _guard = RUST_CARGO_VALIDATION_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let report = QualityValidator::new(TargetLanguage::Rust)
-        .validate_all(&result)
-        .expect("Rust GraphQL interface validation should run");
+    let report = QualityValidator::new(TargetLanguage::Rust).validate_all(&result);
 
     assert!(
         report.is_valid(),
@@ -220,9 +217,7 @@ fn test_rust_generated_graphql_with_subscription_validates() -> Result<()> {
     let _guard = RUST_CARGO_VALIDATION_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let report = QualityValidator::new(TargetLanguage::Rust)
-        .validate_all(&result)
-        .expect("Rust GraphQL subscription validation should run");
+    let report = QualityValidator::new(TargetLanguage::Rust).validate_all(&result);
 
     assert!(
         report.is_valid(),
@@ -1078,9 +1073,7 @@ fn test_python_generated_graphql_validates() -> Result<()> {
         result.contains("async def resolve_user_created"),
         "subscription resolver stub missing from combined Python output"
     );
-    let report = QualityValidator::new(TargetLanguage::Python)
-        .validate_all(&result)
-        .expect("Python GraphQL validation should run");
+    let report = QualityValidator::new(TargetLanguage::Python).validate_all(&result);
 
     assert!(
         report.is_valid(),
@@ -1441,9 +1434,7 @@ fn test_typescript_generated_graphql_validates() -> Result<()> {
     "#;
 
     let result = generate_typescript_graphql(schema, "all")?;
-    let report = QualityValidator::new(TargetLanguage::TypeScript)
-        .validate_all(&result)
-        .expect("TypeScript GraphQL validation should run");
+    let report = QualityValidator::new(TargetLanguage::TypeScript).validate_all(&result);
 
     assert!(
         report.is_valid(),
@@ -1902,9 +1893,7 @@ fn test_ruby_generated_graphql_validates() -> Result<()> {
     "#;
 
     let result = generate_ruby_graphql(schema, "all")?;
-    let report = QualityValidator::new(TargetLanguage::Ruby)
-        .validate_all(&result)
-        .expect("ruby graphql validation should run");
+    let report = QualityValidator::new(TargetLanguage::Ruby).validate_all(&result);
 
     assert!(
         report.is_valid(),
@@ -2150,9 +2139,7 @@ fn test_php_generated_graphql_validates() -> Result<()> {
     "#;
 
     let result = generate_php_graphql(schema, "all")?;
-    let report = QualityValidator::new(TargetLanguage::Php)
-        .validate_all(&result)
-        .expect("php graphql validation should run");
+    let report = QualityValidator::new(TargetLanguage::Php).validate_all(&result);
 
     assert!(
         report.is_valid(),
@@ -2219,9 +2206,7 @@ fn test_elixir_generated_graphql_with_subscription_validates() -> Result<()> {
         "subscription resolver module missing"
     );
 
-    let report = QualityValidator::new(TargetLanguage::Elixir)
-        .validate_all(&result)
-        .expect("Elixir GraphQL validation should run");
+    let report = QualityValidator::new(TargetLanguage::Elixir).validate_all(&result);
 
     assert!(
         report.is_valid(),
@@ -2270,9 +2255,7 @@ fn test_elixir_generated_graphql_with_nested_input_types_validates() -> Result<(
     "#;
 
     let result = generate_elixir_graphql(schema, "all")?;
-    let report = QualityValidator::new(TargetLanguage::Elixir)
-        .validate_all(&result)
-        .expect("Elixir GraphQL nested input validation should run");
+    let report = QualityValidator::new(TargetLanguage::Elixir).validate_all(&result);
 
     assert!(
         report.is_valid(),
@@ -2961,7 +2944,7 @@ fn run_generated_rust(code: &str) -> Result<()> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let validator = QualityValidator::new(TargetLanguage::Rust);
-    let report = validator.validate_all(code)?;
+    let report = validator.validate_all(code);
     assert!(report.is_valid(), "the code should validate cleanly: {report}\n{code}");
     validator.run_rust_tests(code)?;
     Ok(())
@@ -3014,7 +2997,7 @@ fn test_rust_partial_outputs_compile_as_sibling_modules() -> Result<()> {
     let mut code = String::new();
     for module in ["types", "resolvers", "schema"] {
         let part = generate_rust_graphql(RUST_ROUND_TRIP_SCHEMA, module)?;
-        code.push_str(&format!("pub mod {module} {{\n{part}}}\n"));
+        writeln!(code, "pub mod {module} {{\n{part}}}").expect("write to a string");
     }
     run_generated_rust(&code)
 }

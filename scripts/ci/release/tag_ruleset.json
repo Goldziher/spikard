@@ -1,0 +1,10 @@
+{
+  "name": "Published tags are immutable",
+  "target": "tag",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": { "include": ["refs/tags/v*", "refs/tags/packages/go/v*"], "exclude": [] }
+  },
+  "rules": [{ "type": "update" }, { "type": "deletion" }]
+}

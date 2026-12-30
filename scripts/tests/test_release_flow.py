@@ -32,6 +32,7 @@ import platforms  # noqa: E402
 import release_manifest  # noqa: E402
 import release_plan  # noqa: E402
 import swift_bundle  # noqa: E402
+import tag_protection  # noqa: E402
 import tier_versions  # noqa: E402
 
 VERSION = "1.2.3-rc.4"
@@ -70,8 +71,8 @@ class ReleaseFlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / ".github/workflows"
             target.mkdir(parents=True)
-            others = (WORKFLOWS / check_release_flow.REHEARSAL, WORKFLOWS / check_release_flow.PLUGINS)
-            for source in (*WORKFLOWS.glob("publish*.yaml"), *others):
+            others = (check_release_flow.REHEARSAL, check_release_flow.PLUGINS)
+            for source in (*WORKFLOWS.glob("publish*.yaml"), *(WORKFLOWS / name for name in others)):
                 shutil.copy(source, target)
             before = (target / file).read_text(encoding="utf-8")
             after = edit(before)
@@ -135,23 +136,6 @@ class ReleaseFlowTests(unittest.TestCase):
                 assert code == 1
                 assert f"job {name} gives Homebrew users a release candidate" in errors
 
-    def test_a_plugin_published_outside_the_release_environment_fails(self) -> None:
-        """Both registry jobs of the plugin workflow, with another environment and with none."""
-        file = check_release_flow.PLUGINS
-        for name in ("publish-plugin-opencode", "publish-plugin-hermes"):
-            for environment in ("    environment: pypi\n", ""):
-                with self.subTest(job=name, environment=environment):
-
-                    def edit(text: str, name: str = name, environment: str = environment) -> str:
-                        before, job, after = text.partition(f"\n  {name}:\n")
-                        return before + job + after.replace("    environment: release\n", environment, 1)
-
-                    code, errors = self.check(edit, file)
-                    assert code == 1
-                    assert f"job {name} publishes outside the `release` environment" in errors
-        code, errors = self.check(lambda text: text.replace("id-token: write", "id-token: none"), file)
-        assert (code, "found no publish job" in errors) == (1, True)
-
     def test_a_publish_job_that_ignores_failures_fails(self) -> None:
         """`!cancelled()` turns off the default that skips a job after a failure."""
         self.assert_rejects(
@@ -184,7 +168,7 @@ class ReleaseFlowTests(unittest.TestCase):
 
     def test_broad_or_missing_permissions_fail(self) -> None:
         """In every publish workflow, not only in publish.yaml."""
-        for file in ("publish.yaml", "publish-prepare.yaml", "publish-pubdev.yaml"):
+        for file in ("publish.yaml", "publish-prepare.yaml", "publish-pubdev.yaml", check_release_flow.PLUGINS):
             with self.subTest(file=file):
                 message = "the workflow level must have"
                 self.assert_rejects("\npermissions: {}\n", "\npermissions:\n  contents: write\n", message, file)
@@ -193,6 +177,27 @@ class ReleaseFlowTests(unittest.TestCase):
     def test_a_secret_outside_the_environment_fails(self) -> None:
         """Reviewers approve every job that holds a credential."""
         self.assert_rejects("    environment: release\n", "", "job publish-crates can publish or write outside")
+
+    def test_a_plugin_job_outside_its_environments_fails(self) -> None:
+        """The jobs that write to the release and to the registries."""
+        plugins = check_release_flow.PLUGINS
+        for old, job in (
+            ("    environment: plugins\n    permissions:\n      attestations", "attach-archive"),
+            ("    environment: plugins\n    permissions:\n      contents: read", "publish-plugin-opencode"),
+            ("    environment: pypi\n    permissions:", "publish-plugin-hermes"),
+        ):
+            with self.subTest(job=job):
+                new = old.partition("\n")[2]
+                message = f"job {job} can publish or write outside the plugins or pypi environment"
+                self.assert_rejects(old, new, message, plugins)
+
+    def test_the_runbook_names_every_secret_of_the_publish_workflows(self) -> None:
+        """A long-lived token without an entry has no owner and no rotation date."""
+        files = [*WORKFLOWS.glob("publish*.yaml"), WORKFLOWS / check_release_flow.PLUGINS]
+        used = {name for file in files for name in check_release_flow.SECRET.findall(file.read_text(encoding="utf-8"))}
+        assert used
+        runbook = (ROOT / "docs/contributing/releasing.md").read_text(encoding="utf-8")
+        assert [name for name in sorted(used) if f"`{name.removeprefix('secrets.')}`" not in runbook] == []
 
     def test_a_write_outside_the_environment_fails(self) -> None:
         """A write permission without a secret is enough to publish."""
@@ -261,6 +266,8 @@ class ReleaseFlowTests(unittest.TestCase):
             ('"release-gems-*"', '"release-ruby-*"', check_release_flow.REHEARSAL),
             ('"release-php-linux-x86_64-php8.4"', '"release-php8.4-linux"', check_release_flow.REHEARSAL),
             ("name: release-dart", "name: release-pub", "publish-pubdev.yaml"),
+            ("name: plugin-archive\n          path: |", "name: plugins\n          path: |", check_release_flow.PLUGINS),
+            ("name: plugin-archive\n          path: dist", "name: release-npm\n", check_release_flow.PLUGINS),
         ):
             with self.subTest(new=new, file=file):
                 self.assert_rejects(old, new, ", which no job uploads", file)
@@ -350,13 +357,14 @@ class ReleasePlanTests(unittest.TestCase):
         new = {"id": 2, "name": name, "status": "completed", "conclusion": "success"}
         assert release_plan.check_states([new, old])[name] == "success"
 
-    def plan(self, root: Path, **environment: str) -> tuple[int, str, str]:
-        """Run the script with the checks replaced by green ones."""
+    def plan(self, root: Path, unprotected: tuple[str, ...] = (), **environment: str) -> tuple[int, str, str]:
+        """Run the script with the checks replaced by green ones, and the ruleset by one that lacks some rules."""
         output = root / "output"
         values = {"GITHUB_OUTPUT": str(output), "GITHUB_REPOSITORY": "a/b", **environment}
         with (
             mock.patch.dict(os.environ, values),
             mock.patch.object(release_plan, "fetch_check_runs", return_value=self.runs()),
+            mock.patch.object(tag_protection, "missing_rules", return_value=list(unprotected)),
             mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
         ):
             code = release_plan.main([str(root), "--wait-minutes=0"])
@@ -381,6 +389,10 @@ class ReleasePlanTests(unittest.TestCase):
             code, _, errors = self.plan(root, GITHUB_REF=tag, **{**push, "GITHUB_SHA": unmerged})
             assert code == 1
             assert "is not on origin/main" in errors
+
+            code, output, errors = self.plan(root, ("update of refs/tags/v*",), GITHUB_REF=tag, **push)
+            assert (code, output) == (1, "")
+            assert "no tag ruleset forbids the update of refs/tags/v*" in errors
 
             code, output, errors = self.plan(root, GITHUB_REF=tag, **push)
             assert (code, errors) == (0, "")
@@ -418,6 +430,65 @@ class ReleasePlanTests(unittest.TestCase):
         jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
         assert any("release_plan.py" in step.get("run", "") for step in jobs["prepare"]["steps"])
         assert [name for name, job in jobs.items() if name != "prepare" and "needs" not in job] == []
+
+
+class TagProtectionTests(unittest.TestCase):
+    """GitHub refuses to move and to delete the tags of a release."""
+
+    ruleset = json.loads(tag_protection.RULESET.read_text(encoding="utf-8"))
+
+    def missing(self, *rulesets: dict) -> list[str]:
+        """What the check finds missing in a repository with these rulesets, answered as GitHub does."""
+        base = "https://api.github.com/repos/a/b/rulesets"
+        summary = ("name", "target", "enforcement")
+        listed = [{"id": number, **{key: entry[key] for key in summary}} for number, entry in enumerate(rulesets)]
+        answers = {f"{base}?per_page=100": listed}
+        answers |= {f"{base}/{number}": {"id": number, **entry} for number, entry in enumerate(rulesets)}
+        return tag_protection.missing_rules(lambda url: json.dumps(answers[url]).encode(), "a/b")
+
+    def changed(self, **changes: object) -> dict:
+        """The committed ruleset with other values."""
+        return {**self.ruleset, **changes}
+
+    def test_the_committed_ruleset_protects_both_tag_series(self) -> None:
+        """The runbook creates it, and the check accepts it."""
+        assert self.ruleset["bypass_actors"] == []
+        assert tag_protection.required_rules() == {
+            (pattern, rule)
+            for pattern in ("refs/tags/v*", "refs/tags/packages/go/v*")
+            for rule in ("update", "deletion")
+        }
+        assert self.missing(self.ruleset) == []
+        everything = self.changed(conditions={"ref_name": {"include": ["~ALL"], "exclude": []}})
+        assert self.missing(everything) == []
+
+    def test_every_gap_is_named(self) -> None:
+        """Other rulesets, inactive ones and ones with an exception protect nothing."""
+        names = {"include": ["refs/tags/v*", "refs/tags/packages/go/v*"], "exclude": ["refs/tags/v0*"]}
+        for entries in (
+            (),
+            (self.changed(target="branch"),),
+            (self.changed(enforcement="evaluate"),),
+            (self.changed(conditions={"ref_name": names}),),
+        ):
+            with self.subTest(entries=entries):
+                assert len(self.missing(*entries)) == 4
+
+        only_updates = self.changed(rules=[{"type": "update"}])
+        found = ["deletion of refs/tags/packages/go/v*", "deletion of refs/tags/v*"]
+        assert self.missing(only_updates) == found
+        assert self.missing(only_updates, self.changed(rules=[{"type": "deletion"}])) == []
+
+    def test_no_answer_is_not_a_pass(self) -> None:
+        """Neither is a repository that GitHub does not know."""
+        assert len(tag_protection.missing_rules(lambda _: None, "a/b")) == 4
+        error = tag_protection.verify_registries.RegistryError("down")
+        with (
+            mock.patch.object(tag_protection.verify_registries, "fetch", side_effect=error),
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
+        ):
+            assert tag_protection.main(["a/b"]) == 1
+        assert "down" in errors.getvalue()
 
 
 class ChangelogTests(unittest.TestCase):

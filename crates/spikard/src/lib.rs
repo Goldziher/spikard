@@ -1250,7 +1250,7 @@ mod tests {
         let mut app = App::new();
         app.grpc_service(service, config).expect("a new service");
 
-        let error = app.into_router().err().expect("no call is possible");
+        let error = app.into_router().expect_err("no call is possible");
 
         assert!(error.to_string().contains("grpc.max_concurrent_streams"), "{error}");
     }

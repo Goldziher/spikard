@@ -1,0 +1,5 @@
+# Inputs the fuzzer discovers; the committed starting points are in seeds/.
+corpus/
+coverage/
+# The root .gitignore ignores nested lock files; this package is its own workspace.
+!Cargo.lock

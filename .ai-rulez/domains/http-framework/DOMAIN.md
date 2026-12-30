@@ -12,7 +12,7 @@ x-ai-rulez:
 
 ## Key files
 
-- `src/lib.rs`: `ServerConfig` and its builder.
+- `src/config/`: `ServerConfig` and its builder.
 - `src/router_builder.rs`: `RouterBuilder`, which puts every route in the route table with its policy.
 - `src/server/stack.rs`: the only file that adds layers, in the order of ADR 0028.
 - `src/server/route_table.rs`, `src/server/policy.rs`: the routes and their resolved settings.
@@ -27,11 +27,11 @@ x-ai-rulez:
 
 ## Configuration
 
-`ServerConfig` covers host and port, request IDs, body limit, timeout, compression, rate limit, JWT and API key auth, static files, graceful shutdown, the OpenAPI, AsyncAPI and JSON-RPC endpoints, lifecycle hooks, background tasks and, with the `di` feature, a dependency container. Per-route settings travel in the route metadata. A gRPC service has its own `GrpcConfig`, behind the feature `unstable-grpc`.
+`ServerConfig` covers host and port, request IDs, body limit, timeout, compression, rate limit, JWT and API key auth, static files, graceful shutdown, the OpenAPI, AsyncAPI and JSON-RPC endpoints, lifecycle hooks, background tasks and a dependency container. Per-route settings travel in the route metadata. A gRPC service has its own `GrpcConfig`, behind the feature `unstable-grpc`.
 
 ## Request pipeline
 
-The layer order in `src/server/mod.rs` is the current behaviour. ADR 0028 defines the v1.0.0 order and the two-phase router build. ADR 0030 sets the secure defaults.
+`src/server/stack.rs` adds the layers in the order that ADR 0028 defines. ADR 0030 sets the secure defaults. Check the code before you describe a part of either as shipped.
 
 ## Tests
 

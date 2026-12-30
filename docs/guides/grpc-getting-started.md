@@ -9,8 +9,10 @@ Write a `.proto` file, generate typed messages from it, and serve its methods fr
 ## 1. Install the tools
 
 ```bash
-cargo install {{ package.cli }}
+brew install goldziher/tap/spikard
 ```
+
+[Installation](../getting-started/installation.md#cli) lists the other ways.
 
 ## 2. Write a .proto file
 
@@ -21,7 +23,7 @@ Create `user_service.proto`:
 ## 3. Generate code
 
 ```bash
-spikard generate protobuf user_service.proto --lang python --output ./generated/user_service.py
+spikard generate protobuf user_service.proto --lang python --out ./generated
 ```
 
 `--lang` picks the target language, and `--target messages` leaves the service classes out.

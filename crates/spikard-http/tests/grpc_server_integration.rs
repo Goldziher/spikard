@@ -101,7 +101,7 @@ impl GrpcHandler for Shout {
         Box::pin(async move { shout(&request.payload).map(response) })
     }
 
-    fn service_name(&self) -> &str {
+    fn service_name(&self) -> &'static str {
         "test.Shout"
     }
 

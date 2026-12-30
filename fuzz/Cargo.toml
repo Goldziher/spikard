@@ -1,0 +1,91 @@
+# cargo-fuzz targets for the code that reads untrusted input. The empty [workspace] table keeps this
+# package out of the root workspace, so normal builds, tests and lints never compile it. ~keep
+[package]
+name = "spikard-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+# Makes every target panic when the parser under test hands back a `~`; see `fuzz/run.py --planted-bug`. ~keep
+planted-bug = []
+
+[dependencies]
+axum = "0.8"
+bytes = "1.12"
+form_urlencoded = "1.2"
+libfuzzer-sys = "0.4"
+serde_json = "1.0"
+spikard-cli = { path = "../crates/spikard-cli" }
+spikard-ffi = { path = "../crates/spikard-ffi" }
+spikard-http = { path = "../crates/spikard-http" }
+tokio = { version = "1", features = ["rt", "time"] }
+tower = { version = "0.5", features = ["util"] }
+
+[[bin]]
+name = "asyncapi"
+path = "fuzz_targets/asyncapi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "content_type"
+path = "fuzz_targets/content_type.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cookie"
+path = "fuzz_targets/cookie.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ffi_strings"
+path = "fuzz_targets/ffi_strings.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jsonrpc"
+path = "fuzz_targets/jsonrpc.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "multipart"
+path = "fuzz_targets/multipart.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "openapi"
+path = "fuzz_targets/openapi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "query"
+path = "fuzz_targets/query.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "urlencoded"
+path = "fuzz_targets/urlencoded.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

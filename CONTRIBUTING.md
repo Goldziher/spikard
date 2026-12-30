@@ -187,7 +187,9 @@ Most of the files in this repository are generated. An edit to one is lost at th
 | Binding crates such as `crates/spikard-py`, `crates/spikard-node`, `crates/spikard-php`, `crates/spikard-wasm`, `crates/spikard-ffi`, `crates/spikard-jni` | The Rust API in `crates/spikard*`, `alef.toml`, or the emitters in `crates/spikard-alef-ext` | `mise run alef:generate` |
 | Generated sources in `packages/<lang>/` | The same | `mise run alef:generate` |
 | `e2e/<lang>/` | `fixtures/`, or the emitters in `crates/spikard-e2e-http` | `mise run e2e:generate` |
-| `docs/reference/api-*.md` | Rust doc comments and `alef.toml` | `mise run alef:docs` |
+| `docs/reference/api-*.md` | Rust doc comments and `alef.toml` | `mise run alef:docs`, or `mise run alef:generate` after a change of `alef.toml` |
+| The App section of `docs/reference/api-*.md` | The `App` of each package and `examples/` | `mise run alef:generate`, `mise run docs:render`, `mise run docs:reference:render`, then `mise run alef:generate` again |
+| The ADR entries in `zensical.toml` | `docs/adr/` | `mise run docs:reference:render` |
 | Package READMEs and the root `README.md` | `templates/readme/` and `alef.toml` | `mise run readme:generate` |
 | Versions in package manifests | `Cargo.toml`, through `mise run version:set <version>` | `mise run version:sync` |
 | `skills/`, and `plugin/` except its `README.md` | `plugin/.ai-rulez/` | `mise run plugin:generate` |
@@ -197,7 +199,7 @@ Most of the files in this repository are generated. An edit to one is lost at th
 
 If the fix belongs in alef's own templates, change it in [alef](https://github.com/xberg-io/alef) first. Spikard adopts it with the next `alef_version`.
 
-Hand-written: the core crates (`spikard`, `spikard-core`, `spikard-http`, `spikard-graphql`, `spikard-codegen`, `spikard-cli`), the alef extension crates, `fixtures/`, `testing_data/`, `docs/` outside the generated reference, and tests such as `packages/python/tests/test_client_surface.py`.
+Hand-written: the core crates (`spikard`, `spikard-core`, `spikard-http`, `spikard-graphql`, `spikard-codegen`, `spikard-cli`), the alef extension crates, `fixtures/`, `testing_data/`, `docs/` outside the generated reference, and tests such as `packages/python/tests/test_app.py`.
 
 ## Architecture
 

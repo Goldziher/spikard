@@ -252,6 +252,12 @@ packages = ["@spikard/node"]
 binding = "node"
 test_job = "test-node"
 
+[registries.npm-cli]
+kind = "npm"
+stage = "registry"
+packages = ["@spikard/cli"]
+binding = "cli"
+
 [registries.npm-wasm]
 kind = "npm"
 stage = "registry"

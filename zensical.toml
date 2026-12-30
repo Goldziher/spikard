@@ -26,6 +26,7 @@ nav = [
     { "Architecture" = "concepts/architecture.md" },
     { "Architecture Diagram" = "concepts/architecture-diagram.md" },
     { "Runtime Model" = "concepts/runtime.md" },
+    { "Handler API" = "concepts/handler-api.md" },
     { "Validation Engine" = "concepts/validation.md" },
     { "Middleware & Extensions" = "concepts/middleware.md" },
     { "Streaming & Async IO" = "concepts/streaming.md" },
@@ -41,6 +42,7 @@ nav = [
     { "Validation Flows" = "guides/validation.md" },
     { "Dependency Injection" = "guides/dependency-injection.md" },
     { "Deployment" = "guides/deployment.md" },
+    { "Ruby Concurrency" = "guides/ruby-concurrency.md" },
     { "Code Generation" = "guides/code-generation.md" },
     { "Coding Agent Plugins" = "guides/agent-plugins.md" },
     { "SQL Codegen" = "guides/sql-codegen.md" },
@@ -58,12 +60,22 @@ nav = [
 
   { "Migration" = [
     { "v0.x → v1.0" = "migration/v0.x-to-v1.0.md" },
+    { "v0.18 → v0.19" = "migration/v0.18-to-v0.19.md" },
     { "v0.17 → v0.18" = "migration/v0.17-to-v0.18.md" },
     { "v0.16 → v0.17" = "migration/v0.16-to-v0.17.md" },
     { "v0.15 → v0.16" = "migration/v0.15-to-v0.16.md" },
   ] },
 
-  { "Bindings" = [
+  { "Playbooks" = [
+    { "Auth & Guards" = "playbooks/auth.md" },
+    { "Logging & Tracing" = "playbooks/logging.md" },
+    { "File Uploads" = "playbooks/uploads.md" },
+    { "Streaming & Real-Time" = "playbooks/streaming.md" },
+    { "Error Handling" = "playbooks/errors.md" },
+    { "Background Tasks" = "playbooks/background.md" },
+  ] },
+
+  { "API Reference" = [
     { "Python" = "reference/api-python.md" },
     { "TypeScript & Node" = "reference/api-typescript.md" },
     { "Ruby" = "reference/api-ruby.md" },
@@ -80,18 +92,6 @@ nav = [
     { "Zig" = "reference/api-zig.md" },
     { "C FFI" = "reference/api-c.md" },
     { "WebAssembly" = "reference/api-wasm.md" },
-  ] },
-
-  { "Playbooks" = [
-    { "Auth & Guards" = "playbooks/auth.md" },
-    { "Logging & Tracing" = "playbooks/logging.md" },
-    { "File Uploads" = "playbooks/uploads.md" },
-    { "Streaming & Real-Time" = "playbooks/streaming.md" },
-    { "Error Handling" = "playbooks/errors.md" },
-    { "Background Tasks" = "playbooks/background.md" },
-  ] },
-
-  { "API Reference" = [
     { "Support Matrix" = "reference/support-matrix.md" },
     { "Platform Support" = "reference/platform-support.md" },
     { "Types" = "reference/types.md" },

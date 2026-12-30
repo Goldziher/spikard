@@ -1,0 +1,482 @@
+{
+  "$defs": {
+    "AsyncapiTarget": {
+      "additionalProperties": false,
+      "description": "An `AsyncAPI` schema.",
+      "properties": {
+        "dto": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DtoStyle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How models are declared; each value belongs to one language"
+        },
+        "lang": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for (default: `generate.lang`)"
+        },
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory to write to (default: `generate.out`)"
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the schema file (JSON or YAML)"
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "DecimalMode": {
+      "description": "How SQL decimals appear in JSON: `string-pattern` is lossless, `number` loses precision.",
+      "enum": [
+        "string-pattern",
+        "number"
+      ],
+      "type": "string"
+    },
+    "DtoStyle": {
+      "description": "How request and response models are declared; each value belongs to one language.\n\n`dataclass` and `msgspec` belong to Python, `zod` to TypeScript, `dry-schema` to Ruby, `serde` to\nRust and `readonly-class` to PHP.",
+      "enum": [
+        "dataclass",
+        "msgspec",
+        "zod",
+        "dry-schema",
+        "serde",
+        "readonly-class"
+      ],
+      "type": "string"
+    },
+    "GenerateConfig": {
+      "additionalProperties": false,
+      "description": "Defaults and targets of `spikard generate`.",
+      "properties": {
+        "asyncapi": {
+          "description": "Schemas for `spikard generate asyncapi`",
+          "items": {
+            "$ref": "#/$defs/AsyncapiTarget"
+          },
+          "type": "array"
+        },
+        "graphql": {
+          "description": "Schemas for `spikard generate graphql`",
+          "items": {
+            "$ref": "#/$defs/GraphqlSchemaTarget"
+          },
+          "type": "array"
+        },
+        "jsonrpc": {
+          "description": "Schemas for `spikard generate jsonrpc`",
+          "items": {
+            "$ref": "#/$defs/JsonrpcTarget"
+          },
+          "type": "array"
+        },
+        "lang": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language of every target that names none, and of a subcommand without `--lang`"
+        },
+        "openapi": {
+          "description": "Schemas for `spikard generate openapi`",
+          "items": {
+            "$ref": "#/$defs/OpenapiTarget"
+          },
+          "type": "array"
+        },
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory of every target that names none, and of a subcommand without `--out` (default: `generated`)"
+        },
+        "protobuf": {
+          "description": "Schemas for `spikard generate protobuf`",
+          "items": {
+            "$ref": "#/$defs/ProtobufSchemaTarget"
+          },
+          "type": "array"
+        },
+        "sql": {
+          "description": "Queries for `spikard generate sql`",
+          "items": {
+            "$ref": "#/$defs/SqlTarget"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "GraphqlSchemaTarget": {
+      "additionalProperties": false,
+      "description": "A GraphQL schema.",
+      "properties": {
+        "lang": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for (default: `generate.lang`)"
+        },
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory to write to (default: `generate.out`)"
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the schema file (.graphql, .gql, or .json for introspection)"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GraphqlTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Part of the schema to generate code for (default: `all`)"
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "GraphqlTarget": {
+      "description": "Part of a GraphQL schema to generate code for. `rbs` generates type signatures and exists for Ruby\nonly.",
+      "enum": [
+        "all",
+        "types",
+        "resolvers",
+        "schema",
+        "rbs"
+      ],
+      "type": "string"
+    },
+    "JsonrpcTarget": {
+      "additionalProperties": false,
+      "description": "An `OpenRPC` schema.",
+      "properties": {
+        "lang": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for (default: `generate.lang`)"
+        },
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory to write to (default: `generate.out`)"
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the schema file (JSON or YAML)"
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "Language": {
+      "description": "A language that the CLI scaffolds projects and generates code for.",
+      "enum": [
+        "python",
+        "typescript",
+        "rust",
+        "ruby",
+        "php",
+        "elixir"
+      ],
+      "type": "string"
+    },
+    "OpenapiTarget": {
+      "additionalProperties": false,
+      "description": "An `OpenAPI` schema.",
+      "properties": {
+        "dto": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DtoStyle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How models are declared; each value belongs to one language"
+        },
+        "lang": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for (default: `generate.lang`)"
+        },
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory to write to (default: `generate.out`)"
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the schema file (JSON or YAML)"
+        },
+        "strict": {
+          "default": false,
+          "description": "Fail if the schema has a construct that the code does not carry, instead of returning a warning",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "ProjectPath": {
+      "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+      "type": "string"
+    },
+    "ProtobufSchemaTarget": {
+      "additionalProperties": false,
+      "description": "A Protobuf schema.",
+      "properties": {
+        "include": {
+          "default": [],
+          "description": "Directories used to resolve imported .proto files",
+          "items": {
+            "$ref": "#/$defs/ProjectPath"
+          },
+          "type": "array"
+        },
+        "lang": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to generate code for (default: `generate.lang`)"
+        },
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory to write to (default: `generate.out`)"
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the .proto schema file"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProtobufTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Part of the schema to generate code for (default: `all`)"
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "ProtobufTarget": {
+      "description": "Part of a Protobuf schema to generate code for.",
+      "enum": [
+        "all",
+        "messages",
+        "services"
+      ],
+      "type": "string"
+    },
+    "SqlDialect": {
+      "description": "SQL dialect of the schema and the queries. Use `postgresql` for engines that share its syntax, such\nas `CockroachDB` and Redshift, and `mysql` for `MariaDB`.",
+      "enum": [
+        "postgresql",
+        "mysql",
+        "sqlite",
+        "mssql",
+        "oracle",
+        "snowflake"
+      ],
+      "type": "string"
+    },
+    "SqlTarget": {
+      "additionalProperties": false,
+      "description": "Annotated SQL queries.",
+      "properties": {
+        "api-title": {
+          "description": "API title in the `OpenAPI` spec (default: `Generated API`)",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "api-version": {
+          "description": "API version in the `OpenAPI` spec (default: `0.1.0`)",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decimal-mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecimalMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How decimals appear in JSON (default: `string-pattern`)"
+        },
+        "dialect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SqlDialect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SQL dialect of the schema and the queries (default: `postgresql`)"
+        },
+        "lang": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Language"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Language to write sidecar entries for (default: `generate.lang`)"
+        },
+        "no-openapi": {
+          "default": false,
+          "description": "Do not write the `OpenAPI` 3.1 spec",
+          "type": "boolean"
+        },
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Directory to write to (default: `generate.out`)"
+        },
+        "queries": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Directory or single file with annotated `.sql` queries"
+        },
+        "schema": {
+          "description": "Paths to schema DDL, files or directories; at least one is required",
+          "items": {
+            "$ref": "#/$defs/ProjectPath"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "strict": {
+          "default": false,
+          "description": "Fail on unrecognised neutral types instead of falling back to any JSON",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "queries",
+        "schema"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Configuration of a Spikard project, the content of `spikard.toml`. The directory of the file is the\nproject root: relative paths start there, and paths outside are refused.",
+  "properties": {
+    "generate": {
+      "$ref": "#/$defs/GenerateConfig",
+      "description": "What `spikard generate` generates"
+    }
+  },
+  "title": "ProjectConfig",
+  "type": "object"
+}

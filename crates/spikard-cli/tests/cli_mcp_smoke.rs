@@ -94,6 +94,13 @@ async fn spikard_mcp_stdio_supports_initialize_list_and_call() -> anyhow::Result
     let tool_names = tools.iter().map(|tool| tool.name.as_ref()).collect::<Vec<_>>();
     assert!(tool_names.contains(&"get_features"));
     assert!(tool_names.contains(&"generate_openapi"));
+    // The generators that only this repository uses are not part of the released binary.
+    for internal in ["fixtures", "test_app", "bundle", "php_dto"] {
+        assert!(
+            !tool_names.iter().any(|name| name.contains(internal)),
+            "{internal}: {tool_names:?}"
+        );
+    }
     assert!(tool_names.contains(&"generate_asyncapi_handlers"));
     // `generate_sql` reaches full parity with the `spikard generate sql` CLI command.
     assert!(tool_names.contains(&"generate_sql"));

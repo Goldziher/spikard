@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "scripts/ci/python"))
 import sanitize_ffi  # noqa: E402
 from sanitize_ffi import CheckError  # noqa: E402
 
-LIBRARIES = ("libspikard_jni.so", "libspikard_jni_handles.so")
+LIBRARIES = ("libspikard_jni.so", "libspikard_jni_plant.so")
 MALLOC = "    #0 0x7f01 in malloc asan_malloc_linux.cpp:69 (libasan.so.8+0xfd9c7) (BuildId: e8ff)\n"
 OWN = "    #1 0x7f02 in alloc::alloc::alloc /rustc/alloc.rs:95 (libspikard_jni.so+0x11ee) (BuildId: a94f)\n"
 JVM = "    #1 0x7f03 in os::malloc(unsigned long) (/usr/lib/jvm/lib/server/libjvm.so+0xd0) (libjvm.so+0xd0)\n"
@@ -184,19 +184,15 @@ class SanitizeFfiTests(unittest.TestCase):
             assert sanitize_ffi.main() == 1
         assert "nothing ran" in output.getvalue()
 
-    def test_should_declare_every_jni_method_that_takes_a_handle(self) -> None:
+    def test_should_declare_every_jni_method(self) -> None:
         """The Java test calls the declared methods, so an export it lacks would not be tested."""
         source = (ROOT / "crates/spikard-jni/src/lib.rs").read_text(encoding="utf-8")
         exports = re.findall(r"fn Java_dev_spikard_SpikardBridge_(\w+)\(([^)]*)\)", source)
-        expected = {
-            (name, "request_json: JString" in parameters)
-            for name, parameters in exports
-            if "handle: jlong" in parameters
-        }
+        expected = {(name, parameters.count(": JString")) for name, parameters in exports}
         bridge = (sanitize_ffi.JNI_TESTS / "dev/spikard/SpikardBridge.java").read_text(encoding="utf-8")
-        declared = re.findall(r"static native \w+ (\w+)\(long handle(, String requestJson)?\);", bridge)
+        declared = re.findall(r"static native \w+ (\w+)\(([^)]*)\);", bridge)
         assert expected
-        assert {(name, bool(request)) for name, request in declared} == expected
+        assert {(name, parameters.count("String ")) for name, parameters in declared} == expected
 
 
 if __name__ == "__main__":

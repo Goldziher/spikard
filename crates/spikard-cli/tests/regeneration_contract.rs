@@ -97,7 +97,7 @@ fn generate(work: &Path, language: &str, flags: &[&str]) -> std::process::Output
         "openapi.json",
         "--lang",
         language,
-        "--output",
+        "--out",
         "api",
     ];
     args.extend(flags);
@@ -223,7 +223,8 @@ fn the_tool_checks_and_compares_like_the_command() {
     first_run(&work, "python", "handlers.py");
     write_specification(&work, true);
     let before = read_tree(&work);
-    let arguments = |option: &str| json!({ "schema": "openapi.json", "output": "api", option: true });
+    let arguments =
+        |option: &str| json!({ "schema": "openapi.json", "language": "python", "out": "api", option: true });
 
     let mut server = StdioServer::start(&work);
     let error = server.call_tool_error("generate_openapi", &arguments("check"));

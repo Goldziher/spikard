@@ -1,4 +1,4 @@
-//! The committed OpenAPI examples are what the generator writes today.
+//! The committed `OpenAPI` examples are what the generator writes today.
 //!
 //! Each `examples/<language>/openapi/` holds a document, the generated project in `api/` and a README with
 //! the command that wrote it. These tests run that command on that document, so the document, the command

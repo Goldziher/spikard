@@ -1,0 +1,30 @@
+/**
+ * Types of `@spikard/node`: the exports of `entry.cjs` and `entry.mjs`.
+ *
+ * `./index` also declares the native `App`, `Method` and `RouteBuilder`. They are not exported here;
+ * `@spikard/node/service` has the low-level API.
+ */
+
+export { App } from "./app";
+export type {
+  BodylessRouteOptions,
+  BodyMethod,
+  Handler,
+  Method,
+  PathParams,
+  QueryParams,
+  RouteMiddleware,
+  RouteOptions,
+  TypedRequest,
+  TypedResponse,
+} from "./app";
+export {
+{% for name in values %}
+  {{ name }},
+{% endfor %}
+} from "./index";
+export type {
+{% for name in types %}
+  {{ name }},
+{% endfor %}
+} from "./index";

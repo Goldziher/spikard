@@ -33,7 +33,7 @@
       "type": "object",
       "properties": {
         "column": {
-          "description": "Column in the line, starting at 1, if the parser reported one",
+          "description": "Column in the line, starting at 1, if it is known",
           "type": [
             "integer",
             "null"
@@ -42,7 +42,7 @@
           "minimum": 0
         },
         "line": {
-          "description": "Line in the file, starting at 1, if the parser reported one",
+          "description": "Line in the file, starting at 1, if it is known",
           "type": [
             "integer",
             "null"
@@ -53,12 +53,20 @@
         "path": {
           "description": "File or directory",
           "type": "string"
+        },
+        "pointer": {
+          "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "path",
         "line",
-        "column"
+        "column",
+        "pointer"
       ]
     },
     "ErrorReport": {

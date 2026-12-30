@@ -187,6 +187,10 @@ jobs:
           pnpm install --no-frozen-lockfile
           cargo build --release --manifest-path ../rust/Cargo.toml --bin mock-server
           pnpm test
+      - name: Install the CLI and list its MCP tools
+        run: |
+          npm install --global "@spikard/cli@$VERSION"
+          sh crates/spikard-cli/scripts/check_installation.sh "$VERSION" spikard
 
   install-ruby:
     name: Install and test the Ruby gem
@@ -415,16 +419,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Write the version the package publishes
-        run: python3 scripts/ci/release/tier_versions.py write kotlin
+        # ~keep The Kotlin build compares its version with packages/java/pom.xml, so both get the published one.
+        run: python3 scripts/ci/release/tier_versions.py write java kotlin
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
       - uses: ./.github/actions/staged-packages
         with:
           run-id: ${{ needs.build.outputs.run_id }}
-          pattern: "release-crates"
+          pattern: "release-java-natives-*"
           crates: "true"
+      - uses: xberg-io/actions/stage-java-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          artifacts-dir: dist/staged
+          resources-dir: packages/java/src/main/resources/natives
+          required-classifiers: linux-x86_64 linux-aarch64 macos-arm64 windows-x86_64
+          lib-name: spikard_ffi
+      # ~keep The Kotlin POM depends on the Java artifact of this version, which Maven Central does not serve yet.
+      - name: Install the Java package into the local Maven repository
+        run: mvn -B -DskipTests -f packages/java/pom.xml install
       - name: Publish to the local Maven repository
         run: |
           # ~keep The project signs every publication, and the rehearsal has no key.
@@ -475,7 +490,7 @@ jobs:
         with:
           run-id: ${{ needs.build.outputs.run_id }}
           pattern: "release-android-natives"
-          path: packages/kotlin-android/src/main/kotlin/dev/spikard/android/src/main/jniLibs
+          path: packages/kotlin-android/src/main/jniLibs
           crates: "true"
       - name: Publish to the local Maven repository
         run: |
@@ -486,7 +501,7 @@ jobs:
           }
           EOF
           gradle publishToMavenLocal --no-daemon --init-script "$RUNNER_TEMP/unsigned.gradle" \
-            -p packages/kotlin-android/src/main/kotlin/dev/spikard/android
+            -p packages/kotlin-android
           python3 scripts/ci/release/rehearsal.py count-maven \
             --version "$WORKSPACE_VERSION" --repository "$HOME/.m2/repository" maven-android
       - name: Read the local Maven repository first

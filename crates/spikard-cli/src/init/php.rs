@@ -3,7 +3,7 @@
 //! Generates a minimal PHP project structure with Spikard integration.
 //! Follows PSR-4 autoloading conventions and modern PHP 8.3+ standards.
 
-use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use super::scaffolder::{BIND_ADDRESS_NOTE, ProjectScaffolder, ScaffoldedFile};
 use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -74,7 +74,7 @@ impl PhpScaffolder {
         let package_name = project_name.replace('_', "-").to_lowercase();
         format!(
             r#"{{
-  "name": "your-vendor/{package_name}",
+  "name": "app/{package_name}",
   "description": "Spikard PHP application",
   "type": "project",
   "require": {{
@@ -95,12 +95,6 @@ impl PhpScaffolder {
       "App\\Tests\\": "tests/"
     }}
   }},
-  "authors": [
-    {{
-      "name": "Your Name",
-      "email": "you@example.com"
-    }}
-  ],
   "license": "MIT",
   "scripts": {{
     "serve": "php bin/server.php",
@@ -156,26 +150,23 @@ declare(strict_types=1);
 
 namespace App;
 
-use Spikard\Attributes\Get;
-use Spikard\Http\Response;
-
 /**
  * Main application controller
  *
- * Demonstrates a simple Spikard application with a health check endpoint.
+ * Each method is a handler that `bin/server.php` registers. The server sends the array as JSON.
  */
 final class AppController
 {
-    #[Get('/health')]
-    public function health(): Response
+    /** @return array{status: string, message: string} */
+    public function health(): array
     {
-        return Response::json(['status' => 'healthy', 'message' => 'Server is running']);
+        return ['status' => 'healthy', 'message' => 'Server is running'];
     }
 
-    #[Get('/')]
-    public function index(): Response
+    /** @return array{message: string} */
+    public function index(): array
     {
-        return Response::text('Welcome to Spikard PHP');
+        return ['message' => 'Welcome to Spikard PHP'];
     }
 }
 "
@@ -191,12 +182,17 @@ require_once __DIR__ . '/../vendor/autoload.php';
 
 use App\AppController;
 use Spikard\App;
-use Spikard\Config\ServerConfig;
+use Spikard\Php\ServerConfig;
 
-$config = new ServerConfig(port: 8000);
-$app = (new App($config))->registerController(new AppController());
+// The server accepts connections from this machine only, unless HOST names another address.
+$host = getenv('HOST') ?: '127.0.0.1';
+$config = ServerConfig::from_json(json_encode(['host' => $host, 'port' => 8000], JSON_THROW_ON_ERROR));
+$controller = new AppController();
+$app = (new App($config))
+    ->get('/', $controller->index(...))
+    ->get('/health', $controller->health(...));
 
-echo "Starting server on http://127.0.0.1:8000\n";
+echo "Starting server on http://{$host}:8000\n";
 echo "Press Ctrl+C to stop\n\n";
 
 $app->run();
@@ -213,19 +209,23 @@ namespace App\Tests;
 
 use App\AppController;
 use PHPUnit\Framework\TestCase;
-use Spikard\Http\Response;
 
 /**
  * Tests for the main application
  */
 final class AppTest extends TestCase
 {
-    public function testControllerCreatesResponses(): void
+    public function testHealthReportsARunningServer(): void
     {
-        $controller = new AppController();
+        self::assertSame(
+            ['status' => 'healthy', 'message' => 'Server is running'],
+            (new AppController())->health(),
+        );
+    }
 
-        $this->assertInstanceOf(Response::class, $controller->health());
-        $this->assertInstanceOf(Response::class, $controller->index());
+    public function testIndexWelcomesTheClient(): void
+    {
+        self::assertSame(['message' => 'Welcome to Spikard PHP'], (new AppController())->index());
     }
 }
 "
@@ -272,8 +272,14 @@ A Spikard PHP application.
 
 - PHP 8.3+
 - Composer
+- The `spikard_php` extension
+- The PHP library with the class `Spikard\App`
 
 ## Installation
+
+Packagist serves the extension only. Install it, and add the library from the Spikard repository, as the
+[installation page](https://goldziher.github.io/spikard/getting-started/installation/) shows. Then install the
+other dependencies:
 
 ```bash
 composer install
@@ -285,7 +291,7 @@ composer install
 php bin/server.php
 ```
 
-The server will start on `http://127.0.0.1:8000`.
+The server will start on `http://127.0.0.1:8000`. {BIND_ADDRESS_NOTE}
 
 ## Testing
 
@@ -301,7 +307,7 @@ composer phpstan
 
 ## Next Steps
 
-1. Install dependencies: `composer install`
+1. Install the extension, the library and the dependencies, as above
 2. Run the server: `php bin/server.php`
 3. Make requests to `http://localhost:8000/health` to verify
 
@@ -323,7 +329,7 @@ mod tests {
         let scaffolder = PhpScaffolder;
         let content = scaffolder.generate_composer_json("test-app");
 
-        assert!(content.contains("\"your-vendor/test-app\""));
+        assert!(content.contains("\"app/test-app\""));
         assert!(content.contains("\"php\": \"^8.3\""));
         assert!(content.contains(&format!("\"{}\": \"^{PACKAGE_VERSION}\"", coordinates::PHP.package)));
         assert!(content.contains("\"psr-4\""));

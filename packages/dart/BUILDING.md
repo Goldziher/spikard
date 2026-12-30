@@ -10,10 +10,12 @@ cargo install flutter_rust_bridge_codegen
 
 ## Build steps
 
+Run the commands of steps 1 and 3 in `packages/dart`.
+
 1. Build the Rust binding crate:
 
    ```sh
-   cargo build -p spikard-dart
+   cargo build --release --manifest-path rust/Cargo.toml
    ```
 
 2. Run the FRB codegen to generate Dart bridge files:
@@ -33,5 +35,8 @@ cargo install flutter_rust_bridge_codegen
 
    ```sh
    dart pub get
+   export FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR="$PWD/rust/target/release"
+   dart analyze
    dart test
+   dart run example/spikard_example.dart
    ```

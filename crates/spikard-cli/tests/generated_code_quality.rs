@@ -53,9 +53,7 @@ fn assert_generated_code_passes(
 }
 
 fn assert_code_passes(language: TargetLanguage, code: &str) {
-    let report = QualityValidator::new(language)
-        .validate_all(code)
-        .expect("quality validation should run");
+    let report = QualityValidator::new(language).validate_all(code);
     assert!(
         report.is_valid(),
         "generated {language:?} code should validate cleanly: {report}"

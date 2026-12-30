@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Concurrent;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Spikard;
+
+/// <summary>
+/// Connects handlers to the callbacks of the C ABI. No exception leaves a callback.
+/// </summary>
+/// <remarks>
+/// The context of a callback is a number that is never used again, and not a <see cref="GCHandle"/>:
+/// the library may release a handler whose registration failed, and may report a cancellation while
+/// the request is answered. Finding nothing for a number is then harmless.
+/// </remarks>
+internal static class HandlerBridge
+{
+    private const int EmptyBody = 0;
+    private const int JsonBody = 1;
+    private const int TextBody = 3;
+
+    private static readonly ConcurrentDictionary<nint, Func<Request, CancellationToken, Task<Response>>> Handlers = new();
+    private static readonly ConcurrentDictionary<nint, CancellationTokenSource> Calls = new();
+    private static long s_lastContext;
+
+    internal static unsafe delegate* unmanaged[Cdecl]<nint, NativeRequestView*, ulong, void> HandleCallback => &Handle;
+
+    internal static unsafe delegate* unmanaged[Cdecl]<nint, void> ReleaseCallback => &Release;
+
+    /// <summary>Stores a handler and returns the context for its registration.</summary>
+    internal static nint Add(Func<Request, CancellationToken, Task<Response>> handler)
+    {
+        var context = NextContext();
+        Handlers[context] = handler;
+        return context;
+    }
+
+    private static nint NextContext() => (nint)Interlocked.Increment(ref s_lastContext);
+
+    internal static void Remove(nint context) => Handlers.TryRemove(context, out _);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void Release(nint context) => Remove(context);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void Cancel(nint context)
+    {
+        if (Calls.TryRemove(context, out var cancellation))
+        {
+            // The callbacks on the token run on the thread pool, not on this thread of the library.
+            _ = cancellation.CancelAsync();
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe void Handle(nint context, NativeRequestView* view, ulong token)
+    {
+        try
+        {
+            var handler = Handlers[context];
+            var request = new Request(view);
+            _ = Task.Run(() => ServeAsync(token, handler, request));
+        }
+        catch (Exception error)
+        {
+            Fail(token, error);
+        }
+    }
+
+    private static async Task ServeAsync(
+        ulong token,
+        Func<Request, CancellationToken, Task<Response>> handler,
+        Request request)
+    {
+        var cancellation = new CancellationTokenSource();
+        var call = NextContext();
+        Calls[call] = cancellation;
+        try
+        {
+            NotifyOnCancel(token, call);
+            Response response;
+            try
+            {
+                response = await handler(request, cancellation.Token).ConfigureAwait(false);
+            }
+            catch (SpikardHttpException error)
+            {
+                response = error.ToResponse();
+            }
+            Respond(token, response);
+        }
+        catch (Exception error)
+        {
+            Fail(token, error);
+        }
+        finally
+        {
+            Calls.TryRemove(call, out _);
+        }
+    }
+
+    private static unsafe void NotifyOnCancel(ulong token, nint call) =>
+        NativeMethods.spikard_request_on_cancel(token, &Cancel, call);
+
+    private static unsafe void Respond(ulong token, Response response)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        var (kind, body) = Encode(response.Content);
+        var names = response.Headers.Select(header => Encoding.UTF8.GetBytes(header.Key)).ToArray();
+        var values = response.Headers.Select(header => Encoding.UTF8.GetBytes(header.Value)).ToArray();
+        // One array, so that one pin covers every name and value.
+        var text = names.Zip(values, (name, value) => name.Concat(value)).SelectMany(bytes => bytes).ToArray();
+        var headers = new NativeHeader[names.Length];
+        fixed (byte* textStart = text, bodyStart = body)
+        fixed (NativeHeader* headersStart = headers)
+        {
+            var next = textStart;
+            for (var index = 0; index < headers.Length; index++)
+            {
+                headers[index].Name = Take(ref next, names[index].Length);
+                headers[index].Value = Take(ref next, values[index].Length);
+            }
+            var view = new NativeResponseView
+            {
+                StructSize = (nuint)sizeof(NativeResponseView),
+                Status = response.StatusCode,
+                BodyKind = kind,
+                Headers = headersStart,
+                HeadersLength = (nuint)headers.Length,
+                Body = new NativeSlice { Data = bodyStart, Length = (nuint)body.Length },
+            };
+            if (NativeMethods.spikard_respond(token, &view) != 0)
+            {
+                throw SpikardException.FromLastError("The response is not valid");
+            }
+        }
+    }
+
+    private static unsafe NativeSlice Take(ref byte* next, int length)
+    {
+        var slice = new NativeSlice { Data = length == 0 ? null : next, Length = (nuint)length };
+        next += length;
+        return slice;
+    }
+
+    /// <summary>Returns the kind and the bytes of the body. A JSON string is sent as text.</summary>
+    private static (int Kind, byte[] Body) Encode(JsonElement? content) => content switch
+    {
+        null => (EmptyBody, []),
+        { ValueKind: JsonValueKind.String } text => (TextBody, Encoding.UTF8.GetBytes(text.GetString() ?? "")),
+        { } value => (JsonBody, Encoding.UTF8.GetBytes(value.GetRawText())),
+    };
+
+    /// <summary>
+    /// Answers with a 500 problem. The library records the type and the message, and does not send them.
+    /// It does nothing if the token was answered before.
+    /// </summary>
+    private static unsafe void Fail(ulong token, Exception error)
+    {
+        byte[] type = [];
+        byte[] message = [];
+        try
+        {
+            type = Encoding.UTF8.GetBytes(error.GetType().FullName ?? error.GetType().Name);
+            message = Encoding.UTF8.GetBytes(error.Message);
+        }
+        catch (Exception)
+        {
+            // Message can be overridden and throw. The request needs its answer either way.
+        }
+        fixed (byte* typeStart = type, messageStart = message)
+        {
+            NativeMethods.spikard_respond_error(
+                token,
+                new NativeSlice { Data = typeStart, Length = (nuint)type.Length },
+                new NativeSlice { Data = messageStart, Length = (nuint)message.Length });
+        }
+    }
+}

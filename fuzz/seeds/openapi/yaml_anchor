@@ -1,0 +1,7 @@
+openapi: 3.0.0
+info: &a {title: x, version: "1"}
+paths: {}
+x-copy: *a
+x-text: |
+  a
+  b

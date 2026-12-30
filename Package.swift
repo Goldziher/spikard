@@ -1,17 +1,17 @@
 // swift-tools-version: 6.2
-// Root-level Package.swift — alef-generated for published distributions.
+// The published manifest: `.package(url: "https://github.com/Goldziher/spikard", from: "...")`.
 //
-// This manifest uses `.binaryTarget` for pre-built XCFramework/artifact bundles.
-// External consumers depend on this via `.package(url: "...", from: "...")`.
+// It links the library of a GitHub release. On `main` the checksum is a token. The release branch pins it
+// before the tag exists (scripts/ci/release/swift_bundle.py), so depend on a tag and not on `main`.
 //
-// For in-tree development, see `packages/swift/Package.swift` and
-// `packages/swift/README.md` for the source-based workflow.
+// `packages/swift/Package.swift` is the manifest for development in this repository.
+// Spikard for Swift is experimental (Tier 3, ADR 0026): any release may break it.
 import PackageDescription
 
 let package = Package(
   name: "Spikard",
   platforms: [
-    .macOS(.v26),
+    .macOS(.v13),
     .iOS(.v16),
   ],
   products: [
@@ -26,8 +26,8 @@ let package = Package(
       path: "packages/swift/Sources/RustBridgeC",
       publicHeadersPath: "."
     ),
-    // RustBridgeBinary: pre-built static library for macOS (arm64, x86_64),
-    // iOS (device, simulator), and Linux (arm64, x86_64). The artifactbundle
+    // RustBridgeBinary: pre-built static library for macOS, the iOS device and
+    // the iOS simulator (arm64 only), and Linux (arm64, x86_64). The artifactbundle
     // ships `.a` files only — SwiftPM binary targets cannot supply Swift
     // modules, so the swift-bridge generated Swift sources live in the
     // sibling RustBridge target below and link against this binary.
@@ -80,7 +80,9 @@ let package = Package(
     .target(
       name: "Spikard",
       dependencies: ["RustBridge", "RustBridgeC"],
-      path: "packages/swift/Sources/Spikard"
+      path: "packages/swift/Sources/Spikard",
+      // ConfiguredApp.swift replaces App.swift; see crates/spikard-alef-ext/src/emit/swift.rs.
+      exclude: ["LICENSE", "App.swift"]
     ),
   ]
 )
