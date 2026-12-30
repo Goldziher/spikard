@@ -192,12 +192,14 @@ module Routes
   end
 
   def failed_attribute(type, value)
-    type.schema.keys.each do |key|
-      name = key.name
-      return [[name.to_s], true] if key.required? && !value.key?(name)
-      return below(name.to_s, key.type, value[name]) if value.key?(name) && !key.type.try(value[name]).success?
+    # dry-struct reads the supplied values in their order, and only then looks for absent attributes.
+    keys = type.schema.keys.to_h { |key| [key.name, key] }
+    value.each do |name, item|
+      key = keys[name]
+      return below(name.to_s, key.type, item) if key && !key.type.try(item).success?
     end
-    [[], false]
+    absent = type.schema.keys.find { |key| key.required? && !value.key?(key.name) }
+    absent ? [[absent.name.to_s], true] : [[], false]
   end
 
   def below(name, type, value)
