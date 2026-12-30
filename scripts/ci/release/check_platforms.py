@@ -135,7 +135,9 @@ def check_package_job(report: Report, jobs: dict, binding: platforms.Binding) ->
     report.same(where, (row["target"] for row in matrix_rows(job)), (target.triple for target in binding.targets))
     versions = str(job.get("env", {}).get("RUBY_VERSIONS", "")).split()
     report.same(f"{where}: RUBY_VERSIONS", versions, runtimes)
-    check_no_exclusions(report, f"{PUBLISH}: job {binding.settings['test_job']}", jobs.get(binding.settings["test_job"], {}))
+    check_no_exclusions(
+        report, f"{PUBLISH}: job {binding.settings['test_job']}", jobs.get(binding.settings["test_job"], {})
+    )
     tested = matrix_of(jobs.get(binding.settings["test_job"], {})).get(binding.settings["runtime_key"], [])
     report.same(f"{PUBLISH}: versions of {binding.settings['test_job']}", map(str, tested), runtimes)
     report.same(f"platforms.toml: artifact_runtimes of {binding.key}", runtimes, binding.settings["runtimes"])
