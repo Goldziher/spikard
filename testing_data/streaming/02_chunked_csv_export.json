@@ -11,7 +11,7 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": "id,name,value\\n1,Alice,42\\n2,Bob,7\\n",
+    "body": "id,name,value\n1,Alice,42\n2,Bob,7",
     "headers": {
       "content-type": "text/csv"
     }
@@ -21,15 +21,15 @@
     "chunks": [
       {
         "type": "text",
-        "value": "id,name,value\\n"
+        "value": "id,name,value\n"
       },
       {
         "type": "text",
-        "value": "1,Alice,42\\n"
+        "value": "1,Alice,42\n"
       },
       {
         "type": "text",
-        "value": "2,Bob,7\\n"
+        "value": "2,Bob,7"
       }
     ]
   },

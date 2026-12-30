@@ -1,0 +1,480 @@
+{# The lifetime rule of the callbacks, repeated on each registration function because the header has no other place for it. #}
+{% macro registration_contract() %}
+/// `callback` answers one request: it takes `context` and the request as JSON, and returns the
+/// response as JSON, or null for a failure. Several threads can call it at the same time.
+/// `response_free` releases a response that `callback` returned.
+///
+/// `context_free` releases `context` and can be null. The library calls it exactly once for each call
+/// of this function, also when the function fails: after the server has stopped or the application is
+/// freed, and after the last running `callback` has returned. That can happen on any thread, and
+/// shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+///
+/// Returns 0, or the code that `spikard_last_error_code` reports.
+///
+/// # Safety
+/// `callback`, `response_free` and `context_free` must be null or functions with the declared
+/// signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+/// until the process ends when it is null.
+/// `callback` must return null or a null-terminated string that `response_free` accepts.
+{%- endmacro %}
+//! The exported functions of the `App` service.
+//!
+//! crates/spikard-alef-ext renders this file. It is the `service` module of the crate; `service.rs`
+//! beside it holds no code.
+
+use super::{
+    ALEF_FFI_INVALID_ARGUMENT_ERROR, ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefFfiErrorCode, AlefHandle,
+    HandleError, LAST_ERROR_CODE, alef_block_on, clear_last_error, get_ffi_runtime, insert_handle, remove_handle,
+    set_handle_error, set_last_error, set_last_error_from, set_panic_error, take_handle, with_handle, with_handle_mut,
+};
+use std::ffi::{CStr, CString, c_char, c_void};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+
+const SUCCESS: i32 = AlefFfiErrorCode::SpikardErrorCodeNone as i32;
+
+/// The value that stands for no handle.
+const NO_HANDLE: AlefHandle = 0;
+
+type Callback = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char;
+type ResponseFree = unsafe extern "C" fn(*mut c_char);
+type ContextFree = unsafe extern "C" fn(*mut c_void);
+
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+/// Why a call failed.
+enum Failure {
+    Handle(HandleError),
+    Argument(String),
+    /// An earlier call panicked while it held the application.
+    Lost,
+    App({{ app }}Error),
+}
+
+impl From<HandleError> for Failure {
+    fn from(error: HandleError) -> Self {
+        Self::Handle(error)
+    }
+}
+
+impl From<{{ app }}Error> for Failure {
+    fn from(error: {{ app }}Error) -> Self {
+        Self::App(error)
+    }
+}
+
+impl Failure {
+    /// Set the last error and return its code.
+    fn report(&self) -> i32 {
+        match self {
+            Self::Handle(error) => set_handle_error(error),
+            Self::Argument(message) => set_last_error(ALEF_FFI_INVALID_ARGUMENT_ERROR, message),
+            Self::Lost => set_last_error(
+                ALEF_INVALID_HANDLE_ERROR,
+                "the application was lost when an earlier call panicked",
+            ),
+            // ~keep A message with a null byte would leave the last error without any text.
+            Self::App(error) => set_last_error_from(error, &error.to_string().replace('\0', "\u{fffd}")),
+        }
+        LAST_ERROR_CODE.with_borrow(|code| *code)
+    }
+}
+
+/// Run the body of an exported function, and set the last error and return `failed` when it panics.
+fn contain<T>(failed: T, body: impl FnOnce() -> T) -> T {
+    clear_last_error();
+    catch_unwind(AssertUnwindSafe(body)).unwrap_or_else(|_| {
+        // ~keep Replaces an error that is already set. The unwinding can drop a handler, and its
+        // `context_free` can call this library and fail there.
+        set_panic_error();
+        failed
+    })
+}
+
+/// Run the body of an exported function and return its error code.
+fn status(body: impl FnOnce() -> Result<(), Failure>) -> i32 {
+    contain(ALEF_FFI_PANIC_ERROR, || match body() {
+        Ok(()) => {
+            // ~keep `body` can drop a handler, and its `context_free` can call this library and fail there.
+            clear_last_error();
+            SUCCESS
+        }
+        Err(failure) => failure.report(),
+    })
+}
+
+/// Run the body of an exported function that returns a handle.
+fn handle(body: impl FnOnce() -> Result<AlefHandle, Failure>) -> AlefHandle {
+    contain(NO_HANDLE, || {
+        body().unwrap_or_else(|failure| {
+            failure.report();
+            NO_HANDLE
+        })
+    })
+}
+
+/// The `context` of a registration. Dropping it calls `context_free`.
+struct HostContext {
+    pointer: *mut c_void,
+    free: Option<ContextFree>,
+}
+
+impl Drop for HostContext {
+    fn drop(&mut self) {
+        if let Some(free) = self.free {
+            // SAFETY: the registration contract makes `free` valid for `pointer`, and this value is the
+            // only owner, so the call happens once.
+            unsafe { free(self.pointer) }
+        }
+    }
+}
+
+/// The callbacks of one registration.
+struct HostHandler {
+    callback: Callback,
+    response_free: ResponseFree,
+    context: HostContext,
+}
+
+// SAFETY: the registration contract lets the library use the callbacks and the context from any thread.
+unsafe impl Send for HostHandler {}
+// SAFETY: the registration contract lets several threads run the callback at the same time.
+unsafe impl Sync for HostHandler {}
+
+impl HostHandler {
+    fn answer(&self, request: &CStr) -> Result<String, BoxError> {
+        // SAFETY: the context is freed when `self` is dropped, so both are valid here, and `request` is
+        // null-terminated.
+        let response = unsafe { (self.callback)(self.context.pointer, request.as_ptr()) };
+        if response.is_null() {
+            return Err("C callback returned null response".into());
+        }
+        // SAFETY: the callback returned this pointer, and it is not null.
+        let text = unsafe { CStr::from_ptr(response) }.to_string_lossy().into_owned();
+        // SAFETY: the callback returned this pointer, `text` is a copy, and nothing else uses it.
+        unsafe { (self.response_free)(response) };
+        Ok(text)
+    }
+}
+
+/// Runs a C callback as a request handler.
+struct FfiHandlerBridge(Arc<HostHandler>);
+
+impl {{ contract }} for FfiHandlerBridge {
+    fn call(
+        &self,
+        request_data: spikard::RequestData,
+    ) -> std::pin::Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            let outcome: Result<spikard::Response, BoxError> = async {
+                let request = CString::new(serde_json::to_string(&request_data)?)?;
+                // ~keep A cancelled request drops this future, but not the callback on the blocking thread.
+                // The callback owns a reference, so the context outlives it.
+                let host = Arc::clone(&self.0);
+                let response = tokio::task::spawn_blocking(move || host.answer(&request)).await??;
+                Ok(serde_json::from_str(&response)?)
+            }
+            .await;
+            spikard::handler_result_from_response(outcome)
+        })
+    }
+}
+
+/// The value behind an application handle. `None` after a panic while a call held the application.
+struct AppOpaque {
+    inner: Option<Box<{{ app }}>>,
+}
+
+/// Copy the text argument `name`.
+///
+/// # Safety
+/// `pointer` must be null or point to a null-terminated string.
+unsafe fn text(pointer: *const c_char, name: &str) -> Result<String, Failure> {
+    if pointer.is_null() {
+        return Err(Failure::Argument(format!("Null pointer passed for parameter '{name}'")));
+    }
+    // SAFETY: the pointer is not null, and the caller guarantees a null-terminated string.
+    unsafe { CStr::from_ptr(pointer) }
+        .to_str()
+        .map(str::to_owned)
+        .map_err(|_| Failure::Argument(format!("Invalid UTF-8 in parameter '{name}'")))
+}
+
+fn register(
+    owner: AlefHandle,
+    callback: Option<Callback>,
+    response_free: Option<ResponseFree>,
+    context: HostContext,
+    builder: spikard::RouteBuilder,
+) -> Result<(), Failure> {
+    let missing = |name| Failure::Argument(format!("Null pointer passed for parameter '{name}'"));
+    let handler: Arc<dyn {{ contract }}> = Arc::new(FfiHandlerBridge(Arc::new(HostHandler {
+        callback: callback.ok_or_else(|| missing("callback"))?,
+        response_free: response_free.ok_or_else(|| missing("response_free"))?,
+        context,
+    })));
+    // ~keep `handler` keeps the context alive until the application is unlocked again: `context_free` runs
+    // code of the host, which can call this library with the same application.
+    let registered = Arc::clone(&handler);
+    with_handle_mut::<AppOpaque, Result<(), Failure>>(owner, |app| {
+        let app = app.inner.as_mut().ok_or(Failure::Lost)?;
+        app.{{ register_method }}(builder, registered)?;
+        Ok(())
+    })?
+}
+
+/// Create an application. Returns 0 on failure.
+///
+/// Free it with `spikard_app_free`, or run it with `spikard_app_ep_run`.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_app_new() -> AlefHandle {
+    handle(|| {
+        Ok(insert_handle(AppOpaque {
+            inner: Some(Box::new({{ app }}::new())),
+        })?)
+    })
+}
+
+/// Free an application that did not run. Zero is ignored.
+///
+/// Calls the `context_free` of each registered handler.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_app_free(handle: AlefHandle) {
+    status(|| {
+        if handle != NO_HANDLE {
+            remove_handle::<AppOpaque>(handle)?;
+        }
+        Ok(())
+    });
+}
+
+/// Register a handler for the route that `builder` describes.
+///
+/// `owner` is a handle from `spikard_app_new`. `builder` is a handle from `spikard_route_builder_new`;
+/// this function copies its value, so free the handle afterwards.
+///
+{{ registration_contract() }}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spikard_app_register_{{ register_method }}(
+    owner: AlefHandle,
+    callback: Option<unsafe extern "C" fn(context: *mut c_void, request: *const c_char) -> *mut c_char>,
+    response_free: Option<unsafe extern "C" fn(response: *mut c_char)>,
+    context: *mut c_void,
+    context_free: Option<unsafe extern "C" fn(context: *mut c_void)>,
+    builder: AlefHandle,
+) -> i32 {
+    let context = HostContext {
+        pointer: context,
+        free: context_free,
+    };
+    status(|| {
+        let builder = with_handle::<spikard::RouteBuilder, _>(builder, Clone::clone)?;
+        register(owner, callback, response_free, context, builder)
+    })
+}
+{% for route in routes %}
+
+/// {{ route.doc }}
+///
+/// `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+/// function copies it.
+///
+{{ registration_contract() }}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spikard_app_{{ route.name }}(
+    owner: AlefHandle,
+    callback: Option<unsafe extern "C" fn(context: *mut c_void, request: *const c_char) -> *mut c_char>,
+    response_free: Option<unsafe extern "C" fn(response: *mut c_char)>,
+    context: *mut c_void,
+    context_free: Option<unsafe extern "C" fn(context: *mut c_void)>,
+    path: *const c_char,
+) -> i32 {
+    let context = HostContext {
+        pointer: context,
+        free: context_free,
+    };
+    status(|| {
+        // SAFETY: the caller passes null or a null-terminated string.
+        let path = unsafe { text(path, "path") }?;
+        let builder = spikard::RouteBuilder::new({{ route.method }}, path);
+        register(owner, callback, response_free, context, builder)
+    })
+}
+{% endfor %}
+
+/// Set the server configuration. Returns `owner`, or 0 on failure.
+///
+/// `owner` is a handle from `spikard_app_new` and `config` one from a `spikard_server_config` function.
+/// This function copies the configuration, so free the `config` handle afterwards.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_app_config(owner: AlefHandle, config: AlefHandle) -> AlefHandle {
+    handle(|| {
+        let config = with_handle::<spikard::ServerConfig, _>(config, Clone::clone)?;
+        with_handle_mut::<AppOpaque, Result<AlefHandle, Failure>>(owner, |service| {
+            let app = service.inner.take().ok_or(Failure::Lost)?;
+            service.inner = Some(Box::new(app.config(config)));
+            Ok(owner)
+        })?
+    })
+}
+
+/// Serve requests until the server stops, and block the calling thread meanwhile.
+///
+/// Consumes the application: `owner` is not a valid handle afterwards, and `spikard_app_free` reports
+/// an error for it. Calls the `context_free` of each registered handler once no request uses the handler.
+///
+/// Returns 0, or the code that `spikard_last_error_code` reports.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_app_ep_run(owner: AlefHandle) -> i32 {
+    status(|| {
+        let service = take_handle::<AppOpaque>(owner)?;
+        let app = service.inner.ok_or(Failure::Lost)?;
+        alef_block_on(get_ffi_runtime(), app.run())?;
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefHandle, Callback, FfiHandlerBridge, HostContext,
+        HostHandler, LAST_ERROR_CODE, NO_HANDLE, SUCCESS, handle, spikard_app_free, status,
+    };
+    use crate::spikard_last_error_context;
+    use std::ffi::{CStr, c_char, c_void};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+    use {{ contract }} as _;
+
+    #[derive(Default)]
+    struct Host {
+        entered: AtomicBool,
+        leave: AtomicBool,
+        returned: AtomicBool,
+        freed: AtomicUsize,
+        freed_while_running: AtomicBool,
+    }
+
+    unsafe extern "C" fn wait(context: *mut c_void, _request: *const c_char) -> *mut c_char {
+        // SAFETY: `bridge` passes a `Host`, and the tests keep it alive.
+        let host = unsafe { &*context.cast::<Host>() };
+        host.entered.store(true, Ordering::SeqCst);
+        wait_for(|| host.leave.load(Ordering::SeqCst));
+        host.returned.store(true, Ordering::SeqCst);
+        std::ptr::null_mut()
+    }
+
+    unsafe extern "C" fn no_response(_response: *mut c_char) {}
+
+    unsafe extern "C" fn free(context: *mut c_void) {
+        // SAFETY: as in `wait`.
+        let host = unsafe { &*context.cast::<Host>() };
+        if !host.returned.load(Ordering::SeqCst) {
+            host.freed_while_running.store(true, Ordering::SeqCst);
+        }
+        host.freed.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn wait_for(condition: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !condition() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn bridge(callback: Callback, host: &Arc<Host>) -> FfiHandlerBridge {
+        FfiHandlerBridge(Arc::new(HostHandler {
+            callback,
+            response_free: no_response,
+            context: HostContext {
+                pointer: Arc::as_ptr(host).cast_mut().cast(),
+                free: Some(free),
+            },
+        }))
+    }
+
+    fn request_data() -> spikard::RequestData {
+        serde_json::from_value(serde_json::json!({
+            "path_params": {}, "query_params": {}, "raw_query_params": {}, "body": null,
+            "headers": {}, "cookies": {}, "method": "GET", "path": "/",
+        }))
+        .expect("the request is complete")
+    }
+
+    #[test]
+    fn a_panic_is_reported_and_the_next_success_clears_it() {
+        assert_eq!(status(|| panic!("planted")), ALEF_FFI_PANIC_ERROR);
+        assert_eq!(LAST_ERROR_CODE.with_borrow(|code| *code), ALEF_FFI_PANIC_ERROR);
+        // SAFETY: the function has no arguments.
+        let context = unsafe { spikard_last_error_context() };
+        assert!(!context.is_null());
+        // SAFETY: the pointer is not null, and no call on this thread has replaced the text.
+        assert!(!unsafe { CStr::from_ptr(context) }.is_empty());
+
+        assert_eq!(status(|| Ok(())), SUCCESS);
+        assert_eq!(LAST_ERROR_CODE.with_borrow(|code| *code), SUCCESS);
+        // SAFETY: the function has no arguments.
+        assert!(unsafe { spikard_last_error_context() }.is_null());
+    }
+
+    /// Releases a context and leaves the error of another call behind.
+    unsafe extern "C" fn fail_in_library(_context: *mut c_void) {
+        spikard_app_free(AlefHandle::MAX);
+    }
+
+    #[test]
+    fn a_panic_replaces_the_error_of_a_context_destructor() {
+        let context = || HostContext {
+            pointer: std::ptr::null_mut(),
+            free: Some(fail_in_library),
+        };
+        drop(context());
+        assert_eq!(LAST_ERROR_CODE.with_borrow(|code| *code), ALEF_INVALID_HANDLE_ERROR);
+
+        let held = context();
+        let code = status(move || {
+            let _held = held;
+            panic!("planted")
+        });
+        assert_eq!(code, ALEF_FFI_PANIC_ERROR);
+        assert_eq!(LAST_ERROR_CODE.with_borrow(|code| *code), ALEF_FFI_PANIC_ERROR);
+
+        let held = context();
+        let created = handle(move || {
+            let _held = held;
+            panic!("planted")
+        });
+        assert_eq!(created, NO_HANDLE);
+        assert_eq!(LAST_ERROR_CODE.with_borrow(|code| *code), ALEF_FFI_PANIC_ERROR);
+    }
+
+    #[test]
+    fn a_cancelled_request_keeps_the_context_until_the_callback_returns() {
+        let host = Arc::new(Host::default());
+        let bridge = bridge(wait, &host);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("the runtime starts");
+        runtime.block_on(async {
+            let call = bridge.call(request_data());
+            tokio::select! {
+                _ = call => panic!("the callback waits, so the request cannot end"),
+                () = async {
+                    while !host.entered.load(Ordering::SeqCst) {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                } => {}
+            }
+        });
+        drop(bridge);
+        assert_eq!(host.freed.load(Ordering::SeqCst), 0);
+
+        host.leave.store(true, Ordering::SeqCst);
+        wait_for(|| host.freed.load(Ordering::SeqCst) > 0);
+        drop(runtime);
+        assert_eq!(host.freed.load(Ordering::SeqCst), 1);
+        assert!(!host.freed_while_running.load(Ordering::SeqCst));
+    }
+}

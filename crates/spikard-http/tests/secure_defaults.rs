@@ -474,7 +474,7 @@ async fn run_probe(probe: Probe, flipped: &Value) {
         Probe::BodySize { limit } => body_size(config(&[flipped]), limit).await,
         Probe::CompressedBodySize { limit } => compressed_body_size(config(&[flipped]), limit).await,
         Probe::PartialHead { config: own, after_ms } => {
-            partial_head(config(&[&own, flipped]), Duration::from_millis(after_ms)).await
+            partial_head(config(&[&own, flipped]), Duration::from_millis(after_ms)).await;
         }
         Probe::SlowHandler {
             config: own,

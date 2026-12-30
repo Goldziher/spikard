@@ -200,8 +200,8 @@ impl QualityValidator {
     pub fn validate_syntax(&self, code: &str) -> Result<(), QualityError> {
         match self.language {
             TargetLanguage::Python => {
-                let project = self.write_temp_python_project(code)?;
-                self.run_tool_in_dir(
+                let project = write_temp_python_project(code)?;
+                run_tool_in_dir(
                     "python3",
                     &[
                         "-m",
@@ -209,13 +209,12 @@ impl QualityValidator {
                         project.entry_path.file_name().unwrap().to_str().unwrap(),
                     ],
                     project.workdir.path(),
-                    code,
                 )
                 .map(|_| ())
             }
             TargetLanguage::TypeScript => {
-                let project = self.write_temp_typescript_project(code)?;
-                self.run_tool_in_dir(
+                let project = write_temp_typescript_project(code)?;
+                run_tool_in_dir(
                     "pnpm",
                     &[
                         "exec",
@@ -225,40 +224,30 @@ impl QualityValidator {
                         project.config_path.to_str().unwrap(),
                     ],
                     Path::new("."),
-                    code,
                 )
                 .map(|_| ())
             }
             TargetLanguage::Rust => {
-                let project = self.write_temp_rust_project(code)?;
+                let project = write_temp_rust_project(code)?;
                 let _guard = cargo_lock_guard();
-                self.run_tool_in_dir(
+                run_tool_in_dir(
                     "cargo",
                     &["check", "--manifest-path", project.manifest_path.to_str().unwrap()],
                     project.workdir.path(),
-                    code,
                 )
                 .map(|_| ())
             }
             TargetLanguage::Ruby => {
-                let file = self.write_temp_file(code, "rb")?;
-                self.run_tool("ruby", &["-c", file.path().to_str().unwrap()], code)
-                    .map(|_| ())
+                let file = write_temp_file(code, "rb")?;
+                run_tool("ruby", &["-c", file.path().to_str().unwrap()]).map(|_| ())
             }
             TargetLanguage::Php => {
-                let file = self.write_temp_file(code, "php")?;
-                self.run_tool("php", &["-l", file.path().to_str().unwrap()], code)
-                    .map(|_| ())
+                let file = write_temp_file(code, "php")?;
+                run_tool("php", &["-l", file.path().to_str().unwrap()]).map(|_| ())
             }
             TargetLanguage::Elixir => {
-                let project = self.write_temp_elixir_project(code)?;
-                self.run_tool_in_dir(
-                    "mix",
-                    &["compile", "--warnings-as-errors"],
-                    project.workdir.path(),
-                    code,
-                )
-                .map(|_| ())
+                let project = write_temp_elixir_project(code)?;
+                run_tool_in_dir("mix", &["compile", "--warnings-as-errors"], project.workdir.path()).map(|_| ())
             }
         }
     }
@@ -294,22 +283,21 @@ impl QualityValidator {
     pub fn validate_types(&self, code: &str) -> Result<(), QualityError> {
         match self.language {
             TargetLanguage::Python => {
-                let project = self.write_temp_python_project(code)?;
+                let project = write_temp_python_project(code)?;
                 let root = workspace_root();
                 let root_str = root
                     .to_str()
                     .ok_or_else(|| QualityError::IoError("workspace root path is not valid UTF-8".to_string()))?;
-                self.run_tool_in_dir(
+                run_tool_in_dir(
                     "uv",
                     &["run", "--project", root_str, "pyrefly", "check"],
                     project.workdir.path(),
-                    code,
                 )
                 .map(|_| ())
             }
             TargetLanguage::TypeScript => {
-                let project = self.write_temp_typescript_project(code)?;
-                self.run_tool_in_dir(
+                let project = write_temp_typescript_project(code)?;
+                run_tool_in_dir(
                     "pnpm",
                     &[
                         "exec",
@@ -320,34 +308,30 @@ impl QualityValidator {
                         project.config_path.to_str().unwrap(),
                     ],
                     Path::new("."),
-                    code,
                 )
                 .map(|_| ())
             }
             TargetLanguage::Ruby => {
-                let file = self.write_temp_file(code, "rb")?;
+                let file = write_temp_file(code, "rb")?;
                 let package_dir = workspace_root().join("packages/ruby");
-                self.run_tool_in_dir(
+                run_tool_in_dir(
                     "bundle",
                     &["exec", "steep", "check", file.path().to_str().unwrap()],
                     &package_dir,
-                    code,
                 )
                 .map(|_| ())
             }
             TargetLanguage::Rust => {
-                let project = self.write_temp_rust_project(code)?;
+                let project = write_temp_rust_project(code)?;
                 let _guard = cargo_lock_guard();
-                self.run_tool_in_dir(
+                run_tool_in_dir(
                     "cargo",
                     &["check", "--manifest-path", project.manifest_path.to_str().unwrap()],
                     project.workdir.path(),
-                    code,
                 )
                 .map(|_| ())
             }
-            TargetLanguage::Php => Ok(()),
-            TargetLanguage::Elixir => Ok(()),
+            TargetLanguage::Php | TargetLanguage::Elixir => Ok(()),
         }
     }
 
@@ -385,23 +369,22 @@ impl QualityValidator {
                 // the isolated temp project directory (which has no poly.toml of its own) so
                 // poly lints only the generated file instead of discovering and running every
                 // hook configured for the spikard repository.
-                let project = self.write_temp_python_project(code)?;
-                self.run_tool_in_dir(
+                let project = write_temp_python_project(code)?;
+                run_tool_in_dir(
                     "poly",
                     &["lint", project.entry_path.to_str().unwrap()],
                     project.workdir.path(),
-                    code,
                 )
                 .map(|_| ())
             }
             TargetLanguage::TypeScript => Ok(()),
             TargetLanguage::Ruby => {
-                let file = self.write_temp_file(code, "rb")?;
+                let file = write_temp_file(code, "rb")?;
                 let package_dir = workspace_root().join("packages/ruby");
                 // RuboCop reads no configuration for a file in the temporary directory. The API document
                 // decides the names of the handlers, such as `get_health`. The other cops left out besides
                 // the file name are the ones `packages/ruby/.rubocop.yml` turns off or reverses.
-                self.run_tool_in_dir(
+                run_tool_in_dir(
                     "bundle",
                     &[
                         "exec",
@@ -412,15 +395,14 @@ impl QualityValidator {
                         file.path().to_str().unwrap(),
                     ],
                     &package_dir,
-                    code,
                 )
                 .map(|_| ())
             }
             TargetLanguage::Php => {
-                let file = self.write_temp_file(code, "php")?;
-                let bootstrap = self.write_php_validation_bootstrap()?;
+                let file = write_temp_file(code, "php")?;
+                let bootstrap = write_php_validation_bootstrap()?;
                 let package_dir = workspace_root().join("packages/php");
-                self.run_tool_in_dir(
+                run_tool_in_dir(
                     "composer",
                     &[
                         "exec",
@@ -435,14 +417,13 @@ impl QualityValidator {
                         file.path().to_str().unwrap(),
                     ],
                     &package_dir,
-                    code,
                 )
                 .map(|_| ())
             }
             TargetLanguage::Elixir => {
                 // The generator does not run `mix format`, so its output is formatted here first.
                 // The gate fails when the formatter rejects the source or is not stable on it.
-                let project = self.write_temp_elixir_project(code)?;
+                let project = write_temp_elixir_project(code)?;
                 let generated = project.generated_path.strip_prefix(project.workdir.path()).unwrap();
                 let files = [
                     generated.to_str().unwrap(),
@@ -453,15 +434,15 @@ impl QualityValidator {
                     "lib/spikard/response.ex",
                 ];
                 let workdir = project.workdir.path();
-                self.run_tool_in_dir("mix", &["format", files[0]], workdir, code)?;
+                run_tool_in_dir("mix", &["format", files[0]], workdir)?;
                 let mut check = vec!["format", "--check-formatted"];
                 check.extend(files);
-                self.run_tool_in_dir("mix", &check, workdir, code).map(|_| ())
+                run_tool_in_dir("mix", &check, workdir).map(|_| ())
             }
             TargetLanguage::Rust => {
-                let project = self.write_temp_rust_project(code)?;
+                let project = write_temp_rust_project(code)?;
                 let _guard = cargo_lock_guard();
-                self.run_tool_in_dir(
+                run_tool_in_dir(
                     "cargo",
                     &[
                         "clippy",
@@ -472,7 +453,6 @@ impl QualityValidator {
                         "warnings",
                     ],
                     project.workdir.path(),
-                    code,
                 )
                 .map(|_| ())
             }
@@ -491,14 +471,13 @@ impl QualityValidator {
     ///
     /// # Returns
     ///
-    /// - `Ok(report)` with validation results
-    /// - `Err(QualityError)` only if an I/O error occurs; validation failures are captured in the report
+    /// The report with the result of each gate. Every failure, of I/O too, is captured in it.
     ///
     /// # Example
     ///
     /// ```ignore
     /// let validator = QualityValidator::new(TargetLanguage::Python);
-    /// let report = validator.validate_all("x = 1")?;
+    /// let report = validator.validate_all("x = 1");
     ///
     /// if report.is_valid() {
     ///     println!("Code is production-ready");
@@ -506,7 +485,7 @@ impl QualityValidator {
     ///     eprintln!("Found {} validation errors", report.error_count());
     /// }
     /// ```
-    pub fn validate_all(&self, code: &str) -> Result<ValidationReport, QualityError> {
+    pub fn validate_all(&self, code: &str) -> ValidationReport {
         let mut report = ValidationReport::new();
 
         match self.validate_syntax(code) {
@@ -533,7 +512,7 @@ impl QualityValidator {
             }
         }
 
-        Ok(report)
+        report
     }
 
     /// Checks that the files of a generated project fit together
@@ -548,7 +527,7 @@ impl QualityValidator {
     pub fn check_project(&self, directory: &Path) -> Result<(), QualityError> {
         match self.language {
             TargetLanguage::Python => {
-                let project = self.write_temp_python_project("")?;
+                let project = write_temp_python_project("")?;
                 let workdir = project.workdir.path();
                 copy_files(directory, &workdir.join("api"))?;
                 fs::write(
@@ -558,29 +537,28 @@ impl QualityValidator {
                 )?;
                 let root = workspace_root();
                 let root = root.to_string_lossy();
-                self.run_tool_in_dir("uv", &["run", "--project", &root, "pyrefly", "check"], workdir, "")
+                run_tool_in_dir("uv", &["run", "--project", &root, "pyrefly", "check"], workdir)
             }
             TargetLanguage::TypeScript => {
                 let imports = ["handlers", "client"]
                     .into_iter()
                     .filter(|name| directory.join(format!("{name}.ts")).exists());
-                let entry: String = imports.map(|name| format!("import \"./api/{name}.js\";\n")).collect();
-                let project = self.write_temp_typescript_project(&entry)?;
+                let entry: String = imports.flat_map(|name| ["import \"./api/", name, ".js\";\n"]).collect();
+                let project = write_temp_typescript_project(&entry)?;
                 copy_files(directory, &project.workdir.path().join("api"))?;
                 let config = project.config_path.to_string_lossy();
-                self.run_tool_in_dir(
+                run_tool_in_dir(
                     "pnpm",
                     &["exec", "tsc", "--strict", "--noEmit", "--project", &config],
                     Path::new("."),
-                    "",
                 )
             }
             TargetLanguage::Rust => {
-                let project = self.write_temp_rust_project("pub mod api;\n")?;
+                let project = write_temp_rust_project("pub mod api;\n")?;
                 copy_files(directory, &project.workdir.path().join("src/api"))?;
                 let manifest = project.manifest_path.to_string_lossy();
                 let _guard = cargo_lock_guard();
-                self.run_tool_in_dir(
+                run_tool_in_dir(
                     "cargo",
                     &[
                         "clippy",
@@ -592,7 +570,6 @@ impl QualityValidator {
                         "warnings",
                     ],
                     project.workdir.path(),
-                    "",
                 )
             }
             TargetLanguage::Ruby => {
@@ -607,52 +584,51 @@ impl QualityValidator {
                     arguments.extend(["-r", "./client.rb"]);
                 }
                 arguments.extend(["-e", ""]);
-                self.run_tool_in_dir_with_env(
+                run_tool_in_dir_with_env(
                     "ruby",
                     &arguments,
                     directory,
                     // `todo-api.openapi.yaml` has this scheme.
                     &[("BEARER_AUTH_JWT_SECRET", "not-a-secret".as_ref())],
-                    "",
                 )
             }
-            TargetLanguage::Php => self.run_tool_in_dir(
+            TargetLanguage::Php => run_tool_in_dir(
                 "php",
                 &["-r", "require 'Routes.php'; SpikardGenerated\\createControllers();"],
                 directory,
-                "",
             ),
             TargetLanguage::Elixir => {
-                let project = self.write_temp_elixir_project("")?;
+                let project = write_temp_elixir_project("")?;
                 copy_files(directory, &project.workdir.path().join("lib/api"))?;
-                self.run_tool_in_dir("mix", &["compile", "--warnings-as-errors"], project.workdir.path(), "")
+                run_tool_in_dir("mix", &["compile", "--warnings-as-errors"], project.workdir.path())
             }
         }
         .map(|_| ())
     }
 
     /// Runs the tests of a crate in Rust that has `code` as its library.
+    #[allow(clippy::unused_self, reason = "called on a validator like the other gates")]
     pub fn run_rust_tests(&self, code: &str) -> Result<(), QualityError> {
-        let project = self.write_temp_rust_project(code)?;
+        let project = write_temp_rust_project(code)?;
         let manifest = project.manifest_path.to_string_lossy();
         let _guard = cargo_lock_guard();
-        self.run_tool_in_dir(
+        run_tool_in_dir(
             "cargo",
             &["test", "--lib", "--manifest-path", &manifest],
             project.workdir.path(),
-            code,
         )
         .map(|_| ())
     }
 
     /// Runs the tests in `code`, a library in Rust that has the project in `directory` as `mod api`.
     /// The tests that were generated with the project do not run: they call the stubs of its handlers.
+    #[allow(clippy::unused_self, reason = "called on a validator like the other gates")]
     pub fn run_rust_project_tests(&self, directory: &Path, code: &str) -> Result<(), QualityError> {
-        let project = self.write_temp_rust_project(code)?;
+        let project = write_temp_rust_project(code)?;
         copy_files(directory, &project.workdir.path().join("src/api"))?;
         let manifest = project.manifest_path.to_string_lossy();
         let _guard = cargo_lock_guard();
-        self.run_tool_in_dir(
+        run_tool_in_dir(
             "cargo",
             &[
                 "test",
@@ -664,7 +640,6 @@ impl QualityValidator {
                 "api::tests::",
             ],
             project.workdir.path(),
-            code,
         )
         .map(|_| ())
     }
@@ -675,8 +650,9 @@ impl QualityValidator {
     ///
     /// How many tests passed and how many failed, or an error if there is no such count, because the
     /// project does not compile.
+    #[allow(clippy::unused_self, reason = "called on a validator like the other gates")]
     pub fn run_rust_scaffold(&self, directory: &Path) -> Result<(usize, usize), QualityError> {
-        let project = self.write_temp_rust_project("pub mod api;\n")?;
+        let project = write_temp_rust_project("pub mod api;\n")?;
         copy_files(directory, &project.workdir.path().join("src/api"))?;
         let _guard = cargo_lock_guard();
         let output = Command::new("cargo")
@@ -719,81 +695,206 @@ impl QualityValidator {
             }
         };
         fs::write(workdir.path().join(name), script)?;
-        self.run_tool_in_dir(tool, args, workdir.path(), script).map(|_| ())
+        run_tool_in_dir(tool, args, workdir.path()).map(|_| ())
     }
+}
 
-    /// Writes code to a temporary file with the specified extension
-    ///
-    /// # Arguments
-    ///
-    /// * `code` - The source code to write
-    /// * `ext` - File extension (without leading dot)
-    ///
-    /// # Returns
-    ///
-    /// - `Ok(file)` - A named temporary file handle
-    /// - `Err(QualityError::IoError)` - If the file cannot be created or written
-    fn write_temp_file(&self, code: &str, ext: &str) -> Result<NamedTempFile, QualityError> {
-        let mut file = Builder::new()
-            .prefix("generated_")
-            .suffix(&format!(".{ext}"))
-            .tempfile()
-            .map_err(|e: std::io::Error| QualityError::IoError(e.to_string()))?;
-        file.write_all(code.as_bytes())
-            .map_err(|e: std::io::Error| QualityError::IoError(e.to_string()))?;
-        file.flush()
-            .map_err(|e: std::io::Error| QualityError::IoError(e.to_string()))?;
-        Ok(file)
+/// Writes code to a temporary file with the specified extension
+///
+/// # Arguments
+///
+/// * `code` - The source code to write
+/// * `ext` - File extension (without leading dot)
+///
+/// # Returns
+///
+/// - `Ok(file)` - A named temporary file handle
+/// - `Err(QualityError::IoError)` - If the file cannot be created or written
+fn write_temp_file(code: &str, ext: &str) -> Result<NamedTempFile, QualityError> {
+    let mut file = Builder::new()
+        .prefix("generated_")
+        .suffix(&format!(".{ext}"))
+        .tempfile()
+        .map_err(|e: std::io::Error| QualityError::IoError(e.to_string()))?;
+    file.write_all(code.as_bytes())
+        .map_err(|e: std::io::Error| QualityError::IoError(e.to_string()))?;
+    file.flush()
+        .map_err(|e: std::io::Error| QualityError::IoError(e.to_string()))?;
+    Ok(file)
+}
+
+fn write_temp_rust_project(code: &str) -> Result<RustTempProject, QualityError> {
+    let workdir = tempdir().map_err(|e| QualityError::IoError(e.to_string()))?;
+    let src_dir = workdir.path().join("src");
+    fs::create_dir_all(&src_dir).map_err(|e| QualityError::IoError(e.to_string()))?;
+
+    let manifest_path = workdir.path().join("Cargo.toml");
+    let lib_path = src_dir.join("lib.rs");
+
+    fs::write(&manifest_path, rust_temp_manifest()).map_err(|e| QualityError::IoError(e.to_string()))?;
+    fs::write(&lib_path, code).map_err(|e| QualityError::IoError(e.to_string()))?;
+
+    Ok(RustTempProject { workdir, manifest_path })
+}
+
+fn write_temp_python_project(code: &str) -> Result<PythonTempProject, QualityError> {
+    let workdir = tempdir().map_err(|e| QualityError::IoError(e.to_string()))?;
+    let entry_path = workdir.path().join("generated.py");
+    let stub_path = workdir.path().join("stubs");
+    let config_path = workdir.path().join("pyrefly.toml");
+
+    fs::write(&entry_path, code).map_err(|e| QualityError::IoError(e.to_string()))?;
+    fs::create_dir_all(&stub_path).map_err(|e| QualityError::IoError(e.to_string()))?;
+    write_python_validation_stubs(&stub_path)?;
+
+    fs::write(
+        &config_path,
+        "python-version = \"3.10\"\npreset = \"strict\"\nproject-includes = [\"generated.py\"]\nsearch-path = [\"stubs\"]\n",
+    )
+    .map_err(|e| QualityError::IoError(e.to_string()))?;
+
+    Ok(PythonTempProject { workdir, entry_path })
+}
+
+fn write_temp_typescript_project(code: &str) -> Result<TypeScriptTempProject, QualityError> {
+    let workdir = tempdir().map_err(|e| QualityError::IoError(e.to_string()))?;
+    let entry_path = workdir.path().join("generated.ts");
+    let config_path = workdir.path().join("tsconfig.json");
+
+    fs::write(&entry_path, code).map_err(|e| QualityError::IoError(e.to_string()))?;
+    for (name, contents) in [
+        ("tsconfig.json", TS_CONFIG),
+        ("spikard.d.ts", TS_SPIKARD_STUB),
+        ("zod-to-json-schema.d.ts", TS_ZOD_TO_JSON_SCHEMA_STUB),
+        ("zod.d.ts", TS_ZOD_STUB),
+        ("graphql.d.ts", TS_GRAPHQL_STUB),
+        ("graphql-tools-schema.d.ts", TS_GRAPHQL_TOOLS_STUB),
+        ("protobufjs.d.ts", TS_PROTOBUFJS_STUB),
+    ] {
+        fs::write(workdir.path().join(name), contents).map_err(|e| QualityError::IoError(e.to_string()))?;
     }
+    copy_node_declarations(&workdir.path().join("spikard-node"))?;
 
-    fn write_temp_rust_project(&self, code: &str) -> Result<RustTempProject, QualityError> {
-        let workdir = tempdir().map_err(|e| QualityError::IoError(e.to_string()))?;
-        let src_dir = workdir.path().join("src");
-        fs::create_dir_all(&src_dir).map_err(|e| QualityError::IoError(e.to_string()))?;
+    Ok(TypeScriptTempProject { workdir, config_path })
+}
 
-        let manifest_path = workdir.path().join("Cargo.toml");
-        let lib_path = src_dir.join("lib.rs");
+fn write_temp_elixir_project(code: &str) -> Result<ElixirTempProject, QualityError> {
+    let workdir = tempdir().map_err(|e| QualityError::IoError(e.to_string()))?;
+    let lib_dir = workdir.path().join("lib");
+    let generated_path = lib_dir.join("generated.ex");
 
-        fs::write(&manifest_path, rust_temp_manifest()).map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(&lib_path, code).map_err(|e| QualityError::IoError(e.to_string()))?;
+    fs::create_dir_all(lib_dir.join("spikard")).map_err(|e| QualityError::IoError(e.to_string()))?;
 
-        Ok(RustTempProject { workdir, manifest_path })
+    for (name, contents) in [
+        ("mix.exs", ELIXIR_MIX_EXS),
+        (".formatter.exs", ELIXIR_FORMATTER),
+        ("lib/spikard/router.ex", ELIXIR_ROUTER_STUB),
+        ("lib/spikard/request.ex", ELIXIR_REQUEST_STUB),
+        ("lib/spikard/response.ex", ELIXIR_RESPONSE_STUB),
+        ("lib/spikard/grpc.ex", ELIXIR_GRPC_STUB),
+        ("lib/spikard/websocket.ex", ELIXIR_WEBSOCKET_STUB),
+        ("lib/spikard/sse.ex", ELIXIR_SSE_STUB),
+    ] {
+        fs::write(workdir.path().join(name), contents).map_err(|e| QualityError::IoError(e.to_string()))?;
     }
+    fs::write(&generated_path, code).map_err(|e| QualityError::IoError(e.to_string()))?;
 
-    fn write_temp_python_project(&self, code: &str) -> Result<PythonTempProject, QualityError> {
-        let workdir = tempdir().map_err(|e| QualityError::IoError(e.to_string()))?;
-        let entry_path = workdir.path().join("generated.py");
-        let stub_path = workdir.path().join("stubs");
-        let config_path = workdir.path().join("pyrefly.toml");
+    Ok(ElixirTempProject {
+        workdir,
+        generated_path,
+    })
+}
 
-        fs::write(&entry_path, code).map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::create_dir_all(&stub_path).map_err(|e| QualityError::IoError(e.to_string()))?;
-        write_python_validation_stubs(&stub_path)?;
+fn write_php_validation_bootstrap() -> Result<NamedTempFile, QualityError> {
+    write_temp_file(PHP_VALIDATION_BOOTSTRAP, "php")
+}
 
-        fs::write(
-            &config_path,
-            "python-version = \"3.10\"\npreset = \"strict\"\nproject-includes = [\"generated.py\"]\nsearch-path = [\"stubs\"]\n",
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
+/// Executes a validation tool and captures its output
+///
+/// This method runs an external command with the given arguments and interprets
+/// the exit code. A zero exit code indicates success; non-zero indicates failure.
+/// Both stdout and stderr are captured and included in error messages.
+///
+/// # Arguments
+///
+/// * `tool` - The executable name (resolved from PATH)
+/// * `args` - Command-line arguments
+///
+/// # Returns
+///
+/// - `Ok(output)` - The tool's stdout if successful
+/// - `Err(QualityError::ToolNotFound)` - If the tool is not found in PATH
+/// - `Err(QualityError::ValidationFailed)` - If the tool exits with non-zero status
+/// - `Err(QualityError::IoError)` - If execution fails
+fn run_tool(tool: &str, args: &[&str]) -> Result<String, QualityError> {
+    run_tool_in_dir(tool, args, Path::new("."))
+}
 
-        Ok(PythonTempProject { workdir, entry_path })
+fn run_tool_in_dir(tool: &str, args: &[&str], cwd: &Path) -> Result<String, QualityError> {
+    run_tool_in_dir_with_env(tool, args, cwd, &[])
+}
+
+fn run_tool_in_dir_with_env(
+    tool: &str,
+    args: &[&str],
+    cwd: &Path,
+    envs: &[(&str, &std::ffi::OsStr)],
+) -> Result<String, QualityError> {
+    let max_attempts = 3;
+    let mut last_err: Option<QualityError> = None;
+    for _ in 0..max_attempts {
+        let mut command = Command::new(tool);
+        command.args(args).current_dir(cwd);
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+
+        let output = command.output().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                QualityError::ToolNotFound(tool.to_string())
+            } else {
+                QualityError::IoError(e.to_string())
+            }
+        })?;
+
+        if output.status.success() {
+            return Ok(String::from_utf8_lossy(&output.stdout).to_string());
+        }
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        // `cargo test` writes the failed assertions to stdout and its own status to stderr.
+        let message = [stdout.trim(), stderr.trim()].join("\n").trim().to_string();
+        let is_transient_internal_error = message.contains("INTERNAL ERROR");
+        last_err = Some(QualityError::ValidationFailed(message));
+        if !is_transient_internal_error {
+            break;
+        }
     }
+    Err(last_err.expect("at least one attempt always runs"))
+}
 
-    fn write_temp_typescript_project(&self, code: &str) -> Result<TypeScriptTempProject, QualityError> {
-        let workdir = tempdir().map_err(|e| QualityError::IoError(e.to_string()))?;
-        let entry_path = workdir.path().join("generated.ts");
-        let config_path = workdir.path().join("tsconfig.json");
-        let spikard_stub_path = workdir.path().join("spikard.d.ts");
-        let zod_to_json_schema_stub_path = workdir.path().join("zod-to-json-schema.d.ts");
-        let zod_stub_path = workdir.path().join("zod.d.ts");
-        let graphql_stub_path = workdir.path().join("graphql.d.ts");
-        let graphql_tools_stub_path = workdir.path().join("graphql-tools-schema.d.ts");
-        let protobufjs_stub_path = workdir.path().join("protobufjs.d.ts");
+struct RustTempProject {
+    workdir: TempDir,
+    manifest_path: PathBuf,
+}
 
-        fs::write(&entry_path, code).map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            &config_path,
-            r#"{
+struct TypeScriptTempProject {
+    workdir: TempDir,
+    config_path: PathBuf,
+}
+
+struct PythonTempProject {
+    workdir: TempDir,
+    entry_path: PathBuf,
+}
+
+struct ElixirTempProject {
+    workdir: TempDir,
+    generated_path: PathBuf,
+}
+
+const TS_CONFIG: &str = r#"{
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -813,12 +914,9 @@ impl QualityValidator {
     "protobufjs.d.ts"
   ]
 }
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            &spikard_stub_path,
-            r#"declare const process: { env: Record<string, string | undefined> };
+"#;
+
+const TS_SPIKARD_STUB: &str = r#"declare const process: { env: Record<string, string | undefined> };
 
 declare module "spikard" {
   export type RouteMetadata = {
@@ -848,21 +946,14 @@ declare module "spikard" {
 
   export function route(...args: unknown[]): any;
 }
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        copy_node_declarations(&workdir.path().join("spikard-node"))?;
-        fs::write(
-            &zod_to_json_schema_stub_path,
-            r#"declare module "zod-to-json-schema" {
+"#;
+
+const TS_ZOD_TO_JSON_SCHEMA_STUB: &str = r#"declare module "zod-to-json-schema" {
   export type JsonSchema7Type = Record<string, unknown>;
 }
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            &zod_stub_path,
-            r#"declare module "zod" {
+"#;
+
+const TS_ZOD_STUB: &str = r#"declare module "zod" {
   export namespace z {
     export type infer<T> = any;
     export interface ZodType<T = any> {
@@ -874,54 +965,28 @@ declare module "spikard" {
 
   export const z: any;
 }
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            &graphql_stub_path,
-            r#"declare module "graphql" {
+"#;
+
+const TS_GRAPHQL_STUB: &str = r#"declare module "graphql" {
   export interface GraphQLResolveInfo {}
 }
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            &graphql_tools_stub_path,
-            r#"declare module "@graphql-tools/schema" {
+"#;
+
+const TS_GRAPHQL_TOOLS_STUB: &str = r#"declare module "@graphql-tools/schema" {
   export function makeExecutableSchema(config: {
     typeDefs: string;
     resolvers: unknown;
   }): unknown;
 }
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            &protobufjs_stub_path,
-            r#"declare module "protobufjs" {
+"#;
+
+const TS_PROTOBUFJS_STUB: &str = r#"declare module "protobufjs" {
   const protobuf: Record<string, unknown>;
   export = protobuf;
 }
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
+"#;
 
-        Ok(TypeScriptTempProject { workdir, config_path })
-    }
-
-    fn write_temp_elixir_project(&self, code: &str) -> Result<ElixirTempProject, QualityError> {
-        let workdir = tempdir().map_err(|e| QualityError::IoError(e.to_string()))?;
-        let mix_exs = workdir.path().join("mix.exs");
-        let formatter = workdir.path().join(".formatter.exs");
-        let lib_dir = workdir.path().join("lib");
-        let spikard_dir = lib_dir.join("spikard");
-        let generated_path = lib_dir.join("generated.ex");
-
-        fs::create_dir_all(&spikard_dir).map_err(|e| QualityError::IoError(e.to_string()))?;
-
-        fs::write(
-            &mix_exs,
-            r#"defmodule GeneratedValidation.MixProject do
+const ELIXIR_MIX_EXS: &str = r#"defmodule GeneratedValidation.MixProject do
   use Mix.Project
 
   def project do
@@ -935,21 +1000,15 @@ declare module "spikard" {
 
   def application, do: [extra_applications: [:logger]]
 end
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            &formatter,
-            r#"[
+"#;
+
+const ELIXIR_FORMATTER: &str = r#"[
   inputs: ["{mix,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}"],
   line_length: 120
 ]
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            spikard_dir.join("router.ex"),
-            r#"defmodule Spikard.Router do
+"#;
+
+const ELIXIR_ROUTER_STUB: &str = r"defmodule Spikard.Router do
   defmacro __using__(_opts) do
     quote do
       import Spikard.Router
@@ -965,12 +1024,9 @@ end
     end
   end
 end
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            spikard_dir.join("request.ex"),
-            r#"defmodule Spikard.Request do
+";
+
+const ELIXIR_REQUEST_STUB: &str = r"defmodule Spikard.Request do
   @type t :: map()
 
   @spec get_path_param(t(), String.t()) :: term()
@@ -988,12 +1044,9 @@ end
   @spec get_body(t()) :: term()
   def get_body(request), do: Map.get(request, :body, %{})
 end
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            spikard_dir.join("response.ex"),
-            r#"defmodule Spikard.Response do
+";
+
+const ELIXIR_RESPONSE_STUB: &str = r#"defmodule Spikard.Response do
   @type t :: %{status: non_neg_integer(), headers: [{String.t(), String.t()}], body: term()}
 
   @spec json(term(), keyword()) :: t()
@@ -1006,12 +1059,9 @@ end
     %{status: code, headers: [], body: nil}
   end
 end
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            spikard_dir.join("grpc.ex"),
-            r#"defmodule Spikard.Grpc do
+"#;
+
+const ELIXIR_GRPC_STUB: &str = r"defmodule Spikard.Grpc do
   defmodule Request do
     @type t :: %{
             service_name: String.t(),
@@ -1054,12 +1104,9 @@ end
     end
   end
 end
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            spikard_dir.join("websocket.ex"),
-            r#"defmodule Spikard.WebSocket do
+";
+
+const ELIXIR_WEBSOCKET_STUB: &str = r"defmodule Spikard.WebSocket do
   @callback handle_connect(term(), term()) :: {:ok, term()} | {:error, term()}
   @callback handle_message(term(), term()) ::
               {:reply, term(), term()} | {:noreply, term()} | {:error, term()}
@@ -1082,12 +1129,9 @@ end
     end
   end
 end
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(
-            spikard_dir.join("sse.ex"),
-            r#"defmodule Spikard.Sse.Event do
+";
+
+const ELIXIR_SSE_STUB: &str = r"defmodule Spikard.Sse.Event do
   defstruct [:data, :event, :id]
   @type t :: %__MODULE__{data: term(), event: String.t() | nil, id: String.t() | nil}
 end
@@ -1108,20 +1152,10 @@ defmodule Spikard.Sse.Producer do
     end
   end
 end
-"#,
-        )
-        .map_err(|e| QualityError::IoError(e.to_string()))?;
-        fs::write(&generated_path, code).map_err(|e| QualityError::IoError(e.to_string()))?;
+";
 
-        Ok(ElixirTempProject {
-            workdir,
-            generated_path,
-        })
-    }
-
-    fn write_php_validation_bootstrap(&self) -> Result<NamedTempFile, QualityError> {
-        self.write_temp_file(
-            r#"<?php
+/// Stand-ins for the classes that the generated PHP refers to.
+const PHP_VALIDATION_BOOTSTRAP: &str = r"<?php
 declare(strict_types=1);
 
 namespace Symfony\Component\Routing\Attribute;
@@ -1291,174 +1325,9 @@ class Schema
     {
     }
 }
-"#,
-            "php",
-        )
-    }
-
-    /// Executes a validation tool and captures its output
-    ///
-    /// This method runs an external command with the given arguments and interprets
-    /// the exit code. A zero exit code indicates success; non-zero indicates failure.
-    /// Both stdout and stderr are captured and included in error messages.
-    ///
-    /// # Arguments
-    ///
-    /// * `tool` - The executable name (resolved from PATH)
-    /// * `args` - Command-line arguments
-    /// * `code` - The original code (for error context)
-    ///
-    /// # Returns
-    ///
-    /// - `Ok(output)` - The tool's stdout if successful
-    /// - `Err(QualityError::ToolNotFound)` - If the tool is not found in PATH
-    /// - `Err(QualityError::ValidationFailed)` - If the tool exits with non-zero status
-    /// - `Err(QualityError::IoError)` - If execution fails
-    fn run_tool(&self, tool: &str, args: &[&str], _code: &str) -> Result<String, QualityError> {
-        self.run_tool_in_dir(tool, args, Path::new("."), _code)
-    }
-
-    fn run_tool_in_dir(&self, tool: &str, args: &[&str], cwd: &Path, _code: &str) -> Result<String, QualityError> {
-        self.run_tool_in_dir_with_env(tool, args, cwd, &[], _code)
-    }
-
-    fn run_tool_in_dir_with_env(
-        &self,
-        tool: &str,
-        args: &[&str],
-        cwd: &Path,
-        envs: &[(&str, &std::ffi::OsStr)],
-        _code: &str,
-    ) -> Result<String, QualityError> {
-        let max_attempts = 3;
-        let mut last_err: Option<QualityError> = None;
-        for _ in 0..max_attempts {
-            let mut command = Command::new(tool);
-            command.args(args).current_dir(cwd);
-            for (key, value) in envs {
-                command.env(key, value);
-            }
-
-            let output = command.output().map_err(|e| {
-                if e.kind() == std::io::ErrorKind::NotFound {
-                    QualityError::ToolNotFound(tool.to_string())
-                } else {
-                    QualityError::IoError(e.to_string())
-                }
-            })?;
-
-            if output.status.success() {
-                return Ok(String::from_utf8_lossy(&output.stdout).to_string());
-            }
-
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            // `cargo test` writes the failed assertions to stdout and its own status to stderr.
-            let message = [stdout.trim(), stderr.trim()].join("\n").trim().to_string();
-            let is_transient_internal_error = message.contains("INTERNAL ERROR");
-            last_err = Some(QualityError::ValidationFailed(message));
-            if !is_transient_internal_error {
-                break;
-            }
-        }
-        Err(last_err.expect("at least one attempt always runs"))
-    }
-}
-
-struct RustTempProject {
-    workdir: TempDir,
-    manifest_path: PathBuf,
-}
-
-struct TypeScriptTempProject {
-    workdir: TempDir,
-    config_path: PathBuf,
-}
-
-struct PythonTempProject {
-    workdir: TempDir,
-    entry_path: PathBuf,
-}
-
-struct ElixirTempProject {
-    workdir: TempDir,
-    generated_path: PathBuf,
-}
-
-/// Accepts every declaration of a model.
-const RUBY_TYPES_STUB: &str = r"module Dry
-  class Anything
-    def self.method_missing(*, **) = self
-    def self.const_missing(_name) = self
-    def self.respond_to_missing?(*) = true
-  end
-
-  class Struct < Anything
-  end
-
-  def self.Types
-    Module.new do
-      def self.included(types)
-        types.define_singleton_method(:const_missing) { |_name| Anything }
-        types.define_singleton_method(:method_missing) { |*, **| Anything }
-      end
-    end
-  end
-end
 ";
 
-const RUBY_SPIKARD_STUB: &str = r"module Spikard
-  class JwtConfig
-    def initialize(**) = nil
-  end
-
-  class JwtKeySourceSecret < JwtConfig
-  end
-
-  class ApiKeyConfig < JwtConfig
-  end
-
-  class AuthorizationConfig < JwtConfig
-  end
-
-  class App
-    %i[get post put patch delete head options trace websocket sse].each do |name|
-      define_method(name) { |*, **| nil }
-    end
-  end
-end
-";
-
-/// Copy the declarations that `@spikard/node` ships, so that the generated code is checked against its
-/// real API.
-fn copy_node_declarations(to: &Path) -> Result<(), QualityError> {
-    let package = workspace_root().join("crates/spikard-node");
-    fs::create_dir_all(to)?;
-    for name in ["entry.d.ts", "index.d.ts", "app.d.ts", "service.d.cts"] {
-        let from = package.join(name);
-        fs::copy(&from, to.join(name)).map_err(|error| {
-            QualityError::IoError(format!(
-                "{}: {error}. `alef generate` writes the declarations of the package",
-                from.display()
-            ))
-        })?;
-    }
-    Ok(())
-}
-
-fn copy_files(from: &Path, to: &Path) -> Result<(), QualityError> {
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        fs::copy(entry.path(), to.join(entry.file_name()))?;
-    }
-    Ok(())
-}
-
-fn write_python_validation_stubs(root: &Path) -> Result<(), QualityError> {
-    write_stub_file(
-        &root.join("msgspec.py"),
-        r#"from __future__ import annotations
+const PY_MSGSPEC_STUB: &str = r#"from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any, TypeVar, cast
@@ -1503,12 +1372,9 @@ class _Json:
     ) -> Any: ...
 
 json = _Json()
-"#,
-    )?;
+"#;
 
-    write_stub_file(
-        &root.join("pytest.py"),
-        r#"from collections.abc import Callable
+const PY_PYTEST_STUB: &str = r#"from collections.abc import Callable
 from contextlib import AbstractContextManager
 from typing import NoReturn, TypeVar
 
@@ -1523,14 +1389,9 @@ class MonkeyPatch:
     def context(cls) -> AbstractContextManager["MonkeyPatch"]: ...
 
     def setenv(self, name: str, value: str) -> None: ...
-"#,
-    )?;
+"#;
 
-    write_stub_file(&root.join("graphql.py"), "class GraphQLResolveInfo: ...\n")?;
-
-    write_stub_file(
-        &root.join("ariadne.py"),
-        r#"from __future__ import annotations
+const PY_ARIADNE_STUB: &str = r"from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
@@ -1549,14 +1410,9 @@ class SubscriptionType:
 
 def make_executable_schema(*_args: object, **_kwargs: object) -> object:
     return object()
-"#,
-    )?;
+";
 
-    let spikard_dir = root.join("spikard");
-    fs::create_dir_all(&spikard_dir).map_err(|e| QualityError::IoError(e.to_string()))?;
-    write_stub_file(
-        &spikard_dir.join("__init__.py"),
-        r#"from __future__ import annotations
+const PY_SPIKARD_INIT_STUB: &str = r#"from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Generic, TypeVar
@@ -1644,31 +1500,100 @@ def sse(*_args: object, **_kwargs: object) -> Callable[[F], F]:
     def decorator(fn: F) -> F:
         return fn
     return decorator
-"#,
-    )?;
-    write_stub_file(
-        &spikard_dir.join("config.py"),
-        r#"class ServerConfig:
-    def __init__(self, host: str = "0.0.0.0", port: int = 8000) -> None:
+"#;
+
+const PY_SPIKARD_CONFIG_STUB: &str = r#"class ServerConfig:
+    def __init__(self, host: str = "127.0.0.1", port: int = 8000) -> None:
         self.host = host
         self.port = port
-"#,
-    )?;
+"#;
 
-    let google_protobuf_dir = root.join("google").join("protobuf");
-    fs::create_dir_all(&google_protobuf_dir).map_err(|e| QualityError::IoError(e.to_string()))?;
-    write_stub_file(&root.join("google").join("__init__.py"), "")?;
-    write_stub_file(&google_protobuf_dir.join("__init__.py"), "")?;
-    write_stub_file(&google_protobuf_dir.join("message.py"), "class Message: ...\n")?;
+/// Accepts every declaration of a model.
+const RUBY_TYPES_STUB: &str = r"module Dry
+  class Anything
+    def self.method_missing(*, **) = self
+    def self.const_missing(_name) = self
+    def self.respond_to_missing?(*) = true
+  end
 
-    let websockets_dir = root.join("websockets");
-    fs::create_dir_all(&websockets_dir).map_err(|e| QualityError::IoError(e.to_string()))?;
-    write_stub_file(&websockets_dir.join("__init__.py"), "")?;
-    write_stub_file(
-        &websockets_dir.join("client.py"),
-        "class WebSocketClientProtocol: ...\n",
-    )?;
+  class Struct < Anything
+  end
 
+  def self.Types
+    Module.new do
+      def self.included(types)
+        types.define_singleton_method(:const_missing) { |_name| Anything }
+        types.define_singleton_method(:method_missing) { |*, **| Anything }
+      end
+    end
+  end
+end
+";
+
+const RUBY_SPIKARD_STUB: &str = r"module Spikard
+  class JwtConfig
+    def initialize(**) = nil
+  end
+
+  class JwtKeySourceSecret < JwtConfig
+  end
+
+  class ApiKeyConfig < JwtConfig
+  end
+
+  class AuthorizationConfig < JwtConfig
+  end
+
+  class App
+    %i[get post put patch delete head options trace websocket sse].each do |name|
+      define_method(name) { |*, **| nil }
+    end
+  end
+end
+";
+
+/// Copy the declarations that `@spikard/node` ships, so that the generated code is checked against its
+/// real API.
+fn copy_node_declarations(to: &Path) -> Result<(), QualityError> {
+    let package = workspace_root().join("crates/spikard-node");
+    fs::create_dir_all(to)?;
+    for name in ["entry.d.ts", "index.d.ts", "app.d.ts", "service.d.cts"] {
+        let from = package.join(name);
+        fs::copy(&from, to.join(name)).map_err(|error| {
+            QualityError::IoError(format!(
+                "{}: {error}. `alef generate` writes the declarations of the package",
+                from.display()
+            ))
+        })?;
+    }
+    Ok(())
+}
+
+fn copy_files(from: &Path, to: &Path) -> Result<(), QualityError> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        fs::copy(entry.path(), to.join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
+fn write_python_validation_stubs(root: &Path) -> Result<(), QualityError> {
+    for (name, contents) in [
+        ("msgspec.py", PY_MSGSPEC_STUB),
+        ("pytest.py", PY_PYTEST_STUB),
+        ("graphql.py", "class GraphQLResolveInfo: ...\n"),
+        ("ariadne.py", PY_ARIADNE_STUB),
+        ("spikard/__init__.py", PY_SPIKARD_INIT_STUB),
+        ("spikard/config.py", PY_SPIKARD_CONFIG_STUB),
+        ("google/__init__.py", ""),
+        ("google/protobuf/__init__.py", ""),
+        ("google/protobuf/message.py", "class Message: ...\n"),
+        ("websockets/__init__.py", ""),
+        ("websockets/client.py", "class WebSocketClientProtocol: ...\n"),
+    ] {
+        write_stub_file(&root.join(name), contents)?;
+    }
     Ok(())
 }
 

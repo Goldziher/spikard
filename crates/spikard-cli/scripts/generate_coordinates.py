@@ -54,7 +54,7 @@ PACKAGE_MANAGERS = {
     "pip": ("PyPI", "pip install {package}"),
     "pnpm": ("npm", "pnpm add {package}"),
     "rubygems": ("RubyGems", "gem install {package}"),
-    "composer": ("Packagist", "composer require {package}"),
+    "composer": ("Packagist", "pie install {package}"),
     "mix": ("Hex", 'add {:{package}, "~> {version}"} to deps in mix.exs, then run mix deps.get'),
     "go get": ("Go modules", "go get {package}"),
     "maven": ("Maven Central", 'add implementation("{package}:{version}") to the Gradle dependencies'),

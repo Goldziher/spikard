@@ -81,7 +81,7 @@ fn skipped_methods_references_and_bodies_are_warnings() {
                 "gaps.yaml",
                 "--lang",
                 language,
-                "--output",
+                "--out",
                 routes.split('/').next().expect("a directory"),
                 "--format",
                 "json",
@@ -121,7 +121,10 @@ fn skipped_methods_references_and_bodies_are_warnings() {
 #[test]
 fn warnings_do_not_mix_with_code_on_stdout() {
     let (_directory, work) = project();
-    let result = run_cli(&work, &["generate", "openapi", "gaps.yaml", "--lang", "typescript"]);
+    let result = run_cli(
+        &work,
+        &["generate", "openapi", "gaps.yaml", "--lang", "typescript", "--stdout"],
+    );
     assert!(result.status.success(), "{result:?}");
     let stdout = String::from_utf8(result.stdout).expect("stdout is UTF-8");
     let stderr = String::from_utf8(result.stderr).expect("stderr is UTF-8");
@@ -143,7 +146,7 @@ fn strict_turns_warnings_into_invalid_input() {
                 "--strict",
                 "--lang",
                 language,
-                "--output",
+                "--out",
                 "api.out",
                 "--format",
                 "json",
@@ -171,6 +174,7 @@ fn strict_accepts_a_document_the_code_carries() {
                 "--strict",
                 "--lang",
                 language,
+                "--stdout",
                 "--format",
                 "json",
             ],
@@ -193,7 +197,7 @@ fn the_document_of_generate_sql_generates_handlers() {
             "tables.sql",
             "--lang",
             "python",
-            "--output",
+            "--out",
             "sql",
         ],
     );
@@ -213,6 +217,7 @@ fn the_document_of_generate_sql_generates_handlers() {
                 "sql/openapi.json",
                 "--lang",
                 language,
+                "--stdout",
                 "--format",
                 "json",
             ],

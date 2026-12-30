@@ -1,6 +1,10 @@
-import 'package:spikard' as spikard;
+import 'package:spikard/spikard.dart';
 
-void main() {
-  print('Example: spikard loaded successfully');
-  // Add your API calls here after code generation
+Future<void> main() async {
+  final app = await App.create(port: 8000);
+
+  app.get('/hello', (request) => Response.json({'message': 'Hello, World!'}));
+
+  await app.run();
+  RustLib.dispose();
 }

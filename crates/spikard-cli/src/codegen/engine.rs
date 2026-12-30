@@ -515,9 +515,7 @@ mod tests {
     use tempfile::tempdir;
 
     fn assert_rust_passes_quality_gates(code: &str) {
-        let report = QualityValidator::new(TargetLanguage::Rust)
-            .validate_all(code)
-            .expect("rust quality validation should run");
+        let report = QualityValidator::new(TargetLanguage::Rust).validate_all(code);
         assert!(
             report.is_valid(),
             "generated Rust code should validate cleanly: {report}"

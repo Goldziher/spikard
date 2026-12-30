@@ -16,9 +16,10 @@ python3 scripts/ci/python/docs_build.py render
 # ~keep `all` renders the e2e tests again without the text_replacements of alef.toml; this task applies them and formats
 # ~keep the result.
 mise run alef:replace
-# ~keep The cbindgen header (crates/spikard-ffi/include/spikard.h) is emitted by spikard-ffi's
-# build.rs, not by `alef all`; build it so the header stays fresh.
-cargo build -p spikard-ffi
+# ~keep spikard-ffi's build.rs writes the C header, and its copy for Go, only when this variable is
+# set. `alef all` sets it only when an exported name or type changed, not for documentation or
+# parameters, so write the header here in every case.
+ALEF_EXPORT_GENERATED_HEADERS=1 cargo build -p spikard-ffi
 # ~keep dart FRB codegen + fix_handler_executor_calls() only run during cargo build, not during
 # `alef all` (which emits Rust source only).
 cargo build --manifest-path packages/dart/rust/Cargo.toml

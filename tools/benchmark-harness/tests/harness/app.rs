@@ -8,7 +8,7 @@ use tokio::net::TcpListener;
 use crate::interpreter;
 pub use crate::interpreter::Fault;
 
-pub fn no_fault(_route: &mut workload::Route) {}
+pub const fn no_fault(_route: &mut workload::Route) {}
 
 /// Serve every route of the suite on a free port. The server stops with the test's runtime.
 pub async fn start(suite: &WorkloadSuite, fault: Fault) -> SocketAddr {

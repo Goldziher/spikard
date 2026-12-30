@@ -14,7 +14,7 @@ All business logic, validation, middleware and routing lives in the Rust crates.
 
 ## Binding tiers
 
-The 14 bindings are not equals. ADR 0026 (`docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md`) sets their v1.0.0 guarantee:
+The 14 bindings are not equals. [ADR 0026](https://github.com/Goldziher/spikard/blob/main/docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md) sets their guarantee, which starts with the 1.0.0 release:
 
 | Tier | Bindings | Guarantee at 1.0.0 |
 | --- | --- | --- |

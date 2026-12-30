@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ValidationResult",
+  "description": "Result of a validation.",
+  "type": "object",
+  "properties": {
+    "diagnostics": {
+      "description": "What is wrong with the schema, errors first",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SpecDiagnostic"
+      }
+    },
+    "kind": {
+      "description": "Kind of the schema",
+      "$ref": "#/$defs/SpecInput"
+    },
+    "languages": {
+      "description": "Languages whose generators were checked",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Language"
+      }
+    },
+    "path": {
+      "description": "Absolute path of the schema",
+      "type": "string"
+    },
+    "spec_version": {
+      "description": "Version of the specification that the document names, if its kind has such a field and it is there",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "valid": {
+      "description": "Whether code can be generated for every checked language, which is so if no diagnostic is an error",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "kind",
+    "path",
+    "valid",
+    "spec_version",
+    "languages",
+    "diagnostics"
+  ],
+  "$defs": {
+    "Language": {
+      "description": "A language that the CLI scaffolds projects and generates code for.",
+      "type": "string",
+      "enum": [
+        "python",
+        "typescript",
+        "rust",
+        "ruby",
+        "php",
+        "elixir"
+      ]
+    },
+    "Severity": {
+      "description": "How much a diagnostic matters.",
+      "type": "string",
+      "enum": [
+        "error",
+        "warning"
+      ]
+    },
+    "SpecDiagnostic": {
+      "description": "One finding in a schema.",
+      "type": "object",
+      "properties": {
+        "languages": {
+          "description": "Languages whose generated code is affected",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Language"
+          }
+        },
+        "location": {
+          "description": "Where it is",
+          "$ref": "#/$defs/SpecLocation"
+        },
+        "message": {
+          "description": "What is wrong",
+          "type": "string"
+        },
+        "severity": {
+          "description": "How much it matters: `error` means that no code can be generated, `warning` that the generated code\nleaves something out",
+          "$ref": "#/$defs/Severity"
+        }
+      },
+      "required": [
+        "severity",
+        "message",
+        "location",
+        "languages"
+      ]
+    },
+    "SpecInput": {
+      "description": "Kind of schema that code is generated from.",
+      "type": "string",
+      "enum": [
+        "openapi",
+        "asyncapi",
+        "openrpc",
+        "graphql",
+        "protobuf",
+        "sql"
+      ]
+    },
+    "SpecLocation": {
+      "description": "Place in a schema: a line and a column, or a JSON Pointer.",
+      "type": "object",
+      "properties": {
+        "column": {
+          "description": "Column in the line, starting at 1; absent if there is a pointer",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "line": {
+          "description": "Line in the file, starting at 1; absent if there is a pointer",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "path": {
+          "description": "File with the finding, which can be an import or a DDL file",
+          "type": "string"
+        },
+        "pointer": {
+          "description": "JSON Pointer to the value, empty for the whole document; absent if there is a line",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "column",
+        "pointer"
+      ]
+    }
+  }
+}

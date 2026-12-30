@@ -360,9 +360,7 @@ fn php_openapi_generated_code_validates() {
 
     let generator = PhpGenerator::new(spec, PhpDtoStyle::ReadonlyClass);
     let output = generator.generate().expect("generate");
-    let report = QualityValidator::new(TargetLanguage::Php)
-        .validate_all(&output)
-        .expect("php quality validation should run");
+    let report = QualityValidator::new(TargetLanguage::Php).validate_all(&output);
 
     assert!(
         report.is_valid(),
@@ -377,9 +375,7 @@ fn php_openapi_auth_service_example_validates() {
     let output = generate_from_openapi(&schema_path, TargetLanguage::Php, &DtoConfig::default())
         .expect("generate")
         .code;
-    let report = QualityValidator::new(TargetLanguage::Php)
-        .validate_all(&output)
-        .expect("php quality validation should run");
+    let report = QualityValidator::new(TargetLanguage::Php).validate_all(&output);
 
     assert!(
         report.is_valid(),

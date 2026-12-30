@@ -28,7 +28,7 @@ fn cli_can_generate_openapi_php() {
             schema_path.to_str().unwrap(),
             "--lang",
             "php",
-            "--output",
+            "--out",
             out_path.to_str().unwrap(),
             "--root",
             dir.path().to_str().unwrap(),

@@ -17,8 +17,8 @@ from pathlib import Path
 
 import platforms
 
-# Jobs that install from a registry besides its test job. ~keep
-EXTRA_JOBS = {"link-go": "go"}
+# Jobs that need a registry besides its test job. ~keep
+EXTRA_JOBS = {"link-go": "go", "resolve-scaffolds": "crates"}
 
 
 def excused_jobs(registries: list[str], matrix: platforms.Matrix) -> set[str]:

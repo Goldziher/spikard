@@ -1,0 +1,18 @@
+module {{ module }}
+  module Errors
+    class Error < StandardError
+      attr_reader status_code: Integer?
+      attr_reader problem_details_type: String?
+
+      def initialize: (?String? message, ?status_code: Integer?, ?problem_details_type: String?) -> void
+
+      def to_problem_details: () -> Hash[Symbol, untyped]
+    end
+{% for name in names %}
+
+    class {{ name }} < Error
+      def initialize: (?String? message) -> void
+    end
+{% endfor %}
+  end
+end

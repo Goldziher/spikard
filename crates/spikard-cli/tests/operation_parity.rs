@@ -119,7 +119,7 @@ fn mcp_accepts_every_dto_value_of_the_cli_help() {
         };
         let document = server.call_tool(
             "generate_openapi",
-            &json!({ "schema": "openapi.yaml", "language": language, "dto": dto }),
+            &json!({ "schema": "openapi.yaml", "language": language, "dto": dto, "stdout": true }),
         );
         let code = document["inline_code"].as_str().expect("the code is returned");
         assert!(!code.trim().is_empty(), "{dto} generated nothing");

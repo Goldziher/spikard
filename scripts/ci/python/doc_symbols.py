@@ -318,21 +318,30 @@ def _parameters(signature: str) -> Arity:
 def typescript_exports(root: Path) -> Exports:
     """Read the runtime exports, the declared types and the `App` class of `@spikard/node`."""
     package = root / "crates/spikard-node"
-    values = set(re.findall(r"^export const (\w+)", (package / "index.mjs").read_text(encoding="utf-8"), re.MULTILINE))
+    values = set(re.findall(r"^export const (\w+)", (package / "entry.mjs").read_text(encoding="utf-8"), re.MULTILINE))
+    app = (package / "app.d.ts").read_text(encoding="utf-8")
     declared = re.findall(
         r"^export (?:declare )?(interface|type|class|enum|function) (\w+)",
-        (package / "index.d.ts").read_text(encoding="utf-8"),
+        (package / "index.d.ts").read_text(encoding="utf-8") + app,
         re.MULTILINE,
     )
-    types = {name for _, name in declared}
-    exports = Exports(modules={"@spikard/node": values | types, "@spikard/node/service": {"App", "Method"}})
+    entry = (package / "entry.d.ts").read_text(encoding="utf-8")
+    lists = re.findall(r"^export type \{([^}]*)\}", entry, re.MULTILINE)
+    types = {name.strip() for names in lists for name in names.split(",") if name.strip()}
+    exports = Exports(
+        modules={"@spikard/node": values | types, "@spikard/node/service": {"App", "Method", "RouteBuilder"}}
+    )
     exports.type_only = types - values
-    app = (package / "app.d.ts").read_text(encoding="utf-8")
-    body = app[app.index("export declare class App {") :]
-    for match in re.finditer(r"^  (\w+)(?:<[^>]*>)?(?=\()", body, re.MULTILINE):
-        exports.app_methods[match[1]] = _parameters(body[match.end() :])
+    # The commas of a type argument list do not separate parameters.
+    body = re.sub(r"<[^<>]*>", "", app[app.index("export declare class App {") :])
+    for match in re.finditer(r"^  (\w+)(?=\()", body, re.MULTILINE):
+        low, high = _parameters(body[match.end() :])
+        known = exports.app_methods.get(match[1], (low, high))
+        exports.app_methods[match[1]] = (min(low, known[0]), max(high, known[1]))
     exports.constructors = {"App": exports.app_methods.pop("constructor")}
     exports.constructors |= {name: (0, 0) for kind, name in declared if kind == "class" and name != "App"}
+    # service.d.cts declares this constructor, because index.d.ts leaves it out.
+    exports.constructors["RouteBuilder"] = (2, 2)
     return exports
 
 

@@ -32,8 +32,7 @@
     ".pi/skills/spikard/references/rust.md",
     ".pi/skills/spikard/references/typescript.md",
     "README.md",
-    "assets/",
-    "scripts/"
+    "assets/"
   ],
   "keywords": [
     "asyncapi",

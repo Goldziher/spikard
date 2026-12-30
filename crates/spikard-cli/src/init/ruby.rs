@@ -3,7 +3,7 @@
 //! Generates a minimal Ruby project structure with Spikard integration.
 //! Follows modern Ruby conventions with RBS type annotations and `RSpec` testing.
 
-use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use super::scaffolder::{BIND_ADDRESS_NOTE, ProjectScaffolder, ScaffoldedFile};
 use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use heck::ToPascalCase;
@@ -156,7 +156,7 @@ Start the development server:
 bundle exec ruby bin/server
 ```
 
-The server will start on `http://127.0.0.1:8000`.
+The server will start on `http://127.0.0.1:8000`. {BIND_ADDRESS_NOTE}
 
 ## Testing
 
@@ -225,7 +225,7 @@ This project uses RBS (Ruby Signature) files for type safety. Steep provides sta
 
 ## Documentation
 
-- [Spikard Documentation](https://github.com/Goldziher/spikard)
+- [Spikard Documentation](https://goldziher.github.io/spikard/)
 - [Ruby Documentation](https://ruby-doc.org)
 - [RBS Guide](https://github.com/ruby/rbs)
 - [Steep Documentation](https://github.com/soutaro/steep)
@@ -235,19 +235,19 @@ This project uses RBS (Ruby Signature) files for type safety. Steep provides sta
 
     fn generate_server_script(&self, snake_name: &str, module_name: &str) -> String {
         format!(
-            r"#!/usr/bin/env ruby
+            r#"#!/usr/bin/env ruby
 # frozen_string_literal: true
 
 require_relative '../lib/{snake_name}'
 
 app = {module_name}.build_app
 
-puts 'Starting Spikard Ruby server on http://127.0.0.1:8000'
+puts "Starting Spikard Ruby server on http://#{{{module_name}::HOST}}:8000"
 puts 'Press Ctrl+C to stop'
 puts ''
 
 app.run
-"
+"#
         )
     }
 
@@ -255,16 +255,15 @@ app.run
         format!(
             r"# frozen_string_literal: true
 
-require 'json'
 require 'spikard'
 require 'time'
 
 module {module_name}
+  # The server accepts connections from this machine only, unless HOST names another address.
+  HOST = ENV.fetch('HOST', '127.0.0.1')
+
   def self.build_app
-    app = Spikard::App.new(
-      port: 8000,
-      host: '127.0.0.1'
-    )
+    app = Spikard::App.new(config: {{ port: 8000, host: HOST }})
 
     app.get '/' do |_request|
       {{
@@ -281,20 +280,10 @@ module {module_name}
     end
 
     app.post '/echo' do |request|
-      body = request.body.is_a?(Hash) ? request.body : nil
       {{
         echoed: true,
-        body: body,
+        body: request['body'],
         received_at: Time.now.iso8601
-      }}
-    rescue StandardError => e
-      {{
-        status: 400,
-        body: {{
-          error: 'Invalid request body',
-          code: 'invalid_body',
-          details: e.message
-        }}
       }}
     end
 
@@ -310,36 +299,10 @@ end
             r"# Type definitions for {snake_name}
 
 module {module_name}
+  HOST: String
+
   def self.build_app: () -> Spikard::App
 end
-
-module Spikard
-  class App
-    def initialize: (port: Integer, host: String) -> void
-    def get: (String) -> void
-    def post: (String) -> void
-    def put: (String) -> void
-    def delete: (String) -> void
-    def patch: (String) -> void
-    def run: () -> void
-  end
-
-  class Request
-    def body: Hash[String, untyped] | nil
-    def headers: Hash[String, String]
-    def path: String
-    def method: String
-    def params: Hash[String, String]
-    def json: -> Hash[String, untyped]
-  end
-
-  class Response
-    def self.json: (Hash[String, untyped]) -> Response
-    def self.text: (String) -> Response
-    def self.status: (Integer, untyped) -> Response
-  end
-end
-
 "
         )
     }
@@ -481,10 +444,12 @@ mod tests {
             .find(|f| f.path.to_string_lossy().ends_with(".rbs"))
             .unwrap();
 
-        assert!(rbs.content.contains("module Spikard"));
-        assert!(rbs.content.contains("class App"));
-        assert!(rbs.content.contains("class Request"));
-        assert!(rbs.content.contains("class Response"));
+        assert!(rbs.content.contains("module TestApp\n"));
+        assert!(rbs.content.contains("def self.build_app: () -> Spikard::App\n"));
+        assert!(
+            !rbs.content.contains("module Spikard"),
+            "the gem has the signatures of Spikard itself"
+        );
 
         Ok(())
     }

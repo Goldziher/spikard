@@ -20,7 +20,7 @@ x-ai-rulez:
 - GraphQL SDL or introspection JSON, Protobuf, and SQL queries annotated with `@http`.
 - Output languages: Python, TypeScript, Rust, Ruby, PHP and Elixir.
 
-ADR 0032 rebuilds this on one intermediate representation. Its 1.0 guarantee covers OpenAPI, AsyncAPI and OpenRPC for Rust, Python, TypeScript and Ruby; PHP, Elixir, GraphQL, Protobuf and SQL stay previews.
+ADR 0032 decides to rebuild this on one intermediate representation; that work has not all shipped. Its 1.0 guarantee covers OpenAPI, AsyncAPI and OpenRPC for Rust, Python, TypeScript and Ruby; PHP, Elixir, GraphQL, Protobuf and SQL stay previews.
 
 ## Generated code requirements
 
@@ -31,5 +31,5 @@ ADR 0032 rebuilds this on one intermediate representation. Its 1.0 guarantee cov
 
 ## Serialization
 
-- Do not describe conversion as zero-copy. The binding bridges pass requests and responses as JSON today; ADR 0029 replaces that with bytes plus a content type.
+- Do not describe conversion as zero-copy. The binding bridges pass requests and responses as JSON today; ADR 0029 decides to replace that with bytes plus a content type.
 - Measure performance on release builds (`mise run rust:build:release`), never debug builds.

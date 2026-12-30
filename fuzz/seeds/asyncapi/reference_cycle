@@ -1,0 +1,1 @@
+{"asyncapi": "3.0.0", "info": {"title": "Chat", "version": "1.0.0"}, "channels": {"c": {"messages": {"m": {"$ref": "#/components/messages/m"}}}}, "components": {"messages": {"m": {"$ref": "#/components/messages/n"}, "n": {"$ref": "#/components/messages/m"}}}}

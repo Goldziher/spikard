@@ -3,6 +3,7 @@
 //! Each submodule holds the HTTP-producing codegen for one language target,
 //! staged verbatim from alef core. Generic (non-HTTP) scaffolding stays in alef.
 
+pub mod csharp;
 pub mod dart;
 pub mod elixir;
 pub mod go;

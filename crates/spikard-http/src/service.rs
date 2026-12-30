@@ -74,7 +74,6 @@ impl AppService {
     ///
     /// A route or a layer that is added to the result is outside the pipeline: it has no authentication, no limits
     /// and no hooks. Register it with the [`RouterBuilder`](crate::RouterBuilder) instead.
-    #[must_use]
     pub fn into_router(self) -> AxumRouter {
         self.router
     }

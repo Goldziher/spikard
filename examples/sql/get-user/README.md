@@ -6,7 +6,7 @@ Run it from the repository root:
 
 ```bash
 cargo run --package spikard-cli -- generate sql examples/sql/get-user/get_user.sql \
-  --schema examples/sql/get-user/schema.sql --output target/get-user --lang python
+  --schema examples/sql/get-user/schema.sql --out target/get-user --lang python
 ```
 
 `target/get-user/` then has `handlers.json`, `openapi.json` and `spikard-sql.json`. The test

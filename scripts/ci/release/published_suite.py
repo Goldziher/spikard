@@ -44,7 +44,7 @@ IN_PROCESS = "in-process"
 GO_MODULE = "github.com/Goldziher/spikard/packages/go"
 MOCK_SERVER = "mock-server.exe" if os.name == "nt" else "mock-server"
 MOCK_SERVER_CRATE = "e2e/rust"
-# The PHP, WebAssembly and Zig apps start the mock server from here. ~keep
+# The WebAssembly and Zig apps start the mock server from here. ~keep
 MOCK_SERVER_COPY = "test_apps/rust/target/release"
 
 
@@ -246,7 +246,7 @@ APPS: dict[str, App] = {
     "php": App(
         "php",
         "goldziher/spikard",
-        CONTRACT,
+        REAL,
         # ~keep composer.lock holds PHPUnit 13, which PHP 8.3 cannot run.
         lambda version: [["bash", "install.sh", version], ["composer", "update", "--no-interaction"]],
         from_command(
@@ -256,7 +256,6 @@ APPS: dict[str, App] = {
         ),
         lambda reports: ["php", "run_tests.php", "--log-junit", f"{reports}/php.xml"],
         package_tests.read_junit,
-        mock_server=True,
         # ~keep PIE installs only the extension. The app loads the PHP classes from here.
         sources=("packages/php/src",),
     ),
@@ -318,12 +317,11 @@ APPS: dict[str, App] = {
     "csharp": App(
         "csharp",
         "Spikard",
-        CONTRACT,
+        REAL,
         lambda _: [["dotnet", "restore"]],
         from_nuget_assets,
         lambda reports: ["dotnet", "test", "--logger", "trx", "--results-directory", str(reports)],
         package_tests.read_trx,
-        mock_server=True,
     ),
     "kotlin": App(
         "kotlin",

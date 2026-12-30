@@ -2,6 +2,8 @@
 //!
 //! The recorder belongs to the thread of the test, and the test runtime uses only that thread.
 
+#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
+
 use axum::Router;
 use axum::body::{Body, Bytes, to_bytes};
 use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE};
