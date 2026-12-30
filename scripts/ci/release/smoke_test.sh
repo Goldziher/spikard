@@ -24,7 +24,9 @@ ruby)
   while command -v cargo >/dev/null 2>&1; do
     cargo_dir=$(dirname "$(command -v cargo)")
     stripped=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF -e "$cargo_dir" -e "$cargo_dir/" | paste -sd: -)
-    [ "$stripped" != "$PATH" ] || { echo "cannot take cargo off PATH: $cargo_dir" >&2; exit 1; }
+    [ "$stripped" != "$PATH" ] || {
+      echo "cannot take cargo off PATH: $cargo_dir" >&2; exit 1
+    }
     PATH=$stripped
   done
   echo "no cargo on PATH; $(ruby -v)"
