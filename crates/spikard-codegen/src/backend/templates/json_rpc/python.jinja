@@ -247,7 +247,7 @@ def _walk(path: str, value: Any) -> list[str] | None:
     """One reading of `path` that the params allow, or `None` when there is none."""
     if not path:
         return []
-    names = value if isinstance(value, dict) else {}
+    names: list[str] = [str(key) for key in value] if isinstance(value, dict) else []
     found = [name for name in names if re.match(rf"\.{re.escape(name)}(?:[.\[]|$)", path)]
     # The longest name first. A shorter one is right when the rest of the path does not fit below the longer one.
     for name in sorted(found, key=len, reverse=True):

@@ -25,6 +25,38 @@ module Dry
       "#{head} ([Inner.new] #{inner} failed)"
     end
 
+    # The part of the schema that a generated project reads to locate a refusal.
+    Schema = Class.new do
+      attr_reader :keys
+
+      def initialize(keys) = @keys = keys
+    end
+
+    Key = Class.new do
+      attr_reader :name, :type
+
+      def initialize(name, type)
+        @name = name
+        @type = type
+      end
+
+      def required? = true
+    end
+
+    def self.schema = Schema.new([Key.new(:refused, refusing)])
+
+    # A type that refuses every value. Its schema holds the first member of the value that it refused.
+    def self.refusing
+      Class.new(Struct) do
+        def self.try(value)
+          @held = value
+          Class.new { def self.success? = false }
+        end
+
+        def self.schema = Schema.new([Key.new(@held.keys.first || :name, Struct.refusing)])
+      end
+    end
+
     def initialize(values)
       raise Error, Struct.refusal(:refused, values[:refused]) if values.key?(:refused)
 
