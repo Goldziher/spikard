@@ -10,9 +10,21 @@ There is one app for Rust and one for each of the three bindings. They are gener
 they have the same routes, schemas and answers, and each handler is written as a user of that language would write
 it. Every app is one server process with the default runtime settings of its binding.
 
-The Rust code of all four apps is built with the same compiler optimizations. The published Ruby gem is not: it uses
-the default release profile of Cargo, so it can be slower than the results show. The Ruby binding also has its own
-lock file, so the versions of its Rust dependencies can differ from those of the other apps.
+The Rust code of all four apps is built with the same compiler optimizations, those of `[profile.release]` in the
+root `Cargo.toml`: fat LTO, one codegen unit and stripped symbols. The Python and TypeScript packages are published
+with that profile too. The Ruby gem is not, so it can be slower or larger than the results show. The size of the
+difference has not been measured. The Ruby binding also has its own lock file, so the versions of its Rust
+dependencies can differ from those of the other apps.
+
+## Release profile of the published packages
+
+The native crates of the Ruby, PHP, Elixir and Dart packages are outside the Cargo workspace, because each is built
+where the workspace does not exist, such as on the machine that installs the source gem. Cargo reads profiles from the
+workspace root only, so these four crates are published with the default release profile of Cargo: no fat LTO, more
+than one codegen unit and symbols that are not stripped.
+
+The difference remains because alef generates the four manifests and has no setting for a Cargo profile, and it
+overwrites an edit made by hand.
 
 ## Workloads
 
