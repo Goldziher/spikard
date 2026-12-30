@@ -12,10 +12,11 @@ require("./service.cjs");
 // `index.js` is alef's or, after a `napi build` without `--no-js`, napi's. Only alef's moves the error
 // properties of `index.d.ts` onto the thrown errors, so do it here. A second time changes nothing.
 const native = require("./binding.cjs")(require("./index.js"));
-const { App } = require("./app.cjs");
+const { App, TestClient } = require("./app.cjs");
 
 module.exports = {
   App,
+  TestClient,
   FrameOptions: native.FrameOptions,
   GraphQLRouteConfig: native.GraphQLRouteConfig,
   JwtAlgorithm: native.JwtAlgorithm,
@@ -23,7 +24,6 @@ module.exports = {
   RateLimitKey: native.RateLimitKey,
   ReferrerPolicy: native.ReferrerPolicy,
   ResponseValidationMode: native.ResponseValidationMode,
-  TestClient: native.TestClient,
   authorizationConfigDefault: native.authorizationConfigDefault,
   backgroundJobMetadataDefault: native.backgroundJobMetadataDefault,
   backgroundTaskConfigDefault: native.backgroundTaskConfigDefault,

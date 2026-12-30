@@ -259,6 +259,7 @@ impl Extension for HttpExtension {
             Language::Python => emit::pyo3::transform(api, files)?,
             Language::Node => {
                 emit::service_api::take_over(api, Language::Node, files)?;
+                emit::napi::add_stream_glue(api, files);
                 emit::panics::remove_from_node(files)?;
             }
             Language::Ruby => {

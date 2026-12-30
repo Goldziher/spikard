@@ -41,8 +41,74 @@ body?:z.ZodType<Body>;
 query?:z.ZodType<Query>;
 params?:z.ZodType<Params>;
 }
+export interface ConnectionContext{
+connectionId:string;
+pathParams:PathParams;
+query:JsonValue;
+headers:Record<string,string>;
+cookies:Record<string,string>;
+claims:Record<string,JsonValue>|null;
+}
+export interface SseContext extends ConnectionContext{
+lastEventId?:string;
+signal:AbortSignal;
+}
+export interface SseEventInput{
+data:unknown;
+event?:string;
+id?:string;
+retry?:number;
+}
+export interface SseEvent{
+data:string;
+event?:string;
+id?:string;
+retry?:number;
+}
+export interface SseOptions{
+onDisconnect?:(stream:SseContext)=>void|Promise<void>;
+}
+export interface WebSocketConnection extends ConnectionContext,AsyncIterable<string|Buffer>{
+protocol?:string;
+closeCode?:number;
+closeReason:string;
+receive():Promise<string|Buffer|undefined>;
+receiveText():Promise<string>;
+receiveJson():Promise<JsonValue>;
+send(data:string|Buffer):Promise<void>;
+sendText(text:string):Promise<void>;
+sendBytes(bytes:Uint8Array):Promise<void>;
+sendJson(value:unknown):Promise<void>;
+close(code?:number,reason?:string):Promise<void>;
+}
+export interface TestWebSocket{
+closeCode?:number;
+closeReason:string;
+receive():Promise<string|Buffer|undefined>;
+receiveText():Promise<string>;
+receiveJson():Promise<JsonValue>;
+send(data:string|Buffer):Promise<void>;
+sendText(text:string):Promise<void>;
+sendBytes(bytes:Uint8Array):Promise<void>;
+sendJson(value:unknown):Promise<void>;
+close(code?:number,reason?:string):Promise<void>;
+}
+export interface TestEventStream extends AsyncIterableIterator<SseEvent>{
+close():Promise<void>;
+}
+export declare class TestClient{
+private constructor();
+static fromApp(app:App):Promise<TestClient>;
+readonly baseUrl:string;
+websocket(path:string,headers?:Record<string,string>):Promise<TestWebSocket>;
+sse(path:string,headers?:Record<string,string>):TestEventStream;
+close():Promise<void>;
+}
 export declare class App{
 constructor();
+websocket(path:string,handler:(socket:WebSocketConnection)=>Promise<void>):this;
+sse(path:string,handler:(stream:SseContext)=>AsyncIterable<SseEventInput>,options?:SseOptions):this;
+startTestServer():Promise<unknown>;
 get<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
 get<Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:BodylessRouteOptions<Query,Params>,handler:Handler<unknown,Query,Params,Content>):this;
 post<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;

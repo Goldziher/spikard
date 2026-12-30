@@ -254,6 +254,275 @@ function configToWire(value) {
   );
 }
 
+// The messages of a client that wait for the handler. More of them stay in the socket.
+const INBOX_SIZE = 8;
+
+// How long a WebSocket handler can take to settle after its connection is over, in milliseconds. A promise cannot be
+// cancelled, so the server stops waiting then, and every later send of the handler fails.
+const CLOSE_GRACE = 1000;
+
+const contextOf = (message) => ({
+  connectionId: message.id,
+  pathParams: message.request.path_params ?? {},
+  query: message.request.query_params ?? {},
+  headers: message.request.headers ?? {},
+  cookies: message.request.cookies ?? {},
+  claims: message.request.claims ?? null,
+});
+
+const native = () => require("./index");
+
+/** A bounded queue that can be closed, so that nobody waits for a connection that is over. */
+function inbox() {
+  const items = [];
+  const receivers = [];
+  const senders = [];
+  let closed = false;
+  return {
+    async put(item) {
+      while (!closed && receivers.length === 0 && items.length >= INBOX_SIZE) {
+        await new Promise((resolve) => senders.push(resolve));
+      }
+      if (closed) return;
+      const receiver = receivers.shift();
+      if (receiver) receiver(item);
+      else items.push(item);
+    },
+    get() {
+      if (items.length > 0) {
+        senders.shift()?.();
+        return Promise.resolve(items.shift());
+      }
+      if (closed) return Promise.resolve(undefined);
+      return new Promise((resolve) => receivers.push(resolve));
+    },
+    close() {
+      closed = true;
+      for (const resolve of receivers.splice(0)) resolve(undefined);
+      for (const resolve of senders.splice(0)) resolve();
+    },
+  };
+}
+
+/** The connection that a WebSocket handler gets. */
+function webSocketConnection(message, queue) {
+  const id = message.id;
+  const connection = {
+    ...contextOf(message),
+    protocol: message.protocol ?? undefined,
+    closeCode: undefined,
+    closeReason: "",
+    receive: () => queue.get(),
+    async receiveText() {
+      const received = await queue.get();
+      if (typeof received !== "string")
+        throw new Error(
+          `expected a text message, got ${received === undefined ? "the end of the connection" : "a binary one"}`,
+        );
+      return received;
+    },
+    async receiveJson() {
+      return JSON.parse(await connection.receiveText());
+    },
+    async send(data) {
+      if (!(await native().nativeSocketSend(id, data))) {
+        throw new Error("the WebSocket is closed");
+      }
+    },
+    sendText: (text) => connection.send(text),
+    sendBytes: (bytes) => connection.send(Buffer.from(bytes)),
+    sendJson: (value) => connection.send(JSON.stringify(value)),
+    close: (code = 1000, reason = "") => native().nativeSocketClose(id, code, reason),
+    async *[Symbol.asyncIterator]() {
+      for (let received = await queue.get(); received !== undefined; received = await queue.get()) {
+        yield received;
+      }
+    },
+  };
+  return connection;
+}
+
+/** The function that the native side calls for one WebSocket route. It never rejects. */
+function webSocketEndpoint(handler) {
+  const connections = new Map();
+
+  const serve = async (connection, queue) => {
+    try {
+      await handler(connection);
+      await connection.close();
+    } catch (error) {
+      console.error("WebSocket handler error:", error);
+      await connection.close(1011);
+    } finally {
+      queue.close();
+    }
+  };
+
+  return async (_error, message) => {
+    if (message.op === "open") {
+      const queue = inbox();
+      const connection = webSocketConnection(message, queue);
+      // Not awaited: the handler runs as long as the connection.
+      connections.set(message.id, { connection, queue, done: serve(connection, queue) });
+      return {};
+    }
+    const open = connections.get(message.id);
+    if (open === undefined) return {};
+    if (message.op === "message") {
+      await open.queue.put(message.binary === undefined ? message.text : Buffer.from(message.binary));
+      return {};
+    }
+    connections.delete(message.id);
+    open.connection.closeCode = message.code ?? undefined;
+    open.connection.closeReason = message.reason ?? "";
+    open.queue.close();
+    let timer;
+    await Promise.race([open.done, new Promise((resolve) => (timer = setTimeout(resolve, CLOSE_GRACE)))]);
+    clearTimeout(timer);
+    return {};
+  };
+}
+
+/** The wire form of an event that a handler yields. */
+function wireEvent(event) {
+  if (event === null || typeof event !== "object" || event.data === undefined) {
+    throw new TypeError("an event is an object with a `data` value");
+  }
+  if (/[\r\n]/.test(event.event ?? "") || /[\r\n\0]/.test(event.id ?? "")) {
+    throw new TypeError("an event type or ID must not contain a line break");
+  }
+  return { data: event.data, event_type: event.event ?? null, id: event.id ?? null, retry: event.retry ?? null };
+}
+
+/** The function that the native side calls for one server-sent events route. It never rejects. */
+function sseEndpoint(handler, onDisconnect) {
+  const connections = new Map();
+
+  return async (_error, message) => {
+    try {
+      if (message.op === "open") {
+        const abort = new AbortController();
+        const context = {
+          ...contextOf(message),
+          lastEventId: message.last_event_id ?? undefined,
+          signal: abort.signal,
+        };
+        const iterator = handler(context)[Symbol.asyncIterator]();
+        connections.set(message.id, { iterator, context, abort });
+        return {};
+      }
+      const open = connections.get(message.id);
+      if (open === undefined) return {};
+      if (message.op === "next") {
+        const step = await open.iterator.next();
+        return step.done ? {} : { event: wireEvent(step.value) };
+      }
+      connections.delete(message.id);
+      open.abort.abort();
+      // A generator runs `return` after its pending step, so it is not awaited here.
+      Promise.resolve(open.iterator.return?.()).catch((error) => console.error("Handler error:", error));
+      await onDisconnect?.(open.context);
+    } catch (error) {
+      console.error("Server-sent events handler error:", error);
+      // An error of `open` refuses the connection.
+      if (message.op === "open") throw error;
+    }
+    return {};
+  };
+}
+
+/** The client side of a WebSocket connection of a `TestClient`. */
+function testWebSocket(socket) {
+  const client = {
+    closeCode: undefined,
+    closeReason: "",
+    async receive() {
+      const message = await socket.receive();
+      if (message.code !== undefined) {
+        client.closeCode = message.code;
+        client.closeReason = message.reason;
+        return undefined;
+      }
+      return message.text ?? Buffer.from(message.binary);
+    },
+    async receiveText() {
+      const received = await client.receive();
+      if (typeof received !== "string")
+        throw new Error(
+          `expected a text message, got ${received === undefined ? `a close (${client.closeCode})` : "a binary one"}`,
+        );
+      return received;
+    },
+    async receiveJson() {
+      return JSON.parse(await client.receiveText());
+    },
+    send: (data) => socket.send(data),
+    sendText: (text) => socket.send(text),
+    sendBytes: (bytes) => socket.send(Buffer.from(bytes)),
+    sendJson: (value) => socket.send(JSON.stringify(value)),
+    close: (code = 1000, reason = "") => socket.close(code, reason),
+  };
+  return client;
+}
+
+/** A server of an application on a free local port, and connections to it. */
+class TestClient {
+  constructor(server) {
+    this.server = server;
+    this.connections = new Set();
+  }
+
+  /** Start the server of `app`. An application can be served once. */
+  static async fromApp(app) {
+    return new TestClient(await app.startTestServer());
+  }
+
+  /** The address of the server, such as `http://127.0.0.1:50000`. */
+  get baseUrl() {
+    return `http://${this.server.address}`;
+  }
+
+  /** Open a WebSocket to `path`. */
+  async websocket(path, headers = {}) {
+    const socket = testWebSocket(await this.server.websocket(path, Object.entries(headers)));
+    this.connections.add(socket);
+    return socket;
+  }
+
+  /** The events of `path`. The connection opens at the first step and closes when the iteration ends. */
+  sse(path, headers = {}) {
+    const { server, connections } = this;
+    let stream;
+    const connection = { close: async () => stream && (await stream).close() };
+    connections.add(connection);
+    const iterator = (async function* events() {
+      stream = server.sse(path, Object.entries(headers));
+      try {
+        const events = await stream;
+        for (let event = await events.next(); event !== null; event = await events.next()) {
+          yield {
+            data: event.data,
+            event: event.event ?? undefined,
+            id: event.id ?? undefined,
+            retry: event.retry ?? undefined,
+          };
+        }
+      } finally {
+        await connection.close();
+      }
+    })();
+    iterator.close = connection.close;
+    return iterator;
+  }
+
+  /** Close the connections and stop the server. */
+  async close() {
+    for (const connection of this.connections) await connection.close();
+    this.connections.clear();
+    await this.server.stop();
+  }
+}
+
 /** Application that registers routes with typed handlers. */
 class App {
   constructor() {
@@ -368,9 +637,41 @@ class App {
     return this;
   }
 
+  /**
+   * Register a WebSocket route. The connection is open while the promise of `handler` is pending, and
+   * it closes with code 1000 when the promise resolves.
+   */
+  websocket(path, handler) {
+    if (typeof handler !== "function") {
+      throw new TypeError(`websocket ${path}: the handler must be a function`);
+    }
+    this.serviceApp._app.nativeWebsocket(path, webSocketEndpoint(handler));
+    return this;
+  }
+
+  /**
+   * Register a route that sends server-sent events. `handler` is called once for each connection and
+   * returns an async iterable of events. When the client disconnects, `stream.signal` aborts, the
+   * iterator is returned and `options.onDisconnect` is called.
+   */
+  sse(path, handler, options = {}) {
+    if (typeof handler !== "function") {
+      throw new TypeError(`sse ${path}: the handler must be a function`);
+    }
+    this.serviceApp._app.nativeSse(path, sseEndpoint(handler, options.onDisconnect));
+    return this;
+  }
+
+  /** Start a server on a free local port, for `TestClient`. */
+  startTestServer() {
+    return this.serviceApp._app.nativeStartTestServer(this.wireConfig);
+  }
+
   /** Set the server configuration. */
   config(config) {
-    this.serviceApp.config(configToWire(config));
+    const wire = configToWire(config);
+    this.wireConfig = JSON.stringify(wire);
+    this.serviceApp.config(wire);
     return this;
   }
 
@@ -390,4 +691,4 @@ class App {
   }
 }
 
-module.exports = { App };
+module.exports = { App, TestClient };

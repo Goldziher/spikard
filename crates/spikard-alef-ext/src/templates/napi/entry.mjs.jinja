@@ -3,6 +3,7 @@
 import entry from "./entry.cjs";
 
 export const App = entry.App;
+export const TestClient = entry.TestClient;
 {% for name in values %}
 export const {{ name }} = entry.{{ name }};
 {% endfor %}

@@ -3,6 +3,7 @@
 import entry from "./entry.cjs";
 
 export const App = entry.App;
+export const TestClient = entry.TestClient;
 export const FrameOptions = entry.FrameOptions;
 export const GraphQLRouteConfig = entry.GraphQLRouteConfig;
 export const JwtAlgorithm = entry.JwtAlgorithm;
@@ -10,7 +11,6 @@ export const LifecycleHookPhase = entry.LifecycleHookPhase;
 export const RateLimitKey = entry.RateLimitKey;
 export const ReferrerPolicy = entry.ReferrerPolicy;
 export const ResponseValidationMode = entry.ResponseValidationMode;
-export const TestClient = entry.TestClient;
 export const authorizationConfigDefault = entry.authorizationConfigDefault;
 export const backgroundJobMetadataDefault = entry.backgroundJobMetadataDefault;
 export const backgroundTaskConfigDefault = entry.backgroundTaskConfigDefault;

@@ -115,8 +115,112 @@ export interface RouteOptions<Body = unknown, Query = QueryParams, Params = Path
 }
 
 /** Application that registers routes with typed handlers. */
+/** What the handler of a connection knows about the request that opened it. */
+export interface ConnectionContext {
+  /** A number that is unique among the connections of the server. */
+  connectionId: string;
+  pathParams: PathParams;
+  query: JsonValue;
+  /** The names are lower-case. */
+  headers: Record<string, string>;
+  cookies: Record<string, string>;
+  /** Claims of the verified JWT; `null` without JWT authentication. */
+  claims: Record<string, JsonValue> | null;
+}
+
+/** What the handler of a server-sent events route gets. */
+export interface SseContext extends ConnectionContext {
+  /** The ID of the last event that a returning client got. */
+  lastEventId?: string;
+  /** Aborted when the connection is over. */
+  signal: AbortSignal;
+}
+
+/** One event that a handler yields. */
+export interface SseEventInput {
+  /** Sent as JSON. */
+  data: unknown;
+  event?: string;
+  id?: string;
+  /** How long the client waits before it connects again, in milliseconds. */
+  retry?: number;
+}
+
+/** One event as the test client got it: `data` is the text that arrived. */
+export interface SseEvent {
+  data: string;
+  event?: string;
+  id?: string;
+  retry?: number;
+}
+
+export interface SseOptions {
+  /** Called once when the connection is over. */
+  onDisconnect?: (stream: SseContext) => void | Promise<void>;
+}
+
+/** The connection of a WebSocket route. Iterate it to receive until the connection is over. */
+export interface WebSocketConnection extends ConnectionContext, AsyncIterable<string | Buffer> {
+  /** The subprotocol that the server chose. */
+  protocol?: string;
+  /** The close code, after the connection is over. */
+  closeCode?: number;
+  closeReason: string;
+  /** The next message; `undefined` when the connection is over. */
+  receive(): Promise<string | Buffer | undefined>;
+  receiveText(): Promise<string>;
+  receiveJson(): Promise<JsonValue>;
+  /** Waits while the send buffer is full. Rejects when the connection is closed. */
+  send(data: string | Buffer): Promise<void>;
+  sendText(text: string): Promise<void>;
+  sendBytes(bytes: Uint8Array): Promise<void>;
+  sendJson(value: unknown): Promise<void>;
+  close(code?: number, reason?: string): Promise<void>;
+}
+
+/** The client side of a WebSocket connection of a `TestClient`. */
+export interface TestWebSocket {
+  /** The close code of the server, after `receive` returned `undefined`. */
+  closeCode?: number;
+  closeReason: string;
+  receive(): Promise<string | Buffer | undefined>;
+  receiveText(): Promise<string>;
+  receiveJson(): Promise<JsonValue>;
+  send(data: string | Buffer): Promise<void>;
+  sendText(text: string): Promise<void>;
+  sendBytes(bytes: Uint8Array): Promise<void>;
+  sendJson(value: unknown): Promise<void>;
+  close(code?: number, reason?: string): Promise<void>;
+}
+
+/** The events of a route. Leaving a `for await` loop closes the connection. */
+export interface TestEventStream extends AsyncIterableIterator<SseEvent> {
+  close(): Promise<void>;
+}
+
+/** A server of an application on a free local port, and connections to it. */
+export declare class TestClient {
+  private constructor();
+  /** Start the server of `app`. An application can be served once. */
+  static fromApp(app: App): Promise<TestClient>;
+  readonly baseUrl: string;
+  websocket(path: string, headers?: Record<string, string>): Promise<TestWebSocket>;
+  sse(path: string, headers?: Record<string, string>): TestEventStream;
+  /** Close the connections and stop the server. */
+  close(): Promise<void>;
+}
+
 export declare class App {
   constructor();
+
+  /** Register a WebSocket route. The connection closes with code 1000 when the promise resolves. */
+  websocket(path: string, handler: (socket: WebSocketConnection) => Promise<void>): this;
+
+  /** Register a route that sends server-sent events. `handler` is called once for each connection. */
+  sse(path: string, handler: (stream: SseContext) => AsyncIterable<SseEventInput>, options?: SseOptions): this;
+
+  /** Start a server on a free local port; see `TestClient.fromApp`. */
+  startTestServer(): Promise<unknown>;
 
   /** Register a GET route. */
   get<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
