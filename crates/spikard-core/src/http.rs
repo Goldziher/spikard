@@ -449,7 +449,7 @@ impl RateLimitConfig {
 #[serde(rename_all = "snake_case")]
 pub enum RateLimitKey {
     /// One bucket per client. An IPv4 client is one address; IPv6 clients are grouped by
-    /// [`RateLimitConfig::ipv6_prefix_length`]. The address is the peer of the connection. When the server's
+    /// the IPv6 prefix length of the rate limit configuration. The address is the peer of the connection. When the server's
     /// `trusted_proxies` setting lists that peer, it is the client that the `X-Forwarded-For` header
     /// names. Requests without a peer address, such as in-process test requests, share one bucket.
     #[default]
