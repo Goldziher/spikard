@@ -4164,6 +4164,7 @@ dependencies = [
  "schemars_derive",
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -4652,6 +4653,7 @@ name = "spikard-examples"
 version = "0.18.0"
 dependencies = [
  "axum",
+ "chrono",
  "jsonwebtoken",
  "schemars",
  "serde",
@@ -4660,6 +4662,7 @@ dependencies = [
  "tokio",
  "tungstenite 0.30.0",
  "ureq",
+ "uuid",
 ]
 
 [[package]]

@@ -16,10 +16,17 @@ module Dry
     def self.method_missing(*, **) = self
     def self.respond_to_missing?(*) = true
 
+    # The message that dry-struct builds, for the first member of each Hash below `name`.
+    def self.refusal(name, value)
+      head = "#{value.inspect} (#{value.class}) has invalid type for :#{name} violates constraints"
+      return "#{head} (the stand-in)" unless value.is_a?(Hash)
+
+      inner = value.empty? ? ":name is missing in Hash input" : refusal(*value.first)
+      "#{head} ([Inner.new] #{inner} failed)"
+    end
+
     def initialize(values)
-      if values.key?(:refused)
-        raise Error, "true (TrueClass) has invalid type for :refused violates constraints (the stand-in)"
-      end
+      raise Error, Struct.refusal(:refused, values[:refused]) if values.key?(:refused)
 
       @values = values
     end

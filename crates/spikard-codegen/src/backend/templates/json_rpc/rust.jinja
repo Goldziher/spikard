@@ -45,8 +45,8 @@ use axum::http::StatusCode;
 use serde::Serialize;
 {% endif %}
 {% if typed %}
-use serde::de::value::MapDeserializer;
-use serde::de::{Deserialize, DeserializeOwned};
+use serde::de::DeserializeOwned;
+use serde_path_to_error::Segment;
 {% endif %}
 use serde_json::{% if methods %}{Map, Value}{% else %}Value{% endif %};
 use spikard::{
@@ -256,29 +256,25 @@ async fn call(_handlers: &impl Handlers, method: &str, _params: Option<&Value>) 
 {% if typed %}
 
 fn read<T: DeserializeOwned>(params: Map<String, Value>) -> Result<T, JsonRpcError> {
-    serde_json::from_value(Value::Object(params.clone())).map_err(|error| {
-        let message = error.to_string();
-        // ~keep serde names a missing field in its message. For most other failures it does not, so read the params
-        // ~keep again and remember the last one that was taken.
-        let missing = message
-            .strip_prefix("missing field `")
-            .and_then(|rest| rest.split_once('`'))
-            .map(|(name, _)| name.to_owned());
-        let (error_type, name) = match missing {
-            Some(name) => ("missing", Some(name)),
-            None => ("value_error", failed_param::<T>(params)),
+    serde_path_to_error::deserialize(Value::Object(params)).map_err(|error| {
+        let path = error.path().iter().filter_map(|segment| match segment {
+            Segment::Map { key } => Some(key.clone()),
+            Segment::Seq { index } => Some(index.to_string()),
+            _ => None,
+        });
+        let mut loc: Vec<String> = std::iter::once("body".to_owned()).chain(path).collect();
+        let message = error.inner().to_string();
+        // ~keep serde names a missing field in its message, and the path ends at the object that lacks it.
+        let missing = message.strip_prefix("missing field `").and_then(|rest| rest.split_once('`'));
+        let error_type = match missing {
+            Some((name, _)) => {
+                loc.push(name.to_owned());
+                "missing"
+            }
+            None => "value_error",
         };
-        let loc = std::iter::once("body".to_owned()).chain(name).collect();
         invalid_params(error_type, loc, message)
     })
-}
-
-/// The name of the param at which reading `T` stops.
-fn failed_param<T: DeserializeOwned>(params: Map<String, Value>) -> Option<String> {
-    let mut last = None;
-    let entries = params.into_iter().inspect(|(name, _)| last = Some(name.clone()));
-    let read = <T as Deserialize>::deserialize(MapDeserializer::<_, serde_json::Error>::new(entries));
-    read.err().and(last)
 }
 {% endif %}
 {% if results %}

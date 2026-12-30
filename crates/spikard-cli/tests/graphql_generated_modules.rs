@@ -274,13 +274,6 @@ fn python_resolvers_accept_a_call_without_the_nullable_arguments() {
 }
 
 const PYTHON_PACKAGE_CHECK: &str = r#"import importlib
-import pathlib
-
-package = pathlib.Path("generated")
-package.mkdir()
-(package / "__init__.py").touch()
-for name in ("types", "resolvers"):
-    pathlib.Path(f"{name}.py").rename(package / f"{name}.py")
 
 resolvers = importlib.import_module("generated.resolvers")
 assert resolvers.resolve_all_users
@@ -305,12 +298,14 @@ fn python_files_of_the_command_import_each_other() {
     for target in ["types", "resolvers"] {
         let output = Command::new(env!("CARGO_BIN_EXE_spikard"))
             .args(["generate", "graphql", "schema.graphql", "--lang", "python"])
-            .args(["--target", target, "--out", "code"])
+            .args(["--target", target, "--out", "code/generated"])
             .current_dir(dir.path())
             .output()
             .expect("run spikard");
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     }
+    // A package of its own, so that the generated `types.py` does not shadow the module of the standard library. ~keep
+    std::fs::write(dir.path().join("code/generated/__init__.py"), "").expect("write the package");
 
     QualityValidator::new(TargetLanguage::Python)
         .run_models(&dir.path().join("code"), PYTHON_PACKAGE_CHECK)

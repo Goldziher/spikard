@@ -187,10 +187,26 @@ module Routes
   def read(type, params)
     type.new(symbolize(params))
   rescue Dry::Struct::Error => e
-    # dry-struct names the attribute in its message only.
-    missing = e.message[/:"?([^\s"]+)"? is missing/, 1]
-    name = missing || e.message[/has invalid type for :"?([^\s"]+)"?/, 1]
-    raise invalid_params(missing ? "missing" : "value_error", ["body", name].compact, e.message)
+    names, missing = failed_names(e.message, symbolize(params))
+    raise invalid_params(missing ? "missing" : "value_error", ["body", *names], e.message)
+  end
+
+  # dry-struct names the failed attribute of each nested struct in its message only, the outermost first. The message
+  # also shows values of the params, so a name counts only when the params agree with it.
+  def failed_names(message, params)
+    nodes = [params]
+    missing = false
+    pattern = /has invalid type for :"?(.+?)"? violates|\.new\] :"?(.+?)"? is missing in Hash input/
+    names = message.scan(pattern).filter_map do |invalid, absent|
+      name = invalid || absent
+      hashes = nodes.flatten.grep(Hash)
+      next unless hashes.any? { |hash| hash.key?(name.to_sym) == absent.nil? }
+
+      nodes = hashes.filter_map { |hash| hash[name.to_sym] }
+      missing = !absent.nil?
+      name
+    end
+    [names, missing]
   end
 
   def symbolize(value)

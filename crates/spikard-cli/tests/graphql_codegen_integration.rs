@@ -2790,6 +2790,19 @@ fn php_fields_have_their_arguments_resolvers_and_documentation() -> Result<()> {
 }
 
 #[test]
+fn php_directives_stay_repeatable() -> Result<()> {
+    let schema = "directive @once on OBJECT directive @tag(name: String!) repeatable on OBJECT \
+                  type Query { id: ID }";
+    let result = evaluate_php_schema(
+        schema,
+        "array_map(fn ($directive) => [$directive->config['name'], $directive->config['isRepeatable'] ?? false], \
+         array_slice($schema->config['directives'], 1))",
+    )?;
+    assert_eq!(result, r#"[["once",false],["tag",true]]"#);
+    Ok(())
+}
+
+#[test]
 fn php_objects_name_their_interfaces_and_the_schema_lists_every_type() -> Result<()> {
     let schema = r"
         interface Node { id: ID! }

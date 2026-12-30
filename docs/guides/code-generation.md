@@ -365,29 +365,15 @@ channels:
 ```
 
 A channel without operations carries its messages in both directions. The generated `Handlers` trait creates one
-handler for each connection of the channel:
+handler for each connection of the channel. This is `handlers.rs` of the
+[example project](https://github.com/Goldziher/spikard/tree/main/examples/rust/asyncapi), with the handler written:
 
-```rust
-type ChatConnection: ChatHandler;
-
-fn chat(
-    &self,
-    context: WebSocketContext,
-) -> impl Future<Output = Result<Self::ChatConnection, HandlerError>> + Send;
-```
+--8<-- "snippets/rust/asyncapi/chat-handlers.md"
 
 `context.request()` has the path parameters, the query, the headers, the cookies and the claims of the request. An error
 refuses the client with that response. The handler is a value of its own, so its fields are the state of the connection.
 `ChatHandler` gets each message of the client and returns the answer. Its `WebSocketSender` sends at any time, also from
-`on_open` before the client sends something, or from a task that holds a clone:
-
-```rust
-fn on_message(
-    &mut self,
-    socket: &WebSocketSender,
-    message: Value,
-) -> impl Future<Output = Option<ChatMessage>> + Send;
-```
+`on_open` before the client sends something, or from a task that holds a clone.
 
 The runtime checks messages in both directions against the schemas. The parameters of the address are not checked. No
 code is generated for a channel that has security requirements, or for a WebSocket channel on which the application only
@@ -576,9 +562,9 @@ The handler file has one function for every method. Until you implement it, the 
 
 For Python, TypeScript, Ruby and Rust, the routes file builds an application that answers `POST /rpc`. It handles batches and notifications, takes params by name or by position as the specification allows, and refuses params that do not fit their model with `-32602`. In Rust, serde checks the types and required params, but not limits such as `minLength`; Spikard warns about this when it generates the code.
 
-The data of every error that the dispatcher makes is an RFC 9457 problem document with `type`, `title`, `status`, `detail` and a `code`, in every language: `jsonrpc_invalid_request` for `-32600`, `jsonrpc_method_not_found` for `-32601`, `validation_error` for `-32602` and `internal_server_error` for `-32603`, which never holds the text of the failure. The `-32602` document has an `errors` array. Each entry has `type`, `loc` and `msg`, and `loc` is `body` followed by the name of the parameter that failed, or `body` alone when the params have the wrong structure. The wording of `msg` comes from the validation library, so it depends on the language. Your own errors carry the data that you give them.
+The data of every error that the dispatcher makes is an RFC 9457 problem document with `type`, `title`, `status`, `detail` and a `code`, in every language: `jsonrpc_invalid_request` for `-32600`, `jsonrpc_method_not_found` for `-32601`, `validation_error` for `-32602` and `internal_server_error` for `-32603`, which never holds the text of the failure. The `-32602` document has an `errors` array. Each entry has `type`, `loc` and `msg`, and `loc` is `body` followed by the names that lead to the value that failed, or `body` alone when the params have the wrong structure. The wording of `msg` comes from the validation library, so it depends on the language. Your own errors carry the data that you give them.
 
-The generated Rust code logs a result that cannot be serialized with `tracing`, so add `tracing` to the dependencies of your crate.
+The generated Rust code logs a result that cannot be serialized with `tracing`, and finds the param that failed with `serde_path_to_error`, so add both to the dependencies of your crate.
 
 Malformed JSON departs from JSON-RPC 2.0. For a body sent as `application/json`, the Spikard server answers with HTTP 400 and a problem document before the dispatcher runs, not with the error `-32700`. Only the Rust application answers with `-32700`, and only for a body without a JSON content type.
 

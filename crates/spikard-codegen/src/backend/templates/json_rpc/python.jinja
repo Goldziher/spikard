@@ -230,12 +230,35 @@ def _convert(value: dict[str, Any], to: type[T]) -> T:
     except msgspec.ValidationError as error:
         # msgspec writes "<reason> - at `$.<path>`".
         reason, _, path = str(error).partition(" - at `$")
-        loc = ["body", *re.findall(r"[^.\[\]`]+", path)]
+        loc = ["body", *_location(path.removesuffix("`"), value)]
         missing = re.search(r"missing required field `([^`]+)`", reason)
         if missing:
             loc.append(missing.group(1))
         raise _invalid_params("missing" if missing else "value_error", loc, reason) from error
     return converted
+
+
+def _location(path: str, value: Any) -> list[str]:
+    """The names in a path of msgspec. It joins them with dots, which a name can hold, so the params tell them apart."""
+    loc: list[str] = []
+    while path:
+        names = value if isinstance(value, dict) else {}
+        found = [name for name in names if re.match(rf"\.{re.escape(name)}(?:[.\[]|$)", path)]
+        if found:
+            name = max(found, key=len)
+            loc.append(name)
+            value, path = value[name], path[len(name) + 1 :]
+            continue
+        part = re.match(r"\[([^\]]*)\]|\.?(.[^.\[]*)", path)
+        if part is None:
+            break
+        name = part[1] if part[1] is not None else part[2]
+        # "[...]" stands for a key of a mapping, which msgspec does not name.
+        if name != "...":
+            loc.append(name)
+        value = value[int(name)] if isinstance(value, list) and name.isdigit() else None
+        path = path[part.end() :]
+    return loc
 {% endif %}
 
 

@@ -409,6 +409,31 @@ fn params_that_the_schema_refuses_answer_with_a_problem_document() {
     }
 }
 
+/// The stand-ins report the first member of each object below `refused`, as the libraries report nested values.
+#[test]
+fn a_nested_value_that_the_schema_refuses_is_located_by_every_name() {
+    let messages = json!([
+        { "jsonrpc": "2.0", "id": 1, "method": "note", "params": { "refused": { "item.count": null } } },
+        { "jsonrpc": "2.0", "id": 2, "method": "note", "params": { "refused": { "user": {} } } }
+    ]);
+    let expected = [
+        ("value_error", json!(["body", "refused", "item.count"])),
+        ("missing", json!(["body", "refused", "user", "name"])),
+    ];
+    for (name, target) in TARGETS {
+        if !matches!(target, Target::Guaranteed(Backend::Python(_) | Backend::Ruby)) || target.runner().is_none() {
+            continue;
+        }
+        let found = answers(name, target, "nested", &implemented(), &messages, "implemented");
+        assert_eq!(found.len(), expected.len(), "{name}");
+        for (answer, (error_type, loc)) in found.iter().zip(&expected) {
+            let failure = &answer["error"]["data"]["errors"][0];
+            assert_eq!(failure["type"], *error_type, "{name}: {answer}");
+            assert_eq!(failure["loc"], *loc, "{name}: {answer}");
+        }
+    }
+}
+
 #[test]
 fn no_file_contains_a_placeholder() {
     let sources = SPECS.map(spec).into_iter().chain([implemented()]);

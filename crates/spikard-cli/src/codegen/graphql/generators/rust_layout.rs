@@ -162,6 +162,8 @@ impl<'a> Layout<'a> {
                     let fields = definition.input_fields.iter().map(|field| field.name.as_str());
                     check_distinct(owner, "fields", IdentifierKind::Variable, fields)?;
                 }
+                // An interface without an object type becomes no Rust type, so its fields cannot collide. ~keep
+                TypeKind::Interface if definition.possible_types.is_empty() => {}
                 _ => check_field_names(owner, &definition.fields)?,
             }
         }

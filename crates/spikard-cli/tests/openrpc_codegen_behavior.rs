@@ -40,6 +40,13 @@ methods:
         required: true
         schema:
           type: integer
+      - name: "user"
+        schema:
+          type: object
+          required: ["name"]
+          properties:
+            name:
+              type: string
     result:
       name: "sum"
       schema:
@@ -55,7 +62,11 @@ const JSON: &str = r#"{
       "name": "math.add",
       "params": [
         { "name": "x", "required": true, "schema": { "type": "integer" } },
-        { "name": "y", "required": true, "schema": { "type": "integer" } }
+        { "name": "y", "required": true, "schema": { "type": "integer" } },
+        {
+          "name": "user",
+          "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } }
+        }
       ],
       "result": { "name": "sum", "schema": { "type": "integer" } }
     }
@@ -147,6 +158,12 @@ mod tests {
             let answer = dispatch(&Adder, &call(params.clone())).await.expect("an answer");
             let loc = &answer["error"]["data"]["errors"][0]["loc"];
             assert_eq!(*loc, json!(["body", name]), "{params}: {answer}");
+        }
+        for user in [json!({}), json!({ "name": 1 })] {
+            let params = json!({ "x": 1, "y": 2, "user": user });
+            let answer = dispatch(&Adder, &call(params.clone())).await.expect("an answer");
+            let loc = &answer["error"]["data"]["errors"][0]["loc"];
+            assert_eq!(*loc, json!(["body", "user", "name"]), "{params}: {answer}");
         }
     }
 

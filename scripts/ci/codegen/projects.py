@@ -354,6 +354,7 @@ chrono = { version = "0.4", features = ["serde"] }
 schemars = { version = "1.2", features = ["chrono04", "derive", "uuid1"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_path_to_error = "0.1"
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["serde", "v4"] }

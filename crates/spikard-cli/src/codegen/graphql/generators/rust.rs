@@ -799,6 +799,12 @@ mod tests {
     }
 
     #[test]
+    fn an_interface_without_object_types_has_no_names_that_collide() {
+        let code = complete("interface Unused { userName: String, user_name: String } type Query { hello: String }");
+        assert_contains(&code, &["// Interface Unused has no discovered implementors"]);
+    }
+
+    #[test]
     fn every_name_of_the_schema_is_written() {
         let code = complete(
             "type Query { my_user(user_id: ID): HTTPError } type HTTPError { myURL: String } \
