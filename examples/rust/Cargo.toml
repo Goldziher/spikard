@@ -12,22 +12,6 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-[lints]
-workspace = true
-
-[dependencies]
-axum = { workspace = true }
-schemars = "1.2"
-serde = { workspace = true }
-serde_json = { workspace = true }
-spikard = { workspace = true }
-tokio = { workspace = true }
-
-[dev-dependencies]
-jsonwebtoken = { workspace = true }
-tungstenite = "0.30"
-ureq = { version = "3.6", default-features = false }
-
 [[bin]]
 name = "hello-world"
 path = "hello-world/main.rs"
@@ -77,6 +61,22 @@ test = false
 name = "testing"
 path = "testing/main.rs"
 test = false
+
+[dependencies]
+axum = { workspace = true }
+schemars = "1.2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+spikard = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+jsonwebtoken = { workspace = true }
+tungstenite = "0.30"
+ureq = { version = "3.6", default-features = false }
+
+[lints]
+workspace = true
 
 [[test]]
 name = "examples"

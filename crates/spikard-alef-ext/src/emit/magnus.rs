@@ -297,6 +297,34 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
     Ok(())
 }
 
+/// The conversion from the core type that needs [`JWT_KEY_DEFAULT`].
+const JWT_KEY_CONVERSION: &str = "impl From<JwtKeySource> for spikard::JwtKeySource {";
+
+/// The `Default` that alef writes for the Elixir binding and not for this one.
+///
+/// Its conversion from the non-exhaustive core enum ends in `_ => Default::default()`. An empty secret
+/// is refused when the server starts.
+const JWT_KEY_DEFAULT: &str = "impl Default for JwtKeySource {
+    fn default() -> Self {
+        Self::Secret {
+            secret: String::new(),
+        }
+    }
+}
+
+";
+
+/// Give the `JwtKeySource` of the Ruby binding a default.
+///
+/// # Errors
+///
+/// Returns an error if `lib.rs` no longer has the conversion.
+pub fn default_jwt_key_source(files: &mut [GeneratedFile]) -> Result<()> {
+    let library = Path::new(NATIVE_SOURCE_DIR).join("lib.rs");
+    let with_default = format!("{JWT_KEY_DEFAULT}{JWT_KEY_CONVERSION}");
+    replace_exactly(files, &library, JWT_KEY_CONVERSION, &with_default, 1)
+}
+
 /// Emit Ruby HTTP extension files.
 ///
 /// # Errors

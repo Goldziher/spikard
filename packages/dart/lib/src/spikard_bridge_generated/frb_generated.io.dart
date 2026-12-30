@@ -140,9 +140,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
-  ApiKeyAuthConfig dco_decode_api_key_auth_config(dynamic raw);
-
-  @protected
   ApiKeyConfig dco_decode_api_key_config(dynamic raw);
 
   @protected
@@ -162,9 +159,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
-
-  @protected
-  ApiKeyAuthConfig dco_decode_box_autoadd_api_key_auth_config(dynamic raw);
 
   @protected
   ApiKeyConfig dco_decode_box_autoadd_api_key_config(dynamic raw);
@@ -188,10 +182,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CorsConfig dco_decode_box_autoadd_cors_config(dynamic raw);
 
   @protected
+  FrameOptions dco_decode_box_autoadd_frame_options(dynamic raw);
+
+  @protected
   GraphQLError dco_decode_box_autoadd_graph_ql_error(dynamic raw);
 
   @protected
-  GrpcConfig dco_decode_box_autoadd_grpc_config(dynamic raw);
+  HealthConfig dco_decode_box_autoadd_health_config(dynamic raw);
+
+  @protected
+  HstsConfig dco_decode_box_autoadd_hsts_config(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
@@ -203,10 +203,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   JsonRpcMethodInfo dco_decode_box_autoadd_json_rpc_method_info(dynamic raw);
 
   @protected
-  JwtAuthConfig dco_decode_box_autoadd_jwt_auth_config(dynamic raw);
+  JwtConfig dco_decode_box_autoadd_jwt_config(dynamic raw);
 
   @protected
-  JwtConfig dco_decode_box_autoadd_jwt_config(dynamic raw);
+  JwtKeySource dco_decode_box_autoadd_jwt_key_source(dynamic raw);
 
   @protected
   LicenseInfo dco_decode_box_autoadd_license_info(dynamic raw);
@@ -217,13 +217,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  MultipartConfig dco_decode_box_autoadd_multipart_config(dynamic raw);
+
+  @protected
   OpenApiConfig dco_decode_box_autoadd_open_api_config(dynamic raw);
 
   @protected
   RateLimitConfig dco_decode_box_autoadd_rate_limit_config(dynamic raw);
 
   @protected
+  ReferrerPolicy dco_decode_box_autoadd_referrer_policy(dynamic raw);
+
+  @protected
   ServerConfig dco_decode_box_autoadd_server_config(dynamic raw);
+
+  @protected
+  ToolInfo dco_decode_box_autoadd_tool_info(dynamic raw);
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
@@ -238,10 +247,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CorsConfig dco_decode_cors_config(dynamic raw);
 
   @protected
-  DynamicSchemaConfig dco_decode_dynamic_schema_config(dynamic raw);
-
-  @protected
-  FieldErrorSpec dco_decode_field_error_spec(dynamic raw);
+  FrameOptions dco_decode_frame_options(dynamic raw);
 
   @protected
   FullSchemaConfig dco_decode_full_schema_config(dynamic raw);
@@ -255,7 +261,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  GrpcConfig dco_decode_grpc_config(dynamic raw);
+  HealthConfig dco_decode_health_config(dynamic raw);
+
+  @protected
+  HstsConfig dco_decode_hsts_config(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -273,10 +282,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   JsonRpcMethodInfo dco_decode_json_rpc_method_info(dynamic raw);
 
   @protected
-  JwtAuthConfig dco_decode_jwt_auth_config(dynamic raw);
+  JwtAlgorithm dco_decode_jwt_algorithm(dynamic raw);
 
   @protected
   JwtConfig dco_decode_jwt_config(dynamic raw);
+
+  @protected
+  JwtKeySource dco_decode_jwt_key_source(dynamic raw);
 
   @protected
   LicenseInfo dco_decode_license_info(dynamic raw);
@@ -294,9 +306,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
-  List<FieldErrorSpec> dco_decode_list_field_error_spec(dynamic raw);
-
-  @protected
   List<LifecycleHookRef> dco_decode_list_lifecycle_hook_ref(dynamic raw);
 
   @protected
@@ -310,6 +319,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ProblemFieldError> dco_decode_list_problem_field_error(dynamic raw);
 
   @protected
   List<(String, SecuritySchemeInfo)>
@@ -326,6 +338,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Method dco_decode_method(dynamic raw);
+
+  @protected
+  MultipartConfig dco_decode_multipart_config(dynamic raw);
 
   @protected
   OpenApiConfig dco_decode_open_api_config(dynamic raw);
@@ -349,7 +364,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ContactInfo? dco_decode_opt_box_autoadd_contact_info(dynamic raw);
 
   @protected
-  GrpcConfig? dco_decode_opt_box_autoadd_grpc_config(dynamic raw);
+  FrameOptions? dco_decode_opt_box_autoadd_frame_options(dynamic raw);
+
+  @protected
+  HealthConfig? dco_decode_opt_box_autoadd_health_config(dynamic raw);
+
+  @protected
+  HstsConfig? dco_decode_opt_box_autoadd_hsts_config(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -361,6 +382,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   JwtConfig? dco_decode_opt_box_autoadd_jwt_config(dynamic raw);
 
   @protected
+  JwtKeySource? dco_decode_opt_box_autoadd_jwt_key_source(dynamic raw);
+
+  @protected
   LicenseInfo? dco_decode_opt_box_autoadd_license_info(dynamic raw);
 
   @protected
@@ -368,6 +392,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RateLimitConfig? dco_decode_opt_box_autoadd_rate_limit_config(dynamic raw);
+
+  @protected
+  ReferrerPolicy? dco_decode_opt_box_autoadd_referrer_policy(dynamic raw);
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
@@ -391,6 +418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProblemDetails dco_decode_problem_details(dynamic raw);
 
   @protected
+  ProblemFieldError dco_decode_problem_field_error(dynamic raw);
+
+  @protected
   QueryMutationConfig dco_decode_query_mutation_config(dynamic raw);
 
   @protected
@@ -400,12 +430,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RateLimitConfig dco_decode_rate_limit_config(dynamic raw);
 
   @protected
+  RateLimitKey dco_decode_rate_limit_key(dynamic raw);
+
+  @protected
   (String, SecuritySchemeInfo) dco_decode_record_string_security_scheme_info(
     dynamic raw,
   );
 
   @protected
   (String, String) dco_decode_record_string_string(dynamic raw);
+
+  @protected
+  ReferrerPolicy dco_decode_referrer_policy(dynamic raw);
 
   @protected
   RequestIdConfig dco_decode_request_id_config(dynamic raw);
@@ -417,10 +453,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ResponseSnapshot dco_decode_response_snapshot(dynamic raw);
 
   @protected
+  ResponseValidationMode dco_decode_response_validation_mode(dynamic raw);
+
+  @protected
   SchemaConfig dco_decode_schema_config(dynamic raw);
 
   @protected
   SchemaError dco_decode_schema_error(dynamic raw);
+
+  @protected
+  SecurityHeadersConfig dco_decode_security_headers_config(dynamic raw);
 
   @protected
   SecuritySchemeInfo dco_decode_security_scheme_info(dynamic raw);
@@ -435,10 +477,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SnapshotError dco_decode_snapshot_error(dynamic raw);
 
   @protected
-  SseEvent dco_decode_sse_event(dynamic raw);
+  SseConfig dco_decode_sse_config(dynamic raw);
 
   @protected
   StaticFilesConfig dco_decode_static_files_config(dynamic raw);
+
+  @protected
+  ToolInfo dco_decode_tool_info(dynamic raw);
 
   @protected
   BigInt dco_decode_u_64(dynamic raw);
@@ -454,6 +499,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  WebSocketConfig dco_decode_web_socket_config(dynamic raw);
 
   @protected
   WebSocketMessage dco_decode_web_socket_message(dynamic raw);
@@ -555,9 +603,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
-  ApiKeyAuthConfig sse_decode_api_key_auth_config(SseDeserializer deserializer);
-
-  @protected
   ApiKeyConfig sse_decode_api_key_config(SseDeserializer deserializer);
 
   @protected
@@ -583,11 +628,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
-
-  @protected
-  ApiKeyAuthConfig sse_decode_box_autoadd_api_key_auth_config(
-    SseDeserializer deserializer,
-  );
 
   @protected
   ApiKeyConfig sse_decode_box_autoadd_api_key_config(
@@ -619,12 +659,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CorsConfig sse_decode_box_autoadd_cors_config(SseDeserializer deserializer);
 
   @protected
+  FrameOptions sse_decode_box_autoadd_frame_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GraphQLError sse_decode_box_autoadd_graph_ql_error(
     SseDeserializer deserializer,
   );
 
   @protected
-  GrpcConfig sse_decode_box_autoadd_grpc_config(SseDeserializer deserializer);
+  HealthConfig sse_decode_box_autoadd_health_config(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  HstsConfig sse_decode_box_autoadd_hsts_config(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
@@ -640,18 +690,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  JwtAuthConfig sse_decode_box_autoadd_jwt_auth_config(
-    SseDeserializer deserializer,
-  );
+  JwtConfig sse_decode_box_autoadd_jwt_config(SseDeserializer deserializer);
 
   @protected
-  JwtConfig sse_decode_box_autoadd_jwt_config(SseDeserializer deserializer);
+  JwtKeySource sse_decode_box_autoadd_jwt_key_source(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LicenseInfo sse_decode_box_autoadd_license_info(SseDeserializer deserializer);
 
   @protected
   LifecycleHooksConfig sse_decode_box_autoadd_lifecycle_hooks_config(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MultipartConfig sse_decode_box_autoadd_multipart_config(
     SseDeserializer deserializer,
   );
 
@@ -666,9 +721,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReferrerPolicy sse_decode_box_autoadd_referrer_policy(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ServerConfig sse_decode_box_autoadd_server_config(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ToolInfo sse_decode_box_autoadd_tool_info(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
@@ -683,12 +746,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CorsConfig sse_decode_cors_config(SseDeserializer deserializer);
 
   @protected
-  DynamicSchemaConfig sse_decode_dynamic_schema_config(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  FieldErrorSpec sse_decode_field_error_spec(SseDeserializer deserializer);
+  FrameOptions sse_decode_frame_options(SseDeserializer deserializer);
 
   @protected
   FullSchemaConfig sse_decode_full_schema_config(SseDeserializer deserializer);
@@ -702,7 +760,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  GrpcConfig sse_decode_grpc_config(SseDeserializer deserializer);
+  HealthConfig sse_decode_health_config(SseDeserializer deserializer);
+
+  @protected
+  HstsConfig sse_decode_hsts_config(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -722,10 +783,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  JwtAuthConfig sse_decode_jwt_auth_config(SseDeserializer deserializer);
+  JwtAlgorithm sse_decode_jwt_algorithm(SseDeserializer deserializer);
 
   @protected
   JwtConfig sse_decode_jwt_config(SseDeserializer deserializer);
+
+  @protected
+  JwtKeySource sse_decode_jwt_key_source(SseDeserializer deserializer);
 
   @protected
   LicenseInfo sse_decode_license_info(SseDeserializer deserializer);
@@ -745,11 +809,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
-
-  @protected
-  List<FieldErrorSpec> sse_decode_list_field_error_spec(
-    SseDeserializer deserializer,
-  );
 
   @protected
   List<LifecycleHookRef> sse_decode_list_lifecycle_hook_ref(
@@ -775,6 +834,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<ProblemFieldError> sse_decode_list_problem_field_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<(String, SecuritySchemeInfo)>
   sse_decode_list_record_string_security_scheme_info(
     SseDeserializer deserializer,
@@ -795,6 +859,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Method sse_decode_method(SseDeserializer deserializer);
+
+  @protected
+  MultipartConfig sse_decode_multipart_config(SseDeserializer deserializer);
 
   @protected
   OpenApiConfig sse_decode_open_api_config(SseDeserializer deserializer);
@@ -826,7 +893,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  GrpcConfig? sse_decode_opt_box_autoadd_grpc_config(
+  FrameOptions? sse_decode_opt_box_autoadd_frame_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  HealthConfig? sse_decode_opt_box_autoadd_health_config(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  HstsConfig? sse_decode_opt_box_autoadd_hsts_config(
     SseDeserializer deserializer,
   );
 
@@ -844,6 +921,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  JwtKeySource? sse_decode_opt_box_autoadd_jwt_key_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LicenseInfo? sse_decode_opt_box_autoadd_license_info(
     SseDeserializer deserializer,
   );
@@ -855,6 +937,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RateLimitConfig? sse_decode_opt_box_autoadd_rate_limit_config(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReferrerPolicy? sse_decode_opt_box_autoadd_referrer_policy(
     SseDeserializer deserializer,
   );
 
@@ -880,6 +967,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProblemDetails sse_decode_problem_details(SseDeserializer deserializer);
 
   @protected
+  ProblemFieldError sse_decode_problem_field_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   QueryMutationConfig sse_decode_query_mutation_config(
     SseDeserializer deserializer,
   );
@@ -889,6 +981,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RateLimitConfig sse_decode_rate_limit_config(SseDeserializer deserializer);
+
+  @protected
+  RateLimitKey sse_decode_rate_limit_key(SseDeserializer deserializer);
 
   @protected
   (String, SecuritySchemeInfo) sse_decode_record_string_security_scheme_info(
@@ -901,6 +996,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReferrerPolicy sse_decode_referrer_policy(SseDeserializer deserializer);
+
+  @protected
   RequestIdConfig sse_decode_request_id_config(SseDeserializer deserializer);
 
   @protected
@@ -910,10 +1008,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ResponseSnapshot sse_decode_response_snapshot(SseDeserializer deserializer);
 
   @protected
+  ResponseValidationMode sse_decode_response_validation_mode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SchemaConfig sse_decode_schema_config(SseDeserializer deserializer);
 
   @protected
   SchemaError sse_decode_schema_error(SseDeserializer deserializer);
+
+  @protected
+  SecurityHeadersConfig sse_decode_security_headers_config(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SecuritySchemeInfo sse_decode_security_scheme_info(
@@ -930,12 +1038,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SnapshotError sse_decode_snapshot_error(SseDeserializer deserializer);
 
   @protected
-  SseEvent sse_decode_sse_event(SseDeserializer deserializer);
+  SseConfig sse_decode_sse_config(SseDeserializer deserializer);
 
   @protected
   StaticFilesConfig sse_decode_static_files_config(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ToolInfo sse_decode_tool_info(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_u_64(SseDeserializer deserializer);
@@ -951,6 +1062,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WebSocketConfig sse_decode_web_socket_config(SseDeserializer deserializer);
 
   @protected
   WebSocketMessage sse_decode_web_socket_message(SseDeserializer deserializer);
@@ -1077,12 +1191,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
-  void sse_encode_api_key_auth_config(
-    ApiKeyAuthConfig self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_api_key_config(ApiKeyConfig self, SseSerializer serializer);
 
   @protected
@@ -1114,12 +1222,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_box_autoadd_api_key_auth_config(
-    ApiKeyAuthConfig self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_box_autoadd_api_key_config(
@@ -1161,14 +1263,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_frame_options(
+    FrameOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_graph_ql_error(
     GraphQLError self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_box_autoadd_grpc_config(
-    GrpcConfig self,
+  void sse_encode_box_autoadd_health_config(
+    HealthConfig self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_hsts_config(
+    HstsConfig self,
     SseSerializer serializer,
   );
 
@@ -1191,14 +1305,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_jwt_auth_config(
-    JwtAuthConfig self,
+  void sse_encode_box_autoadd_jwt_config(
+    JwtConfig self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_box_autoadd_jwt_config(
-    JwtConfig self,
+  void sse_encode_box_autoadd_jwt_key_source(
+    JwtKeySource self,
     SseSerializer serializer,
   );
 
@@ -1215,6 +1329,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_multipart_config(
+    MultipartConfig self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_open_api_config(
     OpenApiConfig self,
     SseSerializer serializer,
@@ -1227,8 +1347,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_referrer_policy(
+    ReferrerPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_server_config(
     ServerConfig self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tool_info(
+    ToolInfo self,
     SseSerializer serializer,
   );
 
@@ -1248,16 +1380,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_cors_config(CorsConfig self, SseSerializer serializer);
 
   @protected
-  void sse_encode_dynamic_schema_config(
-    DynamicSchemaConfig self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_field_error_spec(
-    FieldErrorSpec self,
-    SseSerializer serializer,
-  );
+  void sse_encode_frame_options(FrameOptions self, SseSerializer serializer);
 
   @protected
   void sse_encode_full_schema_config(
@@ -1275,7 +1398,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_grpc_config(GrpcConfig self, SseSerializer serializer);
+  void sse_encode_health_config(HealthConfig self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_hsts_config(HstsConfig self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -1296,10 +1422,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_jwt_auth_config(JwtAuthConfig self, SseSerializer serializer);
+  void sse_encode_jwt_algorithm(JwtAlgorithm self, SseSerializer serializer);
 
   @protected
   void sse_encode_jwt_config(JwtConfig self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_jwt_key_source(JwtKeySource self, SseSerializer serializer);
 
   @protected
   void sse_encode_license_info(LicenseInfo self, SseSerializer serializer);
@@ -1324,12 +1453,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_list_field_error_spec(
-    List<FieldErrorSpec> self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_list_lifecycle_hook_ref(
@@ -1362,6 +1485,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_problem_field_error(
+    List<ProblemFieldError> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_record_string_security_scheme_info(
     List<(String, SecuritySchemeInfo)> self,
     SseSerializer serializer,
@@ -1387,6 +1516,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_method(Method self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_multipart_config(
+    MultipartConfig self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_open_api_config(OpenApiConfig self, SseSerializer serializer);
@@ -1422,8 +1557,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_grpc_config(
-    GrpcConfig? self,
+  void sse_encode_opt_box_autoadd_frame_options(
+    FrameOptions? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_health_config(
+    HealthConfig? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_hsts_config(
+    HstsConfig? self,
     SseSerializer serializer,
   );
 
@@ -1446,6 +1593,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_jwt_key_source(
+    JwtKeySource? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_license_info(
     LicenseInfo? self,
     SseSerializer serializer,
@@ -1460,6 +1613,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_rate_limit_config(
     RateLimitConfig? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_referrer_policy(
+    ReferrerPolicy? self,
     SseSerializer serializer,
   );
 
@@ -1491,6 +1650,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_problem_field_error(
+    ProblemFieldError self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_query_mutation_config(
     QueryMutationConfig self,
     SseSerializer serializer,
@@ -1509,6 +1674,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_rate_limit_key(RateLimitKey self, SseSerializer serializer);
+
+  @protected
   void sse_encode_record_string_security_scheme_info(
     (String, SecuritySchemeInfo) self,
     SseSerializer serializer,
@@ -1517,6 +1685,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_record_string_string(
     (String, String) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_referrer_policy(
+    ReferrerPolicy self,
     SseSerializer serializer,
   );
 
@@ -1536,10 +1710,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_response_validation_mode(
+    ResponseValidationMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_schema_config(SchemaConfig self, SseSerializer serializer);
 
   @protected
   void sse_encode_schema_error(SchemaError self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_security_headers_config(
+    SecurityHeadersConfig self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_security_scheme_info(
@@ -1557,13 +1743,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_snapshot_error(SnapshotError self, SseSerializer serializer);
 
   @protected
-  void sse_encode_sse_event(SseEvent self, SseSerializer serializer);
+  void sse_encode_sse_config(SseConfig self, SseSerializer serializer);
 
   @protected
   void sse_encode_static_files_config(
     StaticFilesConfig self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_tool_info(ToolInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_64(BigInt self, SseSerializer serializer);
@@ -1579,6 +1768,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_web_socket_config(
+    WebSocketConfig self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_web_socket_message(

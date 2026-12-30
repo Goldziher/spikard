@@ -33,6 +33,12 @@ use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use spikard_core::{RouteTool, ToolError, di, tool_definitions};
 pub use spikard_core::{ToolAnnotations, ToolDefinition, ToolInfo};
+
+/// The path under which the generated bindings name [`SecretString`] (xberg-io/alef#1429).
+#[doc(hidden)]
+pub mod secret {
+    pub use super::SecretString;
+}
 pub use spikard_graphql::{
     FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig, SchemaConfig, schema_full,
     schema_query_mutation, schema_query_only,

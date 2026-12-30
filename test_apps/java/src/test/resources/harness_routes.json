@@ -1,0 +1,677 @@
+[
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "api_key_authentication_missing_header",
+    "method": "GET",
+    "middleware": {
+      "api_key_auth": "{\"header_name\":\"X-API-Key\",\"keys\":[\"sk_test_123456\",\"sk_test_789012\"]}"
+    },
+    "route": "/api/data"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "api_key_in_query_parameter",
+    "method": "GET",
+    "middleware": {
+      "api_key_auth": "{\"header_name\":\"X-API-Key\",\"keys\":[\"sk_test_123456\",\"sk_test_789012\"]}"
+    },
+    "route": "/api/data"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"data\":\"sensitive information\",\"message\":\"Access granted\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "api_key_in_query_parameter_opt_in",
+    "method": "GET",
+    "middleware": {
+      "api_key_auth": "{\"header_name\":\"X-API-Key\",\"keys\":[\"sk_test_123456\",\"sk_test_789012\"],\"query_parameter\":\"api_key\"}"
+    },
+    "route": "/api/data"
+  },
+  {
+    "behaviour": { "body_json": "{\"message\":\"Access granted\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "jwt_audience_as_string",
+    "method": "GET",
+    "middleware": {
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[\"https://api.example.com\"],\"issuer\":\"https://auth.example.com\",\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/protected"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "jwt_authentication_missing_authorization_header",
+    "method": "GET",
+    "middleware": {
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[],\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/protected/user"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "jwt_missing_audience_claim",
+    "method": "GET",
+    "middleware": {
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[\"https://api.example.com\"],\"issuer\":\"https://auth.example.com\",\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/protected"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "jwt_missing_issuer_claim",
+    "method": "GET",
+    "middleware": {
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[\"https://api.example.com\"],\"issuer\":\"https://auth.example.com\",\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/protected"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "negative_control_auth",
+    "method": "GET",
+    "middleware": {
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[],\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/protected/user"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"data\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"message\":\"Brotli compressed payload\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "compression_brotli_only",
+    "method": "GET",
+    "middleware": { "compression": "{\"brotli\":true,\"gzip\":false,\"min_size\":0,\"quality\":5}" },
+    "route": "/compression/brotli"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"message\":\"Compressed payload\",\"payload\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "compression_gzip_applied",
+    "method": "GET",
+    "middleware": { "compression": "{\"brotli\":false,\"gzip\":true,\"min_size\":0,\"quality\":4}" },
+    "route": "/compression/gzip"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"message\":\"Exact size payload that is exactly 100 bytes or more to test boundary\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "compression_min_size_threshold_exact_boundary",
+    "method": "GET",
+    "middleware": { "compression": "{\"brotli\":false,\"gzip\":true,\"min_size\":100,\"quality\":4}" },
+    "route": "/compression/boundary"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"message\":\"Small payload\",\"payload\":\"tiny\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "compression_payload_below_min_size_is_not_compressed",
+    "method": "GET",
+    "middleware": { "compression": "{\"brotli\":false,\"gzip\":true,\"min_size\":4096,\"quality\":6}" },
+    "route": "/compression/skip"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"message\":\"High quality compression\",\"payload\":\"x\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "compression_quality_level_9",
+    "method": "GET",
+    "middleware": { "compression": "{\"brotli\":false,\"gzip\":true,\"min_size\":0,\"quality\":9}" },
+    "route": "/compression/high_quality"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"message\":\"Compressed payload\",\"payload\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "negative_control_compression",
+    "method": "GET",
+    "middleware": { "compression": "{\"brotli\":false,\"gzip\":true,\"min_size\":0,\"quality\":4}" },
+    "route": "/compression/gzip"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"message\":\"Come to the dark side, we have cookies\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "response_set_cookie_basic",
+    "method": "POST",
+    "middleware": {},
+    "route": "/cookie/"
+  },
+  {
+    "behaviour": { "body_json": "{\"message\":\"Success\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "cors_safelisted_headers_without_preflight",
+    "method": "POST",
+    "middleware": {
+      "cors": "{\"allowed_headers\":[\"Content-Type\"],\"allowed_methods\":[\"POST\"],\"allowed_origins\":[\"https://app.example.com\"]}"
+    },
+    "route": "/api/form"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "health_liveness_is_off_by_default",
+    "method": "GET",
+    "middleware": {},
+    "route": "/orders"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "health_readiness_is_off_by_default",
+    "method": "GET",
+    "middleware": {},
+    "route": "/orders"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "json_body_with_boundary_prefix",
+    "method": "POST",
+    "middleware": {},
+    "route": "/notes"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "multipart_filename_too_long",
+    "method": "POST",
+    "middleware": {},
+    "route": "/uploads"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "text_body_with_boundary_prefix",
+    "method": "POST",
+    "middleware": {},
+    "route": "/notes"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "path_parameter_type_syntax_invalid_uuid",
+    "method": "GET",
+    "middleware": {},
+    "route": "/type-syntax/items/{id:uuid}"
+  },
+  {
+    "behaviour": { "from": "path_params", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "path_parameter_with_type_syntax_integer",
+    "method": "GET",
+    "middleware": {},
+    "route": "/type-syntax/users/{user_id:int}"
+  },
+  {
+    "behaviour": { "from": "path_params", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "path_parameter_with_type_syntax_uuid",
+    "method": "GET",
+    "middleware": {},
+    "route": "/type-syntax/items/{id:uuid}"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "problem_details_400_bad_request",
+    "method": "POST",
+    "middleware": {},
+    "route": "/parse"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "problem_details_401_unauthorized",
+    "method": "GET",
+    "middleware": {
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[],\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/protected"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "problem_details_403_forbidden",
+    "method": "GET",
+    "middleware": {
+      "authorization": "{\"require_all\":true,\"required_permissions\":[],\"required_roles\":[\"admin\"],\"required_scopes\":[]}",
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[],\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/admin/config"
+  },
+  {
+    "behaviour": {
+      "error": "RuntimeError",
+      "kind": "raise",
+      "message": "internal detail that must not reach the client"
+    },
+    "id": "problem_details_500_internal_error",
+    "method": "GET",
+    "middleware": {},
+    "route": "/error"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "negative_control_rate_limit",
+    "method": "GET",
+    "middleware": { "rate_limit": "{\"burst\":1,\"requests\":1}" },
+    "route": "/rate-limit/exceeded"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"request\":\"under-limit\",\"status\":\"ok\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "rate_limit_below_threshold_succeeds",
+    "method": "GET",
+    "middleware": { "rate_limit": "{\"burst\":5,\"requests\":5}" },
+    "route": "/rate-limit/basic"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"ok\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "rate_limit_burst_setting_allows_spike",
+    "method": "GET",
+    "middleware": { "rate_limit": "{\"burst\":20,\"requests\":2}" },
+    "route": "/rate-limit/burst"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "rate_limit_exceeded_returns_429",
+    "method": "GET",
+    "middleware": { "rate_limit": "{\"burst\":1,\"requests\":1}" },
+    "route": "/rate-limit/exceeded"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"ok\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "rate_limit_ip_based_tracking",
+    "method": "GET",
+    "middleware": { "rate_limit": "{\"burst\":5,\"key\":\"client_address\",\"requests\":5}" },
+    "route": "/rate-limit/ip-based"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"ok\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "rate_limit_per_second_setting_10_requests",
+    "method": "GET",
+    "middleware": { "rate_limit": "{\"burst\":10,\"requests\":10}" },
+    "route": "/rate-limit/per-second"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"generated\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "negative_control_request_id",
+    "method": "GET",
+    "middleware": { "request_id": true },
+    "route": "/request-id/generated"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"echo\":\"trace-123\",\"status\":\"preserved\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "request_id_header_is_preserved",
+    "method": "GET",
+    "middleware": { "request_id": true },
+    "route": "/request-id/preserved"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"generated\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "request_id_is_generated_when_not_provided",
+    "method": "GET",
+    "middleware": { "request_id": true },
+    "route": "/request-id/generated"
+  },
+  {
+    "behaviour": {
+      "error": "RuntimeError",
+      "kind": "raise",
+      "message": "internal detail that must not reach the client"
+    },
+    "id": "request_id_is_returned_with_a_failure_when_disabled",
+    "method": "GET",
+    "middleware": { "request_id": false },
+    "route": "/request-id/failure"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"no-request-id\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "request_id_middleware_can_be_disabled",
+    "method": "GET",
+    "middleware": { "request_id": false },
+    "route": "/request-id/disabled"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"replaced\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "request_id_over_128_characters_is_replaced",
+    "method": "GET",
+    "middleware": { "request_id": true },
+    "route": "/request-id/too-long"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"replaced\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "request_id_with_invalid_characters_is_replaced",
+    "method": "GET",
+    "middleware": { "request_id": true },
+    "route": "/request-id/invalid"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"status\":\"too-late\"}",
+      "headers": {},
+      "kind": "sleep",
+      "ms": 1500,
+      "status": 200
+    },
+    "id": "negative_control_request_timeout",
+    "method": "GET",
+    "middleware": { "request_timeout": 1 },
+    "route": "/timeouts/slow"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"duration\":\"fast\",\"status\":\"ok\"}",
+      "headers": {},
+      "kind": "sleep",
+      "ms": 100,
+      "status": 200
+    },
+    "id": "request_completes_before_timeout",
+    "method": "GET",
+    "middleware": { "request_timeout": 2 },
+    "route": "/timeouts/fast"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"status\":\"too-late\"}",
+      "headers": {},
+      "kind": "sleep",
+      "ms": 1500,
+      "status": 200
+    },
+    "id": "request_exceeds_timeout",
+    "method": "GET",
+    "middleware": { "request_timeout": 1 },
+    "route": "/timeouts/slow"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"ok\"}", "headers": {}, "kind": "sleep", "ms": 100, "status": 200 },
+    "id": "request_timeout_of_zero_is_off",
+    "method": "GET",
+    "middleware": { "request_timeout": 0 },
+    "route": "/timeouts/off"
+  },
+  {
+    "behaviour": {
+      "error": "RuntimeError",
+      "kind": "raise",
+      "message": "internal detail that must not reach the client"
+    },
+    "id": "negative_control_response",
+    "method": "GET",
+    "middleware": {},
+    "route": "/success"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"resource\":\"data\"}",
+      "headers": { "Cache-Control": "public, max-age=3600" },
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "response_cache_control_header",
+    "method": "GET",
+    "middleware": {},
+    "route": "/static-resource"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"key\":\"value\"}",
+      "headers": { "Content-Type": "application/json" },
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "response_content_type_application_json",
+    "method": "GET",
+    "middleware": {},
+    "route": "/api/data"
+  },
+  {
+    "behaviour": { "body_json": "null", "headers": { "Content-Type": "text/html" }, "kind": "fixed", "status": 200 },
+    "id": "response_content_type_text_html",
+    "method": "GET",
+    "middleware": {},
+    "route": "/html"
+  },
+  {
+    "behaviour": {
+      "body_json": "null",
+      "headers": { "Location": "https://example.com/new-path" },
+      "kind": "fixed",
+      "status": 301
+    },
+    "id": "response_location_header_redirect",
+    "method": "GET",
+    "middleware": {},
+    "route": "/old-path"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"message\":\"Complex response\"}",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Another-Header": "value2",
+        "X-Custom-Header": "value1",
+        "X-Third-Header": "value3"
+      },
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "response_multiple_headers_combined",
+    "method": "GET",
+    "middleware": {},
+    "route": "/complex"
+  },
+  {
+    "behaviour": { "body_json": "{\"status\":\"ok\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "response_status_code_200_success",
+    "method": "GET",
+    "middleware": {},
+    "route": "/success"
+  },
+  {
+    "behaviour": { "body_json": "null", "headers": {}, "kind": "fixed", "status": 204 },
+    "id": "response_status_code_204_no_content",
+    "method": "DELETE",
+    "middleware": {},
+    "route": "/items/1"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"data\":\"value\"}",
+      "headers": { "X-Custom-Header": "custom-value", "X-Request-Id": "present", "X-Total-Count": "42" },
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "response_with_custom_headers",
+    "method": "GET",
+    "middleware": {},
+    "route": "/data"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "negative_control_secure_defaults",
+    "method": "GET",
+    "middleware": {},
+    "route": "/headers"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "secure_defaults_api_key_in_the_query",
+    "method": "GET",
+    "middleware": { "api_key_auth": "{\"header_name\":\"X-API-Key\",\"keys\":[\"sk_test_123456\"]}" },
+    "route": "/api-key"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "secure_defaults_cors_is_off",
+    "method": "GET",
+    "middleware": {},
+    "route": "/cors"
+  },
+  {
+    "behaviour": { "error": "RuntimeError", "kind": "raise", "message": "cannot open /var/lib/app/orders.db" },
+    "id": "secure_defaults_error_detail_is_hidden",
+    "method": "GET",
+    "middleware": {},
+    "route": "/fails"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "secure_defaults_jwt_algorithm_is_pinned",
+    "method": "GET",
+    "middleware": {
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[],\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/jwt/algorithm"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "secure_defaults_jwt_needs_an_expiry",
+    "method": "GET",
+    "middleware": {
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[],\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/jwt/expiry"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "negative_control_server_config",
+    "method": "GET",
+    "middleware": {
+      "api_key_auth": "{\"header_name\":\"X-API-Key\",\"keys\":[\"sk_test_123456\",\"sk_test_789012\"]}",
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[],\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/secure"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"message\":\"Server is running with default config\",\"status\":\"ok\"}",
+      "headers": {},
+      "kind": "fixed",
+      "status": 200
+    },
+    "id": "server_default_configuration",
+    "method": "GET",
+    "middleware": {},
+    "route": "/status"
+  },
+  {
+    "behaviour": { "body_json": "{\"limited\":false}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "server_rate_limit_configuration",
+    "method": "GET",
+    "middleware": { "rate_limit": "{\"burst\":20,\"requests\":10}" },
+    "route": "/limited"
+  },
+  {
+    "behaviour": { "body_json": "{}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "20_414_uri_too_long",
+    "method": "GET",
+    "middleware": {},
+    "route": "/data"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "22_501_not_implemented",
+    "method": "GET",
+    "middleware": {},
+    "route": "/data"
+  },
+  {
+    "behaviour": {
+      "body_json": "{\"error\":\"Service Unavailable\",\"message\":\"The service is temporarily unavailable. Please try again later.\"}",
+      "headers": { "Retry-After": "0" },
+      "kind": "fixed",
+      "status": 503
+    },
+    "id": "23_503_service_unavailable",
+    "method": "GET",
+    "middleware": {},
+    "route": "/data"
+  },
+  {
+    "behaviour": { "from": "body", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "negative_control_upload",
+    "method": "POST",
+    "middleware": {},
+    "route": "/upload"
+  },
+  {
+    "behaviour": { "from": "body", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "upload_file_as_bytes",
+    "method": "POST",
+    "middleware": {},
+    "route": "/upload/bytes"
+  },
+  {
+    "behaviour": { "from": "body", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "upload_file_basic_success",
+    "method": "POST",
+    "middleware": {},
+    "route": "/upload"
+  },
+  {
+    "behaviour": { "from": "body", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "upload_file_content_type_or_default",
+    "method": "POST",
+    "middleware": {},
+    "route": "/upload/auto-type"
+  },
+  {
+    "behaviour": { "from": "body", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "upload_file_read_to_string",
+    "method": "POST",
+    "middleware": {},
+    "route": "/upload/string"
+  },
+  {
+    "behaviour": { "from": "body", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "upload_file_with_custom_content_type",
+    "method": "POST",
+    "middleware": {},
+    "route": "/upload/typed"
+  },
+  {
+    "behaviour": { "from": "body", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "upload_file_with_form_fields",
+    "method": "POST",
+    "middleware": {},
+    "route": "/upload/with-fields"
+  },
+  {
+    "behaviour": { "from": "body", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "upload_file_with_gzip_content_encoding",
+    "method": "POST",
+    "middleware": {},
+    "route": "/upload/compressed"
+  },
+  {
+    "behaviour": { "from": "body", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "upload_multiple_files",
+    "method": "POST",
+    "middleware": {},
+    "route": "/upload/multiple"
+  }
+]

@@ -30,13 +30,16 @@ pub struct SseConfig {
 
 spikard_core::name_unknown_fields!(SseConfig);
 
+// ~keep alef reads only literals in `Default`, so the limit is spelled out there and checked against the constant here.
+const _: () = assert!(DEFAULT_MAX_CONNECTIONS == 10_000);
+
 impl Default for SseConfig {
     fn default() -> Self {
         Self {
             keep_alive_ms: Some(DEFAULT_KEEP_ALIVE_MS),
             keep_alive_text: Some(DEFAULT_KEEP_ALIVE_TEXT.to_string()),
             buffer: Some(DEFAULT_BUFFER),
-            max_connections: Some(DEFAULT_MAX_CONNECTIONS),
+            max_connections: Some(10_000),
         }
     }
 }

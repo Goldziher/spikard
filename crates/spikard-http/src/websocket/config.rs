@@ -10,6 +10,9 @@ use std::time::Duration;
 
 const DEFAULT_MAX_FRAME_SIZE: u32 = 64 * 1024;
 const DEFAULT_MAX_MESSAGE_SIZE: u32 = 1024 * 1024;
+// ~keep alef reads only literals in `Default`, so they are spelled out there and checked against the constants here.
+const _: () = assert!(DEFAULT_MAX_FRAME_SIZE == 65_536 && DEFAULT_MAX_MESSAGE_SIZE == 1_048_576);
+const _: () = assert!(DEFAULT_MAX_CONNECTIONS == 10_000);
 const DEFAULT_SEND_BUFFER: u32 = 64;
 const DEFAULT_PING_INTERVAL_MS: u64 = 30_000;
 
@@ -47,11 +50,11 @@ spikard_core::name_unknown_fields!(WebSocketConfig);
 impl Default for WebSocketConfig {
     fn default() -> Self {
         Self {
-            max_frame_size: Some(DEFAULT_MAX_FRAME_SIZE),
-            max_message_size: Some(DEFAULT_MAX_MESSAGE_SIZE),
+            max_frame_size: Some(65_536),
+            max_message_size: Some(1_048_576),
             send_buffer: Some(DEFAULT_SEND_BUFFER),
             ping_interval_ms: Some(DEFAULT_PING_INTERVAL_MS),
-            max_connections: Some(DEFAULT_MAX_CONNECTIONS),
+            max_connections: Some(10_000),
             allowed_origins: None,
             subprotocols: Vec::new(),
         }

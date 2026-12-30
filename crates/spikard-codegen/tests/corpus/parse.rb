@@ -2,8 +2,8 @@
 
 # Print what each Ruby file named on the command line declares, as Ruby's own parser sees it.
 
-require "json"
-require "prism"
+require 'json'
+require 'prism'
 
 # Collects the declarations and string literals of one Ruby file.
 class Report
@@ -27,12 +27,12 @@ class Report
     result.value.statements.body.each { |node| declaration(node) }
   end
 
-  def to_h = {declarations: @declarations, strings: @strings}
+  def to_h = { declarations: @declarations, strings: @strings }
 
   private
 
   def magic_comment(comment)
-    key = comment.key.downcase.tr("-", "_")
+    key = comment.key.downcase.tr('-', '_')
     @declarations << "unexpected magic comment #{key}" if MAGIC_COMMENTS.include?(key)
   end
 
@@ -55,7 +55,7 @@ class Report
 
   def function(node)
     parameters = (node.parameters&.requireds || []).map(&:name)
-    @declarations << "function #{node.name}(#{parameters.join(", ")})"
+    @declarations << "function #{node.name}(#{parameters.join(', ')})"
     node.body.body.each do |statement|
       statement.is_a?(Prism::ArrayNode) ? collect(statement.elements) : unexpected(statement)
     end
@@ -66,7 +66,7 @@ class Report
     in Prism::ConstantWriteNode
       @declarations << "member #{type}.#{node.name}"
       collect([node.value])
-    in Prism::CallNode(name: :member, arguments: {arguments: [Prism::SymbolNode => name, *values]})
+    in Prism::CallNode(name: :member, arguments: { arguments: [Prism::SymbolNode => name, *values] })
       @declarations << "member #{type}.#{name.unescaped}"
       collect(values)
     else

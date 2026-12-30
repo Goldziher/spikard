@@ -10,19 +10,19 @@
 # Exit 0 = pass. Run with the binding-installed Ruby interpreter, e.g.
 #     e2e/ergonomic/ruby/check.rb
 
-require "json"
-require "net/http"
-require "open3"
-require "timeout"
+require 'json'
+require 'net/http'
+require 'open3'
+require 'timeout'
 
 HERE = __dir__
 PORT = 8000
-LOG_PATH = File.join(HERE, ".server.log")
+LOG_PATH = File.join(HERE, '.server.log')
 
 def post(payload)
   uri = URI("http://127.0.0.1:#{PORT}/users")
   req = Net::HTTP::Post.new(uri)
-  req["Content-Type"] = "application/json"
+  req['Content-Type'] = 'application/json'
   req.body = JSON.dump(payload)
 
   http = Net::HTTP.new(uri.host, uri.port)
@@ -36,8 +36,8 @@ end
 
 def spawn_server(log_file)
   Process.spawn(
-    "ruby",
-    File.join(HERE, "server.rb"),
+    'ruby',
+    File.join(HERE, 'server.rb'),
     out: log_file,
     err: log_file,
     pgroup: true
@@ -46,7 +46,7 @@ end
 
 # True once the server answers a request, false while the port is still closed.
 def bound?
-  post(name: "warmup", age: 1)
+  post(name: 'warmup', age: 1)
   true
 rescue Errno::ECONNREFUSED
   sleep(0.25)
@@ -61,20 +61,20 @@ def startup_failure(pid)
     return if bound?
   end
 
-  "server never came up"
+  'server never came up'
 end
 
 def valid_request_failure
-  status, body = post(name: "Alice", age: 30)
+  status, body = post(name: 'Alice', age: 30)
   puts("VALID   -> #{status} #{body}")
-  return if (200..299).cover?(status) && body.include?("Alice")
+  return if (200..299).cover?(status) && body.include?('Alice')
 
-  "valid request did not return the typed DTO"
+  'valid request did not return the typed DTO'
 end
 
 # The age is a string, not an integer.
 def invalid_request_failure
-  status, body = post(name: "Bob", age: "not-a-number")
+  status, body = post(name: 'Bob', age: 'not-a-number')
   puts("INVALID -> #{status} #{body}")
   return if status == 422
 
@@ -90,16 +90,15 @@ def stop_server(pid)
     Process.kill(-9, pid)
     Process.wait(pid)
   end
-
 rescue Errno::ESRCH, Errno::ECHILD
   # Process already gone
 end
 
 def main
-  log_file = File.open(LOG_PATH, "w")
+  log_file = File.open(LOG_PATH, 'w')
   pid = spawn_server(log_file)
   failure = startup_failure(pid) || valid_request_failure || invalid_request_failure
-  puts(failure ? "FAIL: #{failure}" : "ERGO SMOKE PASS (ruby)")
+  puts(failure ? "FAIL: #{failure}" : 'ERGO SMOKE PASS (ruby)')
   failure ? 1 : 0
 ensure
   stop_server(pid) if pid

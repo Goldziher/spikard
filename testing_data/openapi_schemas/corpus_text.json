@@ -1614,593 +1614,445 @@
             "type": "string",
             "description": "one\r\ntwo",
             "default": "one\rtwo",
-            "examples": [
-              "\n\nleading"
-            ]
+            "examples": ["\n\nleading"]
           },
           "one\r\ntwo": {
             "type": "string",
             "description": "one\rtwo",
             "default": "\n\nleading",
-            "examples": [
-              "trailing\n\n"
-            ]
+            "examples": ["trailing\n\n"]
           },
           "one\rtwo": {
             "type": "string",
             "description": "\n\nleading",
             "default": "trailing\n\n",
-            "examples": [
-              "  indented\n    more"
-            ]
+            "examples": ["  indented\n    more"]
           },
           "\n\nleading": {
             "type": "string",
             "description": "trailing\n\n",
             "default": "  indented\n    more",
-            "examples": [
-              "tab\tinside"
-            ]
+            "examples": ["tab\tinside"]
           },
           "trailing\n\n": {
             "type": "string",
             "description": "  indented\n    more",
             "default": "tab\tinside",
-            "examples": [
-              "\ttab first"
-            ]
+            "examples": ["\ttab first"]
           },
           "  indented\n    more": {
             "type": "string",
             "description": "tab\tinside",
             "default": "\ttab first",
-            "examples": [
-              "nul\u0000inside"
-            ]
+            "examples": ["nul\u0000inside"]
           },
           "tab\tinside": {
             "type": "string",
             "description": "\ttab first",
             "default": "nul\u0000inside",
-            "examples": [
-              "bell\u0007"
-            ]
+            "examples": ["bell\u0007"]
           },
           "\ttab first": {
             "type": "string",
             "description": "nul\u0000inside",
             "default": "bell\u0007",
-            "examples": [
-              "escape \u001b[31m"
-            ]
+            "examples": ["escape \u001b[31m"]
           },
           "nul\u0000inside": {
             "type": "string",
             "description": "bell\u0007",
             "default": "escape \u001b[31m",
-            "examples": [
-              "delete\u007f"
-            ]
+            "examples": ["delete\u007f"]
           },
           "bell\u0007": {
             "type": "string",
             "description": "escape \u001b[31m",
             "default": "delete\u007f",
-            "examples": [
-              "next\u0085line"
-            ]
+            "examples": ["next\u0085line"]
           },
           "escape \u001b[31m": {
             "type": "string",
             "description": "delete\u007f",
             "default": "next\u0085line",
-            "examples": [
-              "vertical\u000btab"
-            ]
+            "examples": ["vertical\u000btab"]
           },
           "delete\u007f": {
             "type": "string",
             "description": "next\u0085line",
             "default": "vertical\u000btab",
-            "examples": [
-              "form\ffeed"
-            ]
+            "examples": ["form\ffeed"]
           },
           "next\u0085line": {
             "type": "string",
             "description": "vertical\u000btab",
             "default": "form\ffeed",
-            "examples": [
-              "line\u2028separator"
-            ]
+            "examples": ["line\u2028separator"]
           },
           "vertical\u000btab": {
             "type": "string",
             "description": "form\ffeed",
             "default": "line\u2028separator",
-            "examples": [
-              "paragraph\u2029separator"
-            ]
+            "examples": ["paragraph\u2029separator"]
           },
           "form\ffeed": {
             "type": "string",
             "description": "line\u2028separator",
             "default": "paragraph\u2029separator",
-            "examples": [
-              "right\u202eto left"
-            ]
+            "examples": ["right\u202eto left"]
           },
           "line\u2028separator": {
             "type": "string",
             "description": "paragraph\u2029separator",
             "default": "right\u202eto left",
-            "examples": [
-              "isolate\u2066d"
-            ]
+            "examples": ["isolate\u2066d"]
           },
           "paragraph\u2029separator": {
             "type": "string",
             "description": "right\u202eto left",
             "default": "isolate\u2066d",
-            "examples": [
-              "mark\u200e"
-            ]
+            "examples": ["mark\u200e"]
           },
           "right\u202eto left": {
             "type": "string",
             "description": "isolate\u2066d",
             "default": "mark\u200e",
-            "examples": [
-              "\ufeffbyte order mark"
-            ]
+            "examples": ["\ufeffbyte order mark"]
           },
           "isolate\u2066d": {
             "type": "string",
             "description": "mark\u200e",
             "default": "\ufeffbyte order mark",
-            "examples": [
-              "zero\u200bwidth"
-            ]
+            "examples": ["zero\u200bwidth"]
           },
           "mark\u200e": {
             "type": "string",
             "description": "\ufeffbyte order mark",
             "default": "zero\u200bwidth",
-            "examples": [
-              "joiner\u200dinside"
-            ]
+            "examples": ["joiner\u200dinside"]
           },
           "\ufeffbyte order mark": {
             "type": "string",
             "description": "zero\u200bwidth",
             "default": "joiner\u200dinside",
-            "examples": [
-              "soft\u00adhyphen"
-            ]
+            "examples": ["soft\u00adhyphen"]
           },
           "zero\u200bwidth": {
             "type": "string",
             "description": "joiner\u200dinside",
             "default": "soft\u00adhyphen",
-            "examples": [
-              "no\u00a0break"
-            ]
+            "examples": ["no\u00a0break"]
           },
           "joiner\u200dinside": {
             "type": "string",
             "description": "soft\u00adhyphen",
             "default": "no\u00a0break",
-            "examples": [
-              "word\u2060joiner"
-            ]
+            "examples": ["word\u2060joiner"]
           },
           "soft\u00adhyphen": {
             "type": "string",
             "description": "no\u00a0break",
             "default": "word\u2060joiner",
-            "examples": [
-              "annotation\ufff9"
-            ]
+            "examples": ["annotation\ufff9"]
           },
           "no\u00a0break": {
             "type": "string",
             "description": "word\u2060joiner",
             "default": "annotation\ufff9",
-            "examples": [
-              "tag\udb40\udc41"
-            ]
+            "examples": ["tag\udb40\udc41"]
           },
           "word\u2060joiner": {
             "type": "string",
             "description": "annotation\ufff9",
             "default": "tag\udb40\udc41",
-            "examples": [
-              "noncharacter\uffff"
-            ]
+            "examples": ["noncharacter\uffff"]
           },
           "annotation\ufff9": {
             "type": "string",
             "description": "tag\udb40\udc41",
             "default": "noncharacter\uffff",
-            "examples": [
-              "replacement\ufffd"
-            ]
+            "examples": ["replacement\ufffd"]
           },
           "tag\udb40\udc41": {
             "type": "string",
             "description": "noncharacter\uffff",
             "default": "replacement\ufffd",
-            "examples": [
-              "gr\u00f6\u00dfe"
-            ]
+            "examples": ["gr\u00f6\u00dfe"]
           },
           "noncharacter\uffff": {
             "type": "string",
             "description": "replacement\ufffd",
             "default": "gr\u00f6\u00dfe",
-            "examples": [
-              "groesse"
-            ]
+            "examples": ["groesse"]
           },
           "replacement\ufffd": {
             "type": "string",
             "description": "gr\u00f6\u00dfe",
             "default": "groesse",
-            "examples": [
-              "na\u00efve"
-            ]
+            "examples": ["na\u00efve"]
           },
           "gr\u00f6\u00dfe": {
             "type": "string",
             "description": "groesse",
             "default": "na\u00efve",
-            "examples": [
-              "nai\u0308ve"
-            ]
+            "examples": ["nai\u0308ve"]
           },
           "groesse": {
             "type": "string",
             "description": "na\u00efve",
             "default": "nai\u0308ve",
-            "examples": [
-              "\u540d\u524d"
-            ]
+            "examples": ["\u540d\u524d"]
           },
           "na\u00efve": {
             "type": "string",
             "description": "nai\u0308ve",
             "default": "\u540d\u524d",
-            "examples": [
-              "\u306a\u307e\u3048"
-            ]
+            "examples": ["\u306a\u307e\u3048"]
           },
           "nai\u0308ve": {
             "type": "string",
             "description": "\u540d\u524d",
             "default": "\u306a\u307e\u3048",
-            "examples": [
-              "\uc774\ub984"
-            ]
+            "examples": ["\uc774\ub984"]
           },
           "\u540d\u524d": {
             "type": "string",
             "description": "\u306a\u307e\u3048",
             "default": "\uc774\ub984",
-            "examples": [
-              "\u0438\u043c\u044f"
-            ]
+            "examples": ["\u0438\u043c\u044f"]
           },
           "\u306a\u307e\u3048": {
             "type": "string",
             "description": "\uc774\ub984",
             "default": "\u0438\u043c\u044f",
-            "examples": [
-              "\u03cc\u03bd\u03bf\u03bc\u03b1"
-            ]
+            "examples": ["\u03cc\u03bd\u03bf\u03bc\u03b1"]
           },
           "\uc774\ub984": {
             "type": "string",
             "description": "\u0438\u043c\u044f",
             "default": "\u03cc\u03bd\u03bf\u03bc\u03b1",
-            "examples": [
-              "\u0627\u0633\u0645"
-            ]
+            "examples": ["\u0627\u0633\u0645"]
           },
           "\u0438\u043c\u044f": {
             "type": "string",
             "description": "\u03cc\u03bd\u03bf\u03bc\u03b1",
             "default": "\u0627\u0633\u0645",
-            "examples": [
-              "\u05e9\u05dd"
-            ]
+            "examples": ["\u05e9\u05dd"]
           },
           "\u03cc\u03bd\u03bf\u03bc\u03b1": {
             "type": "string",
             "description": "\u0627\u0633\u0645",
             "default": "\u05e9\u05dd",
-            "examples": [
-              "\u0928\u093e\u092e"
-            ]
+            "examples": ["\u0928\u093e\u092e"]
           },
           "\u0627\u0633\u0645": {
             "type": "string",
             "description": "\u05e9\u05dd",
             "default": "\u0928\u093e\u092e",
-            "examples": [
-              "\u0e0a\u0e37\u0e48\u0e2d"
-            ]
+            "examples": ["\u0e0a\u0e37\u0e48\u0e2d"]
           },
           "\u05e9\u05dd": {
             "type": "string",
             "description": "\u0928\u093e\u092e",
             "default": "\u0e0a\u0e37\u0e48\u0e2d",
-            "examples": [
-              "\u0130stanbul"
-            ]
+            "examples": ["\u0130stanbul"]
           },
           "\u0928\u093e\u092e": {
             "type": "string",
             "description": "\u0e0a\u0e37\u0e48\u0e2d",
             "default": "\u0130stanbul",
-            "examples": [
-              "\ufb01rst"
-            ]
+            "examples": ["\ufb01rst"]
           },
           "\u0e0a\u0e37\u0e48\u0e2d": {
             "type": "string",
             "description": "\u0130stanbul",
             "default": "\ufb01rst",
-            "examples": [
-              "\u2167"
-            ]
+            "examples": ["\u2167"]
           },
           "\u0130stanbul": {
             "type": "string",
             "description": "\ufb01rst",
             "default": "\u2167",
-            "examples": [
-              "\u00b2"
-            ]
+            "examples": ["\u00b2"]
           },
           "\ufb01rst": {
             "type": "string",
             "description": "\u2167",
             "default": "\u00b2",
-            "examples": [
-              "\u00bd"
-            ]
+            "examples": ["\u00bd"]
           },
           "\u2167": {
             "type": "string",
             "description": "\u00b2",
             "default": "\u00bd",
-            "examples": [
-              "\ud835\udcd0"
-            ]
+            "examples": ["\ud835\udcd0"]
           },
           "\u00b2": {
             "type": "string",
             "description": "\u00bd",
             "default": "\ud835\udcd0",
-            "examples": [
-              "\ud83d\ude00"
-            ]
+            "examples": ["\ud83d\ude00"]
           },
           "\u00bd": {
             "type": "string",
             "description": "\ud835\udcd0",
             "default": "\ud83d\ude00",
-            "examples": [
-              "\ud83d\ude01"
-            ]
+            "examples": ["\ud83d\ude01"]
           },
           "\ud835\udcd0": {
             "type": "string",
             "description": "\ud83d\ude00",
             "default": "\ud83d\ude01",
-            "examples": [
-              "\ud83d\udc69\u200d\ud83d\udcbb"
-            ]
+            "examples": ["\ud83d\udc69\u200d\ud83d\udcbb"]
           },
           "\ud83d\ude00": {
             "type": "string",
             "description": "\ud83d\ude01",
             "default": "\ud83d\udc69\u200d\ud83d\udcbb",
-            "examples": [
-              "p\u0430ssword"
-            ]
+            "examples": ["p\u0430ssword"]
           },
           "\ud83d\ude01": {
             "type": "string",
             "description": "\ud83d\udc69\u200d\ud83d\udcbb",
             "default": "p\u0430ssword",
-            "examples": [
-              "password"
-            ]
+            "examples": ["password"]
           },
           "\ud83d\udc69\u200d\ud83d\udcbb": {
             "type": "string",
             "description": "p\u0430ssword",
             "default": "password",
-            "examples": [
-              "coding: us-ascii"
-            ]
+            "examples": ["coding: us-ascii"]
           },
           "p\u0430ssword": {
             "type": "string",
             "description": "password",
             "default": "coding: us-ascii",
-            "examples": [
-              "-*- coding: us-ascii -*-"
-            ]
+            "examples": ["-*- coding: us-ascii -*-"]
           },
           "password": {
             "type": "string",
             "description": "coding: us-ascii",
             "default": "-*- coding: us-ascii -*-",
-            "examples": [
-              "# coding=us-ascii"
-            ]
+            "examples": ["# coding=us-ascii"]
           },
           "coding: us-ascii": {
             "type": "string",
             "description": "-*- coding: us-ascii -*-",
             "default": "# coding=us-ascii",
-            "examples": [
-              "vim: set fileencoding=us-ascii :"
-            ]
+            "examples": ["vim: set fileencoding=us-ascii :"]
           },
           "-*- coding: us-ascii -*-": {
             "type": "string",
             "description": "# coding=us-ascii",
             "default": "vim: set fileencoding=us-ascii :",
-            "examples": [
-              "frozen_string_literal: true"
-            ]
+            "examples": ["frozen_string_literal: true"]
           },
           "# coding=us-ascii": {
             "type": "string",
             "description": "vim: set fileencoding=us-ascii :",
             "default": "frozen_string_literal: true",
-            "examples": [
-              "Frozen-String-Literal: true"
-            ]
+            "examples": ["Frozen-String-Literal: true"]
           },
           "vim: set fileencoding=us-ascii :": {
             "type": "string",
             "description": "frozen_string_literal: true",
             "default": "Frozen-String-Literal: true",
-            "examples": [
-              "-*- frozen_string_literal: true -*-"
-            ]
+            "examples": ["-*- frozen_string_literal: true -*-"]
           },
           "frozen_string_literal: true": {
             "type": "string",
             "description": "Frozen-String-Literal: true",
             "default": "-*- frozen_string_literal: true -*-",
-            "examples": [
-              "shareable_constant_value: literal"
-            ]
+            "examples": ["shareable_constant_value: literal"]
           },
           "Frozen-String-Literal: true": {
             "type": "string",
             "description": "-*- frozen_string_literal: true -*-",
             "default": "shareable_constant_value: literal",
-            "examples": [
-              "warn_indent: true"
-            ]
+            "examples": ["warn_indent: true"]
           },
           "-*- frozen_string_literal: true -*-": {
             "type": "string",
             "description": "shareable_constant_value: literal",
             "default": "warn_indent: true",
-            "examples": [
-              "user-id"
-            ]
+            "examples": ["user-id"]
           },
           "shareable_constant_value: literal": {
             "type": "string",
             "description": "warn_indent: true",
             "default": "user-id",
-            "examples": [
-              "user_id"
-            ]
+            "examples": ["user_id"]
           },
           "warn_indent: true": {
             "type": "string",
             "description": "user-id",
             "default": "user_id",
-            "examples": [
-              "userId"
-            ]
+            "examples": ["userId"]
           },
           "user-id": {
             "type": "string",
             "description": "user_id",
             "default": "userId",
-            "examples": [
-              "UserID"
-            ]
+            "examples": ["UserID"]
           },
           "user_id": {
             "type": "string",
             "description": "userId",
             "default": "UserID",
-            "examples": [
-              "user id"
-            ]
+            "examples": ["user id"]
           },
           "userId": {
             "type": "string",
             "description": "UserID",
             "default": "user id",
-            "examples": [
-              "user.id"
-            ]
+            "examples": ["user.id"]
           },
           "UserID": {
             "type": "string",
             "description": "user id",
             "default": "user.id",
-            "examples": [
-              "USER_ID"
-            ]
+            "examples": ["USER_ID"]
           },
           "user id": {
             "type": "string",
             "description": "user.id",
             "default": "USER_ID",
-            "examples": [
-              "_user_id"
-            ]
+            "examples": ["_user_id"]
           },
           "user.id": {
             "type": "string",
             "description": "USER_ID",
             "default": "_user_id",
-            "examples": [
-              "user_id_"
-            ]
+            "examples": ["user_id_"]
           },
           "USER_ID": {
             "type": "string",
             "description": "_user_id",
             "default": "user_id_",
-            "examples": [
-              " "
-            ]
+            "examples": [" "]
           },
           "_user_id": {
             "type": "string",
             "description": "user_id_",
             "default": " ",
-            "examples": [
-              ""
-            ]
+            "examples": [""]
           },
           "user_id_": {
             "type": "string",
             "description": " ",
             "default": "",
-            "examples": [
-              "one\ntwo"
-            ]
+            "examples": ["one\ntwo"]
           },
           " ": {
             "type": "string",
             "description": "",
             "default": "one\ntwo",
-            "examples": [
-              "one\r\ntwo"
-            ]
+            "examples": ["one\r\ntwo"]
           },
           "": {
             "type": "string",
             "description": "one\ntwo",
             "default": "one\r\ntwo",
-            "examples": [
-              "one\rtwo"
-            ]
+            "examples": ["one\rtwo"]
           }
         }
       },
@@ -2218,11 +2070,7 @@
             },
             "examples": [
               {
-                "trailing\n\n": [
-                  "  indented\n    more",
-                  null,
-                  1.5
-                ]
+                "trailing\n\n": ["  indented\n    more", null, 1.5]
               }
             ]
           },
@@ -2231,11 +2079,7 @@
             "items": {
               "type": "string"
             },
-            "default": [
-              "one\ntwo",
-              "one\r\ntwo",
-              "one\rtwo"
-            ]
+            "default": ["one\ntwo", "one\r\ntwo", "one\rtwo"]
           }
         }
       },

@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"data":null,"errors":[{"extensions":{"code":"GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED"},"message":"Query is too complex."}]},"headers":{},"status_code":200},"handler":{"body_schema":{"properties":{"query":{"type":"string"}},"required":["query"],"type":"object"},"method":"POST","middleware":null,"route":"/graphql"},"request":{"path":"/graphql"}}}

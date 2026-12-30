@@ -24,12 +24,7 @@
       "type": "string"
     }
   },
-  "required": [
-    "version",
-    "core",
-    "language_bindings",
-    "documentation_url"
-  ],
+  "required": ["version", "core", "language_bindings", "documentation_url"],
   "$defs": {
     "GeneratedOutput": {
       "description": "Generated artifact.",
@@ -63,10 +58,7 @@
           }
         }
       },
-      "required": [
-        "input",
-        "outputs"
-      ]
+      "required": ["input", "outputs"]
     },
     "LanguageSupport": {
       "description": "Package and tool support of one language.",
@@ -119,37 +111,17 @@
           ]
         }
       },
-      "required": [
-        "id",
-        "name",
-        "registry",
-        "package",
-        "install",
-        "has_generator",
-        "has_scaffold",
-        "generates"
-      ]
+      "required": ["id", "name", "registry", "package", "install", "has_generator", "has_scaffold", "generates"]
     },
     "SpecInput": {
       "description": "Kind of schema that code is generated from.",
       "type": "string",
-      "enum": [
-        "openapi",
-        "asyncapi",
-        "openrpc",
-        "graphql",
-        "protobuf",
-        "sql"
-      ]
+      "enum": ["openapi", "asyncapi", "openrpc", "graphql", "protobuf", "sql"]
     },
     "SupportTier": {
       "description": "Support tier of a binding for 1.0 (ADR 0026).",
       "type": "string",
-      "enum": [
-        "stable",
-        "preview",
-        "experimental"
-      ]
+      "enum": ["stable", "preview", "experimental"]
     }
   }
 }

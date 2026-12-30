@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"code":"bad_request","detail":"Invalid JSON in request body","status":400,"title":"Bad Request","type":"https://goldziher.github.io/spikard/errors/bad-request"},"headers":{},"status_code":400},"handler":{"body_schema":{"type":["object","null"]},"method":"POST","middleware":null,"route":"/items/"},"request":{"path":"/items/"}}}

@@ -24,6 +24,8 @@ class App {
   }
   /**
    * Set the server configuration.
+   *
+   * The hooks registered on the application stay. They run after those of [`ServerConfig
    */
   config(config) {
     this._config = config;
@@ -36,7 +38,8 @@ class App {
    *
    * # Errors
    *
-   * Returns an error if route construction fails or if the handler registration fails.
+   * Returns an error if route construction fails, or if the route has tool metadata that is not valid or
+   * that the route cannot carry. Two routes with the same tool name are an error when the router is built.
    */
   route(builder) {
     return (fn) => {
@@ -181,22 +184,25 @@ class App {
    * Run the HTTP server using the configured routes.
    *
    * Emits one `info` event, `server started`, with the bound address, the port and
-   * `route_count`. An attached Axum router counts as one route. The application installs the
-   * `tracing` subscriber; without one the event is discarded.
+   * `route_count`. An SSE route, a WebSocket route and an attached Axum router count as one
+   * route each. The application installs the `tracing` subscriber; without one the event is
+   * discarded.
+   *
+   * SIGINT and SIGTERM stop the server, unless [`ServerConfig
    *
    * # Errors
    *
-   * Returns an error if server construction or execution fails.
+   * Returns an error if server construction or execution fails, or if two routes have the same tool name.
    */
-  async run() {
-    return await this._app.nativeRun();
+  async run(signal) {
+    return await this._app.nativeRun(signal);
   }
   /**
    * Build the underlying Axum router.
    *
    * # Errors
    *
-   * Returns an error if server or router construction fails.
+   * Returns an error if server or router construction fails, or if two routes have the same tool name.
    */
   into_router() {
     return this._app.nativeIntoRouter();

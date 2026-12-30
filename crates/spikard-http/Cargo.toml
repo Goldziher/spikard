@@ -95,6 +95,13 @@ urlencoding = "2.1"
 utoipa.workspace = true
 uuid = "1.30"
 
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# A client that sees the frames of the connection, for the HTTP/2 settings of gRPC
+h2 = "0.4"
+tokio = { workspace = true, features = ["test-util"] }
+# The library itself has no use for the feature `trace`; a test checks that such a layer of an application is safe
+tower-http = { workspace = true, features = ["trace"] }
+
 [dev-dependencies]
 chrono = "0.4"
 criterion = { workspace = true, features = ["async_tokio"] }
@@ -104,13 +111,6 @@ matchit = "=0.8.4"
 proptest.workspace = true
 tempfile = "3.27"
 tracing-subscriber.workspace = true
-
-[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-# A client that sees the frames of the connection, for the HTTP/2 settings of gRPC
-h2 = "0.4"
-tokio = { workspace = true, features = ["test-util"] }
-# The library itself has no use for the feature `trace`; a test checks that such a layer of an application is safe
-tower-http = { workspace = true, features = ["trace"] }
 
 [[test]]
 name = "grpc_server_integration"

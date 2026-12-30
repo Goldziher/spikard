@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"reason":"obsolete"},"headers":{},"status_code":200},"handler":{"body_schema":{"additionalProperties":false,"properties":{"reason":{"type":"string"}},"required":["reason"],"type":"object"},"method":"DELETE","middleware":null,"route":"/items/{id}"},"request":{"path":"/items/1"}}}
