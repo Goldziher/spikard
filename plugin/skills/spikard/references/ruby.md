@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:b11931fc2f20029a3960ea9b52c87ade4636d201fa36c87706a757c730a3efc3
-Source-Hash: blake3:5ab7f1ca11ae1ddd31006e8c78bb7f0b0488c25e0202b2305d2d8cb2169b29f1
+Content-Hash: blake3:cfc22f7f6c013263b2cba5bbed627f4e6c6bc5e6495caf7e87e8f5f151d90bc1
+Source-Hash: blake3:8b4dc1e2006585863d522d9aa11c94976716de45897e0436dbd016ddc2352e1a
 Schema-Version: v1
 -->
 
@@ -20,7 +20,7 @@ Run a program with `ruby app.rb`. It listens on `http://127.0.0.1:8000`.
 ```ruby
 require 'spikard'
 
-app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
+app = Spikard::App.new(config: { port: Integer(ENV.fetch('PORT', '8000')) })
 
 app.get('/hello/{name}') do |name:|
   { message: "Hello, #{name}!" }
@@ -53,7 +53,7 @@ class Order < Dry::Struct
   attribute :quantity, Types::Integer
 end
 
-app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
+app = Spikard::App.new(config: { port: Integer(ENV.fetch('PORT', '8000')) })
 
 # An invalid body gets a 422 response and never reaches the handler.
 app.post('/orders', body: Order) do |order|
@@ -84,7 +84,7 @@ jwt = Spikard::JwtConfig.new(key: Spikard::JwtKeySourceSecret.new(secret: requir
 api_key = Spikard::ApiKeyConfig.new(keys: [required_env('API_KEY')], header_name: 'x-api-key')
 admins = Spikard::AuthorizationConfig.new(required_roles: ['admin'])
 
-app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
+app = Spikard::App.new(config: { port: Integer(ENV.fetch('PORT', '8000')) })
 
 app.get('/account', middleware: { jwt_auth: jwt }) do
   { plan: 'free' }
@@ -129,7 +129,7 @@ def not_found
   problem(404, 'https://example.com/problems/no-order', 'Order Not Found', 'There is no such order')
 end
 
-app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
+app = Spikard::App.new(config: { port: Integer(ENV.fetch('PORT', '8000')) })
 
 app.get('/orders/{order_id}') do |order_id:|
   status = ORDERS[order_id]
@@ -182,7 +182,7 @@ module Calculator
   end
 end
 
-app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
+app = Spikard::App.new(config: { port: Integer(ENV.fetch('PORT', '8000')) })
 
 app.post('/sum', body: Numbers, &Calculator.method(:add))
 

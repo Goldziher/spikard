@@ -127,6 +127,7 @@ pub enum GraphQLError {
     InternalError(String),
 }
 
+impl GraphQLError {
     /// How long the caller must wait before a retry, for an error that says so
     #[must_use]
     pub const fn retry_after(&self) -> Option<Duration> {
@@ -136,7 +137,6 @@ pub enum GraphQLError {
         }
     }
 
-impl GraphQLError {
     /// Convert error to HTTP status code
     ///
     /// Maps GraphQL error types to appropriate HTTP status codes:
