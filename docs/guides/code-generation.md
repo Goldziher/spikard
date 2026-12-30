@@ -467,15 +467,15 @@ input UpdateUserInput {
 
 For Python, `types` writes a `msgspec` struct for each object and input type, an enum for each GraphQL enum, and a type alias for each scalar, union and interface. The alias of an interface is the union of the object types that implement it; an interface that no object type implements is a struct. `resolvers` writes one `resolve_<field>` function for each query and mutation field, and each raises `NotImplementedError` until you implement it. A field name that more than one root type has gets the operation in the function name, for example `resolve_query_user` and `resolve_mutation_user`. `schema` writes the schema text and an executable schema for `ariadne`, which you install yourself.
 
-For Ruby, the output needs the `graphql` gem, which you install yourself. `types` writes the module `Types`, `resolvers` writes `QueryType`, `MutationType` and `SubscriptionType` with their fields and one method for each field, and `schema` writes `AppSchema`. Load the files in that order. A field that has the name of a built-in method gets an underscore in the name of its method, for example `hash_`. If a field returns a union or an interface, define `AppSchema.resolve_type` yourself. A schema with subscriptions also needs a subscription backend, which you add yourself with `AppSchema.use(...)`.
+For Ruby, the output needs the `graphql` gem, which you install yourself. `types` writes the module `Types`, `resolvers` writes `QueryType`, `MutationType` and `SubscriptionType` with their fields and one method for each field, and `schema` writes `AppSchema`. Load the files in that order. A field that has the name of a built-in method gets an underscore in the name of its method, for example `hash_`. For a schema with a union or an interface, `schema` writes `AppSchema.resolve_type`, which raises `NotImplementedError` until you define it again in a file that you load after the schema. A schema with subscriptions also needs a subscription backend, which you add yourself with `AppSchema.use(...)`.
 
 The Elixir router runs one root field per request and takes its arguments from variables. It answers with an error for more than one root field, a fragment or a directive at the root, an argument that is not a variable, and a default value for a variable. It returns the whole result of the resolver, without applying the selection.
 
 With the target `all`, everything is in one file. With the other targets, some files [import from each other](#other-protocols).
 
 ```bash
-spikard generate graphql schema.graphql --lang python --target types --stdout > ./generated/types.py
-spikard generate graphql schema.graphql --lang python --target resolvers --stdout > ./generated/resolvers.py
+spikard generate graphql schema.graphql --lang python --target types --out ./generated
+spikard generate graphql schema.graphql --lang python --target resolvers --out ./generated
 ```
 
 ### Scalars and defaults
@@ -485,6 +485,8 @@ The schema text that the generator writes declares every scalar that your schema
 For Rust, the generated schema has the default values of arguments and input fields. A default of an input object or of a custom scalar is left out, and a comment in the code names it.
 
 For Rust, each query, mutation and subscription resolver returns an `async_graphql::Error` with the message `not implemented` until you implement it. The client gets a GraphQL error response.
+
+In Python, an argument whose name Python or the resolver already uses, such as `class` or `info`, has another parameter name, such as `class_` or `info2`. The schema module passes the argument to it. In Rust, two names that become one identifier, such as `userName` and `user_name` in one type, are an error that names both.
 
 ### Integration
 
@@ -735,14 +737,9 @@ The files have the same owners. [AsyncAPI](#asyncapi-code-generation) gets the m
 
 ### Other protocols
 
-`graphql` writes `graphql_schema.<extension>` and `protobuf` writes `protobuf_services.<extension>`. `graphql` with `--lang ruby` also writes an `.rbs` file beside it for the targets `all`, `types` and `schema`. `sql` writes three JSON files. The extensions are `py`, `ts`, `rs`, `rb`, `php` and `ex`.
+`graphql` names its file after `--target`: `types.<extension>`, `resolvers.<extension>` or `schema.<extension>`, and `graphql_schema.<extension>` for `all`. `protobuf` writes `protobuf_services.<extension>`. `graphql` with `--lang ruby` also writes an `.rbs` file with the same name beside it for the targets `all`, `types` and `schema`; the target `rbs` alone writes `graphql_schema.rbs`. `sql` writes three JSON files. The extensions are `py`, `ts`, `rs`, `rb`, `php` and `ex`.
 
-To choose the file names of `graphql` and `protobuf`, or to split their output, print each part:
-
-```bash
-spikard generate graphql schema.graphql --lang python --target types --stdout > ./generated/types.py
-spikard generate graphql schema.graphql --lang python --target resolvers --stdout > ./generated/resolvers.py
-```
+To choose the file names of `protobuf`, or to split its output, print each part with `--stdout`.
 
 Some outputs import from the others, so the files need these names:
 

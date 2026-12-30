@@ -572,6 +572,13 @@ fn render_graphql(workspace: &Workspace, request: &GenerateGraphqlRequest) -> Re
     } else {
         language.file_extension()
     };
+    // The files of a split output import each other by these names.
+    let stem = match request.target {
+        GraphqlTarget::Types => "types",
+        GraphqlTarget::Resolvers => "resolvers",
+        GraphqlTarget::Schema => "schema",
+        GraphqlTarget::All | GraphqlTarget::Rbs => "graphql_schema",
+    };
     render(
         workspace,
         &CodegenRequest {
@@ -579,7 +586,7 @@ fn render_graphql(workspace: &Workspace, request: &GenerateGraphqlRequest) -> Re
             schema_kind: SchemaKind::GraphQL,
             target: CodegenTargetKind::GraphQL {
                 language: language.into(),
-                output: destination(workspace, &request.options)?.file("graphql_schema", extension),
+                output: destination(workspace, &request.options)?.file(stem, extension),
                 target: request.target.as_str().to_string(),
             },
             dto: None,
@@ -975,6 +982,25 @@ mod tests {
         let result =
             generate_graphql(&workspace, &graphql(json!({ "language": "ruby", "target": "rbs" }))).expect("signatures");
         assert_eq!(paths(result), [workspace.root().join("generated/graphql_schema.rbs")]);
+    }
+
+    #[test]
+    fn each_target_has_its_own_file_name() {
+        let (_directory, workspace) = graphql_project();
+        for (target, file) in [
+            ("types", "types.py"),
+            ("resolvers", "resolvers.py"),
+            ("schema", "schema.py"),
+            ("all", "graphql_schema.py"),
+        ] {
+            let request = graphql(json!({ "language": "python", "target": target }));
+            let result = generate_graphql(&workspace, &request).expect("generate");
+            assert_eq!(
+                paths(result),
+                [workspace.root().join("generated").join(file)],
+                "{target}"
+            );
+        }
     }
 
     #[test]

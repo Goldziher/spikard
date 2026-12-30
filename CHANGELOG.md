@@ -14,8 +14,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Breaking
 
+- `spikard generate graphql` names its file after `--target`: `types`, `resolvers` or `schema`. Only `all` and `rbs` still write `graphql_schema`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-file-names))
 - `spikard generate jsonrpc` writes an RFC 9457 problem document with a registered `code` as the `data` of every error that the dispatcher makes, and the `-32602` document lists what failed in `errors`. The generated Rust code needs `tracing` among the dependencies of your crate, and logs a result that cannot be serialized. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#json-rpc-error-data))
-
 - Every HTTP error that the server makes is an `application/problem+json` document with a registered `code`. This replaces empty and plain-text bodies, `{"error": ...}` and `{"detail": ...}`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
 - A 401 has one fixed detail and a `WWW-Authenticate` header; it no longer says which check failed. The server logs the reason, in the events `JWT authentication failed` and `API key authentication failed`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
 - The body of a 500 from a handler or a hook, and `error.data.details` of a failed JSON-RPC call, no longer contain the text of the failure. The server logs it. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
@@ -203,6 +203,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- GraphQL code generation: Python resolvers get arguments with reserved names such as `class`, the Rust generator refuses names that collide, such as `userName` and `user_name` in one type, `repeatable` stays in the emitted schema, and the Ruby schema has a `resolve_type` stub.
 - Rust: `RequestContext::raw_query_params` returns the query on a route without a parameter schema. It was empty there.
 - The projects of `spikard init` for Python, TypeScript, Ruby, PHP and Elixir use the `App` of their package. They named classes and functions that the packages do not have, and the Ruby route `/echo` answered with an error. `pnpm start` finds the compiled files of the TypeScript project. ([#295](https://github.com/Goldziher/spikard/issues/295))
 - `POST /asyncapi/parse` and `POST /asyncapi/validate` accept an AsyncAPI document in which the example payload of a message is an array or another value that is not an object.

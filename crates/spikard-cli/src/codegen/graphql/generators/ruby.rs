@@ -120,6 +120,9 @@ impl RubyGenerator {
         for (name, _) in &roots {
             rbs.push_str(&format!("  def self.{}: () -> Class\n", name.to_lowercase()));
         }
+        if has_abstract_types(schema) {
+            rbs.push_str("  def self.resolve_type: (untyped, untyped, untyped) -> untyped\n");
+        }
         rbs.push_str("end\n");
 
         Ok(rbs)
@@ -599,6 +602,9 @@ impl GraphQLGenerator for RubyGenerator {
             let constants: Vec<String> = implementors.iter().map(|name| type_constant(name, schema)).collect();
             code.push_str(&format!("  orphan_types {}\n", constants.join(", ")));
         }
+        if has_abstract_types(schema) {
+            code.push_str(RESOLVE_TYPE);
+        }
         code.push_str("end\n\n");
 
         code.push_str("# GraphQL Schema Definition Language (SDL)\n");
@@ -622,6 +628,21 @@ impl GraphQLGenerator for RubyGenerator {
     fn generate_type_signatures(&self, schema: &GraphQLSchema) -> Result<String> {
         self.generate_rbs_signatures(schema)
     }
+}
+
+/// graphql-ruby asks the schema for the type of an object behind a union or an interface.
+const RESOLVE_TYPE: &str = r"
+  # Return the class of the type of `_object`, for a field that returns a union or an interface.
+  def self.resolve_type(_abstract_type, _object, _context)
+    raise NotImplementedError, 'Implement AppSchema.resolve_type'
+  end
+";
+
+fn has_abstract_types(schema: &GraphQLSchema) -> bool {
+    schema
+        .types
+        .values()
+        .any(|type_def| matches!(type_def.kind, TypeKind::Union | TypeKind::Interface))
 }
 
 fn method_identifier(name: &str) -> String {
