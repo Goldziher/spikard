@@ -26,7 +26,7 @@ use tokio::runtime::Runtime;
 ///   request path, and on Windows also the target of a symlink. See `allow_well_known`.
 /// - A symlink is followed only if its target is inside `directory`. See `allow_external_symlinks`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct StaticFilesConfig {
     /// Directory path to serve
     ///
@@ -53,6 +53,8 @@ pub struct StaticFilesConfig {
     #[serde(default)]
     pub allow_external_symlinks: bool,
 }
+
+spikard_core::name_unknown_fields!(StaticFilesConfig);
 
 /// `directory` and `route_prefix` have no usable default: the server does not start until both are set.
 impl Default for StaticFilesConfig {
@@ -93,7 +95,7 @@ pub enum ResponseValidationMode {
 /// For a size, a timeout or `max_connections`, `None` stands for the documented default and `Some(0)` turns the limit
 /// off.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct ServerConfig {
     /// Host to bind to
     pub host: String,
@@ -217,6 +219,8 @@ pub struct ServerConfig {
     #[cfg_attr(alef, alef(skip))]
     pub di_container: Option<std::sync::Arc<spikard_core::di::DependencyContainer>>,
 }
+
+spikard_core::name_unknown_fields!(ServerConfig);
 
 impl Default for ServerConfig {
     fn default() -> Self {

@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 /// AsyncAPI HTTP endpoint configuration
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AsyncApiConfig {
     /// Serve GET /asyncapi.json (default: false)
     pub enabled: bool,
@@ -39,6 +39,8 @@ pub struct AsyncApiConfig {
     #[serde(default)]
     pub enable_dev_endpoints: bool,
 }
+
+spikard_core::name_unknown_fields!(AsyncApiConfig);
 
 /// State shared across AsyncAPI HTTP handlers
 #[derive(Clone)]

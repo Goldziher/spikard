@@ -1,5 +1,6 @@
 //! Authentication settings, used unchanged for a whole server and for one route.
 
+use crate::name_the_type;
 use crate::secret::{REDACTED, SecretString, deserialize_plain};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -30,7 +31,7 @@ fn serialize_no_keys<S: Serializer>(_: &[SecretString], serializer: S) -> Result
 /// assert!(!format!("{config:?}").contains("a-32-byte-secret-from-the-environment"));
 /// ```
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct JwtConfig {
     /// Signature algorithm a token must use
     pub algorithm: JwtAlgorithm,
@@ -44,6 +45,8 @@ pub struct JwtConfig {
     /// Clock difference in seconds to tolerate for the expiry and not-before times
     pub leeway_secs: u64,
 }
+
+crate::name_unknown_fields!(JwtConfig);
 
 impl JwtConfig {
     /// Verify HS256 signatures with a shared secret of at least 32 bytes.
@@ -253,7 +256,7 @@ impl<'de> Deserialize<'de> for JwtKeySource {
         if !value.is_object() {
             return Err(D::Error::custom("invalid JWT key, expected an object with a `type`"));
         }
-        Fields::deserialize(value).map_err(D::Error::custom)
+        Fields::deserialize(value).map_err(|error| D::Error::custom(name_the_type(error, "JwtKeySource")))
     }
 }
 
@@ -317,7 +320,7 @@ impl<'de> Deserialize<'de> for ApiKeyConfig {
             keys,
             header_name,
             query_parameter,
-        } = Fields::deserialize(deserializer)?;
+        } = Fields::deserialize(deserializer).map_err(|error| name_the_type(error, "ApiKeyConfig"))?;
         Ok(Self {
             keys,
             header_name,

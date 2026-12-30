@@ -96,7 +96,7 @@ impl std::str::FromStr for Method {
 
 /// CORS configuration for a route
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct CorsConfig {
     pub allowed_origins: Vec<String>,
     pub allowed_methods: Vec<String>,
@@ -118,6 +118,8 @@ pub struct CorsConfig {
     #[cfg_attr(alef, alef(skip))]
     pub headers_joined_cache: OnceLock<String>,
 }
+
+crate::name_unknown_fields!(CorsConfig);
 
 impl CorsConfig {
     /// Get the cached joined methods string for preflight responses
@@ -283,7 +285,7 @@ impl Default for RouteMetadata {
 
 /// Compression configuration shared across runtimes
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct CompressionConfig {
     /// Enable gzip compression
     #[serde(default = "default_true")]
@@ -302,6 +304,8 @@ pub struct CompressionConfig {
     #[serde(default = "default_compression_quality")]
     pub quality: u32,
 }
+
+crate::name_unknown_fields!(CompressionConfig);
 
 const fn default_true() -> bool {
     true
@@ -331,7 +335,7 @@ impl Default for CompressionConfig {
 /// On the server configuration a limit that is `None` has the default below. On a route it has the
 /// limit of the server. `Some(0)` turns a limit off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct MultipartConfig {
     /// Maximum number of parts, files and text fields together (default: 100). More answer 413
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -349,6 +353,8 @@ pub struct MultipartConfig {
     pub max_filename_length: Option<u32>,
 }
 
+crate::name_unknown_fields!(MultipartConfig);
+
 /// Rate limit: `requests` requests per `period_ms` milliseconds for each client.
 ///
 /// Every key owns a bucket that holds `burst` requests. A request takes one, and the bucket refills
@@ -359,7 +365,7 @@ pub struct MultipartConfig {
 /// The server refuses to start when a value is zero, or when the period is too short or too long for
 /// the number of requests.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct RateLimitConfig {
     /// Number of requests that one key may send per `period_ms`. The default is 100.
     pub requests: u32,
@@ -375,6 +381,8 @@ pub struct RateLimitConfig {
     /// address leaves the table once it has been idle long enough for its bucket to be full again.
     pub max_keys: Option<u32>,
 }
+
+crate::name_unknown_fields!(RateLimitConfig);
 
 impl Default for RateLimitConfig {
     fn default() -> Self {

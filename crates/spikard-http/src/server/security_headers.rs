@@ -16,7 +16,7 @@ const SECONDS_PER_YEAR: u64 = 31_536_000;
 /// The server always sends `X-Content-Type-Options: nosniff`, whatever this configuration says. A
 /// header listed here is sent only when it is set, and never replaces one that a handler has set.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct SecurityHeadersConfig {
     /// `Strict-Transport-Security`. Browsers ignore it on plain HTTP, so it needs a proxy that
     /// terminates TLS.
@@ -30,9 +30,11 @@ pub struct SecurityHeadersConfig {
     pub referrer_policy: Option<ReferrerPolicy>,
 }
 
+spikard_core::name_unknown_fields!(SecurityHeadersConfig);
+
 /// HTTP Strict Transport Security settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct HstsConfig {
     /// How long a browser uses HTTPS only, in seconds. `0` makes it forget the host.
     pub max_age_secs: u64,
@@ -42,6 +44,8 @@ pub struct HstsConfig {
     /// `max_age_secs` of at least one year.
     pub preload: bool,
 }
+
+spikard_core::name_unknown_fields!(HstsConfig);
 
 impl Default for HstsConfig {
     fn default() -> Self {

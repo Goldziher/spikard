@@ -28,7 +28,7 @@ const NO_STORE: &str = "no-store";
 /// Both answer `GET` without credentials. An orchestrator asks the first one whether to restart the server, and the second
 /// one whether to send it requests.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct HealthConfig {
     /// Path that answers 200 for as long as the server runs (default: `/livez`)
     pub liveness_path: String,
@@ -38,6 +38,8 @@ pub struct HealthConfig {
     /// Milliseconds that a readiness check may take (default: 2000). A slower one counts as failed. 0 turns the limit off
     pub check_timeout_ms: Option<u64>,
 }
+
+spikard_core::name_unknown_fields!(HealthConfig);
 
 impl Default for HealthConfig {
     fn default() -> Self {

@@ -70,9 +70,17 @@ fn every_configuration_type_names_an_unknown_field() {
         for mut form in forms {
             form["surprise"] = json!(1);
             let error = parse(form.clone()).expect_err(name);
-            assert!(error.contains("unknown field `surprise`"), "{name} {form}: {error}");
+            let expected = format!("{name}: unknown field `surprise`");
+            assert!(error.starts_with(&expected), "{name} {form}: {error}");
         }
     }
+}
+
+#[test]
+fn a_nested_unknown_field_names_only_the_type_that_has_it() {
+    let error = parse::<ServerConfig>(json!({ "compression": { "gzipp": true } })).expect_err("an unknown field");
+
+    assert!(error.starts_with("CompressionConfig: unknown field `gzipp`"), "{error}");
 }
 
 #[test]

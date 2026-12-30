@@ -14,7 +14,7 @@ const DEFAULT_BUFFER: u32 = 16;
 ///
 /// `ServerConfig::sse` applies to each route that has no settings of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct SseConfig {
     /// Time without an event in milliseconds after which the server sends a comment, so that a proxy keeps the connection
     /// open. `None` is 15 seconds, `Some(0)` sends none. A comment does not reset `ServerConfig::stream_idle_timeout_ms`.
@@ -27,6 +27,8 @@ pub struct SseConfig {
     /// no limit.
     pub max_connections: Option<u32>,
 }
+
+spikard_core::name_unknown_fields!(SseConfig);
 
 impl Default for SseConfig {
     fn default() -> Self {

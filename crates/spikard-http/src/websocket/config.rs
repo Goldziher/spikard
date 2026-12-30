@@ -17,7 +17,7 @@ const DEFAULT_PING_INTERVAL_MS: u64 = 30_000;
 ///
 /// `ServerConfig::websocket` applies to each route that has no settings of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct WebSocketConfig {
     /// Largest frame from a client in bytes; a larger one closes the connection with code 1009. `None` is 64 KiB,
     /// `Some(0)` is no limit.
@@ -41,6 +41,8 @@ pub struct WebSocketConfig {
     /// accepted, without a subprotocol.
     pub subprotocols: Vec<String>,
 }
+
+spikard_core::name_unknown_fields!(WebSocketConfig);
 
 impl Default for WebSocketConfig {
     fn default() -> Self {

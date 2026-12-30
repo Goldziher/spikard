@@ -146,7 +146,7 @@ defmodule Spikard.Server do
   # The port of a server that was killed closes only after the process is gone, so the server that a
   # supervisor starts in its place can find it in use. Each failed start would count as a restart.
   #
-  # An invalid configuration raises. Here that is the reason of the failed start.
+  # An invalid configuration raises. Here its exception is the reason of the failed start.
   defp start_listener(command, attempts \\ @bind_attempts) do
     case Native.app_run(command) do
       {:error, {_reason, true}} when attempts > 1 ->
@@ -160,8 +160,16 @@ defmodule Spikard.Server do
         {:ok, listener}
     end
   rescue
-    error in ErlangError -> {:error, error}
+    error in ErlangError -> {:error, configuration_error(error)}
   end
+
+  # An invalid server configuration is an argument error.
+  @doc false
+  @spec configuration_error(Exception.t()) :: Exception.t()
+  def configuration_error(%ErlangError{original: "invalid server configuration: " <> _ = message}),
+    do: %ArgumentError{message: message}
+
+  def configuration_error(error), do: error
 
   # `Task` logs every reason but these: it takes a normal end or a shutdown as intended, and a killed
   # process cannot log. The erlang module needs no `:logger` application.

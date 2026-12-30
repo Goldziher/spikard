@@ -11,6 +11,7 @@ pub mod di;
 mod host_exception;
 pub mod http;
 pub mod lifecycle;
+mod named_fields;
 pub mod parameters;
 pub mod problem;
 pub mod problem_code;
@@ -38,6 +39,8 @@ pub use lifecycle::{
     ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, LifecycleHookPhase, LifecycleHooks,
     LifecycleHooksBuilder, RequestHook, ResponseHook, error_hook, request_hook, response_hook,
 };
+#[doc(hidden)]
+pub use named_fields::name_the_type;
 pub use parameters::ParameterValidator;
 pub use problem::{ProblemDetails, ProblemFieldError};
 pub use problem_code::ProblemCode;

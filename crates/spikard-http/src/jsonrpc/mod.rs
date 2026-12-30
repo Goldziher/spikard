@@ -19,7 +19,7 @@ pub(crate) use dispatch::JsonRpcDispatcher;
 
 /// JSON-RPC server configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct JsonRpcConfig {
     /// Enable JSON-RPC endpoint
     #[serde(default)]
@@ -34,6 +34,8 @@ pub struct JsonRpcConfig {
     #[serde(default = "default_max_batch_size")]
     pub max_batch_size: usize,
 }
+
+spikard_core::name_unknown_fields!(JsonRpcConfig);
 
 fn default_endpoint_path() -> String {
     "/rpc".to_string()

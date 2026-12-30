@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 /// Configuration for in-process background task execution.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(remote = "Self", default, deny_unknown_fields)]
 pub struct BackgroundTaskConfig {
     /// Whether the server starts a background task executor at router-construction time.
     ///
@@ -28,6 +28,8 @@ pub struct BackgroundTaskConfig {
     pub max_concurrent_tasks: usize,
     pub drain_timeout_secs: u64,
 }
+
+spikard_core::name_unknown_fields!(BackgroundTaskConfig);
 
 impl Default for BackgroundTaskConfig {
     fn default() -> Self {
