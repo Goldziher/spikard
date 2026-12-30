@@ -26,6 +26,7 @@ use tokio::runtime::Runtime;
 ///   request path, and on Windows also the target of a symlink. See `allow_well_known`.
 /// - A symlink is followed only if its target is inside `directory`. See `allow_external_symlinks`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StaticFilesConfig {
     /// Directory path to serve
     ///
@@ -92,7 +93,7 @@ pub enum ResponseValidationMode {
 /// For a size, a timeout or `max_connections`, `None` stands for the documented default and `Some(0)` turns the limit
 /// off.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct ServerConfig {
     /// Host to bind to
     pub host: String,
