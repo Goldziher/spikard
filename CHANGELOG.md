@@ -14,6 +14,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Breaking
 
+- The Rust code of `spikard generate asyncapi` creates one handler for each connection from its `WebSocketContext` or `SseContext`. `Handlers` has an associated type and a factory for each channel, and a trait for each channel replaces its method. A WebSocket handler gets the `WebSocketSender`, and every SSE client gets all events of its own handler. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#generated-rust-asyncapi-handlers))
 - Every HTTP error that the server makes is an `application/problem+json` document with a registered `code`. This replaces empty and plain-text bodies, `{"error": ...}` and `{"detail": ...}`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
 - A 401 has one fixed detail and a `WWW-Authenticate` header; it no longer says which check failed. The server logs the reason, in the events `JWT authentication failed` and `API key authentication failed`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
 - The body of a 500 from a handler or a hook, and the error object of a failed JSON-RPC call, no longer contain the text of the failure. The server logs it. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
