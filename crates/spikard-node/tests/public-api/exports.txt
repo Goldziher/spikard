@@ -5,6 +5,7 @@ JwtAlgorithm
 LifecycleHookPhase
 RateLimitKey
 ReferrerPolicy
+ResponseValidationMode
 TestClient
 authorizationConfigDefault
 backgroundJobMetadataDefault
@@ -12,7 +13,7 @@ backgroundTaskConfigDefault
 compressionConfigDefault
 corsConfigDefault
 fullSchemaConfigDefault
-grpcConfigDefault
+healthConfigDefault
 hstsConfigDefault
 jsonRpcConfigDefault
 openApiConfigDefault
@@ -28,6 +29,7 @@ queryOnlyConfigDefault
 rateLimitConfigDefault
 responseDefault
 schemaConfigDefault
+schemaConfigDevelopment
 schemaFull
 schemaFullAsync
 schemaQueryMutation
@@ -35,4 +37,7 @@ schemaQueryMutationAsync
 schemaQueryOnly
 schemaQueryOnlyAsync
 serverConfigDefault
+serverConfigDevelopment
+sseConfigDefault
 staticFilesConfigDefault
+webSocketConfigDefault

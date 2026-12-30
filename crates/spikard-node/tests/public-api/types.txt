@@ -10,8 +10,8 @@ ContactInfo
 CorsConfig
 FullSchemaConfig
 GraphQLSubscriptionSnapshot
-GrpcConfig
 Handler
+HealthConfig
 HstsConfig
 JsonRpcConfig
 JsonRpcMethodInfo
@@ -47,6 +47,7 @@ SecuritySchemeInfo
 ServerConfig
 ServerInfo
 SnapshotError
+SseConfig
 StaticFilesConfig
 TestingSseEvent
 ThrownAppError
@@ -58,4 +59,5 @@ TypedResponse
 UploadFile
 ValidateRequest
 ValidationResponse
+WebSocketConfig
 WebSocketMessage

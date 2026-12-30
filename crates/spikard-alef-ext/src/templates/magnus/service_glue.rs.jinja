@@ -346,6 +346,7 @@ pub fn app_into_router(ruby: &Ruby, args: &[Value]) -> Result<(), Error> {
     let calls = Arc::new(WorkQueue::new(NonZeroUsize::MIN));
     build_app(ruby, builders, config, &calls)?
         .into_router()
+        .map(drop)
         .map_err(|error| runtime_error(ruby, error.to_string()))?;
     Ok(())
 }
