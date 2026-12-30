@@ -425,8 +425,9 @@ def replaced_suites(target: Path) -> list[dict[str, str]]:
     alef = tomllib.loads((REPO_ROOT / "alef.toml").read_text(encoding="utf-8"))
     rules = alef["workspace"]["sync"]["text_replacements"]
     for rule in rules:
-        # The regex crate writes a group as `${1}`. ~keep
-        replacement = re.sub(r"\$\{(\d+)\}", r"\\g<\1>", rule["replace"])
+        # The regex crate writes a group as `${1}` and a dollar sign as `$$`; a backslash stands for itself. ~keep
+        template = rule["replace"].replace("\\", "\\\\")
+        replacement = re.sub(r"\$(\$)|\$\{(\d+)\}", lambda found: found[1] or rf"\g<{found[2]}>", template)
         matches = 0
         for source in REPO_ROOT.glob(rule["path"]):
             copy = target / source.relative_to(REPO_ROOT)
@@ -451,8 +452,10 @@ def test_no_committed_suite_has_a_default_address(language: str, tree: str) -> N
 def test_the_replacements_remove_every_default_address(tmp_path: Path) -> None:
     paths = {rule["path"] for rule in replaced_suites(tmp_path)}
 
-    # This crate renders the Ruby specs, and tests/harness.rs checks them. ~keep
-    for language in sorted(set(LANGUAGES) - contract_suites(REPO_ROOT) - suite_counts.NO_SERVER - {"ruby"}):
+    # This crate renders the C#, PHP and Ruby tests without a default address, so no rule copies them.
+    # test_no_committed_suite_has_a_default_address reads the committed files. ~keep
+    rendered = {"csharp", "php", "ruby"}
+    for language in sorted(set(LANGUAGES) - contract_suites(REPO_ROOT) - suite_counts.NO_SERVER - rendered):
         pattern, _ = suite_counts.MARKERS[language]
         assert list((tmp_path / "e2e").glob(pattern)), f"no test of {language} was examined"
         assert suite_counts.url_fallbacks(language, tmp_path / "e2e") == []

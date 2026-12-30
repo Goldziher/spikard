@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:d5afeaf30c86f8bb15da427c5fdefbe0e65344c6b6ed9d0df801de69c8a9fac5
-Source-Hash: blake3:f4c828d74f0eee9cd6f7c7461f48aefbc6e081abbc0ad6c8fcbd21b51adb87ac
+Content-Hash: blake3:addc994fdccb335fd6eb298b2b83c9c55198199d9acce7d31e5b1fdc7c28170d
+Source-Hash: blake3:5ab7f1ca11ae1ddd31006e8c78bb7f0b0488c25e0202b2305d2d8cb2169b29f1
 Schema-Version: v1
 -->
 
@@ -112,7 +112,7 @@ Finds the language tools of a project, runs its type checks, linters and builds,
 
 Returns the meaning, the fixes and the exit code of an error.
 
-- `code` (required): `code` of an error report
+- `code` (required): `code` of an error report: `usage_error`, `path_outside_root`, `path_unresolvable`, `no_project_root`, `input_not_found`, `invalid_input`, `stale_output`, `write_conflict` or `internal_error`
 
 ## `get_features`
 

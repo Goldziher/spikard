@@ -186,16 +186,7 @@ impl RenderedFile {
         if self.owner != Some(FileOwner::Generated) || self.marked_by.is_some() {
             return;
         }
-        let spec: String = spec
-            .chars()
-            .map(|character| {
-                if character.is_alphanumeric() || " ./_-@+".contains(character) {
-                    character
-                } else {
-                    '_'
-                }
-            })
-            .collect();
+        let spec = header_spec(spec);
         let member = json_member(JSON_MARKER, JSON_MARKER_VALUE);
         self.content = if self.content.starts_with(&format!("{{\n{member}")) {
             let source = json_member(JSON_SOURCE, &spec);
@@ -204,6 +195,23 @@ impl RenderedFile {
             self.content
                 .replacen(GENERATED_HEADER, &format!("{GENERATED_HEADER} from {spec}"), 1)
         };
+    }
+
+    /// Name `to` in a header that names `from`, for a schema that is copied into the project.
+    pub(crate) fn rename_spec(&mut self, from: &str, to: &str) {
+        let (from, to) = (header_spec(from), header_spec(to));
+        for (old, new) in [
+            (
+                format!("{GENERATED_HEADER} from {from}"),
+                format!("{GENERATED_HEADER} from {to}"),
+            ),
+            (json_member(JSON_SOURCE, &from), json_member(JSON_SOURCE, &to)),
+        ] {
+            if self.content.contains(&old) {
+                self.content = self.content.replacen(&old, &new, 1);
+                return;
+            }
+        }
     }
 
     /// Write the file and the directories above it, whatever is there.
@@ -245,6 +253,19 @@ impl RenderedFile {
             fs::create_dir_all(parent).with_context(|| format!("Failed to create {}", parent.display()))
         })
     }
+}
+
+/// A schema name as a header holds it.
+fn header_spec(spec: &str) -> String {
+    spec.chars()
+        .map(|character| {
+            if character.is_alphanumeric() || " ./_-@+".contains(character) {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 /// A member of a JSON object. The caller makes sure that `value` needs no escaping.

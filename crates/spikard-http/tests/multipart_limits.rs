@@ -287,13 +287,13 @@ fn should_expose_the_default_limits_on_the_server_configuration() {
 #[tokio::test]
 async fn should_reject_a_body_over_the_default_body_limit_when_each_part_is_within_its_limit() {
     for parser in PARSERS {
-        let accepted = multipart(&[file("a.txt", 3 * MIB), file("b.txt", 3 * MIB)]);
+        let accepted = multipart(&[file("a.txt", MIB / 3), file("b.txt", MIB / 3)]);
         let (status, body) = send_to(ServerConfig::default(), metadata(parser, None), accepted).await;
         assert_eq!(status, StatusCode::OK, "{parser:?}: {body}");
 
-        let rejected = multipart(&[file("a.txt", 6 * MIB), file("b.txt", 6 * MIB)]);
+        let rejected = multipart(&[file("a.txt", 2 * MIB / 3), file("b.txt", 2 * MIB / 3)]);
         let (status, body) = send_to(ServerConfig::default(), metadata(parser, None), rejected).await;
-        assert_payload_too_large(parser, status, &body, 10 * MIB);
+        assert_payload_too_large(parser, status, &body, MIB);
     }
 }
 

@@ -4690,4 +4690,58 @@ SpikardHandle spikard_app_config(SpikardHandle owner,
  */
 int32_t spikard_app_ep_run(SpikardHandle owner);
 
+/**
+ * Bind the configured address and serve requests in the background. Returns a server handle, or 0 on
+ * failure.
+ *
+ * Consumes the application, also when it fails: `owner` is not a valid handle afterwards. The server does
+ * not react to signals. Stop it with `spikard_server_stop`, and free its handle with
+ * `spikard_server_free`.
+ */
+SpikardHandle spikard_app_start(SpikardHandle owner);
+
+/**
+ * Stop accepting connections and wait until the server has ended. Block the calling thread meanwhile.
+ *
+ * `timeout_ms` is how long to wait for the requests in flight. 0 waits as long as the configured
+ * `shutdown_timeout_ms` allows.
+ *
+ * Returns 0, 6 when the timeout ended first, 8 when the server was stopped before, or the code that
+ * `spikard_last_error_code` reports.
+ */
+int32_t spikard_server_stop(SpikardHandle server,
+                            uint64_t timeout_ms);
+
+/**
+ * Block the calling thread until the server has ended, for at most `timeout_ms`. Does not stop the server.
+ *
+ * Returns 0 once the server has ended, 6 when `timeout_ms` or the shutdown timeout of the server ended
+ * first, or the code that `spikard_last_error_code` reports.
+ */
+int32_t spikard_server_wait(SpikardHandle server,
+                            uint64_t timeout_ms);
+
+/**
+ * Write the address that the server listens on, as `ip:port` and a NUL, to `buffer`.
+ *
+ * `needed` receives the size that the text and its NUL take, also when `capacity` is smaller. Then
+ * nothing is written to `buffer`.
+ *
+ * Returns 0, or the code that `spikard_last_error_code` reports.
+ *
+ * # Safety
+ * `buffer` must be null or point to `capacity` writable bytes. `needed` must be null or valid for a write.
+ */
+int32_t spikard_server_local_addr(SpikardHandle server,
+                                  char *buffer,
+                                  uintptr_t capacity,
+                                  uintptr_t *needed);
+
+/**
+ * Free a server handle. Zero is ignored.
+ *
+ * Tells a server that still runs to stop, without waiting for it.
+ */
+void spikard_server_free(SpikardHandle server);
+
 #endif  /* SPIKARD_H */
