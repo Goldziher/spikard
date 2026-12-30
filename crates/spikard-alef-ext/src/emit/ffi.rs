@@ -599,7 +599,7 @@ mod tests {
     fn every_registration_takes_the_context_destructor_after_the_context() {
         let service = render_service(&service_surface()).unwrap();
         let exports = exports(&service);
-        assert_eq!(exports.len(), 10, "{exports:#?}");
+        assert_eq!(exports.len(), 11, "{exports:#?}");
         let registrations: Vec<_> = exports
             .iter()
             .filter(|signature| signature.contains("callback:"))

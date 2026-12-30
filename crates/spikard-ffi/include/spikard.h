@@ -4693,6 +4693,15 @@ int32_t spikard_server_stop(SpikardHandle server,
                             uint64_t timeout_ms);
 
 /**
+ * Block the calling thread until the server has ended, for at most `timeout_ms`. Does not stop the server.
+ *
+ * Returns 0 once the server has ended, 6 when `timeout_ms` or the shutdown timeout of the server ended
+ * first, or the code that `spikard_last_error_code` reports.
+ */
+int32_t spikard_server_wait(SpikardHandle server,
+                            uint64_t timeout_ms);
+
+/**
  * Write the address that the server listens on, as `ip:port` and a NUL, to `buffer`.
  *
  * `needed` receives the size that the text and its NUL take, also when `capacity` is smaller. Then
