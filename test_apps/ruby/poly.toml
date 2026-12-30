@@ -1,4 +1,4 @@
-# The generated `.rubocop.yaml` would make poly format the specs with rbcop; alef writes them with rubyfmt.
+# The generated `.rubocop.yml` would make poly format the specs with rbcop; alef writes them with rubyfmt.
 # alef writes the root poly.toml and has no rbcop setting, so the key lives here.
 [engines.rbcop]
 formatter = "rubyfmt"

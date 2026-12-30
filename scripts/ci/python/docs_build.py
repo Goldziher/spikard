@@ -77,6 +77,9 @@ OLD_CODE = ("docs/migration/",)
 # These pages are about releases, so they name them. ~keep
 RELEASE_PAGES = ("docs/migration/", "docs/roadmap.md")
 
+# The file name of a migration guide holds the versions it is about, so a link to one types no version. ~keep
+MIGRATION_PAGE_RE = re.compile(r"(?<![\w.])v\d+\.\d+-to-v\d+\.\d+\.md")
+
 ALLOWED = frozenset(
     {"bash", "caddyfile", "console", "diff", "dockerfile", "gradle", "http", "ini", "json", "mermaid", "nginx"}
     | {"powershell", "sh", "shell", "text", "toml", "xml", "yaml"}
@@ -220,8 +223,9 @@ def check_facts(root: Path, facts: dict[str, str], regions: list[docs_regions.Re
         name = page.relative_to(root).as_posix()
         text = page.read_text(encoding="utf-8")
         if not name.startswith(RELEASE_PAGES):
-            for match in typed.finditer(text):
-                line = text.count("\n", 0, match.start()) + 1
+            searched = MIGRATION_PAGE_RE.sub("", text)
+            for match in typed.finditer(searched):
+                line = searched.count("\n", 0, match.start()) + 1
                 problems.append(f"{name}:{line}: typed version {match[0].strip()}; use {{{{ version }}}}")
         if name.startswith("docs/") and name not in verbatim:
             used.update(docs_facts.VARIABLE_RE.findall(text))
@@ -269,6 +273,11 @@ def check_llms(root: Path, facts: dict[str, str], regions: list[docs_regions.Reg
     return problems
 
 
+def as_alef_writes(markdown: str) -> str:
+    """The text as `alef readme` writes it: alef keeps one blank line of a run, also in a code block."""
+    return re.sub(r"\n{3,}", "\n\n", markdown).rstrip("\n")
+
+
 def check_quickstarts(root: Path, regions: list[docs_regions.Region]) -> list[str]:
     """Report each package README that does not show the complete program of its language."""
     programs = {region.snippet: region for region in regions}
@@ -284,7 +293,7 @@ def check_quickstarts(root: Path, regions: list[docs_regions.Region]) -> list[st
                 problems.append(
                     f'{docs_facts.ALEF}: the {language} README needs snippets.quickstart = "{docs_regions.QUICKSTART}"'
                 )
-            elif not readme.is_file() or region.markdown.rstrip("\n") not in readme.read_text(encoding="utf-8"):
+            elif not readme.is_file() or as_alef_writes(region.markdown) not in readme.read_text(encoding="utf-8"):
                 name = readme.relative_to(root).as_posix()
                 problems.append(f"{name}: does not contain {region.snippet}; run `mise run readme:generate`")
     print(f"readmes  {compared} compared with the complete program of their language")

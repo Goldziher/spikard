@@ -229,6 +229,7 @@ pub fn app_into_router(env: Env<'_>, arguments: (Vec<RouteEntry>, Option<String>
     let config = server_config(config_json.as_deref())?;
     build_app(env.pid(), routes, config)
         .and_then(spikard::App::into_router)
+        .map(drop)
         .map_err(|error| rustler::Error::Term(Box::new(error.to_string())))?;
     Ok(atoms::ok())
 }

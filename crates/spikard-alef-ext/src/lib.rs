@@ -204,6 +204,9 @@ impl Extension for HttpExtension {
     ///
     /// For C#, run the code style analyzers in a build; see [`emit::csharp::enforce_code_style`].
     ///
+    /// For Go and C#, drop the constructors whose C symbol is a field getter, and for C# pass `Copy`
+    /// structs as handles; see [`emit::c_abi_calls`].
+    ///
     /// For Zig, export the `App` of this extension from the module root; see [`emit::zig`].
     ///
     /// For Dart, export the typed `App` and repair its bridge; see [`emit::dart`].
@@ -244,8 +247,13 @@ impl Extension for HttpExtension {
                 emit::go::drop_orphaned_handle_decoders(files);
                 emit::go_native::use_release_archives(files, self.loaded_config()?)?;
                 emit::go_errors::transform(api, files)?;
+                emit::c_abi_calls::drop_shadowed_go_constructors(api, files)?;
             }
-            Language::Csharp => emit::csharp::enforce_code_style(files)?,
+            Language::Csharp => {
+                emit::csharp::enforce_code_style(files)?;
+                emit::c_abi_calls::drop_shadowed_csharp_constructors(api, files)?;
+                emit::c_abi_calls::pass_copy_structs_as_handles(api, files);
+            }
             Language::Python => emit::pyo3::transform(api, files)?,
             Language::Node => {
                 emit::service_api::take_over(api, Language::Node, files)?;
