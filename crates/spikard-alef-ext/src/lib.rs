@@ -263,6 +263,7 @@ impl Extension for HttpExtension {
                 emit::panics::remove_from_elixir(files)?;
             }
             Language::Jni => {
+                emit::jni::remove_unreachable_destructors(files)?;
                 emit::jni::check_exports(files)?;
                 emit::jni::check_unsafe_code(files)?;
             }
