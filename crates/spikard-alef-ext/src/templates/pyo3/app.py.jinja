@@ -41,6 +41,7 @@ from spikard._internal import (
 from spikard._internal.runtime import HandlerRuntime
 from spikard._spikard import Method as _Method
 from spikard._spikard import RouteBuilder as _RouteBuilder
+from spikard.api import _coerce_enum
 from spikard.introspection import _is_structured_type
 from spikard.options import AsyncApiConfig
 from spikard.params import Body, Cookie, Header, ParamBase, Path, Query
@@ -446,7 +447,22 @@ def _native_config(value: Any) -> Any:
     native_type = getattr(_native, type(value).__name__, None)
     if native_type is None:
         return value
-    return native_type(**{field.name: _native_field(getattr(value, field.name)) for field in dataclasses.fields(value)})
+    return native_type(**{field.name: _native_field(_field_value(value, field)) for field in dataclasses.fields(value)})
+
+
+def _field_value(config: Any, field: dataclasses.Field[Any]) -> Any:
+    """Read one field of a config dataclass, with the name of an enum member turned into the native member.
+
+    ``spikard.options`` types such a field ``Enum | str``. A name such as the default ``"hs256"`` is not
+    the form that the native classes and the Rust core read. ~keep
+    """
+    value = getattr(config, field.name)
+    if isinstance(value, str):
+        types_of_field = str(field.type).split(" | ")
+        enum_type = getattr(_native, types_of_field[0], None)
+        if enum_type is not None and "str" in types_of_field:
+            return _coerce_enum(enum_type, value)
+    return value
 
 
 def _native_field(value: Any) -> Any:
@@ -463,7 +479,7 @@ def _config_value(value: Any) -> Any:
     ``max_body_size`` off. ~keep
     """
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        fields = {field.name: getattr(value, field.name) for field in dataclasses.fields(value)}
+        fields = {field.name: _field_value(value, field) for field in dataclasses.fields(value)}
         payload = {name: _config_value(item) for name, item in fields.items() if item is not None}
         if isinstance(value, AsyncApiConfig) and isinstance(value.spec, str):
             payload["spec"] = _parse_asyncapi_spec(value.spec)

@@ -1,6 +1,6 @@
 ```ruby
-require "dry-struct"
-require "spikard"
+require 'dry-struct'
+require 'spikard'
 
 # The Dry::Types that the body class names.
 module Types
@@ -15,13 +15,13 @@ end
 # The handler, which a test can call without a server.
 module Calculator
   def self.add(payload)
-    {sum: payload.numbers.sum}
+    { sum: payload.numbers.sum }
   end
 end
 
-app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
+app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
 
-app.post("/sum", body: Numbers, &Calculator.method(:add))
+app.post('/sum', body: Numbers, &Calculator.method(:add))
 
 app.run if $PROGRAM_NAME == __FILE__
 ```

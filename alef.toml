@@ -385,6 +385,9 @@ pip_dependencies = ["msgspec>=0.21.1"]
 # ~keep Keeps an empty `App` dataclass out of options.py: alef writes one there for every type with a default, except
 # the types listed here. `spikard.App` comes from app.py.
 reexported_types = ["App"]
+# ~keep alef makes an opaque type `unsendable` unless it is named here. `app.run()` reads the route builders on the
+# thread that calls it, which need not be the thread that registered the routes.
+send_sync_types = ["RouteBuilder"]
 
 [crates.python.stubs]
 output = "packages/python/spikard/"
