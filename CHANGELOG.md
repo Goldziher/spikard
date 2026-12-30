@@ -164,6 +164,9 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- Python, TypeScript and Ruby: `App.websocket` and `App.sse` register WebSocket and server-sent event routes, with a handler in the host language for each connection. A client that disconnects stops the producer of its events. ([#237](https://github.com/Goldziher/spikard/issues/237), [#238](https://github.com/Goldziher/spikard/issues/238))
+- Python, TypeScript and Ruby: a test client, `TestClient.from_app` (`TestClient.fromApp`), serves an application on a free local port and opens WebSocket connections and event streams to it.
+
 - `spikard generate openapi` writes a typed client and a test for every operation, for Rust, Python, TypeScript and Ruby. The tests call the application through the client and fail until you write the handlers (#333).
 - `spikard generate openapi` writes typed unions for `oneOf` and `anyOf` in Rust, Python, TypeScript and Ruby. A discriminator selects the variant. PHP and Elixir report each union they widen (#332).
 - `spikard generate openapi` wires `security` into the generated routes for Rust, Python, TypeScript and Ruby: JWT bearer tokens, API keys in a header, and roles. Secrets come from environment variables. Any other scheme gets an `authorize_<scheme>` function in the handlers file, which refuses requests until you write it, and a warning. `create_app`, `createApp` and `build_app` take a second argument, `security`, when the document has a scheme that the runtime checks. PHP and Elixir report each secured operation (#331).

@@ -1,0 +1,333 @@
+# frozen_string_literal: true
+
+# WebSocket and server-sent event routes, and the test client that drives them.
+#
+# Each open connection has a Ruby thread of its own. It waits for messages, and for room to send, without
+# holding the interpreter lock. A handler that still runs a second after its connection is over is killed,
+# which runs its +ensure+ blocks.
+
+require "json"
+
+module Spikard
+  # One server-sent event. +data+ is sent as JSON; +retry+ is in milliseconds.
+  SseEvent = Data.define(:data, :event, :id, :retry) do
+    def initialize(data:, **options)
+      unknown = options.keys - %i[event id retry]
+      raise ArgumentError, "unknown keywords: #{unknown.join(", ")}" unless unknown.empty?
+
+      type, id = options.values_at(:event, :id)
+      raise ArgumentError, "an event type must not contain a line break" if type&.match?(/[\r\n]/)
+      raise ArgumentError, "an event ID must not contain a line break" if id&.match?(/[\r\n\0]/)
+
+      super(data: data, event: type, id: id, retry: options[:retry])
+    end
+  end
+
+  # What the handler of a connection knows about the request that opened it.
+  class SseContext
+    attr_reader :connection_id, :request, :path_params, :query_params, :headers, :cookies, :claims, :last_event_id
+
+    def initialize(meta)
+      @request = meta.fetch("request")
+      @connection_id = meta.fetch("connection_id")
+      @last_event_id = meta["last_event_id"]
+      @path_params = @request["path_params"] || {}
+      @query_params = @request["query_params"] || {}
+      @headers = @request["headers"] || {}
+      @cookies = @request["cookies"] || {}
+      @claims = @request["claims"]
+    end
+  end
+
+  # What a connection of a WebSocket can do, on the server and in a test client.
+  #
+  # A text message is a UTF-8 String and a binary message is a binary (ASCII-8BIT) one.
+  module WebSocketMessages
+    include Enumerable
+
+    # The messages until the connection is over.
+    def each
+      return enum_for(:each) unless block_given?
+
+      while (message = receive)
+        yield message
+      end
+      self
+    end
+
+    # The next message as text.
+    def receive_text
+      message = receive
+      return message if message && message.encoding != Encoding::BINARY
+
+      raise IOError, "expected a text message, got #{message ? "a binary one" : "the end of the connection"}"
+    end
+
+    # The next message as binary data.
+    def receive_bytes
+      message = receive
+      return message if message && message.encoding == Encoding::BINARY
+
+      raise IOError, "expected a binary message, got #{message ? "a text one" : "the end of the connection"}"
+    end
+
+    # The next text message, parsed as JSON.
+    def receive_json
+      JSON.parse(receive_text)
+    end
+
+    # Send a binary String as a binary message and another String as a text message.
+    def write(message)
+      transmit(message, message.encoding == Encoding::BINARY)
+    end
+
+    def send_text(text)
+      transmit(text.encode(Encoding::UTF_8), false)
+    end
+
+    def send_binary(data)
+      transmit(data.b, true)
+    end
+
+    def send_json(value)
+      transmit(JSON.generate(value), false)
+    end
+
+    # The close code, after the connection is over.
+    def close_code
+      close_status&.first
+    end
+
+    def close_reason
+      close_status&.last
+    end
+  end
+
+  # The connection that a WebSocket handler gets.
+  class WebSocket < SseContext
+    include WebSocketMessages
+
+    # The subprotocol that the server chose.
+    attr_reader :protocol
+
+    def initialize(connection, meta)
+      super(meta)
+      @protocol = meta["protocol"]
+      @connection = connection
+    end
+
+    # The next message; +nil+ when the connection is over.
+    def receive
+      @connection.receive
+    end
+
+    # Close the connection. It does nothing when it is closed already.
+    def close(code = 1000, reason = "")
+      @connection.close(code, reason)
+    end
+
+    private
+
+    def close_status
+      @connection.close_status
+    end
+
+    def transmit(message, binary)
+      raise IOError, "the WebSocket is closed" unless @connection.write(message, binary)
+
+      self
+    end
+  end
+
+  # A route of +App#websocket+ or +App#sse+.
+  StreamRoute = Data.define(:kind, :path, :handler, :on_disconnect)
+
+  # The threads of the open connections.
+  class StreamThreads
+    # How long a handler can take to return after its connection is over, in seconds.
+    CLOSE_GRACE = 1
+
+    def initialize(connections, routes)
+      @threads = []
+      @lock = Mutex.new
+      @acceptor = Thread.new { accept(connections, routes) }
+    end
+
+    def stop
+      @acceptor.kill
+      @acceptor.join
+      threads = @lock.synchronize { @threads.dup }
+      threads.each(&:kill)
+      threads.each(&:join)
+    end
+
+    private
+
+    def accept(connections, routes)
+      while (connection = connections.pop)
+        thread = supervise(connection, routes.fetch(connection.route))
+        @lock.synchronize do
+          @threads.select!(&:alive?)
+          @threads << thread
+        end
+      end
+    end
+
+    def supervise(connection, route)
+      Thread.new do
+        meta = JSON.parse(connection.request)
+        context = route.kind == "sse" ? SseContext.new(meta) : WebSocket.new(connection, meta)
+        handler = Thread.new { serve(connection, route, context) }
+        connection.wait_closed
+        handler.join(CLOSE_GRACE)
+      ensure
+        handler&.kill
+        handler&.join
+        connection.finish
+        disconnected(route, context) if context
+      end
+    end
+
+    # Run the handler of a connection. Nothing that it raises leaves its thread.
+    def serve(connection, route, context)
+      if route.kind == "sse"
+        route.handler.call(context).each do |event|
+          break unless connection.emit(to_wire(event))
+        end
+        connection.finish
+      else
+        route.handler.call(context)
+        context.close
+      end
+    rescue Exception => e # rubocop:disable Lint/RescueException
+      warn(e.full_message(highlight: false))
+      route.kind == "sse" ? connection.finish : context.close(1011)
+    end
+
+    def disconnected(route, context)
+      route.on_disconnect&.call(context)
+    rescue StandardError => e
+      warn(e.full_message(highlight: false))
+    end
+
+    def to_wire(event)
+      JSON.generate({ data: plain(event.data), event_type: event.event, id: event.id, retry: event.retry })
+    end
+
+    # +data+ with every struct in it as a Hash.
+    def plain(value)
+      case value
+      when nil then nil
+      when Array then value.map { |element| plain(element) }
+      when Hash then value.transform_values { |element| plain(element) }
+      else value.respond_to?(:to_h) ? plain(value.to_h) : value
+      end
+    end
+  end
+  private_constant :StreamThreads, :StreamRoute
+
+  # A server of an application on a free local port, and connections to it.
+  class TestClient
+    # Serve +app+ and yield a client of it. The server stops when the block ends.
+    def self.from_app(app)
+      raise ArgumentError, "from_app needs a block" unless block_given?
+
+      app.send(:with_handler_threads) do |calls, connections|
+        client = LiveTestClient.new(app.send(:start_test_server, calls, connections))
+        begin
+          yield client
+        ensure
+          client.close
+        end
+      end
+    end
+  end
+
+  # What +TestClient.from_app+ yields.
+  class LiveTestClient
+    # The client side of a WebSocket.
+    class Socket
+      include WebSocketMessages
+
+      def initialize(socket)
+        @socket = socket
+      end
+
+      # The next message; +nil+ when the server closed the connection.
+      def receive
+        @socket.receive
+      end
+
+      def close(code = 1000, reason = "")
+        @socket.close(code, reason)
+      end
+
+      private
+
+      def close_status
+        @socket.close_status
+      end
+
+      def transmit(message, binary)
+        @socket.write(message, binary)
+        self
+      end
+    end
+
+    # The events of a route. Every iteration opens a connection and closes it at its end.
+    class Events
+      include Enumerable
+
+      def initialize(server, path, headers)
+        @server = server
+        @path = path
+        @headers = headers
+      end
+
+      # Yield the events. +data+ is the text that arrived.
+      def each
+        return enum_for(:each) unless block_given?
+
+        stream = @server.sse(@path, @headers)
+        begin
+          while (fields = stream.next_event)
+            data, type, id, wait = fields
+            yield SseEvent.new(data: data, event: type, id: id, retry: wait)
+          end
+        ensure
+          stream.close
+        end
+        self
+      end
+    end
+
+    def initialize(server)
+      @server = server
+      @sockets = []
+    end
+
+    # The address of the server, such as +http://127.0.0.1:50000+.
+    def base_url
+      "http://#{@server.address}"
+    end
+
+    # Open a WebSocket to +path+.
+    def websocket(path, headers = {})
+      socket = Socket.new(@server.websocket(path, headers.to_a))
+      @sockets << socket
+      socket
+    end
+
+    # The events of +path+.
+    def sse(path, headers = {})
+      Events.new(@server, path, headers.to_a)
+    end
+
+    # Close the connections and stop the server.
+    def close
+      @sockets.each(&:close)
+      @sockets.clear
+      @server.stop
+    end
+  end
+end

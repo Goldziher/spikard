@@ -36,6 +36,16 @@ fn make_env() -> Environment<'static> {
     )
     .expect("built-in template parse failed");
     env.add_template_owned(
+        "streams.rb.jinja".to_owned(),
+        include_str!("../templates/magnus/streams.rb.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
+    env.add_template_owned(
+        "streams.rbs.jinja".to_owned(),
+        include_str!("../templates/magnus/streams.rbs.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
+    env.add_template_owned(
         "params.rb.jinja".to_owned(),
         include_str!("../templates/magnus/params.rb.jinja").to_owned(),
     )
@@ -171,6 +181,13 @@ fn emit_ergonomic(env: &Environment<'static>) -> Vec<GeneratedFile> {
         generated_header: true,
     });
 
+    let streams_content = render(env, "streams.rb.jinja", context! {});
+    files.push(GeneratedFile {
+        path: PathBuf::from("packages/ruby/lib/spikard/streams.rb"),
+        content: streams_content,
+        generated_header: true,
+    });
+
     let params_content = render(env, "params.rb.jinja", context! {});
     files.push(GeneratedFile {
         path: PathBuf::from("packages/ruby/lib/spikard/params.rb"),
@@ -212,6 +229,7 @@ fn emit_signatures(env: &Environment<'static>, api: &ApiSurface, cfg: &HttpExten
         .collect();
     let mut signatures = vec![
         ("app", render(env, "app.rbs.jinja", context! { verbs => verbs })),
+        ("streams", render(env, "streams.rbs.jinja", context! {})),
         ("params", render(env, "params.rbs.jinja", context! {})),
         ("introspection", render(env, "introspection.rbs.jinja", context! {})),
     ];
@@ -249,6 +267,10 @@ const GLUE: &[(&str, &str)] = &[
     (
         "service_glue/mod.rs",
         include_str!("../templates/magnus/service_glue.rs.jinja"),
+    ),
+    (
+        "service_glue/streams.rs",
+        include_str!("../templates/magnus/streams.rs.jinja"),
     ),
     (
         "service_glue/work_queue.rs",
@@ -466,6 +488,7 @@ fn ruby_init(ruby: &Ruby) -> Result<(), Error> {
             paths,
             [
                 source.join("service_glue/mod.rs"),
+                source.join("service_glue/streams.rs"),
                 source.join("service_glue/work_queue.rs")
             ]
         );
@@ -606,7 +629,7 @@ fn ruby_init(ruby: &Ruby) -> Result<(), Error> {
             .find(|file| file.path == Path::new("packages/ruby/lib/spikard/app.rb"))
             .unwrap();
         for call in [
-            "Native.app_run(@registrations.map(&:first), @config, calls)",
+            "Native.app_run(@registrations.map(&:first), @config, calls, native_stream_routes, connections)",
             "Native.app_into_router(@registrations.map(&:first), @config)",
         ] {
             assert_eq!(app.content.matches(call).count(), 1, "{call}");

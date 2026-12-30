@@ -1,7 +1,7 @@
 # Streaming & Real-Time
 
-The Rust crate registers Server-Sent Events (SSE) and WebSocket handlers on `App`. The Python, TypeScript,
-Ruby and PHP `App` classes have no method for either.
+The Rust, Python, TypeScript and Ruby `App` register Server-Sent Events (SSE) and WebSocket handlers. The PHP `App`
+class has no method for either.
 
 ## WebSocket handler (Rust)
 
@@ -25,7 +25,38 @@ runs once per event. Return `None` to end the stream; a browser then connects ag
 
 `App::sse_route` takes an `SseRoute`, which can have settings and event schemas of its own.
 
+## Python, TypeScript and Ruby
+
+`App.websocket` registers a handler that gets one connection, and `App.sse` one that returns the events of one client. A
+client that disconnects stops the producer.
+
+=== "Python"
+
+    --8<-- "snippets/python/streaming/app.md"
+
+=== "TypeScript"
+
+    --8<-- "snippets/typescript/streaming/app.md"
+
+=== "Ruby"
+
+    --8<-- "snippets/ruby/streaming/app.md"
+
 ## Test a streaming handler
+
+`TestClient.from_app` (`TestClient.fromApp` in TypeScript) serves the application on a free local port.
+
+=== "Python"
+
+    --8<-- "snippets/python/streaming/test.md"
+
+=== "TypeScript"
+
+    --8<-- "snippets/typescript/streaming/test.md"
+
+=== "Ruby"
+
+    --8<-- "snippets/ruby/streaming/test.md"
 
 Example pending: Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 

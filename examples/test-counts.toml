@@ -17,6 +17,7 @@ auth = 5
 error-handling = 3
 hello-world = 2
 openapi = 4
+streaming = 2
 testing = 2
 validation = 3
 
@@ -25,6 +26,7 @@ auth = 5
 error-handling = 3
 hello-world = 2
 openapi = 4
+streaming = 2
 testing = 2
 validation = 3
 
@@ -33,6 +35,7 @@ auth = 5
 error-handling = 3
 hello-world = 2
 openapi = 4
+streaming = 2
 testing = 2
 validation = 3
 

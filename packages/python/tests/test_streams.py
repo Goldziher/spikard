@@ -1,0 +1,126 @@
+"""WebSocket and server-sent event routes against a real server."""
+
+import asyncio
+import json
+import threading
+from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
+
+import pytest
+from spikard import App, SseContext, SseEvent, TestClient, WebSocket, WebSocketDisconnect
+
+WAIT_SECONDS = 10
+
+
+def ticker() -> App:
+    app = App()
+
+    @app.sse("/ticks/{name}")
+    async def ticks(stream: SseContext) -> AsyncIterator[SseEvent]:
+        start = int(stream.last_event_id or 0)
+        for number in range(start + 1, start + 4):
+            data = {"name": stream.path_params["name"], "number": number}
+            yield SseEvent(data=data, event="tick", id=str(number), retry=500)
+
+    return app
+
+
+def test_an_event_stream_sends_type_id_data_and_retry() -> None:
+    with TestClient.from_app(ticker()) as client, client.sse("/ticks/a") as events:
+        first = list(islice(events, 3))
+
+    assert [(event.event, event.id, event.retry) for event in first] == [
+        ("tick", "1", 500),
+        ("tick", "2", 500),
+        ("tick", "3", 500),
+    ]
+    assert json.loads(first[0].data) == {"name": "a", "number": 1}
+
+
+def test_clients_get_their_own_stream_and_resume_after_the_last_event_id() -> None:
+    with TestClient.from_app(ticker()) as client, ThreadPoolExecutor() as pool:
+        first = client.sse("/ticks/a")
+        second = client.sse("/ticks/b", {"last-event-id": "7"})
+        names = pool.submit(lambda: [json.loads(event.data)["name"] for event in islice(first, 3)])
+        ids = pool.submit(lambda: [event.id for event in islice(second, 3)])
+
+        assert names.result(WAIT_SECONDS) == ["a", "a", "a"]
+        assert ids.result(WAIT_SECONDS) == ["8", "9", "10"]
+
+
+def test_a_client_that_disconnects_stops_the_producer() -> None:
+    cancelled = threading.Event()
+    disconnected = threading.Event()
+    app = App()
+
+    @app.sse("/quiet", on_disconnect=lambda _stream: disconnected.set())
+    async def quiet(_stream: SseContext) -> AsyncIterator[SseEvent]:
+        try:
+            yield SseEvent(data=1)
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    with TestClient.from_app(app) as client:
+        events = client.sse("/quiet")
+        next(events)
+        events.close()
+
+        assert cancelled.wait(WAIT_SECONDS)
+        assert disconnected.wait(WAIT_SECONDS)
+
+
+def test_a_websocket_echoes_and_pushes_its_own_messages() -> None:
+    app = App()
+
+    @app.websocket("/echo")
+    async def echo(socket: WebSocket) -> None:
+        await socket.send_text("welcome")
+        async for message in socket:
+            await socket.send(message)
+
+    with TestClient.from_app(app) as client, client.websocket("/echo") as socket:
+        assert socket.receive_text() == "welcome"
+        socket.send_text("hello")
+        assert socket.receive_text() == "hello"
+        socket.send_bytes(b"\x00\x01\xff")
+        assert socket.receive_bytes() == b"\x00\x01\xff"
+
+
+def test_the_handler_closes_with_its_own_code() -> None:
+    app = App()
+
+    @app.websocket("/bye")
+    async def bye(socket: WebSocket) -> None:
+        await socket.close(4001, "done")
+
+    with TestClient.from_app(app) as client, client.websocket("/bye") as socket:
+        with pytest.raises(WebSocketDisconnect):
+            socket.receive()
+
+        assert (socket.close_code, socket.close_reason) == (4001, "done")
+
+
+def test_the_handler_learns_the_close_code_of_the_client() -> None:
+    closed = threading.Event()
+    seen: list[tuple[int | None, str]] = []
+    app = App()
+
+    @app.websocket("/chat")
+    async def chat(socket: WebSocket) -> None:
+        async for _message in socket:
+            pass
+        seen.append((socket.close_code, socket.close_reason))
+        closed.set()
+
+    with TestClient.from_app(app) as client:
+        client.websocket("/chat").close(4002, "leaving")
+
+        assert closed.wait(WAIT_SECONDS)
+    assert seen == [(4002, "leaving")]
+
+
+def test_a_path_without_a_route_does_not_upgrade() -> None:
+    with TestClient.from_app(App()) as client, pytest.raises(Exception, match="404"):
+        client.websocket("/echo")

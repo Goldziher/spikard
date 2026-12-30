@@ -983,7 +983,7 @@ default, and answers `503` above that.
 - Keep the state of a client in its handler, which is dropped with the connection, and stop your own tasks with
   `WebSocketContext::cancellation`
 
-WebSocket is available in Rust only; see [Streaming](concepts/streaming.md).
+WebSocket routes are available in Rust, Python, TypeScript and Ruby; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 

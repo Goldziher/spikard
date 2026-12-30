@@ -23,6 +23,7 @@
 require "json"
 require_relative "params"
 require_relative "introspection"
+require_relative "streams"
 
 module Spikard
   # The native types read their arguments as JSON, and a +Data+ variant has no JSON form of its own.
@@ -122,6 +123,7 @@ module Spikard
       end
 
       @registrations = []
+      @stream_routes = []
       @config = config
       @workers = workers
     end
@@ -221,6 +223,25 @@ module Spikard
       add_route(method, path, block, body_type: body, middleware: middleware)
     end
 
+    # Register a WebSocket route. The block gets the Spikard::WebSocket of each client on a thread of its
+    # own. The connection closes with code 1000 when the block returns, and 1011 when it raises.
+    def websocket(path, &handler)
+      raise ArgumentError, "websocket #{path}: a block is required" unless handler
+
+      @stream_routes.push(StreamRoute.new(kind: "websocket", path: path, handler: handler, on_disconnect: nil))
+      self
+    end
+
+    # Register a route that sends server-sent events. The block gets a Spikard::SseContext for each client
+    # and returns an Enumerable of Spikard::SseEvent. +on_disconnect+ is called with the context when the
+    # connection is over.
+    def sse(path, on_disconnect: nil, &handler)
+      raise ArgumentError, "sse #{path}: a block is required" unless handler
+
+      @stream_routes.push(StreamRoute.new(kind: "sse", path: path, handler: handler, on_disconnect: on_disconnect))
+      self
+    end
+
     # Run the HTTP server using the configured routes, and block until it stops.
     #
     # Call it on the main thread. SIGINT and SIGTERM then stop it after the open requests have their
@@ -232,19 +253,8 @@ module Spikard
     # The handlers run in +workers+ threads that this method starts. Code that they share must be
     # thread-safe.
     def run
-      handlers = @registrations.map(&:last)
-      calls = Native::CallQueue.new(@workers)
-      threads = [] #: Array[Thread]
-      @workers.times { start_worker(threads, calls, handlers) }
-      Native.app_run(@registrations.map(&:first), @config, calls)
-    ensure
-      calls&.close
-      # Nobody waits for a handler that still runs now.
-      threads&.each(&:kill)
-      # A thread that ends can still add the one that replaces it.
-      while (thread = threads&.shift)
-        thread.kill
-        thread.join
+      with_handler_threads do |calls, connections|
+        Native.app_run(@registrations.map(&:first), @config, calls, native_stream_routes, connections)
       end
     end
 
@@ -254,6 +264,36 @@ module Spikard
     end
 
     private
+
+    # Run the block while threads answer the calls and serve the connections of the queues that it gets.
+    def with_handler_threads
+      handlers = @registrations.map(&:last)
+      calls = Native::CallQueue.new(@workers)
+      connections = Native::ConnectionQueue.new(@workers)
+      threads = []
+      @workers.times { start_worker(threads, calls, handlers) }
+      streams = StreamThreads.new(connections, @stream_routes.dup) unless @stream_routes.empty?
+      yield calls, connections
+    ensure
+      calls&.close
+      connections&.close
+      streams&.stop
+      # Nobody waits for a handler that still runs now.
+      threads&.each(&:kill)
+      # A thread that ends can still add the one that replaces it.
+      while (thread = threads&.shift)
+        thread.kill
+        thread.join
+      end
+    end
+
+    def native_stream_routes
+      @stream_routes.map { |route| [route.kind, route.path] }
+    end
+
+    def start_test_server(calls, connections)
+      Native.test_server_start(@registrations.map(&:first), @config, calls, native_stream_routes, connections)
+    end
 
     # Register a handler for a +RouteBuilder+ and return self.
     #

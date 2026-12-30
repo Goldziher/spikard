@@ -48,6 +48,7 @@ RSpec.describe Spikard do
       LicenseInfo
       LifecycleHookRef
       LifecycleHooksConfig
+      LiveTestClient
       MultipartConfig
       NotFoundError
       OpenApiConfig
@@ -83,6 +84,8 @@ RSpec.describe Spikard do
       ServerError
       ServerInfo
       SseConfig
+      SseContext
+      SseEvent
       StaticFilesConfig
       TestClient
       TestingSseEvent
@@ -92,8 +95,10 @@ RSpec.describe Spikard do
       ValidateRequest
       ValidationError
       ValidationResponse
+      WebSocket
       WebSocketConfig
       WebSocketMessage
+      WebSocketMessages
     ]
   end
 
@@ -112,7 +117,9 @@ RSpec.describe Spikard do
       "put" => "path, body:, middleware:, &block",
       "route" => "method, path, body:, middleware:, &block",
       "run" => "",
-      "trace" => "path, middleware:, &block"
+      "sse" => "path, on_disconnect:, &handler",
+      "trace" => "path, middleware:, &block",
+      "websocket" => "path, &handler"
     }
   end
 
@@ -154,7 +161,7 @@ RSpec.describe Spikard do
   end
 
   it "keeps the native service functions private" do
-    expect(described_class.const_get(:Native).singleton_methods(false)).to(match_array(%i[app_run app_into_router]))
+    expect(described_class.const_get(:Native).singleton_methods(false)).to(match_array(%i[app_run app_into_router test_server_start]))
     expect { Spikard::Native }.to(raise_error(NameError, /private constant Spikard::Native referenced/))
   end
 
