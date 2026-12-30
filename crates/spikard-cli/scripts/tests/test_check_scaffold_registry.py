@@ -146,6 +146,21 @@ class CheckScaffoldRegistryTests(unittest.TestCase):
                 assert script.check("ruby", "spikard", None)[0] == script.UNANSWERED
                 assert urlopen.call_count == script.ATTEMPTS
 
+    def test_an_answer_of_the_wrong_shape_is_retried_and_reported_apart(self) -> None:
+        """A reply without the expected types says nothing about the package."""
+        for body in ("null", '{"releases": null}'):
+            with (
+                self.subTest(body=body),
+                mock.patch.object(script.time, "sleep"),
+                mock.patch.object(
+                    script.urllib.request,
+                    "urlopen",
+                    side_effect=lambda *_, reply=body, **__: contextlib.nullcontext(io.StringIO(reply)),
+                ) as urlopen,
+            ):
+                assert script.check("python", "spikard", None)[0] == script.UNANSWERED
+                assert urlopen.call_count == script.ATTEMPTS
+
     def run_main(self, results: list[str], *arguments: str) -> tuple[int, str, list[str | None]]:
         """Run the script with one result per language; return the exit code, the output and the versions asked."""
         output, versions = io.StringIO(), []

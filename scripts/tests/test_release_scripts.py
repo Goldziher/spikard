@@ -131,6 +131,16 @@ class CheckPlatformsTests(unittest.TestCase):
                 edit = in_job(job, lambda text, old=old, new=new: text.replace(old, new, 1))
                 self.assert_rejects(check_platforms.PUBLISH, edit, message)
 
+    def test_an_excluded_matrix_leg_fails(self) -> None:
+        """An exclusion would remove legs that the coverage check still counts."""
+
+        def exclude(job: str) -> str:
+            return re.sub(r"(\n( +)matrix:\n)( +)", r'\1\3exclude: [{ruby: "3.3"}]\n\3', job, count=1)
+
+        for name in ("build-ruby", "test-ruby-gems"):
+            with self.subTest(job=name):
+                self.assert_rejects(check_platforms.PUBLISH, in_job(name, exclude), f"job {name}: excludes matrix legs")
+
     def test_a_tier_1_target_without_a_test_leg_fails(self) -> None:
         """The test job must cover every required target."""
         for name in ("test-python-wheels", "test-node-bindings", "test-ruby-gems"):

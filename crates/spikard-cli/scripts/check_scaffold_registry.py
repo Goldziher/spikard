@@ -132,7 +132,7 @@ def ask(scaffold: Scaffold, package: str) -> list[str] | None:
                 return None
             if attempt == ATTEMPTS:
                 raise
-        except (OSError, http.client.HTTPException, ValueError, KeyError):
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
             if attempt == ATTEMPTS:
                 raise
         time.sleep(RETRY_SECONDS * attempt)
@@ -143,7 +143,7 @@ def check(language: str, package: str, version: str | None) -> tuple[str, str]:
     """Return the result for a dependency and what to say about it. Without a version only the name is checked."""
     try:
         versions = ask(SCAFFOLDS[language], package)
-    except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
         return UNANSWERED, f"the registry did not answer for {package} after {ATTEMPTS} attempts: {error}"
     if versions is None:
         return MISSING, f"the registry has no package {package}"
