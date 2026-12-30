@@ -218,7 +218,18 @@ fn a_valid_schema_of_every_kind_is_accepted() {
         assert_eq!(result["valid"], true, "{result}");
         assert_eq!(result["kind"], kind.id());
         assert_eq!(result["spec_version"].as_str(), version, "{spec}");
-        assert_eq!(result["diagnostics"], json!([]), "{spec}");
+        // Only the channels of an AsyncAPI document have something that a binding lacks. ~keep
+        let warned: &[&str] = match kind {
+            SpecInput::Asyncapi => &["python", "typescript", "ruby"],
+            _ => &[],
+        };
+        let diagnostics = result["diagnostics"].as_array().expect("a list of diagnostics");
+        assert_eq!(diagnostics.len(), warned.len(), "{spec}: {result}");
+        for (diagnostic, language) in diagnostics.iter().zip(warned) {
+            assert_eq!(diagnostic["severity"], "warning", "{spec}: {diagnostic}");
+            assert_eq!(diagnostic["languages"], json!([language]), "{spec}");
+            assert_eq!(diagnostic["location"]["pointer"], "/channels", "{spec}");
+        }
         assert_eq!(
             result["languages"].as_array().map(Vec::len),
             Some(kind.languages().len())

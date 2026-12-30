@@ -148,34 +148,3006 @@ extra_paths = []
 # Each search also matches its own replacement, so a second run changes nothing. `alef all` and `alef e2e generate` do
 # not apply the rules: run `alef sync-versions` after them. The shorter Elixir lines then need `mix format` in
 # e2e/elixir and test_apps/elixir, and a second `alef sync-versions` renews the hashes that `alef verify` reads. ~keep
-text_replacements = [
-  { path = "e2e/python/tests/test_*.py", search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])', replace = 'os.environ["SUT_URL"]' },
-  { path = "e2e/node/tests/*.test.ts", search = 'process\.env\.SUT_URL \|\| (?:"http://[0-9.:]+"|expect\.unreachable\("SUT_URL is not set"\))', replace = 'process.env.SUT_URL || expect.unreachable("SUT_URL is not set")' },
-  { path = "e2e/elixir/test/*_test.exs", search = '\(System\.get_env\("SUT_URL"\) \|\| mock_server_url\(\)\)|System\.fetch_env!\("SUT_URL"\)', replace = 'System.fetch_env!("SUT_URL")' },
-  { path = "e2e/elixir/test/*_test.exs", search = '(  use ExUnit\.Case, async: true\n)(?:\n  defp mock_server_url do\n[^\n]*\n  end\n)?', replace = '${1}' },
-  { path = "e2e/go/*_test.go", search = '(if baseURL == "" \{\s+)(?:baseURL = "http://[0-9.:]+"|t\.Fatal\("SUT_URL is not set"\))', replace = '${1}t.Fatal("SUT_URL is not set")' },
-  { path = "e2e/java/src/test/java/dev/spikard/e2e/*Test.java", search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);', replace = 'String baseUrl = sutUrl;' },
-  { path = "test_apps/python/tests/test_*.py", search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])', replace = 'os.environ["SUT_URL"]' },
-  { path = "test_apps/node/tests/*.test.ts", search = 'process\.env\.SUT_URL \|\| (?:"http://[0-9.:]+"|expect\.unreachable\("SUT_URL is not set"\))', replace = 'process.env.SUT_URL || expect.unreachable("SUT_URL is not set")' },
-  { path = "test_apps/elixir/test/*_test.exs", search = '\(System\.get_env\("SUT_URL"\) \|\| mock_server_url\(\)\)|System\.fetch_env!\("SUT_URL"\)', replace = 'System.fetch_env!("SUT_URL")' },
-  { path = "test_apps/elixir/test/*_test.exs", search = '(  use ExUnit\.Case, async: true\n)(?:\n  defp mock_server_url do\n[^\n]*\n  end\n)?', replace = '${1}' },
-  { path = "test_apps/go/*_test.go", search = '(if baseURL == "" \{\s+)(?:baseURL = "http://[0-9.:]+"|t\.Fatal\("SUT_URL is not set"\))', replace = '${1}t.Fatal("SUT_URL is not set")' },
-  { path = "test_apps/java/src/test/java/dev/spikard/e2e/*Test.java", search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);', replace = 'String baseUrl = sutUrl;' },
-  { path = "e2e/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
-  { path = "test_apps/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
-  # alef writes handlers that return an `axum` response, which `App::route` does not take. ~keep
-  { path = "e2e/rust/tests/*_test.rs", search = 'Ok\((?:spikard::HttpResponse::from\()?axum::http::Response::builder\(\)', replace = 'Ok(spikard::HttpResponse::from(axum::http::Response::builder()' },
-  { path = "e2e/rust/tests/*_test.rs", search = '\.body\((?:axum::body::Body|bytes::Bytes)::from\(body\)\)(\n\s+)\.unwrap\(\)\)+', replace = '.body(bytes::Bytes::from(body))${1}.unwrap()))' },
-  { path = "test_apps/rust/tests/*_test.rs", search = 'Ok\((?:spikard::HttpResponse::from\()?axum::http::Response::builder\(\)', replace = 'Ok(spikard::HttpResponse::from(axum::http::Response::builder()' },
-  { path = "test_apps/rust/tests/*_test.rs", search = '\.body\((?:axum::body::Body|bytes::Bytes)::from\(body\)\)(\n\s+)\.unwrap\(\)\)+', replace = '.body(bytes::Bytes::from(body))${1}.unwrap()))' },
-  # alef puts every URL of a reference page in angle brackets, also inside code, where they become part of the value. The
-  # pattern also matches a URL without brackets, so that a corrected page does not count as a rule without effect. ~keep
-  { path = "docs/reference/api-*.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
-  { path = "docs/reference/types.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
-  { path = "docs/reference/configuration.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
-]
+[[workspace.sync.text_replacements]]
+path = "e2e/python/tests/test_*.py"
+search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])'
+replace = 'os.environ["SUT_URL"]'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/node/tests/*.test.ts"
+search = 'process\.env\.SUT_URL \|\| (?:"http://[0-9.:]+"|expect\.unreachable\("SUT_URL is not set"\))'
+replace = 'process.env.SUT_URL || expect.unreachable("SUT_URL is not set")'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/elixir/test/*_test.exs"
+search = '\(System\.get_env\("SUT_URL"\) \|\| mock_server_url\(\)\)|System\.fetch_env!\("SUT_URL"\)'
+replace = 'System.fetch_env!("SUT_URL")'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/elixir/test/*_test.exs"
+search = '(  use ExUnit\.Case, async: true\n)(?:\n  defp mock_server_url do\n[^\n]*\n  end\n)?'
+replace = '${1}'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/go/*_test.go"
+search = '(if baseURL == "" \{\s+)(?:baseURL = "http://[0-9.:]+"|t\.Fatal\("SUT_URL is not set"\))'
+replace = '${1}t.Fatal("SUT_URL is not set")'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/java/src/test/java/dev/spikard/e2e/*Test.java"
+search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);'
+replace = 'String baseUrl = sutUrl;'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/python/tests/test_*.py"
+search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])'
+replace = 'os.environ["SUT_URL"]'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/node/tests/*.test.ts"
+search = 'process\.env\.SUT_URL \|\| (?:"http://[0-9.:]+"|expect\.unreachable\("SUT_URL is not set"\))'
+replace = 'process.env.SUT_URL || expect.unreachable("SUT_URL is not set")'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/elixir/test/*_test.exs"
+search = '\(System\.get_env\("SUT_URL"\) \|\| mock_server_url\(\)\)|System\.fetch_env!\("SUT_URL"\)'
+replace = 'System.fetch_env!("SUT_URL")'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/elixir/test/*_test.exs"
+search = '(  use ExUnit\.Case, async: true\n)(?:\n  defp mock_server_url do\n[^\n]*\n  end\n)?'
+replace = '${1}'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/go/*_test.go"
+search = '(if baseURL == "" \{\s+)(?:baseURL = "http://[0-9.:]+"|t\.Fatal\("SUT_URL is not set"\))'
+replace = '${1}t.Fatal("SUT_URL is not set")'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/java/src/test/java/dev/spikard/e2e/*Test.java"
+search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);'
+replace = 'String baseUrl = sutUrl;'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/swift_e2e/Tests/SpikardE2ETests/*Tests.swift"
+search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))'
+replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/swift_e2e/Tests/SpikardE2ETests/*Tests.swift"
+search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))'
+replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")'
+
+# alef writes handlers that return an `axum` response, which `App::route` does not take. ~keep
+[[workspace.sync.text_replacements]]
+path = "e2e/rust/tests/*_test.rs"
+search = 'Ok\((?:spikard::HttpResponse::from\()?axum::http::Response::builder\(\)'
+replace = 'Ok(spikard::HttpResponse::from(axum::http::Response::builder()'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/rust/tests/*_test.rs"
+search = '\.body\((?:axum::body::Body|bytes::Bytes)::from\(body\)\)(\n\s+)\.unwrap\(\)\)+'
+replace = '.body(bytes::Bytes::from(body))${1}.unwrap()))'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/rust/tests/*_test.rs"
+search = 'Ok\((?:spikard::HttpResponse::from\()?axum::http::Response::builder\(\)'
+replace = 'Ok(spikard::HttpResponse::from(axum::http::Response::builder()'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/rust/tests/*_test.rs"
+search = '\.body\((?:axum::body::Body|bytes::Bytes)::from\(body\)\)(\n\s+)\.unwrap\(\)\)+'
+replace = '.body(bytes::Bytes::from(body))${1}.unwrap()))'
+
+# alef puts every URL of a reference page in angle brackets, also inside code, where they become part of the value. The
+# pattern also matches a URL without brackets, so that a corrected page does not count as a rule without effect. ~keep
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-*.md"
+search = '"<?(https?://[^>\s"]+)>?"'
+replace = '"${1}"'
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/types.md"
+search = '"<?(https?://[^>\s"]+)>?"'
+replace = '"${1}"'
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/configuration.md"
+search = '"<?(https?://[^>\s"]+)>?"'
+replace = '"${1}"'
 
 # ~keep docs_reference.py render writes the rules between this line and the end marker.
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-python.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every Python program starts here: create the application, register a handler for each route, and start the server.
+
+Ergonomic Spikard application with typed handlers and DTO binding.
+
+A complete program:
+
+```python
+import os
+
+from spikard import App, ServerConfig
+
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
+
+
+@app.get("/hello/{name}")
+async def hello(name: str) -> dict[str, str]:
+    """Greet the name in the path."""
+    return {"message": f"Hello, {name}!"}
+
+
+if __name__ == "__main__":
+    app.run()
+```
+
+#### Handlers
+
+A handler is a function, synchronous or `async`. Its annotated parameters are bound from the request, and its return value becomes the response.
+
+#### App()
+
+Create a new application, optionally with a server configuration.
+
+`sync_workers` is the most `def` handlers that run at the same time, each on a thread of its
+own. More requests wait. The default is the number of CPUs plus 4, and at most 32.
+
+Raises:
+
+```python
+ValueError: If `sync_workers` is less than 1.
+```
+
+```python
+def __init__(self, config: ServerConfig | None = None, *, sync_workers: int | None = None) -> None
+```
+
+#### App.loop()
+
+The event loop of the application.
+
+The startup callbacks and every `async def` handler run on it. It lives in a thread of its own,
+from the start of :meth:`run` to its end.
+
+Raises:
+
+```python
+RuntimeError: If the application is not running.
+```
+
+```python
+def loop(self) -> asyncio.AbstractEventLoop
+```
+
+#### App.on_startup()
+
+Register a callback that runs before the server listens, and return it unchanged.
+
+Callbacks run one after the other on :attr:`loop`, so an asyncio object created in one belongs to
+the loop of the handlers. A callback can be a `def` or an `async def` function. Usable as a
+decorator.
+
+A task that a callback leaves on the loop can end the loop with `SystemExit` or
+`KeyboardInterrupt`. The process then gets SIGTERM, and :meth:`run` raises that exception.
+
+```python
+def on_startup(self, callback: Callable[[], object]) -> Callable[[], object]
+```
+
+#### App.config()
+
+Set the server configuration and return `self` for chaining.
+
+```python
+def config(self, config: ServerConfig) -> App
+```
+
+#### App.add_route()
+
+Register `handler` for `method` and `path` and return it unchanged.
+
+`middleware` configures the per-route middleware (CORS, compression, rate limiting,
+auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec).
+
+Raises:
+
+```python
+ValueError: If `method` is not an HTTP method, if `middleware` has an unknown key, or if
+    `handler` declares a request body on a GET, HEAD, OPTIONS, TRACE or CONNECT route.
+```
+
+```python
+def add_route(
+    self,
+    method: str,
+    path: str,
+    handler: Callable[..., Any],
+    *,
+    middleware: RouteMiddleware | None = None,
+) -> Callable[..., Any]
+```
+
+#### App.get()
+
+Register a GET route.
+
+```python
+def get(
+    self, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.post()
+
+Register a POST route.
+
+```python
+def post(
+    self, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.put()
+
+Register a PUT route.
+
+```python
+def put(
+    self, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.patch()
+
+Register a PATCH route.
+
+```python
+def patch(
+    self, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.delete()
+
+Register a DELETE route.
+
+```python
+def delete(
+    self, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.head()
+
+Register a HEAD route.
+
+```python
+def head(
+    self, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.options()
+
+Register an OPTIONS route.
+
+```python
+def options(
+    self, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.connect()
+
+Register a CONNECT route.
+
+```python
+def connect(
+    self, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.trace()
+
+Register a TRACE route.
+
+```python
+def trace(
+    self, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.route()
+
+Register a route for `method`, for example `@app.route("PATCH", "/users/{id}")`.
+
+```python
+def route(
+    self, method: str, path: str, *, middleware: RouteMiddleware | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]
+```
+
+#### App.run()
+
+Run the HTTP server using the configured routes and server configuration.
+
+Starts :attr:`loop`, runs the startup callbacks on it, then serves until the process gets SIGINT or
+SIGTERM. An exception from a startup callback is raised here, and the server does not start. If the
+loop ends while the server runs, the server stops and the exception that ended the loop is raised here.
+
+Raises:
+
+```python
+ValueError: If a configuration value has the wrong type or is out of range. The message names the field.
+RuntimeError: If the server cannot be built, or cannot listen on the configured host and port. The host
+    must be an IP address.
+```
+
+```python
+def run(self) -> None
+```
+
+#### App.into_router()
+
+Build the underlying Axum router (for embedding/testing).
+
+Raises:
+
+```python
+ValueError: If a configuration value has the wrong type or is out of range. The message names the field.
+RuntimeError: If the router cannot be built with the configuration, for example when
+    `background_tasks.enabled` is set: background tasks need `run()`.
+```
+
+```python
+def into_router(self) -> Any
+```
+
+${2}'''
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-typescript.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every TypeScript program starts here: create the application, register a handler for each route, and start the server.
+
+Application that registers routes with typed handlers.
+
+A complete program:
+
+```typescript
+import { App } from "@spikard/node";
+
+const app = new App();
+app.config({ port: Number(process.env.PORT ?? 8000) });
+
+app.get("/hello/{name}", async (request) => {
+  return { content: { message: `Hello, $${request.params.name}!` } };
+});
+
+await app.run();
+```
+
+#### Handler
+
+Route handler, synchronous or asynchronous.
+
+```typescript
+export type Handler<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown> = (
+  request: TypedRequest<Body, Query, Params>,
+) => TypedResponse<Content> | Promise<TypedResponse<Content>>
+```
+
+#### BodyMethod
+
+Name of an HTTP method whose routes can declare a request body.
+
+```typescript
+export type BodyMethod = "POST" | "PUT" | "PATCH" | "DELETE"
+```
+
+#### Method
+
+Name of an HTTP method.
+
+```typescript
+export type Method = BodyMethod | "GET" | "HEAD" | "OPTIONS" | "CONNECT" | "TRACE"
+```
+
+#### QueryParams
+
+Query parameters of a route without a `query` schema. Text such as `1` or `true` is already converted.
+
+```typescript
+export type QueryParams = Record<string, JsonValue>
+```
+
+#### PathParams
+
+Path parameters of a route without a `params` schema.
+
+```typescript
+export type PathParams = Record<string, string>
+```
+
+#### TypedRequest
+
+Request passed to a handler.
+
+```typescript
+export interface TypedRequest<Body = unknown, Query = QueryParams, Params = PathParams> {
+  /** Request body: the output of the `body` schema, or the decoded body without one. */
+  body: Body;
+  /** Path parameters: the output of the `params` schema, or strings without one. */
+  params: Params;
+  /** Query parameters: the output of the `query` schema, or the decoded query without one. */
+  query: Query;
+  /** HTTP headers. The names are lower-case. */
+  headers: Record<string, string>;
+  /** Cookies. */
+  cookies: Record<string, string>;
+  /** HTTP method, for example `GET`. */
+  method: string;
+  /** Request path. */
+  path: string;
+  /** Value of the Content-Type header. */
+  contentType?: string;
+}
+```
+
+#### TypedResponse
+
+Response returned by a handler.
+
+```typescript
+export interface TypedResponse<Content = unknown> {
+  /** HTTP status code. The default is 200. */
+  statusCode?: number;
+  /** Response body: a string is sent as it is, another value as JSON. */
+  content?: Content;
+  /** Response headers. */
+  headers?: Record<string, string>;
+}
+```
+
+#### BodylessRouteOptions
+
+Schemas, middleware and security settings of a route that cannot declare a request body.
+
+```typescript
+export interface BodylessRouteOptions<Query = QueryParams, Params = PathParams> extends RouteMiddleware {
+  /** Only a `POST`, `PUT`, `PATCH` or `DELETE` route takes a body schema. */
+  body?: never;
+  /** Schema of the query string: an object schema with one property for each parameter. */
+  query?: z.ZodType<Query>;
+  /** Schema of the path parameters: an object schema with one property for each parameter. */
+  params?: z.ZodType<Params>;
+}
+```
+
+#### RouteOptions
+
+Schemas, middleware and security settings of a route.
+
+```typescript
+export interface RouteOptions<Body = unknown, Query = QueryParams, Params = PathParams> extends RouteMiddleware {
+  /** Schema of the request body. */
+  body?: z.ZodType<Body>;
+  /** Schema of the query string: an object schema with one property for each parameter. */
+  query?: z.ZodType<Query>;
+  /** Schema of the path parameters: an object schema with one property for each parameter. */
+  params?: z.ZodType<Params>;
+}
+```
+
+#### RouteMiddleware
+
+Middleware and security settings of one route. Each overrides the server-wide setting.
+
+```typescript
+export interface RouteMiddleware {
+  /** Cross-origin resource sharing. */
+  cors?: CorsConfig;
+  /** Response compression. */
+  compression?: CompressionConfig;
+  /** Largest accepted request body, in bytes. */
+  bodyLimit?: number;
+  /** Request timeout, in seconds. */
+  requestTimeout?: number;
+  /** Rate limit. */
+  rateLimit?: RateLimitConfig;
+  /** Whether to create and forward request IDs. */
+  requestId?: boolean;
+  /** JWT authentication. */
+  jwtAuth?: JwtConfig;
+  /** API key authentication. */
+  apiKeyAuth?: ApiKeyConfig;
+  /** Roles, scopes and permissions the caller needs. */
+  authorization?: AuthorizationConfig;
+  /** Names of the lifecycle hooks that run for this route. Hooks are registered in Rust. */
+  lifecycleHooks?: LifecycleHooksConfig;
+  /** OpenRPC document of a JSON-RPC route. */
+  openrpcSpec?: JsonValue;
+}
+```
+
+#### App()
+
+```typescript
+constructor()
+```
+
+#### App.get()
+
+Register a GET route.
+
+```typescript
+get<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this
+```
+
+Register a GET route with schemas, middleware or security settings.
+
+```typescript
+get<Query = QueryParams, Params = PathParams, Content = unknown>(
+  path: string,
+  options: BodylessRouteOptions<Query, Params>,
+  handler: Handler<unknown, Query, Params, Content>,
+): this
+```
+
+#### App.post()
+
+Register a POST route.
+
+```typescript
+post<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this
+```
+
+Register a POST route with schemas, middleware or security settings.
+
+```typescript
+post<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  path: string,
+  options: RouteOptions<Body, Query, Params>,
+  handler: Handler<Body, Query, Params, Content>,
+): this
+```
+
+#### App.put()
+
+Register a PUT route.
+
+```typescript
+put<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this
+```
+
+Register a PUT route with schemas, middleware or security settings.
+
+```typescript
+put<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  path: string,
+  options: RouteOptions<Body, Query, Params>,
+  handler: Handler<Body, Query, Params, Content>,
+): this
+```
+
+#### App.patch()
+
+Register a PATCH route.
+
+```typescript
+patch<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this
+```
+
+Register a PATCH route with schemas, middleware or security settings.
+
+```typescript
+patch<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  path: string,
+  options: RouteOptions<Body, Query, Params>,
+  handler: Handler<Body, Query, Params, Content>,
+): this
+```
+
+#### App.delete()
+
+Register a DELETE route.
+
+```typescript
+delete<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this
+```
+
+Register a DELETE route with schemas, middleware or security settings.
+
+```typescript
+delete<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  path: string,
+  options: RouteOptions<Body, Query, Params>,
+  handler: Handler<Body, Query, Params, Content>,
+): this
+```
+
+#### App.head()
+
+Register a HEAD route.
+
+```typescript
+head<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this
+```
+
+Register a HEAD route with schemas, middleware or security settings.
+
+```typescript
+head<Query = QueryParams, Params = PathParams, Content = unknown>(
+  path: string,
+  options: BodylessRouteOptions<Query, Params>,
+  handler: Handler<unknown, Query, Params, Content>,
+): this
+```
+
+#### App.options()
+
+Register an OPTIONS route.
+
+```typescript
+options<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this
+```
+
+Register an OPTIONS route with schemas, middleware or security settings.
+
+```typescript
+options<Query = QueryParams, Params = PathParams, Content = unknown>(
+  path: string,
+  options: BodylessRouteOptions<Query, Params>,
+  handler: Handler<unknown, Query, Params, Content>,
+): this
+```
+
+#### App.connect()
+
+Register a CONNECT route.
+
+```typescript
+connect<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this
+```
+
+Register a CONNECT route with schemas, middleware or security settings.
+
+```typescript
+connect<Query = QueryParams, Params = PathParams, Content = unknown>(
+  path: string,
+  options: BodylessRouteOptions<Query, Params>,
+  handler: Handler<unknown, Query, Params, Content>,
+): this
+```
+
+#### App.trace()
+
+Register a TRACE route.
+
+```typescript
+trace<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this
+```
+
+Register a TRACE route with schemas, middleware or security settings.
+
+```typescript
+trace<Query = QueryParams, Params = PathParams, Content = unknown>(
+  path: string,
+  options: BodylessRouteOptions<Query, Params>,
+  handler: Handler<unknown, Query, Params, Content>,
+): this
+```
+
+#### App.route()
+
+Register a route for an HTTP method given by name.
+
+```typescript
+route<Content = unknown>(
+  method: Method,
+  path: string,
+  handler: Handler<unknown, QueryParams, PathParams, Content>,
+): this
+```
+
+Register a route that can declare a request body, with schemas, middleware or security settings.
+
+```typescript
+route<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  method: BodyMethod,
+  path: string,
+  options: RouteOptions<Body, Query, Params>,
+  handler: Handler<Body, Query, Params, Content>,
+): this
+```
+
+Register a route for any HTTP method with schemas, middleware or security settings.
+
+```typescript
+route<Query = QueryParams, Params = PathParams, Content = unknown>(
+  method: Method,
+  path: string,
+  options: BodylessRouteOptions<Query, Params>,
+  handler: Handler<unknown, Query, Params, Content>,
+): this
+```
+
+#### App.config()
+
+Set the server configuration.
+
+```typescript
+config(config: ServerConfig): this
+```
+
+#### App.run()
+
+Start the HTTP server. The promise settles when the server stops.
+
+```typescript
+run(): Promise<void>
+```
+
+#### App.intoRouter()
+
+Check that the configuration and the routes build a router, without starting a server.
+
+```typescript
+intoRouter(): Promise<void>
+```
+
+#### App.getServiceApp()
+
+The low-level service `App` that this one registers its routes with.
+
+```typescript
+getServiceApp(): ServiceApp
+```
+
+${2}'''
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-ruby.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every Ruby program starts here: create the application, register a handler for each route, and start the server.
+
+Ergonomic application with typed handlers and DTO binding.
+
+A complete program:
+
+```ruby
+require 'spikard'
+
+app = Spikard::App.new(config: { port: Integer(ENV.fetch('PORT', '8000')) })
+
+app.get('/hello/{name}') do |name:|
+  { message: "Hello, #{name}!" }
+end
+
+app.run
+```
+
+#### Handlers
+
+A handler is a block. The class given as `body:` types its first argument, its keyword parameters are read from the path, the query, the headers and the cookies, and its return value becomes the response.
+
+#### App.new()
+
+`config` is the server configuration; see `config` for the accepted forms.
+
+`workers` is the number of Ruby threads that run handlers, by default `DEFAULT_WORKERS`. Each runs
+one handler at a time; more requests wait. The `workers` field of the configuration has no effect.
+
+```ruby
+def initialize(config: nil, workers: nil)
+```
+
+#### App.config()
+
+Set the server configuration and return self for chaining.
+
+`config` is a `Spikard::ServerConfig`, a Hash of its fields, or a JSON string. Fields that a
+Hash or a JSON string leaves out keep their defaults. `run` and `into_router` raise
+ArgumentError, naming the field, when a value in a Hash or a JSON string is invalid.
+
+```ruby
+def config(config)
+```
+
+#### App.add_route()
+
+Register a handler for method and path and return it unchanged.
+
+`middleware` configures the per-route middleware (CORS, compression, rate limiting,
+auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec) — see
+`ROUTE_MIDDLEWARE_KEYS` for the accepted keys.
+
+`handler` is called with the converted body when `body_type` is given, then with the request
+Hash. It gets only as many of the two as it declares positional parameters. Its keywords are
+bound to path and query values by name.
+
+An error keeps its class. An unsupported method or middleware key, and a body type for a method
+that takes no body, raise ArgumentError.
+
+```ruby
+def add_route(method, path, handler, body_type: nil, middleware: nil)
+```
+
+#### App.get()
+
+Register a GET route.
+
+```ruby
+def get(path, middleware: nil, &block)
+```
+
+#### App.post()
+
+Register a POST route with optional body DTO class.
+
+```ruby
+def post(path, body: nil, middleware: nil, &block)
+```
+
+#### App.put()
+
+Register a PUT route with optional body DTO class.
+
+```ruby
+def put(path, body: nil, middleware: nil, &block)
+```
+
+#### App.patch()
+
+Register a PATCH route with optional body DTO class.
+
+```ruby
+def patch(path, body: nil, middleware: nil, &block)
+```
+
+#### App.delete()
+
+Register a DELETE route with optional body DTO class.
+
+```ruby
+def delete(path, body: nil, middleware: nil, &block)
+```
+
+#### App.head()
+
+Register a HEAD route.
+
+```ruby
+def head(path, middleware: nil, &block)
+```
+
+#### App.options()
+
+Register an OPTIONS route.
+
+```ruby
+def options(path, middleware: nil, &block)
+```
+
+#### App.trace()
+
+Register a TRACE route.
+
+```ruby
+def trace(path, middleware: nil, &block)
+```
+
+#### App.connect()
+
+Register a CONNECT route.
+
+```ruby
+def connect(path, middleware: nil, &block)
+```
+
+#### App.route()
+
+Register a route for any supported HTTP method, for example `"DELETE"`.
+
+```ruby
+def route(method, path, body: nil, middleware: nil, &block)
+```
+
+#### App.run()
+
+Run the HTTP server using the configured routes, and block until it stops.
+
+Call it on the main thread. SIGINT and SIGTERM then stop it after the open requests have their
+responses, unless `handle_signals` is off in the configuration. An exception raised in this
+thread, for example by `Timeout.timeout`, stops it at once.
+
+A handler that raises gives a 500 response without the message; the exception goes to `warn`.
+
+The handlers run in `workers` threads that this method starts. Code that they share must be
+thread-safe.
+
+```ruby
+def run
+```
+
+#### App.into_router()
+
+Build the underlying Axum router (for embedding/testing).
+
+```ruby
+def into_router
+```
+
+${2}'''
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-php.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every PHP program starts here: create the application, register a handler for each route, and start the server.
+
+Ergonomic typed-handler application layer for Spikard.
+
+Derives JSON Schema from readonly-class DTOs and delegates
+request validation to the Rust core (422 ProblemDetails on invalid body).
+Handlers receive hydrated DTO instances — never validate in PHP.
+
+The Composer package autoloads this class. It needs the spikard_php extension, which defines
+every class in the Spikard\Php namespace.
+
+Usage:
+
+```php
+$$app = new \Spikard\App();
+$$app->post('/users', function (CreateUser $$user) {
+    return $$user;  // serialized as JSON response body
+}, body: CreateUser::class);
+$$app->run();  // binds 127.0.0.1:8000
+```
+
+A complete program:
+
+```php
+require __DIR__ . '/../vendor/autoload.php';
+
+use Spikard\App;
+use Spikard\Php\ServerConfig;
+
+$$port = (int) (getenv('PORT') ?: 8000);
+$$app = new App();
+$$app->config(ServerConfig::from_json(json_encode(['port' => $$port])));
+
+$$app->get('/hello', static fn(): array => ['message' => 'Hello, World!']);
+
+$$app->run();
+```
+
+#### Handlers
+
+A handler is a callable. A route with a DTO class passes it an instance of that class, and its return value becomes the response.
+
+#### App()
+
+**Parameters:**
+
+- `$$config` (`ServerConfig|null`): The server configuration, see config().
+
+```php
+public function __construct(
+    private ?ServerConfig $$config = null,
+)
+```
+
+#### App.config()
+
+Set the server configuration. The server uses its defaults without it.
+
+PHP serves requests on one thread, so `workers` must be 1.
+
+Usage:
+
+```php
+$$app->config(ServerConfig::from_json('{"port": 9000}'));
+```
+
+```php
+public function config(ServerConfig $$config): self
+```
+
+#### App.get()
+
+Register a GET route.
+
+**Parameters:**
+
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options, as for route().
+
+```php
+public function get(string $$path, callable $$handler, array $$middleware = []): self
+```
+
+#### App.post()
+
+Register a POST route.
+
+With $$body, the core validates the request body against that class and $$handler receives an
+instance of it. Without $$body, $$handler receives no argument.
+
+**Parameters:**
+
+- `$$body` (`class-string|null`): Readonly class for the request body.
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options, as for route().
+
+```php
+public function post(string $$path, callable $$handler, ?string $$body = null, array $$middleware = []): self
+```
+
+#### App.put()
+
+Register a PUT route.
+
+With $$body, the core validates the request body against that class and $$handler receives an
+instance of it. Without $$body, $$handler receives no argument.
+
+**Parameters:**
+
+- `$$body` (`class-string|null`): Readonly class for the request body.
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options, as for route().
+
+```php
+public function put(string $$path, callable $$handler, ?string $$body = null, array $$middleware = []): self
+```
+
+#### App.patch()
+
+Register a PATCH route.
+
+With $$body, the core validates the request body against that class and $$handler receives an
+instance of it. Without $$body, $$handler receives no argument.
+
+**Parameters:**
+
+- `$$body` (`class-string|null`): Readonly class for the request body.
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options, as for route().
+
+```php
+public function patch(string $$path, callable $$handler, ?string $$body = null, array $$middleware = []): self
+```
+
+#### App.delete()
+
+Register a DELETE route.
+
+With $$body, the core validates the request body against that class and $$handler receives an
+instance of it. Without $$body, $$handler receives no argument.
+
+**Parameters:**
+
+- `$$body` (`class-string|null`): Readonly class for the request body.
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options, as for route().
+
+```php
+public function delete(string $$path, callable $$handler, ?string $$body = null, array $$middleware = []): self
+```
+
+#### App.head()
+
+Register a HEAD route.
+
+**Parameters:**
+
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options, as for route().
+
+```php
+public function head(string $$path, callable $$handler, array $$middleware = []): self
+```
+
+#### App.options()
+
+Register an OPTIONS route.
+
+**Parameters:**
+
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options, as for route().
+
+```php
+public function options(string $$path, callable $$handler, array $$middleware = []): self
+```
+
+#### App.connect()
+
+Register a CONNECT route.
+
+**Parameters:**
+
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options, as for route().
+
+```php
+public function connect(string $$path, callable $$handler, array $$middleware = []): self
+```
+
+#### App.trace()
+
+Register a TRACE route.
+
+**Parameters:**
+
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options, as for route().
+
+```php
+public function trace(string $$path, callable $$handler, array $$middleware = []): self
+```
+
+#### App.route()
+
+Register a route for any HTTP method.
+
+Middleware option keys are the names of the RouteBuilder setters: cors, compression, bodyLimit,
+requestTimeout, rateLimit, requestId, jwtAuth, apiKeyAuth, authorization, lifecycleHooks and
+openrpcSpec.
+
+**Parameters:**
+
+- `$$method` (`string`): GET, POST, …, in any letter case.
+- `$$body` (`class-string|null`): Readonly class for the request body. Only POST, PUT, PATCH and DELETE routes can declare one.
+- `$$middleware` (`array<string, mixed>`): Per-route middleware options.
+
+**Throws:** `\InvalidArgumentException` When the method or an option is unknown, or the method takes no body.
+
+```php
+public function route(
+    string $$method,
+    string $$path,
+    callable $$handler,
+    ?string $$body = null,
+    array $$middleware = [],
+): self
+```
+
+#### App.registerRoute()
+
+Register a pre-built RouteBuilder with a handler that gets the whole request.
+
+Use it for a setting that route() does not have, such as a schema for the parameters.
+
+The handler takes the request as an array (`body`, `path_params`, `query_params`, `headers`,
+…) and returns the response as an array with `status_code`, `content` and `headers`.
+
+**Parameters:**
+
+- `$$handler` (`callable(array<string, mixed>): array<string, mixed>`)
+
+```php
+public function registerRoute(RouteBuilder $$builder, callable $$handler): self
+```
+
+#### App.run()
+
+Run the HTTP server (binds 127.0.0.1:8000 by default).
+
+**Throws:** `\Exception` When the configuration is invalid or the server cannot start.
+
+```php
+public function run(): void
+```
+
+${2}'''
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-elixir.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every Elixir program starts here: create the application, register a handler for each route, and start the server.
+
+Spikard application builder.
+
+```elixir
+Spikard.App.new()
+|> Spikard.App.get("/items/{id}", fn request ->
+  %Spikard.Response{content: Jason.encode!(%{"id" => Spikard.Request.path_param(request, "id")})}
+end)
+|> Spikard.App.post("/items", &create_item/1, body: item_schema, middleware: [body_limit: 1_024])
+|> Spikard.App.run()
+```
+
+Every function that registers a route takes the path, the handler and the options, in that order.
+
+Every request runs its handler in a process of its own, so requests to one route run at the same time. A
+handler that raises, throws or exits gives a 500 response and leaves the server running. The
+`request_timeout` of `Spikard.ServerConfig` or of a route bounds how long a handler may take: the client
+gets a 408 response and the process of the request is killed. Without one there is no limit.
+
+A supervisor can own the server:
+
+```elixir
+children = [{Spikard.App, app: app}]
+Supervisor.start_link(children, strategy: :one_for_one)
+```
+
+A complete program:
+
+```elixir
+alias Spikard.{App, Request, ServerConfig}
+
+port = String.to_integer(System.get_env("PORT", "8000"))
+
+app =
+  App.new()
+  |> App.config(%ServerConfig{port: port})
+  |> App.get("/hello/{name}", fn request ->
+    %{status_code: 200, content: %{message: "Hello, #{Request.path_param(request, "name")}!"}, headers: %{}}
+  end)
+
+# `run/1` returns when the server stops, and another value than `:ok` when it cannot start.
+:ok = App.run(app)
+```
+
+#### handler
+
+A function that answers a request. It runs in the process of that request.
+
+```elixir
+@type handler :: (Request.t() -> response())
+```
+
+#### response
+
+What a handler returns: a `Spikard.Response`, whose `content` is JSON text, or a map with the keys
+`status_code`, `content` and `headers`, whose `content` is any term that Jason encodes.
+
+```elixir
+@type response :: Spikard.Response.t() | map()
+```
+
+#### config
+
+The server configuration. An option set to `nil` uses the default of the core, and `nil` in place of
+the configuration uses every default.
+
+```elixir
+@type config :: ServerConfig.t() | map() | nil
+```
+
+#### option
+
+An option of a route. An option set to `nil` counts as absent.
+
+- `body`: the JSON Schema of the request body
+- `files`: the file parameters of a multipart body
+- `params`: the JSON Schema of the path, query, header and cookie parameters; the `source` of each
+  property is `path`, `query`, `header` or `cookie`
+- `response`: the JSON Schema of the response body
+- `handler_name`: the name of the handler in the metadata of the route
+- `jsonrpc_method`: the JSON-RPC method that the route answers
+- `middleware`: the middleware of the route
+
+Only POST, PUT, PATCH, DELETE accept `body` and `files`.
+
+```elixir
+@type option ::
+        {:body, json() | nil}
+        | {:files, json() | nil}
+        | {:params, json() | nil}
+        | {:response, json() | nil}
+        | {:handler_name, String.t() | nil}
+        | {:jsonrpc_method, JsonRpcMethodInfo.t() | nil}
+        | {:middleware, [middleware_option()] | %{optional(atom()) => term()} | nil}
+```
+
+#### server_option
+
+An option of `start_link/1` and `child_spec/1`.
+
+- `app`: the application, which is required
+- `name`: the name to register the server process under
+- `shutdown`: only for `child_spec/1`, how long the supervisor waits for the open requests before it kills
+  the server: milliseconds, `:infinity` or `:brutal_kill`; 30 seconds by default
+
+```elixir
+@type server_option :: {:app, t()} | {:name, GenServer.name()} | {:shutdown, timeout() | :brutal_kill}
+```
+
+#### json
+
+A JSON document: a map, or its JSON text.
+
+```elixir
+@type json :: map() | String.t()
+```
+
+#### middleware_option
+
+The configuration of one middleware of a route. An option set to `nil` counts as absent.
+
+`body_limit` is in bytes and `request_timeout` in seconds. `openrpc_spec` is the OpenRPC document of
+the JSON-RPC method.
+
+```elixir
+@type middleware_option ::
+        {:api_key_auth, ApiKeyConfig.t() | nil}
+        | {:authorization, AuthorizationConfig.t() | json() | nil}
+        | {:body_limit, non_neg_integer() | nil}
+        | {:compression, CompressionConfig.t() | json() | nil}
+        | {:cors, CorsConfig.t() | json() | nil}
+        | {:jwt_auth, JwtConfig.t() | nil}
+        | {:openrpc_spec, json() | nil}
+        | {:rate_limit, RateLimitConfig.t() | json() | nil}
+        | {:request_id, boolean() | nil}
+        | {:request_timeout, non_neg_integer() | nil}
+```
+
+#### Spikard.App.new()
+
+Create an application. The option `config` is the server configuration, as in `config/2`.
+
+Raises `ArgumentError` when `opts` has another option.
+
+```elixir
+@spec new(config: config()) :: t()
+```
+
+#### Spikard.App.config()
+
+Set the server configuration.
+
+```elixir
+@spec config(t(), config()) :: t()
+```
+
+#### Spikard.App.route()
+
+Register a handler for requests to `path` with any HTTP method, for example `:get`.
+
+See `t:option/0` for the options. Raises `ArgumentError` when the method or an option is unknown,
+when an option has an invalid value, or when the method does not accept the body that `body` or
+`files` declares.
+
+```elixir
+@spec route(t(), Method.t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.get()
+
+Register a handler for GET requests to `path`. The options and errors are those of `route/5`.
+
+```elixir
+@spec get(t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.post()
+
+Register a handler for POST requests to `path`. The options and errors are those of `route/5`.
+
+```elixir
+@spec post(t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.put()
+
+Register a handler for PUT requests to `path`. The options and errors are those of `route/5`.
+
+```elixir
+@spec put(t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.patch()
+
+Register a handler for PATCH requests to `path`. The options and errors are those of `route/5`.
+
+```elixir
+@spec patch(t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.delete()
+
+Register a handler for DELETE requests to `path`. The options and errors are those of `route/5`.
+
+```elixir
+@spec delete(t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.head()
+
+Register a handler for HEAD requests to `path`. The options and errors are those of `route/5`.
+
+```elixir
+@spec head(t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.options()
+
+Register a handler for OPTIONS requests to `path`. The options and errors are those of `route/5`.
+
+```elixir
+@spec options(t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.connect()
+
+Register a handler for CONNECT requests to `path`. The options and errors are those of `route/5`.
+
+```elixir
+@spec connect(t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.trace()
+
+Register a handler for TRACE requests to `path`. The options and errors are those of `route/5`.
+
+```elixir
+@spec trace(t(), String.t(), handler(), [option()]) :: t()
+```
+
+#### Spikard.App.child_spec()
+
+Return the child specification of a server, for `{Spikard.App, app: app}` in a supervisor.
+
+See `t:server_option/0` for the options. The id is the name of the server, or `Spikard.App` without one.
+
+```elixir
+@spec child_spec([server_option()]) :: Supervisor.child_spec()
+```
+
+#### Spikard.App.start_link()
+
+Start a server that is linked to the caller. It accepts connections when this function returns.
+
+See `t:server_option/0` for the options `app` and `name`. Returns `{:error, reason}` when the server
+cannot start, for example because the port is still in use after one second. The start waits that long
+because the port of a killed server closes shortly after its process ends, which a supervisor does not wait for.
+
+The server stops with its supervisor and not on a signal, whatever `handle_signals` of
+`Spikard.ServerConfig` is. It closes its port first and then waits for the open requests.
+
+```elixir
+@spec start_link([server_option()]) :: GenServer.on_start()
+```
+
+#### Spikard.App.run()
+
+Run the HTTP server until it stops.
+
+Returns `:ok` after SIGINT or SIGTERM, when `handle_signals` of `Spikard.ServerConfig` is set. Returns
+`{:error, reason}` when the server cannot start or fails. Raises `ErlangError` when an option of the
+server configuration is invalid; the message names the option.
+
+When the calling process dies, the server closes its port and waits up to 30 seconds for the open
+requests before it ends them.
+
+The server emits one `info` event, `server started`, with the bound address, the port and
+`route_count`. The application installs the `tracing` subscriber; without one the event is discarded.
+
+```elixir
+@spec run(t()) :: :ok | {:error, term()}
+```
+
+#### Spikard.App.into_router()
+
+Build the router without starting a server, to check the routes and the server configuration.
+
+Raises and returns like `run/1`.
+
+```elixir
+@spec into_router(t()) :: :ok | {:error, term()}
+```
+
+${2}'''
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-go.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every Go program starts here: create the application, register a handler for each route, and start the server.
+
+TypedApp wraps the low-level `*App` with typed-handler and JSON Schema support.
+
+A complete program:
+
+```go
+import (
+	"context"
+	"log"
+	"os/signal"
+	"syscall"
+
+	spikard "github.com/Goldziher/spikard/packages/go"
+)
+
+func newApp() (*spikard.TypedApp, error) {
+	app, err := spikard.NewTypedApp()
+	if err != nil {
+		return nil, err
+	}
+	err = app.Get("/hello/{name}", nil, func(_ context.Context, req *spikard.Request, _ any) (any, error) {
+		return map[string]string{"message": "Hello, " + req.PathParam("name") + "!"}, nil
+	})
+	return app, err
+}
+
+func main() {
+	app, err := newApp()
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	// Run returns after the signal, once the requests in flight are answered.
+	if err := app.Run(ctx); err != nil {
+		log.Print(err)
+	}
+}
+```
+
+#### TypedHandler
+
+TypedHandler is the handler function signature for ergonomic route registration.
+
+dto is the decoded body, or nil for a route without a body. The result is a `*Response`, or a value
+that is sent as JSON with status 200. ctx, req and the error are those of a Handler.
+
+```go
+type TypedHandler func(ctx context.Context, req *Request, dto any) (any, error)
+```
+
+#### RouteOption
+
+RouteOption applies a per-route middleware setting to the underlying RouteBuilder.
+Options are applied in the order they are passed to the route registration method.
+
+```go
+type RouteOption func(*RouteBuilder) (*RouteBuilder, error)
+
+// WithCors attaches a CORS configuration for this route.
+func WithCors(config CorsConfig) RouteOption
+
+// WithCompression attaches a compression configuration for this route.
+func WithCompression(config CompressionConfig) RouteOption
+
+// WithBodyLimit sets the maximum request body size in bytes for this route,
+// overriding the server-global default.
+func WithBodyLimit(maxBytes uint) RouteOption
+
+// WithRequestTimeout sets the request timeout in seconds for this route,
+// overriding the server-global default.
+func WithRequestTimeout(seconds uint64) RouteOption
+
+// WithRateLimit attaches a rate limiting configuration for this route,
+// overriding the server-global default.
+func WithRateLimit(config RateLimitConfig) RouteOption
+
+// WithRequestID forces request-id generation on or off for this route,
+// overriding the server-global default.
+func WithRequestID(enabled bool) RouteOption
+
+// WithJwtAuth requires JWT authentication for this route.
+func WithJwtAuth(config JwtConfig) RouteOption
+
+// WithAPIKeyAuth requires API key authentication for this route.
+func WithAPIKeyAuth(config APIKeyConfig) RouteOption
+
+// WithAuthorization attaches an authorization configuration for this route.
+func WithAuthorization(config AuthorizationConfig) RouteOption
+
+// WithLifecycleHooks selects registered lifecycle hooks to run for this route.
+func WithLifecycleHooks(config LifecycleHooksConfig) RouteOption
+
+// WithOpenrpcSpec attaches a literal OpenRPC method spec document for this route.
+func WithOpenrpcSpec(spec json.RawMessage) RouteOption
+```
+
+#### Handler
+
+Handler answers one request.
+
+ctx ends when the client disconnects, when the request times out and when the handler returns. An
+error that wraps an `*HTTPError` answers with that problem. Any other error, and a panic, answers
+with a 500 problem that does not carry the error text. A nil Response without an error answers
+204.
+
+```go
+type Handler func(ctx context.Context, req *Request) (*Response, error)
+```
+
+#### NewTypedApp()
+
+NewTypedApp creates a new ergonomic application wrapper.
+
+```go
+func NewTypedApp() (*TypedApp, error)
+```
+
+#### TypedApp.Get()
+
+Get registers a GET route.
+dto should be nil for routes without a body.
+opts configure per-route middleware; see RouteOption.
+
+```go
+func (a *TypedApp) Get(path string, dto any, handler TypedHandler, opts ...RouteOption) error
+```
+
+#### TypedApp.Post()
+
+Post registers a POST route with optional body DTO.
+dto is a prototype instance (or nil) whose type drives schema derivation.
+opts configure per-route middleware; see RouteOption.
+
+```go
+func (a *TypedApp) Post(path string, dto any, handler TypedHandler, opts ...RouteOption) error
+```
+
+#### TypedApp.Put()
+
+Put registers a PUT route with optional body DTO.
+opts configure per-route middleware; see RouteOption.
+
+```go
+func (a *TypedApp) Put(path string, dto any, handler TypedHandler, opts ...RouteOption) error
+```
+
+#### TypedApp.Patch()
+
+Patch registers a PATCH route with optional body DTO.
+opts configure per-route middleware; see RouteOption.
+
+```go
+func (a *TypedApp) Patch(path string, dto any, handler TypedHandler, opts ...RouteOption) error
+```
+
+#### TypedApp.Delete()
+
+Delete registers a DELETE route.
+opts configure per-route middleware; see RouteOption.
+
+```go
+func (a *TypedApp) Delete(path string, dto any, handler TypedHandler, opts ...RouteOption) error
+```
+
+#### TypedApp.Head()
+
+Head registers a HEAD route (typically no body).
+opts configure per-route middleware; see RouteOption.
+
+```go
+func (a *TypedApp) Head(path string, dto any, handler TypedHandler, opts ...RouteOption) error
+```
+
+#### TypedApp.Options()
+
+Options registers an OPTIONS route (typically no body).
+opts configure per-route middleware; see RouteOption.
+
+```go
+func (a *TypedApp) Options(path string, dto any, handler TypedHandler, opts ...RouteOption) error
+```
+
+#### TypedApp.Run()
+
+Run serves requests until ctx is cancelled or the server fails; see App.Run.
+
+```go
+func (a *TypedApp) Run(ctx context.Context) error
+```
+
+#### TypedApp.Start()
+
+Start binds the configured address and serves requests in the background; see App.Start.
+
+```go
+func (a *TypedApp) Start(ctx context.Context) (*Server, error)
+```
+
+#### TypedApp.Config()
+
+Config sets the server configuration.
+
+```go
+func (a *TypedApp) Config(config *ServerConfig) error
+```
+
+#### TypedApp.Close()
+
+Close frees an application that has not started a server; see App.Close.
+
+```go
+func (a *TypedApp) Close()
+```
+
+#### App
+
+App collects routes and configuration, then starts a server with Start or Run.
+
+An App starts at most one server. It is safe for concurrent use.
+
+#### NewApp()
+
+NewApp creates an App without routes. Call Close if the App never starts a server.
+
+```go
+func NewApp() (*App, error)
+```
+
+#### App.Close()
+
+Close frees an App that has not started a server. It does nothing otherwise: a running server
+belongs to the Server that Start returned, and Shutdown stops it.
+
+```go
+func (s *App) Close()
+```
+
+#### App.RegisterRoute()
+
+RegisterRoute registers a handler for the route that builder describes. The App copies the
+builder, so the caller still owns it and calls its Free method.
+
+```go
+func (s *App) RegisterRoute(builder *RouteBuilder, handler Handler) error
+```
+
+#### App.Get()
+
+Get registers a handler for GET requests to path.
+
+```go
+func (s *App) Get(path string, handler Handler) error
+```
+
+#### App.Post()
+
+Post registers a handler for POST requests to path.
+
+```go
+func (s *App) Post(path string, handler Handler) error
+```
+
+#### App.Put()
+
+Put registers a handler for PUT requests to path.
+
+```go
+func (s *App) Put(path string, handler Handler) error
+```
+
+#### App.Patch()
+
+Patch registers a handler for PATCH requests to path.
+
+```go
+func (s *App) Patch(path string, handler Handler) error
+```
+
+#### App.Delete()
+
+Delete registers a handler for DELETE requests to path.
+
+```go
+func (s *App) Delete(path string, handler Handler) error
+```
+
+#### App.Head()
+
+Head registers a handler for HEAD requests to path.
+
+```go
+func (s *App) Head(path string, handler Handler) error
+```
+
+#### App.Options()
+
+Options registers a handler for OPTIONS requests to path.
+
+```go
+func (s *App) Options(path string, handler Handler) error
+```
+
+#### App.Connect()
+
+Connect registers a handler for CONNECT requests to path.
+
+```go
+func (s *App) Connect(path string, handler Handler) error
+```
+
+#### App.Trace()
+
+Trace registers a handler for TRACE requests to path.
+
+```go
+func (s *App) Trace(path string, handler Handler) error
+```
+
+#### App.Config()
+
+Config sets the server configuration, such as the host and the port. Port 0 picks a free port.
+
+```go
+func (s *App) Config(config *ServerConfig) error
+```
+
+#### App.Start()
+
+Start binds the configured address and serves requests in the background. It returns once the
+server accepts connections. A bind failure, such as a port that is taken, is returned.
+
+If ctx is already done, Start returns its error and leaves the App unchanged. Any other call uses
+up the App, also when it fails. Cancelling ctx after the bind has begun does not stop the server:
+call Shutdown for that, or use Run.
+
+```go
+func (s *App) Start(ctx context.Context) (*Server, error)
+```
+
+#### App.Run()
+
+Run serves requests until ctx is cancelled or the server fails. A cancellation shuts the server
+down: Run waits for the requests in flight, up to ServerConfig.ShutdownTimeoutMs, and returns nil if
+they all finish. Any failure is returned, including a bind failure.
+
+If ctx is already done, Run returns its error and leaves the App unchanged. Otherwise it uses up
+the App once the server starts, also when the start fails.
+
+```go
+func (s *App) Run(ctx context.Context) error
+```
+
+#### Server
+
+Server is a running server. Start returns it.
+
+#### Server.Addr()
+
+Addr returns the address the server is bound to. It holds the real port when the configured port
+is 0.
+
+```go
+func (s *Server) Addr() net.Addr
+```
+
+#### Server.Shutdown()
+
+Shutdown stops accepting connections and waits until the requests in flight are answered and the
+handlers are released. It returns an error that wraps context.DeadlineExceeded or
+context.Canceled if ctx ends first.
+
+The first call decides how long the server waits for the requests in flight: until the deadline
+of its ctx, or without a limit if there is none. A later call waits for the same shutdown.
+
+```go
+func (s *Server) Shutdown(ctx context.Context) error
+```
+
+${2}'''
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-java.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every Java program starts here: create the application, register a handler for each route, and start the server.
+
+Collects routes and a configuration, then serves them.
+
+An app serves once, through `run()` or `start()`. After that it takes no more
+routes. It is safe for use by several threads.
+
+A handler that throws is answered with a 500 problem document that does not repeat the
+exception. The exception goes to the `System.Logger` named `dev.spikard.App`.
+
+A complete program:
+
+```java
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.spikard.App;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+
+/** Serves a route that returns JSON and reads a path parameter. */
+public final class Main {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private Main() {}
+
+    /** Answers {@code GET /hello/{name}}. A handler gets the request as JSON and returns the response as JSON. */
+    static String hello(final String requestJson) {
+        String name = parse(requestJson).path("path_params").path("name").asText();
+        ObjectNode response = JSON.createObjectNode().put("status_code", 200);
+        response.putObject("headers");
+        response.putObject("content").put("message", "Hello, " + name + "!");
+        return response.toString();
+    }
+
+    private static JsonNode parse(final String json) {
+        try {
+            return JSON.readTree(json);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    static App newApp() {
+        App app = new App();
+        app.get("/hello/{name}", Main::hello);
+        return app;
+    }
+
+    public static void main(final String[] args) {
+        try (App app = newApp()) {
+            app.run();
+        }
+    }
+}
+```
+
+#### Callable
+
+Functional interface for service handlers.
+
+Implementations receive a JSON request string and return a JSON response string.
+
+```java
+String handle(String request)
+```
+
+#### App()
+
+Creates an app without routes that listens on 127.0.0.1:8000.
+
+```java
+public App()
+```
+
+#### App.config()
+
+Sets the server configuration.
+
+**Parameters:**
+
+- `config`: the configuration. Port 0 lets the system choose a free port.
+
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed, has served or does not accept the configuration
+
+```java
+public App config(final ServerConfig config)
+```
+
+#### App.registerAppRoute()
+
+Registers a handler for the route that `builder` describes.
+
+**Parameters:**
+
+- `handler`: receives the request as JSON and returns the response as JSON
+- `builder`: the route. The app copies it, so the caller still closes it.
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int registerAppRoute(final Callable handler, final RouteBuilder builder)
+```
+
+#### App.get()
+
+Registers a handler for GET requests to `path`.
+
+**Parameters:**
+
+- `path`: the path, for example `/users/{id}`
+- `handler`: receives the request as JSON and returns the response as JSON
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int get(final String path, final Callable handler)
+```
+
+#### App.post()
+
+Registers a handler for POST requests to `path`.
+
+**Parameters:**
+
+- `path`: the path, for example `/users/{id}`
+- `handler`: receives the request as JSON and returns the response as JSON
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int post(final String path, final Callable handler)
+```
+
+#### App.put()
+
+Registers a handler for PUT requests to `path`.
+
+**Parameters:**
+
+- `path`: the path, for example `/users/{id}`
+- `handler`: receives the request as JSON and returns the response as JSON
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int put(final String path, final Callable handler)
+```
+
+#### App.patch()
+
+Registers a handler for PATCH requests to `path`.
+
+**Parameters:**
+
+- `path`: the path, for example `/users/{id}`
+- `handler`: receives the request as JSON and returns the response as JSON
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int patch(final String path, final Callable handler)
+```
+
+#### App.delete()
+
+Registers a handler for DELETE requests to `path`.
+
+**Parameters:**
+
+- `path`: the path, for example `/users/{id}`
+- `handler`: receives the request as JSON and returns the response as JSON
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int delete(final String path, final Callable handler)
+```
+
+#### App.head()
+
+Registers a handler for HEAD requests to `path`.
+
+**Parameters:**
+
+- `path`: the path, for example `/users/{id}`
+- `handler`: receives the request as JSON and returns the response as JSON
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int head(final String path, final Callable handler)
+```
+
+#### App.options()
+
+Registers a handler for OPTIONS requests to `path`.
+
+**Parameters:**
+
+- `path`: the path, for example `/users/{id}`
+- `handler`: receives the request as JSON and returns the response as JSON
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int options(final String path, final Callable handler)
+```
+
+#### App.connect()
+
+Registers a handler for CONNECT requests to `path`.
+
+**Parameters:**
+
+- `path`: the path, for example `/users/{id}`
+- `handler`: receives the request as JSON and returns the response as JSON
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int connect(final String path, final Callable handler)
+```
+
+#### App.trace()
+
+Registers a handler for TRACE requests to `path`.
+
+**Parameters:**
+
+- `path`: the path, for example `/users/{id}`
+- `handler`: receives the request as JSON and returns the response as JSON
+
+**Returns:** 0 on success, another number if the server rejects the route
+
+```java
+public int trace(final String path, final Callable handler)
+```
+
+#### App.run()
+
+Serves on the calling thread until the server ends, for example after SIGTERM.
+
+**Throws:** `IllegalStateException` if the app is closed, has served or the server fails, for example because the port is taken
+
+```java
+public void run()
+```
+
+#### App.start()
+
+Binds the configured address and serves in the background.
+
+**Returns:** the server, which accepts connections already
+
+**Throws:** `IllegalStateException` if the app is closed, has served or the server cannot start, for example because the port is taken. The app cannot start again then.
+
+```java
+public Server start()
+```
+
+#### App.close()
+
+Frees the app. Stops the server that `start()` returned, if it still runs.
+
+**Throws:** `IllegalStateException` if another thread is in `run()`, which nothing but the end of the server can stop
+
+```java
+public void close()
+```
+
+#### Server
+
+A running server. `App#start()` returns it.
+
+It is safe for use by several threads. Do not stop a server from one of its own handlers: the
+stop waits for that handler.
+
+#### Server.address()
+
+Returns the address the server is bound to.
+
+**Returns:** the address, with the port the system chose if the configured port is 0
+
+```java
+public InetSocketAddress address()
+```
+
+#### Server.stop()
+
+Stops accepting connections and waits for the requests in flight.
+
+Does nothing if the server has been stopped before or has ended by itself.
+
+**Parameters:**
+
+- `timeout`: how long to wait for the requests in flight
+
+**Throws:** `IllegalStateException` if a request is still in flight at the end of the timeout or if the stop fails. The server drops the request and cannot be used any more.
+
+```java
+public void stop(final Duration timeout)
+```
+
+#### Server.close()
+
+Stops the server like `stop(Duration)`, with the `shutdownTimeout` of its configuration.
+
+```java
+public void close()
+```
+
+${2}'''
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-kotlin.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every Kotlin program starts here: create the application, register a handler for each route, and start the server.
+
+`App` is the Java class `dev.spikard.App`, which this package depends on. The [Java API reference](api-java.md#app) describes `App()`, `App.config()`, `App.registerAppRoute()`, `App.run()`, `App.start()` and `App.close()`. This package adds the extension functions below.
+
+#### RouteHandler
+
+Handles one request. An exception it throws becomes a 500 response without details.
+
+```kotlin
+public typealias RouteHandler = suspend (HttpRequest) -> Response
+```
+
+#### RouteOptions
+
+Sets the options of one route. Each `RouteBuilder` call consumes its receiver and returns a new builder.
+
+```kotlin
+public typealias RouteOptions = RouteBuilder.() -> RouteBuilder
+```
+
+#### App.routes()
+
+Registers routes with `suspend` handlers.
+
+```kotlin
+App().use { app ->
+    app.routes {
+        get("/users/{id}") { request -> respond(repository.find(request.pathParam<Long>("id"))) }
+    }
+    app.serve()
+}
+```
+
+**Parameters:**
+
+- `context`: where the handlers run
+
+**Returns:** this app
+
+```kotlin
+public fun App.routes(
+    context: CoroutineContext = Dispatchers.Default,
+    block: Routes.() -> Unit,
+): App
+```
+
+#### App.serve()
+
+Runs the server without blocking the calling coroutine's thread.
+
+Returns when the server stops. Cancelling the coroutine does not stop the server: the native
+call cannot be interrupted. Use `App.start` for a server that you can stop.
+
+```kotlin
+public suspend fun App.serve(): Unit
+```
+
+#### Routes
+
+The scope of `App.routes`: one function per HTTP method, each registering a `suspend` handler for a path.
+
+#### Routes.get()
+
+```kotlin
+public fun get(path: String, options: RouteOptions = { this }, handler: RouteHandler): Unit
+```
+
+#### Routes.post()
+
+```kotlin
+public fun post(path: String, options: RouteOptions = { this }, handler: RouteHandler): Unit
+```
+
+#### Routes.put()
+
+```kotlin
+public fun put(path: String, options: RouteOptions = { this }, handler: RouteHandler): Unit
+```
+
+#### Routes.patch()
+
+```kotlin
+public fun patch(path: String, options: RouteOptions = { this }, handler: RouteHandler): Unit
+```
+
+#### Routes.delete()
+
+```kotlin
+public fun delete(path: String, options: RouteOptions = { this }, handler: RouteHandler): Unit
+```
+
+#### Routes.head()
+
+```kotlin
+public fun head(path: String, options: RouteOptions = { this }, handler: RouteHandler): Unit
+```
+
+#### Routes.options()
+
+```kotlin
+public fun options(path: String, options: RouteOptions = { this }, handler: RouteHandler): Unit
+```
+
+#### Routes.route()
+
+Registers `handler` for `method` and `path`.
+
+**Throws:** `IllegalStateException` if the server rejects the route
+
+```kotlin
+public fun route(method: Method, path: String, options: RouteOptions = { this }, handler: RouteHandler)
+```
+
+${2}'''
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-csharp.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every C# program starts here: create the application, register a handler for each route, and start the server.
+
+Collects routes and configuration, then runs one server.
+
+A handler that throws a `SpikardHttpException` answers with its problem. Any other
+exception answers with a 500 problem that does not carry the message. The token of a handler is
+cancelled when the client disconnects or the request times out. An App is safe for concurrent use.
+
+A complete program:
+
+```csharp
+using System.Text.Json;
+using Spikard;
+
+/// <summary>Serves a route that returns JSON and reads a path parameter.</summary>
+public static class Program
+{
+    public static App NewApp()
+    {
+        var app = new App();
+        app.Get("/hello/{name}", request => new Response
+        {
+            Content = JsonSerializer.SerializeToElement(new { message = $$"Hello, {request.PathParams["name"]}!" }),
+        });
+        return app;
+    }
+
+    public static async Task Main()
+    {
+        await using var app = NewApp();
+        using var shutdown = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, signal) =>
+        {
+            signal.Cancel = true;
+            shutdown.Cancel();
+        };
+        await app.RunAsync(shutdown.Token);
+    }
+}
+```
+
+#### App()
+
+Creates an app without routes.
+
+**Throws:** `SpikardException` The native library cannot create the app.
+
+```csharp
+public App()
+```
+
+#### App.Config()
+
+Sets the server configuration, such as the host and the port. Port 0 picks a free port.
+
+**Throws:** `SpikardException` The configuration is not valid.
+
+```csharp
+public App Config(ServerConfig config)
+```
+
+#### App.Route()
+
+Registers a handler for the route that `builder` describes.
+
+The app copies the builder, so the caller still disposes it.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Route(RouteBuilder builder, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Route(RouteBuilder builder, Func<Request, Response> handler)
+```
+
+#### App.Get()
+
+Registers a handler for GET requests to `path`.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Get(string path, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Get(string path, Func<Request, Response> handler)
+```
+
+#### App.Post()
+
+Registers a handler for POST requests to `path`.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Post(string path, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Post(string path, Func<Request, Response> handler)
+```
+
+#### App.Put()
+
+Registers a handler for PUT requests to `path`.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Put(string path, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Put(string path, Func<Request, Response> handler)
+```
+
+#### App.Patch()
+
+Registers a handler for PATCH requests to `path`.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Patch(string path, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Patch(string path, Func<Request, Response> handler)
+```
+
+#### App.Delete()
+
+Registers a handler for DELETE requests to `path`.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Delete(string path, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Delete(string path, Func<Request, Response> handler)
+```
+
+#### App.Head()
+
+Registers a handler for HEAD requests to `path`.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Head(string path, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Head(string path, Func<Request, Response> handler)
+```
+
+#### App.Options()
+
+Registers a handler for OPTIONS requests to `path`.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Options(string path, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Options(string path, Func<Request, Response> handler)
+```
+
+#### App.Connect()
+
+Registers a handler for CONNECT requests to `path`.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Connect(string path, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Connect(string path, Func<Request, Response> handler)
+```
+
+#### App.Trace()
+
+Registers a handler for TRACE requests to `path`.
+
+**Throws:** `SpikardException` The route is not valid.
+
+```csharp
+public App Trace(string path, Func<Request, CancellationToken, Task<Response>> handler)
+```
+
+```csharp
+public App Trace(string path, Func<Request, Response> handler)
+```
+
+#### App.StartAsync()
+
+Binds the configured address and serves requests in the background. The task ends once the
+server accepts connections, or with the error of the bind.
+
+A token that is already cancelled leaves the app unchanged. Otherwise an app starts once, also
+if the start fails, and the token has no effect once the bind has begun: call
+`StopAsync` to stop the server.
+
+**Throws:** `SpikardException` The server cannot start, for example because the port is taken.
+
+```csharp
+public Task StartAsync(CancellationToken cancellationToken = default)
+```
+
+#### App.RunAsync()
+
+Serves requests until `StopAsync` is called, the token is cancelled or the server
+fails. It starts the server unless `StartAsync` did, and stops it before it returns.
+
+To cancel the token is the normal way to end a running server, so it is not an exception.
+
+**Throws:** `SpikardException` The server cannot start, failed, or stopped with requests still in flight at `ServerConfig.ShutdownTimeoutMs`.
+
+```csharp
+public Task RunAsync(CancellationToken cancellationToken = default)
+```
+
+#### App.StopAsync()
+
+Stops accepting connections and waits for the requests in flight, up to
+`ServerConfig.ShutdownTimeoutMs`. It does nothing if the server has not started.
+
+**Parameters:**
+
+- `cancellationToken`: Ends the wait. The server still stops.
+
+**Throws:** `SpikardException` Requests were still in flight at the timeout.
+
+```csharp
+public Task StopAsync(CancellationToken cancellationToken = default)
+```
+
+#### App.DisposeAsync()
+
+Stops the server if it runs, and releases the app. It does not throw: call
+`StopAsync` to learn whether the requests in flight were answered.
+
+```csharp
+public ValueTask DisposeAsync()
+```
+
+${2}'''
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-c.md"
+search = '(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
+replace = '''
+${1}### App
+
+Every C program starts here: create the application, register a handler for each route, and start the server.
+
+#### spikard_app_new()
+
+Create an application. Returns 0 on failure.
+
+Free it with `spikard_app_free`, or run it with `spikard_app_ep_run`.
+
+```c
+SpikardHandle spikard_app_new(void)
+```
+
+#### spikard_app_free()
+
+Free an application that did not run. Zero is ignored.
+
+Calls the `context_free` of each registered handler.
+
+```c
+void spikard_app_free(SpikardHandle handle)
+```
+
+#### spikard_app_register_route()
+
+Register a handler for the route that `builder` describes.
+
+`owner` is a handle from `spikard_app_new`. `builder` is a handle from `spikard_route_builder_new`;
+this function copies its value, so free the handle afterwards.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_register_route(SpikardHandle owner,
+                                   char *(*callback)(void *context,
+                                                     const char *request),
+                                   void (*response_free)(char *response),
+                                   void *context,
+                                   void (*context_free)(void *context),
+                                   SpikardHandle builder)
+```
+
+#### spikard_app_get()
+
+Register a GET route at the given path.
+
+`owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+function copies it.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_get(SpikardHandle owner,
+                        char *(*callback)(void *context,
+                                          const char *request),
+                        void (*response_free)(char *response),
+                        void *context,
+                        void (*context_free)(void *context),
+                        const char *path)
+```
+
+#### spikard_app_post()
+
+Register a POST route at the given path.
+
+`owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+function copies it.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_post(SpikardHandle owner,
+                         char *(*callback)(void *context,
+                                           const char *request),
+                         void (*response_free)(char *response),
+                         void *context,
+                         void (*context_free)(void *context),
+                         const char *path)
+```
+
+#### spikard_app_put()
+
+Register a PUT route at the given path.
+
+`owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+function copies it.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_put(SpikardHandle owner,
+                        char *(*callback)(void *context,
+                                          const char *request),
+                        void (*response_free)(char *response),
+                        void *context,
+                        void (*context_free)(void *context),
+                        const char *path)
+```
+
+#### spikard_app_patch()
+
+Register a PATCH route at the given path.
+
+`owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+function copies it.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_patch(SpikardHandle owner,
+                          char *(*callback)(void *context,
+                                            const char *request),
+                          void (*response_free)(char *response),
+                          void *context,
+                          void (*context_free)(void *context),
+                          const char *path)
+```
+
+#### spikard_app_delete()
+
+Register a DELETE route at the given path.
+
+`owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+function copies it.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_delete(SpikardHandle owner,
+                           char *(*callback)(void *context,
+                                             const char *request),
+                           void (*response_free)(char *response),
+                           void *context,
+                           void (*context_free)(void *context),
+                           const char *path)
+```
+
+#### spikard_app_head()
+
+Register a HEAD route at the given path.
+
+`owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+function copies it.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_head(SpikardHandle owner,
+                         char *(*callback)(void *context,
+                                           const char *request),
+                         void (*response_free)(char *response),
+                         void *context,
+                         void (*context_free)(void *context),
+                         const char *path)
+```
+
+#### spikard_app_options()
+
+Register an OPTIONS route at the given path.
+
+`owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+function copies it.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_options(SpikardHandle owner,
+                            char *(*callback)(void *context,
+                                              const char *request),
+                            void (*response_free)(char *response),
+                            void *context,
+                            void (*context_free)(void *context),
+                            const char *path)
+```
+
+#### spikard_app_connect()
+
+Register a CONNECT route at the given path.
+
+`owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+function copies it.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_connect(SpikardHandle owner,
+                            char *(*callback)(void *context,
+                                              const char *request),
+                            void (*response_free)(char *response),
+                            void *context,
+                            void (*context_free)(void *context),
+                            const char *path)
+```
+
+#### spikard_app_trace()
+
+Register a TRACE route at the given path.
+
+`owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
+function copies it.
+
+`callback` answers one request: it takes `context` and the request as JSON, and returns the
+response as JSON, or null for a failure. Several threads can call it at the same time.
+`response_free` releases a response that `callback` returned.
+
+`context_free` releases `context` and can be null. The library calls it exactly once for each call
+of this function, also when the function fails: after the server has stopped or the application is
+freed, and after the last running `callback` has returned. That can happen on any thread, and
+shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+**Safety:**
+
+`callback`, `response_free` and `context_free` must be null or functions with the declared
+signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
+until the process ends when it is null.
+`callback` must return null or a null-terminated string that `response_free` accepts.
+
+```c
+int32_t spikard_app_trace(SpikardHandle owner,
+                          char *(*callback)(void *context,
+                                            const char *request),
+                          void (*response_free)(char *response),
+                          void *context,
+                          void (*context_free)(void *context),
+                          const char *path)
+```
+
+#### spikard_app_config()
+
+Set the server configuration. Returns `owner`, or 0 on failure.
+
+`owner` is a handle from `spikard_app_new` and `config` one from a `spikard_server_config` function.
+This function copies the configuration, so free the `config` handle afterwards.
+
+```c
+SpikardHandle spikard_app_config(SpikardHandle owner,
+                                 SpikardHandle config)
+```
+
+#### spikard_app_ep_run()
+
+Serve requests until the server stops, and block the calling thread meanwhile.
+
+Consumes the application: `owner` is not a valid handle afterwards, and `spikard_app_free` reports
+an error for it. Calls the `context_free` of each registered handler once no request uses the handler.
+
+Returns 0, or the code that `spikard_last_error_code` reports.
+
+```c
+int32_t spikard_app_ep_run(SpikardHandle owner)
+```
+
+${2}'''
 # ~keep End of the rules of docs_reference.py.
 
 [workspace.opaque_types]

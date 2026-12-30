@@ -64,9 +64,21 @@ module Spikard
 
       {
         "type" => "object",
-        "properties" => attributes.to_h { |key| [key.name.to_s, { "type" => json_schema_type_for(key.type) }] },
+        "properties" => attributes.to_h { |key| [key.name.to_s, attribute_schema(key.type)] },
         "required" => attributes.select(&:required?).map { |key| key.name.to_s }
       }
+    end
+
+    # The schema of one attribute: a nested struct has the schema of its own attributes, and an optional
+    # type or a union allows each of its types.
+    def self.attribute_schema(dry_type)
+      return derive_json_schema(dry_type) if dry_struct?(dry_type)
+
+      if dry_type.respond_to?(:left) && dry_type.respond_to?(:right)
+        return { "anyOf" => [attribute_schema(dry_type.left), attribute_schema(dry_type.right)] }
+      end
+
+      { "type" => json_schema_type_for(dry_type) }
     end
 
     # Map a Dry::Types type to a JSON Schema type string.
@@ -78,6 +90,8 @@ module Spikard
       # class (`Integer === Integer`) is false because the class object is not
       # an instance of itself, so a `when` clause would never fire.
       case primitive.to_s
+      when "NilClass"
+        "null"
       when "String", "Symbol"
         "string"
       when "Integer"
@@ -129,7 +143,7 @@ module Spikard
     # Return the set of path-parameter names in path (handles {id} and {id:int}).
     def self.path_param_names(path)
       # Match {name} and typed {name:converter} path segments
-      path.scan(/\{(\w+)(?::[^{}]+)?\}/).map(&:first).to_set
+      path.scan(/\{(\w+)(?::[^{}]+)?\}/).flatten.to_set
     end
 
     BODYLESS_METHODS = Set.new(%w[GET HEAD OPTIONS TRACE CONNECT]).freeze

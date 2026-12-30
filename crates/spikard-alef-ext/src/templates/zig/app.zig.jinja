@@ -197,7 +197,7 @@ fn lastError(rejected: App.Error) App.Error {
     api._capture_error_message();
     return switch (c.spikard_last_error_code()) {
         // 100 to 399 are the errors of the core. ~keep
-        1, 2, 100...399 => rejected,
+        1, 2, 6, 7, 100...399 => rejected,
         4 => error.HandleClosed,
         5 => error.Cancelled,
         else => error.UnknownFfiError,

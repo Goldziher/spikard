@@ -58,7 +58,9 @@ def test_run_without_configuration_keeps_the_core_defaults(sent_configs: list[st
 
 
 def test_run_sends_set_fields_and_leaves_out_none(sent_configs: list[str | None]) -> None:
-    config = ServerConfig(port=9001, max_body_size=None, compression=CompressionConfig(min_size=10))
+    config = ServerConfig(
+        port=9001, max_body_size=None, response_headers_timeout_ms=None, compression=CompressionConfig(min_size=10)
+    )
     App().config(config).run()
 
     assert len(sent_configs) == 1
@@ -122,7 +124,11 @@ def test_run_sends_the_asyncapi_text_as_a_json_value(sent_configs: list[str | No
     App(ServerConfig(asyncapi=AsyncApiConfig(enabled=True, spec='{"asyncapi": "3.0.0", "info": null}'))).run()
 
     sent = json.loads(sent_configs[0] or "")
-    assert sent["asyncapi"] == {"enabled": True, "spec": {"asyncapi": "3.0.0", "info": None}}
+    assert sent["asyncapi"] == {
+        "enabled": True,
+        "spec": {"asyncapi": "3.0.0", "info": None},
+        "enable_dev_endpoints": False,
+    }
 
 
 def test_asyncapi_text_that_is_not_json_names_the_field(sent_configs: list[str | None]) -> None:
@@ -152,7 +158,7 @@ def test_into_router_does_not_support_background_tasks() -> None:
 
 def test_a_host_that_is_not_an_ip_address_is_a_runtime_error() -> None:
     app = App(ServerConfig(host="not an address"))
-    with pytest.raises(RuntimeError, match=r"invalid socket address"):
+    with pytest.raises(RuntimeError, match=r"^Failed to build server: `not an address:\d+` is not a valid address"):
         app.run()
 
 

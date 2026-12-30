@@ -46,13 +46,12 @@ GraphQLError
 GraphQLErrorInfo
 GraphQLRouteConfig
 GraphQLSubscriptionSnapshot
-GrpcConfig
 HandlerResult
 Header
 Header.__init__(self, default: 'Any' = Ellipsis, *, default_factory: 'Callable[[], Any] | None' = None, alias: 'str | None' = None, convert_underscores: 'bool' = True, schema: 'dict[str, Any] | None' = None) -> 'None'
 Header.get_default(self) -> 'Any'
 Header.has_default(self) -> 'bool'
-HookRegistry
+HealthConfig
 HstsConfig
 InternalError
 IntrospectionDisabledError
@@ -97,6 +96,7 @@ RequestHandlingError
 RequestIdConfig
 Response
 ResponseSnapshot
+ResponseValidationMode
 RouteError
 SchemaBuildError
 SchemaConfig
@@ -108,6 +108,7 @@ ServerConfig
 ServerError
 ServerInfo
 SnapshotError
+SseConfig
 StaticFilesConfig
 TestClient
 TestingSseEvent
@@ -116,6 +117,7 @@ UploadFile
 ValidateRequest
 ValidationError
 ValidationResponse
+WebSocketConfig
 WebSocketMessage
 graph_ql_error_info
 register_decoder(decoder: 'DecoderFunc') -> 'None'

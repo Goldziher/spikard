@@ -275,6 +275,7 @@ module Dry
     def self.optional: () -> untyped
     def self.|: (untyped other) -> untyped
     def self.new: (?untyped attributes, **untyped) -> instance
+    def to_h: () -> Hash[Symbol, untyped]
   end
 end
 """

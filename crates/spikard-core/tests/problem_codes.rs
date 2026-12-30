@@ -57,12 +57,15 @@ const OTHER_BODIES: &[(&str, &str)] = &[
         "a hook writes the body",
     ),
     ("onerror_error_logging", "a hook writes the body"),
-    ("jsonrpc_config_batch_disabled", "JSON-RPC has its own error object"),
 ];
 
 /// Fixtures of framework errors that expect only the status: their purpose is to fail when a server replays the
 /// expected response.
-const WITHOUT_BODY: &[&str] = &["negative_control_response", "negative_control_server_config"];
+const WITHOUT_BODY: &[&str] = &[
+    "negative_control_response",
+    "negative_control_response_validation",
+    "negative_control_server_config",
+];
 
 fn repository_dir(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(name)

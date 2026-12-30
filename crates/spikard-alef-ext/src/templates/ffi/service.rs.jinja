@@ -30,8 +30,15 @@ use super::{
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
+use std::time::Duration;
 
 const SUCCESS: i32 = AlefFfiErrorCode::SpikardErrorCodeNone as i32;
+
+/// The status of a stop whose timeout ended while requests were in flight. The bindings name it.
+const DRAIN_TIMEOUT: i32 = 6;
+
+/// The status of a stop of a server that was stopped before. The bindings name it.
+const ALREADY_STOPPED: i32 = 8;
 
 /// The value that stands for no handle.
 const NO_HANDLE: AlefHandle = 0;
@@ -48,6 +55,8 @@ enum Failure {
     Argument(String),
     /// An earlier call panicked while it held the application.
     Lost,
+    DrainTimeout,
+    AlreadyStopped,
     App({{ app }}Error),
 }
 
@@ -73,6 +82,8 @@ impl Failure {
                 ALEF_INVALID_HANDLE_ERROR,
                 "the application was lost when an earlier call panicked",
             ),
+            Self::DrainTimeout => set_last_error(DRAIN_TIMEOUT, "the timeout ended while requests were in flight"),
+            Self::AlreadyStopped => set_last_error(ALREADY_STOPPED, "the server was stopped before"),
             // ~keep A message with a null byte would leave the last error without any text.
             Self::App(error) => set_last_error_from(error, &error.to_string().replace('\0', "\u{fffd}")),
         }
@@ -332,6 +343,134 @@ pub extern "C" fn spikard_app_ep_run(owner: AlefHandle) -> i32 {
         alef_block_on(get_ffi_runtime(), app.run())?;
         Ok(())
     })
+}
+
+/// The value behind a server handle.
+struct ServerOpaque {
+    server: spikard::ServerHandle,
+    stop_requested: bool,
+}
+
+/// Bind the configured address and serve requests in the background. Returns a server handle, or 0 on
+/// failure.
+///
+/// Consumes the application, also when it fails: `owner` is not a valid handle afterwards. The server does
+/// not react to signals. Stop it with `spikard_server_stop`, and free its handle with
+/// `spikard_server_free`.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_app_start(owner: AlefHandle) -> AlefHandle {
+    handle(|| {
+        let service = take_handle::<AppOpaque>(owner)?;
+        let app = service.inner.ok_or(Failure::Lost)?;
+        let server = alef_block_on(get_ffi_runtime(), app.start())?;
+        Ok(insert_handle(ServerOpaque {
+            server,
+            stop_requested: false,
+        })?)
+    })
+}
+
+/// Block the calling thread until `server` has ended, for at most `timeout`.
+fn ended(server: &spikard::ServerHandle, timeout: Option<Duration>) -> Result<(), Failure> {
+    let outcome = alef_block_on(get_ffi_runtime(), async {
+        match timeout {
+            Some(timeout) => tokio::time::timeout(timeout, server.wait()).await.ok(),
+            None => Some(server.wait().await),
+        }
+    });
+    match outcome {
+        Some(Ok(())) => Ok(()),
+        Some(Err(error)) if !matches!(*error, spikard_http::ServerError::DrainTimeout { .. }) => {
+            Err(spikard::AppError::Server(error.to_string()).into())
+        }
+        Some(Err(_)) | None => Err(Failure::DrainTimeout),
+    }
+}
+
+/// Stop accepting connections and wait until the server has ended. Block the calling thread meanwhile.
+///
+/// `timeout_ms` is how long to wait for the requests in flight. 0 waits as long as the configured
+/// `shutdown_timeout_ms` allows.
+///
+/// Returns 0, 6 when the timeout ended first, 8 when the server was stopped before, or the code that
+/// `spikard_last_error_code` reports.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_server_stop(server: AlefHandle, timeout_ms: u64) -> i32 {
+    status(|| {
+        let server = with_handle_mut::<ServerOpaque, _>(server, |opaque| {
+            let first = !std::mem::replace(&mut opaque.stop_requested, true);
+            first.then(|| opaque.server.clone())
+        })?
+        .ok_or(Failure::AlreadyStopped)?;
+        server.stop();
+        let timeout = (timeout_ms != 0).then(|| Duration::from_millis(timeout_ms));
+        ended(&server, timeout)
+    })
+}
+
+/// Block the calling thread until the server has ended, for at most `timeout_ms`. Does not stop the server.
+///
+/// Returns 0 once the server has ended, 6 when `timeout_ms` or the shutdown timeout of the server ended
+/// first, or the code that `spikard_last_error_code` reports.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_server_wait(server: AlefHandle, timeout_ms: u64) -> i32 {
+    status(|| {
+        let server = with_handle::<ServerOpaque, _>(server, |opaque| opaque.server.clone())?;
+        ended(&server, Some(Duration::from_millis(timeout_ms)))
+    })
+}
+
+/// Write the address that the server listens on, as `ip:port` and a NUL, to `buffer`.
+///
+/// `needed` receives the size that the text and its NUL take, also when `capacity` is smaller. Then
+/// nothing is written to `buffer`.
+///
+/// Returns 0, or the code that `spikard_last_error_code` reports.
+///
+/// # Safety
+/// `buffer` must be null or point to `capacity` writable bytes. `needed` must be null or valid for a write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spikard_server_local_addr(
+    server: AlefHandle,
+    buffer: *mut c_char,
+    capacity: usize,
+    needed: *mut usize,
+) -> i32 {
+    status(|| {
+        let address = with_handle::<ServerOpaque, _>(server, |opaque| opaque.server.local_addr().to_string())?;
+        if needed.is_null() {
+            return Err(Failure::Argument(
+                "Null pointer passed for parameter 'needed'".to_owned(),
+            ));
+        }
+        let size = address.len() + 1;
+        // SAFETY: the pointer is not null, and the caller guarantees that it is valid for a write.
+        unsafe { needed.write(size) };
+        if buffer.is_null() || capacity < size {
+            return Err(Failure::Argument(format!("the address needs a buffer of {size} bytes")));
+        }
+        // SAFETY: the caller guarantees `capacity` writable bytes, which is at least `size`, and `address`
+        // is a value of this function, so the two do not overlap.
+        unsafe {
+            std::ptr::copy_nonoverlapping(address.as_ptr(), buffer.cast::<u8>(), address.len());
+            buffer.add(address.len()).write(0);
+        }
+        Ok(())
+    })
+}
+
+/// Free a server handle. Zero is ignored.
+///
+/// Tells a server that still runs to stop, without waiting for it.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_server_free(server: AlefHandle) {
+    status(|| {
+        if server != NO_HANDLE {
+            with_handle::<ServerOpaque, _>(server, |opaque| opaque.server.stop())?;
+            remove_handle::<ServerOpaque>(server)?;
+        }
+        Ok(())
+    });
 }
 
 #[cfg(test)]

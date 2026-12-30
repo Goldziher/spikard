@@ -527,7 +527,7 @@ fn run_doctor(format: OutputFormat, workspace: &Workspace, request: &DoctorReque
 }
 
 fn run_validate(format: OutputFormat, workspace: &Workspace, request: &ValidateRequest) -> Result<(), CliError> {
-    tracing::info!(kind = request.kind.id(), spec = %request.spec, "validating a schema");
+    tracing::debug!(kind = request.kind.id(), spec = %request.spec, "validating a schema");
     let result = operations::validate(workspace, request)?;
     print_result(format, &result, validation_text)?;
     if result.valid {

@@ -193,6 +193,21 @@ class PackageTestsTests(unittest.TestCase):
         assert variables["CGO_LDFLAGS"] == f"-L{library} -lm"
 
 
+class ConsoleTests(unittest.TestCase):
+    """Show the output of a runner on a console with a narrow encoding."""
+
+    def test_a_character_the_console_cannot_encode_is_replaced(self) -> None:
+        """A character the console cannot encode is replaced, and the returned output keeps it."""
+        console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n")
+        program = "import sys; sys.stdout.buffer.write('a \\ufffd b'.encode('utf-8'))"
+        with contextlib.redirect_stdout(console):
+            status, output = package_tests.execute([sys.executable, "-c", program], ROOT)
+        assert status == 0
+        assert output == "a \ufffd b"
+        console.seek(0)
+        assert console.read() == "a ? b"
+
+
 class BindingLegTests(unittest.TestCase):
     """Check the legs of ci-bindings.yaml against the tiers of alef.toml."""
 
