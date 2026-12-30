@@ -434,6 +434,22 @@ fn a_nested_value_that_the_schema_refuses_is_located_by_every_name() {
     }
 }
 
+/// msgspec quotes the name of an absent field with backticks, which the name itself can hold.
+#[test]
+fn a_missing_name_with_a_backtick_is_reported_in_full() {
+    let messages = json!([{ "jsonrpc": "2.0", "id": 1, "method": "note", "params": { "refused": "a`b" } }]);
+    for (name, target) in TARGETS {
+        if !matches!(target, Target::Guaranteed(Backend::Python(_))) {
+            continue;
+        }
+        let found = answers(name, target, "backtick", &implemented(), &messages, "implemented");
+        assert_eq!(found.len(), 1, "{name}");
+        let failure = &found[0]["error"]["data"]["errors"][0];
+        assert_eq!(failure["type"], "missing", "{name}: {found:?}");
+        assert_eq!(failure["loc"], json!(["body", "refused", "a`b"]), "{name}: {found:?}");
+    }
+}
+
 #[test]
 fn no_file_contains_a_placeholder() {
     let sources = SPECS.map(spec).into_iter().chain([implemented()]);

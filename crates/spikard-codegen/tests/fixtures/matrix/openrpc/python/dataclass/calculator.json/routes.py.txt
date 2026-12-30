@@ -290,28 +290,46 @@ def _convert(value: dict[str, Any], to: type[T]) -> T:
     except msgspec.ValidationError as error:
         # msgspec writes "<reason> - at `$.<path>`".
         reason, _, path = str(error).partition(" - at `$")
-        loc = ["body", *_location(path.removesuffix("`"), value)]
-        missing = re.search(r"missing required field `([^`]+)`", reason)
+        loc = ["body", *_location(path.removesuffix("`"), value, to)]
+        # A name can hold a backtick, so the last one closes it.
+        missing = re.search(r"missing required field `(.+)`$", reason, re.DOTALL)
         if missing:
             loc.append(missing.group(1))
         raise _invalid_params("missing" if missing else "value_error", loc, reason) from error
     return converted
 
 
-def _location(path: str, value: Any) -> list[str]:
-    """The names in a path of msgspec. It joins them with dots, which a name can hold, so the params tell them apart."""
-    return _walk(path, value) or []
+def _location(path: str, value: Any, to: Any) -> list[str]:
+    """The names in a path of msgspec. It joins them with dots, which a name can hold, so the model and the params
+    tell them apart."""
+    return _walk(path, value, _types(msgspec.inspect.type_info(to))) or []
 
 
-def _walk(path: str, value: Any) -> list[str] | None:
-    """One reading of `path` that the params allow, or `None` when there is none."""
+def _types(info: Any) -> list[Any]:
+    """The types that `info` stands for, without unions and limits."""
+    if isinstance(info, msgspec.inspect.UnionType):
+        return [each for member in info.types for each in _types(member)]
+    return _types(info.type) if isinstance(info, msgspec.inspect.Metadata) else [info]
+
+
+def _members(value: dict[str, Any], types: list[Any]) -> dict[str, list[Any]]:
+    """The keys of `value` that a path can name, each with its types. msgspec ignores a key that a model lacks."""
+    models_of = (msgspec.inspect.StructType, msgspec.inspect.DataclassType)
+    fields = [field for kind in types if isinstance(kind, models_of) for field in kind.fields]
+    if not fields:
+        return {key: [] for key in value}
+    return {field.encode_name: _types(field.type) for field in fields if field.encode_name in value}
+
+
+def _walk(path: str, value: Any, types: list[Any]) -> list[str] | None:
+    """One reading of `path` that the model and the params allow, or `None` when there is none."""
     if not path:
         return []
-    names: list[str] = [str(key) for key in value] if isinstance(value, dict) else []
-    found = [name for name in names if re.match(rf"\.{re.escape(name)}(?:[.\[]|$)", path)]
+    members = _members(value, types) if isinstance(value, dict) else {}
+    found = [name for name in members if path == f".{name}" or path.startswith((f".{name}.", f".{name}["))]
     # The longest name first. A shorter one is right when the rest of the path does not fit below the longer one.
     for name in sorted(found, key=len, reverse=True):
-        rest = _walk(path[len(name) + 1 :], value[name])
+        rest = _walk(path[len(name) + 1 :], value[name], members[name])
         if rest is not None:
             return [name, *rest]
     part = re.match(r"\[([^\]]*)\]|\.?(.[^.\[]*)", path)
@@ -320,11 +338,14 @@ def _walk(path: str, value: Any) -> list[str] | None:
         return None
     name = part[1] if part[1] is not None else part[2]
     item = None
+    below: list[Any] = []
     if part[1] is not None and name != "..." and value is not None and not isinstance(value, dict):
         if not isinstance(value, list) or not name.isdigit() or int(name) >= len(value):
             return None
         item = value[int(name)]
-    rest = _walk(path[part.end() :], item)
+        lists = [kind for kind in types if isinstance(kind, msgspec.inspect.ListType)]
+        below = [each for kind in lists for each in _types(kind.item_type)]
+    rest = _walk(path[part.end() :], item, below)
     if rest is None:
         return None
     # "[...]" stands for a key of a mapping, which msgspec does not name.
