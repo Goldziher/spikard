@@ -18,10 +18,11 @@ dependencies can differ from those of the other apps.
 
 ## Release profile of the published packages
 
-The native crates of the Ruby, PHP, Elixir and Dart packages are outside the Cargo workspace, because each is built
-where the workspace does not exist, such as on the machine that installs the source gem. Cargo reads profiles from the
-workspace root only, so these four crates are published with the default release profile of Cargo: no fat LTO, more
-than one codegen unit and symbols that are not stripped.
+The native crates of the Ruby, PHP, Elixir and Dart packages are outside the Cargo workspace. The Ruby crate, for
+one, is also built where the workspace does not exist, on the machine that installs the source gem; the PHP crate is
+left out so that a build of the whole workspace does not need `libphp`. Cargo reads profiles from the workspace root
+only, so these four crates are published with the default release profile of Cargo: no fat LTO, more than one codegen
+unit and symbols that are not stripped.
 
 The difference remains because alef generates the four manifests and has no setting for a Cargo profile, and it
 overwrites an edit made by hand.

@@ -546,8 +546,6 @@ jobs:
       - name: Build and test the examples
         run: mise run examples:rust
 
-  # ~keep It blocks nothing: the projects name the version of this checkout, which no registry has before its release, and a
-  # ~keep registry can be down. The job is red then, and `needs` still reports success to ci-ok.
   scaffold:
     # ~keep Only the package names: no registry has the version of a checkout before its release. resolve-scaffolds in
     # ~keep test-published-packages.yaml checks the version after it.

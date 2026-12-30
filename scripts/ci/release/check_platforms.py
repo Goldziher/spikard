@@ -69,6 +69,11 @@ def matrix_of(job: dict) -> dict:
     return job.get("strategy", {}).get("matrix", {})
 
 
+def check_no_exclusions(report: Report, where: str, job: dict) -> None:
+    """The coverage checks read the declared legs, so a matrix must not take any of them away."""
+    report.require(where, "exclude" not in matrix_of(job), "excludes matrix legs, which this check does not read")
+
+
 def matrix_rows(job: dict) -> list[dict]:
     """The matrix entries that carry a target: the `include` list, or an axis of mappings."""
     matrix = matrix_of(job)
@@ -110,6 +115,7 @@ def check_build_job(report: Report, jobs: dict, binding: platforms.Binding) -> N
 def check_runtime_axis(report: Report, where: str, job: dict, binding: platforms.Binding) -> None:
     """Every target needs one leg for each artifact runtime."""
     key, runtimes = binding.settings["runtime_key"], binding.settings["artifact_runtimes"]
+    check_no_exclusions(report, where, job)
     axis = matrix_of(job).get(key)
     if axis:
         report.same(f"{where}: {key}", map(str, axis), runtimes)
@@ -129,6 +135,7 @@ def check_package_job(report: Report, jobs: dict, binding: platforms.Binding) ->
     report.same(where, (row["target"] for row in matrix_rows(job)), (target.triple for target in binding.targets))
     versions = str(job.get("env", {}).get("RUBY_VERSIONS", "")).split()
     report.same(f"{where}: RUBY_VERSIONS", versions, runtimes)
+    check_no_exclusions(report, f"{PUBLISH}: job {binding.settings['test_job']}", jobs.get(binding.settings["test_job"], {}))
     tested = matrix_of(jobs.get(binding.settings["test_job"], {})).get(binding.settings["runtime_key"], [])
     report.same(f"{PUBLISH}: versions of {binding.settings['test_job']}", map(str, tested), runtimes)
     report.same(f"platforms.toml: artifact_runtimes of {binding.key}", runtimes, binding.settings["runtimes"])
