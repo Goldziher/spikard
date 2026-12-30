@@ -3,7 +3,7 @@
 //! This module provides validation for request parameters (query, path, header, cookie)
 //! using JSON Schema as the validation contract.
 
-use crate::validation::report::{self, MAX_FAILURES, MAX_TEXT_BYTES};
+use crate::validation::report::{self, MAX_FAILURES, MAX_TEXT_BYTES, Rejected};
 use crate::validation::{SchemaValidator, ValidationError, ValidationErrorDetail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -499,12 +499,14 @@ impl ParameterValidator {
 
         if !errors.is_empty() {
             let entries = errors.into_iter().map(|mut error| {
-                error.msg = report::shortened(&error.msg, MAX_TEXT_BYTES).into_owned();
+                if error.msg.len() > MAX_TEXT_BYTES {
+                    error.msg = report::shortened(&error.msg, MAX_TEXT_BYTES).into_owned();
+                }
                 let input = error.input.take();
                 (error, input)
             });
             return Err(ValidationError {
-                errors: report::bounded(entries, |input, budget| budget.copy(input)),
+                errors: report::bounded(entries, |input| Rejected::Json(input)),
             });
         }
 
@@ -536,10 +538,9 @@ impl ParameterValidator {
                         let input = error.input.take();
                         (error, (raw_value, input))
                     });
-                    let errors = report::bounded(entries, |(raw_value, input), budget| match raw_value {
-                        Some(raw_value) if budget.charge(*raw_value) => Value::String((*raw_value).to_string()),
-                        Some(_) => Value::Null,
-                        None => budget.copy(input),
+                    let errors = report::bounded(entries, |(raw_value, input)| match raw_value {
+                        Some(raw_value) => Rejected::Text(raw_value),
+                        None => Rejected::Json(input),
                     });
                     Err(ValidationError { errors })
                 }

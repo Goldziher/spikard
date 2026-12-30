@@ -275,6 +275,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - A WebSocket connection that is silent for too long closes with code 1001 and the reason `idle timeout`. One that the server aborts at the end of a shutdown gets code 1001 and the reason `server shutdown`, unless it takes no data for half a second.
 - The README and the plugin guide list the coding agents with an install command, and those that have only a manifest.
 - `Response.set_cookie` percent-encodes a semicolon, a control character or a character that is not ASCII in every part of the cookie, and `=`, `,`, `"` and a space in its name.
+- A request with a query string or a body that fails its schema costs less work: query values are converted without extra copies, and a small validation report is no longer serialized only to check its size limit. The results are the same.
 
 ### Fixed
 

@@ -12,7 +12,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use self::error_mapper::{ErrorCondition, ErrorMapper};
-use self::report::{CUT_MARK, MAX_FAILURES, MAX_NAME_BYTES, MAX_PATH_BYTES, ReportBudget, shortened};
+use self::report::{CUT_MARK, MAX_FAILURES, MAX_NAME_BYTES, MAX_PATH_BYTES, Rejected, ReportBudget, shortened};
 use crate::problem::ProblemFieldError;
 
 /// The parts of a schema that lead to a `{"type": "string", "format": "binary"}` field.
@@ -187,13 +187,14 @@ impl SchemaValidator {
             }];
         }
         let failures = self.compiled.iter_errors(processed_data);
-        report::bounded(failures.map(|error| (self.describe(&error), error)), |error, budget| {
-            let rejected: &Value = if error.schema_path().as_str() == "/required" {
-                data
-            } else {
-                error.instance()
-            };
-            budget.copy(rejected)
+        let entries = failures.map(|error| {
+            // A missing property of the whole body is reported with the data as it was before preprocessing. ~keep
+            let whole = (error.schema_path().as_str() == "/required").then_some(data);
+            (self.describe(&error), (whole, error))
+        });
+        report::bounded(entries, |(whole, error)| match whole {
+            Some(data) => Rejected::Json(data),
+            None => Rejected::Json(error.instance()),
         })
     }
 
@@ -405,7 +406,9 @@ fn location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
 /// The path to the value that `error` rejects, starting with `body`. Long names and a long path are cut.
 fn instance_location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
     let mut remaining = MAX_PATH_BYTES;
-    let mut loc = vec!["body".to_string()];
+    // Room for a path of three names, so that the first push does not reallocate. ~keep
+    let mut loc = Vec::with_capacity(4);
+    loc.push("body".to_string());
     for segment in error.instance_path().as_str().split('/').skip(1) {
         let name = shortened(segment, MAX_NAME_BYTES).replace("~1", "/").replace("~0", "~");
         let Some(rest) = remaining.checked_sub(name.len()) else {
