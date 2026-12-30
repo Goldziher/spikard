@@ -8,6 +8,8 @@
  */
 
 #define _POSIX_C_SOURCE 200809L
+/* macOS hides INADDR_LOOPBACK from a program that asks for POSIX only. */
+#define _DARWIN_C_SOURCE
 
 #include "spikard.h"
 
@@ -351,20 +353,24 @@ static void check_served_contexts(void) {
     static Server server;
     const int attempts = 500;
     uint16_t port = free_port();
-    char port_text[16];
+    char config_text[32];
+    SpikardHandle config;
     pthread_t thread;
     int started;
     int status = 0;
     int i;
 
     CHECK(port != 0);
-    snprintf(port_text, sizeof port_text, "%u", (unsigned)port);
-    CHECK(setenv("SPIKARD_SERVER_PORT", port_text, 1) == 0);
+    snprintf(config_text, sizeof config_text, "{\"port\":%u}", (unsigned)port);
+    config = spikard_server_config_from_json(config_text);
+    CHECK(config != 0);
     /* The server replaces this once it waits for the signal, so an early signal cannot end the test. */
     CHECK(signal(SIGTERM, SIG_IGN) != SIG_ERR);
 
     server.app = spikard_app_new();
     CHECK(server.app != 0);
+    CHECK(spikard_app_config(server.app, config) == server.app);
+    spikard_server_config_free(config);
     CHECK(spikard_app_get(server.app, answer, release, &contexts[ANSWER], release_context, "/answer") == 0);
     CHECK(spikard_app_get(server.app, refuse, release, &contexts[REFUSE], release_context, "/refuse") == 0);
     CHECK(spikard_app_post(server.app, answer, release, &contexts[UNUSED], release_context, "/unused") == 0);
@@ -407,6 +413,48 @@ static void check_served_contexts(void) {
     CHECK(failed_with(SpikardErrorCodeInvalidHandle, "handle"));
 }
 
+/* A server in the background: start it, read its address, stop it twice and free its handle. */
+static void check_background_server(void) {
+    static Context context;
+    const int attempts = 500;
+    int i;
+    SpikardHandle app = spikard_app_new();
+    SpikardHandle config = spikard_server_config_from_json("{\"port\":0}");
+    SpikardHandle server;
+    char address[64] = {0};
+    uintptr_t needed = 0;
+    const char *colon;
+
+    CHECK(app != 0);
+    CHECK(config != 0);
+    CHECK(spikard_app_config(app, config) == app);
+    spikard_server_config_free(config);
+    CHECK(spikard_app_get(app, answer, release, &context, release_context, "/answer") == 0);
+    server = spikard_app_start(app);
+    CHECK(server != 0);
+    if (server == 0) {
+        return;
+    }
+    CHECK(spikard_server_local_addr(server, NULL, 0, &needed) == SpikardErrorCodeInvalidArgument);
+    CHECK(needed > 0 && needed <= sizeof address);
+    CHECK(spikard_server_local_addr(server, address, sizeof address, &needed) == 0);
+    colon = strrchr(address, ':');
+    CHECK(colon != NULL);
+    if (colon != NULL) {
+        CHECK(request_status((uint16_t)strtoul(colon + 1, NULL, 10), "/answer") == 200);
+    }
+    CHECK(spikard_server_stop(server, 0) == 0);
+    /* 8: the server was stopped before. */
+    CHECK(spikard_server_stop(server, 0) == 8);
+    for (i = 0; i < attempts && released(&context, 1) != 1; i++) {
+        pause_briefly();
+    }
+    CHECK(released(&context, 1) == 1);
+    spikard_server_free(server);
+    CHECK(spikard_last_error_code() == 0);
+    CHECK(spikard_server_stop(server, 0) == SpikardErrorCodeInvalidHandle);
+}
+
 int main(void) {
     const char *version = spikard_version();
     char parts[64];
@@ -419,6 +467,7 @@ int main(void) {
     check_failures();
     check_rejected_arguments();
     check_served_contexts();
+    check_background_server();
 
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
