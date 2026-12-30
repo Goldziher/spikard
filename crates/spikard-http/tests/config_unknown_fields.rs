@@ -89,7 +89,7 @@ fn the_list_holds_every_type_that_the_configuration_contains() {
 fn the_documents_of_the_user_accept_any_key() {
     let spec = json!({ "asyncapi": "3.0.0", "x-surprise": { "surprise": 1 } });
     let config: ServerConfig =
-        serde_json::from_value(json!({ "asyncapi": { "spec": spec.clone(), "enabled": true } })).expect("any document");
+        serde_json::from_value(json!({ "asyncapi": { "spec": spec, "enabled": true } })).expect("any document");
 
     assert_eq!(config.asyncapi.and_then(|asyncapi| asyncapi.spec), Some(spec));
 }
