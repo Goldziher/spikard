@@ -280,6 +280,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 - Python: a route with a dataclass or NamedTuple body or return type that has an optional or repeated nested dataclass no longer fails at startup with a `$defs` pointer error.
 - Ruby: the body schema of a `Dry::Struct` accepts nested structs, `nil` for an optional attribute and every type of a union. It required a string for each of them.
+- CLI: `spikard init --from` names the copy of the schema in the headers of the generated files, so the next `spikard generate` changes nothing.
+- Python: a dataclass or NamedTuple with a field that names another type, such as `list[User]`, no longer stops `app.run()` with a schema error.
 - Rust: `RequestContext::raw_query_params` returns the query on a route without a parameter schema. It was empty there.
 - The projects of `spikard init` for Python, TypeScript, Ruby, PHP and Elixir use the `App` of their package. They named classes and functions that the packages do not have, and the Ruby route `/echo` answered with an error. `pnpm start` finds the compiled files of the TypeScript project. ([#295](https://github.com/Goldziher/spikard/issues/295))
 - `POST /asyncapi/parse` and `POST /asyncapi/validate` accept an AsyncAPI document in which the example payload of a message is an array or another value that is not an object.

@@ -40,6 +40,7 @@ pub use protobuf::{
     ProtobufSchema, ProtobufTarget, generate_elixir_protobuf, generate_php_protobuf, generate_python_protobuf,
     generate_ruby_protobuf, generate_typescript_protobuf, parse_proto_schema, parse_proto_schema_string,
 };
+pub(crate) use engine::spec_name;
 pub use rendered::{FileOwner, RenderedFile};
 pub use schema_index::SchemaRegistry;
 
