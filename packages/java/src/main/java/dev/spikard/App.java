@@ -34,8 +34,6 @@ public class App implements AutoCloseable {
     /**
      * Sets the server configuration.
      *
-     * <p>The environment variable {@code SPIKARD_SERVER_PORT} overrides the port.
-     *
      * @param config the configuration. Port 0 lets the system choose a free port.
      * @return this app
      * @throws IllegalStateException if the app is closed, has served or does not accept the configuration
@@ -43,7 +41,13 @@ public class App implements AutoCloseable {
     public synchronized App config(final ServerConfig config) {
         Objects.requireNonNull(config, "config must not be null");
         handle = AppLib.configure(requireHandle(), configJson(config));
-        shutdownTimeout = Duration.ofSeconds(config.shutdownTimeout());
+        final Long millis = config.shutdownTimeoutMs();
+        if (millis == null) {
+            shutdownTimeout = DEFAULT_SHUTDOWN_TIMEOUT;
+        } else {
+            // In the configuration 0 turns the limit off.
+            shutdownTimeout = Duration.ofMillis(millis == 0 ? Long.MAX_VALUE : millis);
+        }
         return this;
     }
 

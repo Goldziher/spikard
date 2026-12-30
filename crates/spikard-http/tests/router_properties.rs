@@ -1,5 +1,7 @@
 //! Property tests for routing: a registered path matches what it should and nothing else.
 
+#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use proptest::prelude::*;
@@ -8,6 +10,7 @@ use spikard_core::type_hints::auto_generate_parameter_schema;
 use spikard_http::{
     Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, Server, ServerConfig,
 };
+use std::fmt::Write as _;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -121,7 +124,10 @@ fn request(app: &axum::Router, method: &str, uri: &str) -> (StatusCode, Value) {
 }
 
 fn percent_encode(text: &str) -> String {
-    text.bytes().map(|byte| format!("%{byte:02X}")).collect()
+    text.bytes().fold(String::new(), |mut encoded, byte| {
+        write!(encoded, "%{byte:02X}").expect("write to a string");
+        encoded
+    })
 }
 
 proptest! {
@@ -141,16 +147,13 @@ proptest! {
         let (get_status, answer) = request(&app, "GET", &uri);
         let (post_status, _) = request(&app, "POST", &uri);
 
-        match expected_route(&patterns, &path) {
-            Some(index) => {
-                prop_assert_eq!(get_status, StatusCode::OK);
-                prop_assert_eq!(answer, json!({"route": index, "params": expected_params(&patterns[index], &path)}));
-                prop_assert_eq!(post_status, StatusCode::METHOD_NOT_ALLOWED);
-            }
-            None => {
-                prop_assert_eq!(get_status, StatusCode::NOT_FOUND);
-                prop_assert_eq!(post_status, StatusCode::NOT_FOUND);
-            }
+        if let Some(index) = expected_route(&patterns, &path) {
+            prop_assert_eq!(get_status, StatusCode::OK);
+            prop_assert_eq!(answer, json!({"route": index, "params": expected_params(&patterns[index], &path)}));
+            prop_assert_eq!(post_status, StatusCode::METHOD_NOT_ALLOWED);
+        } else {
+            prop_assert_eq!(get_status, StatusCode::NOT_FOUND);
+            prop_assert_eq!(post_status, StatusCode::NOT_FOUND);
         }
     }
 

@@ -1,7 +1,9 @@
 ```python
-from spikard import App
+import os
 
-app = App()
+from spikard import App, ServerConfig
+
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 @app.get("/hello/{name}")

@@ -179,7 +179,7 @@ async fn should_give_a_slow_client_all_its_events() {
     assert!(observation.duration >= plan.slow_pause);
 }
 
-fn leaving() -> Kind {
+const fn leaving() -> Kind {
     Kind::Events(StreamPlan {
         events: 1_000_000,
         read_events: Some(3),

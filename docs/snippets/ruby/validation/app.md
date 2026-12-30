@@ -13,7 +13,7 @@ class Order < Dry::Struct
   attribute :quantity, Types::Integer
 end
 
-app = Spikard::App.new
+app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
 
 # An invalid body gets a 422 response and never reaches the handler.
 app.post("/orders", body: Order) do |order|

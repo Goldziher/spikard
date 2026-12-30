@@ -33,7 +33,7 @@ categories = [
 name = "Server configuration"
 tiers = [1, 2]
 exports = ["App.config", "ServerConfig.host", "ServerConfig.port"]
-categories = ["server_config"]
+categories = ["health", "response_validation", "secure_defaults", "server_config"]
 
 [[features]]
 name = "Middleware configuration"
@@ -86,6 +86,12 @@ exports = ["App.provide|DependencyContainer.register"]
 categories = ["di"]
 
 [[features]]
+name = "Trace context"
+tiers = [1]
+exports = ["RequestData.trace_context|Request.trace_context"]
+categories = ["trace_context"]
+
+[[features]]
 name = "Streams and SSE"
 tiers = [1]
 exports = ["App.sse"]
@@ -124,7 +130,7 @@ categories = ["graphql_operations", "graphql_schema"]
 [[features]]
 name = "gRPC"
 tiers = []
-exports = ["GrpcHandler"]
+exports = ["App.grpc_service"]
 categories = ["grpc"]
 
 [[features]]

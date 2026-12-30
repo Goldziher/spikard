@@ -19,7 +19,7 @@ module Calculator
   end
 end
 
-app = Spikard::App.new
+app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
 
 app.post("/sum", body: Numbers, &Calculator.method(:add))
 

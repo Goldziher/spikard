@@ -14,7 +14,10 @@ require_relative "../../lib/spikard"
 # The project that `spikard generate openapi` writes is the snapshot for
 # testing_data/openapi_schemas/security_3_1.yaml.
 RSpec.describe Spikard::App do
-  let(:command) { [RbConfig.ruby, "-I", File.expand_path("../../lib", __dir__), "-I", ".", "server.rb"] }
+  let(:command) do
+    [RbConfig.ruby, "-I", File.expand_path("../../lib", __dir__), "-I", ".", "server.rb", port.to_s]
+  end
+
   let(:directory) { Dir.mktmpdir }
 
   let(:port) do
@@ -53,7 +56,7 @@ RSpec.describe Spikard::App do
         def authorize_basic_auth(_request, _scopes) = 200
       end
 
-      Routes.create_app(Answers, SECURITY).run
+      Routes.create_app(Answers, SECURITY).config({port: Integer(ARGV.fetch(0))}).run
     RUBY
   end
 
@@ -79,7 +82,6 @@ RSpec.describe Spikard::App do
 
   def with_server
     env = {
-      "SPIKARD_SERVER_PORT" => port.to_s,
       "BEARER_AUTH_JWT_SECRET" => secret,
       "API_KEY_KEYS" => "report-key,second-key"
     }

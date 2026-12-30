@@ -281,9 +281,7 @@ fn python_openapi_generated_code_validates() -> Result<()> {
     };
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
-    let report = QualityValidator::new(TargetLanguage::Python)
-        .validate_all(&code)
-        .expect("python openapi validation should run");
+    let report = QualityValidator::new(TargetLanguage::Python).validate_all(&code);
 
     assert!(
         report.is_valid(),
@@ -369,9 +367,7 @@ fn typescript_openapi_auth_service_example_validates() -> Result<()> {
     };
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?.code;
-    let report = QualityValidator::new(TargetLanguage::TypeScript)
-        .validate_all(&code)
-        .expect("typescript openapi validation should run");
+    let report = QualityValidator::new(TargetLanguage::TypeScript).validate_all(&code);
 
     assert!(
         report.is_valid(),
@@ -463,9 +459,7 @@ fn ruby_openapi_generated_code_validates() -> Result<()> {
     };
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?.code;
-    let report = QualityValidator::new(TargetLanguage::Ruby)
-        .validate_all(&code)
-        .expect("ruby openapi validation should run");
+    let report = QualityValidator::new(TargetLanguage::Ruby).validate_all(&code);
 
     assert!(
         report.is_valid(),
@@ -486,9 +480,7 @@ fn ruby_openapi_auth_service_example_validates() -> Result<()> {
     };
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?.code;
-    let report = QualityValidator::new(TargetLanguage::Ruby)
-        .validate_all(&code)
-        .expect("ruby openapi validation should run");
+    let report = QualityValidator::new(TargetLanguage::Ruby).validate_all(&code);
 
     assert!(
         report.is_valid(),
@@ -616,9 +608,7 @@ fn elixir_openapi_generated_code_validates() -> Result<()> {
     let schema_path = write_temp_file(dir.path(), "openapi.yaml", SIMPLE_OPENAPI);
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::Elixir, &DtoConfig::default())?.code;
-    let report = QualityValidator::new(TargetLanguage::Elixir)
-        .validate_all(&code)
-        .expect("elixir openapi validation should run");
+    let report = QualityValidator::new(TargetLanguage::Elixir).validate_all(&code);
 
     assert!(
         report.is_valid(),
@@ -678,9 +668,7 @@ fn rust_openapi_auth_service_example_validates() -> Result<()> {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?.code;
-    let report = QualityValidator::new(TargetLanguage::Rust)
-        .validate_all(&code)
-        .expect("rust openapi validation should run");
+    let report = QualityValidator::new(TargetLanguage::Rust).validate_all(&code);
 
     assert!(
         report.is_valid(),

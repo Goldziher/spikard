@@ -2,6 +2,6 @@
 
 # Serve the project that `spikard generate openapi` wrote. The handlers are in api/handlers.rb.
 
-require_relative "api/handlers"
+require_relative 'api/handlers'
 
 APP.run

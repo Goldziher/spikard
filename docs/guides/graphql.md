@@ -139,7 +139,7 @@ let executor = GraphQLExecutor::with_config(builder, &config);
   apply.
 
 The size of a request body is limited by the `body_limit` of the route, or else by `max_body_size` of the server.
-Set `max_body_size` to `None` for no limit.
+Set `max_body_size` to `0` for no limit.
 
 ## See also
 

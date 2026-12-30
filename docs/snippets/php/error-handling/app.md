@@ -3,6 +3,7 @@ require __DIR__ . '/../vendor/autoload.php';
 
 use Spikard\App;
 use Spikard\Php\RouteBuilder;
+use Spikard\Php\ServerConfig;
 
 const ORDERS = ['1' => 'open', '2' => 'shipped'];
 
@@ -31,7 +32,9 @@ function not_found(): array
     return problem(404, 'https://example.com/problems/no-order', 'Order Not Found', 'There is no such order');
 }
 
+$port = (int) (getenv('PORT') ?: 8000);
 $app = new App();
+$app->config(ServerConfig::from_json(json_encode(['port' => $port])));
 
 // A handler of `registerRoute` gets the whole request, so it can read the path parameters.
 $app->registerRoute(new RouteBuilder('Get', '/orders/{order_id}'), static function (array $request): array {

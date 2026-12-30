@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"file":{"content":"Hello, World!","content_type":"application/octet-stream","filename":"test.txt","size":13}},"headers":{"x-replayed-expectation":"<<absent>>"},"status_code":200},"handler":{"body_schema":null,"method":"POST","middleware":null,"route":"/upload"},"request":{"path":"/upload"}}}

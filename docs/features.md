@@ -15,10 +15,15 @@ These features are in the Rust crates. A binding has them only where
 - Routing for every HTTP method, with path parameters: [method router test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/server_method_router_additional_behavior.rs)
 - Extraction of path, query, header, cookie and body values: [request extraction test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/request_extraction_full.rs)
 - Validation of parameters and JSON bodies: [parameter test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/parameters_full.rs), [validation test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/validation_coverage.rs)
+- Validation of JSON responses against the response schema of the route, off by default: [response validation test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/response_validation.rs), [modes](concepts/validation.md#response-validation)
 - RFC 9457 problem responses: [error reference](reference/errors.md), [error mapper test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/error_mapper.rs)
 - Dependency injection with values and factories: [injection test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/di_integration.rs), [guide](guides/dependency-injection.md)
-- Per-route lifecycle hooks: [hook test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_lifecycle_hooks.rs)
+- Lifecycle hooks that run on every route: [hook test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_lifecycle_hooks.rs)
 - Background tasks that run after the response: [background test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_background_tasks.rs)
+- Liveness and readiness endpoints for an orchestrator, off by default. `ServerConfig::health` turns them on at `/livez` and `/readyz`, or at paths of your choice, and a client needs no credentials for them. Readiness answers 503 after the server was told to stop, and when a check that you registered with `App::readiness_check` fails: [health test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/health.rs)
+- A `tracing` span for every request, with spans for its steps below it: [request span test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/request_span.rs), [span tree test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/span_tree.rs), [guide](guides/configuration.md#request-spans)
+- W3C trace context from the headers `traceparent` and `tracestate`: [trace context test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/trace_context.rs), [guide](guides/configuration.md#trace-context)
+- Metrics through the `metrics` facade, once the application installs a recorder: [metrics test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/request_metrics.rs), [guide](guides/configuration.md#metrics)
 - OpenAPI document with Swagger UI and ReDoc pages: [document test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/server_openapi_jsonrpc_static.rs)
 - In-process test client: [test client test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/test_client_from_app.rs), [guide](guides/testing.md)
 
@@ -35,17 +40,15 @@ These features are in the Rust crates. A binding has them only where
 
 ### Streaming
 
-- WebSocket handlers that answer JSON messages: [WebSocket test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/websocket_full_behavior.rs), [example](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/examples/websocket-chat.rs)
+- WebSocket handlers that send and receive at any time: [WebSocket test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/websocket_full_behavior.rs), [example](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/examples/websocket-chat.rs)
 - Server-Sent Events from an event producer: [SSE test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/sse_full_behavior.rs), [example](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/examples/sse-notifications.rs)
 
-A WebSocket handler cannot send a message on its own, and all clients of an SSE route share one producer.
-[#148](https://github.com/Goldziher/spikard/issues/148) tracks both.
+Each connection has a handler or a producer of its own, which a factory creates from the request.
 
 ### Previews
 
 - GraphQL queries over GET and POST, and mutations over POST, in the Rust crates only: [GraphQL test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/graphql_route.rs), [guide](guides/graphql.md)
-
-gRPC is planned as a second preview in the Rust crates only. No package can serve a gRPC method yet: see the [gRPC guide](guides/protobuf-grpc.md).
+- gRPC services with unary and streaming methods, in the Rust crates only, behind the Cargo feature `unstable-grpc`: [gRPC test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/grpc_server_integration.rs), [guide](guides/grpc-getting-started.md)
 
 ## Language bindings
 

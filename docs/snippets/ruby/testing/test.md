@@ -20,7 +20,7 @@ RSpec.describe Calculator do
 
     around do |example|
       app = File.expand_path("../app.rb", __dir__)
-      pid = Process.spawn({"SPIKARD_SERVER_PORT" => port.to_s}, RbConfig.ruby, app)
+      pid = Process.spawn({"PORT" => port.to_s}, RbConfig.ruby, app)
       wait_for_server
       example.run
     ensure

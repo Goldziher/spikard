@@ -1,7 +1,6 @@
 """The server configuration set on App reaches the Rust core."""
 
 import json
-import os
 import socket
 import subprocess
 import sys
@@ -66,7 +65,7 @@ def test_run_sends_set_fields_and_leaves_out_none(sent_configs: list[str | None]
     sent = json.loads(sent_configs[0] or "")
     assert sent["port"] == 9001
     assert sent["compression"] == {"gzip": True, "brotli": True, "min_size": 10, "quality": 6}
-    for unset in ("max_body_size", "request_timeout", "jwt_auth", "background_tasks"):
+    for unset in ("max_body_size", "response_headers_timeout_ms", "jwt_auth", "background_tasks"):
         assert unset not in sent
 
 
@@ -176,8 +175,7 @@ def _get_when_ready(server: subprocess.Popen[bytes], url: str) -> tuple[int, HTT
 
 def test_the_running_server_uses_the_configuration() -> None:
     port = _free_port()
-    env = {name: value for name, value in os.environ.items() if name != "SPIKARD_SERVER_PORT"}
-    server = subprocess.Popen([sys.executable, "-c", SERVER, str(port)], env=env)
+    server = subprocess.Popen([sys.executable, "-c", SERVER, str(port)])
     try:
         status, headers = _get_when_ready(server, f"http://127.0.0.1:{port}/ping")
     finally:

@@ -4,7 +4,7 @@
 //! digests in constant time, so the response time does not depend on how much of a key is right.
 
 use super::{API_KEY_CHALLENGE, unauthorized};
-use crate::{ApiKeyConfig, ConfigError, Route, SecretString, ServerConfig};
+use crate::{ApiKeyConfig, ConfigError, Error, Route, SecretString, ServerConfig};
 use axum::{
     body::Body,
     extract::{Request, State},
@@ -81,6 +81,20 @@ impl ApiKeyVerifier {
         })
     }
 
+    /// Accept a request that carries one of the keys.
+    ///
+    /// The reason of a rejection is logged with the ID of the request.
+    pub(crate) fn authenticate(&self, headers: &HeaderMap, uri: &Uri) -> Result<(), Error> {
+        self.verify(headers, uri).map_err(|reason| {
+            tracing::info!(
+                request_id = headers.get("x-request-id").and_then(|id| id.to_str().ok()),
+                reason,
+                "API key authentication failed"
+            );
+            unauthorized(API_KEY_CHALLENGE, reason)
+        })
+    }
+
     /// Check the key of a request. The error is the reason for the log.
     fn verify(&self, headers: &HeaderMap, uri: &Uri) -> Result<(), &'static str> {
         let accepted = if let Some(value) = headers.get(&self.header_name) {
@@ -131,15 +145,10 @@ pub async fn api_key_auth_middleware(
     request: Request<Body>,
     next: Next,
 ) -> Response {
-    let Err(reason) = verifier.verify(request.headers(), request.uri()) else {
-        return next.run(request).await;
-    };
-    tracing::info!(
-        request_id = request.headers().get("x-request-id").and_then(|id| id.to_str().ok()),
-        reason,
-        "API key authentication failed"
-    );
-    unauthorized(API_KEY_CHALLENGE, reason)
+    match verifier.authenticate(request.headers(), request.uri()) {
+        Ok(()) => next.run(request).await,
+        Err(error) => error.into_axum(),
+    }
 }
 
 /// The request headers that can carry a credential, for the layer that marks them as sensitive.

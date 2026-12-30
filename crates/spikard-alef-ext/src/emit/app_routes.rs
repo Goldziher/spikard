@@ -47,6 +47,7 @@ pub fn template_values(services: &[ServiceDef]) -> Result<Vec<Value>> {
 pub mod test_support {
     use alef::core::ir::{ApiSurface, MethodDef, ParamDef, RegistrationDef, RegistrationVariant, ServiceDef, TypeRef};
 
+    #[must_use]
     pub fn named(name: &str) -> MethodDef {
         MethodDef {
             name: name.to_owned(),
@@ -54,6 +55,7 @@ pub mod test_support {
         }
     }
 
+    #[must_use]
     pub fn param(name: &str) -> ParamDef {
         ParamDef {
             name: name.to_owned(),
@@ -63,6 +65,7 @@ pub mod test_support {
     }
 
     /// An API surface with the `App` service and a path route per verb.
+    #[must_use]
     pub fn surface(verbs: &[&str]) -> ApiSurface {
         ApiSurface {
             services: vec![ServiceDef {

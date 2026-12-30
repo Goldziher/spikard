@@ -138,7 +138,7 @@ async fn delete_body_is_checked_against_the_request_schema() {
             ("application/json", r#"{"reason":"obsolete"}"#, StatusCode::OK),
             ("application/json", r#"{"reason":7}"#, StatusCode::UNPROCESSABLE_ENTITY),
             ("application/json", r#"{"reason":"#, StatusCode::BAD_REQUEST),
-            // Only the content type middleware gives this status.
+            // A route with a request schema accepts JSON and forms only.
             (
                 "text/plain",
                 r#"{"reason":"obsolete"}"#,

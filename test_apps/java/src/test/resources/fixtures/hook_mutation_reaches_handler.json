@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"message":"Hook mutation received","tenant":"north"},"headers":{},"status_code":200},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/api/test-hook-mutation"},"request":{"path":"/api/test-hook-mutation"}}}

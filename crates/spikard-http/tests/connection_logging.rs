@@ -8,26 +8,26 @@ mod log_capture;
 
 use axum::body::Body;
 use axum::http::Request;
-use axum::routing::get;
 use http_body_util::BodyExt;
 use log_capture::{CapturedEvent, CapturedLogs};
-use serde_json::{Value, json};
-use spikard_http::sse::{SseEvent, SseEventProducer, SseState, sse_handler};
-use spikard_http::{WebSocketHandler, WebSocketState, websocket_handler};
+use serde_json::json;
+use spikard_http::{
+    Error, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, WebSocketContext,
+    WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
+};
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicBool, Ordering};
 use tower::ServiceExt;
 use tracing::Level;
 
 static LOGS: LazyLock<CapturedLogs> = LazyLock::new(CapturedLogs::install_globally);
 
 struct OneEventProducer {
-    sent: AtomicBool,
+    sent: bool,
 }
 
 impl SseEventProducer for OneEventProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let already_sent = self.sent.swap(true, Ordering::SeqCst);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let already_sent = std::mem::replace(&mut self.sent, true);
         (!already_sent).then(|| SseEvent::new(json!({ "count": 1 })))
     }
 }
@@ -35,8 +35,8 @@ impl SseEventProducer for OneEventProducer {
 struct EchoHandler;
 
 impl WebSocketHandler for EchoHandler {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(message)
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        socket.send(message).await.map_err(Error::internal)
     }
 }
 
@@ -48,11 +48,11 @@ fn assert_no_info_event(events: &[CapturedEvent]) {
 #[tokio::test]
 async fn sse_connection_logs_no_info_event() {
     let logs = &*LOGS;
-    let app = axum::Router::new()
-        .route("/events", get(sse_handler::<OneEventProducer>))
-        .with_state(SseState::new(OneEventProducer {
-            sent: AtomicBool::new(false),
-        }));
+    let mut builder = RouterBuilder::new(ServerConfig::default());
+    builder.sse(SseRoute::new("/events", |_: SseContext| async {
+        Ok(OneEventProducer { sent: false })
+    }));
+    let app = builder.build().expect("a valid application").into_router();
 
     let response = app
         .oneshot(Request::builder().uri("/events").body(Body::empty()).expect("request"))
@@ -71,9 +71,11 @@ async fn sse_connection_logs_no_info_event() {
 #[tokio::test]
 async fn websocket_connection_logs_no_info_event() {
     let logs = &*LOGS;
-    let app = axum::Router::new()
-        .route("/ws", get(websocket_handler::<EchoHandler>))
-        .with_state(WebSocketState::new(EchoHandler));
+    let mut builder = RouterBuilder::new(ServerConfig::default());
+    builder.websocket(WebSocketRoute::new("/ws", |_: WebSocketContext| async {
+        Ok(EchoHandler)
+    }));
+    let app = builder.build().expect("a valid application").into_router();
     let server = axum_test::TestServer::new_with_config(
         app,
         axum_test::TestServerConfig {

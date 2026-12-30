@@ -1,0 +1,195 @@
+[
+  {
+    "id": "trace_context_echo",
+    "description": "The handler reads the trace ID, the span of the caller, the sampled flag and the tracestate that the client sent",
+    "category": "trace_context",
+    "probe": {
+      "kind": "trace_context",
+      "requests": [
+        [
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          ],
+          [
+            "tracestate",
+            "vendor=1,other@system=a b"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          ],
+          [
+            "tracestate",
+            "vendor=1"
+          ],
+          [
+            "tracestate",
+            " other@system=a b"
+          ]
+        ]
+      ],
+      "continues": {
+        "trace_id": "0af7651916cd43dd8448eb211c80319c",
+        "parent_span_id": "b7ad6b7169203331",
+        "sampled": true,
+        "tracestate": "vendor=1,other@system=a b"
+      }
+    },
+    "tags": [
+      "trace_context",
+      "propagation"
+    ]
+  },
+  {
+    "id": "trace_context_invalid_tracestate",
+    "description": "A malformed tracestate is dropped, and the request stays in the trace of the caller",
+    "category": "trace_context",
+    "probe": {
+      "kind": "trace_context",
+      "requests": [
+        [
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          ],
+          [
+            "tracestate",
+            "vendor"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          ],
+          [
+            "tracestate",
+            "vendor=1,vendor=2"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          ],
+          [
+            "tracestate",
+            "Vendor=1"
+          ]
+        ]
+      ],
+      "continues": {
+        "trace_id": "0af7651916cd43dd8448eb211c80319c",
+        "parent_span_id": "b7ad6b7169203331",
+        "sampled": true,
+        "tracestate": null
+      }
+    },
+    "tags": [
+      "trace_context",
+      "validation"
+    ]
+  },
+  {
+    "id": "trace_context_malformed",
+    "description": "A malformed traceparent is ignored: the request gets a new trace and is not refused",
+    "category": "trace_context",
+    "probe": {
+      "kind": "trace_context",
+      "requests": [
+        [
+          [
+            "traceparent",
+            "not a traceparent"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319-b7ad6b7169203331-01"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00-00000000000000000000000000000000-b7ad6b7169203331-01"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-more"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          ],
+          [
+            "traceparent",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          ]
+        ],
+        [
+          [
+            "traceparent",
+            "00"
+          ],
+          [
+            "tracestate",
+            "vendor=1"
+          ]
+        ]
+      ],
+      "continues": null
+    },
+    "tags": [
+      "trace_context",
+      "validation"
+    ]
+  },
+  {
+    "id": "trace_context_absent",
+    "description": "A request without traceparent starts a new trace, whatever its tracestate is",
+    "category": "trace_context",
+    "probe": {
+      "kind": "trace_context",
+      "requests": [
+        [],
+        [
+          [
+            "tracestate",
+            "vendor=1"
+          ]
+        ]
+      ],
+      "continues": null
+    },
+    "tags": [
+      "trace_context",
+      "defaults"
+    ]
+  }
+]

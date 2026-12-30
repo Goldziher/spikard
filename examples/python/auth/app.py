@@ -4,7 +4,7 @@
 import os
 import sys
 
-from spikard import ApiKeyConfig, App, AuthorizationConfig, JwtConfig, JwtKeySource
+from spikard import ApiKeyConfig, App, AuthorizationConfig, JwtConfig, JwtKeySource, ServerConfig
 
 
 def required_env(name: str) -> str:
@@ -20,7 +20,7 @@ jwt = JwtConfig(key=JwtKeySource.secret(required_env("JWT_SECRET")))
 api_key = ApiKeyConfig(keys=[required_env("API_KEY")], header_name="x-api-key")
 admins = AuthorizationConfig(required_roles=["admin"])
 
-app = App()
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 @app.get("/account", middleware={"jwt_auth": jwt})

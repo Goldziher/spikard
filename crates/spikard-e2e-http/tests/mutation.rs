@@ -37,7 +37,7 @@ fn e2e_config() -> E2eConfig {
         ..E2eConfig::default()
     };
     config.harness.imports = vec!["spikard".to_owned()];
-    config.harness.response_body_field = "content".to_owned();
+    "content".clone_into(&mut config.harness.response_body_field);
     config
 }
 

@@ -5,14 +5,14 @@ use axum::body::Body;
 use axum::http::StatusCode;
 use http_body_util::BodyExt;
 use spikard_http::handler_trait::{Handler, HandlerResult, RequestData};
-use spikard_http::server::build_router_with_handlers;
-use spikard_http::{HttpResponse, Method, Route};
+use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::{HttpResponse, Method, Route, ServerConfig};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 fn build_app(routes: Vec<(Route, Arc<dyn Handler>)>) -> axum::Router {
-    build_router_with_handlers(routes, None, None).unwrap()
+    build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new()).unwrap()
 }
 
 struct CaptureHandler {

@@ -47,8 +47,8 @@ A deliberate breaking change must fail each check once before this page calls th
   `spikard-e2e-http` are preview or internal. `spikard-graphql` stays below 1.0; see
   [version lockstep](#version-lockstep).
 - gRPC and GraphQL are previews in the Rust crates only
-  ([ADR 0037](../adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md)). That includes the `grpc` module of
-  `spikard-http`.
+  ([ADR 0037](../adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md)). The `grpc` module of
+  `spikard-http` needs the feature `unstable-grpc`.
 
 ### Cargo features
 

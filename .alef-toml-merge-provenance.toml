@@ -144,18 +144,25 @@ values = [
 
 [[entries]]
 relative_path = "poly.toml"
-key_path = "engines.rumdl.lang.markdown.format.disable"
-values = ["MD012", "MD013", "MD024", "MD033", "MD036", "MD041", "MD046", "MD051", "MD076", "MD025"]
-
-[[entries]]
-relative_path = "poly.toml"
 key_path = "engines.rumdl.lang.markdown.lint.disable"
 values = ["MD012", "MD013", "MD024", "MD033", "MD036", "MD041", "MD046", "MD051", "MD076"]
 
 [[entries]]
 relative_path = "poly.toml"
 key_path = "engines.uncomment.preserve_patterns"
-values = ["SAFETY", "SPDX", "Copyright", "License", "licensed under", "HACK", "WORKAROUND", "NOTE", "~keep"]
+values = [
+  "SAFETY",
+  "SPDX",
+  "Copyright",
+  "License",
+  "licensed under",
+  "HACK",
+  "WORKAROUND",
+  "NOTE",
+  "~keep",
+  "region:",
+  "endregion",
+]
 
 [[entries]]
 relative_path = "poly.toml"
@@ -555,11 +562,6 @@ values = ["comment", "doc-comment"]
 relative_path = "poly.toml"
 key_path = "per_file_ignores.crates/spikard-wasm/**"
 values = ["comment", "doc-comment"]
-
-[[entries]]
-relative_path = "poly.toml"
-key_path = "per_file_ignores.docs/reference/feature-parity.md"
-values = ["MD057"]
 
 [[entries]]
 relative_path = "poly.toml"

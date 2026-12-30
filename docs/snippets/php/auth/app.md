@@ -5,6 +5,7 @@ use Spikard\App;
 use Spikard\Php\ApiKeyConfig;
 use Spikard\Php\AuthorizationConfig;
 use Spikard\Php\JwtConfig;
+use Spikard\Php\ServerConfig;
 
 /** Return an environment variable, or stop when it is not set. */
 function required_env(string $name): string
@@ -31,7 +32,9 @@ $admins = new AuthorizationConfig(
     requireAll: true,
 );
 
+$port = (int) (getenv('PORT') ?: 8000);
 $app = new App();
+$app->config(ServerConfig::from_json(json_encode(['port' => $port])));
 
 $app->get('/account', static fn(): array => ['plan' => 'free'], ['jwtAuth' => $jwt]);
 $app->get('/admin', static fn(): array => ['users' => 3], ['jwtAuth' => $jwt, 'authorization' => $admins]);

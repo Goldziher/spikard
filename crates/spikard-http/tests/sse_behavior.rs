@@ -1,7 +1,6 @@
-#![allow(clippy::pedantic, clippy::nursery, clippy::all)]
 //! Behavioral tests for Server-Sent Events (SSE) functionality
 //!
-//! These tests verify end-to-end SSE behavior including:
+//! Each test sends requests to a route, so it checks what a client gets:
 //! - Connection establishment and event streaming
 //! - Client reconnection with Last-Event-ID header
 //! - Event ordering preservation
@@ -10,620 +9,318 @@
 //! - Backpressure handling for slow clients
 //! - Graceful shutdown with active streams
 
-mod common;
-
-use spikard_http::sse::{SseEvent, SseEventProducer};
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use spikard_http::{
+    RouterBuilder, Server, ServerConfig, SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory,
+    SseRoute,
+};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
-use tokio::time::sleep;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::time::{sleep, timeout};
+use tower::ServiceExt;
 
-/// Producer that simulates a stream of numbered events (for ordering tests)
-struct SequentialEventProducer {
-    total_events: usize,
-    current_count: Arc<AtomicUsize>,
-    connect_count: Arc<AtomicUsize>,
-    disconnect_count: Arc<AtomicUsize>,
+const WAIT_LIMIT: Duration = Duration::from_secs(100);
+
+/// Sends the events of a list, each one after `delay`.
+#[derive(Clone)]
+struct Listed {
+    events: std::vec::IntoIter<SseEvent>,
+    delay: Duration,
+    disconnects: Arc<AtomicUsize>,
 }
 
-impl SequentialEventProducer {
-    fn new(total_events: usize) -> Self {
+impl Listed {
+    fn new(events: Vec<SseEvent>) -> Self {
+        Self::every(Duration::ZERO, events)
+    }
+
+    fn every(delay: Duration, events: Vec<SseEvent>) -> Self {
         Self {
-            total_events,
-            current_count: Arc::new(AtomicUsize::new(0)),
-            connect_count: Arc::new(AtomicUsize::new(0)),
-            disconnect_count: Arc::new(AtomicUsize::new(0)),
-        }
-    }
-
-    fn get_connect_count(&self) -> usize {
-        self.connect_count.load(Ordering::Relaxed)
-    }
-
-    fn get_disconnect_count(&self) -> usize {
-        self.disconnect_count.load(Ordering::Relaxed)
-    }
-}
-
-impl SseEventProducer for SequentialEventProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let idx = self.current_count.fetch_add(1, Ordering::Relaxed);
-        if idx < self.total_events {
-            Some(
-                SseEvent::with_type(
-                    "data",
-                    serde_json::json!({
-                        "sequence": idx,
-                        "message": format!("Event {}", idx)
-                    }),
-                )
-                .unwrap()
-                .with_id(format!("event-{}", idx))
-                .unwrap(),
-            )
-        } else {
-            None
-        }
-    }
-
-    async fn on_connect(&self) {
-        self.connect_count.fetch_add(1, Ordering::Relaxed);
-    }
-
-    async fn on_disconnect(&self) {
-        self.disconnect_count.fetch_add(1, Ordering::Relaxed);
-    }
-}
-
-/// Producer that supports reconnection with Last-Event-ID tracking
-struct ReconnectableEventProducer {
-    events: Vec<(String, serde_json::Value)>,
-    current_idx: Arc<AtomicUsize>,
-    connect_count: Arc<AtomicUsize>,
-}
-
-impl ReconnectableEventProducer {
-    fn new(events: Vec<(String, serde_json::Value)>) -> Self {
-        Self {
-            events,
-            current_idx: Arc::new(AtomicUsize::new(0)),
-            connect_count: Arc::new(AtomicUsize::new(0)),
-        }
-    }
-
-    fn get_connect_count(&self) -> usize {
-        self.connect_count.load(Ordering::Relaxed)
-    }
-}
-
-impl SseEventProducer for ReconnectableEventProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let idx = self.current_idx.fetch_add(1, Ordering::Relaxed);
-        if idx < self.events.len() {
-            let (id, data) = self.events[idx].clone();
-            Some(
-                SseEvent::with_type("update", data)
-                    .unwrap()
-                    .with_id(id.clone())
-                    .unwrap(),
-            )
-        } else {
-            None
-        }
-    }
-
-    async fn on_connect(&self) {
-        self.connect_count.fetch_add(1, Ordering::Relaxed);
-    }
-}
-
-/// Producer that sends events with configurable delays for backpressure testing
-struct SlowClientProducer {
-    event_count: usize,
-    delay_ms: u64,
-    current_idx: Arc<AtomicUsize>,
-    events_sent: Arc<AtomicUsize>,
-}
-
-impl SlowClientProducer {
-    fn new(event_count: usize, delay_ms: u64) -> Self {
-        Self {
-            event_count,
-            delay_ms,
-            current_idx: Arc::new(AtomicUsize::new(0)),
-            events_sent: Arc::new(AtomicUsize::new(0)),
-        }
-    }
-
-    fn get_events_sent(&self) -> usize {
-        self.events_sent.load(Ordering::Relaxed)
-    }
-}
-
-impl SseEventProducer for SlowClientProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let idx = self.current_idx.fetch_add(1, Ordering::Relaxed);
-        if idx < self.event_count {
-            sleep(Duration::from_millis(self.delay_ms)).await;
-            self.events_sent.fetch_add(1, Ordering::Relaxed);
-            Some(SseEvent::new(serde_json::json!({
-                "event_number": idx,
-                "timestamp": chrono::Utc::now().to_rfc3339()
-            })))
-        } else {
-            None
+            events: events.into_iter(),
+            delay,
+            disconnects: Arc::default(),
         }
     }
 }
 
-/// Producer that maintains consistent ordering even with rapid fire events
-struct RapidFireOrderedProducer {
-    event_count: usize,
-    current_idx: Arc<AtomicUsize>,
-    events_generated: Arc<AtomicUsize>,
-}
-
-impl RapidFireOrderedProducer {
-    fn new(event_count: usize) -> Self {
-        Self {
-            event_count,
-            current_idx: Arc::new(AtomicUsize::new(0)),
-            events_generated: Arc::new(AtomicUsize::new(0)),
+impl SseEventProducer for Listed {
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let event = self.events.next()?;
+        if !self.delay.is_zero() {
+            sleep(self.delay).await;
         }
+        Some(event)
     }
 
-    fn get_generated_count(&self) -> usize {
-        self.events_generated.load(Ordering::Relaxed)
+    async fn on_disconnect(&mut self) {
+        self.disconnects.fetch_add(1, Ordering::SeqCst);
     }
 }
 
-impl SseEventProducer for RapidFireOrderedProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let idx = self.current_idx.fetch_add(1, Ordering::Relaxed);
-        if idx < self.event_count {
-            self.events_generated.fetch_add(1, Ordering::Relaxed);
-            Some(
-                SseEvent::with_type(
-                    "rapid",
-                    serde_json::json!({
-                        "index": idx,
-                        "nanotime": std::time::SystemTime::now().duration_since(
-                            std::time::UNIX_EPOCH
-                        ).unwrap().as_nanos()
-                    }),
-                )
-                .unwrap()
-                .with_id(format!("{}", idx))
-                .unwrap(),
-            )
-        } else {
-            None
+/// `count` events of the type `data` with the IDs `event-0`, `event-1` and so on.
+fn sequence(count: usize) -> Vec<SseEvent> {
+    (0..count)
+        .map(|index| {
+            SseEvent::with_type("data", json!({"sequence": index}))
+                .and_then(|event| event.with_id(format!("event-{index}")))
+                .expect("a valid event")
+        })
+        .collect()
+}
+
+/// A route that starts `producer` anew for each connection.
+fn listed(producer: Listed) -> SseRoute<impl SseProducerFactory> {
+    SseRoute::new("/events", move |_: SseContext| {
+        let producer = producer.clone();
+        async move { Ok(producer) }
+    })
+}
+
+fn router(route: SseRoute<impl SseProducerFactory>) -> Router {
+    let mut builder = RouterBuilder::new(ServerConfig::default());
+    builder.sse(route);
+    builder.build().expect("a valid application").into_router()
+}
+
+async fn connect(router: Router, last_event_id: Option<&str>) -> Body {
+    let mut request = Request::get("/events");
+    if let Some(id) = last_event_id {
+        request = request.header("last-event-id", id);
+    }
+    let request = request.body(Body::empty()).expect("a valid request");
+    let response = router.oneshot(request).await.expect("the router is infallible");
+    assert_eq!(response.status(), 200);
+    response.into_body()
+}
+
+async fn read_all(body: Body) -> String {
+    let body = timeout(WAIT_LIMIT, to_bytes(body, usize::MAX))
+        .await
+        .expect("the stream ends in time")
+        .expect("the stream ends without an error");
+    String::from_utf8(body.to_vec()).expect("a text stream")
+}
+
+/// The values of one field, in order.
+fn field<'a>(stream: &'a str, name: &str) -> Vec<&'a str> {
+    stream
+        .lines()
+        .filter_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
+        .collect()
+}
+
+fn data(stream: &str) -> Vec<Value> {
+    field(stream, "data")
+        .into_iter()
+        .map(|data| serde_json::from_str(data).expect("JSON data"))
+        .collect()
+}
+
+async fn wait_for_disconnect(disconnects: &AtomicUsize) {
+    let told = async {
+        while disconnects.load(Ordering::SeqCst) == 0 {
+            sleep(Duration::from_millis(5)).await;
         }
-    }
-}
-
-/// Producer that simulates keep-alive with periodic heartbeats
-struct KeepAliveProducer {
-    total_events: usize,
-    current_idx: Arc<AtomicUsize>,
-}
-
-impl KeepAliveProducer {
-    fn new(total_events: usize) -> Self {
-        Self {
-            total_events,
-            current_idx: Arc::new(AtomicUsize::new(0)),
-        }
-    }
-}
-
-impl SseEventProducer for KeepAliveProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let idx = self.current_idx.fetch_add(1, Ordering::Relaxed);
-        if idx < self.total_events {
-            Some(SseEvent::new(serde_json::json!({
-                "heartbeat": idx,
-                "alive": true
-            })))
-        } else {
-            None
-        }
-    }
-}
-
-/// Producer for graceful shutdown testing that tracks disconnections
-struct GracefulShutdownProducer {
-    total_events: usize,
-    current_idx: Arc<AtomicUsize>,
-    disconnect_called: Arc<AtomicBool>,
-}
-
-impl GracefulShutdownProducer {
-    fn new(total_events: usize) -> Self {
-        Self {
-            total_events,
-            current_idx: Arc::new(AtomicUsize::new(0)),
-            disconnect_called: Arc::new(AtomicBool::new(false)),
-        }
-    }
-
-    fn was_disconnect_called(&self) -> bool {
-        self.disconnect_called.load(Ordering::Relaxed)
-    }
-}
-
-impl SseEventProducer for GracefulShutdownProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let idx = self.current_idx.fetch_add(1, Ordering::Relaxed);
-        if idx < self.total_events {
-            Some(SseEvent::new(serde_json::json!({"index": idx})))
-        } else {
-            None
-        }
-    }
-
-    async fn on_disconnect(&self) {
-        self.disconnect_called.store(true, Ordering::Relaxed);
-    }
+    };
+    timeout(WAIT_LIMIT, told).await.expect("the producer is told");
+    assert_eq!(disconnects.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
 async fn test_sse_connection_establishment_and_streaming() {
-    let producer = SequentialEventProducer::new(5);
+    let router = router(listed(Listed::new(sequence(5))));
 
-    producer.on_connect().await;
+    let stream = read_all(connect(router, None).await).await;
 
-    let mut events_received = Vec::new();
-    for i in 0..5 {
-        if let Some(event) = producer.next_event().await {
-            assert_eq!(
-                event.data().get("sequence").and_then(|v| v.as_u64()),
-                Some(i as u64),
-                "Event {} has correct sequence number",
-                i
-            );
-            assert!(event.id().is_some(), "Event {} has ID for tracking", i);
-            events_received.push(event);
-        }
-    }
-
-    assert_eq!(events_received.len(), 5, "All 5 events should be received");
-    for (idx, event) in events_received.iter().enumerate() {
-        assert_eq!(
-            event.data().get("sequence").and_then(|v| v.as_u64()),
-            Some(idx as u64),
-            "Event {} has correct sequence",
-            idx
-        );
-    }
-
-    assert!(
-        producer.next_event().await.is_none(),
-        "Stream should end after all events"
-    );
+    let expected: Vec<Value> = (0..5).map(|index| json!({"sequence": index})).collect();
+    assert_eq!(data(&stream), expected);
 }
 
 #[tokio::test]
 async fn test_client_reconnection_with_last_event_id() {
-    let events = vec![
-        ("id-1".to_string(), serde_json::json!({"data": "event1"})),
-        ("id-2".to_string(), serde_json::json!({"data": "event2"})),
-        ("id-3".to_string(), serde_json::json!({"data": "event3"})),
-        ("id-4".to_string(), serde_json::json!({"data": "event4"})),
-    ];
+    let router = router(SseRoute::new("/events", |context: SseContext| {
+        let mut events = sequence(4);
+        if let Some(last) = context.last_event_id() {
+            let seen = events.iter().position(|event| event.id() == Some(last));
+            events.drain(..=seen.expect("an ID of this stream"));
+        }
+        async move { Ok(Listed::new(events)) }
+    }));
 
-    let producer = ReconnectableEventProducer::new(events);
+    let first = read_all(connect(router.clone(), None).await).await;
+    let again = read_all(connect(router, Some("event-1")).await).await;
 
-    producer.on_connect().await;
-    assert_eq!(producer.get_connect_count(), 1);
-
-    let event1 = producer.next_event().await.unwrap();
-    let event1_id = event1.id().map(str::to_string);
-    assert_eq!(event1_id, Some("id-1".to_string()));
-
-    let event2 = producer.next_event().await.unwrap();
-    let event2_id = event2.id().map(str::to_string);
-    assert_eq!(event2_id, Some("id-2".to_string()));
-
-    producer.on_connect().await;
-    assert_eq!(producer.get_connect_count(), 2);
-
-    let event3 = producer.next_event().await.unwrap();
-    assert_eq!(event3.id(), Some("id-3"));
-
-    assert_eq!(producer.get_connect_count(), 2, "Client reconnected successfully");
+    assert_eq!(field(&first, "id"), ["event-0", "event-1", "event-2", "event-3"]);
+    assert_eq!(field(&again, "id"), ["event-2", "event-3"]);
 }
 
 #[tokio::test]
 async fn test_event_ordering_preservation() {
-    let producer = RapidFireOrderedProducer::new(100);
+    let router = router(listed(Listed::new(sequence(100))));
 
-    let mut events_collected = Vec::new();
-    loop {
-        match producer.next_event().await {
-            Some(event) => events_collected.push(event),
-            None => break,
-        }
-    }
+    let stream = read_all(connect(router, None).await).await;
 
-    assert_eq!(events_collected.len(), 100, "All 100 events should be collected");
-
-    let mut last_sequence = -1i32;
-    for (idx, event) in events_collected.iter().enumerate() {
-        let sequence = event.data().get("index").and_then(|v| v.as_i64()).unwrap() as i32;
-        assert_eq!(
-            sequence, idx as i32,
-            "Event at position {} has correct sequence number {}",
-            idx, sequence
-        );
-        assert!(sequence > last_sequence, "Events are in increasing order");
-        last_sequence = sequence;
-    }
-
-    assert_eq!(
-        producer.get_generated_count(),
-        100,
-        "Exactly 100 events should be generated"
-    );
+    let expected: Vec<Value> = (0..100).map(|index| json!({"sequence": index})).collect();
+    assert_eq!(data(&stream), expected);
 }
 
 #[tokio::test]
 async fn test_connection_cleanup_on_disconnect() {
-    let producer = SequentialEventProducer::new(3);
+    let producer = Listed::every(Duration::from_millis(20), sequence(3));
+    let disconnects = Arc::clone(&producer.disconnects);
+    let mut body = connect(router(listed(producer)), None).await;
+    body.frame().await.expect("a frame").expect("no error");
+    assert_eq!(disconnects.load(Ordering::SeqCst), 0);
 
-    producer.on_connect().await;
-    assert_eq!(producer.get_connect_count(), 1, "Client should be marked as connected");
+    drop(body);
 
-    let _event1 = producer.next_event().await;
-
-    producer.on_disconnect().await;
-    assert_eq!(
-        producer.get_disconnect_count(),
-        1,
-        "Client should be marked as disconnected"
-    );
-
-    assert!(producer.get_disconnect_count() > 0, "Disconnect hook was invoked");
+    wait_for_disconnect(&disconnects).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn test_keep_alive_behavior() {
-    let producer = KeepAliveProducer::new(5);
+    let producer = Listed::every(Duration::from_millis(1_500), sequence(2));
+    let route = listed(producer).config(SseConfig {
+        keep_alive_ms: Some(1_000),
+        ..SseConfig::default()
+    });
 
-    let mut events = Vec::new();
-    loop {
-        match producer.next_event().await {
-            Some(event) => {
-                assert!(
-                    event.data().get("heartbeat").is_some(),
-                    "Each event should contain heartbeat data"
-                );
-                assert!(
-                    event.data().get("alive").and_then(|v| v.as_bool()) == Some(true),
-                    "All events should indicate server is alive"
-                );
-                events.push(event);
-            }
-            None => break,
-        }
-    }
+    let stream = read_all(connect(router(route), None).await).await;
 
-    assert_eq!(events.len(), 5, "All keep-alive events should be received");
-
-    assert!(
-        producer.next_event().await.is_none(),
-        "Stream should terminate normally"
-    );
+    // An event starts the interval again, so each silence of 1.5 seconds has one comment.
+    let lines: Vec<&str> = stream
+        .lines()
+        .filter(|line| line.starts_with(':') || line.starts_with("id"))
+        .collect();
+    assert_eq!(lines, [": keep-alive", "id: event-0", ": keep-alive", "id: event-1"]);
 }
 
 #[tokio::test]
 async fn test_backpressure_slow_client() {
-    let producer = SlowClientProducer::new(5, 10);
+    let route = listed(Listed::new(sequence(20))).config(SseConfig {
+        buffer: Some(1),
+        ..SseConfig::default()
+    });
+    let mut body = connect(router(route), None).await;
 
-    let start = std::time::Instant::now();
-    let mut events_count = 0;
-
-    loop {
-        match producer.next_event().await {
-            Some(_event) => {
-                events_count += 1;
-            }
-            None => break,
-        }
+    let mut stream = String::new();
+    while let Some(frame) = body.frame().await {
+        let chunk = frame.expect("no error").into_data().expect("data");
+        stream.push_str(std::str::from_utf8(&chunk).expect("text"));
+        sleep(Duration::from_millis(2)).await;
     }
 
-    let elapsed = start.elapsed();
-
-    assert_eq!(events_count, 5, "All 5 events should be generated despite backpressure");
-
-    assert!(
-        elapsed.as_millis() >= 50,
-        "Event generation should have delays, took {:?}ms",
-        elapsed.as_millis()
-    );
-
-    assert_eq!(producer.get_events_sent(), 5, "All events should be marked as sent");
+    let expected: Vec<Value> = (0..20).map(|index| json!({"sequence": index})).collect();
+    assert_eq!(data(&stream), expected);
 }
 
 #[tokio::test]
 async fn test_graceful_shutdown_with_active_streams() {
-    let producer = GracefulShutdownProducer::new(3);
+    let producer = Listed::every(Duration::from_millis(50), sequence(5));
+    let disconnects = Arc::clone(&producer.disconnects);
+    let mut builder = RouterBuilder::new(ServerConfig {
+        host: "127.0.0.1".to_string(),
+        port: 0,
+        ..ServerConfig::default()
+    });
+    builder.sse(listed(producer));
+    let server = Server::start(builder.build().expect("a valid application"))
+        .await
+        .expect("a free port");
+    let mut client = TcpStream::connect(server.local_addr()).await.expect("connect");
+    client
+        .write_all(b"GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .await
+        .expect("write request");
+    let mut start = [0; 12];
+    client.read_exact(&mut start).await.expect("read the status");
+    assert_eq!(&start, b"HTTP/1.1 200");
 
-    for _ in 0..2 {
-        let _ = producer.next_event().await;
-    }
+    server.stop();
 
-    producer.on_disconnect().await;
-
-    assert!(
-        producer.was_disconnect_called(),
-        "Disconnect should be called during graceful shutdown"
-    );
-
-    let remaining = producer.next_event().await;
-    assert!(remaining.is_some(), "Stream should continue until complete");
+    // The stream ends by itself, and then the server ends.
+    let mut received = String::new();
+    timeout(WAIT_LIMIT, client.read_to_string(&mut received))
+        .await
+        .expect("the server closes the connection")
+        .expect("read events");
+    assert_eq!(data(&received).len(), 5, "{received}");
+    assert!(received.ends_with("\r\n0\r\n\r\n"), "{received}");
+    server.wait().await.expect("no connection was aborted");
+    wait_for_disconnect(&disconnects).await;
 }
 
 #[tokio::test]
 async fn test_event_ids_preserved_through_stream() {
-    let producer = SequentialEventProducer::new(10);
+    let router = router(listed(Listed::new(sequence(10))));
 
-    let mut event_ids = Vec::new();
-    loop {
-        match producer.next_event().await {
-            Some(event) => {
-                if let Some(id) = event.id().map(str::to_string) {
-                    event_ids.push(id);
-                }
-            }
-            None => break,
-        }
-    }
+    let stream = read_all(connect(router, None).await).await;
 
-    assert_eq!(event_ids.len(), 10, "All 10 events should have IDs");
-
-    for (idx, id) in event_ids.iter().enumerate() {
-        assert_eq!(id, &format!("event-{}", idx), "Event ID should match expected format");
-    }
-
-    let unique_ids: std::collections::HashSet<_> = event_ids.iter().cloned().collect();
-    assert_eq!(unique_ids.len(), event_ids.len(), "All event IDs should be unique");
+    let expected: Vec<String> = (0..10).map(|index| format!("event-{index}")).collect();
+    assert_eq!(field(&stream, "id"), expected);
 }
 
 #[tokio::test]
 async fn test_multiple_concurrent_connections() {
-    let producer1 = Arc::new(SequentialEventProducer::new(5));
-    let producer2 = Arc::new(SequentialEventProducer::new(5));
+    let router = router(listed(Listed::every(Duration::from_millis(5), sequence(5))));
 
-    producer1.on_connect().await;
-    producer2.on_connect().await;
+    let first = connect(router.clone(), None).await;
+    let second = connect(router, None).await;
+    let (first, second) = tokio::join!(read_all(first), read_all(second));
 
-    let handle1 = {
-        let producer = Arc::clone(&producer1);
-        tokio::spawn(async move {
-            let mut count = 0;
-            loop {
-                match producer.next_event().await {
-                    Some(_) => count += 1,
-                    None => break,
-                }
-            }
-            count
-        })
-    };
-
-    let handle2 = {
-        let producer = Arc::clone(&producer2);
-        tokio::spawn(async move {
-            let mut count = 0;
-            loop {
-                match producer.next_event().await {
-                    Some(_) => count += 1,
-                    None => break,
-                }
-            }
-            count
-        })
-    };
-
-    let count1 = handle1.await.unwrap();
-    let count2 = handle2.await.unwrap();
-
-    assert_eq!(count1, 5, "First connection should receive 5 events");
-    assert_eq!(count2, 5, "Second connection should receive 5 events");
+    let expected: Vec<Value> = (0..5).map(|index| json!({"sequence": index})).collect();
+    assert_eq!(data(&first), expected);
+    assert_eq!(data(&second), expected);
 }
 
 #[tokio::test]
 async fn test_event_type_preservation() {
-    let producer = SequentialEventProducer::new(5);
+    let router = router(listed(Listed::new(sequence(5))));
 
-    let mut events = Vec::new();
-    loop {
-        match producer.next_event().await {
-            Some(event) => {
-                events.push(event);
-            }
-            None => break,
-        }
-    }
+    let stream = read_all(connect(router, None).await).await;
 
-    assert_eq!(events.len(), 5);
-    for event in events {
-        assert_eq!(
-            event.event_type(),
-            Some("data"),
-            "Event type should be preserved as 'data'"
-        );
-    }
+    assert_eq!(field(&stream, "event"), ["data"; 5]);
 }
 
 #[tokio::test]
 async fn test_empty_event_stream() {
-    let producer = SequentialEventProducer::new(0);
+    let producer = Listed::new(Vec::new());
+    let disconnects = Arc::clone(&producer.disconnects);
 
-    let event = producer.next_event().await;
+    let stream = read_all(connect(router(listed(producer)), None).await).await;
 
-    assert!(event.is_none(), "Empty stream should produce no events");
+    assert_eq!(stream, "");
+    wait_for_disconnect(&disconnects).await;
 }
 
 #[tokio::test]
 async fn test_event_data_integrity_through_stream() {
-    let events = vec![
-        (
-            "id-1".to_string(),
-            serde_json::json!({
-                "name": "Alice",
-                "age": 30,
-                "active": true,
-                "tags": ["rust", "async"],
-                "metadata": {
-                    "created": "2024-01-01",
-                    "updated": "2024-01-02"
-                }
-            }),
-        ),
-        (
-            "id-2".to_string(),
-            serde_json::json!({
-                "name": "Bob",
-                "age": 25,
-                "active": false,
-                "tags": ["python"],
-                "metadata": {
-                    "created": "2024-01-03"
-                }
-            }),
-        ),
+    let sent = [
+        json!({
+            "name": "Alice",
+            "age": 30,
+            "active": true,
+            "tags": ["rust", "async"],
+            "metadata": {"created": "2024-01-01", "updated": "2024-01-02"}
+        }),
+        json!({
+            "name": "Bob",
+            "age": 25,
+            "active": false,
+            "tags": ["python"],
+            "metadata": {"created": "2024-01-03"}
+        }),
     ];
+    let router = router(listed(Listed::new(sent.iter().cloned().map(SseEvent::new).collect())));
 
-    let producer = ReconnectableEventProducer::new(events.clone());
+    let stream = read_all(connect(router, None).await).await;
 
-    let event1 = producer.next_event().await.unwrap();
-    assert_eq!(event1.data().get("name").and_then(|v| v.as_str()), Some("Alice"));
-    assert_eq!(event1.data().get("age").and_then(|v| v.as_i64()), Some(30));
-    assert_eq!(
-        event1.data().get("tags").and_then(|v| v.as_array()).map(|a| a.len()),
-        Some(2)
-    );
-
-    let event2 = producer.next_event().await.unwrap();
-    assert_eq!(event2.data().get("name").and_then(|v| v.as_str()), Some("Bob"));
-    assert_eq!(event2.data().get("age").and_then(|v| v.as_i64()), Some(25));
-
-    assert_eq!(
-        event1
-            .data()
-            .get("metadata")
-            .and_then(|v| v.get("created"))
-            .and_then(|v| v.as_str()),
-        Some("2024-01-01")
-    );
-    assert_eq!(
-        event2
-            .data()
-            .get("metadata")
-            .and_then(|v| v.get("created"))
-            .and_then(|v| v.as_str()),
-        Some("2024-01-03")
-    );
+    assert_eq!(data(&stream), sent);
 }

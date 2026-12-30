@@ -26,5 +26,5 @@ event: tick
 id: 2
 ```
 
-All connections share one producer today, so two clients each receive part of the events. See
-[#187](https://github.com/Goldziher/spikard/issues/187).
+Every connection has a producer of its own, so each client gets all events. A client that connects again with the header
+`Last-Event-ID` continues after that event.

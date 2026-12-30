@@ -1,6 +1,6 @@
 //! Names and text of a specification that would break the generated code if they were copied as they
 //! are. The escaping itself is tested in `spikard-codegen`; these tests show that every front end
-//! uses it. OpenAPI and AsyncAPI are covered by the back end tests of that crate.
+//! uses it. `OpenAPI` and `AsyncAPI` are covered by the back end tests of that crate.
 
 use spikard_cli::codegen::{
     CodegenEngine, CodegenRequest, CodegenTargetKind, SchemaKind, TargetLanguage, generate_project_from_openrpc,

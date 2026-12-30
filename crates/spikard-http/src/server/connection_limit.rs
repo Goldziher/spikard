@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// The maximum for one route when the configuration does not set one.
-const DEFAULT_MAX_CONNECTIONS: u32 = 10_000;
+pub(crate) const DEFAULT_MAX_CONNECTIONS: u32 = 10_000;
 
 /// `Retry-After` of a refused connection. The server cannot know when a connection ends.
 const RETRY_AFTER: Duration = Duration::from_secs(5);

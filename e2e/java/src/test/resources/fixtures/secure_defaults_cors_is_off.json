@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"handler":"reached"},"headers":{"access-control-allow-credentials":"<<absent>>","access-control-allow-origin":"<<absent>>"},"status_code":200},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/cors"},"request":{"path":"/cors"}}}

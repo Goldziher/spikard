@@ -515,9 +515,7 @@ mod tests {
     use tempfile::tempdir;
 
     fn assert_rust_passes_quality_gates(code: &str) {
-        let report = QualityValidator::new(TargetLanguage::Rust)
-            .validate_all(code)
-            .expect("rust quality validation should run");
+        let report = QualityValidator::new(TargetLanguage::Rust).validate_all(code);
         assert!(
             report.is_valid(),
             "generated Rust code should validate cleanly: {report}"
@@ -843,7 +841,7 @@ service UserService {
                     ["mod.rs", "models.rs", "routes.rs", "handlers.rs", "tests.rs"].map(|name| output_path.join(name))
                 );
                 let routes = fs::read_to_string(output_path.join("routes.rs")).unwrap();
-                assert!(routes.contains("app.websocket_with_schemas("));
+                assert!(routes.contains("app.websocket_route("));
                 QualityValidator::new(TargetLanguage::Rust)
                     .check_project(&output_path)
                     .expect("the files fit together");

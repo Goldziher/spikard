@@ -19,6 +19,10 @@ const BUILD: &str = "crates/spikard-ffi/build.rs";
 const MANIFEST: &str = "crates/spikard-ffi/Cargo.toml";
 const SOURCES: &str = "crates/spikard-ffi/src";
 
+/// The declaration of the service module, named after its file. cbindgen reads a `service.rs` before it
+/// looks at a `#[path]` attribute, and the placeholder of that name holds no export.
+const SERVICE_MODULE: &str = "pub mod service_configured;";
+
 /// The attribute with which alef turns off the checks of unsafe code.
 const UNCHECKED_UNSAFE: &str = "#![allow(unsafe_op_in_unsafe_fn, unsafe_attr_outside_unsafe)]\n";
 
@@ -182,6 +186,7 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
             .find(|file| file.path == service)
             .with_context(|| format!("{}: not among the generated files", service.display()))?;
         file.content = render_service(api)?;
+        replace_exactly(files, Path::new(LIB), service_api::MODULE, SERVICE_MODULE, 1)?;
     }
     require_error_codes(files)?;
     check_unsafe_code(files)?;
@@ -424,7 +429,7 @@ mod tests {
     use alef::core::config::Language;
     use alef::core::ir::{
         ApiSurface, EntrypointDef, EntrypointKind, ErrorDef, ErrorVariant, HandlerContractDef, MethodDef, ParamDef,
-        RegistrationDef, RegistrationVariant, ServiceDef, TypeDef, TypeRef, WrapperConstructorArg,
+        RegistrationDef, RegistrationVariant, ServiceDef, TypeDef, TypeRef, VersionAnnotation, WrapperConstructorArg,
         WrapperConstructorCall,
     };
     use std::collections::BTreeSet;
@@ -636,7 +641,8 @@ mod tests {
 
     #[test]
     fn a_service_the_template_does_not_cover_is_an_error() {
-        let changes: [(&str, fn(&mut ApiSurface)); 6] = [
+        type Change = fn(&mut ApiSurface);
+        let changes: [(&str, Change); 6] = [
             ("one service", |api| api.services.clear()),
             ("one registration", |api| api.services[0].registrations.clear()),
             ("no handler contract", |api| api.handler_contracts.clear()),
@@ -674,7 +680,7 @@ mod tests {
             methods: Vec::new(),
             binding_excluded: false,
             binding_exclusion_reason: None,
-            version: Default::default(),
+            version: VersionAnnotation::default(),
             exception_base: None,
         }
     }

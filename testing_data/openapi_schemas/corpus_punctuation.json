@@ -1782,657 +1782,493 @@
             "type": "string",
             "description": "say \"hi\"",
             "default": "back\\slash",
-            "examples": [
-              "trailing\\"
-            ]
+            "examples": ["trailing\\"]
           },
           "say \"hi\"": {
             "type": "string",
             "description": "back\\slash",
             "default": "trailing\\",
-            "examples": [
-              "ends with \""
-            ]
+            "examples": ["ends with \""]
           },
           "back\\slash": {
             "type": "string",
             "description": "trailing\\",
             "default": "ends with \"",
-            "examples": [
-              "\"\"\""
-            ]
+            "examples": ["\"\"\""]
           },
           "trailing\\": {
             "type": "string",
             "description": "ends with \"",
             "default": "\"\"\"",
-            "examples": [
-              "'''"
-            ]
+            "examples": ["'''"]
           },
           "ends with \"": {
             "type": "string",
             "description": "\"\"\"",
             "default": "'''",
-            "examples": [
-              "\\\""
-            ]
+            "examples": ["\\\""]
           },
           "\"\"\"": {
             "type": "string",
             "description": "'''",
             "default": "\\\"",
-            "examples": [
-              "`tick`"
-            ]
+            "examples": ["`tick`"]
           },
           "'''": {
             "type": "string",
             "description": "\\\"",
             "default": "`tick`",
-            "examples": [
-              "```"
-            ]
+            "examples": ["```"]
           },
           "\\\"": {
             "type": "string",
             "description": "`tick`",
             "default": "```",
-            "examples": [
-              "~~~"
-            ]
+            "examples": ["~~~"]
           },
           "`tick`": {
             "type": "string",
             "description": "```",
             "default": "~~~",
-            "examples": [
-              "#"
-            ]
+            "examples": ["#"]
           },
           "```": {
             "type": "string",
             "description": "~~~",
             "default": "#",
-            "examples": [
-              "# hash"
-            ]
+            "examples": ["# hash"]
           },
           "~~~": {
             "type": "string",
             "description": "#",
             "default": "# hash",
-            "examples": [
-              "#{1 + 1}"
-            ]
+            "examples": ["#{1 + 1}"]
           },
           "#": {
             "type": "string",
             "description": "# hash",
             "default": "#{1 + 1}",
-            "examples": [
-              "#@ivar"
-            ]
+            "examples": ["#@ivar"]
           },
           "# hash": {
             "type": "string",
             "description": "#{1 + 1}",
             "default": "#@ivar",
-            "examples": [
-              "${1 + 1}"
-            ]
+            "examples": ["${1 + 1}"]
           },
           "#{1 + 1}": {
             "type": "string",
             "description": "#@ivar",
             "default": "${1 + 1}",
-            "examples": [
-              "$name"
-            ]
+            "examples": ["$name"]
           },
           "#@ivar": {
             "type": "string",
             "description": "${1 + 1}",
             "default": "$name",
-            "examples": [
-              "{$name}"
-            ]
+            "examples": ["{$name}"]
           },
           "${1 + 1}": {
             "type": "string",
             "description": "$name",
             "default": "{$name}",
-            "examples": [
-              "{{ name }}"
-            ]
+            "examples": ["{{ name }}"]
           },
           "$name": {
             "type": "string",
             "description": "{$name}",
             "default": "{{ name }}",
-            "examples": [
-              "{% raw %}"
-            ]
+            "examples": ["{% raw %}"]
           },
           "{$name}": {
             "type": "string",
             "description": "{{ name }}",
             "default": "{% raw %}",
-            "examples": [
-              "%s %d %%"
-            ]
+            "examples": ["%s %d %%"]
           },
           "{{ name }}": {
             "type": "string",
             "description": "{% raw %}",
             "default": "%s %d %%",
-            "examples": [
-              "{}"
-            ]
+            "examples": ["{}"]
           },
           "{% raw %}": {
             "type": "string",
             "description": "%s %d %%",
             "default": "{}",
-            "examples": [
-              "{0}"
-            ]
+            "examples": ["{0}"]
           },
           "%s %d %%": {
             "type": "string",
             "description": "{}",
             "default": "{0}",
-            "examples": [
-              "//"
-            ]
+            "examples": ["//"]
           },
           "{}": {
             "type": "string",
             "description": "{0}",
             "default": "//",
-            "examples": [
-              "/* open"
-            ]
+            "examples": ["/* open"]
           },
           "{0}": {
             "type": "string",
             "description": "//",
             "default": "/* open",
-            "examples": [
-              "*/"
-            ]
+            "examples": ["*/"]
           },
           "//": {
             "type": "string",
             "description": "/* open",
             "default": "*/",
-            "examples": [
-              "**/"
-            ]
+            "examples": ["**/"]
           },
           "/* open": {
             "type": "string",
             "description": "*/",
             "default": "**/",
-            "examples": [
-              "?>"
-            ]
+            "examples": ["?>"]
           },
           "*/": {
             "type": "string",
             "description": "**/",
             "default": "?>",
-            "examples": [
-              "<?php"
-            ]
+            "examples": ["<?php"]
           },
           "**/": {
             "type": "string",
             "description": "?>",
             "default": "<?php",
-            "examples": [
-              "<!--"
-            ]
+            "examples": ["<!--"]
           },
           "?>": {
             "type": "string",
             "description": "<?php",
             "default": "<!--",
-            "examples": [
-              "-->"
-            ]
+            "examples": ["-->"]
           },
           "<?php": {
             "type": "string",
             "description": "<!--",
             "default": "-->",
-            "examples": [
-              "</script>"
-            ]
+            "examples": ["</script>"]
           },
           "<!--": {
             "type": "string",
             "description": "-->",
             "default": "</script>",
-            "examples": [
-              "--"
-            ]
+            "examples": ["--"]
           },
           "-->": {
             "type": "string",
             "description": "</script>",
             "default": "--",
-            "examples": [
-              "=begin"
-            ]
+            "examples": ["=begin"]
           },
           "</script>": {
             "type": "string",
             "description": "--",
             "default": "=begin",
-            "examples": [
-              "=end"
-            ]
+            "examples": ["=end"]
           },
           "--": {
             "type": "string",
             "description": "=begin",
             "default": "=end",
-            "examples": [
-              "__END__"
-            ]
+            "examples": ["__END__"]
           },
           "=begin": {
             "type": "string",
             "description": "=end",
             "default": "__END__",
-            "examples": [
-              "-1"
-            ]
+            "examples": ["-1"]
           },
           "=end": {
             "type": "string",
             "description": "__END__",
             "default": "-1",
-            "examples": [
-              "+1"
-            ]
+            "examples": ["+1"]
           },
           "__END__": {
             "type": "string",
             "description": "-1",
             "default": "+1",
-            "examples": [
-              "1"
-            ]
+            "examples": ["1"]
           },
           "-1": {
             "type": "string",
             "description": "+1",
             "default": "1",
-            "examples": [
-              "2fa_code"
-            ]
+            "examples": ["2fa_code"]
           },
           "+1": {
             "type": "string",
             "description": "1",
             "default": "2fa_code",
-            "examples": [
-              "1.0"
-            ]
+            "examples": ["1.0"]
           },
           "1": {
             "type": "string",
             "description": "2fa_code",
             "default": "1.0",
-            "examples": [
-              "a/b"
-            ]
+            "examples": ["a/b"]
           },
           "2fa_code": {
             "type": "string",
             "description": "1.0",
             "default": "a/b",
-            "examples": [
-              "a~b"
-            ]
+            "examples": ["a~b"]
           },
           "1.0": {
             "type": "string",
             "description": "a/b",
             "default": "a~b",
-            "examples": [
-              "a.b"
-            ]
+            "examples": ["a.b"]
           },
           "a/b": {
             "type": "string",
             "description": "a~b",
             "default": "a.b",
-            "examples": [
-              "a:b"
-            ]
+            "examples": ["a:b"]
           },
           "a~b": {
             "type": "string",
             "description": "a.b",
             "default": "a:b",
-            "examples": [
-              "a,b"
-            ]
+            "examples": ["a,b"]
           },
           "a.b": {
             "type": "string",
             "description": "a:b",
             "default": "a,b",
-            "examples": [
-              "a|b"
-            ]
+            "examples": ["a|b"]
           },
           "a:b": {
             "type": "string",
             "description": "a,b",
             "default": "a|b",
-            "examples": [
-              "a&b"
-            ]
+            "examples": ["a&b"]
           },
           "a,b": {
             "type": "string",
             "description": "a|b",
             "default": "a&b",
-            "examples": [
-              "a;b"
-            ]
+            "examples": ["a;b"]
           },
           "a|b": {
             "type": "string",
             "description": "a&b",
             "default": "a;b",
-            "examples": [
-              "@param"
-            ]
+            "examples": ["@param"]
           },
           "a&b": {
             "type": "string",
             "description": "a;b",
             "default": "@param",
-            "examples": [
-              "@ts-nocheck"
-            ]
+            "examples": ["@ts-nocheck"]
           },
           "a;b": {
             "type": "string",
             "description": "@param",
             "default": "@ts-nocheck",
-            "examples": [
-              "@ts-ignore"
-            ]
+            "examples": ["@ts-ignore"]
           },
           "@param": {
             "type": "string",
             "description": "@ts-nocheck",
             "default": "@ts-ignore",
-            "examples": [
-              "{@link a}"
-            ]
+            "examples": ["{@link a}"]
           },
           "@ts-nocheck": {
             "type": "string",
             "description": "@ts-ignore",
             "default": "{@link a}",
-            "examples": [
-              "="
-            ]
+            "examples": ["="]
           },
           "@ts-ignore": {
             "type": "string",
             "description": "{@link a}",
             "default": "=",
-            "examples": [
-              "*"
-            ]
+            "examples": ["*"]
           },
           "{@link a}": {
             "type": "string",
             "description": "=",
             "default": "*",
-            "examples": [
-              "_"
-            ]
+            "examples": ["_"]
           },
           "=": {
             "type": "string",
             "description": "*",
             "default": "_",
-            "examples": [
-              "__"
-            ]
+            "examples": ["__"]
           },
           "*": {
             "type": "string",
             "description": "_",
             "default": "__",
-            "examples": [
-              "("
-            ]
+            "examples": ["("]
           },
           "_": {
             "type": "string",
             "description": "__",
             "default": "(",
-            "examples": [
-              ")"
-            ]
+            "examples": [")"]
           },
           "__": {
             "type": "string",
             "description": "(",
             "default": ")",
-            "examples": [
-              "[]"
-            ]
+            "examples": ["[]"]
           },
           "(": {
             "type": "string",
             "description": ")",
             "default": "[]",
-            "examples": [
-              "r#type"
-            ]
+            "examples": ["r#type"]
           },
           ")": {
             "type": "string",
             "description": "[]",
             "default": "r#type",
-            "examples": [
-              "x\"#"
-            ]
+            "examples": ["x\"#"]
           },
           "[]": {
             "type": "string",
             "description": "r#type",
             "default": "x\"#",
-            "examples": [
-              "*/ export class Injected {} /*"
-            ]
+            "examples": ["*/ export class Injected {} /*"]
           },
           "r#type": {
             "type": "string",
             "description": "x\"#",
             "default": "*/ export class Injected {} /*",
-            "examples": [
-              "*/ class Injected {} /*"
-            ]
+            "examples": ["*/ class Injected {} /*"]
           },
           "x\"#": {
             "type": "string",
             "description": "*/ export class Injected {} /*",
             "default": "*/ class Injected {} /*",
-            "examples": [
-              "?> <?php class Injected {}"
-            ]
+            "examples": ["?> <?php class Injected {}"]
           },
           "*/ export class Injected {} /*": {
             "type": "string",
             "description": "*/ class Injected {} /*",
             "default": "?> <?php class Injected {}",
-            "examples": [
-              "\"; class Injected {}; \""
-            ]
+            "examples": ["\"; class Injected {}; \""]
           },
           "*/ class Injected {} /*": {
             "type": "string",
             "description": "?> <?php class Injected {}",
             "default": "\"; class Injected {}; \"",
-            "examples": [
-              "\"\nclass Injected:\n    pass\n"
-            ]
+            "examples": ["\"\nclass Injected:\n    pass\n"]
           },
           "?> <?php class Injected {}": {
             "type": "string",
             "description": "\"; class Injected {}; \"",
             "default": "\"\nclass Injected:\n    pass\n",
-            "examples": [
-              "\"\"\"\nclass Injected:\n    pass\n\"\"\""
-            ]
+            "examples": ["\"\"\"\nclass Injected:\n    pass\n\"\"\""]
           },
           "\"; class Injected {}; \"": {
             "type": "string",
             "description": "\"\nclass Injected:\n    pass\n",
             "default": "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
-            "examples": [
-              "\\\"\"\"\nclass Injected:\n    pass\n"
-            ]
+            "examples": ["\\\"\"\"\nclass Injected:\n    pass\n"]
           },
           "\"\nclass Injected:\n    pass\n": {
             "type": "string",
             "description": "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
             "default": "\\\"\"\"\nclass Injected:\n    pass\n",
-            "examples": [
-              "\nend\nclass Injected\nend\n"
-            ]
+            "examples": ["\nend\nclass Injected\nend\n"]
           },
           "\"\"\"\nclass Injected:\n    pass\n\"\"\"": {
             "type": "string",
             "description": "\\\"\"\"\nclass Injected:\n    pass\n",
             "default": "\nend\nclass Injected\nend\n",
-            "examples": [
-              "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n"
-            ]
+            "examples": ["\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n"]
           },
           "\\\"\"\"\nclass Injected:\n    pass\n": {
             "type": "string",
             "description": "\nend\nclass Injected\nend\n",
             "default": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
-            "examples": [
-              "#{raise}"
-            ]
+            "examples": ["#{raise}"]
           },
           "\nend\nclass Injected\nend\n": {
             "type": "string",
             "description": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
             "default": "#{raise}",
-            "examples": [
-              "\npub struct Injected;\n"
-            ]
+            "examples": ["\npub struct Injected;\n"]
           },
           "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n": {
             "type": "string",
             "description": "#{raise}",
             "default": "\npub struct Injected;\n",
-            "examples": [
-              "\"]\npub struct Injected;\n#[doc = \""
-            ]
+            "examples": ["\"]\npub struct Injected;\n#[doc = \""]
           },
           "#{raise}": {
             "type": "string",
             "description": "\npub struct Injected;\n",
             "default": "\"]\npub struct Injected;\n#[doc = \"",
-            "examples": [
-              "```\npanic!()\n```"
-            ]
+            "examples": ["```\npanic!()\n```"]
           },
           "\npub struct Injected;\n": {
             "type": "string",
             "description": "\"]\npub struct Injected;\n#[doc = \"",
             "default": "```\npanic!()\n```",
-            "examples": [
-              "    panic!()"
-            ]
+            "examples": ["    panic!()"]
           },
           "\"]\npub struct Injected;\n#[doc = \"": {
             "type": "string",
             "description": "```\npanic!()\n```",
             "default": "    panic!()",
-            "examples": [
-              "-     panic!()"
-            ]
+            "examples": ["-     panic!()"]
           },
           "```\npanic!()\n```": {
             "type": "string",
             "description": "    panic!()",
             "default": "-     panic!()",
-            "examples": [
-              ">>> raise SystemExit"
-            ]
+            "examples": [">>> raise SystemExit"]
           },
           "    panic!()": {
             "type": "string",
             "description": "-     panic!()",
             "default": ">>> raise SystemExit",
-            "examples": [
-              "iex> raise \"injected\""
-            ]
+            "examples": ["iex> raise \"injected\""]
           },
           "-     panic!()": {
             "type": "string",
             "description": ">>> raise SystemExit",
             "default": "iex> raise \"injected\"",
-            "examples": [
-              "iex(1)> raise \"injected\""
-            ]
+            "examples": ["iex(1)> raise \"injected\""]
           },
           ">>> raise SystemExit": {
             "type": "string",
             "description": "iex> raise \"injected\"",
             "default": "iex(1)> raise \"injected\"",
-            "examples": [
-              "//# sourceMappingURL=injected.map"
-            ]
+            "examples": ["//# sourceMappingURL=injected.map"]
           },
           "iex> raise \"injected\"": {
             "type": "string",
             "description": "iex(1)> raise \"injected\"",
             "default": "//# sourceMappingURL=injected.map",
-            "examples": [
-              "/// <reference path=\"injected.d.ts\" />"
-            ]
+            "examples": ["/// <reference path=\"injected.d.ts\" />"]
           },
           "iex(1)> raise \"injected\"": {
             "type": "string",
             "description": "//# sourceMappingURL=injected.map",
             "default": "/// <reference path=\"injected.d.ts\" />",
-            "examples": [
-              "it's"
-            ]
+            "examples": ["it's"]
           },
           "//# sourceMappingURL=injected.map": {
             "type": "string",
             "description": "/// <reference path=\"injected.d.ts\" />",
             "default": "it's",
-            "examples": [
-              "say \"hi\""
-            ]
+            "examples": ["say \"hi\""]
           },
           "/// <reference path=\"injected.d.ts\" />": {
             "type": "string",
             "description": "it's",
             "default": "say \"hi\"",
-            "examples": [
-              "back\\slash"
-            ]
+            "examples": ["back\\slash"]
           }
         }
       },
@@ -2450,11 +2286,7 @@
             },
             "examples": [
               {
-                "ends with \"": [
-                  "\"\"\"",
-                  null,
-                  1.5
-                ]
+                "ends with \"": ["\"\"\"", null, 1.5]
               }
             ]
           },
@@ -2463,11 +2295,7 @@
             "items": {
               "type": "string"
             },
-            "default": [
-              "it's",
-              "say \"hi\"",
-              "back\\slash"
-            ]
+            "default": ["it's", "say \"hi\"", "back\\slash"]
           }
         }
       },

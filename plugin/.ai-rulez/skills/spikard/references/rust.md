@@ -14,11 +14,12 @@ cargo add tokio --features full
 
 ```rust
 use serde_json::json;
-use spikard::{App, HttpResponse, RequestContext, get};
+use spikard::{App, HttpResponse, RequestContext, ServerConfig, get};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new();
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
+    let mut app = App::new().config(ServerConfig::builder().port(port).build()?);
 
     app.route(get("/hello/{name}"), |ctx: RequestContext| async move {
         let name = ctx.path_param("name").unwrap_or("World");
@@ -41,7 +42,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 use axum::http::StatusCode;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use spikard::{App, HandlerError, HttpResponse, RequestContext, post};
+use spikard::{App, HandlerError, HttpResponse, RequestContext, ServerConfig, post};
 
 #[derive(Deserialize, JsonSchema, Serialize)]
 struct Order {
@@ -53,7 +54,8 @@ struct Order {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new();
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
+    let mut app = App::new().config(ServerConfig::builder().port(port).build()?);
 
     app.route(
         post("/orders").request_body::<Order>(),
@@ -77,7 +79,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ```rust
 use serde_json::json;
-use spikard::{ApiKeyConfig, App, AuthorizationConfig, HttpResponse, JwtConfig, RequestContext, get};
+use spikard::{ApiKeyConfig, App, AuthorizationConfig, HttpResponse, JwtConfig, RequestContext, ServerConfig, get};
 
 fn required_env(name: &str) -> Result<String, String> {
     std::env::var(name).map_err(|_| format!("set the {name} environment variable"))
@@ -93,7 +95,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..AuthorizationConfig::default()
     };
 
-    let mut app = App::new();
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
+    let mut app = App::new().config(ServerConfig::builder().port(port).build()?);
 
     app.route(get("/account").jwt_auth(jwt.clone()), |_ctx: RequestContext| async {
         Ok(HttpResponse::json(json!({ "plan": "free" })))
@@ -124,7 +127,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```rust
 use axum::http::StatusCode;
 use serde_json::json;
-use spikard::{App, HandlerError, HttpResponse, ProblemDetails, RequestContext, delete, get};
+use spikard::{App, HandlerError, HttpResponse, ProblemDetails, RequestContext, ServerConfig, delete, get};
 
 struct Order {
     id: &'static str,
@@ -149,7 +152,8 @@ fn find_order(ctx: &RequestContext) -> Option<&'static Order> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new();
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
+    let mut app = App::new().config(ServerConfig::builder().port(port).build()?);
 
     app.route(get("/orders/{id}"), |ctx: RequestContext| async move {
         let Some(order) = find_order(&ctx) else {

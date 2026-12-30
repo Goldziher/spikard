@@ -5,53 +5,25 @@ Ruby and PHP `App` classes have no method for either.
 
 ## WebSocket handler (Rust)
 
-```rust
-use serde_json::Value;
-use spikard::{App, WebSocketHandler};
+`App::websocket` takes a factory, which creates one handler for each connection. The factory reads the request of the
+handshake from its `WebSocketContext`. An error of the factory is a normal problem response, and the connection does not
+open.
 
-struct Echo;
+The handler sends through its `WebSocketSender` at any time. Clone the sender to send from another task, and stop that
+task with `WebSocketContext::cancellation`.
 
-impl WebSocketHandler for Echo {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(message)
-    }
-}
+--8<-- "snippets/rust/websocket/app.md"
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new();
-    app.websocket("/ws", Echo);
-    app.run().await?;
-    Ok(())
-}
-```
+`App::websocket_route` takes a `WebSocketRoute`, which can have settings, a CORS policy and message schemas of its own.
 
 ## Server-Sent Events handler (Rust)
 
-`next_event` runs once per event. Return `None` to end the stream.
+`App::sse` takes a factory, which creates one producer for each connection, so every client gets all events. `next_event`
+runs once per event. Return `None` to end the stream; a browser then connects again.
 
-```rust
-use serde_json::json;
-use spikard::{App, SseEvent, SseEventProducer};
-use std::time::Duration;
+--8<-- "snippets/rust/sse/app.md"
 
-struct Clock;
-
-impl SseEventProducer for Clock {
-    async fn next_event(&self) -> Option<SseEvent> {
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        Some(SseEvent::new(json!({ "tick": true })))
-    }
-}
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new();
-    app.sse("/events", Clock);
-    app.run().await?;
-    Ok(())
-}
-```
+`App::sse_route` takes an `SseRoute`, which can have settings and event schemas of its own.
 
 ## Test a streaming handler
 

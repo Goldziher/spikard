@@ -11,7 +11,7 @@ use std::net::Ipv4Addr;
 use benchmark_harness::workload::{Reply, Route, WorkloadSuite};
 use tokio::net::TcpListener;
 
-fn no_fault(_route: &mut Route) {}
+const fn no_fault(_route: &mut Route) {}
 
 fn wrong_answer(route: &mut Route) {
     if route.id == "plain-text" {

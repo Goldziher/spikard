@@ -1,0 +1,40 @@
+module Spikard
+  module Errors
+    class Error < StandardError
+      attr_reader status_code: Integer?
+      attr_reader problem_details_type: String?
+
+      def initialize: (?String? message, ?status_code: Integer?, ?problem_details_type: String?) -> void
+
+      def to_problem_details: () -> Hash[Symbol, untyped]
+    end
+
+    class NotFoundError < Error
+      def initialize: (?String? message) -> void
+    end
+
+    class ValidationError < Error
+      def initialize: (?String? message) -> void
+    end
+
+    class UnauthorizedError < Error
+      def initialize: (?String? message) -> void
+    end
+
+    class ForbiddenError < Error
+      def initialize: (?String? message) -> void
+    end
+
+    class RateLimitedError < Error
+      def initialize: (?String? message) -> void
+    end
+
+    class ConflictError < Error
+      def initialize: (?String? message) -> void
+    end
+
+    class InternalError < Error
+      def initialize: (?String? message) -> void
+    end
+  end
+end

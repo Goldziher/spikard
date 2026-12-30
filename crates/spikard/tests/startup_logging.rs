@@ -19,7 +19,7 @@ async fn app_run_logs_one_info_event_with_the_route_count() {
     let mut app = App::new().config(ServerConfig {
         host: "127.0.0.1".to_string(),
         port: 0,
-        graceful_shutdown: false,
+        handle_signals: false,
         ..ServerConfig::default()
     });
     for index in 0..HANDLER_ROUTES {

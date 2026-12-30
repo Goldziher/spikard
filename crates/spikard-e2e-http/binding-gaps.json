@@ -41,7 +41,15 @@
     },
     {
       "capability": "handler_error",
-      "categories": ["grpc", "jsonrpc", "lifecycle_hooks", "problem_details", "response"],
+      "categories": [
+        "grpc",
+        "jsonrpc",
+        "lifecycle_hooks",
+        "problem_details",
+        "request_id",
+        "response",
+        "secure_defaults"
+      ],
       "bindings": ["swift"],
       "reason": "The handler type is `(String) -> String`, which cannot throw."
     },
@@ -132,7 +140,7 @@
     },
     {
       "capability": "server_config",
-      "categories": ["server_config"],
+      "categories": ["health", "response_validation", "server_config"],
       "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "The fixture describes server-wide settings; the harness serves every fixture from one app."
     },

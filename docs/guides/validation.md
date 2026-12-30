@@ -46,7 +46,7 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 
 ## Response schemas
 
-Spikard records the response schema of an HTTP route but does not check responses against it.
+Set `response_validation` in `ServerConfig` to check JSON responses against the response schema of their route. It is off by default. [Response validation](../concepts/validation.md#response-validation) describes the modes.
 
 ## Error format
 

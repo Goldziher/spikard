@@ -158,6 +158,11 @@ async fn server_limit_applies_to_every_route_that_reads_a_body() {
             StatusCode::OK,
             "the limit of the route replaces the one of the server"
         );
+        assert_eq!(
+            post(Some(0), 200).await.status_code(),
+            StatusCode::OK,
+            "0 turns the limit off"
+        );
     }
 }
 
@@ -228,7 +233,7 @@ async fn route_level_timeout_overrides_unset_server_global_timeout() {
         sleep: Duration::from_millis(1500),
     };
     let config = ServerConfig {
-        request_timeout: None,
+        response_headers_timeout_ms: Some(0),
         ..ServerConfig::default()
     };
     let router =

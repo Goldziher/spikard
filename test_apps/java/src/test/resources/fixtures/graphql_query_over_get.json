@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"data":{"hello":"world"}},"headers":{},"status_code":200},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/graphql"},"request":{"path":"/graphql?query=%7B%20hello%20%7D"}}}

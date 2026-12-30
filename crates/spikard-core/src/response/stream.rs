@@ -177,6 +177,11 @@ macro_rules! stream_types {
             pub fn into_boxed(self) -> BoxedStream<$item> {
                 self.0
             }
+
+            #[doc(hidden)]
+            pub fn boxed_mut(&mut self) -> &mut BoxedStream<$item> {
+                &mut self.0
+            }
         }
 
         impl fmt::Debug for $stream {

@@ -51,7 +51,7 @@ impl Server {
         let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port();
         let process = Command::new(binary)
             .envs(env.iter().copied())
-            .env("SPIKARD_SERVER_PORT", port.to_string())
+            .env("PORT", port.to_string())
             .spawn()?;
         let agent = Agent::new_with_config(
             Agent::config_builder()

@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 {% endif %}
 use serde_json::Value;
 {% endif %}
-use spikard::{App, AppError{% if events %}, SseEvent, SseEventProducer{% endif %}{% if sockets %}, WebSocketHandler{% endif %}};
+use spikard::{App, AppError{% if streams %}, ChannelSchemas{% endif %}{% if sockets %}, HandlerError{% endif %}{% if events %}, SseContext, SseEvent, SseEventProducer, SseRoute{% endif %}{% if sockets %}, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender{% endif %}};
 {% if streams %}
 
 #[allow(unused_imports, reason = "the payload of a message can have no name")]
@@ -84,20 +84,24 @@ struct {{ stream.channel_name }}<H>(Arc<H>);
 
 {% if stream.kind == "websocket" %}
 impl<H: Handlers> WebSocketHandler for {{ stream.channel_name }}<H> {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
 {% if stream.sent %}
-        let answer = Handlers::{{ stream.name }}(&*self.0, message).await?;
-        // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
-        Some(serde_json::to_value(answer).unwrap_or_default())
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
+        // The runtime has checked the message. An error here closes the connection.
+        let Some(answer) = Handlers::{{ stream.name }}(&*self.0, message.json()?).await else {
+            return Ok(());
+        };
+        socket.send_json(&answer).await.map_err(HandlerError::internal)
 {% else %}
-        Handlers::{{ stream.name }}(&*self.0, message).await;
-        None
+    async fn on_message(&mut self, _socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
+        // The runtime has checked the message. An error here closes the connection.
+        Handlers::{{ stream.name }}(&*self.0, message.json()?).await;
+        Ok(())
 {% endif %}
     }
 }
 {% else %}
 impl<H: Handlers> SseEventProducer for {{ stream.channel_name }}<H> {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         let message = Handlers::{{ stream.name }}(&*self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
@@ -112,8 +116,15 @@ impl<H: Handlers> SseEventProducer for {{ stream.channel_name }}<H> {
 {% endfor %}
 {% if streams %}
 
-fn message_schema(text: &str) -> Result<Value, AppError> {
-    serde_json::from_str(text).map_err(|error| AppError::Route(error.to_string()))
+/// The JSON Schemas of the messages that a channel receives and sends.
+fn channel_schemas(received: Option<&str>, sent: Option<&str>) -> Result<ChannelSchemas, AppError> {
+    let parse = |text: Option<&str>| {
+        text.map(serde_json::from_str::<Value>)
+            .transpose()
+            .map_err(|error| AppError::Route(error.to_string()))
+    };
+    ChannelSchemas::new(parse(received)?.as_ref(), parse(sent)?.as_ref())
+        .map_err(|error| AppError::Route(error.to_string()))
 }
 {% endif %}
 
@@ -129,21 +140,29 @@ pub fn build_app({% if not streams %}_{% endif %}handlers: impl Handlers) -> Res
     let {% if streams %}mut {% endif %}app = App::new();
 {% for stream in streams %}
 {% if stream.kind == "websocket" %}
-    app.websocket_with_schemas(
-        {{ stream.address | string_literal }},
-        {{ stream.channel_name }}(Arc::clone(&handlers)),
-        Some(message_schema({{ stream.received_schema | string_literal }})?),
+    let shared = Arc::clone(&handlers);
+    app.websocket_route(
+        WebSocketRoute::new({{ stream.address | string_literal }}, move |_: WebSocketContext| {
+            let channel = {{ stream.channel_name }}(Arc::clone(&shared));
+            async move { Ok(channel) }
+        })
+        .schemas(channel_schemas(
+            Some({{ stream.received_schema | string_literal }}),
 {% if stream.sent_schema is none %}
-        None,
+            None,
 {% else %}
-        Some(message_schema({{ stream.sent_schema | string_literal }})?),
+            Some({{ stream.sent_schema | string_literal }}),
 {% endif %}
+        )?),
     )?;
 {% else %}
-    app.sse_with_schema(
-        {{ stream.address | string_literal }},
-        {{ stream.channel_name }}(Arc::clone(&handlers)),
-        Some(message_schema({{ stream.sent_schema | string_literal }})?),
+    let shared = Arc::clone(&handlers);
+    app.sse_route(
+        SseRoute::new({{ stream.address | string_literal }}, move |_: SseContext| {
+            let channel = {{ stream.channel_name }}(Arc::clone(&shared));
+            async move { Ok(channel) }
+        })
+        .schemas(channel_schemas(None, Some({{ stream.sent_schema | string_literal }}))?),
     )?;
 {% endif %}
 {% endfor %}

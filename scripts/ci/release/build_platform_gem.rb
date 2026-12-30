@@ -42,7 +42,7 @@ Dir.chdir(File.dirname(gemspec)) do
   spec.platform = Gem::Platform.new(platform)
   spec.extensions = []
   spec.files = spec.files.grep_v(%r{\Aext/}) + packaged
-  spec.dependencies.reject! { |dependency| dependency.name == "rb_sys" }
+  spec.dependencies.reject! { |dependency| dependency.name == "rb_sys" || dependency.type == :development }
   spec.required_ruby_version = [">= #{oldest}", "< #{major}.#{minor + 1}.dev"]
 
   built = Gem::Package.build(spec)

@@ -218,6 +218,20 @@ fn clones_share_the_parsed_json() {
 }
 
 #[test]
+fn clones_share_the_trace_context() {
+    let request = RequestData::default();
+    let clone = request.clone();
+
+    assert_eq!(clone.trace_context(), request.trace_context());
+
+    let context = TraceContext::new_root();
+    let request = RequestData::builder(Method::GET, Uri::from_static("/"))
+        .trace_context(context.clone())
+        .build();
+    assert_eq!(request.trace_context(), &context);
+}
+
+#[test]
 fn replacing_the_body_leaves_an_earlier_clone_unchanged() {
     let mut request = post("text/plain", b"old");
     request
@@ -328,6 +342,7 @@ fn the_wire_form_round_trips() {
     assert_eq!(decoded.headers(), request.headers());
     assert_eq!(decoded.body(), request.body());
     assert_eq!(decoded.claims(), request.claims());
+    assert_eq!(decoded.trace_context(), request.trace_context());
     assert_eq!(serde_json::to_value(&decoded).unwrap(), wire);
 }
 
@@ -384,6 +399,7 @@ fn invalid_wire_values_are_rejected() {
         ("path", json!("no leading slash")),
         ("headers", json!({"bad name": "value"})),
         ("headers", json!({"x-split": "a\r\nb"})),
+        ("trace_context", json!({"traceparent": "00"})),
     ] {
         let mut request = wire();
         request[key] = value.clone();

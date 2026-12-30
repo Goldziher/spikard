@@ -1,6 +1,6 @@
 //! Criterion benchmarks for the request path of the HTTP crate.
 //!
-//! Requests are driven through the router `Server::with_handlers` builds, in process and without
+//! Requests are driven through the router of `build_router_with_handlers_and_config`, in process and without
 //! sockets, because the functions under test are private to the crate. A timing in `extract` or
 //! `parse` therefore includes routing and the handler call; `extract/none/0` is that fixed cost. `stack`
 //! compares it with axum, and adds one middleware at a time.

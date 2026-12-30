@@ -398,14 +398,13 @@ extern \"C\" fn spikard_server_free(server: AlefHandle) {
     /// The source of the `service` module of the C library, which its `lib.rs` may take from another file
     /// than `service.rs`. ~keep
     fn compiled_service(library: &str) -> String {
-        let (before, _) = library.split_once("pub mod service;").unwrap();
-        let file = before
-            .trim_end()
-            .rsplit_once('\n')
-            .and_then(|(_, line)| line.strip_prefix("#[path = \"")?.strip_suffix("\"]"))
-            .unwrap_or("service.rs");
+        let module = library
+            .lines()
+            .filter_map(|line| line.strip_prefix("pub mod ")?.strip_suffix(';'))
+            .find(|module| module.starts_with("service"))
+            .unwrap();
         let sources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../spikard-ffi/src");
-        std::fs::read_to_string(sources.join(file)).unwrap()
+        std::fs::read_to_string(sources.join(format!("{module}.rs"))).unwrap()
     }
 
     /// The JVM cannot check a signature, and a call with other parameters is undefined behaviour. ~keep

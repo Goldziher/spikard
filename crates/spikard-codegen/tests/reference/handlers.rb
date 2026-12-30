@@ -3,20 +3,20 @@
 # The user's file of the project for testing_data/openapi_schemas/user_crud.yaml, with every operation
 # implemented. The tests of the project have to pass with it.
 
-require_relative "routes"
+require_relative 'routes'
 
 # The operations.
 module Handlers
-  NIL = "00000000-0000-0000-0000-000000000000"
+  NIL = '00000000-0000-0000-0000-000000000000'
 
   module_function
 
-  def user(id, name = "Ada")
-    User.new(id: id, email: "ada@example.com", name: name, role: "user", status: "active")
+  def user(id, name = 'Ada')
+    User.new(id: id, email: 'ada@example.com', name: name, role: 'user', status: 'active')
   end
 
   def list_users
-    {data: [user(NIL)]}
+    { data: [user(NIL)] }
   end
 
   def create_user(body)
@@ -28,7 +28,7 @@ module Handlers
   end
 
   def update_user(body, user_id:)
-    user(user_id, body.attributes.fetch(:name, "Ada"))
+    user(user_id, body.attributes.fetch(:name, 'Ada'))
   end
 
   def delete_user(**)
@@ -44,7 +44,7 @@ module Handlers
   end
 
   def login(_body)
-    AuthToken.new(accessToken: "an-opaque-token", expiresIn: 60)
+    AuthToken.new(accessToken: 'an-opaque-token', expiresIn: 60)
   end
 
   def logout
@@ -53,7 +53,7 @@ module Handlers
 end
 
 required = lambda do |variable|
-  value = ENV.fetch(variable, "")
+  value = ENV.fetch(variable, '')
   raise KeyError, "set the environment variable #{variable}" if value.empty?
 
   value
@@ -62,7 +62,7 @@ end
 # What the runtime needs to check credentials, from the environment.
 SECURITY = Routes::Security.new(
   bearer_auth: Spikard::JwtConfig.new(
-    key: Spikard::JwtKeySourceSecret.new(secret: required.call("BEARER_AUTH_JWT_SECRET"))
+    key: Spikard::JwtKeySourceSecret.new(secret: required.call('BEARER_AUTH_JWT_SECRET'))
   )
 )
 

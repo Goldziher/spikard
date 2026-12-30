@@ -7,8 +7,8 @@ public sealed class AppShutdownTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
-    private static App NewApp(ulong shutdownTimeout) =>
-        new App().Config(new ServerConfig { Host = "127.0.0.1", Port = 0, ShutdownTimeout = shutdownTimeout });
+    private static App NewApp(ulong shutdownTimeoutMs) =>
+        new App().Config(new ServerConfig { Host = "127.0.0.1", Port = 0, ShutdownTimeoutMs = shutdownTimeoutMs });
 
     private static async Task<HttpClient> StartAsync(App app)
     {
@@ -22,7 +22,7 @@ public sealed class AppShutdownTests
         const int DrainTimeout = 6;
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var app = NewApp(shutdownTimeout: 1);
+        await using var app = NewApp(shutdownTimeoutMs: 1000);
         app.Get("/stuck", async (_, _) =>
         {
             started.TrySetResult();
@@ -50,7 +50,7 @@ public sealed class AppShutdownTests
     [Fact]
     public async Task ASecondStopSucceeds()
     {
-        await using var app = NewApp(shutdownTimeout: 5);
+        await using var app = NewApp(shutdownTimeoutMs: 5000);
         app.Get("/", _ => new Response());
         using var client = await StartAsync(app);
         using var response = await client.GetAsync("/");

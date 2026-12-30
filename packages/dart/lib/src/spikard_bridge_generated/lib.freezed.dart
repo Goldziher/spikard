@@ -92,14 +92,13 @@ extension AppErrorPatterns on AppError {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AppError_Route value)?  route,TResult Function( AppError_Server value)?  server,TResult Function( AppError_Decode value)?  decode,TResult Function( AppError_GraphQL value)?  graphQl,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AppError_Route value)?  route,TResult Function( AppError_Server value)?  server,TResult Function( AppError_Decode value)?  decode,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case AppError_Route() when route != null:
 return route(_that);case AppError_Server() when server != null:
 return server(_that);case AppError_Decode() when decode != null:
-return decode(_that);case AppError_GraphQL() when graphQl != null:
-return graphQl(_that);case _:
+return decode(_that);case _:
   return orElse();
 
 }
@@ -117,14 +116,13 @@ return graphQl(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AppError_Route value)  route,required TResult Function( AppError_Server value)  server,required TResult Function( AppError_Decode value)  decode,required TResult Function( AppError_GraphQL value)  graphQl,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AppError_Route value)  route,required TResult Function( AppError_Server value)  server,required TResult Function( AppError_Decode value)  decode,}){
 final _that = this;
 switch (_that) {
 case AppError_Route():
 return route(_that);case AppError_Server():
 return server(_that);case AppError_Decode():
-return decode(_that);case AppError_GraphQL():
-return graphQl(_that);}
+return decode(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -138,14 +136,13 @@ return graphQl(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AppError_Route value)?  route,TResult? Function( AppError_Server value)?  server,TResult? Function( AppError_Decode value)?  decode,TResult? Function( AppError_GraphQL value)?  graphQl,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AppError_Route value)?  route,TResult? Function( AppError_Server value)?  server,TResult? Function( AppError_Decode value)?  decode,}){
 final _that = this;
 switch (_that) {
 case AppError_Route() when route != null:
 return route(_that);case AppError_Server() when server != null:
 return server(_that);case AppError_Decode() when decode != null:
-return decode(_that);case AppError_GraphQL() when graphQl != null:
-return graphQl(_that);case _:
+return decode(_that);case _:
   return null;
 
 }
@@ -162,13 +159,12 @@ return graphQl(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String field0)?  route,TResult Function( String field0)?  server,TResult Function( String field0)?  decode,TResult Function( String field0)?  graphQl,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String field0)?  route,TResult Function( String field0)?  server,TResult Function( String field0)?  decode,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case AppError_Route() when route != null:
 return route(_that.field0);case AppError_Server() when server != null:
 return server(_that.field0);case AppError_Decode() when decode != null:
-return decode(_that.field0);case AppError_GraphQL() when graphQl != null:
-return graphQl(_that.field0);case _:
+return decode(_that.field0);case _:
   return orElse();
 
 }
@@ -186,13 +182,12 @@ return graphQl(_that.field0);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String field0)  route,required TResult Function( String field0)  server,required TResult Function( String field0)  decode,required TResult Function( String field0)  graphQl,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String field0)  route,required TResult Function( String field0)  server,required TResult Function( String field0)  decode,}) {final _that = this;
 switch (_that) {
 case AppError_Route():
 return route(_that.field0);case AppError_Server():
 return server(_that.field0);case AppError_Decode():
-return decode(_that.field0);case AppError_GraphQL():
-return graphQl(_that.field0);}
+return decode(_that.field0);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -206,13 +201,12 @@ return graphQl(_that.field0);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String field0)?  route,TResult? Function( String field0)?  server,TResult? Function( String field0)?  decode,TResult? Function( String field0)?  graphQl,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String field0)?  route,TResult? Function( String field0)?  server,TResult? Function( String field0)?  decode,}) {final _that = this;
 switch (_that) {
 case AppError_Route() when route != null:
 return route(_that.field0);case AppError_Server() when server != null:
 return server(_that.field0);case AppError_Decode() when decode != null:
-return decode(_that.field0);case AppError_GraphQL() when graphQl != null:
-return graphQl(_that.field0);case _:
+return decode(_that.field0);case _:
   return null;
 
 }
@@ -416,74 +410,6 @@ class _$AppError_DecodeCopyWithImpl<$Res>
 /// with the given fields replaced by the non-null parameter values.
 @override @pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
   return _then(AppError_Decode(
-field0: null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
-as String,
-  ));
-}
-
-
-}
-
-/// @nodoc
-
-
-class AppError_GraphQL extends AppError {
-  const AppError_GraphQL({required this.field0}): super._();
-
-
-@override final  String field0;
-
-/// Create a copy of AppError
-/// with the given fields replaced by the non-null parameter values.
-@override @JsonKey(includeFromJson: false, includeToJson: false)
-@pragma('vm:prefer-inline')
-$AppError_GraphQLCopyWith<AppError_GraphQL> get copyWith => _$AppError_GraphQLCopyWithImpl<AppError_GraphQL>(this, _$identity);
-
-
-
-@override
-bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is AppError_GraphQL&&(identical(other.field0, field0) || other.field0 == field0));
-}
-
-
-@override
-int get hashCode {
-    return Object.hash(runtimeType,field0);
-}
-
-@override
-String toString() {
-  return "Failed to register GraphQL route: " + field0.toString() + "";
-}
-
-
-}
-
-/// @nodoc
-abstract mixin class $AppError_GraphQLCopyWith<$Res> implements $AppErrorCopyWith<$Res> {
-  factory $AppError_GraphQLCopyWith(AppError_GraphQL value, $Res Function(AppError_GraphQL) _then) = _$AppError_GraphQLCopyWithImpl;
-@override @useResult
-$Res call({
- String field0
-});
-
-
-
-
-}
-/// @nodoc
-class _$AppError_GraphQLCopyWithImpl<$Res>
-    implements $AppError_GraphQLCopyWith<$Res> {
-  _$AppError_GraphQLCopyWithImpl(this._self, this._then);
-
-  final AppError_GraphQL _self;
-  final $Res Function(AppError_GraphQL) _then;
-
-/// Create a copy of AppError
-/// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
-  return _then(AppError_GraphQL(
 field0: null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
 as String,
   ));
@@ -1710,6 +1636,385 @@ class _$GraphQLError_InternalErrorCopyWithImpl<$Res>
   return _then(GraphQLError_InternalError(
 field0: null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
 as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
+mixin _$JwtKeySource {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is JwtKeySource);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'JwtKeySource()';
+}
+
+
+}
+
+/// @nodoc
+class $JwtKeySourceCopyWith<$Res>  {
+$JwtKeySourceCopyWith(JwtKeySource _, $Res Function(JwtKeySource) __);
+}
+
+
+/// Adds pattern-matching-related methods to [JwtKeySource].
+extension JwtKeySourcePatterns on JwtKeySource {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( JwtKeySource_Secret value)?  secret,TResult Function( JwtKeySource_PublicKeyPem value)?  publicKeyPem,TResult Function( JwtKeySource_Jwks value)?  jwks,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case JwtKeySource_Secret() when secret != null:
+return secret(_that);case JwtKeySource_PublicKeyPem() when publicKeyPem != null:
+return publicKeyPem(_that);case JwtKeySource_Jwks() when jwks != null:
+return jwks(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( JwtKeySource_Secret value)  secret,required TResult Function( JwtKeySource_PublicKeyPem value)  publicKeyPem,required TResult Function( JwtKeySource_Jwks value)  jwks,}){
+final _that = this;
+switch (_that) {
+case JwtKeySource_Secret():
+return secret(_that);case JwtKeySource_PublicKeyPem():
+return publicKeyPem(_that);case JwtKeySource_Jwks():
+return jwks(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( JwtKeySource_Secret value)?  secret,TResult? Function( JwtKeySource_PublicKeyPem value)?  publicKeyPem,TResult? Function( JwtKeySource_Jwks value)?  jwks,}){
+final _that = this;
+switch (_that) {
+case JwtKeySource_Secret() when secret != null:
+return secret(_that);case JwtKeySource_PublicKeyPem() when publicKeyPem != null:
+return publicKeyPem(_that);case JwtKeySource_Jwks() when jwks != null:
+return jwks(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String secret)?  secret,TResult Function( String pem)?  publicKeyPem,TResult Function( String url,  BigInt? cacheTtlMs,  BigInt? minRefreshIntervalMs)?  jwks,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case JwtKeySource_Secret() when secret != null:
+return secret(_that.secret);case JwtKeySource_PublicKeyPem() when publicKeyPem != null:
+return publicKeyPem(_that.pem);case JwtKeySource_Jwks() when jwks != null:
+return jwks(_that.url,_that.cacheTtlMs,_that.minRefreshIntervalMs);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String secret)  secret,required TResult Function( String pem)  publicKeyPem,required TResult Function( String url,  BigInt? cacheTtlMs,  BigInt? minRefreshIntervalMs)  jwks,}) {final _that = this;
+switch (_that) {
+case JwtKeySource_Secret():
+return secret(_that.secret);case JwtKeySource_PublicKeyPem():
+return publicKeyPem(_that.pem);case JwtKeySource_Jwks():
+return jwks(_that.url,_that.cacheTtlMs,_that.minRefreshIntervalMs);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String secret)?  secret,TResult? Function( String pem)?  publicKeyPem,TResult? Function( String url,  BigInt? cacheTtlMs,  BigInt? minRefreshIntervalMs)?  jwks,}) {final _that = this;
+switch (_that) {
+case JwtKeySource_Secret() when secret != null:
+return secret(_that.secret);case JwtKeySource_PublicKeyPem() when publicKeyPem != null:
+return publicKeyPem(_that.pem);case JwtKeySource_Jwks() when jwks != null:
+return jwks(_that.url,_that.cacheTtlMs,_that.minRefreshIntervalMs);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class JwtKeySource_Secret extends JwtKeySource {
+  const JwtKeySource_Secret({required this.secret}): super._();
+
+
+/// The secret, at least 32 bytes
+ final  String secret;
+
+/// Create a copy of JwtKeySource
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$JwtKeySource_SecretCopyWith<JwtKeySource_Secret> get copyWith => _$JwtKeySource_SecretCopyWithImpl<JwtKeySource_Secret>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is JwtKeySource_Secret&&(identical(other.secret, secret) || other.secret == secret));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,secret);
+}
+
+@override
+String toString() {
+    return 'JwtKeySource.secret(secret: $secret)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $JwtKeySource_SecretCopyWith<$Res> implements $JwtKeySourceCopyWith<$Res> {
+  factory $JwtKeySource_SecretCopyWith(JwtKeySource_Secret value, $Res Function(JwtKeySource_Secret) _then) = _$JwtKeySource_SecretCopyWithImpl;
+@useResult
+$Res call({
+ String secret
+});
+
+
+
+
+}
+/// @nodoc
+class _$JwtKeySource_SecretCopyWithImpl<$Res>
+    implements $JwtKeySource_SecretCopyWith<$Res> {
+  _$JwtKeySource_SecretCopyWithImpl(this._self, this._then);
+
+  final JwtKeySource_Secret _self;
+  final $Res Function(JwtKeySource_Secret) _then;
+
+/// Create a copy of JwtKeySource
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? secret = null,}) {
+  return _then(JwtKeySource_Secret(
+secret: null == secret ? _self.secret : secret // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class JwtKeySource_PublicKeyPem extends JwtKeySource {
+  const JwtKeySource_PublicKeyPem({required this.pem}): super._();
+
+
+/// The text of the key, with the `BEGIN PUBLIC KEY` and `END PUBLIC KEY` lines
+ final  String pem;
+
+/// Create a copy of JwtKeySource
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$JwtKeySource_PublicKeyPemCopyWith<JwtKeySource_PublicKeyPem> get copyWith => _$JwtKeySource_PublicKeyPemCopyWithImpl<JwtKeySource_PublicKeyPem>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is JwtKeySource_PublicKeyPem&&(identical(other.pem, pem) || other.pem == pem));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,pem);
+}
+
+@override
+String toString() {
+    return 'JwtKeySource.publicKeyPem(pem: $pem)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $JwtKeySource_PublicKeyPemCopyWith<$Res> implements $JwtKeySourceCopyWith<$Res> {
+  factory $JwtKeySource_PublicKeyPemCopyWith(JwtKeySource_PublicKeyPem value, $Res Function(JwtKeySource_PublicKeyPem) _then) = _$JwtKeySource_PublicKeyPemCopyWithImpl;
+@useResult
+$Res call({
+ String pem
+});
+
+
+
+
+}
+/// @nodoc
+class _$JwtKeySource_PublicKeyPemCopyWithImpl<$Res>
+    implements $JwtKeySource_PublicKeyPemCopyWith<$Res> {
+  _$JwtKeySource_PublicKeyPemCopyWithImpl(this._self, this._then);
+
+  final JwtKeySource_PublicKeyPem _self;
+  final $Res Function(JwtKeySource_PublicKeyPem) _then;
+
+/// Create a copy of JwtKeySource
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? pem = null,}) {
+  return _then(JwtKeySource_PublicKeyPem(
+pem: null == pem ? _self.pem : pem // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class JwtKeySource_Jwks extends JwtKeySource {
+  const JwtKeySource_Jwks({required this.url, this.cacheTtlMs, this.minRefreshIntervalMs}): super._();
+
+
+/// The `https` address of the key set. A loopback address may use `http`
+ final  String url;
+/// How long the fetched keys are used before the server fetches the set again, in milliseconds. Default: 600000
+ final  BigInt? cacheTtlMs;
+/// Shortest time between two fetches, in milliseconds. It also limits fetches for an unknown `kid`. Default: 30000
+ final  BigInt? minRefreshIntervalMs;
+
+/// Create a copy of JwtKeySource
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$JwtKeySource_JwksCopyWith<JwtKeySource_Jwks> get copyWith => _$JwtKeySource_JwksCopyWithImpl<JwtKeySource_Jwks>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is JwtKeySource_Jwks&&(identical(other.url, url) || other.url == url)&&(identical(other.cacheTtlMs, cacheTtlMs) || other.cacheTtlMs == cacheTtlMs)&&(identical(other.minRefreshIntervalMs, minRefreshIntervalMs) || other.minRefreshIntervalMs == minRefreshIntervalMs));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,url,cacheTtlMs,minRefreshIntervalMs);
+}
+
+@override
+String toString() {
+    return 'JwtKeySource.jwks(url: $url, cacheTtlMs: $cacheTtlMs, minRefreshIntervalMs: $minRefreshIntervalMs)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $JwtKeySource_JwksCopyWith<$Res> implements $JwtKeySourceCopyWith<$Res> {
+  factory $JwtKeySource_JwksCopyWith(JwtKeySource_Jwks value, $Res Function(JwtKeySource_Jwks) _then) = _$JwtKeySource_JwksCopyWithImpl;
+@useResult
+$Res call({
+ String url, BigInt? cacheTtlMs, BigInt? minRefreshIntervalMs
+});
+
+
+
+
+}
+/// @nodoc
+class _$JwtKeySource_JwksCopyWithImpl<$Res>
+    implements $JwtKeySource_JwksCopyWith<$Res> {
+  _$JwtKeySource_JwksCopyWithImpl(this._self, this._then);
+
+  final JwtKeySource_Jwks _self;
+  final $Res Function(JwtKeySource_Jwks) _then;
+
+/// Create a copy of JwtKeySource
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? url = null,Object? cacheTtlMs = freezed,Object? minRefreshIntervalMs = freezed,}) {
+  return _then(JwtKeySource_Jwks(
+url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
+as String,cacheTtlMs: freezed == cacheTtlMs ? _self.cacheTtlMs : cacheTtlMs // ignore: cast_nullable_to_non_nullable
+as BigInt?,minRefreshIntervalMs: freezed == minRefreshIntervalMs ? _self.minRefreshIntervalMs : minRefreshIntervalMs // ignore: cast_nullable_to_non_nullable
+as BigInt?,
   ));
 }
 

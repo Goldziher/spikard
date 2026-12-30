@@ -22,6 +22,8 @@ path = "src/lib.rs"
 default = ["jwks"]
 # Verify JWTs with the public keys of a JWKS URL
 jwks = ["spikard-http/jwks"]
+# Preview of gRPC services, outside the stability policy (ADR 0037)
+unstable-grpc = ["spikard-http/unstable-grpc"]
 
 [dependencies]
 axum.workspace = true

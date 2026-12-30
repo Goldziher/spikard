@@ -187,7 +187,7 @@ defmodule Spikard.App do
   cannot start, for example because the port is still in use after one second. The start waits that long
   because the port of a killed server closes shortly after its process ends, which a supervisor does not wait for.
 
-  The server stops with its supervisor and not on a signal, whatever `graceful_shutdown` of
+  The server stops with its supervisor and not on a signal, whatever `handle_signals` of
   `Spikard.ServerConfig` is. It closes its port first and then waits for the open requests.
   """
   @spec start_link([server_option()]) :: GenServer.on_start()
@@ -199,7 +199,7 @@ defmodule Spikard.App do
   @doc """
   Run the HTTP server until it stops.
 
-  Returns `:ok` after SIGINT or SIGTERM, when `graceful_shutdown` of `Spikard.ServerConfig` is set. Returns
+  Returns `:ok` after SIGINT or SIGTERM, when `handle_signals` of `Spikard.ServerConfig` is set. Returns
   `{:error, reason}` when the server cannot start or fails. Raises `ErlangError` when an option of the
   server configuration is invalid; the message names the option.
 

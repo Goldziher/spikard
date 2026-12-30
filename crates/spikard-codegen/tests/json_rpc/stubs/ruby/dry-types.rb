@@ -17,7 +17,7 @@ module Dry
     def self.respond_to_missing?(*) = true
 
     def initialize(values)
-      raise Error, "refused by the stand-in" if values.key?(:refused)
+      raise Error, 'refused by the stand-in' if values.key?(:refused)
 
       @values = values
     end

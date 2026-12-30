@@ -12,7 +12,7 @@ late int _port;
 Future<(HttpClientResponse, String)> _send(
   String method,
   String target, {
-    Object? json,
+  Object? json,
 }) async {
   final request = await _client.openUrl(
     method,

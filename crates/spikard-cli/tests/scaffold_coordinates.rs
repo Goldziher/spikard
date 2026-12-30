@@ -67,16 +67,8 @@ fn scaffolded_manifests_depend_on_the_published_package() {
 
         let content = std::fs::read_to_string(project_dir.join(manifest)).expect("read manifest");
         let expected = dependency(coordinate.package);
-        let dependencies: Vec<&str> = content
-            .lines()
-            .map(str::trim)
-            .filter(|line| *line == expected)
-            .collect();
-        assert_eq!(
-            dependencies.len(),
-            1,
-            "{manifest} should contain `{expected}`:\n{content}"
-        );
+        let dependencies = content.lines().map(str::trim).filter(|line| *line == expected).count();
+        assert_eq!(dependencies, 1, "{manifest} should contain `{expected}`:\n{content}");
     }
 }
 

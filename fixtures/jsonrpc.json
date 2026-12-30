@@ -182,9 +182,15 @@
         "body": {
           "jsonrpc": "2.0",
           "error": {
-            "code": -32600,
-            "message": "Invalid Request",
-            "data": "Division by zero"
+            "code": -32603,
+            "message": "Internal error",
+            "data": {
+              "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
+              "title": "Internal Server Error",
+              "status": 500,
+              "detail": "The server failed to process the request",
+              "code": "internal_server_error"
+            }
           },
           "id": 3
         }
@@ -309,7 +315,14 @@
           "jsonrpc": "2.0",
           "error": {
             "code": -32601,
-            "message": "Method not found"
+            "message": "Method not found",
+            "data": {
+              "type": "https://goldziher.github.io/spikard/errors/jsonrpc-method-not-found",
+              "title": "JSON-RPC Method Not Found",
+              "status": 404,
+              "detail": "No method has the name 'nonexistent_method'",
+              "code": "jsonrpc_method_not_found"
+            }
           },
           "id": 4
         }
@@ -366,7 +379,7 @@
           "jsonrpc": "2.0",
           "method": "subtract",
           "params": {
-            "wrong_field": 42
+            "minuend": 42
           },
           "id": 5
         }
@@ -377,7 +390,24 @@
           "jsonrpc": "2.0",
           "error": {
             "code": -32602,
-            "message": "Invalid params"
+            "message": "Invalid params",
+            "data": {
+              "type": "https://goldziher.github.io/spikard/errors/validation-error",
+              "title": "Request Validation Failed",
+              "status": 422,
+              "detail": "1 validation error in request",
+              "code": "validation_error",
+              "errors": [
+                {
+                  "type": "missing",
+                  "loc": ["body", "subtrahend"],
+                  "msg": "Field required",
+                  "input": {
+                    "minuend": 42
+                  }
+                }
+              ]
+            }
           },
           "id": 5
         }
@@ -622,13 +652,21 @@
         ]
       },
       "expected_response": {
-        "status_code": 400,
+        "status_code": 200,
         "body": {
           "jsonrpc": "2.0",
           "error": {
             "code": -32600,
-            "message": "Batch requests not enabled"
-          }
+            "message": "Invalid Request",
+            "data": {
+              "type": "https://goldziher.github.io/spikard/errors/jsonrpc-invalid-request",
+              "title": "Invalid JSON-RPC Request",
+              "status": 400,
+              "detail": "Batch requests are not enabled",
+              "code": "jsonrpc_invalid_request"
+            }
+          },
+          "id": null
         }
       }
     },

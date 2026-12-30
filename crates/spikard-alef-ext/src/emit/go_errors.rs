@@ -131,7 +131,7 @@ fn sentinel(error: &str, variant: &str, source: &str) -> String {
 mod tests {
     use super::{BINDING, transform};
     use alef::core::backend::GeneratedFile;
-    use alef::core::ir::{ApiSurface, ErrorDef, ErrorVariant};
+    use alef::core::ir::{ApiSurface, ErrorDef, ErrorVariant, VersionAnnotation};
     use std::path::PathBuf;
 
     const BINDING_GO: &str = "\
@@ -187,7 +187,7 @@ func (e *SchemaError) Error() string { return e.Message }
             methods: Vec::new(),
             binding_excluded: false,
             binding_exclusion_reason: None,
-            version: Default::default(),
+            version: VersionAnnotation::default(),
         }
     }
 

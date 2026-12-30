@@ -172,9 +172,7 @@ final class ServerConfigTest extends TestCase
             __DIR__ . '/server.php',
             json_encode(['port' => $this->port, ...$config], JSON_THROW_ON_ERROR),
         ];
-        // SPIKARD_SERVER_PORT would override the configured port.
-        $environment = array_diff_key(getenv(), ['SPIKARD_SERVER_PORT' => true]);
-        $server = proc_open($command, [1 => STDERR, 2 => STDERR], $pipes, null, $environment);
+        $server = proc_open($command, [1 => STDERR, 2 => STDERR], $pipes);
         self::assertIsResource($server);
         $this->server = $server;
 
