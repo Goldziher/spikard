@@ -613,6 +613,27 @@ class DocsBuildTests(DocsTree):
         status, output = self.run_docs("check")
         assert status == 0, output
 
+    def test_a_link_to_a_migration_guide_types_no_version(self) -> None:
+        """The file name of the guide holds the versions, and the text around the link is still checked."""
+        self.append(GUIDE, "\nSee the [migration note](../migration/v0.18-to-v0.19.md).\n")
+        status, output = self.run_docs("check")
+        assert status == 0, output
+        self.append(GUIDE, "Install v0.18, see [the note](../migration/v0.18-to-v0.19.md).\n")
+        self.assert_reported(f"{GUIDE}:10: typed version")
+
+    def test_a_readme_with_one_blank_line_of_two_holds_the_quickstart(self) -> None:
+        """`alef readme` keeps one blank line of a run, and every other line must be there."""
+        program = "import os\n\n\ndef main():\n    pass\n"
+        self.write("examples/python/hello-world/app.py", f"# region: app\n{program}# endregion\n")
+        assert self.run_docs("render")[0] == 0
+        readme = "packages/python/README.md"
+        self.write(readme, f"# Package\n\n```python\n{program}```\n".replace("\n\n\n", "\n\n"))
+        _, output = self.run_docs("check")
+        assert f"{readme}: does not contain" not in output, output
+        self.replace(readme, "    pass\n", "")
+        _, output = self.run_docs("check")
+        assert f"{readme}: does not contain" in output, output
+
     def test_unknown_variable_fails(self) -> None:
         """A variable without a value never reaches the site."""
         self.append(GUIDE, "\n{{ package.cobol }}\n")

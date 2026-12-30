@@ -4,4 +4,4 @@
 
 require_relative 'api/handlers'
 
-APP.run
+APP.config({ port: Integer(ENV.fetch('PORT', '8000')) }).run

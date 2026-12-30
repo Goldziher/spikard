@@ -1,5 +1,5 @@
 ```typescript
-import { App, serverConfigDefault } from "@spikard/node";
+import { App } from "@spikard/node";
 import { z } from "zod";
 
 const Order = z.object({
@@ -8,9 +8,7 @@ const Order = z.object({
 });
 
 const app = new App();
-const config = serverConfigDefault();
-config.port = Number(process.env.PORT ?? 8000);
-app.config(config);
+app.config({ port: Number(process.env.PORT ?? 8000) });
 
 // An invalid body gets a 422 response and never reaches the handler.
 app.post("/orders", { body: Order }, async (request) => {
