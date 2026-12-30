@@ -3,8 +3,8 @@
 # A request body checked against a Dry::Struct.
 
 # region: app
-require "dry-struct"
-require "spikard"
+require 'dry-struct'
+require 'spikard'
 
 # The Dry::Types that the body class names.
 module Types
@@ -17,10 +17,10 @@ class Order < Dry::Struct
   attribute :quantity, Types::Integer
 end
 
-app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
+app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
 
 # An invalid body gets a 422 response and never reaches the handler.
-app.post("/orders", body: Order) do |order|
+app.post('/orders', body: Order) do |order|
   order
 end
 

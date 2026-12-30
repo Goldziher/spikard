@@ -156,9 +156,7 @@ final class App
     {
         if ($dtoClass !== null) {
             $schema = self::deriveJsonSchema($dtoClass);
-            $builder = $builder->requestSchemaJson(
-                (string) json_encode($schema, JSON_THROW_ON_ERROR),
-            );
+            $builder = $builder->requestSchemaJson((string) json_encode($schema, JSON_THROW_ON_ERROR));
         }
         $builder = self::applyRouteOptions($builder, $options);
         $adapter = self::makeAdapter($dtoClass, $handler);
@@ -173,10 +171,7 @@ final class App
      */
     public function run(): void
     {
-        \app_run(
-            $this->registrations,
-            $this->config === null ? null : \app_config_json($this->config),
-        );
+        \app_run($this->registrations, $this->config === null ? null : \app_config_json($this->config));
     }
 
     // =========================================================================
@@ -196,15 +191,12 @@ final class App
         ?string $dtoClass,
         callable $handler,
         array $options = [],
-    ): self
-    {
+    ): self {
         $builder = new RouteBuilder($method, $path);
 
         if ($dtoClass !== null) {
             $schema = self::deriveJsonSchema($dtoClass);
-            $builder = $builder->requestSchemaJson(
-                (string) json_encode($schema, JSON_THROW_ON_ERROR),
-            );
+            $builder = $builder->requestSchemaJson((string) json_encode($schema, JSON_THROW_ON_ERROR));
         }
 
         $builder = self::applyRouteOptions($builder, $options);
@@ -274,7 +266,7 @@ final class App
      */
     private static function deriveJsonSchema(string $dtoClass): array
     {
-        $ref  = new \ReflectionClass($dtoClass);
+        $ref = new \ReflectionClass($dtoClass);
         $ctor = $ref->getConstructor();
 
         if ($ctor === null) {
@@ -282,7 +274,7 @@ final class App
         }
 
         $properties = [];
-        $required   = [];
+        $required = [];
 
         foreach ($ctor->getParameters() as $param) {
             $name = $param->getName();
@@ -301,9 +293,9 @@ final class App
         }
 
         return [
-            'type'       => 'object',
+            'type' => 'object',
             'properties' => $properties !== [] ? $properties : new \stdClass(),
-            'required'   => $required,
+            'required' => $required,
         ];
     }
 
@@ -313,11 +305,11 @@ final class App
     private static function phpTypeToJsonSchemaType(string $phpType): string
     {
         return match ($phpType) {
-            'int'    => 'integer',
-            'float'  => 'number',
-            'bool'   => 'boolean',
-            'array'  => 'array',
-            default  => 'string',
+            'int' => 'integer',
+            'float' => 'number',
+            'bool' => 'boolean',
+            'array' => 'array',
+            default => 'string',
         };
     }
 
@@ -339,9 +331,9 @@ final class App
         return static function (mixed $requestData) use ($dtoClass, $handler): mixed {
             /** @var array<string, mixed> $data */
             $data = match (true) {
-                is_array($requestData)  => $requestData,
+                is_array($requestData) => $requestData,
                 is_object($requestData) => (array) $requestData,
-                default                 => [],
+                default => [],
             };
 
             $args = [];
@@ -351,11 +343,11 @@ final class App
                 if (is_string($body)) {
                     /** @var array<string, mixed>|null $decoded */
                     $decoded = json_decode($body, true);
-                    $body    = is_array($decoded) ? $decoded : [];
+                    $body = is_array($decoded) ? $decoded : [];
                 }
                 /** @var array<string, mixed> $bodyArr */
                 $bodyArr = is_array($body) ? $body : (array) $body;
-                $args[]  = self::hydrateDto($dtoClass, $bodyArr);
+                $args[] = self::hydrateDto($dtoClass, $bodyArr);
             }
 
             $result = $handler(...$args);
@@ -372,7 +364,7 @@ final class App
      */
     private static function hydrateDto(string $dtoClass, array $data): object
     {
-        $ref  = new \ReflectionClass($dtoClass);
+        $ref = new \ReflectionClass($dtoClass);
         $ctor = $ref->getConstructor();
 
         if ($ctor === null) {
@@ -385,8 +377,8 @@ final class App
             $name = $param->getName();
 
             if (array_key_exists($name, $data)) {
-                $type   = $param->getType();
-                $args[] = ($type instanceof \ReflectionNamedType)
+                $type = $param->getType();
+                $args[] = $type instanceof \ReflectionNamedType
                     ? self::coerce($data[$name], $type->getName())
                     : $data[$name];
             } elseif ($param->isOptional() || $param->isDefaultValueAvailable()) {
@@ -406,11 +398,11 @@ final class App
     private static function coerce(mixed $value, string $type): mixed
     {
         return match ($type) {
-            'int'    => (int) $value,
-            'float'  => (float) $value,
-            'bool'   => (bool) $value,
+            'int' => (int) $value,
+            'float' => (float) $value,
+            'bool' => (bool) $value,
             'string' => (string) $value,
-            default  => $value,
+            default => $value,
         };
     }
 
@@ -443,10 +435,7 @@ final class App
         // can round-trip them as serde_json::Value::Object.
         if (is_object($result)) {
             /** @var array<string, mixed>|null $content */
-            $content = json_decode(
-                (string) json_encode($result, JSON_THROW_ON_ERROR),
-                true,
-            );
+            $content = json_decode((string) json_encode($result, JSON_THROW_ON_ERROR), true);
         } else {
             $content = $result;
         }

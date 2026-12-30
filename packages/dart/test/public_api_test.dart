@@ -64,7 +64,7 @@ bool Function(String) _filter(String combinators) {
 List<String> _publicApi(
   Uri path,
   List<String> files, [
-    bool Function(String)? isExported,
+  bool Function(String)? isExported,
 ]) {
   final visible = isExported ?? (_) => true;
   final source = File.fromUri(path).readAsStringSync();
