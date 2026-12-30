@@ -6,7 +6,7 @@ require "timeout"
 require_relative "../../lib/spikard"
 
 # WebSocket and server-sent event routes against a real server.
-# rubocop:disable RSpec/DescribeClass
+# rubocop:disable-next RSpec/DescribeClass
 RSpec.describe "The stream routes of Spikard::App" do
   around { |example| Timeout.timeout(30) { example.run } }
 
@@ -116,4 +116,3 @@ RSpec.describe "The stream routes of Spikard::App" do
     end
   end
 end
-# rubocop:enable RSpec/DescribeClass
