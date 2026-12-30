@@ -131,8 +131,21 @@ Spikard parses a body as multipart only when its `Content-Type` is `multipart/fo
 | `send_buffer` | 64 messages that wait for a slow client | not valid |
 | `ping_interval_ms` | 30,000 | no pings |
 | `max_connections` | 10,000; one more answers 503 | no limit |
-| `allowed_origins` | the CORS policy of the route, or the same origin if there is none | |
+| `allowed_origins` | the origins that the CORS policy of the route lists, else the same origin | |
 | `subprotocols` | none | |
+
+A browser does not apply CORS to a WebSocket handshake, so the server checks the `Origin` header itself. With
+`allowed_origins` set, only the listed origins connect, and `"*"` accepts every page. Without it:
+
+| CORS policy of the route | A handshake of a page is accepted from |
+| --- | --- |
+| Lists origins | the listed origins. List the origin of the server too, if its pages connect |
+| Has `*` | the origin of the server only |
+| None | the origin of the server only |
+
+A wildcard CORS policy does not open the socket. To accept every page, set `allowed_origins: ["*"]` in `websocket` or on
+the route. A handshake without an `Origin` header, which no browser sends, is always accepted. A refused one answers 403
+`origin_not_allowed`.
 
 | Setting of `sse` | Default | `0` |
 | --- | --- | --- |
