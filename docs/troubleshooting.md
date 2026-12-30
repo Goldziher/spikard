@@ -955,7 +955,7 @@ not match the schemas of the `SseRoute` is not sent, and the server logs its fai
 **Solution:**
 
 Return `None` only when the stream is over, and make each event match the schema. If the events are further apart than 60
-seconds, raise `stream_idle_timeout_ms` in `ServerConfig`. Server-Sent Events are available in Rust only; see [Streaming](concepts/streaming.md).
+seconds, raise `stream_idle_timeout_ms` in `ServerConfig`. Rust, Python, TypeScript and Ruby register Server-Sent Events; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 

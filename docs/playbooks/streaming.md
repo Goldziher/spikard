@@ -28,7 +28,13 @@ runs once per event. Return `None` to end the stream; a browser then connects ag
 ## Python, TypeScript and Ruby
 
 `App.websocket` registers a handler that gets one connection, and `App.sse` one that returns the events of one client. A
-client that disconnects stops the producer.
+client that disconnects stops the producer. In TypeScript the stop is cooperative: `stream.signal` aborts and the
+iterator is asked to return, but a pending `await` goes on until it settles. Pass the signal to it, or listen for
+`abort`.
+
+A WebSocket handler that neither receives nor sends can keep a connection open after the client left: once eight
+messages wait for it, the server stops reading the socket and does not see the close. The connection then ends at
+`stream_idle_timeout_ms`, 60 seconds by default; with `0` it stays until the handler receives or the server stops.
 
 === "Python"
 

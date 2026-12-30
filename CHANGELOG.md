@@ -164,7 +164,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
-- Python, TypeScript and Ruby: `App.websocket` and `App.sse` register WebSocket and server-sent event routes, with a handler in the host language for each connection. A client that disconnects stops the producer of its events. ([#237](https://github.com/Goldziher/spikard/issues/237), [#238](https://github.com/Goldziher/spikard/issues/238))
+- Python, TypeScript and Ruby: `App.websocket` and `App.sse` register WebSocket and server-sent event routes, with a handler in the host language for each connection. A client that disconnects stops the producer of its events; in TypeScript, pending work has to observe `stream.signal`. ([#237](https://github.com/Goldziher/spikard/issues/237), [#238](https://github.com/Goldziher/spikard/issues/238))
 - Python, TypeScript and Ruby: a test client, `TestClient.from_app` (`TestClient.fromApp`), serves an application on a free local port and opens WebSocket connections and event streams to it.
 
 - `spikard generate openapi` writes a typed client and a test for every operation, for Rust, Python, TypeScript and Ruby. The tests call the application through the client and fail until you write the handlers (#333).
