@@ -11,12 +11,12 @@ Run a program with `ruby app.rb`. It listens on `http://127.0.0.1:8000`.
 <!-- example: ruby/hello-world/app -->
 
 ```ruby
-require "spikard"
+require 'spikard'
 
-app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
+app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
 
-app.get("/hello/{name}") do |name:|
-  {message: "Hello, #{name}!"}
+app.get('/hello/{name}') do |name:|
+  { message: "Hello, #{name}!" }
 end
 
 app.run
@@ -32,8 +32,8 @@ app.run
 <!-- example: ruby/validation/app -->
 
 ```ruby
-require "dry-struct"
-require "spikard"
+require 'dry-struct'
+require 'spikard'
 
 # The Dry::Types that the body class names.
 module Types
@@ -46,10 +46,10 @@ class Order < Dry::Struct
   attribute :quantity, Types::Integer
 end
 
-app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
+app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
 
 # An invalid body gets a 422 response and never reaches the handler.
-app.post("/orders", body: Order) do |order|
+app.post('/orders', body: Order) do |order|
   order
 end
 
@@ -63,32 +63,32 @@ The body is the positional parameter of the block. The core checks the names and
 <!-- example: ruby/auth/app -->
 
 ```ruby
-require "spikard"
+require 'spikard'
 
 # Return an environment variable, or stop when it is not set.
 def required_env(name)
-  value = ENV.fetch(name, "")
+  value = ENV.fetch(name, '')
   abort("set the #{name} environment variable") if value.empty?
   value
 end
 
 # The secret needs at least 32 bytes.
-jwt = Spikard::JwtConfig.new(key: Spikard::JwtKeySourceSecret.new(secret: required_env("JWT_SECRET")))
-api_key = Spikard::ApiKeyConfig.new(keys: [required_env("API_KEY")], header_name: "x-api-key")
-admins = Spikard::AuthorizationConfig.new(required_roles: ["admin"])
+jwt = Spikard::JwtConfig.new(key: Spikard::JwtKeySourceSecret.new(secret: required_env('JWT_SECRET')))
+api_key = Spikard::ApiKeyConfig.new(keys: [required_env('API_KEY')], header_name: 'x-api-key')
+admins = Spikard::AuthorizationConfig.new(required_roles: ['admin'])
 
-app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
+app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
 
-app.get("/account", middleware: {jwt_auth: jwt}) do
-  {plan: "free"}
+app.get('/account', middleware: { jwt_auth: jwt }) do
+  { plan: 'free' }
 end
 
-app.get("/admin", middleware: {jwt_auth: jwt, authorization: admins}) do
-  {users: 3}
+app.get('/admin', middleware: { jwt_auth: jwt, authorization: admins }) do
+  { users: 3 }
 end
 
-app.get("/report", middleware: {api_key_auth: api_key}) do
-  {orders: 12}
+app.get('/report', middleware: { api_key_auth: api_key }) do
+  { orders: 12 }
 end
 
 app.run
@@ -105,43 +105,43 @@ Pass a `Spikard::ServerConfig` to the constructor, for example `Spikard::App.new
 <!-- example: ruby/error-handling/app -->
 
 ```ruby
-require "spikard"
+require 'spikard'
 
-ORDERS = {"1" => "open", "2" => "shipped"}.freeze
+ORDERS = { '1' => 'open', '2' => 'shipped' }.freeze
 
 # Build a problem details response. A Hash with these three keys sets the status and the headers.
 def problem(status, type, title, detail)
   {
     status_code: status,
-    headers: {"content-type" => "application/problem+json"},
-    content: {type: type, title: title, status: status, detail: detail}
+    headers: { 'content-type' => 'application/problem+json' },
+    content: { type: type, title: title, status: status, detail: detail }
   }
 end
 
 def not_found
-  problem(404, "https://example.com/problems/no-order", "Order Not Found", "There is no such order")
+  problem(404, 'https://example.com/problems/no-order', 'Order Not Found', 'There is no such order')
 end
 
-app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
+app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
 
-app.get("/orders/{order_id}") do |order_id:|
+app.get('/orders/{order_id}') do |order_id:|
   status = ORDERS[order_id]
-  status ? {status: status} : not_found
+  status ? { status: status } : not_found
 end
 
-app.delete("/orders/{order_id}") do |order_id:|
+app.delete('/orders/{order_id}') do |order_id:|
   case ORDERS[order_id]
   when nil
     not_found
-  when "shipped"
+  when 'shipped'
     problem(
       409,
-      "https://example.com/problems/order-shipped",
-      "Order Already Shipped",
-      "A shipped order cannot be cancelled"
+      'https://example.com/problems/order-shipped',
+      'Order Already Shipped',
+      'A shipped order cannot be cancelled'
     )
   else
-    {status: "cancelled"}
+    { status: 'cancelled' }
   end
 end
 
@@ -155,8 +155,8 @@ The application under test:
 <!-- example: ruby/testing/app -->
 
 ```ruby
-require "dry-struct"
-require "spikard"
+require 'dry-struct'
+require 'spikard'
 
 # The Dry::Types that the body class names.
 module Types
@@ -171,13 +171,13 @@ end
 # The handler, which a test can call without a server.
 module Calculator
   def self.add(payload)
-    {sum: payload.numbers.sum}
+    { sum: payload.numbers.sum }
   end
 end
 
-app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
+app = Spikard::App.new({ port: Integer(ENV.fetch('PORT', '8000')) })
 
-app.post("/sum", body: Numbers, &Calculator.method(:add))
+app.post('/sum', body: Numbers, &Calculator.method(:add))
 
 app.run if $PROGRAM_NAME == __FILE__
 ```
@@ -187,37 +187,37 @@ The gem has a `Spikard::TestClient`, but it cannot be created for an application
 <!-- example: ruby/testing/test -->
 
 ```ruby
-require "json"
-require "net/http"
-require "rbconfig"
-require "socket"
+require 'json'
+require 'net/http'
+require 'rbconfig'
+require 'socket'
 
 # `app.rb` starts the server only when it is the program, so a test can load it.
-require_relative "../app"
+require_relative '../app'
 
 RSpec.describe Calculator do
-  it "adds the numbers" do
-    expect(described_class.add(Numbers.new(numbers: [1, 2, 3]))).to(eq({sum: 6}))
+  it 'adds the numbers' do
+    expect(described_class.add(Numbers.new(numbers: [1, 2, 3]))).to(eq({ sum: 6 }))
   end
 
-  describe "over HTTP" do
+  describe 'over HTTP' do
     let(:port) do
-      probe = TCPServer.new("127.0.0.1", 0)
+      probe = TCPServer.new('127.0.0.1', 0)
       probe.addr[1].tap { probe.close }
     end
 
     around do |example|
-      app = File.expand_path("../app.rb", __dir__)
-      pid = Process.spawn({"PORT" => port.to_s}, RbConfig.ruby, app)
+      app = File.expand_path('../app.rb', __dir__)
+      pid = Process.spawn({ 'PORT' => port.to_s }, RbConfig.ruby, app)
       wait_for_server
       example.run
     ensure
-      Process.kill("KILL", pid)
+      Process.kill('KILL', pid)
       Process.wait(pid)
     end
 
     def wait_for_server(attempts: 300)
-      TCPSocket.new("127.0.0.1", port).close
+      TCPSocket.new('127.0.0.1', port).close
     rescue Errno::ECONNREFUSED
       raise if attempts.zero?
 
@@ -226,12 +226,12 @@ RSpec.describe Calculator do
       retry
     end
 
-    it "adds the numbers in the request body" do
+    it 'adds the numbers in the request body' do
       uri = URI("http://127.0.0.1:#{port}/sum")
-      response = Net::HTTP.post(uri, JSON.generate({numbers: [4, 5]}), "content-type" => "application/json")
+      response = Net::HTTP.post(uri, JSON.generate({ numbers: [4, 5] }), 'content-type' => 'application/json')
 
-      expect(response.code).to(eq("200"))
-      expect(JSON.parse(response.body)).to(eq({"sum" => 9}))
+      expect(response.code).to(eq('200'))
+      expect(JSON.parse(response.body)).to(eq({ 'sum' => 9 }))
     end
   end
 end

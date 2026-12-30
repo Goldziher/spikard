@@ -1,5 +1,5 @@
 ```typescript
-import { App, serverConfigDefault } from "@spikard/node";
+import { App, type JwtConfig } from "@spikard/node";
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -11,14 +11,12 @@ function requiredEnv(name: string): string {
 }
 
 // The secret needs at least 32 bytes.
-const jwtAuth = { key: { type: "secret", secret: requiredEnv("JWT_SECRET") } };
+const jwtAuth: JwtConfig = { key: { type: "secret", secret: requiredEnv("JWT_SECRET") } };
 const apiKeyAuth = { keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
 const authorization = { requiredRoles: ["admin"] };
 
 const app = new App();
-const config = serverConfigDefault();
-config.port = Number(process.env.PORT ?? 8000);
-app.config(config);
+app.config({ port: Number(process.env.PORT ?? 8000) });
 
 app.get("/account", { jwtAuth }, () => ({ content: { plan: "free" } }));
 

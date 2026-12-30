@@ -450,13 +450,13 @@ class RepositoryTests(unittest.TestCase):
 
     def test_the_generated_tests_are_found(self) -> None:
         """The commands select the files and the classes that alef generates."""
-        categories = ("body_limits", "graphql_schema", "path_params")
+        categories = ("body_limits", "json_bodies", "path_params")
         with tempfile.TemporaryDirectory() as directory:
             run = Execution(ROOT, Path(directory), categories, Names(categories))
             commands = {language: suite.command(run) for language, suite in SUITES.items()}
             assert set(run.go_functions().values()) == set(categories)
-        assert commands["java"][-1] == "-Dtest=BodyLimitsTest,GraphqlSchemaTest,PathParamsTest"
-        assert commands["php"][-1] == r"/\\(BodyLimitsTest|GraphqlSchemaTest|PathParamsTest)::/"
+        assert commands["java"][-1] == "-Dtest=BodyLimitsTest,JsonBodiesTest,PathParamsTest"
+        assert commands["php"][-1] == r"/\\(BodyLimitsTest|JsonBodiesTest|PathParamsTest)::/"
         for name in categories:
             java = ROOT / f"e2e/java/src/test/java/dev/spikard/e2e/{mutation_check.pascal(name)}Test.java"
             swift = ROOT / f"e2e/swift_e2e/Tests/SpikardE2ETests/{mutation_check.pascal(name)}Tests.swift"
