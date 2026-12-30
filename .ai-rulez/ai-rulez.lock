@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:94243db1517b5d53c3438c3bcc0b6982ca1a21e822acdca8e55af309f92d1ae2'
+tree = 'sha256:d59a47d0fbdcd7d87fbd02ee6e680e316f8b14c091fd1c7369bd40b6110d87bf'
 
 [[include]]
 name = 'xberg-bindings'
@@ -455,7 +455,7 @@ digest = 'sha256:39e91221f60b10964142066a761dd6fc7fe8d6e2d95a687248e7d96f720400a
 kind = 'rule'
 id = 'tower-middleware-and-lifecycle'
 path = 'rules/tower-middleware-and-lifecycle.md'
-digest = 'sha256:00a8866333fbd9af1e7c7e424e4639f5672c9950f99b0fe6188ecc32543368e5'
+digest = 'sha256:5d08af23dde8332252df76ae0f23932f23fd423966213f60dc6bfdeecce9fa4b'
 
 [[item]]
 kind = 'skill'
