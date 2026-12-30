@@ -26,6 +26,7 @@ sha2 = "0.11"
 thiserror = "2"
 
 [dev-dependencies]
+spikard-core = { path = "../spikard-core" }
 syn = { version = "3", features = ["full"] }
 
 [lints]

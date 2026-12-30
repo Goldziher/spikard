@@ -19,6 +19,7 @@ use golden::{Files, assert_tree, read};
 use serde_json::{Value, json};
 use spikard_codegen::backend::{Backend, Owner, Preview, Project, PythonModels};
 use spikard_codegen::frontend::openrpc;
+use spikard_core::ProblemCode;
 
 const SPECS: [&str; 2] = ["calculator.json", "user_service.json"];
 
@@ -122,23 +123,33 @@ fn implemented() -> String {
     ]))
 }
 
-/// The answer to the call `id` whose params do not fit. Its data is the same problem document in every language.
-fn invalid_params(id: u8, detail: &str) -> Value {
+/// A problem document, which is the same in every language.
+fn problem(code: ProblemCode, detail: &str) -> Value {
     json!({
-        "jsonrpc": "2.0",
-        "id": id,
-        "error": {
-            "code": -32602,
-            "message": "Invalid params",
-            "data": {
-                "type": "https://goldziher.github.io/spikard/errors/validation-error",
-                "title": "Request Validation Failed",
-                "status": 422,
-                "detail": detail,
-                "code": "validation_error"
-            }
-        }
+        "type": code.type_uri(),
+        "title": code.title(),
+        "status": code.status().as_u16(),
+        "detail": detail,
+        "code": code.as_str()
     })
+}
+
+/// The error answer to the call `id`.
+fn failure(id: &Value, code: i32, message: &str, data: &Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message, "data": data } })
+}
+
+/// The answer to the call `id` whose params do not fit, with one failure.
+fn invalid_params(id: u8, error_type: &str, loc: &[&str], msg: &str) -> Value {
+    let mut data = problem(ProblemCode::ValidationError, "1 validation error in request");
+    data["errors"] = json!([{ "type": error_type, "loc": loc, "msg": msg }]);
+    failure(&json!(id), -32602, "Invalid params", &data)
+}
+
+/// The answer for a method that the dispatcher does not run.
+fn not_found(id: &Value, message: &str, detail: &str) -> Value {
+    let data = problem(ProblemCode::JsonrpcMethodNotFound, detail);
+    failure(id, -32601, message, &data)
 }
 
 /// `value` as an Elixir term.
@@ -265,11 +276,10 @@ fn a_method_without_an_implementation_answers_with_an_error() {
                     let method = method["name"].as_str().expect("a name");
                     (
                         json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
-                        json!({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "error": { "code": -32601, "message": format!("Method not implemented: {method}") }
-                        }),
+                        {
+                            let message = format!("Method not implemented: {method}");
+                            not_found(&json!(id), &message, &message)
+                        },
                     )
                 })
                 .unzip();
@@ -293,11 +303,27 @@ fn the_dispatcher_follows_json_rpc() {
     };
     let result = |id: u8, result: &Value| json!({ "jsonrpc": "2.0", "id": id, "result": result });
     let error = |id: &Value, code: i32, message: &str| json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } });
-    let invalid = |id: u8| invalid_params(id, "The method does not accept params of this structure");
+    let invalid = |id: u8| {
+        invalid_params(
+            id,
+            "type_error",
+            &["body"],
+            "The method does not accept params of this structure",
+        )
+    };
     let mut denied = error(&json!(3), -32001, "Denied");
     denied["error"]["data"] = json!({ "reason": "test" });
     let nothing = json!({ "status": 204 });
-    let invalid_request = error(&Value::Null, -32600, "Invalid Request");
+    let request_problem = problem(
+        ProblemCode::JsonrpcInvalidRequest,
+        "The message is not a JSON-RPC 2.0 request",
+    );
+    let invalid_request = failure(&Value::Null, -32600, "Invalid Request", &request_problem);
+    let internal = problem(
+        ProblemCode::InternalServerError,
+        "The server failed to process the request",
+    );
+    let unknown = not_found(&json!(6), "Method not found", "No method has the name 'unknown'");
 
     let cases = [
         (call(1, "ping"), result(1, &json!("pong"))),
@@ -309,15 +335,18 @@ fn the_dispatcher_follows_json_rpc() {
         (with(call(2, "repeat"), json!(["hi", "extra"])), invalid(2)),
         (call(3, "deny"), denied),
         // The caller does not see the message of an unexpected error.
-        (call(4, "crash"), error(&json!(4), -32603, "Internal error")),
+        (
+            call(4, "crash"),
+            failure(&json!(4), -32603, "Internal error", &internal),
+        ),
         (with(call(5, "note"), json!({ "text": "hi" })), result(5, &Value::Null)),
         (with(call(5, "note"), json!(["hi"])), invalid(5)),
         (json!({ "jsonrpc": "2.0", "method": "note" }), nothing.clone()),
         (json!({ "jsonrpc": "2.0", "method": "unknown" }), nothing.clone()),
-        (call(6, "unknown"), error(&json!(6), -32601, "Method not found")),
+        (call(6, "unknown"), unknown),
         (
             json!({ "id": "a", "method": "ping" }),
-            error(&json!("a"), -32600, "Invalid Request"),
+            failure(&json!("a"), -32600, "Invalid Request", &request_problem),
         ),
         (
             json!({ "jsonrpc": "2.0", "id": true, "method": "ping" }),
@@ -340,11 +369,17 @@ fn the_dispatcher_follows_json_rpc() {
         assert_eq!(found.len(), cases.len(), "{name}");
         for ((message, expected), found) in cases.iter().zip(&found) {
             assert_eq!(found, expected, "{name}: {message}");
+            // The errors that the dispatcher makes, not those of a handler.
+            if let Some(-32603..=-32600) = found["error"]["code"].as_i64() {
+                let code = found["error"]["data"]["code"].as_str().expect("a code");
+                assert!(ProblemCode::from_code(code).is_some(), "{name}: {found}");
+            }
         }
     }
 }
 
 /// The guaranteed languages answer with what their model reports, the previews with the missing param.
+/// Every language names the param.
 #[test]
 fn params_that_the_schema_refuses_answer_with_a_problem_document() {
     let messages = json!([
@@ -357,12 +392,18 @@ fn params_that_the_schema_refuses_answer_with_a_problem_document() {
         }
         let found = answers(name, target, "refused", &implemented(), &messages, "implemented");
         assert_eq!(found.len(), 2, "{name}");
+        let refused = ["body", "refused"];
+        let ruby = "true (TrueClass) has invalid type for :refused violates constraints (the stand-in)";
         let (answer, expected) = match target {
-            Target::Guaranteed(Backend::TypeScript) => {
-                (&found[0], invalid_params(1, "refused: refused by the stand-in"))
-            }
-            Target::Guaranteed(_) => (&found[0], invalid_params(1, "refused by the stand-in")),
-            Target::Preview(_) => (&found[1], invalid_params(2, "Missing: text")),
+            Target::Guaranteed(Backend::Ruby) => (&found[0], invalid_params(1, "value_error", &refused, ruby)),
+            Target::Guaranteed(_) => (
+                &found[0],
+                invalid_params(1, "value_error", &refused, "refused by the stand-in"),
+            ),
+            Target::Preview(_) => (
+                &found[1],
+                invalid_params(2, "missing", &["body", "text"], "Missing: text"),
+            ),
         };
         assert_eq!(answer, &expected, "{name}");
     }
@@ -426,11 +467,8 @@ fn names_of_the_document_are_escaped() {
     });
     let method = &source["methods"][0]["name"];
     let message = json!([{ "jsonrpc": "2.0", "id": 1, "method": method, "params": [null] }]);
-    let expected = json!([{
-        "jsonrpc": "2.0",
-        "id": 1,
-        "error": { "code": -32601, "message": format!("Method not implemented: {}", method.as_str().expect("text")) }
-    }]);
+    let text = format!("Method not implemented: {}", method.as_str().expect("text"));
+    let expected = json!([not_found(&json!(1), &text, &text)]);
     for (name, target) in TARGETS {
         if target.runner().is_none() {
             for file in generate(target, &source.to_string()).files {

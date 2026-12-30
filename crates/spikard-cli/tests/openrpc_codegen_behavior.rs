@@ -89,10 +89,22 @@ mod tests {
         json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
     }
 
+    /// Takes the problem document out of an error answer and checks that its code is registered.
+    fn without_problem(answer: Option<Value>, code: &str) -> Option<Value> {
+        let mut answer = answer?;
+        let problem = answer["error"].as_object_mut()?.remove("data")?;
+        assert_eq!(problem["code"], code, "{problem}");
+        assert!(spikard::ProblemCode::from_code(code).is_some(), "{code}");
+        Some(answer)
+    }
+
     #[tokio::test]
     async fn a_method_without_an_implementation_answers_with_an_error() {
         assert_eq!(
-            dispatch(&ApiHandlers, &call(json!({ "x": 1, "y": 2 }))).await,
+            without_problem(
+                dispatch(&ApiHandlers, &call(json!({ "x": 1, "y": 2 }))).await,
+                "jsonrpc_method_not_found"
+            ),
             Some(failure(json!(1), -32601, "Method not implemented: math.add"))
         );
     }
@@ -120,6 +132,21 @@ mod tests {
             assert_eq!(problem["status"], 422, "{params}: {answer}");
             assert!(problem["detail"].is_string(), "{params}: {answer}");
             assert_eq!(problem["code"], "validation_error", "{params}: {answer}");
+            assert_eq!(problem["errors"][0]["loc"][0], "body", "{params}: {answer}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_problem_names_the_param_that_failed() {
+        for (params, name) in [
+            (json!({ "x": 1 }), "y"),
+            (json!([1]), "y"),
+            (json!(["1", 2]), "x"),
+            (json!({ "x": 1, "y": "2" }), "y"),
+        ] {
+            let answer = dispatch(&Adder, &call(params.clone())).await.expect("an answer");
+            let loc = &answer["error"]["data"]["errors"][0]["loc"];
+            assert_eq!(*loc, json!(["body", name]), "{params}: {answer}");
         }
     }
 
@@ -142,14 +169,21 @@ mod tests {
     async fn the_envelope_is_checked() {
         let invalid = failure(Value::Null, -32600, "Invalid Request");
         for message in [json!(1), json!([]), json!({ "jsonrpc": "2.0", "id": true, "method": "math.add" })] {
-            assert_eq!(dispatch(&Adder, &message).await, Some(invalid.clone()), "{message}");
+            let answer = without_problem(dispatch(&Adder, &message).await, "jsonrpc_invalid_request");
+            assert_eq!(answer, Some(invalid.clone()), "{message}");
         }
         assert_eq!(
-            dispatch(&Adder, &json!({ "id": "a", "method": "math.add" })).await,
+            without_problem(
+                dispatch(&Adder, &json!({ "id": "a", "method": "math.add" })).await,
+                "jsonrpc_invalid_request"
+            ),
             Some(failure(json!("a"), -32600, "Invalid Request"))
         );
         assert_eq!(
-            dispatch(&Adder, &json!({ "jsonrpc": "2.0", "id": 2, "method": "nope" })).await,
+            without_problem(
+                dispatch(&Adder, &json!({ "jsonrpc": "2.0", "id": 2, "method": "nope" })).await,
+                "jsonrpc_method_not_found"
+            ),
             Some(failure(json!(2), -32601, "Method not found"))
         );
     }
@@ -158,6 +192,77 @@ mod tests {
     fn the_application_takes_the_handlers() {
         assert!(super::api::build_app(Adder).is_ok());
         assert!(super::api::build_app(ApiHandlers).is_ok());
+    }
+}
+"#;
+
+/// Appended to the routes of the Rust project of [`YAML`], the only module that can reach `written`.
+const RUST_LOG_TEST: &str = r#"
+#[cfg(test)]
+mod log_tests {
+    use super::written;
+    use std::sync::{Arc, Mutex};
+    use tracing::field::{Field, Visit};
+    use tracing::span::{Attributes, Id, Record};
+    use tracing::{Event, Metadata, Subscriber};
+
+    struct Broken;
+
+    impl serde::Serialize for Broken {
+        fn serialize<S: serde::Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("broken result"))
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Events(Arc<Mutex<Vec<String>>>);
+
+    struct Text(String);
+
+    impl Visit for Text {
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            self.0.push_str(&format!("{}={value:?};", field.name()));
+        }
+    }
+
+    impl Subscriber for Events {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, _: &Attributes<'_>) -> Id {
+            Id::from_u64(1)
+        }
+
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+        fn event(&self, event: &Event<'_>) {
+            let mut text = Text(String::new());
+            event.record(&mut text);
+            self.0.lock().expect("events").push(text.0);
+        }
+
+        fn enter(&self, _: &Id) {}
+
+        fn exit(&self, _: &Id) {}
+    }
+
+    #[test]
+    fn a_result_that_cannot_be_serialized_is_logged_once_with_its_cause() {
+        let events = Events::default();
+        let outcome = tracing::subscriber::with_default(events.clone(), || written("math.add", &Broken));
+
+        let error = outcome.expect_err("an error");
+        assert_eq!((error.code, error.message.as_str()), (-32603, "Internal error"));
+        let data = error.data.expect("a problem document");
+        assert_eq!(data["code"], "internal_server_error");
+        assert!(!data.to_string().contains("broken result"), "{data}");
+
+        let events = events.0.lock().expect("events");
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert!(events[0].contains("broken result"), "{events:?}");
     }
 }
 "#;
@@ -247,6 +352,9 @@ fn a_rust_project_answers_calls() {
     fs::write(&schema, YAML).expect("write schema");
     let output = dir.path().join("rpc");
     write_project(TargetLanguage::Rust, schema, &output);
+    let routes = output.join("routes.rs");
+    let code = fs::read_to_string(&routes).expect("the routes");
+    fs::write(&routes, code + RUST_LOG_TEST).expect("write the routes");
     let library = as_one_library(&output) + RUST_TESTS;
     QualityValidator::new(TargetLanguage::Rust)
         .run_rust_tests(&library)

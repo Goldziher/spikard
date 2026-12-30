@@ -33,7 +33,7 @@ def field(**_options: Any) -> Any:
 
 def convert(value: dict[str, Any], *, type: Any, dec_hook: Any = None) -> Any:  # noqa: A002, ARG001
     if "refused" in value:
-        raise ValidationError("refused by the stand-in")
+        raise ValidationError("refused by the stand-in - at `$.refused`")
     return SimpleNamespace(**value)
 
 

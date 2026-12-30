@@ -17,7 +17,9 @@ module Dry
     def self.respond_to_missing?(*) = true
 
     def initialize(values)
-      raise Error, "refused by the stand-in" if values.key?(:refused)
+      if values.key?(:refused)
+        raise Error, "true (TrueClass) has invalid type for :refused violates constraints (the stand-in)"
+      end
 
       @values = values
     end
