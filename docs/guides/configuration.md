@@ -73,7 +73,10 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 - `stream_idle_timeout_ms` – how long a response stream, an SSE stream or a WebSocket connection may stay silent. Then
   it closes. Keep-alive comments, pings and pongs do not count. A connection also closes when the client takes no data of
   a response for that long
-- `max_connections` – how many connections may be open at the same time. Further ones wait
+- `max_connections` – how many connections may be open at the same time, 20,000 by default. A further client is not
+  refused: the server does not accept its connection until another one closes, so it waits in the backlog of the
+  operating system. A WebSocket or SSE connection counts for as long as it is open. `0` turns the limit off. The limit of
+  the process on open files, which `ulimit -n` shows, applies too and is often lower
 - `shutdown_timeout_ms` – how long a stop waits for open requests and background tasks. Then it aborts them. See
   [Stopping a server](../concepts/runtime.md#stopping-a-server)
 - `stop_accept_window_ms` – how long the server accepts connections after it was told to stop. Use it behind a load
@@ -97,7 +100,7 @@ A limit that you do not set has its default, and `0` turns it off:
 | `response_headers_timeout_ms` | 30,000 |
 | `stream_idle_timeout_ms` | 60,000 |
 | `shutdown_timeout_ms` | 30,000 |
-| `max_connections` | no limit |
+| `max_connections` | 20,000 |
 | `stop_accept_window_ms` | 0, or 1,000 with `health` |
 
 `ServerConfig::development()` has larger limits, sends the cause of a failure to the client and logs a warning at startup.

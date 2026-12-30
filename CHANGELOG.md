@@ -130,6 +130,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Rust (`unstable-grpc`): removed `GrpcHandler::rpc_mode`. `GrpcService::method` sets the mode. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#grpc-in-rust))
 - `ServerConfig::enable_http_trace` and the trace layer of tower-http are gone. The server opens one `tracing` span, `http.server.request`, for every request, also for one that a limit or a timeout refuses. It has the method, the route template, the status, the duration, the request ID and the trace ID. It replaces the span `http.request`, whose field `request_id` is now `http.request.id`. `spikard_http::telemetry::names` has the names. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
 - The spans `resolve_dependencies`, `cleanup_dependencies` and `call` are gone. `spikard.dependencies` and `spikard.handler` take their place; the cleanup has no span. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
+- `ServerConfig::max_connections` is 20,000 by default; it had no limit. At the limit a new client waits until another connection closes. Set it to 0 for no limit. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
 
 ### Added
 
