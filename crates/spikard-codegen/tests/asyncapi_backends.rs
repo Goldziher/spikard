@@ -2,6 +2,8 @@
 //!
 //! `matrix_snapshots` compares the whole files with their snapshots.
 
+#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,8 +53,7 @@ fn file<'a>(project: &'a Project, name: &str) -> &'a str {
         .files
         .iter()
         .find(|file| file.name == name)
-        .map(|file| file.code.as_str())
-        .unwrap_or_else(|| panic!("no file {name}"))
+        .map_or_else(|| panic!("no file {name}"), |file| file.code.as_str())
 }
 
 /// The file with the tests.
@@ -649,9 +650,9 @@ fn an_open_channel_that_overlaps_an_unchecked_one_has_no_code() {
 #[test]
 fn channels_with_one_route_share_the_refusal_for_an_overlap() {
     const START: &str = "the address overlaps";
-    let rest = "/rooms/{*rest}";
+    let catch_all = "/rooms/{*rest}";
     let id = "/rooms/{id}";
-    for (a, b, overlapping, sibling) in [(rest, id, "a", "b"), (id, rest, "b", "a")] {
+    for (a, b, overlapping, sibling) in [(catch_all, id, "a", "b"), (id, catch_all, "b", "a")] {
         let mut source = neighbours(a, b);
         source["channels"]["c"]["address"] = json!("/rooms/public/log");
         protect(&mut source, "onC", "bearer");

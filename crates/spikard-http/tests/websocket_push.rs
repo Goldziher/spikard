@@ -1,5 +1,7 @@
 //! A handler sends when it wants to, knows the request of its connection, and is not shared with another one.
 
+#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
+
 #[path = "common/raw_http.rs"]
 #[allow(dead_code, reason = "no test here repeats a request")]
 mod raw_http;

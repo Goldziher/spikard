@@ -171,6 +171,8 @@ crates/spikard-wasm/pkg/
 crates/extensions/
 packages/node/index.d.ts
 packages/node/index.js
+# alef writes a second copy of crates/spikard-node/service.ts here; no package contains it.
+/packages/node/@spikard/node/service.ts
 packages/wasm/runtime/
 packages/php/var/*
 packages/ruby/.simplecov

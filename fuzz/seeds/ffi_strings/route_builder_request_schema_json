@@ -1,0 +1,2 @@
+route_builder_request_schema_json
+{"type":"object","properties":{"id":{"type":"integer","source":"path"}}}

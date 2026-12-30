@@ -1,4 +1,4 @@
-//! The Elixir preview for OpenAPI: recursive schemas, type names and parameters, and what it reports.
+//! The Elixir preview for `OpenAPI`: recursive schemas, type names and parameters, and what it reports.
 
 use spikard_cli::codegen::{DtoConfig, TargetLanguage, generate_from_openapi};
 use spikard_codegen::backend::Generated;
@@ -120,7 +120,7 @@ fn the_schema_of_a_body_has_the_components_it_refers_to() {
 #[test]
 fn bodies_with_a_reference_that_does_not_resolve_are_reported() {
     let generated = openapi(
-        r##"
+        r#"
 openapi: 3.0.3
 info: { title: Outside, version: 1.0.0 }
 paths:
@@ -137,7 +137,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "shared.yaml#/Note" }
-"##,
+"#,
     );
     let operation = "/paths/~1notes/post";
     assert_reported(
@@ -240,7 +240,7 @@ components:
 #[test]
 fn a_union_is_any_term_and_an_all_of_is_a_map() {
     let code = openapi(
-        r#"
+        r"
 openapi: 3.1.0
 info: { title: Unions, version: 1.0.0 }
 paths: {}
@@ -250,7 +250,7 @@ components:
     Either: { anyOf: [{ type: string }, { type: integer }] }
     Mixed: { type: [string, integer] }
     Combined: { allOf: [{ type: object }, { type: object }] }
-"#,
+",
     )
     .code;
     assert_contains(

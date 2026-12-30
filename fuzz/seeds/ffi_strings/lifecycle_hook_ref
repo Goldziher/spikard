@@ -1,0 +1,2 @@
+lifecycle_hook_ref
+{"name": "h", "handler": "f", "config": {"a": 1}}

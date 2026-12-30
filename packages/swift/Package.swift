@@ -1,7 +1,12 @@
 // swift-tools-version: 6.2
+// Spikard for Swift is experimental (Tier 3, ADR 0026): any release may break it.
 import PackageDescription
 import Foundation
 
+// The manifest for development in this repository. It links the archive that cargo built, with unsafe
+// flags, so SwiftPM refuses it as a versioned dependency. The published manifest is `Package.swift`
+// at the repository root.
+//
 // NOTE: Run `cargo build -p spikard-swift` and then rerun `alef generate`
 // before `swift build`. Alef materializes the swift-bridge Swift/C outputs into
 // Sources/RustBridge and Sources/RustBridgeC when the Cargo build output exists.
@@ -14,7 +19,7 @@ import Foundation
 let rustTargetDir = (#filePath as NSString).deletingLastPathComponent.appending("/../../target")
 
 // Resolve the static archive for a Rust crate explicitly, preferring `release` over `debug`.
-// `crates/spikard-swift` and the FFI crate both build `crate-type = ["cdylib", "staticlib"]`,
+// `spikard-swift` builds `crate-type = ["cdylib", "staticlib"]`,
 // so `target/{release,debug}` holds both `lib<name>.a` and `lib<name>.dylib`. A bare
 // `.linkedLibrary("<name>")` / `-l<name>` lets the linker pick between them, and ld64 prefers
 // the `.dylib` when both sit in the same search directory — but that dylib was built with
@@ -31,7 +36,7 @@ func resolvedStaticLib(_ name: String) -> String {
 let package = Package(
   name: "Spikard",
   platforms: [
-    .macOS(.v26),
+    .macOS(.v13),
     .iOS(.v16),
   ],
   products: [
@@ -48,13 +53,11 @@ let package = Package(
     ),
     // RustBridge: Swift wrapper around the Rust static library.
     // Depends on RustBridgeC so the generated Swift files can use the C types.
-    // linkerSettings wire the Rust staticlibs (libspikard_swift.a and libspikard_ffi.a)
-    // produced by `cargo build -p spikard-swift` and the FFI crate so
-    // `swift build` / `swift test` can resolve the `__swift_bridge__$*` and FFI C symbols.
-    // Explicit absolute paths (see `resolvedStaticLib` above) are used instead of
-    // `.linkedLibrary(...)` so the linker cannot substitute the sibling `.dylib` artifacts.
-    // The FFI library is needed because the generated Swift service API code (App.swift)
-    // calls FFI functions directly via @_silgen_name declarations.
+    // linkerSettings wire the Rust staticlib (libspikard_swift.a) produced by
+    // `cargo build -p spikard-swift` so `swift build` / `swift test` can resolve the
+    // `__swift_bridge__$*` symbols. An explicit absolute path (see `resolvedStaticLib` above)
+    // is used instead of `.linkedLibrary(...)` so the linker cannot substitute the sibling
+    // `.dylib` artifact.
     .target(
       name: "RustBridge",
       dependencies: ["RustBridgeC"],
@@ -67,8 +70,7 @@ let package = Package(
       swiftSettings: [.swiftLanguageMode(.v5)],
       linkerSettings: [
         .unsafeFlags([
-          resolvedStaticLib("spikard_swift"),
-          resolvedStaticLib("spikard_ffi"),
+          resolvedStaticLib("spikard_swift")
         ]),
         // The Rust staticlib records native-library dependencies (e.g. `lzma-sys`
         // via the archive/`xz2` path emits `cargo:rustc-link-lib`) that cargo would
@@ -99,9 +101,13 @@ let package = Package(
     .target(
       name: "Spikard", dependencies: ["RustBridge"],
       path: "Sources/Spikard",
-      exclude: ["LICENSE"]),
+      // ConfiguredApp.swift replaces App.swift; see crates/spikard-alef-ext/src/emit/swift.rs.
+      exclude: ["LICENSE", "App.swift"]),
+    .executableTarget(
+      name: "Demo", dependencies: ["Spikard"],
+      path: "Examples/Demo"),
     .testTarget(
-      name: "SpikardTests", dependencies: ["Spikard"],
+      name: "SpikardTests", dependencies: ["Spikard", "RustBridge"],
       path: "Tests/SpikardTests"),
   ]
 )

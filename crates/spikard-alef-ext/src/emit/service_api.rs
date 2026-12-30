@@ -3,8 +3,9 @@
 //! alef writes `service.rs` in a later stage that calls no extension hook
 //! (`generate_service_api_impl` in alef), so a rewrite of that file is not possible. `lib.rs`
 //! does pass through `transform_emitted_files`. This module renders the same service glue, adds it
-//! under another file name, and points the `service` module in `lib.rs` at it. alef still writes its
-//! own `service.rs`, but no crate compiles it.
+//! under another file name, and points the `service` module in `lib.rs` at it. No crate compiles
+//! alef's own `service.rs`. For the C ABI crate a hand-owned file without code takes its place;
+//! `[workspace.ownership]` in `alef.toml` lists it, so alef does not write it.
 
 use super::rewrite::replace_exactly;
 use alef::cli::registry::try_get_backend;
@@ -84,7 +85,7 @@ pub(super) fn render_named(
 }
 
 /// Add `service` under [`SERVICE_FILE`] and redirect the module declaration in the `lib.rs` beside it.
-fn install(mut service: GeneratedFile, files: &mut Vec<GeneratedFile>) -> Result<()> {
+pub(super) fn install(mut service: GeneratedFile, files: &mut Vec<GeneratedFile>) -> Result<()> {
     let lib: PathBuf = service.path.with_file_name("lib.rs");
     replace_exactly(files, &lib, ALEF_MODULE, MODULE, 1)?;
     service.path.set_file_name(SERVICE_FILE);
@@ -92,12 +93,76 @@ fn install(mut service: GeneratedFile, files: &mut Vec<GeneratedFile>) -> Result
     Ok(())
 }
 
+/// An `App` with a `route` registration and a `run` entrypoint, for the tests of the emitters.
+#[cfg(test)]
+pub(super) fn surface_with_route() -> ApiSurface {
+    use alef::core::ir::{
+        EntrypointDef, EntrypointKind, HandlerContractDef, MethodDef, RegistrationDef, ServiceDef, TypeRef,
+    };
+
+    ApiSurface {
+        crate_name: "spikard".to_owned(),
+        services: vec![ServiceDef {
+            name: "App".to_owned(),
+            rust_path: "spikard::App".to_owned(),
+            constructor: MethodDef {
+                name: "new".to_owned(),
+                is_static: true,
+                ..MethodDef::default()
+            },
+            configurators: Vec::new(),
+            registrations: vec![RegistrationDef {
+                method: "route".to_owned(),
+                callback_param: "handler".to_owned(),
+                callback_contract: "Handler".to_owned(),
+                ..RegistrationDef::default()
+            }],
+            entrypoints: vec![EntrypointDef {
+                method: "run".to_owned(),
+                kind: EntrypointKind::Run,
+                is_async: true,
+                params: Vec::new(),
+                return_type: TypeRef::Unit,
+                error_type: None,
+                doc: String::new(),
+            }],
+            doc: String::new(),
+            cfg: None,
+        }],
+        handler_contracts: vec![HandlerContractDef {
+            trait_name: "Handler".to_owned(),
+            rust_path: "spikard::Handler".to_owned(),
+            dispatch: MethodDef::default(),
+            optional_methods: Vec::new(),
+            wire_request_type: Some("RequestData".to_owned()),
+            wire_response_type: Some("Response".to_owned()),
+            dispatch_extra_params: Vec::new(),
+            wire_param_name: None,
+            dispatch_return_type: Some("spikard::HandlerResult".to_owned()),
+            response_adapter: Some("spikard::handler_result_from_response".to_owned()),
+            doc: String::new(),
+        }],
+        ..ApiSurface::default()
+    }
+}
+
+/// The same `App` without a registration or a handler contract.
+#[cfg(test)]
+pub(super) fn surface_with_app() -> ApiSurface {
+    let mut api = surface_with_route();
+    api.handler_contracts.clear();
+    for service in &mut api.services {
+        service.registrations.clear();
+    }
+    api
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ALEF_SERVICE_FILE, crate_config, install, render_named, take_over};
+    use super::{ALEF_SERVICE_FILE, crate_config, install, render_named, surface_with_app, take_over};
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
-    use alef::core::ir::{ApiSurface, EntrypointDef, EntrypointKind, MethodDef, ServiceDef, TypeRef};
+    use alef::core::ir::ApiSurface;
     use std::path::{Path, PathBuf};
 
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
@@ -107,35 +172,6 @@ mod tests {
             path: PathBuf::from(path),
             content: content.to_owned(),
             generated_header: false,
-        }
-    }
-
-    fn surface_with_app() -> ApiSurface {
-        ApiSurface {
-            crate_name: "spikard".to_owned(),
-            services: vec![ServiceDef {
-                name: "App".to_owned(),
-                rust_path: "spikard::App".to_owned(),
-                constructor: MethodDef {
-                    name: "new".to_owned(),
-                    is_static: true,
-                    ..MethodDef::default()
-                },
-                configurators: Vec::new(),
-                registrations: Vec::new(),
-                entrypoints: vec![EntrypointDef {
-                    method: "run".to_owned(),
-                    kind: EntrypointKind::Run,
-                    is_async: true,
-                    params: Vec::new(),
-                    return_type: TypeRef::Unit,
-                    error_type: None,
-                    doc: String::new(),
-                }],
-                doc: String::new(),
-                cfg: None,
-            }],
-            ..ApiSurface::default()
         }
     }
 

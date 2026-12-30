@@ -9,7 +9,7 @@ $port = (int) (getenv('PORT') ?: 8000);
 $app = new App();
 $app->config(ServerConfig::from_json(json_encode(['port' => $port])));
 
-$app->post('/sum', Numbers::class, Calculator::add(...));
+$app->post('/sum', Calculator::add(...), body: Numbers::class);
 
 $app->run();
 ```

@@ -3,13 +3,14 @@ description: Build an HTTP service with Spikard in Python, TypeScript, Ruby or R
 license: MIT
 metadata:
     author: spikard
+    version: "0.18.0"
 name: spikard
 ---
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:53159be226a791d4baa5ef492320e61d5e8cec294641d0b5be6560b44127de54
-Source-Hash: blake3:20c089022da840c805ae014b658b2c26d62bcebee4c0fdb6129680d3414b2c9e
+Content-Hash: blake3:9ac0993e16782e0d2b6aacda2996e6af1e77fa4afa8c341d2bfe94774ef8ffbb
+Source-Hash: blake3:254c9c3e9bda5c95a10c653459a3bb5999213aaac072757c667c6e643a020f4b
 Schema-Version: v1
 -->
 
@@ -67,7 +68,7 @@ Lifecycle hooks, dependency injection, server-sent events and WebSocket handlers
 
 ## Start from an API schema
 
-Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. It says which generated code runs with the current packages. The project of `spikard init` does not run in most languages. Edit only the handler file of the generated code: the next run replaces the others.
+Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. It says which generated code runs with the current packages. Edit only the handler file of the generated code: the next run replaces the others.
 
 - [references/codegen.md](references/codegen.md): the commands, their options, the errors and the state of the generated code
 - [references/mcp-tools.md](references/mcp-tools.md): the same operations as MCP tools, with their parameters

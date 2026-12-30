@@ -1,0 +1,2 @@
+jwt_config
+{"algorithm": "HS256", "key": {"type": "secret", "secret": "s"}, "issuer": "i"}

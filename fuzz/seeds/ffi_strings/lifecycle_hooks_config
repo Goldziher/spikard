@@ -1,0 +1,2 @@
+lifecycle_hooks_config
+{"on_request": [{"name": "h", "handler": "f"}]}

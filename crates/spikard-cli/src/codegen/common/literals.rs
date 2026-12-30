@@ -20,8 +20,8 @@ mod tests {
     use super::{graphql_string, typescript_object_key};
 
     #[test]
-    fn a_graphql_string_escapes_quotes_backslashes_and_line_breaks() {
-        assert_eq!(graphql_string("a \"b\" \\d\n"), r#""a \"b\" \\d\n""#);
+    fn graphql_strings_escape_quotes_backslashes_and_line_breaks() {
+        assert_eq!(graphql_string("say \"hi\"\\\n\tyou"), r#""say \"hi\"\\\n\tyou""#);
     }
 
     #[test]

@@ -1,0 +1,2 @@
+response
+{"content": {"a": 1}, "status_code": 200, "headers": {"a": "b"}}

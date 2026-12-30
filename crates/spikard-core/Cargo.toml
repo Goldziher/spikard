@@ -37,7 +37,7 @@ uuid = { version = "1.30", features = ["js"] }
 
 [dev-dependencies]
 criterion.workspace = true
-proptest = { version = "1.12", default-features = false, features = ["std"] }
+proptest.workspace = true
 tokio-test = "0.4"
 
 [[bench]]

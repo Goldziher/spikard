@@ -1,0 +1,2 @@
+app_routes
+/items/{id:int}

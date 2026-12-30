@@ -69,6 +69,8 @@ mod tests {
             skip: None,
             env: None,
             setup: Vec::new(),
+            repeat: None,
+            follow_up: Vec::new(),
             call: None,
             input: serde_json::Value::Null,
             config: None,

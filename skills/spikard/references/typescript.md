@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:d20f71721040b6b574d050335a894e0275df219373d46edc09965e87dd7cdf71
-Source-Hash: blake3:20c089022da840c805ae014b658b2c26d62bcebee4c0fdb6129680d3414b2c9e
+Content-Hash: blake3:9d28c1ad05f8ac5ce51a3bf0f0a79e6fcdb274fdcdb917ee7b5941be51017017
+Source-Hash: blake3:254c9c3e9bda5c95a10c653459a3bb5999213aaac072757c667c6e643a020f4b
 Schema-Version: v1
 -->
 
@@ -32,7 +32,6 @@ await app.run();
 - `app.get`, `app.post`, `app.put`, `app.patch`, `app.delete`, `app.head` and `app.options` take the path, an optional configuration of the route, and the handler.
 - The handler gets one request with `body`, `params`, `query`, `headers` and `cookies`. Path and query parameters are strings: convert and check them.
 - It returns `{ statusCode, content, headers }`. Every field is optional, and the status is 200 by default. A value without `content` gives an empty body.
-- The type declarations of the package describe another class `App`, without `get`, `post`, `config` and `run`. `tsc` reports these names as errors, but Node.js runs the program. Do not change a working program because of these errors.
 
 ## Validation
 

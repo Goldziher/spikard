@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
+
+namespace Spikard;
+
+/// <summary>
+/// Makes a handler answer with an RFC 9457 problem.
+/// </summary>
+public class SpikardHttpException : SpikardException
+{
+    private const string ProblemContentType = "{{ problem_content_type }}";
+    private const int FirstErrorStatus = 400;
+    private const int LastErrorStatus = 599;
+
+    private static readonly Dictionary<int, (string Code, string TypeUri, string Title)> Problems = new()
+    {
+{% for problem in problems %}
+        [{{ problem.status }}] = ("{{ problem.code }}", "{{ problem.type_uri }}", "{{ problem.title }}"),
+{% endfor %}
+    };
+
+    /// <summary>Creates an exception for a problem with this status.</summary>
+    /// <param name="statusCode">The HTTP status, from 400 to 599.</param>
+    /// <param name="detail">Explains this occurrence. The client receives it.</param>
+    /// <param name="innerException">The cause. The client does not receive it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The status is not an error status.</exception>
+    public SpikardHttpException(int statusCode, string? detail = null, Exception? innerException = null)
+        : base(detail ?? $"HTTP {statusCode}", innerException!)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(statusCode, FirstErrorStatus);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(statusCode, LastErrorStatus);
+        StatusCode = statusCode;
+        Detail = detail;
+    }
+
+    /// <summary>The HTTP status of the response.</summary>
+    public int StatusCode { get; }
+
+    /// <summary>Explains this occurrence. The client receives it.</summary>
+    public string? Detail { get; }
+
+    /// <summary>Further members of the problem. They cannot replace a standard member.</summary>
+    public IReadOnlyDictionary<string, object?> Extensions { get; init; } = new Dictionary<string, object?>();
+
+    private string ReasonPhrase()
+    {
+        using var response = new HttpResponseMessage((HttpStatusCode)StatusCode);
+        return response.ReasonPhrase ?? $"HTTP {StatusCode}";
+    }
+
+    internal Response ToResponse()
+    {
+        var (code, typeUri, title) = Problems.TryGetValue(StatusCode, out var registered)
+            ? registered
+            : ("about_blank", "about:blank", ReasonPhrase());
+        var problem = new Dictionary<string, object?>(Extensions)
+        {
+            ["type"] = typeUri,
+            ["title"] = title,
+            ["status"] = StatusCode,
+            ["code"] = code,
+        };
+        problem.Remove("detail");
+        if (Detail is not null)
+        {
+            problem["detail"] = Detail;
+        }
+        return new Response
+        {
+            StatusCode = (ushort)StatusCode,
+            Content = JsonSerializer.SerializeToElement(problem),
+            Headers = new Dictionary<string, string> { ["content-type"] = ProblemContentType },
+        };
+    }
+}

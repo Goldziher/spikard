@@ -132,12 +132,12 @@ impl RenderedFile {
     /// same directory that are [`RenderedFile::covered_by`] this one.
     #[must_use]
     pub fn json_object_covering(path: PathBuf, description: String, json: &str, files: &[&str]) -> Self {
+        let json = &with_unix_line_endings(json);
         let covered = if files.is_empty() {
             String::new()
         } else {
             format!(",\n  \"{JSON_COVERED}\": {}", serde_json::json!(files))
         };
-        let json = &with_unix_line_endings(json);
         let members = json.trim_start().strip_prefix('{').unwrap_or(json);
         let separator = if members.trim() == "}" { "\n" } else { "," };
         Self {

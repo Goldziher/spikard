@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace Spikard.E2e;
+
+/// <summary>Sends the request of a fixture to <c>SUT_URL</c> and checks the response.</summary>
+internal static class FixtureRequest
+{
+    // Nothing is followed, decoded or added, so that a test sees what the server sent.
+    private static readonly HttpClient Client = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        UseProxy = false,
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(30),
+    };
+
+    // Headers whose value is a comma-separated list without an order.
+    private static readonly HashSet<string> ListHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "access-control-allow-headers",
+        "access-control-allow-methods",
+        "access-control-expose-headers",
+        "connection",
+        "vary",
+    };
+
+    private static readonly Lazy<Dictionary<string, JsonElement>> Fixtures = new(() =>
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "server", "requests.json");
+        return JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllBytes(path))
+            ?? throw new InvalidOperationException($"{path} has no fixtures");
+    });
+
+    internal static async Task CheckAsync(string id)
+    {
+        var baseUrl = Environment.GetEnvironmentVariable("SUT_URL");
+        if (string.IsNullOrEmpty(baseUrl))
+        {
+            throw new InvalidOperationException("SUT_URL is not set, so there is no server to test");
+        }
+        var fixture = Fixtures.Value[id];
+        for (var count = fixture.GetProperty("warmup").GetInt32(); count > 0; count--)
+        {
+            using var warmup = await SendAsync(baseUrl, fixture);
+            Assert.True(warmup.IsSuccessStatusCode, $"warm-up request answered {(int)warmup.StatusCode}");
+        }
+
+        using var response = await SendAsync(baseUrl, fixture);
+        Assert.Equal(fixture.GetProperty("status").GetInt32(), (int)response.StatusCode);
+        foreach (var header in fixture.GetProperty("response_headers").EnumerateObject())
+        {
+            CheckHeader(response, header.Name, header.Value.GetString() ?? "");
+        }
+        await CheckBodyAsync(response, fixture);
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(string baseUrl, JsonElement fixture)
+    {
+        // The path goes out as the fixture spells it. Uri would otherwise resolve dots and escapes.
+        var uri = new Uri(
+            baseUrl + fixture.GetProperty("path").GetString(),
+            new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+        using var request = new HttpRequestMessage(
+            new HttpMethod(fixture.GetProperty("method").GetString() ?? ""), uri);
+        if (fixture.GetProperty("body").GetString() is { } body)
+        {
+            request.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+        }
+        foreach (var header in fixture.GetProperty("headers").EnumerateObject())
+        {
+            var value = header.Value.GetString();
+            if (!request.Headers.TryAddWithoutValidation(header.Name, value))
+            {
+                request.Content ??= new ByteArrayContent([]);
+                Assert.True(request.Content.Headers.TryAddWithoutValidation(header.Name, value), header.Name);
+            }
+        }
+        return await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+    }
+
+    private static void CheckHeader(HttpResponseMessage response, string name, string expected)
+    {
+        var values = response.Headers
+            .Concat(response.Content.Headers)
+            .Where(header => header.Key.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(header => header.Value)
+            .ToList();
+        if (expected == "<<absent>>")
+        {
+            Assert.True(values.Count == 0, $"{name} must be absent, but is {string.Join(", ", values)}");
+            return;
+        }
+        Assert.True(values.Count > 0, $"{name} is absent");
+        switch (expected)
+        {
+            case "<<present>>":
+                break;
+            case "<<uuid>>":
+                Assert.True(values.All(value => Guid.TryParseExact(value, "D", out _)), $"{name} is not a UUID");
+                break;
+            default:
+                var actual = string.Join(", ", values);
+                if (name.Equals("content-type", StringComparison.OrdinalIgnoreCase) && !expected.Contains(';'))
+                {
+                    // The fixture names a media type only. The server may add a parameter such as the charset.
+                    actual = actual.Split(';', 2)[0].TrimEnd();
+                }
+                Assert.True(
+                    Comparable(name, expected) == Comparable(name, actual),
+                    $"{name} is {actual}, expected {expected}");
+                break;
+        }
+    }
+
+    // The tokens of a list header in one order, or the value of any other header as it is.
+    private static string Comparable(string name, string value)
+    {
+        if (!ListHeaders.Contains(name))
+        {
+            return value;
+        }
+        // Only the methods are case-sensitive.
+        var list = name.Equals("access-control-allow-methods", StringComparison.OrdinalIgnoreCase)
+            ? value
+            : value.ToLowerInvariant();
+        return string.Join(
+            ", ",
+            list.Split(',', StringSplitOptions.TrimEntries).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    private static async Task CheckBodyAsync(HttpResponseMessage response, JsonElement fixture)
+    {
+        var exact = fixture.GetProperty("response_body");
+        var partial = fixture.GetProperty("partial_body");
+        var messages = fixture.GetProperty("validation_messages");
+        if (exact.ValueKind == JsonValueKind.Null
+            && partial.ValueKind == JsonValueKind.Null
+            && messages.GetArrayLength() == 0)
+        {
+            return;
+        }
+        var text = await ReadTextAsync(response);
+        if (exact.ValueKind == JsonValueKind.String)
+        {
+            Assert.Equal(exact.GetString(), text);
+        }
+        else if (exact.ValueKind != JsonValueKind.Null)
+        {
+            CheckJson(exact, JsonSerializer.Deserialize<JsonElement>(text), "body");
+        }
+        if (partial.ValueKind == JsonValueKind.Object)
+        {
+            var body = JsonSerializer.Deserialize<JsonElement>(text);
+            foreach (var field in partial.EnumerateObject())
+            {
+                Assert.True(body.TryGetProperty(field.Name, out var actual), $"{field.Name} is missing in {text}");
+                CheckJson(field.Value, actual, field.Name);
+            }
+        }
+        foreach (var message in messages.EnumerateArray())
+        {
+            Assert.Contains(message.GetString() ?? "", text, StringComparison.Ordinal);
+        }
+    }
+
+    private static void CheckJson(JsonElement expected, JsonElement actual, string name) =>
+        Assert.True(
+            JsonElement.DeepEquals(expected, actual),
+            $"{name} differs. Expected {expected.GetRawText()}, got {actual.GetRawText()}");
+
+    private static async Task<string> ReadTextAsync(HttpResponseMessage response)
+    {
+        await using var raw = await response.Content.ReadAsStreamAsync();
+        var encoding = response.Content.Headers.ContentEncoding.SingleOrDefault();
+        await using Stream decoded = encoding switch
+        {
+            null => raw,
+            "gzip" => new GZipStream(raw, CompressionMode.Decompress),
+            "br" => new BrotliStream(raw, CompressionMode.Decompress),
+            _ => throw new InvalidOperationException($"unknown content encoding {encoding}"),
+        };
+        using var reader = new StreamReader(decoded, Encoding.UTF8);
+        return await reader.ReadToEndAsync();
+    }
+}

@@ -55,4 +55,11 @@
           CopyToOutputDirectory="PreserveNewest"
           Link="%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- alef writes a suite that talks to its mock server. The tests in server/ run against the binding
+       instead. -->
+  <ItemGroup>
+    <Compile Remove="TestSetup.cs;tests/**/*.cs" />
+    <None Update="server/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

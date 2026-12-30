@@ -20,7 +20,7 @@ fn corpus() -> Vec<Value> {
 }
 
 /// The middleware that makes the framework answer with `status`, for a status no other setting explains.
-fn middleware_behind(status: u64) -> &'static [&'static str] {
+const fn middleware_behind(status: u64) -> &'static [&'static str] {
     match status {
         401 => &["jwt_auth", "api_key_auth", "lifecycle_hooks"],
         403 => &["authorization", "cors", "lifecycle_hooks"],

@@ -13,6 +13,9 @@ on:
         type: boolean
         default: false
 
+# ~keep check_release_flow.py checks that every job declares its permissions and that each one that can publish runs in the
+# ~keep `plugins` or the `pypi` environment. The `release` environment is for tags only, and a run with plugins-only
+# ~keep starts from main.
 permissions: {}
 
 concurrency:
@@ -21,10 +24,11 @@ concurrency:
 
 jobs:
   package:
-    permissions:
-      contents: write
+    name: Package the plugins
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,8 +82,42 @@ jobs:
           tar --sort=name --mtime="@$(git show -s --format=%ct HEAD)" \
             --owner=0 --group=0 --numeric-owner -cf - -C dist/plugin . | gzip -n > "$bundle"
           (cd dist && sha256sum "$(basename "$bundle")") > "$bundle.sha256"
-      - name: Attach verified plugin archive and metadata
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !inputs.plugins-only }}
+        with:
+          name: plugin-archive
+          path: |
+            dist/*-plugins-*.tar.gz
+            dist/*-plugins-*.tar.gz.sha256
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  # ~keep Only this job can write to the repository, and it runs no script of the checkout.
+  attach-archive:
+    name: Attest the archive and attach it to the release
+    needs: package
+    if: ${{ !inputs.plugins-only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: plugins
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugin-archive
+          path: dist
+      - name: Check the archive
+        working-directory: dist
+        run: sha256sum --check --strict ./*.sha256
+      - name: Attest the archive
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*-plugins-*.tar.gz
+      - name: Attach the archive and its checksum
         uses: xberg-io/actions/upload-release-assets@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tag: ${{ inputs.tag }}
@@ -92,7 +130,7 @@ jobs:
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: release
+    environment: plugins
     permissions:
       contents: read
       id-token: write
@@ -138,9 +176,6 @@ jobs:
             } else if (!files.includes(resource.replace(/^\.\//, ''))) {
               throw new Error(`Declared package file was not packed: ${resource}`);
             }
-          }
-          if (pkg.files.includes('scripts/') && !files.includes('scripts/mcp-launch.sh')) {
-            throw new Error('The packaged MCP launcher is missing');
           }
           for (const skill of pkg.pi.skills) {
             if (!files.includes(`${skill.replace(/^\.\//, '')}/SKILL.md`)) throw new Error(`Missing installed skill: ${skill}`);
@@ -205,7 +240,7 @@ jobs:
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: release
+    environment: pypi
     permissions:
       contents: read
       id-token: write
@@ -257,7 +292,7 @@ jobs:
 
   plugin-release-report:
     name: Verify all plugin distribution jobs succeeded
-    needs: [package, publish-plugin-opencode, publish-plugin-hermes]
+    needs: [package, attach-archive, publish-plugin-opencode, publish-plugin-hermes]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -266,6 +301,7 @@ jobs:
     steps:
       - name: Reject failed or skipped plugin distribution jobs
         env:
+          PLUGINS_ONLY: ${{ inputs.plugins-only }}
           RESULTS_JSON: ${{ toJSON(needs) }}
         run: |
           python3 - <<'PYCODE'
@@ -273,11 +309,13 @@ jobs:
           import os
 
           results = json.loads(os.environ['RESULTS_JSON'])
-          expected = {'package', 'publish-plugin-opencode', 'publish-plugin-hermes'}
-          if set(results) != expected:
-              raise SystemExit('Expected exactly three plugin distribution jobs')
-          failed = [name for name, job in results.items() if job['result'] != 'success']
+          expected = dict.fromkeys(results, 'success')
+          if os.environ['PLUGINS_ONLY'] == 'true':
+              expected['attach-archive'] = 'skipped'
+          if set(expected) != {'package', 'attach-archive', 'publish-plugin-opencode', 'publish-plugin-hermes'}:
+              raise SystemExit('Expected exactly four plugin distribution jobs')
+          failed = [name for name, job in results.items() if job['result'] != expected[name]]
           if failed:
               raise SystemExit(f"Incomplete plugin distribution: {', '.join(failed)}")
-          print('Verified 3/3 plugin distribution jobs succeeded')
+          print(f'Verified {len(results)} plugin distribution jobs')
           PYCODE

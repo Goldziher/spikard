@@ -41,10 +41,11 @@ jobs:
       pull-requests: read
     # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
     outputs:
+      native: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
-      ffi: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       ffi-bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       support-matrix: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
+      java-windows: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.java-windows }}
       examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
       audit: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.audit }}
     steps:
@@ -77,12 +78,29 @@ jobs:
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"
               - "scripts/ci/python/ci_ok.py"
+              - "scripts/ci/python/native_build.py"
               - "scripts/ci/python/package_tests.py"
+              - "scripts/check_jvm_artifacts.py"
               - "scripts/ci/python/docs_facts.py"
               - "scripts/ci/python/docs_support*"
               - "platforms.toml"
               - "docs/reference/api-*.md"
               - "templates/readme/partials/tier.md.jinja"
+              - ".github/workflows/ci-bindings.yaml"
+            java-windows:
+              - "crates/spikard/**"
+              - "crates/spikard-core/**"
+              - "crates/spikard-ffi/**"
+              - "crates/spikard-graphql/**"
+              - "crates/spikard-http/**"
+              - "packages/java/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
+              - "scripts/ci/python/package_tests.py"
               - ".github/workflows/ci-bindings.yaml"
             examples:
               - "crates/spikard/**"
@@ -120,22 +138,60 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-bindings.yaml"
 
+  # ~keep The C library and the mock server of the E2E suites contain the core. Most Linux legs need one or
+  # ~keep both of them, so one job compiles them. The runner is the older of the two images the legs use,
+  # ~keep because a program does not start on a glibc older than the one it was linked with.
+  native:
+    name: Build the shared native code
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: bindings-native
+          use-sccache: "true"
+
+      - name: Build the C library and the mock server
+        run: python3 scripts/ci/python/native_build.py ffi mock-server
+
+      # ~keep upload-artifact fails only when none of the paths exists.
+      - name: Check that every file was built
+        env:
+          SPIKARD_PREBUILT: "1"
+        run: python3 scripts/ci/python/native_build.py ffi mock-server
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bindings-native
+          path: |
+            target/release/libspikard_ffi.so
+            target/release/libspikard_ffi.a
+            e2e/rust/target/release/mock-server
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
   # ~keep One job per language, because the package tests and the generated E2E suites need the same toolchain and the
   # ~keep same native library. The E2E suites run as committed: `alef verify` in ci-validate.yaml renders them again and
   # ~keep fails when they are stale, so no leg builds the generator.
   # ~keep A leg with `package-tests` runs them through package_tests.py, which prints how many ran and fails when none
-  # ~keep did. A Tier 3 leg has a `build` command instead; the Dart and Zig commands also run the seed test alef
-  # ~keep scaffolds. `check` is a lint or compile check that no other workflow does.
+  # ~keep did. A Tier 3 leg has a `build` command instead, which also runs its package tests. `check` is a lint or
+  # ~keep compile check that no other workflow does.
   # ~keep The names below are the `contract_suites` of binding-gaps.json: their generated suite talks to the mock server
   # ~keep and not to the binding, so its pass does not show that the binding serves HTTP (ADR 0034).
-  # ~keep The legs of `ffi-bindings` below use the C library that `ffi` builds. The others are a job of their own, so that
-  # ~keep they do not wait for it. Both jobs have the same steps.
-  # ~keep The contract suite of Kotlin-Android has no leg and does not run: the support matrix shows "no result" for it.
+  # ~keep The legs that link or load the C library are in `ffi-bindings` below, which has the same steps. The legs here
+  # ~keep take only the mock server from `native`.
   bindings:
     name: &binding-name >-
-      ${{ matrix.language }}${{ contains(fromJSON('["php","csharp","kotlin","dart","zig","wasm"]'), matrix.language)
+      ${{ matrix.language }}${{ contains(fromJSON('["kotlin","kotlin-android","dart","zig","wasm"]'), matrix.language)
       && ' (contract suite)' || '' }}
-    needs: changes
+    needs: [changes, native]
     if: needs.changes.outputs.bindings == 'true'
     runs-on: ${{ matrix.os }}
     # ~keep The limit does not bound the wait for a macOS runner.
@@ -156,6 +212,7 @@ jobs:
             os: ubuntu-latest
             mise-tools: ruby
             package-tests: true
+            check: cd packages/ruby && bundle exec steep check
           - language: php
             # ~keep ubuntu-26.04 ships LLVM 21, whose SSE headers fail ext-php-rs bindgen (clang-sys 1.9).
             os: ubuntu-24.04
@@ -164,23 +221,48 @@ jobs:
             # ~keep `composer run lint` is `poly lint`, whose whole-project phase runs golangci-lint, rubocop, credo and
             # ~keep other tools that this leg does not install. PHP's own checks are all per file, so `--workspace never`
             # ~keep loses none of them.
-            check: cd packages/php && composer run lint -- --workspace never
+            check: cd packages/php && composer run lint -- --workspace never && composer run analyse
           - language: elixir
             os: ubuntu-latest
             timeout-minutes: 60
             package-tests: true
-            check: cd packages/elixir && mix compile --warnings-as-errors
+            check: cd packages/elixir && mix compile --warnings-as-errors && mix dialyzer
           - language: dart
             os: ubuntu-latest
-            build: cd packages/dart && dart pub get && dart test
+            build: |
+              cd packages/dart
+              cargo build --locked --release --manifest-path rust/Cargo.toml
+              export FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR="$PWD/rust/target/release"
+              dart pub get
+              dart analyze
+              dart test
+              dart run example/spikard_example.dart &
+              example=$!
+              trap 'kill "$example"' EXIT
+              curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/hello | grep -F 'Hello, World!'
           - language: swift
             os: macos-26
             timeout-minutes: 60
-            build: cd packages/swift && swift build
+            build: |
+              cd packages/swift
+              swift build
+              swift test
+              swift run Demo &
+              demo=$!
+              trap 'kill "$demo"' EXIT
+              curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/hello | grep -F 'Hello, World!'
           - language: wasm
             os: ubuntu-latest
             mise-tools: deno
-            build: wasm-pack build crates/spikard-wasm --release --target bundler
+            # ~keep The suite fails when an export, validator or codec of the package has no test. The count is 42 cases
+            # ~keep plus 2 package tests; change it together with crates/spikard-wasm/tests/cases.ts.
+            build: |
+              wasm-pack build crates/spikard-wasm --release --target bundler
+              cd crates/spikard-wasm
+              pnpm install --ignore-workspace --frozen-lockfile
+              pnpm run build:ci
+              pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest.json"
+              jq -e '.success and .numTotalTests == 44 and .numPassedTests == 44' "$RUNNER_TEMP/vitest.json"
     steps: &binding-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -215,9 +297,9 @@ jobs:
       - name: Build Node native module
         # ~keep index.js, which the package's entry point loads, is written by this command and not committed. The
         # ~keep package's `build` script passes --no-js and does not write it. Without --dts napi replaces alef's
-        # ~keep index.d.ts.
+        # ~keep index.d.ts, and the package's type tests would check the wrong file.
         if: matrix.language == 'node'
-        run: pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts
+        run: pnpm --filter @spikard/node exec napi build --platform --dts index.native.d.ts --release
 
       - name: Install Ruby binding dependencies
         if: matrix.language == 'ruby'
@@ -245,6 +327,7 @@ jobs:
         uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: "8.4"
+          tools: phpstan
 
       - name: Build PHP native extension
         # ~keep The crate is outside the root workspace, and without `extension-module` it builds an empty library.
@@ -272,7 +355,7 @@ jobs:
         run: mix deps.get
 
       - name: Setup Maven
-        if: matrix.language == 'java'
+        if: matrix.language == 'java' || matrix.language == 'kotlin'
         uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       # ~keep dotnet is a mise lock gap; setup-dotnet stays.
@@ -283,8 +366,13 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Setup Gradle
-        if: matrix.language == 'kotlin'
+        if: startsWith(matrix.language, 'kotlin')
         uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      # ~keep The Android SDK stays on its setup action (org toolchain policy).
+      - name: Setup Android SDK
+        if: matrix.language == 'kotlin-android'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       # ~keep Dart stays on its setup action (org toolchain policy).
       - name: Setup Dart
@@ -303,17 +391,18 @@ jobs:
         if: matrix.language == 'wasm'
         uses: xberg-io/actions/setup-wasm-pack@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
-      # ~keep Swift is the only leg on macOS, so no other job could share this build.
-      - name: Build shared FFI
-        if: matrix.language == 'swift'
-        run: cargo build --locked --release -p spikard-ffi
-
-      - name: Download the shared FFI
-        if: env.SPIKARD_FFI_PREBUILT
+      # ~keep The Rust and PHP suites use neither. The files land where cargo would write them.
+      - name: Download the shared native code
+        if: runner.os == 'Linux' && matrix.language != 'rust' && matrix.language != 'php'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: spikard-ffi-linux
-          path: target/release
+          name: bindings-native
+          path: .
+
+      # ~keep Swift is the only leg on macOS, so nothing is compiled twice there.
+      - name: Build shared FFI
+        if: matrix.language == 'swift'
+        run: python3 scripts/ci/python/native_build.py ffi
 
       - name: Bundle the native library in the Go package
         if: matrix.language == 'go'
@@ -366,7 +455,19 @@ jobs:
         if: ${{ success() || steps.build-package.outcome == 'failure' || steps.package-tests.outcome == 'failure' }}
         env:
           E2E_REPORTS: ${{ github.workspace }}/target/e2e-reports
+          SPIKARD_PREBUILT: ${{ runner.os == 'Linux' && '1' || '' }}
         run: mise run ${{ matrix.language }}:e2e
+
+      # ~keep A class in both jars, or one of another JDK release, breaks applications that use both artifacts.
+      - name: Compare the Kotlin jar with the Java jar
+        if: ${{ !cancelled() && matrix.language == 'kotlin' }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          mvn -B -q -DskipTests -f packages/java/pom.xml package
+          gradle jar --no-daemon -p packages/kotlin
+          python3 scripts/check_jvm_artifacts.py \
+            --java "packages/java/target/spikard-$version.jar" \
+            --kotlin "packages/kotlin/build/libs/spikard-kotlin-$version.jar"
 
       # ~keep They compare the manifests of the conversion benches with those of the generated binding crates.
       - name: Check the benchmark scripts
@@ -378,7 +479,7 @@ jobs:
         if: matrix.language == 'python' || matrix.language == 'node'
         run: mise run bench:binding:${{ matrix.language }} -- --smoke
 
-      # ~keep The Deno build of the package has its own loader, which the Node.js tests do not load. The count is 38 cases
+      # ~keep The Deno build of the package has its own loader, which the Node.js tests do not load. The count is 42 cases
       # ~keep plus 2 package tests; change it together with crates/spikard-wasm/tests/cases.ts.
       - name: Run the package tests in Deno
         if: ${{ !cancelled() && matrix.language == 'wasm' }}
@@ -389,8 +490,8 @@ jobs:
         run: |
           pnpm run build:wasm:deno
           pnpm run test:deno 2>&1 | tee "$RUNNER_TEMP/deno.log"
-          if ! grep -qE '^ok \| 40 passed \| 0 failed \(' "$RUNNER_TEMP/deno.log"; then
-            echo "::error::Deno did not run and pass exactly 40 tests"
+          if ! grep -qE '^ok \| 44 passed \| 0 failed \(' "$RUNNER_TEMP/deno.log"; then
+            echo "::error::Deno did not run and pass exactly 44 tests"
             exit 1
           fi
 
@@ -404,48 +505,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # ~keep One release build of the C library for the five Linux legs that link or load it. The header is committed.
-  ffi:
-    name: Shared FFI
-    needs: changes
-    if: needs.changes.outputs.ffi == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Rust
-        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.101.0"
-          cache-key-prefix: bindings-ffi-ubuntu-latest
-          use-sccache: "true"
-
-      - name: Build shared FFI
-        run: cargo build --locked --release -p spikard-ffi
-
-      - name: Upload the shared FFI
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: spikard-ffi-linux
-          path: |
-            target/release/libspikard_ffi.so
-            target/release/libspikard_ffi.a
-          if-no-files-found: error
-          retention-days: 1
-
   # ~keep Each leg runs the tests it ran when it built the library itself: package_tests.py fails when none ran, and
   # ~keep suite_counts.py when the number of E2E tests is not the one of fixtures/skips.toml.
   ffi-bindings:
     name: *binding-name
-    needs: [changes, ffi]
+    needs: [changes, native]
     if: needs.changes.outputs.ffi-bindings == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    env:
-      # ~keep Tells the `before` commands in alef.toml that the library is there. Without it `mise run <language>:e2e`
-      # ~keep would build it again.
-      SPIKARD_FFI_PREBUILT: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -454,8 +521,7 @@ jobs:
             os: ubuntu-latest
             mise-tools: go
             package-tests: true
-            # ~keep No leg here has a check. actionlint rejects `matrix.check` in the shared steps when no leg names it.
-            check: ""
+            check: python3 scripts/ci/go/check_c_strings.py && cd packages/go && go vet ./...
           - language: java
             os: ubuntu-latest
             mise-tools: java
@@ -465,11 +531,56 @@ jobs:
             package-tests: true
           - language: kotlin
             os: ubuntu-latest
+            mise-tools: java
             package-tests: true
+          # ~keep The package holds codecs and no server; its tests load the JNI library on the host JVM.
+          - language: kotlin-android
+            os: ubuntu-latest
+            build: cd packages/kotlin-android && gradle test --no-daemon
           - language: zig
             os: ubuntu-latest
             build: cd packages/zig && zig build test -Dffi_path=../../target/release
     steps: *binding-steps
+
+  # ~keep The Java package loads the C library of the platform, so Windows needs a run of its own. The E2E suite talks to
+  # ~keep the mock server and runs in the Linux leg only.
+  java-windows:
+    name: java (windows)
+    needs: changes
+    if: needs.changes.outputs.java-windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: bindings-java-windows
+          use-sccache: "true"
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: java
+
+      - name: Setup Maven
+        uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Build shared FFI
+        run: cargo build --locked --release -p spikard-ffi
+
+      - name: Bundle the native library in the Java package
+        run: |
+          mkdir -p packages/java/src/main/resources/natives/windows-x86_64
+          cp target/release/spikard_ffi.dll packages/java/src/main/resources/natives/windows-x86_64/spikard_ffi.dll
+
+      - name: Run package tests
+        run: python3 scripts/ci/python/package_tests.py java
 
   # ~keep Fails when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs
   # ~keep (ADR 0026, ADR 0034). docs.yaml shows the uploaded results on the support matrix page.
@@ -596,7 +707,7 @@ jobs:
   ci-ok:
     name: ci-ok (bindings)
     if: always()
-    needs: [changes, bindings, ffi, ffi-bindings, support-matrix, examples, audit]
+    needs: [changes, native, bindings, ffi-bindings, java-windows, support-matrix, examples, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
