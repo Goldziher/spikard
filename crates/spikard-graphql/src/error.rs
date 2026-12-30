@@ -4,9 +4,12 @@
 //! All errors follow the GraphQL specification error format with extensions for
 //! HTTP integration.
 
+use axum::http::StatusCode;
+use axum::http::header::HeaderValue;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use spikard_http::ProblemCode;
+use spikard_http::{HandlerResult, HttpResponse, ProblemCode};
+use std::time::Duration;
 use thiserror::Error;
 
 /// Result type alias for GraphQL operations
@@ -81,8 +84,13 @@ pub enum GraphQLError {
     /// Rate limit error
     ///
     /// Occurs when rate limit is exceeded.
-    #[error("Rate limit exceeded: {0}")]
-    RateLimitExceeded(String),
+    #[error("Rate limit exceeded: {message}")]
+    RateLimitExceeded {
+        /// Which limit was exceeded
+        message: String,
+        /// How long the caller must wait, for the `Retry-After` header; the header says one second without it
+        retry_after: Option<Duration>,
+    },
 
     /// Invalid input error with validation details
     ///
@@ -162,7 +170,7 @@ impl GraphQLError {
             | Self::ComplexityLimitExceeded
             | Self::DepthLimitExceeded
             | Self::IntrospectionDisabled => 200,
-            Self::RateLimitExceeded(_) => 429,
+            Self::RateLimitExceeded { .. } => 429,
             Self::SchemaBuildError(_) | Self::SerializationError(_) | Self::InternalError(_) => 500,
         }
     }
@@ -212,67 +220,36 @@ impl GraphQLError {
         })
     }
 
-    /// Convert error to structured HTTP error response
+    /// The answer of the GraphQL HTTP handler to this error.
     ///
-    /// Returns a JSON object matching the project's error fixture format,
-    /// suitable for direct HTTP response conversion.
+    /// An error about the GraphQL document, whose [`status_code`](Self::status_code) is 200, is a response with the
+    /// body of [`to_graphql_response`](Self::to_graphql_response). Any other error ends the request with a
+    /// [`spikard_http::Error`], which the server renders as an RFC 9457 problem document. Its
+    /// [`to_problem`](spikard_http::Error::to_problem) is that document, without the request ID that the server adds.
+    /// The text of the error is not sent to the client.
     ///
-    /// # Format
+    /// A handler of your own returns it to answer as [`GraphQLHandler`](crate::GraphQLHandler) does.
     ///
-    /// ```json
-    /// {
-    ///   "type": "https://goldziher.github.io/spikard/errors/...",
-    ///   "title": "Error Title",
-    ///   "status": 422,
-    ///   "detail": "error message",
-    ///   "code": "ERROR_CODE",
-    ///   "errors": [
-    ///     {
-    ///       "type": "error_code",
-    ///       "message": "error message"
-    ///     }
-    ///   ]
-    /// }
-    /// ```
+    /// # Errors
     ///
-    /// # Examples
-    ///
-    /// ```ignore
-    /// use spikard_graphql::error::GraphQLError;
-    ///
-    /// let error = GraphQLError::ValidationError("Invalid query".to_string());
-    /// let json = error.to_http_response();
-    /// assert_eq!(json["status"], 200);
-    /// ```
-    #[must_use]
-    pub fn to_http_response(&self) -> Value {
-        let status = self.status_code();
-        let title = match self {
-            Self::ParseError(_) | Self::JsonError(_) | Self::RequestHandlingError(_) => "Bad Request",
-            Self::ValidationError(_)
-            | Self::InvalidInput { .. }
-            | Self::ComplexityLimitExceeded
-            | Self::DepthLimitExceeded
-            | Self::IntrospectionDisabled => "Validation Failed",
-            Self::AuthenticationError(_) => "Unauthorized",
-            Self::AuthorizationError(_) => "Forbidden",
-            Self::NotFound(_) => "Not Found",
-            Self::RateLimitExceeded(_) => "Too Many Requests",
-            Self::ExecutionError(_) => "Execution Error",
-            Self::SchemaBuildError(_) | Self::SerializationError(_) | Self::InternalError(_) => "Internal Server Error",
-        };
-
-        json!({
-            "type": self.error_type_uri(),
-            "title": title,
-            "status": status,
-            "detail": self.to_string(),
-            "code": self.error_code(),
-            "errors": [{
-                "type": self.error_code(),
-                "message": self.to_string()
-            }]
-        })
+    /// Returns the failure of the request for an error whose status is not 200.
+    #[cfg_attr(alef, alef(skip))]
+    pub fn into_handler_result(self) -> HandlerResult {
+        match self {
+            Self::AuthenticationError(reason) => Err(spikard_http::Error::Unauthorized {
+                reason,
+                challenge: HeaderValue::from_static("Bearer"),
+            }),
+            // ~keep Zero makes the header name the shortest wait, a second.
+            Self::RateLimitExceeded { retry_after, .. } => Err(spikard_http::Error::RateLimited {
+                retry_after: retry_after.unwrap_or(Duration::ZERO),
+            }),
+            error => match StatusCode::from_u16(error.status_code()) {
+                Ok(StatusCode::OK) => Ok(HttpResponse::json(error.to_graphql_response())),
+                Ok(status) if status.is_client_error() => Err(spikard_http::Error::HandlerStatus(status)),
+                _ => Err(spikard_http::Error::internal(error)),
+            },
+        }
     }
 
     /// Whether the error condition is transient and may succeed on retry.
@@ -284,7 +261,7 @@ impl GraphQLError {
     pub const fn is_transient(&self) -> bool {
         matches!(
             self,
-            Self::RateLimitExceeded(_) | Self::InternalError(_) | Self::ExecutionError(_)
+            Self::RateLimitExceeded { .. } | Self::InternalError(_) | Self::ExecutionError(_)
         )
     }
 
@@ -314,7 +291,7 @@ impl GraphQLError {
             Self::AuthenticationError(_) => "AUTHENTICATION_FAILED",
             Self::AuthorizationError(_) => "AUTHORIZATION_FAILED",
             Self::NotFound(_) => "NOT_FOUND",
-            Self::RateLimitExceeded(_) => "RATE_LIMIT_EXCEEDED",
+            Self::RateLimitExceeded { .. } => "RATE_LIMIT_EXCEEDED",
             Self::InvalidInput { .. } => "VALIDATION_ERROR",
             Self::ComplexityLimitExceeded => "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED",
             Self::DepthLimitExceeded => "GRAPHQL_DEPTH_LIMIT_EXCEEDED",
@@ -352,7 +329,7 @@ impl GraphQLError {
             Self::AuthorizationError(_) => ProblemCode::Forbidden.type_uri(),
             Self::NotFound(_) => ProblemCode::NotFound.type_uri(),
             Self::InvalidInput { .. } => ProblemCode::ValidationError.type_uri(),
-            Self::RateLimitExceeded(_) => ProblemCode::RateLimited.type_uri(),
+            Self::RateLimitExceeded { .. } => ProblemCode::RateLimited.type_uri(),
             Self::SchemaBuildError(_) | Self::SerializationError(_) | Self::InternalError(_) => {
                 ProblemCode::InternalServerError.type_uri()
             }
@@ -363,6 +340,13 @@ impl GraphQLError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rate_limited(message: &str) -> GraphQLError {
+        GraphQLError::RateLimitExceeded {
+            message: message.to_string(),
+            retry_after: None,
+        }
+    }
 
     #[test]
     fn test_status_code_parse_error() {
@@ -396,7 +380,7 @@ mod tests {
 
     #[test]
     fn test_status_code_rate_limit() {
-        let error = GraphQLError::RateLimitExceeded("Too many requests".to_string());
+        let error = rate_limited("Too many requests");
         assert_eq!(error.status_code(), 429);
     }
 
@@ -417,19 +401,6 @@ mod tests {
         assert!(response["errors"][0]["extensions"]["code"].is_string());
         assert_eq!(response["errors"][0]["extensions"]["code"], "GRAPHQL_VALIDATION_FAILED");
         assert_eq!(response["errors"][0]["extensions"]["status"], 200);
-    }
-
-    #[test]
-    fn test_to_http_response_structure() {
-        let error = GraphQLError::AuthenticationError("Invalid token".to_string());
-        let response = error.to_http_response();
-
-        assert_eq!(response["status"], 401);
-        assert_eq!(response["title"], "Unauthorized");
-        assert_eq!(response["code"], "AUTHENTICATION_FAILED");
-        assert!(response["type"].is_string());
-        assert!(response["errors"].is_array());
-        assert_eq!(response["errors"][0]["type"], "AUTHENTICATION_FAILED");
     }
 
     #[test]
@@ -461,7 +432,7 @@ mod tests {
                 ProblemCode::Unauthorized,
             ),
             (GraphQLError::AuthorizationError(String::new()), ProblemCode::Forbidden),
-            (GraphQLError::RateLimitExceeded(String::new()), ProblemCode::RateLimited),
+            (rate_limited(""), ProblemCode::RateLimited),
             (
                 GraphQLError::SchemaBuildError(String::new()),
                 ProblemCode::InternalServerError,
@@ -508,31 +479,23 @@ mod tests {
     }
 
     #[test]
-    fn test_invalid_input_error() {
-        let error = GraphQLError::InvalidInput {
-            message: "Invalid input provided".to_string(),
-        };
+    fn test_document_errors_are_not_failures_of_the_request() {
+        for error in [
+            GraphQLError::InvalidInput {
+                message: "Invalid input provided".to_string(),
+            },
+            GraphQLError::NotFound("Product ID 123 not found".to_string()),
+        ] {
+            let body = error.to_graphql_response();
+            let response = error.into_handler_result().expect("a GraphQL response");
 
-        let response = error.to_http_response();
-        assert_eq!(response["status"], 200);
-        assert_eq!(response["title"], "Validation Failed");
-    }
-
-    #[test]
-    fn test_rate_limit_error_status() {
-        let error = GraphQLError::RateLimitExceeded("Limit: 100 requests/min".to_string());
-        let response = error.to_http_response();
-        assert_eq!(response["status"], 429);
-        assert_eq!(response["title"], "Too Many Requests");
-    }
-
-    #[test]
-    fn test_not_found_error_conversion() {
-        let error = GraphQLError::NotFound("Product ID 123 not found".to_string());
-        let response = error.to_http_response();
-        assert_eq!(response["status"], 200);
-        assert_eq!(response["title"], "Not Found");
-        assert_eq!(response["errors"][0]["type"], "NOT_FOUND");
+            assert_eq!(response.status(), StatusCode::OK);
+            assert!(
+                matches!(response.body(), spikard_http::ResponseBody::Json(json) if *json == body),
+                "{:?}",
+                response.body()
+            );
+        }
     }
 
     #[test]
@@ -625,7 +588,7 @@ mod tests {
             GraphQLError::AuthenticationError(String::new()),
             GraphQLError::AuthorizationError(String::new()),
             GraphQLError::NotFound(String::new()),
-            GraphQLError::RateLimitExceeded(String::new()),
+            rate_limited(""),
             GraphQLError::InvalidInput { message: String::new() },
             GraphQLError::ComplexityLimitExceeded,
             GraphQLError::DepthLimitExceeded,
