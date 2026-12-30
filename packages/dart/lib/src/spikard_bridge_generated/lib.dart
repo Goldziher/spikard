@@ -768,6 +768,10 @@ sealed class GraphQLError with _$GraphQLError {
   Future<String> errorType() =>
       RustLib.instance.api.crateGraphQlErrorErrorType(that: this);
 
+  /// How long the caller must wait before a retry, for an error that says so
+  Future<PlatformInt64?> getRetryAfter() =>
+      RustLib.instance.api.crateGraphQlErrorGetRetryAfter(that: this);
+
   /// Whether the error condition is transient and may succeed on retry.
   ///
   /// Returns true for upstream/infrastructure failures (rate limit, internal
