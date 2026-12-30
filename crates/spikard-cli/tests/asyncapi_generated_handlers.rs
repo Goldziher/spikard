@@ -55,7 +55,7 @@ operations:
       $ref: "#/channels/ticks"
 "##;
 
-const RUST: &str = r##"
+const RUST: &str = r#"
 pub mod api;
 
 #[cfg(test)]
@@ -161,7 +161,7 @@ mod tests {
         connection.close().await.expect("the connection closes");
     }
 }
-"##;
+"#;
 
 #[test]
 fn a_rust_project_serves_each_connection_with_its_own_handler() {
