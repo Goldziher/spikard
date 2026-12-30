@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"id":1,"name":"Ada"},"headers":{},"status_code":200},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/users/valid"},"request":{"path":"/users/valid"}}}

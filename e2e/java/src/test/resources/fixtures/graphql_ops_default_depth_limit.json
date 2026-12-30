@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":{"data":null,"errors":[{"extensions":{"code":"GRAPHQL_DEPTH_LIMIT_EXCEEDED"},"message":"Query is nested too deep."}]},"headers":{},"status_code":200},"handler":{"body_schema":{"properties":{"query":{"type":"string"}},"required":["query"],"type":"object"},"method":"POST","middleware":null,"route":"/graphql"},"request":{"path":"/graphql"}}}

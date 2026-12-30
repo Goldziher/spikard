@@ -26,6 +26,7 @@ pub mod safety;
 pub mod service_api;
 pub mod swift;
 pub mod tier;
+pub mod wasm;
 pub mod zig;
 
 use crate::config::HttpExtensionConfig;

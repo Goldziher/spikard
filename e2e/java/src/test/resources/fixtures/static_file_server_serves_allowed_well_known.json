@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":"Contact: mailto:security@example.com","headers":{"content-type":"text/plain"},"status_code":200},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/public/.well-known/security.txt"},"request":{"path":"/public/.well-known/security.txt"}}}
