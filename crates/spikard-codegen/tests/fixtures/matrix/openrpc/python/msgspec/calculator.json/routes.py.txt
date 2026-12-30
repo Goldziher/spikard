@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from abc import abstractmethod
 from typing import (
     Annotated,
@@ -37,7 +38,26 @@ class JsonRpcError(Exception):
     @classmethod
     def not_implemented(cls, method: str) -> JsonRpcError:
         """The error of a method without an implementation."""
-        return cls(METHOD_NOT_FOUND, f"Method not implemented: {method}")
+        message = f"Method not implemented: {method}"
+        problem = _problem("jsonrpc_method_not_found", "JSON-RPC Method Not Found", 404, message)
+        return cls(METHOD_NOT_FOUND, message, problem)
+
+
+def _problem(code: str, title: str, status: int, detail: str) -> dict[str, Any]:
+    """A problem document of RFC 9457, the data of every error that the dispatcher makes."""
+    return {
+        "type": "https://goldziher.github.io/spikard/errors/" + code.replace("_", "-"),
+        "title": title,
+        "status": status,
+        "detail": detail,
+        "code": code,
+    }
+
+
+def _invalid_request() -> JsonRpcError:
+    detail = "The message is not a JSON-RPC 2.0 request"
+    problem = _problem("jsonrpc_invalid_request", "Invalid JSON-RPC Request", 400, detail)
+    return JsonRpcError(INVALID_REQUEST, "Invalid Request", problem)
 
 
 class Handlers(Protocol):
@@ -110,10 +130,10 @@ async def _answer(api_handlers: Handlers, message: Any) -> dict[str, Any] | None
     call: dict[str, Any] = message if isinstance(message, dict) else {}
     identifier = call.get("id")
     if isinstance(identifier, bool) or not isinstance(identifier, (str, int, float, type(None))):
-        return _failure(None, JsonRpcError(INVALID_REQUEST, "Invalid Request"))
+        return _failure(None, _invalid_request())
     method = call.get("method")
     if call.get("jsonrpc") != "2.0" or not isinstance(method, str):
-        return _failure(identifier, JsonRpcError(INVALID_REQUEST, "Invalid Request"))
+        return _failure(identifier, _invalid_request())
     answer: dict[str, Any]
     try:
         result = msgspec.to_builtins(await _call(api_handlers, method, call.get("params", {})))
@@ -122,7 +142,9 @@ async def _answer(api_handlers: Handlers, message: Any) -> dict[str, Any] | None
         answer = _failure(identifier, error)
     except Exception:
         logger.exception("The JSON-RPC method %r failed", method)
-        answer = _failure(identifier, JsonRpcError(INTERNAL_ERROR, "Internal error"))
+        detail = "The server failed to process the request"
+        problem = _problem("internal_server_error", "Internal Server Error", 500, detail)
+        answer = _failure(identifier, JsonRpcError(INTERNAL_ERROR, "Internal error", problem))
     # A call without an id is a notification.
     return answer if "id" in call else None
 
@@ -243,7 +265,9 @@ async def _call(api_handlers: Handlers, method: str, params: Any) -> Any:
                 models.CalculatorBatchParams,
             )
         )
-    raise JsonRpcError(METHOD_NOT_FOUND, "Method not found")
+    detail = f"No method has the name '{method}'"
+    problem = _problem("jsonrpc_method_not_found", "JSON-RPC Method Not Found", 404, detail)
+    raise JsonRpcError(METHOD_NOT_FOUND, "Method not found", problem)
 
 
 def _named(params: Any, names: tuple[str, ...], *, by_name: bool, by_position: bool) -> dict[str, Any]:
@@ -251,18 +275,13 @@ def _named(params: Any, names: tuple[str, ...], *, by_name: bool, by_position: b
         return params
     if isinstance(params, list) and (by_position or not params) and len(params) <= len(names):
         return dict(zip(names, params, strict=False))
-    raise _invalid_params("The method does not accept params of this structure")
+    raise _invalid_params("type_error", ["body"], "The method does not accept params of this structure")
 
 
-def _invalid_params(detail: str) -> JsonRpcError:
-    """The error for params that do not fit the method. Its data is a problem document of RFC 9457."""
-    problem = {
-        "type": "https://goldziher.github.io/spikard/errors/validation-error",
-        "title": "Request Validation Failed",
-        "status": 422,
-        "detail": detail,
-        "code": "validation_error",
-    }
+def _invalid_params(error_type: str, loc: list[str], msg: str) -> JsonRpcError:
+    """The error for params that do not fit the method. Its data lists what failed and where."""
+    problem = _problem("validation_error", "Request Validation Failed", 422, "1 validation error in request")
+    problem["errors"] = [{"type": error_type, "loc": loc, "msg": msg}]
     return JsonRpcError(INVALID_PARAMS, "Invalid params", problem)
 
 
@@ -270,8 +289,37 @@ def _convert(value: dict[str, Any], to: type[T]) -> T:
     try:
         converted: T = msgspec.convert(value, type=to)
     except msgspec.ValidationError as error:
-        raise _invalid_params(str(error)) from error
+        # msgspec writes "<reason> - at `$.<path>`".
+        reason, _, path = str(error).partition(" - at `$")
+        loc = ["body", *_location(path.removesuffix("`"), value)]
+        missing = re.search(r"missing required field `([^`]+)`", reason)
+        if missing:
+            loc.append(missing.group(1))
+        raise _invalid_params("missing" if missing else "value_error", loc, reason) from error
     return converted
+
+
+def _location(path: str, value: Any) -> list[str]:
+    """The names in a path of msgspec. It joins them with dots, which a name can hold, so the params tell them apart."""
+    loc: list[str] = []
+    while path:
+        names = value if isinstance(value, dict) else {}
+        found = [name for name in names if re.match(rf"\.{re.escape(name)}(?:[.\[]|$)", path)]
+        if found:
+            name = max(found, key=len)
+            loc.append(name)
+            value, path = value[name], path[len(name) + 1 :]
+            continue
+        part = re.match(r"\[([^\]]*)\]|\.?(.[^.\[]*)", path)
+        if part is None:
+            break
+        name = part[1] if part[1] is not None else part[2]
+        # "[...]" stands for a key of a mapping, which msgspec does not name.
+        if name != "...":
+            loc.append(name)
+        value = value[int(name)] if isinstance(value, list) and name.isdigit() else None
+        path = path[part.end() :]
+    return loc
 
 
 def create_app(api_handlers: Handlers) -> App:

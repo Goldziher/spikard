@@ -32,11 +32,36 @@ module Routes
 
     # The error of a method without an implementation.
     def self.not_implemented(method)
-      new(METHOD_NOT_FOUND, "Method not implemented: #{method}")
+      message = "Method not implemented: #{method}"
+      data = Routes.problem("jsonrpc_method_not_found", "JSON-RPC Method Not Found", 404, message)
+      new(METHOD_NOT_FOUND, message, data)
     end
   end
 
   module_function
+
+  # A problem document of RFC 9457, the data of every error that the dispatcher makes.
+  def problem(code, title, status, detail)
+    {
+      "type" => "https://goldziher.github.io/spikard/errors/#{code.tr("_", "-")}",
+      "title" => title,
+      "status" => status,
+      "detail" => detail,
+      "code" => code
+    }
+  end
+
+  def invalid_request
+    detail = "The message is not a JSON-RPC 2.0 request"
+    data = problem("jsonrpc_invalid_request", "Invalid JSON-RPC Request", 400, detail)
+    JsonRpcError.new(INVALID_REQUEST, "Invalid Request", data)
+  end
+
+  def method_not_found(method)
+    detail = "No method has the name '#{method}'"
+    data = problem("jsonrpc_method_not_found", "JSON-RPC Method Not Found", 404, detail)
+    JsonRpcError.new(METHOD_NOT_FOUND, "Method not found", data)
+  end
 
   # The application, which answers JSON-RPC calls at POST /rpc. Fails when a handler is missing.
   def create_app(api_handlers)
@@ -64,7 +89,7 @@ module Routes
     id = message["id"]
     known = id.nil? || id.is_a?(String) || id.is_a?(Numeric)
     unless known && message["jsonrpc"] == "2.0" && message["method"].is_a?(String)
-      return failure(known ? id : nil, JsonRpcError.new(INVALID_REQUEST, "Invalid Request"))
+      return failure(known ? id : nil, invalid_request)
     end
 
     reply = outcome(api_handlers, id, message["method"], message.fetch("params", {}))
@@ -78,7 +103,9 @@ module Routes
     failure(id, e)
   rescue StandardError => e
     warn "The JSON-RPC method #{method.inspect} failed: #{e.full_message(highlight: false)}"
-    failure(id, JsonRpcError.new(INTERNAL_ERROR, "Internal error"))
+    detail = "The server failed to process the request"
+    data = problem("internal_server_error", "Internal Server Error", 500, detail)
+    failure(id, JsonRpcError.new(INTERNAL_ERROR, "Internal error", data))
   end
 
   def failure(id, reason)
@@ -126,7 +153,7 @@ module Routes
       params = named(params, names, by_name: true, by_position: true)
       api_handlers.calculator_batch(read(::CalculatorBatchParams, params))
     else
-      raise JsonRpcError.new(METHOD_NOT_FOUND, "Method not found")
+      raise method_not_found(method)
     end
   end
 
@@ -136,25 +163,39 @@ module Routes
       return names.first(params.length).zip(params).to_h
     end
 
-    raise invalid_params("The method does not accept params of this structure")
+    raise invalid_params("type_error", ["body"], "The method does not accept params of this structure")
   end
 
-  # The error for params that do not fit the method. Its data is a problem document of RFC 9457.
-  def invalid_params(detail)
-    problem = {
-      "type" => "https://goldziher.github.io/spikard/errors/validation-error",
-      "title" => "Request Validation Failed",
-      "status" => 422,
-      "detail" => detail,
-      "code" => "validation_error"
-    }
-    JsonRpcError.new(INVALID_PARAMS, "Invalid params", problem)
+  # The error for params that do not fit the method. Its data lists what failed and where.
+  def invalid_params(type, loc, msg)
+    data = problem("validation_error", "Request Validation Failed", 422, "1 validation error in request")
+    data["errors"] = [{ "type" => type, "loc" => loc, "msg" => msg }]
+    JsonRpcError.new(INVALID_PARAMS, "Invalid params", data)
   end
 
   def read(type, params)
     type.new(symbolize(params))
   rescue Dry::Struct::Error => e
-    raise invalid_params(e.message)
+    names, missing = failed_names(e.message, symbolize(params))
+    raise invalid_params(missing ? "missing" : "value_error", ["body", *names], e.message)
+  end
+
+  # dry-struct names the failed attribute of each nested struct in its message only, the outermost first. The message
+  # also shows values of the params, so a name counts only when the params agree with it.
+  def failed_names(message, params)
+    nodes = [params]
+    missing = false
+    pattern = /has invalid type for :"?(.+?)"? violates|\.new\] :"?(.+?)"? is missing in Hash input/
+    names = message.scan(pattern).filter_map do |invalid, absent|
+      name = invalid || absent
+      hashes = nodes.flatten.grep(Hash)
+      next unless hashes.any? { |hash| hash.key?(name.to_sym) == absent.nil? }
+
+      nodes = hashes.filter_map { |hash| hash[name.to_sym] }
+      missing = !absent.nil?
+      name
+    end
+    [names, missing]
   end
 
   def symbolize(value)
