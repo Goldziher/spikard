@@ -117,10 +117,10 @@ openrpc/php/Routes.php 263 1258686030fc7367
 openrpc/python/__init__.py 2 f5427be3e642fc9c
 openrpc/python/handlers.py 72 a97ea0b5faafac75
 openrpc/python/models.py 145 4962931dd5f013cd
-openrpc/python/routes.py 295 98ce8c7069c95c0a
+openrpc/python/routes.py 305 3e1eaa6c5d8480b5
 openrpc/ruby/handlers.rb 69 4749f2dc15fee3f1
 openrpc/ruby/models.rb 150 c256f6e4530ed24d
-openrpc/ruby/routes.rb 205 17ac3c7838116359
+openrpc/ruby/routes.rb 216 1b76367e0a7b3995
 openrpc/rust/handlers.rs 30 2d46d548e3c5d355
 openrpc/rust/mod.rs 8 7f5dfbdc5b0bbcaa
 openrpc/rust/models.rs 236 7e91ce3b920816d5
