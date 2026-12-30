@@ -6,6 +6,7 @@ require "timeout"
 require_relative "../../lib/spikard"
 
 # WebSocket and server-sent event routes against a real server.
+# rubocop:disable RSpec/DescribeClass
 RSpec.describe "The stream routes of Spikard::App" do
   around { |example| Timeout.timeout(30) { example.run } }
 
@@ -13,7 +14,7 @@ RSpec.describe "The stream routes of Spikard::App" do
     app.sse("/ticks/{name}") do |stream|
       Enumerator.new do |events|
         start = stream.last_event_id.to_i
-        (start + 1..start + 3).each do |number|
+        ((start + 1)..(start + 3)).each do |number|
           events <<
             Spikard::SseEvent.new(
               data: {name: stream.path_params["name"], number: number},
@@ -115,3 +116,4 @@ RSpec.describe "The stream routes of Spikard::App" do
     end
   end
 end
+# rubocop:enable RSpec/DescribeClass
