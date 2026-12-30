@@ -86,6 +86,8 @@ pub fn registrations(category: &str) -> Option<&'static [Registration]> {
         "request_id" => &[Feature(C::RequestId)],
         "request_timeout" => &[Feature(C::RequestTimeout)],
         "response" | "status_codes" => &[ResponseMetadata],
+        "health" | "response_validation" => &[Feature(C::ServerConfig)],
+        "secure_defaults" => &[Feature(C::JwtAuth), Feature(C::ApiKeyAuth)],
         "server_config" => &[
             Feature(C::ServerConfig),
             Feature(C::JwtAuth),

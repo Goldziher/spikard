@@ -88,6 +88,27 @@ RSpec.describe Spikard::App do
     )
   end
 
+  it "derives the schema of nested structs, optional types and unions" do
+    party = Class.new(Dry::Struct) { attribute(:name, Dry::Types["strict.string"]) }
+    item = Class.new(Dry::Struct) do
+      attribute(:payer, party)
+      attribute?(:note, Dry::Types["strict.string"].optional)
+      attribute?(:reference, Dry::Types["strict.string"] | Dry::Types["strict.integer"])
+    end
+
+    party_schema = {"type" => "object", "properties" => {"name" => {"type" => "string"}}, "required" => ["name"]}
+
+    expect(Spikard::Introspection.derive_json_schema(item).fetch("properties")).to(
+      eq(
+        {
+          "payer" => party_schema,
+          "note" => {"anyOf" => [{"type" => "null"}, {"type" => "string"}]},
+          "reference" => {"anyOf" => [{"type" => "string"}, {"type" => "integer"}]}
+        }
+      )
+    )
+  end
+
   # Runs in its own process, because this file loads dry-struct. `require` rejects the gem there, so
   # the result does not depend on what is installed.
   it "loads and registers a route without dry-struct" do

@@ -254,8 +254,8 @@ EVIDENCE = {concept: patterns for table in TABLES.values() for concept, patterns
 # What reads or accepts the body of a DELETE request. Node, Ruby and Elixir accept a schema for it already. ~keep
 DELETE_BODY = {
     "the server": (
-        "crates/spikard-http/src/server/mod.rs",
-        r"fn method_expects_body\([^{]*\{[^}]*Method::Delete",
+        "crates/spikard-http/src/server/body_step.rs",
+        r"if !expects_body && is_empty \{",
     ),
     "Python": (
         "crates/spikard-alef-ext/src/templates/pyo3/app.py.jinja",
@@ -447,7 +447,7 @@ class TestHandlerApiPage(unittest.TestCase):
         """The check fails in both directions."""
         link = "planned ([#231](https://github.com/Goldziher/spikard/issues/231))"
         accepted = {
-            "the server": "fn method_expects_body(method: &Method) -> bool {\n    matches!(method, Method::Delete)\n}",
+            "the server": "    if !expects_body && is_empty {",
             "Python": '_BODYLESS_METHODS = frozenset({"GET", "HEAD"})',
             "PHP": "function delete(string $path, callable $handler, ?string $body = null)",
         }

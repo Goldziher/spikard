@@ -105,7 +105,7 @@ Finds the language tools of a project, runs its type checks, linters and builds,
 
 Returns the meaning, the fixes and the exit code of an error.
 
-- `code` (required): `code` of an error report
+- `code` (required): `code` of an error report: `usage_error`, `path_outside_root`, `path_unresolvable`, `no_project_root`, `input_not_found`, `invalid_input`, `stale_output`, `write_conflict` or `internal_error`
 
 ## `get_features`
 

@@ -21,6 +21,7 @@ pub mod ts_schema;
 pub use asyncapi::{Protocol, detect_primary_protocol, generate_project_from_asyncapi, parse_asyncapi_schema};
 pub use base::OpenApiGenerator;
 pub use elixir::ElixirGenerator;
+pub(crate) use engine::spec_name;
 pub use engine::{
     Artifacts, CodegenEngine, CodegenOutcome, CodegenRequest, CodegenTargetKind, GeneratedAsset, Rendered, SchemaKind,
 };

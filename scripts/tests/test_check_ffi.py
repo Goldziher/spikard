@@ -118,6 +118,26 @@ class HeaderTests(unittest.TestCase):
         assert status == 1
         assert "no-constructor: spikard_app_free" in output
 
+    def test_a_getter_that_documents_the_free_function_creates_the_type(self) -> None:
+        """A getter that documents the `_free` function creates the type."""
+        getter = (
+            "/**\n * It must be freed with `spikard_mode_free`.\n */\n"
+            "SpikardHandle spikard_config_mode(SpikardHandle handle);\n"
+            "void spikard_mode_free(SpikardHandle handle);\n#endif"
+        )
+        status, output = self.check(GOOD_HEADER.replace("#endif", getter))
+        assert status == 0, output
+
+        for changed in (
+            getter.replace("`spikard_mode_free`", "`spikard_other_free`"),
+            getter.replace("SpikardHandle spikard_config_mode", "int32_t spikard_config_mode"),
+            getter.replace("SpikardHandle spikard_config_mode", "/** Other. */\nSpikardHandle spikard_config_mode"),
+        ):
+            with self.subTest(getter=changed):
+                status, output = self.check(GOOD_HEADER.replace("#endif", changed))
+                assert status == 1
+                assert "no-constructor: spikard_mode_free" in output
+
     def test_an_unused_struct_declaration_fails(self) -> None:
         """An unused struct declaration fails."""
         unused = "typedef struct SPIKARDApp SPIKARDApp;\n"

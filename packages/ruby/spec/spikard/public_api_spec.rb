@@ -30,9 +30,8 @@ RSpec.describe Spikard do
       GraphQLErrorInfo
       GraphQLRouteConfig
       GraphQLSubscriptionSnapshot
-      GrpcConfig
       Header
-      HookRegistry
+      HealthConfig
       HstsConfig
       InternalError
       Introspection
@@ -83,6 +82,7 @@ RSpec.describe Spikard do
       ServerConfig
       ServerError
       ServerInfo
+      SseConfig
       StaticFilesConfig
       TestClient
       TestingSseEvent
@@ -92,6 +92,7 @@ RSpec.describe Spikard do
       ValidateRequest
       ValidationError
       ValidationResponse
+      WebSocketConfig
       WebSocketMessage
     ]
   end

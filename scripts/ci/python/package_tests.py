@@ -212,6 +212,8 @@ def execute(command: list[str], directory: Path, variables: dict[str, str] | Non
         # Windows starts `pnpm.cmd` and `mvn.cmd` only by its full name. ~keep
         program = shutil.which(program, path=variables.get("PATH")) or program
     lines = []
+    # The console of a Windows runner has a code page that cannot encode every character. ~keep
+    encoding = sys.stdout.encoding or "utf-8"
     with subprocess.Popen(
         [program, *command[1:]],
         cwd=directory,
@@ -222,7 +224,7 @@ def execute(command: list[str], directory: Path, variables: dict[str, str] | Non
         errors="replace",
     ) as process:
         for line in process.stdout or ():
-            sys.stdout.write(line)
+            sys.stdout.write(line.encode(encoding, "replace").decode(encoding))
             sys.stdout.flush()
             lines.append(ANSI.sub("", line))
     return process.returncode, "".join(lines)

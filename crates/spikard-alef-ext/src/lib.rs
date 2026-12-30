@@ -162,7 +162,8 @@ impl Extension for HttpExtension {
     /// artifact, see [`emit::kotlin`].
     ///
     /// For Kotlin Android, make the value-method mappers write bytes the way Rust reads them; see
-    /// [`emit::kotlin::share_value_method_mapper`]. Also state its tier in the POM; see [`emit::tier`].
+    /// [`emit::kotlin::share_value_method_mapper`], and default the flattened map to empty; see
+    /// [`emit::kotlin::default_flattened_map`]. Also state its tier in the POM; see [`emit::tier`].
     ///
     /// For Go, add the standard alef header to this extension's `app.go`, so that golangci-lint skips
     /// it as a generated file; see [`emit::go::add_generated_headers`].
@@ -240,6 +241,7 @@ impl Extension for HttpExtension {
             Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
             Language::KotlinAndroid => {
                 emit::kotlin::share_value_method_mapper(files)?;
+                emit::kotlin::default_flattened_map(files)?;
                 emit::tier::state_in_android_build(files)?;
             }
             Language::Go => {
@@ -270,6 +272,7 @@ impl Extension for HttpExtension {
             }
             Language::Elixir => {
                 emit::rustler::transform(api, files)?;
+                emit::rustler::name_map_keys(files);
                 emit::panics::remove_from_elixir(files)?;
             }
             Language::Jni => {
