@@ -544,6 +544,10 @@ class RepositoryWorkflowTests(unittest.TestCase):
         legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
         if any(leg["language"] == "node" and leg.get("package-tests") for leg in legs):
             scripts = [path for path in scripts if Path("crates/spikard-node/tests") not in path.parents]
+        # ~keep projects.py copies a reference file into the generated project and runs the tests of that project.
+        assert "scripts/ci/codegen/projects.py" in commands
+        reference = Path("scripts/ci/codegen/reference")
+        scripts = [path for path in scripts if reference not in path.parents]
         # ~keep pytest takes a directory, unittest and node a file.
         run = [path for path in scripts if f"{path}" in commands or f"pytest {path.parent}" in commands]
         assert [str(path) for path in scripts if path not in run] == []
