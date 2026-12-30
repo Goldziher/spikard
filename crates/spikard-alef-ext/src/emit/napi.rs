@@ -206,7 +206,8 @@ pub fn add_stream_glue(api: &ApiSurface, files: &mut [GeneratedFile]) {
         return;
     }
     for file in files.iter_mut().filter(|file| file.path == path) {
-        file.content.push_str(include_str!("../templates/napi/streams.rs.jinja"));
+        file.content
+            .push_str(include_str!("../templates/napi/streams.rs.jinja"));
     }
 }
 

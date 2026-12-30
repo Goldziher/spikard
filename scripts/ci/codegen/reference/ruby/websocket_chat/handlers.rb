@@ -2,7 +2,7 @@
 
 # Handlers for testing_data/asyncapi_schemas/websocket_chat.json: every channel sends back what a client sends.
 
-require_relative "routes"
+require_relative 'routes'
 
 # Echo every channel.
 module Handlers

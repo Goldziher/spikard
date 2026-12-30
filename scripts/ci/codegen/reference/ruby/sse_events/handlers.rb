@@ -2,7 +2,7 @@
 
 # Handlers for testing_data/asyncapi_schemas/sse_events.yaml: every channel sends one event.
 
-require_relative "routes"
+require_relative 'routes'
 
 # Send one event on every channel.
 module Handlers
@@ -29,7 +29,7 @@ module Handlers
   end
 
   def one(stream)
-    [Spikard::SseEvent.new(id: "1", data: { parameters: stream.path_params })]
+    [Spikard::SseEvent.new(id: '1', data: { parameters: stream.path_params })]
   end
 end
 
