@@ -1,0 +1,2 @@
+async_api_config
+{"enabled": true, "spec": {"asyncapi": "3.0.0"}}

@@ -2,11 +2,11 @@
 
 usage: check_release_flow.py [repository-root]
 
-For every publish*.yaml:
+For every publish*.yaml and for plugin-artifacts.yaml:
 1. The workflow level grants nothing (`permissions: {}`), and every job declares its own `permissions`.
 2. No script moves a tag or forces a push.
 3. A job that uses a secret, publishes with an identity token, or can write to the repository or start another workflow
-   runs in the `release` environment.
+   runs in the `release` environment. The jobs of plugin-artifacts.yaml run in the ones of PLUGIN_ENVIRONMENTS.
 
 For publish.yaml:
 4. It starts on a pushed tag and as a rehearsal, never on a published release.
@@ -17,17 +17,14 @@ For publish.yaml:
 7. The GitHub release waits for the verification of every registry before it. The Homebrew jobs run for a stable version
    only, because the tap has one formula.
 
-For plugin-artifacts.yaml, which a maintainer starts by hand:
-   Every job that publishes with an identity token runs in the `release` environment, as in rule 3. PyPI and npm match
-   the environment of the token against their trusted publisher.
-
 For release-rehearsal.yaml:
 8. It cannot publish. No job names a secret or an environment, calls another workflow, or holds a write permission other
    than the two in REHEARSAL_WRITES. It runs on a schedule and by hand, every job of rehearsal.REHEARSALS exists, and
    the report waits for every other job.
 
 For all of them:
-9. publish.yaml uploads every artifact that a job downloads. download-artifact accepts a pattern that matches nothing.
+9. publish.yaml uploads every artifact that a job downloads; plugin-artifacts.yaml uploads its own. download-artifact
+   accepts a pattern that matches nothing.
 
 Prints what was examined, and exits 1 when a rule is broken or when nothing was examined.
 """
@@ -48,11 +45,13 @@ GATE = "gate"
 RELEASE_JOB = "github-release"
 VERIFY_JOBS = ("verify-registries", "verify-release-dependent")
 ENVIRONMENT = "release"
+PLUGINS = "plugin-artifacts.yaml"
+# `release` accepts only tags, and the plugins can be published from main. PyPI knows its publisher as `pypi`. ~keep
+PLUGIN_ENVIRONMENTS = ("plugins", "pypi")
 PUSH_ONLY = "${{ github.event_name == 'push' }}"
 # A release candidate skips these jobs, and a rehearsal does too. ~keep
 STABLE_ONLY = "${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}"
 EVENTS = {"push", "workflow_dispatch"}
-PLUGINS = "plugin-artifacts.yaml"
 REHEARSAL = "release-rehearsal.yaml"
 REHEARSAL_EVENTS = {"schedule", "workflow_dispatch"}
 # `actions` starts publish.yaml by hand, which never publishes; `issues` reports a failure. ~keep
@@ -122,7 +121,7 @@ def changes_something(job: dict) -> bool:
     return uses_credentials(job) or any(permissions.get(scope) == "write" for scope in ("contents", "actions"))
 
 
-def check_permissions(path: str, workflow: dict) -> list[str]:
+def check_permissions(path: str, workflow: dict, environments: tuple[str, ...] = (ENVIRONMENT,)) -> list[str]:
     """Rules 1 and 3."""
     errors = []
     if workflow.get("permissions") != {}:
@@ -130,8 +129,10 @@ def check_permissions(path: str, workflow: dict) -> list[str]:
     for name, job in workflow["jobs"].items():
         if not isinstance(job.get("permissions"), dict):
             errors.append(f"{path}: job {name} declares no permissions")
-        elif changes_something(job) and job.get("environment") != ENVIRONMENT:
-            errors.append(f"{path}: job {name} can publish or write outside the {ENVIRONMENT} environment")
+        elif changes_something(job) and job.get("environment") not in environments:
+            errors.append(
+                f"{path}: job {name} can publish or write outside the {' or '.join(environments)} environment"
+            )
     return errors
 
 
@@ -246,29 +247,17 @@ def check_downloads(root: Path) -> tuple[int, list[str]]:
     if not (directory / PUBLISH).is_file():
         return 0, []
     publish = yaml.safe_load((directory / PUBLISH).read_text(encoding="utf-8"))["jobs"]
-    uploaded = {artifact for _, artifact in artifact_names(publish, ("actions/upload-artifact@",))}
-    for file in sorted({*directory.glob("publish*.yaml"), *directory.glob(REHEARSAL)}):
+    others = (*directory.glob(REHEARSAL), *directory.glob(PLUGINS))
+    for file in sorted({*directory.glob("publish*.yaml"), *others}):
         jobs = yaml.safe_load(file.read_text(encoding="utf-8"))["jobs"]
+        # The other workflows read the artifacts of a run of publish.yaml. ~keep
+        source = jobs if file.name == PLUGINS else publish
+        uploaded = {artifact for _, artifact in artifact_names(source, ("actions/upload-artifact@",))}
         for name, artifact in artifact_names(jobs, DOWNLOADERS):
             downloads += 1
             if not any(overlap(artifact, upload) for upload in uploaded):
                 errors.append(f".github/workflows/{file.name}: job {name} downloads {artifact}, which no job uploads")
     return downloads, errors
-
-
-def check_plugins(root: Path) -> tuple[int, list[str]]:
-    """The environment of the jobs that publish a plugin package; their number comes first."""
-    path = f".github/workflows/{PLUGINS}"
-    if not (root / path).is_file():
-        return 0, [f"{path} does not exist"]
-    jobs = yaml.safe_load((root / path).read_text(encoding="utf-8"))["jobs"]
-    publishing = [name for name, job in jobs.items() if (job.get("permissions") or {}).get("id-token") == "write"]
-    errors = [
-        f"{path}: job {name} publishes outside the `{ENVIRONMENT}` environment"
-        for name in publishing
-        if jobs[name].get("environment") != ENVIRONMENT
-    ]
-    return len(publishing), errors or ([] if publishing else [f"{path}: found no publish job"])
 
 
 def check_rehearsal(root: Path) -> tuple[int, list[str]]:
@@ -304,14 +293,16 @@ def check_rehearsal(root: Path) -> tuple[int, list[str]]:
 def main(argv: list[str]) -> int:
     """Check every publish workflow and print what was examined."""
     root = Path(argv[1]) if len(argv) > 1 else platforms.ROOT
-    files = sorted((root / ".github/workflows").glob("publish*.yaml"))
+    directory = root / ".github/workflows"
+    files = sorted([*directory.glob("publish*.yaml"), *directory.glob(PLUGINS)])
     job_count = failures = artifact_steps = 0
     errors = []
     for file in files:
         path, text = file.relative_to(root).as_posix(), file.read_text(encoding="utf-8")
         workflow = yaml.safe_load(text)
         job_count += len(workflow["jobs"])
-        errors += check_permissions(path, workflow) + check_moved_refs(path, text)
+        environments = PLUGIN_ENVIRONMENTS if file.name == PLUGINS else (ENVIRONMENT,)
+        errors += check_permissions(path, workflow, environments) + check_moved_refs(path, text)
         if file.name == PUBLISH:
             errors += check_triggers(path, workflow)
             failures, problems = check_order(path, workflow["jobs"])
@@ -320,16 +311,15 @@ def main(argv: list[str]) -> int:
             errors += problems
     rehearsal_jobs, problems = check_rehearsal(root)
     errors += problems
-    plugin_jobs, problems = check_plugins(root)
-    errors += problems
     downloads, problems = check_downloads(root)
     errors += problems
     print(
         f"examined {job_count} jobs in {len(files)} publish workflows, simulated {failures} failing jobs, "
-        f"checked {artifact_steps} artifact steps, {downloads} downloads, {plugin_jobs} plugin publish jobs "
-        f"and {rehearsal_jobs} rehearsal jobs, "
+        f"checked {artifact_steps} artifact steps, {downloads} downloads and {rehearsal_jobs} rehearsal jobs, "
         f"found {len(errors)} errors"
     )
+    if PLUGINS not in {file.name for file in files}:
+        errors.append(f".github/workflows/{PLUGINS} does not exist")
     if not (job_count and failures and artifact_steps and downloads):
         errors.append(f"nothing to examine in {root}/.github/workflows/{PUBLISH}")
     for error in errors:

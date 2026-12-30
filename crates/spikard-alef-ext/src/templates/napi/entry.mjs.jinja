@@ -1,0 +1,10 @@
+/** Entry of `@spikard/node` for `import`: the exports of `entry.cjs` by name. */
+
+import entry from "./entry.cjs";
+
+export const App = entry.App;
+{% for name in values %}
+export const {{ name }} = entry.{{ name }};
+{% endfor %}
+
+export default entry;

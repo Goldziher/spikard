@@ -12,7 +12,7 @@ x-ai-rulez:
 
 # code-reviewer
 
-Check the change against `docs/adr/`. ADR 0025 to 0039 are accepted but not implemented yet: use them as the v1.0.0 direction, not as a description of today's behaviour.
+Check the change against `docs/adr/`. ADR 0025 to 0039 are accepted: a change that contradicts one is a finding. Not all of the v1.0.0 design has shipped, so do not read them as a description of current behaviour.
 
 ## Generated files
 

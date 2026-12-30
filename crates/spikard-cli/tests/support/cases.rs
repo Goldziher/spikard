@@ -140,6 +140,8 @@ message Origin {
 const QUERIES: &str = "-- @name GetUser\n-- @returns :one\n-- @http GET /users/{id}\n\
                        SELECT id, email FROM users WHERE id = $1;\n";
 
+const PROJECT_FILE: &str = "[[generate.openapi]]\nschema = \"openapi.yaml\"\nlang = \"python\"\nout = \"configured\"\n";
+
 /// One request in the spelling of both front ends.
 pub struct Case {
     pub tool: &'static str,
@@ -161,42 +163,56 @@ pub fn generation_cases() -> Vec<Case> {
             creates: &["projects/demo/Gemfile"],
         },
         Case {
+            tool: "generate_project",
+            command: "generate",
+            options: &[],
+            arguments: json!({}),
+            creates: &["configured/handlers.py", "configured/models.py", "configured/routes.py"],
+        },
+        Case {
             tool: "generate_openapi",
             command: "generate openapi",
-            options: &["openapi.yaml", "--dto", "dataclass", "--output", "api"],
-            arguments: json!({ "schema": "openapi.yaml", "dto": "dataclass", "output": "api" }),
-            creates: &["api/handlers.py", "api/models.py", "api/routes.py"],
+            options: &[
+                "openapi.yaml",
+                "--lang",
+                "python",
+                "--dto",
+                "dataclass",
+                "--out",
+                "code",
+            ],
+            arguments: json!({
+                "schema": "openapi.yaml", "language": "python", "dto": "dataclass", "out": "code"
+            }),
+            creates: &["code/handlers.py", "code/models.py", "code/routes.py"],
         },
         Case {
             tool: "generate_asyncapi_handlers",
             command: "generate asyncapi",
-            options: &[
-                "asyncapi.yaml",
-                "--lang",
-                "typescript",
-                "--dto",
-                "zod",
-                "--output",
-                "ws",
-            ],
+            options: &["asyncapi.yaml", "--lang", "typescript", "--dto", "zod", "--out", "code"],
             arguments: json!({
-                "schema": "asyncapi.yaml", "language": "typescript", "dto": "zod", "output": "ws"
+                "schema": "asyncapi.yaml", "language": "typescript", "dto": "zod", "out": "code"
             }),
-            creates: &["ws/channels.test.ts", "ws/handlers.ts", "ws/models.ts", "ws/routes.ts"],
+            creates: &[
+                "code/channels.test.ts",
+                "code/handlers.ts",
+                "code/models.ts",
+                "code/routes.ts",
+            ],
         },
         Case {
             tool: "generate_jsonrpc",
             command: "generate jsonrpc",
             options: &["openrpc.json", "--lang", "elixir"],
             arguments: json!({ "schema": "openrpc.json", "language": "elixir" }),
-            creates: &["rpc/handlers.ex", "rpc/routes.ex"],
+            creates: &["generated/handlers.ex", "generated/routes.ex"],
         },
         Case {
             tool: "generate_graphql",
             command: "generate graphql",
             options: &["schema.graphql", "--lang", "ruby", "--target", "rbs"],
             arguments: json!({ "schema": "schema.graphql", "language": "ruby", "target": "rbs" }),
-            creates: &["generated.rb"],
+            creates: &["generated/graphql_schema.rbs"],
         },
         Case {
             tool: "generate_protobuf",
@@ -209,24 +225,17 @@ pub fn generation_cases() -> Vec<Case> {
                 "all",
                 "--include",
                 "proto",
-                "--output",
-                "echo.rs",
+                "--out",
+                "code",
             ],
             arguments: json!({
                 "schema": "echo.proto",
                 "language": "rust",
                 "target": "all",
                 "include": ["proto"],
-                "output": "echo.rs"
+                "out": "code"
             }),
-            creates: &["echo.rs"],
-        },
-        Case {
-            tool: "generate_php_dto",
-            command: "generate php-dto",
-            options: &[],
-            arguments: json!({}),
-            creates: &["src/Generated/Request.php", "src/Generated/Response.php"],
+            creates: &["code/protobuf_services.rs"],
         },
         Case {
             tool: "generate_sql",
@@ -250,7 +259,7 @@ pub fn generation_cases() -> Vec<Case> {
             arguments: json!({
                 "queries": "queries.sql",
                 "schema": ["tables.sql"],
-                "lang": ["python"],
+                "language": "python",
                 "dialect": "postgresql",
                 "decimal_mode": "number",
                 "strict": true,
@@ -259,13 +268,6 @@ pub fn generation_cases() -> Vec<Case> {
             }),
             creates: &["generated"],
         },
-        Case {
-            tool: "generate_asyncapi_fixtures",
-            command: "testing asyncapi fixtures",
-            options: &["asyncapi.yaml"],
-            arguments: json!({ "schema": "asyncapi.yaml" }),
-            creates: &["testing_data/websockets/ping.json"],
-        },
     ]
 }
 
@@ -273,10 +275,10 @@ pub fn generation_cases() -> Vec<Case> {
 pub fn report_cases() -> Vec<Case> {
     vec![
         Case {
-            tool: "validate_asyncapi",
-            command: "validate-asyncapi",
-            options: &["asyncapi.yaml"],
-            arguments: json!({ "schema": "asyncapi.yaml" }),
+            tool: "validate",
+            command: "validate",
+            options: &["sql", "queries.sql", "--schema", "tables.sql"],
+            arguments: json!({ "kind": "sql", "spec": "queries.sql", "schema": ["tables.sql"] }),
             creates: &[],
         },
         Case {
@@ -287,6 +289,13 @@ pub fn report_cases() -> Vec<Case> {
             creates: &[],
         },
         Case {
+            tool: "explain_error",
+            command: "explain",
+            options: &["write_conflict"],
+            arguments: json!({ "code": "write_conflict" }),
+            creates: &[],
+        },
+        Case {
             tool: "get_features",
             command: "features",
             options: &[],
@@ -294,6 +303,19 @@ pub fn report_cases() -> Vec<Case> {
             creates: &[],
         },
     ]
+}
+
+/// The file of `generate openapi` that has the routes.
+pub fn openapi_routes(language: &str) -> &'static str {
+    match language {
+        "python" => "routes.py",
+        "typescript" => "routes.ts",
+        "rust" => "routes.rs",
+        "ruby" => "routes.rb",
+        "php" => "Routes.php",
+        "elixir" => "router.ex",
+        other => panic!("add the files of {other} to this function"),
+    }
 }
 
 /// Create `workdir` with the inputs of every case and nothing else.
@@ -314,6 +336,7 @@ pub fn reset(workdir: &Path) {
             "CREATE TABLE users (id BIGSERIAL PRIMARY KEY, email TEXT NOT NULL);\n",
         ),
         ("queries.sql", QUERIES),
+        ("spikard.toml", PROJECT_FILE),
     ] {
         std::fs::write(workdir.join(name), content).expect("write input");
     }

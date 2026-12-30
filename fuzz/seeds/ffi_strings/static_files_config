@@ -1,0 +1,2 @@
+static_files_config
+{"directory": "d", "route_prefix": "/static"}

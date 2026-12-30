@@ -336,6 +336,7 @@ class ReaderTests(unittest.TestCase):
             "python": "e2e.python.tests.test_path_params",
             "node": "tests/path_params.test.ts",
             "java": "dev.spikard.e2e.PathParamsTest",
+            "php": "Spikard.Php.E2e.PathParamsTest",
         }.items():
             with self.subTest(language=language):
                 xml = (
@@ -350,6 +351,27 @@ class ReaderTests(unittest.TestCase):
                     ("path_params", "b"): False,
                     ("path_params", "c"): False,
                 }
+
+    def test_trx(self) -> None:
+        """The class names the category, and an argument with dots or parentheses does not confuse it."""
+        results = "".join(
+            f'<UnitTestResult testName="Spikard.E2e.{name}" outcome="{outcome}"/>'
+            for name, outcome in (
+                ("CorsTests.Fixture(id: &quot;a.b(c)&quot;)", "Passed"),
+                ("CorsTests.Fixture(id: &quot;d&quot;)", "Failed"),
+                ("PathParamsTests.Fixture(id: &quot;d&quot;)", "Passed"),
+                ("SseTests.Fixture(id: &quot;e&quot;)", "NotExecuted"),
+                ("Other.Fixture(id: &quot;f&quot;)", "Passed"),
+            )
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "report.trx").write_text(f'<TestRun xmlns="urn:trx">{results}</TestRun>')
+            run = Execution(ROOT, Path(directory), ("cors",), self.names)
+            assert SUITES["csharp"].read(run, "") == {
+                ("cors", 'Spikard.E2e.CorsTests.Fixture(id: "a.b(c)")'): True,
+                ("cors", 'Spikard.E2e.CorsTests.Fixture(id: "d")'): False,
+                ("path_params", 'Spikard.E2e.PathParamsTests.Fixture(id: "d")'): True,
+            }
 
     def test_exunit(self) -> None:
         """The module heading names the category, and the numbered list names the failures."""
@@ -434,6 +456,7 @@ class RepositoryTests(unittest.TestCase):
             commands = {language: suite.command(run) for language, suite in SUITES.items()}
             assert set(run.go_functions().values()) == set(categories)
         assert commands["java"][-1] == "-Dtest=BodyLimitsTest,GraphqlSchemaTest,PathParamsTest"
+        assert commands["php"][-1] == r"/\\(BodyLimitsTest|GraphqlSchemaTest|PathParamsTest)::/"
         for name in categories:
             java = ROOT / f"e2e/java/src/test/java/dev/spikard/e2e/{mutation_check.pascal(name)}Test.java"
             swift = ROOT / f"e2e/swift_e2e/Tests/SpikardE2ETests/{mutation_check.pascal(name)}Tests.swift"

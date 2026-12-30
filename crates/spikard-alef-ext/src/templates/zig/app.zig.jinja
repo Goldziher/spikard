@@ -1,0 +1,259 @@
+const std = @import("std");
+const c = @import("c");
+const api = @import("spikard.zig");
+
+/// An HTTP server: register routes with `get`, `post` and the other methods, then call `run`.
+///
+/// Call `api._last_error()` for the message behind a returned error.
+pub const App = struct {
+    _handle: u64,
+
+    pub const Error = error{
+        /// The app or the route builder was freed, or the app already ran.
+        HandleClosed,
+        /// The path holds a NUL byte.
+        InvalidPath,
+        /// The configuration is not a valid `ServerConfig` document.
+        InvalidConfig,
+        /// The core rejected the route, for example for a JSON schema that does not compile.
+        RouteRejected,
+        /// The server could not start, or it stopped with an error.
+        ServerFailed,
+        /// The loaded library has another C ABI than this binding.
+        AbiVersionMismatch,
+        OutOfMemory,
+        UnknownFfiError,
+        Cancelled,
+    };
+
+    /// Handles one request. `allocator` is an arena that is freed after the response is sent to the
+    /// core, so the response may point into it.
+    ///
+    /// Calls run on several threads at once. A returned error answers 500, and its name goes to
+    /// `std.log`, not to the client.
+    pub const Handler = fn (allocator: std.mem.Allocator, request: Request) anyerror!Response;
+
+    pub const StringMap = std.json.ArrayHashMap([]const u8);
+
+    /// One request. The fields point into the arena of the handler call.
+    pub const Request = struct {
+        method: []const u8,
+        path: []const u8,
+        path_params: StringMap,
+        /// The parsed query, as the parameter schema of the route types it.
+        query_params: std.json.Value,
+        /// Every value of every query key, as text.
+        raw_query_params: std.json.ArrayHashMap([]const []const u8),
+        /// The path, query, header and cookie parameters that passed validation.
+        validated_params: ?std.json.Value = null,
+        /// The headers, with lower-case names.
+        headers: StringMap,
+        cookies: StringMap,
+        /// The parsed body, or null if the request has none.
+        body: std.json.Value,
+        /// The body as it was received.
+        raw_body: ?[]const u8 = null,
+
+        pub fn pathParam(self: Request, name: []const u8) ?[]const u8 {
+            return self.path_params.map.get(name);
+        }
+
+        /// Return the header called `name`, which must be in lower case.
+        pub fn header(self: Request, name: []const u8) ?[]const u8 {
+            return self.headers.map.get(name);
+        }
+
+        pub fn cookie(self: Request, name: []const u8) ?[]const u8 {
+            return self.cookies.map.get(name);
+        }
+
+        /// Read the JSON body as a `T`. Fields that `T` does not have are ignored.
+        pub fn json(self: Request, comptime T: type, allocator: std.mem.Allocator) !T {
+            return std.json.parseFromValueLeaky(T, allocator, self.body, .{ .ignore_unknown_fields = true });
+        }
+    };
+
+    pub const Header = struct {
+        name: []const u8,
+        value: []const u8,
+    };
+
+    /// One response. The body must be UTF-8, and each header name may occur once.
+    pub const Response = struct {
+        status_code: u16 = 200,
+        body: ?[]const u8 = null,
+        headers: []const Header = &.{},
+
+        /// Answer `value` as JSON.
+        pub fn json(allocator: std.mem.Allocator, status_code: u16, value: anytype) error{OutOfMemory}!Response {
+            return .{
+                .status_code = status_code,
+                .body = try std.json.Stringify.valueAlloc(allocator, value, .{}),
+                .headers = &.{.{ .name = "content-type", .value = "application/json" }},
+            };
+        }
+    };
+
+    /// Create an app without routes. Release it with `deinit`.
+    pub fn init() Error!App {
+        try api.checkAbiVersion();
+        const handle = c.spikard_app_new();
+        if (handle == 0) return lastError(error.UnknownFfiError);
+        return .{ ._handle = handle };
+    }
+
+    /// Release the app. Safe to call more than once, and after `run`.
+    pub fn deinit(self: *App) void {
+        const handle = self._handle;
+        if (handle == 0) return;
+        self._handle = 0;
+        c.spikard_app_free(handle);
+    }
+
+    /// Configure the server from a JSON `ServerConfig`, for example
+    /// `{"host":"127.0.0.1","port":8000}`. A field that is left out keeps its default.
+    pub fn config(self: *App, server_config: []const u8) Error!void {
+        if (self._handle == 0) return error.HandleClosed;
+        const text = try std.heap.c_allocator.dupeSentinel(u8, server_config, 0);
+        defer std.heap.c_allocator.free(text);
+        const config_handle = c.spikard_server_config_from_json(text.ptr);
+        if (config_handle == 0) return lastError(error.InvalidConfig);
+        defer c.spikard_server_config_free(config_handle);
+        if (c.spikard_app_config(self._handle, config_handle) == 0) return lastError(error.UnknownFfiError);
+    }
+
+    /// Register the route that `builder` describes. The caller still owns `builder`.
+    pub fn route(self: *App, builder: *api.RouteBuilder, comptime handler: Handler) Error!void {
+        if (self._handle == 0 or builder._handle == 0) return error.HandleClosed;
+        const status = c.spikard_app_register_route(self._handle, Bridge(handler).call, freeReply, null, null, builder._handle);
+        if (status != 0) return lastError(error.RouteRejected);
+    }
+
+    /// Register a GET route, for example at `/users/{id}`.
+    pub fn get(self: *App, path: []const u8, comptime handler: Handler) Error!void {
+        return self.register(.get, path, handler);
+    }
+
+    /// Register a POST route, for example at `/users/{id}`.
+    pub fn post(self: *App, path: []const u8, comptime handler: Handler) Error!void {
+        return self.register(.post, path, handler);
+    }
+
+    /// Register a PUT route, for example at `/users/{id}`.
+    pub fn put(self: *App, path: []const u8, comptime handler: Handler) Error!void {
+        return self.register(.put, path, handler);
+    }
+
+    /// Register a PATCH route, for example at `/users/{id}`.
+    pub fn patch(self: *App, path: []const u8, comptime handler: Handler) Error!void {
+        return self.register(.patch, path, handler);
+    }
+
+    /// Register a DELETE route, for example at `/users/{id}`.
+    pub fn delete(self: *App, path: []const u8, comptime handler: Handler) Error!void {
+        return self.register(.delete, path, handler);
+    }
+
+    /// Register a HEAD route, for example at `/users/{id}`.
+    pub fn head(self: *App, path: []const u8, comptime handler: Handler) Error!void {
+        return self.register(.head, path, handler);
+    }
+
+    /// Register a OPTIONS route, for example at `/users/{id}`.
+    pub fn options(self: *App, path: []const u8, comptime handler: Handler) Error!void {
+        return self.register(.options, path, handler);
+    }
+
+    /// Register a CONNECT route, for example at `/users/{id}`.
+    pub fn connect(self: *App, path: []const u8, comptime handler: Handler) Error!void {
+        return self.register(.connect, path, handler);
+    }
+
+    /// Register a TRACE route, for example at `/users/{id}`.
+    pub fn trace(self: *App, path: []const u8, comptime handler: Handler) Error!void {
+        return self.register(.trace, path, handler);
+    }
+
+    /// Serve requests until the process receives SIGINT or SIGTERM. The app cannot be used afterwards.
+    pub fn run(self: *App) Error!void {
+        const handle = self._handle;
+        if (handle == 0) return error.HandleClosed;
+        self._handle = 0;
+        if (c.spikard_app_ep_run(handle) != 0) return lastError(error.ServerFailed);
+    }
+
+    fn register(self: *App, method: api.Method, path: []const u8, comptime handler: Handler) Error!void {
+        if (self._handle == 0) return error.HandleClosed;
+        if (std.mem.findScalar(u8, path, 0) != null) return error.InvalidPath;
+        var builder = try api.new_route_builder(method, path);
+        defer builder.free();
+        return self.route(&builder, handler);
+    }
+};
+
+/// Map the error code of the last FFI call. `rejected` is what the core refusing the input means for
+/// that call.
+fn lastError(rejected: App.Error) App.Error {
+    api._capture_error_message();
+    return switch (c.spikard_last_error_code()) {
+        // 100 to 399 are the errors of the core. ~keep
+        1, 2, 100...399 => rejected,
+        4 => error.HandleClosed,
+        5 => error.Cancelled,
+        else => error.UnknownFfiError,
+    };
+}
+
+/// The C callback that calls `handler`.
+fn Bridge(comptime handler: App.Handler) type {
+    return struct {
+        /// The core answers 500 when this returns null.
+        fn call(_: ?*anyopaque, request_json: [*c]const u8) callconv(.c) [*c]u8 {
+            const reply = answer(request_json) catch |err| {
+                std.log.scoped(.spikard).warn("a request failed: {s}", .{@errorName(err)});
+                return null;
+            };
+            return reply.ptr;
+        }
+
+        fn answer(request_json: [*c]const u8) anyerror![:0]u8 {
+            var arena: std.heap.ArenaAllocator = .init(std.heap.c_allocator);
+            defer arena.deinit();
+            const allocator = arena.allocator();
+            const request = try std.json.parseFromSliceLeaky(
+                App.Request,
+                allocator,
+                std.mem.span(request_json),
+                .{ .ignore_unknown_fields = true },
+            );
+            return encodeReply(allocator, try handler(allocator, request));
+        }
+    };
+}
+
+/// Write `response` as the JSON the core reads, in memory that `freeReply` releases.
+fn encodeReply(allocator: std.mem.Allocator, response: App.Response) ![:0]u8 {
+    // ~keep The core answers 200 for a status it cannot represent, so refuse it here.
+    if (response.status_code < 100 or response.status_code > 999) return error.InvalidStatusCode;
+    if (response.body) |body| {
+        // ~keep `std.json` writes other text as an array of numbers.
+        if (!std.unicode.utf8ValidateSlice(body)) return error.InvalidUtf8;
+    }
+    var headers: App.StringMap = .{};
+    for (response.headers) |header| {
+        const entry = try headers.map.getOrPut(allocator, header.name);
+        if (entry.found_existing) return error.DuplicateHeader;
+        entry.value_ptr.* = header.value;
+    }
+    const reply = try std.json.Stringify.valueAlloc(allocator, .{
+        .content = response.body,
+        .status_code = response.status_code,
+        .headers = headers,
+    }, .{});
+    return std.heap.c_allocator.dupeSentinel(u8, reply, 0);
+}
+
+fn freeReply(reply: [*c]u8) callconv(.c) void {
+    if (reply == null) return;
+    std.heap.c_allocator.free(std.mem.span(reply));
+}

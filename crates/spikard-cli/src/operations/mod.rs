@@ -11,27 +11,35 @@
 
 mod diff;
 mod error;
+mod explain;
 mod generate;
+mod locate;
 mod options;
 mod plan;
 mod project;
+mod project_file;
+pub(crate) mod repository;
 #[cfg(feature = "mcp")]
 pub mod schemas;
+mod spec;
+mod validate;
 
+pub(crate) use error::INTERNAL_ERROR_HINT;
 pub use error::{ErrorCode, ErrorDocument, ErrorLocation, ErrorReport, ExitStatus, OperationError, sources};
+pub use explain::{ErrorExplanation, ExplainErrorRequest, explain_error};
 pub use generate::{
-    GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
-    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest,
-    generate_asyncapi_fixtures, generate_asyncapi_handlers, generate_graphql, generate_jsonrpc, generate_openapi,
-    generate_php_dto, generate_protobuf, generate_sql,
+    GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
+    GenerateOptions, GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, generate_asyncapi_handlers,
+    generate_graphql, generate_jsonrpc, generate_openapi, generate_project, generate_protobuf, generate_sql,
 };
-pub use options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SqlDialect, Transport};
+pub use locate::SpecLocation;
+pub use options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SpecInput, SqlDialect, Transport};
 pub use plan::{FileAction, FileReport, GenerationResult};
 pub use project::{
     AsyncApiValidationSummary, FeatureSummary, FeaturesRequest, GeneratedOutput, InitProjectRequest, InitResult,
-    InputSupport, LanguageSupport, SpecInput, ValidateAsyncapiRequest, doctor, features, init_project,
-    validate_asyncapi,
+    InputSupport, LanguageSupport, ValidateAsyncapiRequest, doctor, features, init_project, validate_asyncapi,
 };
+pub use validate::{Severity, SpecDiagnostic, ValidateRequest, ValidationResult, validate};
 
 pub use crate::doctor::{DoctorReport, DoctorRequest};
 
@@ -52,18 +60,18 @@ impl Operation {
     }
 }
 
-/// Every operation. A CLI command exists if and only if the MCP tool does.
+/// Every operation. A CLI command exists if and only if the MCP tool does, except for hidden aliases.
 pub const OPERATIONS: [Operation; 12] = [
     Operation::new("init", "init_project", "init"),
+    Operation::new("generate", "generate_project", "generation"),
     Operation::new("generate openapi", "generate_openapi", "generation"),
     Operation::new("generate asyncapi", "generate_asyncapi_handlers", "generation"),
     Operation::new("generate jsonrpc", "generate_jsonrpc", "generation"),
     Operation::new("generate graphql", "generate_graphql", "generation"),
     Operation::new("generate protobuf", "generate_protobuf", "generation"),
-    Operation::new("generate php-dto", "generate_php_dto", "generation"),
     Operation::new("generate sql", "generate_sql", "generation"),
-    Operation::new("testing asyncapi fixtures", "generate_asyncapi_fixtures", "generation"),
-    Operation::new("validate-asyncapi", "validate_asyncapi", "asyncapi-validation"),
+    Operation::new("validate", "validate", "validation"),
     Operation::new("doctor", "doctor", "doctor"),
+    Operation::new("explain", "explain_error", "explanation"),
     Operation::new("features", "get_features", "features"),
 ];

@@ -26,10 +26,9 @@ const SCHEMAS: [(&str, &str); 4] = [
     ("proto/user.proto", "testing_data/schemas/user-service.proto"),
 ];
 
-/// Fewer than this many commands, options or table entries means that the tests no longer find them.
+/// Fewer than this many commands or options means that the tests no longer find them.
 const MINIMUM_COMMANDS: usize = 10;
 const MINIMUM_OPTIONS: usize = 20;
-const MINIMUM_OUTPUT_COMMANDS: usize = 5;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -155,7 +154,7 @@ fn every_command_of_the_skill_runs() {
 #[test]
 fn a_failing_command_is_noticed() {
     let workdir = tempdir().expect("temp dir");
-    let script = "spikard validate-asyncapi missing.yaml\nspikard features\n";
+    let script = "spikard validate asyncapi missing.yaml\nspikard features\n";
     assert!(!run_shell(workdir.path(), script).status.success());
 }
 
@@ -232,17 +231,6 @@ fn check_command(known: &BTreeMap<Vec<String>, BTreeSet<String>>, line: &str) ->
     }
 }
 
-/// The commands in the first column of the table that says what happens without an output path.
-fn commands_without_output(page: &str) -> Vec<&str> {
-    page.split("\n## ")
-        .find(|section| section.starts_with("Without an output path\n"))
-        .into_iter()
-        .flat_map(str::lines)
-        .filter_map(|line| line.strip_prefix('|')?.split('|').next())
-        .flat_map(code_spans)
-        .collect()
-}
-
 #[test]
 fn every_command_and_option_of_the_skill_is_in_the_help() {
     let known = options_by_command();
@@ -270,15 +258,6 @@ fn every_command_and_option_of_the_skill_is_in_the_help() {
         }
     }
     assert!(checked >= MINIMUM_OPTIONS, "only {checked} options were compared");
-
-    let page = pages()
-        .remove("references/codegen.md")
-        .expect("the reference of the commands");
-    let commands = commands_without_output(&page);
-    assert!(commands.len() >= MINIMUM_OUTPUT_COMMANDS, "{commands:?}");
-    for command in commands {
-        check("references/codegen.md", command);
-    }
 }
 
 #[test]
@@ -287,10 +266,7 @@ fn an_unknown_command_or_option_is_noticed() {
     for (line, error) in [
         ("nosuch", "no such command: nosuch: nosuch"),
         ("generate nosuch", "no such command: generate nosuch: nosuch"),
-        (
-            "testing asyncapi nosuch",
-            "no such command: testing asyncapi nosuch: nosuch",
-        ),
+        ("validate --nosuch", "validate --nosuch: no option --nosuch"),
         ("init --dialect", "init --dialect: no option --dialect"),
         (
             "generate openapi --nosuch",
@@ -301,10 +277,6 @@ fn an_unknown_command_or_option_is_noticed() {
     }
     assert_eq!(check_command(&known, "generate openapi api.yaml --lang python"), Ok(1));
     assert_eq!(check_command(&known, "--help"), Ok(1));
-
-    let page = "# Page\n\n## Without an output path\n\n| Command | Result |\n| --- | --- |\n| `generate nosuch`, `init` | \
-                Writes `rpc/` |\n\n## Options\n\n| `--lang` | A language |\n";
-    assert_eq!(commands_without_output(page), ["generate nosuch", "init"]);
 }
 
 /// The parameters of a section of the tool reference, with whether each is required.

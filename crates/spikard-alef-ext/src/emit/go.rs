@@ -1,7 +1,7 @@
 //! Go (cgo) emission for HTTP extension: the ergonomic `app.go` layer.
 
 use crate::config::HttpExtensionConfig;
-use crate::emit::go_native;
+use crate::emit::{go_native, go_server};
 use alef::core::backend::GeneratedFile;
 use alef::core::hash::{CommentStyle, header};
 use alef::core::ir::ApiSurface;
@@ -10,18 +10,19 @@ use minijinja::{Environment, context};
 use std::ops::Range;
 use std::path::PathBuf;
 
-/// Go binding files that carry lint-sensitive generated code but are emitted
-/// without the standard alef generated header: `service.go` (emitted by alef
-/// core's Go backend) plus this extension's own files.
+/// Go files of this extension that get the standard alef header here, before alef stamps the files
+/// it writes.
 ///
-/// golangci-lint's `generated: lax` exclusion (see `packages/go/.golangci.yml`)
-/// skips files carrying the alef header — the same mechanism that already excludes
-/// `binding.go` and `native_setup.go`. Without the header both files are
-/// linted and trip `goconst` (`"status"`/`"title"`/`"object"`), `govet`
-/// (`reflect.Ptr`), and `revive` var-naming on alef-core-owned code we do not
-/// control. Injecting the header keeps the whole `package spikard` consistent and
-/// avoids per-finding churn in templates outside this repository.
-const HEADERLESS_GO_FILES: &[&str] = &["service.go", "app.go", "native_assets.go", "native_assets_test.go"];
+/// golangci-lint's `generated: lax` exclusion (see `packages/go/.golangci.yml`) skips a file with
+/// that header. Without it `app.go` trips `goconst` (`"status"`/`"title"`/`"object"`) and `govet`
+/// (`reflect.Ptr`).
+const HEADERLESS_GO_FILES: &[&str] = &["app.go", "native_assets.go", "native_assets_test.go"];
+
+/// Keeps the server API out of the build of the module: it calls C functions that `spikard-ffi` does not
+/// export yet, so without the tag not even the generated types would compile. Remove the constant, its
+/// use in [`emit`] and the same line in `server_test.go` and `request_test.go` once the C ABI has the
+/// functions that [`go_server`] describes (#250, #253). ~keep
+const SERVER_BUILD_CONSTRAINT: &str = "//go:build spikard_server_abi\n\n";
 
 pub(super) fn make_env() -> Environment<'static> {
     let mut env = Environment::new();
@@ -56,12 +57,14 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
         .unwrap_or_default()
 }
 
-/// Emit the ergonomic Go `app.go` and the native archive list `cmd/setup` reads.
+/// Emit the ergonomic Go `app.go`, the low-level `server.go` and `request.go`, and the native archive list
+/// that `cmd/setup` reads.
 ///
 /// # Errors
 ///
-/// Returns an error if `[go_native]` in `spikard-http.toml` is missing or invalid.
-pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
+/// Returns an error if `[go_native]` in `spikard-http.toml` is missing or invalid, or if the API surface
+/// does not have the service `server.go` wraps.
+pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
     let env = make_env();
 
     let mut files = vec![GeneratedFile {
@@ -69,6 +72,10 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
         content: render(&env, "app.go.jinja", context! {}),
         generated_header: true,
     }];
+    files.extend(go_server::emit(api)?);
+    for file in &mut files {
+        file.content.insert_str(0, SERVER_BUILD_CONSTRAINT);
+    }
     files.extend(go_native::emit(&env, cfg)?);
     Ok(files)
 }
@@ -78,11 +85,9 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
 /// Targets the files in [`HEADERLESS_GO_FILES`] so golangci-lint's
 /// `generated: lax` exclusion treats them as generated and skips them.
 ///
-/// Runs from [`crate::HttpExtension::transform_emitted_files`], which sees both
-/// the alef-core Go backend files (`service.go`) and this extension's own
-/// files. Idempotent: files already carrying the
-/// alef marker are left untouched, so the per-file `alef:hash:` line injected later
-/// by the pipeline stays stable.
+/// Runs from [`crate::HttpExtension::transform_emitted_files`]. Idempotent: files already carrying
+/// the alef marker are left untouched, so the per-file `alef:hash:` line injected later by the
+/// pipeline stays stable.
 pub fn add_generated_headers(files: &mut [GeneratedFile]) {
     for file in files.iter_mut() {
         let Some(name) = file.path.file_name().and_then(|n| n.to_str()) else {
@@ -136,46 +141,43 @@ fn orphaned_handle_decoder(source: &str) -> Option<Range<usize>> {
     })
 }
 
-/// Anchor in the alef go scaffold's `.golangci.yml`: the sole `rules:` list under
-/// the linters `exclusions:` block. The service.go exclusion is inserted right
-/// after it. (The `formatters.exclusions` block has no `rules:` key, so this
-/// substring is unique.)
-const GOLANGCI_RULES_ANCHOR: &str = "\n    rules:\n";
-
-/// golangci-lint exclusion added for `service.go`. Matches the entry style of the
-/// scaffold's existing rules (6-space list item, 10-space linter name, 8-space keys).
-const GOLANGCI_SERVICE_EXCLUSION: &str = "      - linters:\n          - revive\n        path: (^|/)service\\.go$\n";
-
-/// Rewrite the alef-scaffolded `packages/go/.golangci.yml` so `revive` is excluded
-/// on `service.go`.
-///
-/// `service.go` is a fully alef-generated binding, but alef core emits it from the
-/// service-api pass *without* the standard generated header and with no extension
-/// hook over that pass (unlike `binding.go`/`app.go`, which carry the header and are
-/// skipped by `exclusions.generated: lax`). Its alef-generated `Config` method uses
-/// C-idiomatic `c_config`/`new_owner` names that `revive`'s `var-naming` rule flags —
-/// names owned by alef-core templates this repository does not control. This
-/// exclusion emulates exactly the generated-file skip the header would have provided,
-/// scoped to the one linter that fires on `service.go`. Idempotent.
-pub fn wire_golangci_service_exclusion(files: &mut [GeneratedFile]) {
-    for file in files.iter_mut() {
-        if file.path.file_name().and_then(|n| n.to_str()) != Some(".golangci.yml") {
-            continue;
-        }
-        if file.content.contains("(^|/)service\\.go$") {
-            return;
-        }
-        if let Some(pos) = file.content.find(GOLANGCI_RULES_ANCHOR) {
-            let insert_at = pos + GOLANGCI_RULES_ANCHOR.len();
-            file.content.insert_str(insert_at, GOLANGCI_SERVICE_EXCLUSION);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{GeneratedFile, drop_orphaned_handle_decoders};
+    use super::{GeneratedFile, SERVER_BUILD_CONSTRAINT, drop_orphaned_handle_decoders, emit};
+    use crate::config::{GoNativeConfig, HttpExtensionConfig};
+    use crate::emit::app_routes::test_support::surface;
     use std::path::PathBuf;
+
+    #[test]
+    fn only_the_files_that_need_the_new_c_functions_have_the_build_tag() {
+        let cfg = HttpExtensionConfig {
+            go_native: Some(GoNativeConfig {
+                asset_name: "spikard-go-ffi-{version}-{platform}.tar.gz".to_owned(),
+                targets: vec!["x86_64-unknown-linux-gnu".to_owned()],
+            }),
+            ..HttpExtensionConfig::default()
+        };
+        let mut tagged: Vec<_> = emit(&surface(&["get"]), &cfg)
+            .unwrap()
+            .into_iter()
+            .filter(|file| file.content.starts_with(SERVER_BUILD_CONSTRAINT))
+            .map(|file| file.path)
+            .collect();
+        tagged.sort();
+        assert_eq!(
+            tagged,
+            ["app.go", "request.go", "server.go"].map(|name| PathBuf::from("packages/go").join(name))
+        );
+        for test in [
+            include_str!("../../../../packages/go/request_test.go"),
+            include_str!("../../../../packages/go/server_test.go"),
+        ] {
+            assert!(
+                test.starts_with(SERVER_BUILD_CONSTRAINT),
+                "a test calls the server API without the tag"
+            );
+        }
+    }
 
     fn decoder(type_name: &str, snake: &str) -> String {
         format!(
@@ -223,6 +225,6 @@ mod tests {
     fn leaves_other_files_untouched() {
         let content = decoder("ResponseSnapshot", "response_snapshot");
 
-        assert_eq!(transformed("packages/go/service.go", content.clone()), content);
+        assert_eq!(transformed("packages/go/server.go", content.clone()), content);
     }
 }

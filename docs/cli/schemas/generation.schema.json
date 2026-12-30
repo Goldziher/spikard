@@ -23,7 +23,7 @@
       }
     },
     "inline_code": {
-      "description": "Generated code, if no output file was requested",
+      "description": "Generated code, if it was requested instead of a file",
       "type": [
         "string",
         "null"

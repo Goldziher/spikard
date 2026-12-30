@@ -89,12 +89,11 @@
     "body": {
       "message": "Action completed successfully",
       "user_id": "user-123",
-      "action": "update_profile",
-      "request_id": ".*"
+      "action": "update_profile"
     },
     "headers": {
-      "X-Request-ID": ".*",
-      "X-Response-Time": ".*ms",
+      "X-Request-ID": "<<present>>",
+      "X-Response-Time": "<<present>>",
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY"
     }

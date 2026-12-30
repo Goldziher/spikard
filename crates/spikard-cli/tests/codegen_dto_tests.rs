@@ -254,6 +254,23 @@ fn python_msgspec_models_can_be_created() -> Result<()> {
 }
 
 #[test]
+fn ruby_openapi_server_listens_on_the_default_address_of_the_package() -> Result<()> {
+    let dir = tempdir()?;
+    let schema_path = write_temp_file(dir.path(), "openapi.yaml", SIMPLE_OPENAPI);
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &DtoConfig::default())?.code;
+    assert!(
+        code.contains("APP.run if $PROGRAM_NAME == __FILE__"),
+        "expected the app to start when the file is run: {code}"
+    );
+    assert!(
+        !code.contains("0.0.0.0"),
+        "expected no address of every interface: {code}"
+    );
+    Ok(())
+}
+
+#[test]
 fn python_openapi_generated_code_validates() -> Result<()> {
     let dir = tempdir()?;
     let schema_path = write_temp_file(dir.path(), "openapi.yaml", SIMPLE_OPENAPI);
@@ -930,6 +947,38 @@ fn python_openapi_handler_names_are_valid() -> Result<()> {
 
     assert!(code.contains("async def get_user_profiles("), "{code}");
     assert!(code.contains("async def import_("), "{code}");
+
+    Ok(())
+}
+
+#[test]
+fn ruby_openapi_paths_and_parameter_names_are_escaped() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": { "/items/it's\\#x": { "get": {
+            "parameters": [
+                { "name": "it's", "in": "query", "schema": { "type": "integer" } }
+            ],
+            "responses": { "200": { "description": "ok" } }
+        } } }
+    });
+    let schema_path = write_temp_file(dir.path(), "quotes.json", &schema.to_string());
+
+    let generated = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &DtoConfig::default())?;
+
+    let code = &generated.code;
+    assert!(code.contains(r#"APP.get("/items/it's\\\#x""#), "{code}");
+    assert!(!code.contains("it's:"), "{code}");
+    assert!(
+        generated
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("the parameter `it's` is not available")),
+        "{:?}",
+        generated.diagnostics
+    );
 
     Ok(())
 }

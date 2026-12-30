@@ -55,4 +55,18 @@
           CopyToOutputDirectory="PreserveNewest"
           Link="%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- alef writes a suite that talks to its mock server. The tests in server/ run against the binding
+       instead. -->
+  <ItemGroup>
+    <Compile Remove="TestSetup.cs;tests/**/*.cs" />
+    <None Update="server/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The library that `cargo build` wrote for this machine. -->
+  <ItemGroup>
+    <None Include="../../target/release/libspikard_ffi.so" Condition="Exists('../../target/release/libspikard_ffi.so')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Include="../../target/release/libspikard_ffi.dylib" Condition="Exists('../../target/release/libspikard_ffi.dylib')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Include="../../target/release/spikard_ffi.dll" Condition="Exists('../../target/release/spikard_ffi.dll')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

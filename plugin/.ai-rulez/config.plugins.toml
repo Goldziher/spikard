@@ -19,13 +19,32 @@ description = "Build HTTP services with Spikard, and generate code from API sche
 repository = "https://github.com/Goldziher/spikard"
 license = "MIT"
 keywords = ["http", "code-generation", "openapi", "asyncapi", "graphql", "grpc", "sql"]
-include = ["scripts/**", "assets/**"]
+include = ["assets/**"]
 [plugin.author]
 name = "Goldziher"
 [[plugin.mcp]]
 name = "spikard"
-command = "${PLUGIN_ROOT}/scripts/mcp-launch.sh"
-args = ["mcp"]
+# The launcher is inline because only some clients can name a file of the plugin: the others get a path that
+# depends on their working directory. It has no `$name`, which clients replace with environment variables.
+# scripts/sync_plugin_version.py keeps the npm package at the version of the plugin.
+command = "sh"
+args = [
+  "-c",
+  '''
+if spikard "$@" --help </dev/null >/dev/null 2>&1; then exec spikard "$@"; fi
+set -- npx --yes --package=@spikard/cli@0.18.0 -- spikard "$@"
+if "$@" --help </dev/null >/dev/null; then exec "$@"; fi
+echo 'Spikard needs its command-line interface, and neither PATH nor npm has one with an MCP server.' >&2
+echo 'Install it with one of:' >&2
+echo '  brew install goldziher/tap/spikard' >&2
+echo '  cargo binstall spikard-cli' >&2
+echo '  npm install -g @spikard/cli' >&2
+echo 'or unpack an archive of https://github.com/Goldziher/spikard/releases to a directory on PATH.' >&2
+exit 1
+''',
+  "spikard-mcp",
+  "mcp",
+]
 [plugin.interface]
 developer_name = "Goldziher"
 category = "developer-tools"
@@ -33,7 +52,7 @@ capabilities = ["Read", "Write"]
 default_prompt = ["Add a validated route to this Spikard app", "Generate models from this API schema"]
 display_name = "Spikard"
 short_description = "Build HTTP services with Spikard"
-long_description = "A skill for writing and testing HTTP services with Spikard in Python, TypeScript, Ruby and Rust, and a local MCP connection to the installed Spikard CLI, which generates code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL."
+long_description = "A skill for writing and testing HTTP services with Spikard in Python, TypeScript, Ruby and Rust, and a local MCP connection to the Spikard CLI, which generates code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL."
 [plugin.gemini]
 context_file_name = "assets/GEMINI.md"
 [plugin.hermes]

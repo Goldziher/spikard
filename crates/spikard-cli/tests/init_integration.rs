@@ -27,7 +27,7 @@ fn test_init_python_creates_all_files() -> anyhow::Result<()> {
         project_name: "my_api".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -54,7 +54,7 @@ fn test_init_python_pyproject_toml_content() -> anyhow::Result<()> {
         project_name: "test_proj".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -83,7 +83,7 @@ fn test_init_python_with_underscores_in_name() -> anyhow::Result<()> {
         project_name: "api_service".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -107,7 +107,7 @@ fn test_init_python_app_module_content() -> anyhow::Result<()> {
         project_name: "health_api".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -115,8 +115,9 @@ fn test_init_python_app_module_content() -> anyhow::Result<()> {
     let app_path = project_dir.join("src/health_api/app.py");
     let content = std::fs::read_to_string(&app_path)?;
 
-    assert!(content.contains("from spikard import ServerConfig, Spikard"));
-    assert!(content.contains("app = Spikard()"));
+    assert!(content.contains("from spikard import App, ServerConfig\n"));
+    assert!(content.contains("app = App(ServerConfig("));
+    assert!(content.contains("    app.run()\n"));
     assert!(content.contains("@app.get(\"/health\")"));
     assert!(content.contains("async def health"));
 
@@ -132,7 +133,7 @@ fn test_init_python_next_steps() -> anyhow::Result<()> {
         project_name: "next_step_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -152,7 +153,7 @@ fn test_init_typescript_creates_all_files() -> anyhow::Result<()> {
         project_name: "my-api".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -180,7 +181,7 @@ fn test_init_typescript_package_json_content() -> anyhow::Result<()> {
         project_name: "test-service".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -207,7 +208,7 @@ fn test_init_typescript_tsconfig_content() -> anyhow::Result<()> {
         project_name: "ts-app".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -231,7 +232,7 @@ fn test_init_typescript_app_module_content() -> anyhow::Result<()> {
         project_name: "ts-server".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -240,7 +241,7 @@ fn test_init_typescript_app_module_content() -> anyhow::Result<()> {
     let content = std::fs::read_to_string(&app_path)?;
 
     assert!(content.contains("import"));
-    assert!(content.contains("export const app = new Spikard()"));
+    assert!(content.contains("export const app = new App()"));
     assert!(!content.contains("app.run("));
 
     Ok(())
@@ -255,7 +256,7 @@ fn test_init_typescript_next_steps() -> anyhow::Result<()> {
         project_name: "ts-steps".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -276,7 +277,7 @@ fn test_init_typescript_with_valid_kebab_case() -> anyhow::Result<()> {
         project_name: "my-api".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -298,7 +299,7 @@ fn test_init_rust_creates_all_files() -> anyhow::Result<()> {
         project_name: "my_app".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -324,7 +325,7 @@ fn test_init_rust_cargo_toml_content() -> anyhow::Result<()> {
         project_name: "rust_service".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -351,7 +352,7 @@ fn test_init_rust_main_rs_content() -> anyhow::Result<()> {
         project_name: "rust_app".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -374,7 +375,7 @@ fn test_init_rust_lib_rs_content() -> anyhow::Result<()> {
         project_name: "rust_lib".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -396,7 +397,7 @@ fn test_init_rust_next_steps() -> anyhow::Result<()> {
         project_name: "rust_steps".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -418,7 +419,7 @@ fn test_init_ruby_creates_all_files() -> anyhow::Result<()> {
         project_name: "my_api".to_string(),
         language: TargetLanguage::Ruby,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -447,7 +448,7 @@ fn test_init_ruby_next_steps() -> anyhow::Result<()> {
         project_name: "ruby_steps".to_string(),
         language: TargetLanguage::Ruby,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -474,7 +475,7 @@ fn test_init_php_creates_all_files() -> anyhow::Result<()> {
         project_name: "my_api".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -502,7 +503,7 @@ fn test_init_php_composer_json_content() -> anyhow::Result<()> {
         project_name: "php_service".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -530,7 +531,7 @@ fn test_init_php_app_class_content() -> anyhow::Result<()> {
         project_name: "php_app".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -541,6 +542,12 @@ fn test_init_php_app_class_content() -> anyhow::Result<()> {
     assert!(content.contains("<?php"));
     assert!(content.contains("declare(strict_types=1)"));
     assert!(content.contains("final class AppController"));
+    assert!(content.contains("public function health(): array"));
+
+    let server = std::fs::read_to_string(project_dir.join("bin/server.php"))?;
+    assert!(server.contains("use Spikard\\App;"));
+    assert!(server.contains("use Spikard\\Php\\ServerConfig;"));
+    assert!(server.contains("->get('/health', $controller->health(...))"));
 
     Ok(())
 }
@@ -554,7 +561,7 @@ fn test_init_php_next_steps() -> anyhow::Result<()> {
         project_name: "php_steps".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -576,7 +583,7 @@ fn test_init_elixir_creates_real_project_structure() -> anyhow::Result<()> {
         project_name: "hello_elixir".to_string(),
         language: TargetLanguage::Elixir,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -603,7 +610,7 @@ fn test_init_elixir_creates_app_and_router_modules() -> anyhow::Result<()> {
         project_name: "weather_service".to_string(),
         language: TargetLanguage::Elixir,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -612,10 +619,11 @@ fn test_init_elixir_creates_app_and_router_modules() -> anyhow::Result<()> {
     let router_module = std::fs::read_to_string(project_dir.join("lib/weather_service/router.ex"))?;
 
     assert!(app_module.contains("defmodule WeatherService do"));
-    assert!(app_module.contains("def start(opts \\\\ []) do"));
+    assert!(app_module.contains("def app(config \\\\ []) do"));
+    assert!(app_module.contains("|> App.new()"));
+    assert!(app_module.contains("|> App.run()"));
     assert!(router_module.contains("defmodule WeatherService.Router do"));
-    assert!(router_module.contains("use Spikard.Router"));
-    assert!(router_module.contains("get(\"/health\", &health/1)"));
+    assert!(router_module.contains("App.get(app, \"/health\", &health/1)"));
 
     Ok(())
 }
@@ -629,7 +637,7 @@ fn test_init_elixir_next_steps() -> anyhow::Result<()> {
         project_name: "elixir_steps".to_string(),
         language: TargetLanguage::Elixir,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -638,12 +646,7 @@ fn test_init_elixir_next_steps() -> anyhow::Result<()> {
     assert!(response.next_steps[0].contains("cd elixir_steps"));
     assert!(response.next_steps.iter().any(|s| s.contains("mix deps.get")));
     assert!(response.next_steps.iter().any(|s| s.contains("mix test")));
-    assert!(
-        response
-            .next_steps
-            .iter()
-            .any(|s| s.contains("mix run --no-halt run.exs"))
-    );
+    assert!(response.next_steps.iter().any(|s| s.contains("mix run run.exs")));
 
     Ok(())
 }
@@ -657,7 +660,7 @@ fn test_init_php_with_uppercase_and_underscore() -> anyhow::Result<()> {
         project_name: "MyPhpApp".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -677,7 +680,7 @@ fn test_init_invalid_python_project_name_with_hyphen() {
         project_name: "my-api".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -694,7 +697,7 @@ fn test_init_invalid_python_project_name_starting_with_digit() {
         project_name: "2api".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -711,7 +714,7 @@ fn test_init_invalid_typescript_project_name_with_underscore() {
         project_name: "my_api".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -728,7 +731,7 @@ fn test_init_invalid_rust_project_name_starting_with_digit() {
         project_name: "4rust".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -745,7 +748,7 @@ fn test_init_invalid_php_project_name_starting_with_digit() {
         project_name: "5app".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -762,7 +765,7 @@ fn test_init_empty_project_name() {
         project_name: String::new(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -770,44 +773,27 @@ fn test_init_empty_project_name() {
 }
 
 #[test]
-fn test_init_directory_already_exists() -> anyhow::Result<()> {
+fn test_init_in_an_existing_directory() -> anyhow::Result<()> {
     let temp_dir = TempDir::new()?;
     let project_dir = temp_dir.path().join("existing");
-
     std::fs::create_dir_all(&project_dir)?;
-
     let request = InitRequest {
         project_name: "existing".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
-    let result = InitEngine::execute(request);
-    assert!(result.is_err());
+    let response = InitEngine::execute(request.clone())?;
+    assert!(response.files_created.iter().all(|file| file.is_file()));
 
-    let err_msg = format!("{:?}", result);
-    assert!(err_msg.contains("already exists") || err_msg.contains("DirectoryAlreadyExists"));
+    let manifest = project_dir.join("pyproject.toml");
+    std::fs::write(&manifest, "mine")?;
+    let error = InitEngine::execute(request).expect_err("the files exist");
+    assert!(error.to_string().contains("already exists"), "{error}");
+    assert_eq!(std::fs::read_to_string(&manifest)?, "mine");
 
     Ok(())
-}
-
-#[test]
-fn test_init_with_nonexistent_schema_path() {
-    let temp_dir = TempDir::new().unwrap();
-    let project_dir = temp_dir.path().join("schema_test");
-    let nonexistent_schema = temp_dir.path().join("nonexistent.json");
-
-    let request = InitRequest {
-        project_name: "schema_test".to_string(),
-        language: TargetLanguage::Python,
-        project_dir: project_dir.clone(),
-        schema_path: Some(nonexistent_schema),
-    };
-
-    let result = InitEngine::execute(request);
-    assert!(result.is_err());
-    assert!(!project_dir.exists());
 }
 
 #[test]
@@ -819,7 +805,7 @@ fn test_init_creates_nested_directory_structure() -> anyhow::Result<()> {
         project_name: "project".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -840,7 +826,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "py_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: py_dir,
-        schema_path: None,
+        schema: None,
     };
     let py_response = InitEngine::execute(py_request)?;
     assert!(py_response.files_created.len() >= 6);
@@ -850,7 +836,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "ts-test".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: ts_dir,
-        schema_path: None,
+        schema: None,
     };
     let ts_response = InitEngine::execute(ts_request)?;
     assert!(ts_response.files_created.len() >= 8);
@@ -860,7 +846,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "rs_test".to_string(),
         language: TargetLanguage::Rust,
         project_dir: rs_dir,
-        schema_path: None,
+        schema: None,
     };
     let rs_response = InitEngine::execute(rs_request)?;
     assert!(rs_response.files_created.len() >= 6);
@@ -870,7 +856,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "php_test".to_string(),
         language: TargetLanguage::Php,
         project_dir: php_dir,
-        schema_path: None,
+        schema: None,
     };
     let php_response = InitEngine::execute(php_request)?;
     assert!(php_response.files_created.len() >= 8);
@@ -880,7 +866,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "elixir_test".to_string(),
         language: TargetLanguage::Elixir,
         project_dir: ex_dir,
-        schema_path: None,
+        schema: None,
     };
     let ex_response = InitEngine::execute(ex_request)?;
     assert!(ex_response.files_created.len() >= 7);
@@ -897,7 +883,7 @@ fn test_init_response_paths_are_absolute() -> anyhow::Result<()> {
         project_name: "absolute_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -918,7 +904,7 @@ fn test_init_python_single_letter_project_name() -> anyhow::Result<()> {
         project_name: "a".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -938,7 +924,7 @@ fn test_init_multiple_consecutive_operations() -> anyhow::Result<()> {
         project_name: "project1".to_string(),
         language: TargetLanguage::Python,
         project_dir: proj1_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
     let response1 = InitEngine::execute(request1)?;
 
@@ -947,7 +933,7 @@ fn test_init_multiple_consecutive_operations() -> anyhow::Result<()> {
         project_name: "project2".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: proj2_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
     let response2 = InitEngine::execute(request2)?;
 
@@ -970,7 +956,7 @@ fn test_init_gitignore_content() -> anyhow::Result<()> {
         project_name: "gitignore_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -993,7 +979,7 @@ fn test_init_readme_content() -> anyhow::Result<()> {
         project_name: "readme_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -1004,6 +990,174 @@ fn test_init_readme_content() -> anyhow::Result<()> {
     let content = std::fs::read_to_string(&readme_path)?;
     assert!(!content.is_empty());
     assert!(content.contains('#'));
+
+    Ok(())
+}
+
+/// Language, file of the scaffold, what it uses, and the template of the package that defines it.
+type UsedName = (TargetLanguage, &'static str, &'static str, (&'static str, &'static str));
+
+const USED_NAMES: [UsedName; 14] = [
+    (
+        TargetLanguage::Python,
+        "src/demo/app.py",
+        "@app.get(\"/health\")",
+        ("pyo3/app.py.jinja", "    def get(\n"),
+    ),
+    (
+        TargetLanguage::Python,
+        "src/demo/app.py",
+        "app.run()\n",
+        ("pyo3/app.py.jinja", "    def run(self) -> None:"),
+    ),
+    (
+        TargetLanguage::TypeScript,
+        "src/app.ts",
+        "app.get('/health', health)",
+        (
+            "napi/app.d.ts.jinja",
+            "  get<Content = unknown>(path: string, handler: ",
+        ),
+    ),
+    (
+        TargetLanguage::TypeScript,
+        "src/server.ts",
+        "app.config({ host, port: 8000 });",
+        ("napi/app.d.ts.jinja", "  config(config: ServerConfig): this;"),
+    ),
+    (
+        TargetLanguage::TypeScript,
+        "src/server.ts",
+        "await app.run();",
+        ("napi/app.d.ts.jinja", "  run(): Promise<void>;"),
+    ),
+    (
+        TargetLanguage::Ruby,
+        "lib/demo.rb",
+        "Spikard::App.new(config: { port: 8000, host: HOST })",
+        ("magnus/app.rb.jinja", "    def initialize(config: nil, "),
+    ),
+    (
+        TargetLanguage::Ruby,
+        "bin/server",
+        "app.run\n",
+        ("magnus/app.rb.jinja", "    def run\n"),
+    ),
+    (
+        TargetLanguage::Php,
+        "bin/server.php",
+        "new App($config)",
+        (
+            "php/app.php.jinja",
+            "public function __construct(private ?ServerConfig $config = null)",
+        ),
+    ),
+    (
+        TargetLanguage::Php,
+        "bin/server.php",
+        "use Spikard\\Php\\ServerConfig;",
+        ("php/app.php.jinja", "use Spikard\\Php\\ServerConfig;"),
+    ),
+    (
+        TargetLanguage::Php,
+        "bin/server.php",
+        "->get('/health', $controller->health(...))",
+        (
+            "php/app.php.jinja",
+            "public function get(string $path, callable $handler, ",
+        ),
+    ),
+    (
+        TargetLanguage::Elixir,
+        "lib/demo.ex",
+        "|> App.new()",
+        ("rustler/app.ex.jinja", "  def new(opts \\\\ [])"),
+    ),
+    (
+        TargetLanguage::Elixir,
+        "lib/demo.ex",
+        "|> App.run()",
+        ("rustler/app.ex.jinja", "  def run(%__MODULE__{} = app) do"),
+    ),
+    (
+        TargetLanguage::Elixir,
+        "lib/demo/router.ex",
+        "App.get(app, \"/health\", &health/1)",
+        (
+            "rustler/app.ex.jinja",
+            "  def {{ verb }}(app, path, handler, opts \\\\ [])",
+        ),
+    ),
+    (
+        TargetLanguage::Elixir,
+        "test/demo_test.exs",
+        "Spikard.App.into_router(Demo.app())",
+        ("rustler/app.ex.jinja", "  def into_router(%__MODULE__{} = app) do"),
+    ),
+];
+
+/// The packages take their `App` from the templates, so a scaffold calls only what a template defines.
+#[test]
+fn test_init_uses_names_that_the_packages_define() -> anyhow::Result<()> {
+    let templates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../spikard-alef-ext/src/templates");
+    let temp_dir = TempDir::new()?;
+
+    for (index, (language, file, call, (template, definition))) in USED_NAMES.into_iter().enumerate() {
+        let project_dir = temp_dir.path().join(index.to_string());
+        InitEngine::execute(InitRequest {
+            project_name: "demo".to_string(),
+            language,
+            project_dir: project_dir.clone(),
+            schema: None,
+        })?;
+
+        let content = std::fs::read_to_string(project_dir.join(file))?;
+        assert!(content.contains(call), "{file} does not contain {call}:\n{content}");
+        let content = std::fs::read_to_string(templates.join(template))?;
+        assert!(content.contains(definition), "{template} does not contain {definition}");
+    }
+
+    Ok(())
+}
+
+#[test]
+fn test_init_uses_no_name_that_the_packages_lack() -> anyhow::Result<()> {
+    let cases: [(TargetLanguage, &[&str]); 5] = [
+        (
+            TargetLanguage::Python,
+            &["Spikard()", "spikard.testing", "app.run(config"],
+        ),
+        (TargetLanguage::TypeScript, &["new Spikard(", "HandlerFunction"]),
+        (TargetLanguage::Ruby, &["class App", "class Request", "class Response"]),
+        (
+            TargetLanguage::Php,
+            &[
+                "Spikard\\Attributes",
+                "Spikard\\Http",
+                "Spikard\\Config",
+                "registerController",
+            ],
+        ),
+        (
+            TargetLanguage::Elixir,
+            &["Spikard.Router", "Spikard.start", "Spikard.Response.json"],
+        ),
+    ];
+
+    for (language, missing) in cases {
+        let plan = InitEngine::plan(&InitRequest {
+            project_name: "demo".to_string(),
+            language,
+            project_dir: "/project".into(),
+            schema: None,
+        })?;
+        assert!(!plan.files.is_empty());
+        for file in plan.files {
+            for name in missing {
+                assert!(!file.content.contains(name), "{} contains {name}", file.path.display());
+            }
+        }
+    }
 
     Ok(())
 }

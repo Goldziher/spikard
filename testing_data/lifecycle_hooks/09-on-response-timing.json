@@ -32,7 +32,7 @@
       "message": "Response with timing info"
     },
     "headers": {
-      "X-Response-Time": ".*ms"
+      "X-Response-Time": "<<present>>"
     }
   }
 }

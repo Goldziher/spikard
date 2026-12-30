@@ -7,7 +7,7 @@ from pathlib import Path
 
 gradle_projects = {
     "kotlin": "packages/kotlin",
-    "kotlin_android": "packages/kotlin-android/src/main/kotlin/dev/spikard/android",
+    "kotlin_android": "packages/kotlin-android",
 }
 with Path("alef.toml").open("rb") as config:
     languages = tomllib.load(config)["workspace"]["languages"]

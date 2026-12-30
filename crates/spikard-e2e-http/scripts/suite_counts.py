@@ -232,7 +232,7 @@ MARKERS: dict[str, tuple[str, str]] = {
     "elixir": ("elixir/test/**/*.exs", r"@(tag|moduletag|describetag) :?skip"),
     "go": ("go/*_test.go", r"\bt\.Skip"),
     "java": ("java/src/test/**/*.java", r"@Disabled|Assumptions\.assume"),
-    "csharp": ("csharp/tests/**/*.cs", r"\bSkip\s*="),
+    "csharp": ("csharp/server/**/*.cs", r"\bSkip\s*="),
     "kotlin": ("kotlin/src/test/**/*.kt", r"@Disabled|Assumptions\.assume"),
     "kotlin_android": ("kotlin_android/src/test/**/*.kt", r"@Disabled|Assumptions\.assume"),
     "dart": ("dart/test/**/*.dart", r"markTestSkipped\(|\bskip:"),

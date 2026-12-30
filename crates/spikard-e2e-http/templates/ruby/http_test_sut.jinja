@@ -63,7 +63,7 @@
 {% endif %}
 {% endfor %}
 {% if has_text_body %}
-      expect(response.body.to_s).to eq({{ text_ruby }})
+      expect(response.body.to_s.dup.force_encoding(Encoding::UTF_8)).to eq({{ text_ruby }})
 {% elif has_json_body %}
       _body = response.body && !response.body.empty? ? JSON.parse(response.body) : nil
       expect(_body).to eq({{ json_ruby }})

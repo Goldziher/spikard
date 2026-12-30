@@ -3,6 +3,7 @@
 use super::diff;
 use super::error::OperationError;
 use crate::codegen::{FileOwner, RenderedFile};
+use crate::transaction::{self, NewFile, TransactionError};
 use crate::workspace::{ProjectPath, Workspace};
 use anyhow::anyhow;
 use serde::Serialize;
@@ -125,7 +126,7 @@ pub struct GenerationResult {
     pub dry_run: bool,
     /// Every file of the run, sorted by path
     pub files: Vec<FileReport>,
-    /// Generated code, if no output file was requested
+    /// Generated code, if it was requested instead of a file
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inline_code: Option<String>,
     /// `true` after a successful `check`: a run would change no file
@@ -149,12 +150,12 @@ pub(super) fn generate(
     let files = match options.mode {
         Mode::Write | Mode::DryRun => run(workspace, files, options)?,
         Mode::Check => {
-            let steps = without_conflicts(prepare(workspace, files, options.force)?)?;
+            let steps = without_conflicts(decide(workspace, files, options.force)?)?;
             check(&steps)?;
             reports(&steps)
         }
         Mode::Diff => {
-            let steps = without_conflicts(prepare(workspace, files, options.force)?)?;
+            let steps = without_conflicts(decide(workspace, files, options.force)?)?;
             diff = Some(unified_diff(workspace, &steps)?);
             reports(&steps)
         }
@@ -229,7 +230,7 @@ pub(super) fn run(
     files: Vec<RenderedFile>,
     options: WriteOptions,
 ) -> Result<Vec<FileReport>, OperationError> {
-    let steps = prepare(workspace, files, options.force)?;
+    let steps = decide(workspace, files, options.force)?;
     let reports = reports(&steps);
     if options.writes() {
         apply(without_conflicts(steps)?, options.force)?;
@@ -237,8 +238,44 @@ pub(super) fn run(
     Ok(reports)
 }
 
+/// Like [`run`], for files that make up the directory `target`: either all of them are written or none.
+///
+/// A file at one of the paths `kept` stays as it is instead of being a conflict.
+pub(super) fn run_in_directory(
+    workspace: &Workspace,
+    files: Vec<RenderedFile>,
+    options: WriteOptions,
+    target: &Path,
+    kept: &[PathBuf],
+) -> Result<Vec<FileReport>, OperationError> {
+    let mut steps = decide(workspace, files, options.force)?;
+    for step in &mut steps {
+        if step.action == FileAction::Conflict && kept.contains(&step.file.path) {
+            step.action = FileAction::SkipUserOwned;
+        }
+    }
+    let reports = reports(&steps);
+    if !options.writes() {
+        return Ok(reports);
+    }
+    let files: Vec<NewFile> = without_conflicts(steps)?
+        .into_iter()
+        .filter(|step| step.action != FileAction::SkipUserOwned)
+        .map(|step| NewFile {
+            path: step.file.path,
+            content: step.file.content,
+            replace: options.force || step.action != FileAction::Create,
+        })
+        .collect();
+    transaction::write_all(target, &files).map_err(|error| match error {
+        TransactionError::Exists { path } => OperationError::WriteConflict { paths: vec![path] },
+        error => OperationError::Failed(error.into()),
+    })?;
+    Ok(reports)
+}
+
 /// Decide what happens to every file, sorted by path. Two files with one path are refused.
-fn prepare(workspace: &Workspace, files: Vec<RenderedFile>, force: bool) -> Result<Vec<Step>, OperationError> {
+fn decide(workspace: &Workspace, files: Vec<RenderedFile>, force: bool) -> Result<Vec<Step>, OperationError> {
     let mut steps = files
         .into_iter()
         .map(|file| plan(workspace, file, force))

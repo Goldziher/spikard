@@ -91,7 +91,7 @@ fn every_category_with_requests_has_a_registration_to_remove() {
 #[test]
 fn the_matrix_has_one_row_for_each_language_and_category() {
     let mut languages = checked_languages();
-    languages.extend(["php", "rust", "wasm"].map(str::to_owned));
+    languages.extend(["dart", "rust", "wasm"].map(str::to_owned));
     let pairs = corpus_matrix(&languages);
     let rows: BTreeSet<_> = pairs.iter().map(|pair| (&pair.language, &pair.category)).collect();
     assert_eq!(rows.len(), pairs.len(), "a pair is listed twice");

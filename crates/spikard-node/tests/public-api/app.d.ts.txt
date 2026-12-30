@@ -1,0 +1,71 @@
+export type BodyMethod="POST"|"PUT"|"PATCH"|"DELETE";
+export type Method=BodyMethod|"GET"|"HEAD"|"OPTIONS"|"CONNECT"|"TRACE";
+export type QueryParams=Record<string,JsonValue>;
+export type PathParams=Record<string,string>;
+export interface TypedRequest<Body=unknown,Query=QueryParams,Params=PathParams>{
+body:Body;
+params:Params;
+query:Query;
+headers:Record<string,string>;
+cookies:Record<string,string>;
+method:string;
+path:string;
+contentType?:string;
+}
+export interface TypedResponse<Content=unknown>{
+statusCode?:number;
+content?:Content;
+headers?:Record<string,string>;
+}
+export type Handler<Body=unknown,Query=QueryParams,Params=PathParams,Content=unknown>=(request:TypedRequest<Body,Query,Params>)=>TypedResponse<Content>|Promise<TypedResponse<Content>>;
+export interface RouteMiddleware{
+cors?:CorsConfig;
+compression?:CompressionConfig;
+bodyLimit?:number;
+requestTimeout?:number;
+rateLimit?:RateLimitConfig;
+requestId?:boolean;
+jwtAuth?:JwtConfig;
+apiKeyAuth?:ApiKeyConfig;
+authorization?:AuthorizationConfig;
+lifecycleHooks?:LifecycleHooksConfig;
+openrpcSpec?:JsonValue;
+}
+export interface BodylessRouteOptions<Query=QueryParams,Params=PathParams>extends RouteMiddleware{
+body?:never;
+query?:z.ZodType<Query>;
+params?:z.ZodType<Params>;
+}
+export interface RouteOptions<Body=unknown,Query=QueryParams,Params=PathParams>extends RouteMiddleware{
+body?:z.ZodType<Body>;
+query?:z.ZodType<Query>;
+params?:z.ZodType<Params>;
+}
+export declare class App{
+constructor();
+get<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+get<Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:BodylessRouteOptions<Query,Params>,handler:Handler<unknown,Query,Params,Content>):this;
+post<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+post<Body=unknown,Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:RouteOptions<Body,Query,Params>,handler:Handler<Body,Query,Params,Content>):this;
+put<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+put<Body=unknown,Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:RouteOptions<Body,Query,Params>,handler:Handler<Body,Query,Params,Content>):this;
+patch<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+patch<Body=unknown,Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:RouteOptions<Body,Query,Params>,handler:Handler<Body,Query,Params,Content>):this;
+delete<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+delete<Body=unknown,Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:RouteOptions<Body,Query,Params>,handler:Handler<Body,Query,Params,Content>):this;
+head<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+head<Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:BodylessRouteOptions<Query,Params>,handler:Handler<unknown,Query,Params,Content>):this;
+options<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+options<Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:BodylessRouteOptions<Query,Params>,handler:Handler<unknown,Query,Params,Content>):this;
+connect<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+connect<Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:BodylessRouteOptions<Query,Params>,handler:Handler<unknown,Query,Params,Content>):this;
+trace<Content=unknown>(path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+trace<Query=QueryParams,Params=PathParams,Content=unknown>(path:string,options:BodylessRouteOptions<Query,Params>,handler:Handler<unknown,Query,Params,Content>):this;
+route<Content=unknown>(method:Method,path:string,handler:Handler<unknown,QueryParams,PathParams,Content>):this;
+route<Body=unknown,Query=QueryParams,Params=PathParams,Content=unknown>(method:BodyMethod,path:string,options:RouteOptions<Body,Query,Params>,handler:Handler<Body,Query,Params,Content>):this;
+route<Query=QueryParams,Params=PathParams,Content=unknown>(method:Method,path:string,options:BodylessRouteOptions<Query,Params>,handler:Handler<unknown,Query,Params,Content>):this;
+config(config:ServerConfig):this;
+run():Promise<void>;
+intoRouter():Promise<void>;
+getServiceApp():ServiceApp;
+}

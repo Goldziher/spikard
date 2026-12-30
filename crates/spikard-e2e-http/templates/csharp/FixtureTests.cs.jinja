@@ -1,0 +1,17 @@
+using System.Threading.Tasks;
+using Xunit;
+
+namespace Spikard.E2e;
+{% for group in groups %}
+
+/// <summary>Fixtures of the category {{ group.category }}.</summary>
+[Collection(FixtureServerCollection.Name)]
+public class {{ group.class_name }}
+{
+    [Theory]
+{% for id in group.ids %}
+    [InlineData("{{ id }}")]
+{% endfor %}
+    public Task Fixture(string id) => FixtureRequest.CheckAsync(id);
+}
+{% endfor %}

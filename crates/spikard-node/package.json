@@ -7,17 +7,18 @@
     "type": "git",
     "url": "git+https://github.com/Goldziher/spikard.git"
   },
-  "main": "index-wrapper.cjs",
-  "types": "index.d.ts",
+  "main": "entry.cjs",
+  "types": "entry.d.ts",
   "exports": {
     ".": {
-      "types": "./index.d.ts",
-      "import": "./index.mjs",
-      "require": "./index-wrapper.cjs",
-      "default": "./index-wrapper.cjs"
+      "types": "./entry.d.ts",
+      "import": "./entry.mjs",
+      "require": "./entry.cjs",
+      "default": "./entry.cjs"
     },
     "./service": {
-      "types": "./index.d.ts",
+      "types": "./service.d.cts",
+      "import": "./service.mjs",
       "require": "./service.cjs",
       "default": "./service.cjs"
     }
@@ -25,12 +26,15 @@
   "files": [
     "app.cjs",
     "app.d.ts",
+    "entry.cjs",
+    "entry.d.ts",
+    "entry.mjs",
     "index.js",
     "binding.cjs",
-    "index.mjs",
-    "index-wrapper.cjs",
     "index.d.ts",
     "service.cjs",
+    "service.d.cts",
+    "service.mjs",
     "*.node"
   ],
   "dependencies": {
@@ -59,7 +63,8 @@
     ]
   },
   "scripts": {
-    "build": "pnpm exec napi build --no-js --dts index.native.d.ts --platform --release",
+    "test": "vitest run --testTimeout=60000 --hookTimeout=60000",
+    "build": "pnpm exec napi build --no-js --platform --dts index.native.d.ts --release",
     "artifacts": "pnpm exec napi artifacts",
     "prepublishOnly": "pnpm exec napi prepublish -t npm --skip-optional-publish"
   },
@@ -70,6 +75,7 @@
     "access": "public"
   },
   "devDependencies": {
+    "vitest": "^5.0.3",
     "@napi-rs/cli": "^3.13.0"
   },
   "packageManager": "pnpm@12.30.1"

@@ -1,0 +1,2 @@
+authorization_config
+{"required_roles": ["admin"], "required_scopes": ["read"]}

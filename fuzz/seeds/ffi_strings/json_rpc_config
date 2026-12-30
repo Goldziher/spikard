@@ -1,0 +1,2 @@
+json_rpc_config
+{"enabled": true, "endpoint_path": "/rpc"}

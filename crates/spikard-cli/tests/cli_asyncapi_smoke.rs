@@ -1,9 +1,11 @@
+//! The repository generators for AsyncAPI fixtures and the PHP DTO classes.
+
 #[path = "support/schemas.rs"]
 mod schemas;
 
 use schemas::copy_schema;
+use spikard_cli::repository_tools;
 use std::path::Path;
-use std::process::Command;
 
 fn count_json_files(dir: &Path) -> usize {
     let mut count = 0;
@@ -22,35 +24,54 @@ fn count_json_files(dir: &Path) -> usize {
 }
 
 #[test]
-fn cli_can_generate_asyncapi_fixtures_from_examples() {
-    let exe = env!("CARGO_BIN_EXE_spikard");
+fn fixtures_are_generated_from_the_examples() {
     let dir = tempfile::tempdir().expect("tempdir");
     let output_dir = dir.path().join("testing_data");
 
     let schema = copy_schema(dir.path(), "chat-service.asyncapi.yaml");
 
-    let output = Command::new(exe)
-        .args([
-            "testing",
-            "asyncapi",
-            "fixtures",
-            schema.to_str().unwrap(),
-            "--output",
-            output_dir.to_str().unwrap(),
-            "--root",
-            dir.path().to_str().unwrap(),
-        ])
-        .output()
-        .expect("run failed");
-
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    repository_tools::run_from([
+        "repository-tools",
+        "asyncapi-fixtures",
+        schema.to_str().unwrap(),
+        "--out",
+        output_dir.to_str().unwrap(),
+        "--root",
+        dir.path().to_str().unwrap(),
+    ])
+    .expect("generate fixtures");
 
     assert!(
         count_json_files(&output_dir) > 0,
         "expected generated fixture json files"
     );
+}
+
+#[test]
+fn the_php_classes_are_generated() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_str().unwrap();
+    repository_tools::run_from(["repository-tools", "php-dto", "--out", "dto", "--root", root])
+        .expect("generate the classes");
+    for file in ["Request.php", "Response.php"] {
+        assert!(dir.path().join("dto").join(file).is_file(), "{file}");
+    }
+}
+
+/// The released binary has none of these commands.
+#[test]
+fn spikard_does_not_have_the_repository_generators() {
+    for args in [
+        ["testing", "asyncapi", "fixtures"],
+        ["testing", "asyncapi", "all"],
+        ["generate", "php-dto", "--dry-run"],
+    ] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_spikard"))
+            .args(args)
+            .output()
+            .expect("spikard should start");
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("unrecognized subcommand"), "{args:?}: {stderr}");
+    }
 }

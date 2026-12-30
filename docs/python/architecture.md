@@ -8,9 +8,9 @@ routing, middleware and validation, and Python runs your handlers.
 ```text
 Your handlers
     |
-packages/python/spikard/app.py            App: reads type hints, builds schemas, starts the server
+packages/python/spikard/app.py            App: reads type hints, builds schemas, collects routes, starts the server
     |
-packages/python/spikard/service.py        low-level App: collects routes
+packages/python/spikard/_internal/runtime.py  the event loop of the application
     |
 crates/spikard-py/src/service_configured.rs  PyO3 bridge: calls Python from Rust
     |
@@ -25,10 +25,12 @@ crates/spikard, crates/spikard-http       Axum server on the Tokio runtime
 2. Builds JSON Schemas for the parameters and the body, which the Rust core uses to validate requests
 3. Wraps the handler in an adapter, a plain function that takes one request dictionary and returns a response dictionary
 
+A handler can declare a body on POST, PUT, PATCH and DELETE. On any other method `add_route` raises a `ValueError`.
+
 ## Server configuration
 
 `App.run()` sends the `ServerConfig` to Rust as JSON and leaves out every field that is `None`, so the Rust default
-applies to it. The low-level `App` in `spikard.service` starts the server with the default configuration.
+applies to it.
 
 - A value of the wrong type or out of range raises a `ValueError` with the name of the field.
 - A configuration that the server cannot be built with, or cannot listen on, raises a `RuntimeError`. `host` must be an
@@ -40,34 +42,38 @@ applies to it. The low-level `App` in `spikard.service` starts the server with t
 ```text
 HTTP request
     |
-Axum router, middleware, validation       (Tokio)
+Axum router, middleware, validation       (Tokio, never takes the GIL)
     |
-tokio::task::spawn_blocking               (blocking worker thread, holds the GIL)
+    +-- async def handler:  dispatcher thread -> task on the event loop of the application
+    +-- def handler:        worker thread, at most sync_workers at a time
     |
-json.loads(request) -> adapter            (converts values to the types of the handler)
-    |
-    +-- def handler:        called on the worker thread
-    +-- async def handler:  run on the shared event loop; the worker thread waits
-    |
-json.dumps(response)
+json.loads(request) -> adapter -> json.dumps(response)
     |
 HTTP response
 ```
 
-## Async handlers
+## Concurrency
 
-One background thread named `spikard-handler-loop` runs one asyncio event loop for the whole process. `App` starts it at
-the first call to an `async def` handler. `_run_coroutine` submits the coroutine to that loop with
-`asyncio.run_coroutine_threadsafe` and waits for the result, which releases the GIL.
+`App.run()` starts one asyncio event loop in a thread named `spikard-loop`. The callbacks registered with
+`@app.on_startup` run on that loop, one after the other, before the server listens. Every `async def` handler then runs
+on it as a task. An asyncio object that a startup callback creates, for example a queue or a database pool, therefore
+works in every async handler.
 
-This has two effects on your code:
+- `app.loop` is the loop. It exists only while `run()` runs; at any other time the property raises a `RuntimeError`.
+- An exception from a startup callback ends `run()`, and the server does not start. The server configuration is checked
+  after the callbacks.
+- All async handlers share the loop, so blocking code in one of them stops the others. Use a `def` handler for blocking
+  code.
+- `sys.exit()` in a handler fails only its own request. In a task that you create on the loop yourself, for example in a
+  startup callback, it ends the loop. The process then gets SIGTERM, and `run()` raises the exception after the server
+  has stopped.
+- An exception in a handler gives a 500 response with a fixed problem document. The logger `spikard.app` reports it.
+- A waiting async handler holds no thread. When its request times out or the client disconnects, its task is cancelled.
+- `def` handlers run on worker threads. `App(sync_workers=16)` sets how many run at the same time; more requests wait.
+  The default is the number of CPUs plus 4, and at most 32. A `def` handler that has started always runs to its end.
 
-- All `async def` handlers share one event loop, so blocking code in one of them stops the others. Use a `def` handler
-  for blocking code.
-- Each request holds a Tokio blocking thread until its handler returns, also when the handler is async.
-
-The Rust bridge can also await a coroutine through `pyo3_async_runtimes`. The public `App` does not use that path,
-because it always registers a plain function.
+One thread, `spikard-dispatch`, hands calls from Rust to the loop. It passes all waiting calls in one step, so the Tokio
+threads do not compete for the GIL.
 
 ## Request and response data
 
@@ -77,7 +83,7 @@ the response. The adapter then converts the body to the annotated type, for exam
 ## Code references
 
 - **Application class**: `packages/python/spikard/app.py`
-- **Low-level application**: `packages/python/spikard/service.py`
+- **Event loop**: `packages/python/spikard/_internal/runtime.py`
 - **Parameter markers** (`Body`, `Query`, `Path`, `Header`, `Cookie`): `packages/python/spikard/params.py`
 - **Configuration classes**: `packages/python/spikard/options.py`
 - **Rust bridge**: `crates/spikard-py/src/service_configured.rs`

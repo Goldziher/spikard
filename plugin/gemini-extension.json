@@ -5,8 +5,11 @@
   "contextFileName": "assets/GEMINI.md",
   "mcpServers": {
     "spikard": {
-      "command": "${extensionPath}/scripts/mcp-launch.sh",
+      "command": "sh",
       "args": [
+        "-c",
+        "if spikard \"$@\" --help </dev/null >/dev/null 2>&1; then exec spikard \"$@\"; fi\nset -- npx --yes --package=@spikard/cli@0.18.0 -- spikard \"$@\"\nif \"$@\" --help </dev/null >/dev/null; then exec \"$@\"; fi\necho 'Spikard needs its command-line interface, and neither PATH nor npm has one with an MCP server.' >&2\necho 'Install it with one of:' >&2\necho '  brew install goldziher/tap/spikard' >&2\necho '  cargo binstall spikard-cli' >&2\necho '  npm install -g @spikard/cli' >&2\necho 'or unpack an archive of https://github.com/Goldziher/spikard/releases to a directory on PATH.' >&2\nexit 1\n",
+        "spikard-mcp",
         "mcp"
       ]
     }

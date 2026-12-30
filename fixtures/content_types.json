@@ -429,8 +429,8 @@
       "stem": "20_content_length_mismatch"
     },
     "skip": {
-      "languages": ["node", "zig", "python", "php"],
-      "reason": "HTTP clients that derive Content-Length from the request body (Node.js fetch, Zig std.http.Client) or refuse a value that does not match it (Guzzle 8) cannot send a deliberately mismatched Content-Length, so this server-side validation cannot be exercised from them. Python's urllib can send mismatched Content-Length, but when the client closes the connection early, axum's body stream doesn't detect EOF until the configured timeout expires, causing test hangs"
+      "languages": ["node", "zig", "python", "csharp", "php"],
+      "reason": "HTTP clients that derive Content-Length from the request body (Node.js fetch, Zig std.http.Client, .NET HttpClient) or refuse a value that does not match it (Guzzle 8) cannot send a deliberately mismatched Content-Length, so this server-side validation cannot be exercised from them. Python's urllib can send mismatched Content-Length, but when the client closes the connection early, axum's body stream doesn't detect EOF until the configured timeout expires, causing test hangs"
     },
     "behaviour": {
       "kind": "fixed",

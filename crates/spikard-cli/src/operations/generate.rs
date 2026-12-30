@@ -1,20 +1,74 @@
 //! Code generation operations.
 
 use super::error::OperationError;
-use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SqlDialect};
+use super::locate::{SpecLocation, locate};
+use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SpecInput, SqlDialect};
 use super::plan::{self, GenerationResult, WriteOptions, input};
+use super::project_file::{ProjectFile, Target};
 use crate::codegen::{
-    Artifacts, CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoGenerator, PhpDtoStyle,
-    PythonDtoStyle, Rendered, RenderedFile, RubyDtoStyle, RustDtoStyle, SchemaKind,
+    Artifacts, CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoStyle, PythonDtoStyle,
+    Rendered, RenderedFile, RubyDtoStyle, RustDtoStyle, SchemaKind,
 };
 use crate::workspace::{ProjectPath, Workspace};
-use anyhow::Context;
+use anyhow::{Context, anyhow};
 use clap::Args;
 use serde::{Deserialize, Serialize};
 use spikard_codegen::CodegenError;
+use spikard_codegen::frontend::Diagnostic;
 use std::path::PathBuf;
 
-/// Generate REST handlers from an `OpenAPI` schema.
+/// Directory that `generate` writes to if neither the request nor `spikard.toml` names one.
+const DEFAULT_OUT: &str = "generated";
+
+/// Options that every `generate` command shares, each with one meaning.
+#[derive(Debug, Clone, Default, Args, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
+pub struct GenerateOptions {
+    /// Language to generate code for. Required unless `generate.lang` in spikard.toml names one
+    #[arg(long = "lang", short = 'l', value_enum)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<Language>,
+
+    /// Directory to write to, created if missing. Without one, `generate.out` in spikard.toml applies, else
+    /// `generated`
+    #[arg(long, value_name = "DIRECTORY")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/generated"))]
+    pub out: Option<ProjectPath>,
+
+    /// Deprecated predecessor of `--out`. It names the file itself where a command writes one file
+    #[arg(long, short = 'o', hide = true, conflicts_with = "out")]
+    #[serde(skip)]
+    pub output: Option<ProjectPath>,
+
+    /// Report what would be written and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub dry_run: bool,
+
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
+    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
+    #[arg(long)]
+    #[serde(default)]
+    pub force: bool,
+}
+
+/// Generate everything that `spikard.toml` lists.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -23,22 +77,51 @@ use std::path::PathBuf;
     schemars(crate = "rmcp::schemars")
 )]
 #[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
+pub struct GenerateProjectRequest {
+    /// Report what would be written and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub dry_run: bool,
+
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
+    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
+    #[arg(long)]
+    #[serde(default)]
+    pub force: bool,
+}
+
+impl GenerateProjectRequest {
+    /// Whether any option is set.
+    pub(crate) const fn has_options(&self) -> bool {
+        self.dry_run || self.check || self.diff || self.force
+    }
+}
+
+/// Generate REST handlers from an `OpenAPI` schema.
+///
+/// The output is a directory with the models, the routes and a file for your handlers. Later runs replace the
+/// models and the routes, and keep the handlers.
+#[derive(Debug, Clone, Args, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
 pub struct GenerateOpenapiRequest {
     /// Path to the `OpenAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/openapi.yaml"))]
     pub schema: ProjectPath,
-
-    /// Language to generate code for
-    #[arg(long = "lang", short = 'l', value_enum, default_value_t)]
-    #[serde(default)]
-    pub language: Language,
-
-    /// Directory to write the models, the routes and a file for your handlers to. Later runs keep the
-    /// handlers. Without it the code is returned as one text instead (the CLI prints it)
-    #[arg(long, short = 'o')]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/api"))]
-    pub output: Option<ProjectPath>,
 
     /// How models are declared; each value belongs to one language, and without one the language's default applies
     #[arg(long, value_enum)]
@@ -50,29 +133,21 @@ pub struct GenerateOpenapiRequest {
     #[serde(default)]
     pub strict: bool,
 
-    /// Report what would be written and write nothing
-    #[arg(long)]
+    /// Return the models, the routes and the handlers as one text instead of writing them to files; the CLI
+    /// prints it. Not together with a directory
+    #[arg(long, conflicts_with_all = ["out", "output"])]
     #[serde(default)]
-    pub dry_run: bool,
+    pub stdout: bool,
 
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub options: GenerateOptions,
 }
 
 /// Generate WebSocket and SSE handlers from an `AsyncAPI` schema, for Rust, Python, TypeScript or Ruby.
+///
+/// The output is a directory with the models, the routes, a file for your handlers and a test of every
+/// channel. Later runs keep the handlers.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -80,50 +155,25 @@ pub struct GenerateOpenapiRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
-#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateAsyncapiHandlersRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
     pub schema: ProjectPath,
-
-    /// Language to generate code for
-    #[arg(long = "lang", short = 'l', value_enum)]
-    pub language: Language,
-
-    /// Directory to write the models, the routes, a file for your handlers and a test of every channel to.
-    /// Later runs keep the handlers
-    #[arg(long, short = 'o')]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/events"))]
-    pub output: ProjectPath,
 
     /// How models are declared; each value belongs to one language, and without one the language's default applies
     #[arg(long, value_enum)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dto: Option<DtoStyle>,
 
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
-
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub options: GenerateOptions,
 }
 
 /// Generate JSON-RPC 2.0 handlers from an `OpenRPC` schema.
+///
+/// The output is a directory with the models, the dispatcher and a file for your handlers. Later runs keep
+/// the handlers.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -131,44 +181,14 @@ pub struct GenerateAsyncapiHandlersRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
-#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateJsonrpcRequest {
     /// Path to the `OpenRPC` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/openrpc.json"))]
     pub schema: ProjectPath,
 
-    /// Language to generate code for
-    #[arg(long = "lang", short = 'l', value_enum, default_value_t)]
-    #[serde(default)]
-    pub language: Language,
-
-    /// Directory to write the models, the dispatcher and a file for your handlers to (default: `rpc` in the
-    /// project root). Later runs keep the handlers
-    #[arg(long, short = 'o')]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/rpc"))]
-    pub output: Option<ProjectPath>,
-
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
-
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub options: GenerateOptions,
 }
 
 /// Generate types, resolvers or the schema from a GraphQL schema.
@@ -181,48 +201,24 @@ pub struct GenerateJsonrpcRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
-#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateGraphqlRequest {
     /// Path to the GraphQL schema file (.graphql, .gql, or .json for introspection)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/schema.graphql"))]
     pub schema: ProjectPath,
-
-    /// Language to generate code for
-    #[arg(long = "lang", short = 'l', value_enum, default_value_t)]
-    #[serde(default)]
-    pub language: Language,
-
-    /// File to write (default: `generated.<extension of the language>` in the project root)
-    #[arg(long, short = 'o')]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/graphql.py"))]
-    pub output: Option<ProjectPath>,
 
     /// Part of the schema to generate code for; `rbs` exists for Ruby only
     #[arg(long, value_enum, default_value_t)]
     #[serde(default)]
     pub target: GraphqlTarget,
 
-    /// Report what would be written and write nothing
-    #[arg(long)]
+    /// Return the code instead of writing it to a file; the CLI prints it. Not together with a directory
+    #[arg(long, conflicts_with_all = ["out", "output"])]
     #[serde(default)]
-    pub dry_run: bool,
+    pub stdout: bool,
 
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub options: GenerateOptions,
 }
 
 /// Generate messages and gRPC services from a Protobuf schema.
@@ -233,21 +229,10 @@ pub struct GenerateGraphqlRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
-#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateProtobufRequest {
     /// Path to the .proto schema file
     #[cfg_attr(feature = "mcp", schemars(example = &"proto/service.proto"))]
     pub schema: ProjectPath,
-
-    /// Language to generate code for
-    #[arg(long = "lang", short = 'l', value_enum, default_value_t)]
-    #[serde(default)]
-    pub language: Language,
-
-    /// File to write
-    #[arg(long, short = 'o')]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/service.py"))]
-    pub output: ProjectPath,
 
     /// Part of the schema to generate code for
     #[arg(long, value_enum, default_value_t)]
@@ -260,63 +245,14 @@ pub struct GenerateProtobufRequest {
     #[cfg_attr(feature = "mcp", schemars(example = ["proto/include"]))]
     pub include: Vec<ProjectPath>,
 
-    /// Report what would be written and write nothing
-    #[arg(long)]
+    /// Return the code instead of writing it to a file; the CLI prints it. Not together with a directory
+    #[arg(long, conflicts_with_all = ["out", "output"])]
     #[serde(default)]
-    pub dry_run: bool,
+    pub stdout: bool,
 
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
-}
-
-/// Generate the PHP DTO classes (Request and Response) for Spikard integration.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
-pub struct GeneratePhpDtoRequest {
-    /// Directory to write the DTO classes to
-    #[arg(long, short = 'o', default_value_os_t = default_php_dto_output())]
-    #[serde(default = "default_php_dto_output")]
-    pub output: ProjectPath,
-
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
-
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub options: GenerateOptions,
 }
 
 /// Preview: write routes, an `OpenAPI` spec and a language sidecar for annotated SQL queries, as JSON.
@@ -327,7 +263,6 @@ pub struct GeneratePhpDtoRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
-#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateSqlRequest {
     /// Directory or single file with `.sql` queries annotated with `-- @http <METHOD> <PATH>` etc.
     #[cfg_attr(feature = "mcp", schemars(example = &"sql/queries"))]
@@ -342,16 +277,6 @@ pub struct GenerateSqlRequest {
     #[arg(long, value_enum, default_value_t)]
     #[serde(default)]
     pub dialect: SqlDialect,
-
-    /// Output directory, created if missing
-    #[arg(long, short = 'o', default_value_os_t = default_sql_output())]
-    #[serde(default = "default_sql_output")]
-    pub output: ProjectPath,
-
-    /// Language to write sidecar entries for. Repeat for multiple; at least one is required.
-    #[arg(long, value_enum, num_args = 1.., required = true)]
-    #[cfg_attr(feature = "mcp", schemars(example = ["python", "typescript"]))]
-    pub lang: Vec<Language>,
 
     /// How decimals appear in JSON: `string-pattern` is lossless, `number` is lossy
     #[arg(long, value_enum, default_value_t)]
@@ -378,163 +303,220 @@ pub struct GenerateSqlRequest {
     #[serde(default = "default_api_version")]
     pub api_version: String,
 
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
-
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub options: GenerateOptions,
 }
 
-/// Generate test fixtures from the messages of an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
-pub struct GenerateAsyncapiFixturesRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
-    pub schema: ProjectPath,
-
-    /// Directory to write the fixtures to
-    #[arg(long, short = 'o', default_value_os_t = default_fixtures_output())]
-    #[serde(default = "default_fixtures_output")]
-    pub output: ProjectPath,
-
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
-
-    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
-    /// if a run would change a file.
-    #[arg(long)]
-    #[serde(default)]
-    pub check: bool,
-
-    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub diff: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
-}
-
-fn default_php_dto_output() -> ProjectPath {
-    ProjectPath::from("src/Generated")
-}
-
-fn default_sql_output() -> ProjectPath {
-    ProjectPath::from("generated")
-}
-
-fn default_fixtures_output() -> ProjectPath {
-    ProjectPath::from("testing_data")
-}
-
-fn default_api_title() -> String {
+pub(super) fn default_api_title() -> String {
     "Generated API".to_string()
 }
 
-fn default_api_version() -> String {
+pub(super) fn default_api_version() -> String {
     "0.1.0".to_string()
 }
 
-fn default_output(stem: &str, language: Language) -> ProjectPath {
-    ProjectPath::from(format!("{stem}.{}", language.file_extension()).as_str())
+/// Generate everything that `spikard.toml` lists. One plan covers all of it, so a conflict in one target
+/// stops the run before the first write of any.
+///
+/// # Errors
+///
+/// Returns an error if there is no `spikard.toml`, if it is not valid or lists nothing, if a schema cannot
+/// be turned into code, if the output cannot be written or, with `check`, if it is not up to date.
+pub fn generate_project(
+    workspace: &Workspace,
+    request: &GenerateProjectRequest,
+) -> Result<GenerationResult, OperationError> {
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
+    let project = ProjectFile::load(workspace)?.ok_or_else(|| OperationError::NoProjectFile {
+        root: workspace.root().to_path_buf(),
+    })?;
+    let (mut files, mut warnings) = (Vec::new(), Vec::new());
+    for target in project.targets(workspace)? {
+        let (rendered, diagnostics) = into_files(render_target(workspace, &target)?)?;
+        files.extend(rendered);
+        let schema = target.schema();
+        warnings.extend(diagnostics.iter().map(|diagnostic| format!("'{schema}': {diagnostic}")));
+    }
+    let mut result = plan::generate(workspace, files, options)?;
+    result.warnings.extend(warnings);
+    Ok(result)
+}
+
+fn render_target(workspace: &Workspace, target: &Target) -> Result<Rendered, OperationError> {
+    match target {
+        Target::Openapi(request) => render_openapi(workspace, request),
+        Target::Asyncapi(request) => render_asyncapi_handlers(workspace, request),
+        Target::Jsonrpc(request) => render_jsonrpc(workspace, request),
+        Target::Graphql(request) => render_graphql(workspace, request),
+        Target::Protobuf(request) => render_protobuf(workspace, request),
+        Target::Sql(request) => render_sql(workspace, request),
+    }
+}
+
+/// A schema of any kind, with the inputs that only some kinds have.
+#[derive(Debug, Clone)]
+pub(super) struct SpecSource {
+    /// The schema; for SQL, the queries
+    pub(super) schema: ProjectPath,
+    /// Schema DDL for SQL
+    pub(super) tables: Vec<ProjectPath>,
+    /// SQL dialect of the queries and the DDL
+    pub(super) dialect: SqlDialect,
+    /// Directories with imported .proto files
+    pub(super) include: Vec<ProjectPath>,
+}
+
+impl SpecSource {
+    /// A schema that is one file.
+    pub(super) fn of(schema: ProjectPath) -> Self {
+        Self {
+            schema,
+            tables: Vec::new(),
+            dialect: SqlDialect::default(),
+            include: Vec::new(),
+        }
+    }
+}
+
+/// Render everything that `spikard generate` writes for a schema of `kind` with default options, and report
+/// what the schema contains and the files do not.
+pub(super) fn render_spec(
+    workspace: &Workspace,
+    kind: SpecInput,
+    source: &SpecSource,
+    language: Language,
+    out: &ProjectPath,
+) -> Result<(Vec<RenderedFile>, Vec<Diagnostic>), OperationError> {
+    let schema = source.schema.clone();
+    let options = GenerateOptions {
+        language: Some(language),
+        out: Some(out.clone()),
+        ..GenerateOptions::default()
+    };
+    let (dto, stdout) = (None, false);
+    let target = match kind {
+        SpecInput::Openapi => Target::Openapi(GenerateOpenapiRequest {
+            schema,
+            dto,
+            strict: false,
+            stdout,
+            options,
+        }),
+        SpecInput::Asyncapi => Target::Asyncapi(GenerateAsyncapiHandlersRequest { schema, dto, options }),
+        SpecInput::Openrpc => Target::Jsonrpc(GenerateJsonrpcRequest { schema, options }),
+        SpecInput::Graphql => Target::Graphql(GenerateGraphqlRequest {
+            schema,
+            target: GraphqlTarget::default(),
+            stdout,
+            options,
+        }),
+        SpecInput::Protobuf => Target::Protobuf(GenerateProtobufRequest {
+            schema,
+            target: ProtobufTarget::default(),
+            include: source.include.clone(),
+            stdout,
+            options,
+        }),
+        SpecInput::Sql => Target::Sql(GenerateSqlRequest {
+            queries: schema,
+            schema: source.tables.clone(),
+            dialect: source.dialect,
+            decimal_mode: DecimalMode::default(),
+            strict: false,
+            no_openapi: false,
+            api_title: default_api_title(),
+            api_version: default_api_version(),
+            options,
+        }),
+    };
+    into_files(render_target(workspace, &target)?)
 }
 
 /// Generate REST handlers from an `OpenAPI` schema.
 ///
 /// # Errors
 ///
-/// Returns an error if the DTO style does not belong to the language, the schema cannot be parsed or the
-/// output cannot be written. With `strict`, also if the code does not carry a construct of the schema.
+/// Returns an error if no language is given, the DTO style does not belong to it, the schema cannot be
+/// parsed or the output cannot be written. With `strict`, also if the code does not carry a construct of the
+/// schema.
 pub fn generate_openapi(
     workspace: &Workspace,
     request: &GenerateOpenapiRequest,
 ) -> Result<GenerationResult, OperationError> {
+    let rendered = render_openapi(workspace, request)?;
+    finish(workspace, rendered, request.stdout, &request.options)
+}
+
+fn render_openapi(workspace: &Workspace, request: &GenerateOpenapiRequest) -> Result<Rendered, OperationError> {
     const FAILURE: &str = "Failed to generate code from OpenAPI schema";
 
-    let dto = dto_config(request.language, request.dto)?;
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let strict = request.strict;
-    let request = CodegenRequest {
+    let language = language(workspace, &request.options)?;
+    let dto = dto_config(language, request.dto)?;
+    // Without a directory, the generator returns the code as one text.
+    let output = if request.stdout {
+        None
+    } else {
+        Some(destination(workspace, &request.options)?.directory())
+    };
+    let codegen = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::OpenApi,
         target: CodegenTargetKind::Server {
-            language: request.language.into(),
-            output: request
-                .output
-                .as_ref()
-                .map(|output| workspace.resolve(output))
-                .transpose()?,
+            language: language.into(),
+            output,
         },
         dto: Some(dto),
     };
-    let mut rendered = render(workspace, &request, FAILURE)?;
-    if strict && !rendered.diagnostics.is_empty() {
-        let unsupported = CodegenError::UnsupportedConstructs(std::mem::take(&mut rendered.diagnostics));
+    let rendered = render(workspace, &codegen, FAILURE)?;
+    if request.strict
+        && let Some(first) = rendered.diagnostics.first()
+    {
+        let location = SpecLocation::at_pointer(&codegen.schema_path, first.pointer.clone());
+        let unsupported = CodegenError::UnsupportedConstructs(rendered.diagnostics);
         return Err(OperationError::InvalidInput {
-            path: request.schema_path,
+            location,
             error: anyhow::Error::new(unsupported).context(FAILURE),
         });
     }
-    finish(workspace, rendered, options)
+    Ok(rendered)
 }
 
 /// Generate WebSocket and SSE handlers from an `AsyncAPI` schema.
 ///
 /// # Errors
 ///
-/// Returns an error if the language has no `AsyncAPI` generator, the DTO style does not belong to the
-/// language, the schema cannot be parsed or the output cannot be written.
+/// Returns an error if no language is given, it has no `AsyncAPI` generator, the DTO style does not belong
+/// to it, the schema cannot be parsed or the output cannot be written.
 pub fn generate_asyncapi_handlers(
     workspace: &Workspace,
     request: &GenerateAsyncapiHandlersRequest,
 ) -> Result<GenerationResult, OperationError> {
-    if matches!(request.language, Language::Php | Language::Elixir) {
-        return Err(OperationError::UnsupportedAsyncapiLanguage {
-            language: request.language,
-        });
+    let rendered = render_asyncapi_handlers(workspace, request)?;
+    finish(workspace, rendered, false, &request.options)
+}
+
+fn render_asyncapi_handlers(
+    workspace: &Workspace,
+    request: &GenerateAsyncapiHandlersRequest,
+) -> Result<Rendered, OperationError> {
+    let language = language(workspace, &request.options)?;
+    if !SpecInput::Asyncapi.languages().contains(&language) {
+        return Err(OperationError::UnsupportedAsyncapiLanguage { language });
     }
-    let dto = dto_config(request.language, request.dto)?;
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.schema)?,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: request.language.into(),
-            output: workspace.resolve(&request.output)?,
-        },
-        dto: Some(dto),
-    };
-    generate(
+    let dto = dto_config(language, request.dto)?;
+    render(
         workspace,
-        &request,
+        &CodegenRequest {
+            schema_path: input(workspace, &request.schema)?,
+            schema_kind: SchemaKind::AsyncApi,
+            target: CodegenTargetKind::AsyncHandlers {
+                language: language.into(),
+                output: destination(workspace, &request.options)?.directory(),
+            },
+            dto: Some(dto),
+        },
         "Failed to generate handlers from AsyncAPI schema",
-        options,
     )
 }
 
@@ -542,30 +524,29 @@ pub fn generate_asyncapi_handlers(
 ///
 /// # Errors
 ///
-/// Returns an error if the schema cannot be parsed or the output cannot be written.
+/// Returns an error if no language is given, the schema cannot be parsed or the output cannot be written.
 pub fn generate_jsonrpc(
     workspace: &Workspace,
     request: &GenerateJsonrpcRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let output = request.output.as_ref().map_or_else(
-        || workspace.resolve(&ProjectPath::from("rpc")),
-        |output| workspace.resolve(output),
-    )?;
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.schema)?,
-        schema_kind: SchemaKind::OpenRpc,
-        target: CodegenTargetKind::JsonRpcHandlers {
-            language: request.language.into(),
-            output,
-        },
-        dto: None,
-    };
-    generate(
+    let rendered = render_jsonrpc(workspace, request)?;
+    finish(workspace, rendered, false, &request.options)
+}
+
+fn render_jsonrpc(workspace: &Workspace, request: &GenerateJsonrpcRequest) -> Result<Rendered, OperationError> {
+    let language = language(workspace, &request.options)?;
+    render(
         workspace,
-        &request,
+        &CodegenRequest {
+            schema_path: input(workspace, &request.schema)?,
+            schema_kind: SchemaKind::OpenRpc,
+            target: CodegenTargetKind::JsonRpcHandlers {
+                language: language.into(),
+                output: destination(workspace, &request.options)?.directory(),
+            },
+            dto: None,
+        },
         "Failed to generate code from OpenRPC schema",
-        options,
     )
 }
 
@@ -573,33 +554,37 @@ pub fn generate_jsonrpc(
 ///
 /// # Errors
 ///
-/// Returns an error if the target does not exist for the language, the schema cannot be parsed or the
-/// output cannot be written.
+/// Returns an error if no language is given, the target does not exist for it, the schema cannot be parsed
+/// or the output cannot be written.
 pub fn generate_graphql(
     workspace: &Workspace,
     request: &GenerateGraphqlRequest,
 ) -> Result<GenerationResult, OperationError> {
-    if request.target == GraphqlTarget::Rbs && request.language != Language::Ruby {
-        return Err(OperationError::RbsWithoutRuby {
-            language: request.language,
-        });
-    }
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.schema)?,
-        schema_kind: SchemaKind::GraphQL,
-        target: CodegenTargetKind::GraphQL {
-            language: request.language.into(),
-            output: output_or_default(workspace, request.output.as_ref(), "generated", request.language)?,
-            target: request.target.as_str().to_string(),
-        },
-        dto: None,
+    let rendered = render_graphql(workspace, request)?;
+    finish(workspace, rendered, request.stdout, &request.options)
+}
+
+fn render_graphql(workspace: &Workspace, request: &GenerateGraphqlRequest) -> Result<Rendered, OperationError> {
+    let language = language(workspace, &request.options)?;
+    check_graphql_target(language, request.target)?;
+    let extension = if request.target == GraphqlTarget::Rbs {
+        "rbs"
+    } else {
+        language.file_extension()
     };
-    generate(
+    render(
         workspace,
-        &request,
+        &CodegenRequest {
+            schema_path: input(workspace, &request.schema)?,
+            schema_kind: SchemaKind::GraphQL,
+            target: CodegenTargetKind::GraphQL {
+                language: language.into(),
+                output: destination(workspace, &request.options)?.file("graphql_schema", extension),
+                target: request.target.as_str().to_string(),
+            },
+            dto: None,
+        },
         "Failed to generate code from GraphQL schema",
-        options,
     )
 }
 
@@ -607,170 +592,224 @@ pub fn generate_graphql(
 ///
 /// # Errors
 ///
-/// Returns an error if an include directory does not exist, the schema or an import cannot be parsed or the
-/// output cannot be written.
+/// Returns an error if no language is given, an include directory does not exist, the schema or an import
+/// cannot be parsed or the output cannot be written.
 pub fn generate_protobuf(
     workspace: &Workspace,
     request: &GenerateProtobufRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.schema)?,
-        schema_kind: SchemaKind::Protobuf,
-        target: CodegenTargetKind::Protobuf {
-            language: request.language.into(),
-            output: workspace.resolve(&request.output)?,
-            target: request.target.as_str().to_string(),
-            include_paths: inputs(workspace, &request.include)?,
+    let rendered = render_protobuf(workspace, request)?;
+    finish(workspace, rendered, request.stdout, &request.options)
+}
+
+fn render_protobuf(workspace: &Workspace, request: &GenerateProtobufRequest) -> Result<Rendered, OperationError> {
+    let language = language(workspace, &request.options)?;
+    render(
+        workspace,
+        &CodegenRequest {
+            schema_path: input(workspace, &request.schema)?,
+            schema_kind: SchemaKind::Protobuf,
+            target: CodegenTargetKind::Protobuf {
+                language: language.into(),
+                output: output_file(workspace, &request.options, "protobuf_services", language)?,
+                target: request.target.as_str().to_string(),
+                include_paths: inputs(workspace, &request.include)?,
+            },
+            dto: None,
         },
-        dto: None,
-    };
-    generate(workspace, &request, "Failed to generate protobuf code", options)
+        "Failed to generate protobuf code",
+    )
 }
 
-/// Generate the PHP DTO classes.
-///
-/// # Errors
-///
-/// Returns an error if a class cannot be rendered or written.
-pub fn generate_php_dto(
-    workspace: &Workspace,
-    request: &GeneratePhpDtoRequest,
-) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let output = workspace.resolve(&request.output)?;
-    let files = PhpDtoGenerator::new()
-        .generate_all()
-        .context("Failed to generate PHP DTOs")?
-        .into_iter()
-        .map(|(filename, code)| {
-            let description = format!("PHP DTO class {filename}");
-            RenderedFile::generated(output.join(filename), description, Language::Php.into(), &code)
-        })
-        .collect();
-    plan::generate(workspace, files, options)
-}
-
-/// Write routes, an `OpenAPI` spec and a language sidecar for annotated SQL queries, as JSON.
+/// Write routes, an `OpenAPI` spec and a language sidecar for annotated SQL queries.
 ///
 /// # Errors
 ///
 /// Returns an error if no schema or no language is given, the SQL cannot be analysed or the output
 /// cannot be written.
 pub fn generate_sql(workspace: &Workspace, request: &GenerateSqlRequest) -> Result<GenerationResult, OperationError> {
+    let rendered = render_sql(workspace, request)?;
+    finish(workspace, rendered, false, &request.options)
+}
+
+fn render_sql(workspace: &Workspace, request: &GenerateSqlRequest) -> Result<Rendered, OperationError> {
     if request.schema.is_empty() {
         return Err(OperationError::MissingValue { option: "schema" });
     }
-    if request.lang.is_empty() {
-        return Err(OperationError::MissingValue { option: "lang" });
-    }
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.queries)?,
-        schema_kind: SchemaKind::Sql,
-        target: CodegenTargetKind::SqlHandlers {
-            schema_paths: inputs(workspace, &request.schema)?,
-            output: workspace.resolve(&request.output)?,
-            dialect: request.dialect.into(),
-            languages: request.lang.iter().copied().map(Into::into).collect(),
-            decimal_mode: request.decimal_mode.into(),
-            strict: request.strict,
-            emit_openapi: !request.no_openapi,
-            api_title: request.api_title.clone(),
-            api_version: request.api_version.clone(),
-        },
-        dto: None,
-    };
-    generate(workspace, &request, "Failed to generate handlers from SQL", options)
-}
-
-/// Generate test fixtures from the messages of an `AsyncAPI` schema.
-///
-/// # Errors
-///
-/// Returns an error if the schema cannot be parsed or the output cannot be written.
-pub fn generate_asyncapi_fixtures(
-    workspace: &Workspace,
-    request: &GenerateAsyncapiFixturesRequest,
-) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.schema)?,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncFixtures {
-            output: workspace.resolve(&request.output)?,
-        },
-        dto: None,
-    };
-    generate(
+    let language = language(workspace, &request.options)?;
+    render(
         workspace,
-        &request,
-        "Failed to generate fixtures from AsyncAPI schema",
-        options,
+        &CodegenRequest {
+            schema_path: input(workspace, &request.queries)?,
+            schema_kind: SchemaKind::Sql,
+            target: CodegenTargetKind::SqlHandlers {
+                schema_paths: inputs(workspace, &request.schema)?,
+                output: destination(workspace, &request.options)?.directory(),
+                dialect: request.dialect.into(),
+                languages: vec![language.into()],
+                decimal_mode: request.decimal_mode.into(),
+                strict: request.strict,
+                emit_openapi: !request.no_openapi,
+                api_title: request.api_title.clone(),
+                api_version: request.api_version.clone(),
+            },
+            dto: None,
+        },
+        "Failed to generate handlers from SQL",
     )
 }
 
-/// Render the files of `request` and carry out or report the plan to write them.
-fn generate(
+impl GenerateOptions {
+    const fn write(&self) -> Result<WriteOptions, OperationError> {
+        WriteOptions::new(self.dry_run, self.force).comparing(self.check, self.diff)
+    }
+}
+
+/// Where a command writes.
+enum Destination {
+    /// Directory that the command names its files in
+    Directory(PathBuf),
+    /// Path of the deprecated `--output`: the file of a command that writes one, else the directory
+    Exact(PathBuf),
+}
+
+impl Destination {
+    fn file(self, stem: &str, extension: &str) -> PathBuf {
+        match self {
+            Self::Directory(directory) => directory.join(format!("{stem}.{extension}")),
+            Self::Exact(path) => path,
+        }
+    }
+
+    fn directory(self) -> PathBuf {
+        match self {
+            Self::Directory(path) | Self::Exact(path) => path,
+        }
+    }
+}
+
+fn destination(workspace: &Workspace, options: &GenerateOptions) -> Result<Destination, OperationError> {
+    if let Some(output) = &options.output {
+        warn_about_output();
+        return Ok(Destination::Exact(workspace.resolve(output)?));
+    }
+    let out = match &options.out {
+        Some(out) => Some(out.clone()),
+        None => ProjectFile::load(workspace)?.and_then(|project| project.out().cloned()),
+    };
+    let out = out.unwrap_or_else(|| DEFAULT_OUT.into());
+    Ok(Destination::Directory(workspace.resolve(&out)?))
+}
+
+fn output_file(
+    workspace: &Workspace,
+    options: &GenerateOptions,
+    stem: &str,
+    language: Language,
+) -> Result<PathBuf, OperationError> {
+    Ok(destination(workspace, options)?.file(stem, language.file_extension()))
+}
+
+fn warn_about_output() {
+    tracing::warn!(
+        "`--output` and `-o` are deprecated and go away after this minor release: use `--out`, which names a directory"
+    );
+}
+
+fn language(workspace: &Workspace, options: &GenerateOptions) -> Result<Language, OperationError> {
+    let language = match options.language {
+        Some(language) => Some(language),
+        None => ProjectFile::load(workspace)?.and_then(|project| project.language()),
+    };
+    language.ok_or(OperationError::MissingLanguage)
+}
+
+/// Render the files of `request`. This reads the schema and writes nothing, so every failure is about the
+/// input.
+pub(super) fn render(
     workspace: &Workspace,
     request: &CodegenRequest,
     failure: &'static str,
-    options: WriteOptions,
-) -> Result<GenerationResult, OperationError> {
-    finish(workspace, render(workspace, request, failure)?, options)
-}
-
-fn render(workspace: &Workspace, request: &CodegenRequest, failure: &'static str) -> Result<Rendered, OperationError> {
-    // Rendering reads the schema and writes nothing, so every failure is about the input.
+) -> Result<Rendered, OperationError> {
     CodegenEngine::render(request, Some(workspace))
         .context(failure)
         .map_err(|error| OperationError::InvalidInput {
-            path: request.schema_path.clone(),
+            location: locate(workspace, request, &error),
             error,
         })
 }
 
+/// The files of a rendering that has a destination, and what they leave out.
+pub(super) fn into_files(rendered: Rendered) -> Result<(Vec<RenderedFile>, Vec<Diagnostic>), OperationError> {
+    match rendered.artifacts {
+        Artifacts::Files(files) => Ok((files, rendered.diagnostics)),
+        Artifacts::Inline(_) => Err(OperationError::Failed(anyhow!(
+            "the generator returned code without a file name"
+        ))),
+    }
+}
+
+/// Write what a command rendered or, for `stdout`, return the code.
 fn finish(
     workspace: &Workspace,
     rendered: Rendered,
-    options: WriteOptions,
+    stdout: bool,
+    options: &GenerateOptions,
 ) -> Result<GenerationResult, OperationError> {
-    let mut result = match rendered.artifacts {
-        Artifacts::Inline(_) if options.compares() => return Err(OperationError::MissingValue { option: "output" }),
-        Artifacts::Inline(code) => GenerationResult {
-            dry_run: !options.writes(),
-            files: Vec::new(),
-            inline_code: Some(code),
-            up_to_date: None,
-            diff: None,
-            warnings: Vec::new(),
-        },
-        Artifacts::Files(files) => plan::generate(workspace, files, options)?,
+    let write = options.write()?;
+    let warnings: Vec<String> = rendered.diagnostics.iter().map(ToString::to_string).collect();
+    let mut result = if stdout {
+        if write.compares() {
+            return Err(OperationError::ExclusiveOptions {
+                first: "stdout",
+                second: if options.check { "check" } else { "diff" },
+            });
+        }
+        inline(rendered.artifacts, options)?
+    } else {
+        let (files, _) = into_files(rendered)?;
+        plan::generate(workspace, files, write)?
     };
-    result
-        .warnings
-        .extend(rendered.diagnostics.iter().map(ToString::to_string));
+    result.warnings.extend(warnings);
     Ok(result)
 }
 
-fn output_or_default(
-    workspace: &Workspace,
-    output: Option<&ProjectPath>,
-    stem: &str,
-    language: Language,
-) -> Result<PathBuf, OperationError> {
-    let resolved = output.map_or_else(
-        || workspace.resolve(&default_output(stem, language)),
-        |output| workspace.resolve(output),
-    );
-    Ok(resolved?)
+/// The code of a rendering that is one text or one file.
+fn inline(artifacts: Artifacts, options: &GenerateOptions) -> Result<GenerationResult, OperationError> {
+    if options.out.is_some() || options.output.is_some() {
+        return Err(OperationError::StdoutAndDirectory);
+    }
+    let code = match artifacts {
+        Artifacts::Inline(code) => code,
+        Artifacts::Files(files) => {
+            let [file] = <[RenderedFile; 1]>::try_from(files)
+                .map_err(|files| OperationError::StdoutNeedsOneFile { files: files.len() })?;
+            file.content
+        }
+    };
+    Ok(GenerationResult {
+        dry_run: options.dry_run,
+        files: Vec::new(),
+        inline_code: Some(code),
+        up_to_date: None,
+        diff: None,
+        warnings: Vec::new(),
+    })
 }
 
 fn inputs(workspace: &Workspace, paths: &[ProjectPath]) -> Result<Vec<PathBuf>, OperationError> {
     paths.iter().map(|path| input(workspace, path)).collect()
 }
 
-fn dto_config(language: Language, dto: Option<DtoStyle>) -> Result<DtoConfig, OperationError> {
+/// Check that `target` exists for `language`.
+pub(super) fn check_graphql_target(language: Language, target: GraphqlTarget) -> Result<(), OperationError> {
+    if target == GraphqlTarget::Rbs && language != Language::Ruby {
+        return Err(OperationError::RbsWithoutRuby { language });
+    }
+    Ok(())
+}
+
+pub(super) fn dto_config(language: Language, dto: Option<DtoStyle>) -> Result<DtoConfig, OperationError> {
     let mut config = DtoConfig::default();
     let Some(dto) = dto else {
         return Ok(config);
@@ -790,50 +829,93 @@ fn dto_config(language: Language, dto: Option<DtoStyle>) -> Result<DtoConfig, Op
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::CodegenOutcome;
     use crate::operations::{ErrorCode, FileAction};
     use clap::ValueEnum;
     use serde_json::json;
     use std::path::Path;
-    use tempfile::tempdir;
+    use tempfile::{TempDir, tempdir};
 
     fn schemas() -> Workspace {
         Workspace::at(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas")).expect("schemas")
     }
 
-    fn php_dto(workspace: &Workspace, options: serde_json::Value) -> Result<GenerationResult, OperationError> {
-        let request = serde_json::from_value(options).expect("request");
-        generate_php_dto(workspace, &request)
+    /// A project with a small GraphQL schema.
+    fn graphql_project() -> (TempDir, Workspace) {
+        let directory = tempdir().expect("temp dir");
+        std::fs::write(
+            directory.path().join("schema.graphql"),
+            "type Query {\n  hello: String!\n}\n",
+        )
+        .expect("write schema");
+        let workspace = Workspace::at(directory.path()).expect("root");
+        (directory, workspace)
+    }
+
+    fn graphql(options: serde_json::Value) -> GenerateGraphqlRequest {
+        let mut request = json!({ "schema": "schema.graphql" });
+        let fields = request.as_object_mut().expect("an object");
+        fields.extend(options.as_object().expect("an object").clone());
+        serde_json::from_value(request).expect("request")
+    }
+
+    fn paths(result: GenerationResult) -> Vec<PathBuf> {
+        result.files.into_iter().map(|file| file.path).collect()
     }
 
     #[test]
-    fn openapi_defaults_to_python_and_returns_the_code() {
-        let request: GenerateOpenapiRequest =
-            serde_json::from_value(json!({ "schema": "todo-api.openapi.yaml" })).expect("minimal request");
-        let expected = CodegenEngine::execute(CodegenRequest {
-            schema_path: schemas().root().join("todo-api.openapi.yaml"),
-            schema_kind: SchemaKind::OpenApi,
-            target: CodegenTargetKind::Server {
-                language: Language::Python.into(),
-                output: None,
-            },
-            dto: Some(DtoConfig::default()),
-        })
-        .expect("engine generates");
+    fn stdout_returns_the_content_of_the_file() {
+        let (_directory, workspace) = graphql_project();
+        let written = generate_graphql(&workspace, &graphql(json!({ "language": "python", "out": "code" })))
+            .expect("write the file");
+        let returned = generate_graphql(&workspace, &graphql(json!({ "language": "python", "stdout": true })))
+            .expect("return the code");
 
-        let result = generate_openapi(&schemas(), &request).expect("operation generates");
-        assert!(result.files.is_empty());
-        match expected {
-            CodegenOutcome::InMemory(expected) => assert_eq!(result.inline_code, Some(expected)),
-            CodegenOutcome::Files(files) => panic!("expected code instead of files: {files:?}"),
-        }
+        assert!(returned.files.is_empty());
+        let path = workspace.root().join("code/graphql_schema.py");
+        assert_eq!(paths(written), [path.clone()]);
+        assert_eq!(
+            returned.inline_code,
+            Some(std::fs::read_to_string(path).expect("read the file"))
+        );
+        assert!(!workspace.root().join(DEFAULT_OUT).exists());
     }
 
     #[test]
-    fn default_outputs_use_the_extension_of_the_language() {
-        assert_eq!(default_output("handlers", Language::Python), "handlers.py".into());
-        assert_eq!(default_output("handlers", Language::Elixir), "handlers.ex".into());
-        assert_eq!(default_output("generated", Language::TypeScript), "generated.ts".into());
+    fn stdout_needs_one_file_and_no_directory() {
+        let (_directory, workspace) = graphql_project();
+        let error = generate_graphql(&workspace, &graphql(json!({ "language": "ruby", "stdout": true })))
+            .expect_err("the code and its signatures");
+        assert!(
+            matches!(error, OperationError::StdoutNeedsOneFile { files: 2 }),
+            "{error}"
+        );
+
+        let request = graphql(json!({ "language": "python", "stdout": true, "out": "code" }));
+        let error = generate_graphql(&workspace, &request).expect_err("a directory as well");
+        assert!(matches!(error, OperationError::StdoutAndDirectory), "{error}");
+        assert_eq!(error.code(), ErrorCode::UsageError);
+    }
+
+    #[test]
+    fn the_language_and_the_directory_come_from_the_project_file() {
+        let (_directory, workspace) = graphql_project();
+        let error = generate_graphql(&workspace, &graphql(json!({}))).expect_err("no language");
+        assert!(matches!(error, OperationError::MissingLanguage), "{error}");
+
+        let root = workspace.root();
+        let default = generate_graphql(&workspace, &graphql(json!({ "language": "php" }))).expect("generate");
+        assert_eq!(paths(default), [root.join("generated/graphql_schema.php")]);
+
+        std::fs::write(
+            root.join("spikard.toml"),
+            "[generate]\nlang = \"elixir\"\nout = \"lib\"\n",
+        )
+        .expect("write project file");
+        let configured = generate_graphql(&workspace, &graphql(json!({}))).expect("generate");
+        assert_eq!(paths(configured), [root.join("lib/graphql_schema.ex")]);
+        let overridden =
+            generate_graphql(&workspace, &graphql(json!({ "language": "rust", "out": "src" }))).expect("generate");
+        assert_eq!(paths(overridden), [root.join("src/graphql_schema.rs")]);
     }
 
     #[test]
@@ -856,19 +938,6 @@ mod tests {
     }
 
     #[test]
-    fn a_preview_language_has_no_asyncapi_handlers() {
-        for (language, name) in [("php", "PHP"), ("elixir", "Elixir")] {
-            let request = serde_json::from_value(json!({
-                "schema": "chat-service.asyncapi.yaml", "language": language, "output": "events"
-            }))
-            .expect("request");
-            let error = generate_asyncapi_handlers(&schemas(), &request).expect_err("no generator");
-            assert_eq!(error.code(), ErrorCode::UsageError);
-            assert!(error.to_string().ends_with(name), "{error}");
-        }
-    }
-
-    #[test]
     fn rbs_target_needs_ruby() {
         let request: GenerateGraphqlRequest =
             serde_json::from_value(json!({ "schema": "schema.graphql", "language": "python", "target": "rbs" }))
@@ -884,25 +953,41 @@ mod tests {
 
     #[test]
     fn the_signatures_of_ruby_do_not_replace_the_code() {
-        let directory = tempdir().expect("temp dir");
-        std::fs::write(
-            directory.path().join("schema.graphql"),
-            "type Query {\n  hello: String!\n}\n",
-        )
-        .expect("write schema");
-        let workspace = Workspace::at(directory.path()).expect("root");
-        let request = |output: &str| -> GenerateGraphqlRequest {
-            serde_json::from_value(json!({ "schema": "schema.graphql", "language": "ruby", "output": output }))
-                .expect("request")
+        let (_directory, workspace) = graphql_project();
+        let request = |output: &str| {
+            let mut request = graphql(json!({ "language": "ruby" }));
+            request.options.output = Some(output.into());
+            request
         };
 
         let error = generate_graphql(&workspace, &request("api.rbs")).expect_err("one path for two files");
         assert!(matches!(error, OperationError::DuplicateOutput { .. }), "{error}");
         assert_eq!(error.code(), ErrorCode::UsageError);
-        assert!(!directory.path().join("api.rbs").exists());
+        assert!(!workspace.root().join("api.rbs").exists());
 
         let result = generate_graphql(&workspace, &request("api.rb")).expect("two files");
         assert_eq!(result.files.len(), 2);
+    }
+
+    #[test]
+    fn signatures_have_their_own_extension() {
+        let (_directory, workspace) = graphql_project();
+        let result =
+            generate_graphql(&workspace, &graphql(json!({ "language": "ruby", "target": "rbs" }))).expect("signatures");
+        assert_eq!(paths(result), [workspace.root().join("generated/graphql_schema.rbs")]);
+    }
+
+    #[test]
+    fn a_preview_language_has_no_asyncapi_handlers() {
+        for (language, name) in [("php", "PHP"), ("elixir", "Elixir")] {
+            let request = serde_json::from_value(json!({
+                "schema": "chat-service.asyncapi.yaml", "language": language, "out": "events", "dry_run": true
+            }))
+            .expect("request");
+            let error = generate_asyncapi_handlers(&schemas(), &request).expect_err("no generator");
+            assert_eq!(error.code(), ErrorCode::UsageError);
+            assert!(error.to_string().ends_with(name), "{error}");
+        }
     }
 
     #[test]
@@ -910,7 +995,8 @@ mod tests {
         let directory = tempdir().expect("temp dir");
         std::fs::write(directory.path().join("schema.graphql"), "type Query {").expect("write schema");
         let workspace = Workspace::at(directory.path()).expect("root");
-        let request = serde_json::from_value(json!({ "schema": "schema.graphql" })).expect("request");
+        let request =
+            serde_json::from_value(json!({ "schema": "schema.graphql", "language": "python" })).expect("request");
 
         let report = generate_graphql(&workspace, &request)
             .expect_err("not a GraphQL schema")
@@ -926,6 +1012,7 @@ mod tests {
             json!({ "schema": "schema.graphql", "target": "nope" }),
             json!({ "schema": "schema.graphql", "language": "cobol" }),
             json!({ "schema": "schema.graphql", "lang": "ruby" }),
+            json!({ "schema": "schema.graphql", "output": "api.rb" }),
         ] {
             assert!(
                 serde_json::from_value::<GenerateGraphqlRequest>(request.clone()).is_err(),
@@ -935,32 +1022,60 @@ mod tests {
     }
 
     #[test]
-    fn php_dto_files_are_reported_in_order() {
-        let directory = tempdir().expect("temp dir");
-        let workspace = Workspace::at(directory.path()).expect("root");
-        let result = php_dto(&workspace, json!({ "output": "dto" })).expect("generate");
-        let paths: Vec<PathBuf> = result.files.into_iter().map(|file| file.path).collect();
-        assert_eq!(
-            paths,
-            [
-                workspace.root().join("dto/Request.php"),
-                workspace.root().join("dto/Response.php")
-            ]
-        );
-        assert!(paths.iter().all(|path| path.is_file()));
-    }
-
-    #[test]
     fn a_dry_run_reports_the_plan_and_writes_nothing() {
-        let directory = tempdir().expect("temp dir");
-        let workspace = Workspace::at(directory.path()).expect("root");
+        let (directory, workspace) = graphql_project();
 
-        let plan = php_dto(&workspace, json!({ "output": "dto", "dry_run": true })).expect("plan");
+        let request = graphql(json!({ "language": "ruby", "out": "code", "dry_run": true }));
+        let plan = generate_graphql(&workspace, &request).expect("plan");
 
         assert!(plan.dry_run);
         assert!(plan.files.iter().all(|file| file.action == FileAction::Create));
         assert_eq!(plan.files.len(), 2);
-        assert!(!directory.path().join("dto").exists());
+        assert!(!directory.path().join("code").exists());
+    }
+
+    #[test]
+    fn every_command_compares_its_files_with_those_on_disk() {
+        let (_directory, workspace) = graphql_project();
+        std::fs::write(
+            workspace.root().join("spikard.toml"),
+            "[generate]\nlang = \"python\"\n\n[[generate.graphql]]\nschema = \"schema.graphql\"\n",
+        )
+        .expect("write project file");
+        let project = |options: serde_json::Value| {
+            let request: GenerateProjectRequest = serde_json::from_value(options).expect("request");
+            generate_project(&workspace, &request)
+        };
+        for check in [
+            project(json!({ "check": true })),
+            generate_graphql(&workspace, &graphql(json!({ "check": true }))),
+        ] {
+            let error = check.expect_err("nothing is generated yet");
+            assert_eq!(error.code(), ErrorCode::StaleOutput);
+        }
+        assert!(!workspace.root().join(DEFAULT_OUT).exists());
+
+        project(json!({})).expect("generate");
+        for check in [
+            project(json!({ "check": true })),
+            generate_graphql(&workspace, &graphql(json!({ "check": true }))),
+        ] {
+            assert_eq!(check.expect("up to date").up_to_date, Some(true));
+        }
+        let diff = project(json!({ "diff": true })).expect("diff").diff;
+        assert_eq!(diff.as_deref(), Some(""));
+    }
+
+    #[test]
+    fn a_comparison_needs_files() {
+        let (_directory, workspace) = graphql_project();
+        for option in ["check", "diff"] {
+            let mut request = json!({ "language": "python", "stdout": true });
+            request[option] = json!(true);
+            let error = generate_graphql(&workspace, &graphql(request)).expect_err("no files to compare");
+            assert_eq!(error.to_string(), format!("`stdout` and `{option}` cannot be combined"));
+            assert_eq!(error.code(), ErrorCode::UsageError);
+        }
     }
 
     #[test]
@@ -974,7 +1089,7 @@ mod tests {
             ("broken.json", ErrorCode::InvalidInput),
             ("../schema.json", ErrorCode::PathOutsideRoot),
         ] {
-            let request = serde_json::from_value(json!({ "schema": schema })).expect("request");
+            let request = serde_json::from_value(json!({ "schema": schema, "language": "python" })).expect("request");
             let error = generate_openapi(&workspace, &request).expect_err(schema);
             assert_eq!(error.code(), code, "{schema}");
         }
@@ -996,12 +1111,13 @@ mod tests {
         )
         .expect("write schema");
         let workspace = Workspace::at(&root).expect("root");
-        let request = serde_json::from_value(json!({ "schema": "api.proto", "output": "api.py" })).expect("request");
+        let request = serde_json::from_value(json!({ "schema": "api.proto", "language": "python", "out": "code" }))
+            .expect("request");
 
         let error = generate_protobuf(&workspace, &request).expect_err("the import leaves the root");
 
         assert_eq!(error.code(), ErrorCode::PathOutsideRoot);
-        assert!(!root.join("api.py").exists());
+        assert!(!root.join("code").exists());
     }
 
     /// The compiler would report the import that it does not find, and not the misspelled directory.
@@ -1014,37 +1130,34 @@ mod tests {
         )
         .expect("write schema");
         let workspace = Workspace::at(directory.path()).expect("root");
-        let request = serde_json::from_value(json!({ "schema": "api.proto", "output": "api.py", "include": ["prto"] }))
-            .expect("request");
+        let request =
+            serde_json::from_value(json!({ "schema": "api.proto", "language": "python", "include": ["prto"] }))
+                .expect("request");
 
         let error = generate_protobuf(&workspace, &request).expect_err("the directory is missing");
 
         assert_eq!(error.code(), ErrorCode::InputNotFound);
         assert!(error.to_string().contains("prto"), "{error}");
-        assert!(!directory.path().join("api.py").exists());
+        assert!(!directory.path().join("generated").exists());
     }
 
     #[test]
     fn sql_needs_a_schema_and_a_language() {
-        for (request, option) in [
-            (
-                json!({ "queries": "q.sql", "schema": [], "lang": ["python"] }),
-                "schema",
-            ),
-            (json!({ "queries": "q.sql", "schema": ["s.sql"], "lang": [] }), "lang"),
-        ] {
+        let error = |request: serde_json::Value| {
             let request: GenerateSqlRequest = serde_json::from_value(request).expect("request");
-            let error = generate_sql(&schemas(), &request).expect_err("a value is missing");
-            assert_eq!(error.to_string(), format!("at least one `{option}` is required"));
-        }
+            generate_sql(&schemas(), &request).expect_err("a value is missing")
+        };
+        let no_schema = error(json!({ "queries": "q.sql", "schema": [], "language": "python" }));
+        assert_eq!(no_schema.to_string(), "at least one `schema` is required");
+        let no_language = error(json!({ "queries": "q.sql", "schema": ["s.sql"] }));
+        assert!(matches!(no_language, OperationError::MissingLanguage), "{no_language}");
     }
 
     #[test]
     fn sql_defaults_match_the_documented_ones() {
         let request: GenerateSqlRequest =
-            serde_json::from_value(json!({ "queries": "q.sql", "schema": ["s.sql"], "lang": ["python"] }))
-                .expect("minimal request");
-        assert_eq!(request.output, "generated".into());
+            serde_json::from_value(json!({ "queries": "q.sql", "schema": ["s.sql"] })).expect("minimal request");
+        assert_eq!(request.options.out, None);
         assert_eq!(request.dialect, SqlDialect::PostgreSql);
         assert_eq!(request.decimal_mode, DecimalMode::StringPattern);
         assert_eq!(request.api_title, "Generated API");

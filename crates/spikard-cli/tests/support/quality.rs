@@ -1649,7 +1649,7 @@ def sse(*_args: object, **_kwargs: object) -> Callable[[F], F]:
     write_stub_file(
         &spikard_dir.join("config.py"),
         r#"class ServerConfig:
-    def __init__(self, host: str = "0.0.0.0", port: int = 8000) -> None:
+    def __init__(self, host: str = "127.0.0.1", port: int = 8000) -> None:
         self.host = host
         self.port = port
 "#,
