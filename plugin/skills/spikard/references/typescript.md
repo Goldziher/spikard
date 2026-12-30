@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:441510edc326a3410d3921e990f825573498d778a28c18c90ba63202d2452201
-Source-Hash: blake3:a978e6f95c9c56773bac580db4fa31853096e661fce71f5256492f5f7aeffd93
+Content-Hash: blake3:b86df992c2665da3693f96d1f5656029fe74343c4bf1e373f57446375ef0334f
+Source-Hash: blake3:f4c828d74f0eee9cd6f7c7461f48aefbc6e081abbc0ad6c8fcbd21b51adb87ac
 Schema-Version: v1
 -->
 
@@ -18,12 +18,10 @@ The package is `@spikard/node`. A program is an ES module. Node.js 22.18 or late
 <!-- example: typescript/hello-world/app -->
 
 ```typescript
-import { App, serverConfigDefault } from "@spikard/node";
+import { App } from "@spikard/node";
 
 const app = new App();
-const config = serverConfigDefault();
-config.port = Number(process.env.PORT ?? 8000);
-app.config(config);
+app.config({ port: Number(process.env.PORT ?? 8000) });
 
 app.get("/hello/{name}", async (request) => {
   return { content: { message: `Hello, ${request.params.name}!` } };
@@ -41,7 +39,7 @@ await app.run();
 <!-- example: typescript/validation/app -->
 
 ```typescript
-import { App, serverConfigDefault } from "@spikard/node";
+import { App } from "@spikard/node";
 import { z } from "zod";
 
 const Order = z.object({
@@ -50,9 +48,7 @@ const Order = z.object({
 });
 
 const app = new App();
-const config = serverConfigDefault();
-config.port = Number(process.env.PORT ?? 8000);
-app.config(config);
+app.config({ port: Number(process.env.PORT ?? 8000) });
 
 // An invalid body gets a 422 response and never reaches the handler.
 app.post("/orders", { body: Order }, async (request) => {
@@ -70,7 +66,7 @@ Only `body` is validated. The options `query` and `params` of a route have no ef
 <!-- example: typescript/auth/app -->
 
 ```typescript
-import { App, serverConfigDefault } from "@spikard/node";
+import { App, type JwtConfig } from "@spikard/node";
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -82,14 +78,12 @@ function requiredEnv(name: string): string {
 }
 
 // The secret needs at least 32 bytes.
-const jwtAuth = { key: { type: "secret", secret: requiredEnv("JWT_SECRET") } };
+const jwtAuth: JwtConfig = { key: { type: "secret", secret: requiredEnv("JWT_SECRET") } };
 const apiKeyAuth = { keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
 const authorization = { requiredRoles: ["admin"] };
 
 const app = new App();
-const config = serverConfigDefault();
-config.port = Number(process.env.PORT ?? 8000);
-app.config(config);
+app.config({ port: Number(process.env.PORT ?? 8000) });
 
 app.get("/account", { jwtAuth }, () => ({ content: { plan: "free" } }));
 
@@ -113,7 +107,7 @@ The configuration of a route also takes `cors`, `compression`, `bodyLimit`, `req
 <!-- example: typescript/error-handling/app -->
 
 ```typescript
-import { App, serverConfigDefault } from "@spikard/node";
+import { App } from "@spikard/node";
 
 const orders = new Map([
   ["1", "open"],
@@ -133,9 +127,7 @@ function notFound() {
 }
 
 const app = new App();
-const config = serverConfigDefault();
-config.port = Number(process.env.PORT ?? 8000);
-app.config(config);
+app.config({ port: Number(process.env.PORT ?? 8000) });
 
 // A handler that answers with bodies of different shapes needs the explicit response type `unknown`.
 app.get<unknown>("/orders/{order_id}", async (request) => {
@@ -186,13 +178,11 @@ The program registers them:
 <!-- example: typescript/testing/app -->
 
 ```typescript
-import { App, serverConfigDefault } from "@spikard/node";
+import { App } from "@spikard/node";
 import { add, Numbers } from "./handlers.ts";
 
 const app = new App();
-const config = serverConfigDefault();
-config.port = Number(process.env.PORT ?? 8000);
-app.config(config);
+app.config({ port: Number(process.env.PORT ?? 8000) });
 
 app.post("/sum", { body: Numbers }, add);
 

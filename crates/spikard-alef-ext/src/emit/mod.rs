@@ -2,6 +2,7 @@
 
 pub mod abi;
 pub mod app_routes;
+pub mod c_abi_calls;
 pub mod csharp;
 pub mod dart;
 pub mod ffi;

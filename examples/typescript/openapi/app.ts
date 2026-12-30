@@ -13,4 +13,5 @@ registerHooks({
 });
 
 const { app } = await import("./api/handlers.ts");
+app.config({ port: Number(process.env.PORT ?? 8000) });
 await app.run();
