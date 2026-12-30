@@ -660,16 +660,12 @@ pub fn emit(
                 {
                     return false;
                 }
-                !f.skip.as_ref().is_some_and(|s| s.should_skip(lang))
+                // A fixture with neither a request nor an assertion, such as a probe, has no test. ~keep
+                !f.skip.as_ref().is_some_and(|s| s.should_skip(lang)) && (f.http.is_some() || !f.assertions.is_empty())
             })
             .collect();
 
         if active.is_empty() {
-            continue;
-        }
-
-        let has_any_output = active.iter().any(|f| f.http.is_some() || !f.assertions.is_empty());
-        if !has_any_output {
             continue;
         }
 

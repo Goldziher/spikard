@@ -451,8 +451,10 @@ def test_no_committed_suite_has_a_default_address(language: str, tree: str) -> N
 def test_the_replacements_remove_every_default_address(tmp_path: Path) -> None:
     paths = {rule["path"] for rule in replaced_suites(tmp_path)}
 
-    # This crate renders the Ruby specs, and tests/harness.rs checks them. ~keep
-    for language in sorted(set(LANGUAGES) - contract_suites(REPO_ROOT) - suite_counts.NO_SERVER - {"ruby"}):
+    # This crate renders the C#, PHP and Ruby tests without a default address, so no rule copies them.
+    # test_no_committed_suite_has_a_default_address reads the committed files. ~keep
+    rendered = {"csharp", "php", "ruby"}
+    for language in sorted(set(LANGUAGES) - contract_suites(REPO_ROOT) - suite_counts.NO_SERVER - rendered):
         pattern, _ = suite_counts.MARKERS[language]
         assert list((tmp_path / "e2e").glob(pattern)), f"no test of {language} was examined"
         assert suite_counts.url_fallbacks(language, tmp_path / "e2e") == []
