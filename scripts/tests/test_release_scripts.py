@@ -119,6 +119,18 @@ class CheckPlatformsTests(unittest.TestCase):
         edit = in_job("build-ruby", lambda job: job.replace("target: x86_64-pc-windows-msvc", "target: other", 1))
         self.assert_rejects(check_platforms.PUBLISH, edit, "job build-ruby: missing x86_64-pc-windows-msvc")
 
+    def test_a_ruby_version_without_an_extension_fails(self) -> None:
+        """The gems hold, and are tested on, every Ruby version of the file."""
+        for job, old, message in (
+            ("build-ruby", 'ruby: ["3.3", ', "job build-ruby: ruby: missing 3.3"),
+            ("package-ruby", '"3.3 ', "job package-ruby: RUBY_VERSIONS: missing 3.3"),
+            ("test-ruby-gems", 'ruby: ["3.3", ', "versions of test-ruby-gems: missing 3.3"),
+        ):
+            with self.subTest(job=job):
+                new = old.replace('"3.3", ', "").replace("3.3 ", "")
+                edit = in_job(job, lambda text, old=old, new=new: text.replace(old, new, 1))
+                self.assert_rejects(check_platforms.PUBLISH, edit, message)
+
     def test_a_tier_1_target_without_a_test_leg_fails(self) -> None:
         """The test job must cover every required target."""
         for name in ("test-python-wheels", "test-node-bindings", "test-ruby-gems"):
@@ -204,7 +216,7 @@ class CheckPlatformsTests(unittest.TestCase):
         for job, old, new, message in (
             ("build-node", "use_napi_cross: true", "use_napi_cross: false", "build-node: not in platforms.toml"),
             ("build-python", "manylinux2014", "manylinux_2_28", "build-python: not in platforms.toml"),
-            ("build-ruby", "ruby:4.0.10-bookworm", "ruby:4.0.10-trixie", "build-ruby: not in platforms.toml"),
+            ("build-ruby", "image: bookworm", "image: trixie", "build-ruby: not in platforms.toml"),
             ("build-php", "os: ubuntu-24.04,", "os: ubuntu-latest,", "build-php: not in platforms.toml"),
             ("build-cli", 'glibc-version: "2.28"', 'glibc-version: "2.35"', "build-cli: missing 2.28"),
         ):
@@ -564,33 +576,52 @@ class ReleaseReportTests(unittest.TestCase):
 class PlatformGemTests(unittest.TestCase):
     """The platform gem installs without Rust."""
 
-    def test_holds_the_extension_and_no_sources(self) -> None:
-        """The library sits where native.rb looks for it, and nothing is left to compile."""
+    def build(self, root: Path, abis: list[str], *versions: str) -> subprocess.CompletedProcess[str]:
+        """Package one stand-in extension for each ABI."""
+        package = shutil.copytree(ROOT / "packages/ruby", root / "package")
+        for abi in abis:
+            (root / "ext" / abi).mkdir(parents=True)
+            (root / "ext" / abi / "spikard_rb.so").write_text("library", encoding="utf-8")
+        command = [
+            "ruby",
+            str(SCRIPTS / "build_platform_gem.rb"),
+            "aarch64-linux-musl",
+            str(package / "spikard.gemspec"),
+            str(root / "ext"),
+            str(root / "out"),
+            *versions,
+        ]
+        return subprocess.run(command, capture_output=True, text=True, check=False)
+
+    def test_holds_every_extension_and_no_sources(self) -> None:
+        """Each library sits where native.rb looks for it, and nothing is left to compile."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            package = shutil.copytree(ROOT / "packages/ruby", root / "package")
-            (root / "spikard_rb.so").write_text("library", encoding="utf-8")
-            build = [
-                "ruby",
-                str(SCRIPTS / "build_platform_gem.rb"),
-                "aarch64-linux-musl",
-                str(package / "spikard.gemspec"),
-                str(root / "spikard_rb.so"),
-                str(root / "out"),
-            ]
-            subprocess.run(build, capture_output=True, check=True)
+            result = self.build(root, ["3.3.0", "3.4.0", "4.0.0"], "3.3", "3.4", "4.0")
+            assert result.returncode == 0, result.stderr
+            assert "found 3 extensions" in result.stdout
             (gem,) = (root / "out").glob("*.gem")
             read = (
                 "s = Gem::Package.new(ARGV[0]).spec;"
                 "puts JSON.generate([s.platform.to_s, s.extensions, s.files, s.dependencies.map(&:name),"
-                "RbConfig::CONFIG['ruby_version']])"
+                "s.required_ruby_version.to_s])"
             )
             command = ["ruby", "-rjson", "-rrubygems/package", "-e", read, str(gem)]
             output = subprocess.run(command, capture_output=True, text=True, check=True).stdout
-        platform, extensions, files, dependencies, abi = json.loads(output)
+        platform, extensions, files, dependencies, required = json.loads(output)
         assert (platform, extensions, dependencies) == ("aarch64-linux-musl", [], ["sorbet-runtime"])
-        assert f"lib/spikard_rb/{abi}/spikard_rb.so" in files
+        for abi in ("3.3.0", "3.4.0", "4.0.0"):
+            assert f"lib/spikard_rb/{abi}/spikard_rb.so" in files
+        assert ">= 3.3" in required
+        assert "< 4.1.dev" in required
         assert not [file for file in files if file.startswith("ext/")]
+
+    def test_a_missing_extension_fails(self) -> None:
+        """A gem without one of the versions is not built."""
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.build(Path(directory), ["3.4.0", "4.0.0"], "3.3", "3.4", "4.0")
+            assert result.returncode != 0
+            assert "expected 3 extensions" in result.stderr
 
 
 class VersionPinTests(unittest.TestCase):

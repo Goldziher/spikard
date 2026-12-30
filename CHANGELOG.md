@@ -201,6 +201,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- Ruby: each platform gem holds an extension for every supported Ruby version, so `gem install spikard` compiles nothing on any of them. Before, it compiled the source gem with Rust on all but the newest one. ([#467](https://github.com/Goldziher/spikard/issues/467))
 - Rust: `RequestContext::raw_query_params` returns the query on a route without a parameter schema. It was empty there.
 - The projects of `spikard init` for Python, TypeScript, Ruby, PHP and Elixir use the `App` of their package. They named classes and functions that the packages do not have, and the Ruby route `/echo` answered with an error. `pnpm start` finds the compiled files of the TypeScript project. ([#295](https://github.com/Goldziher/spikard/issues/295))
 - `POST /asyncapi/parse` and `POST /asyncapi/validate` accept an AsyncAPI document in which the example payload of a message is an array or another value that is not an object.

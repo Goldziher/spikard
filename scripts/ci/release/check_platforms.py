@@ -119,6 +119,21 @@ def check_runtime_axis(report: Report, where: str, job: dict, binding: platforms
         report.same(f"{where}: {key} for {target.triple}", found, runtimes)
 
 
+def check_package_job(report: Report, jobs: dict, binding: platforms.Binding) -> None:
+    """A package that holds every artifact runtime is assembled for every target, and tested on each runtime."""
+    if "package_job" not in binding.settings:
+        return
+    name, runtimes = binding.settings["package_job"], binding.settings["artifact_runtimes"]
+    where = f"{PUBLISH}: job {name}"
+    job = jobs.get(name, {})
+    report.same(where, (row["target"] for row in matrix_rows(job)), (target.triple for target in binding.targets))
+    versions = str(job.get("env", {}).get("RUBY_VERSIONS", "")).split()
+    report.same(f"{where}: RUBY_VERSIONS", versions, runtimes)
+    tested = matrix_of(jobs.get(binding.settings["test_job"], {})).get(binding.settings["runtime_key"], [])
+    report.same(f"{PUBLISH}: versions of {binding.settings['test_job']}", map(str, tested), runtimes)
+    report.same(f"platforms.toml: artifact_runtimes of {binding.key}", runtimes, binding.settings["runtimes"])
+
+
 def linked_glibc(job: dict, row: dict) -> str:
     """The glibc version a matrix row links against: a pinned floor, else that of its container or runner."""
     if row.get("use_napi_cross"):
@@ -190,6 +205,7 @@ def check_publish_workflow(report: Report, root: Path, matrix: platforms.Matrix)
     for binding in matrix.bindings.values():
         check_build_job(report, jobs, binding)
         check_test_job(report, jobs, binding)
+        check_package_job(report, jobs, binding)
     expected = matrix.registries["crates"].packages
     # The action takes one version, and a preview crate has another one than the rest, so there can be several steps. ~keep
     crates = [
