@@ -407,7 +407,8 @@ function sseEndpoint(handler, onDisconnect) {
       connections.delete(message.id);
       open.abort.abort();
       // A generator runs `return` after its pending step, so it is not awaited here.
-      Promise.resolve(open.iterator.return?.()).catch((error) => console.error('Handler error:', error));
+      // The executor turns a synchronous throw of `return` into a rejection, so `onDisconnect` still runs.
+      new Promise((resolve) => resolve(open.iterator.return?.())).catch((error) => console.error('Handler error:', error));
       await onDisconnect?.(open.context);
     } catch (error) {
       console.error('Server-sent events handler error:', error);
@@ -477,9 +478,18 @@ class TestClient {
   sse(path, headers = {}) {
     const { server, connections } = this;
     let stream;
-    const connection = { close: async () => stream && (await stream).close() };
+    let closed = false;
+    const connection = {
+      close: async () => {
+        closed = true;
+        // A stream that did not open has nothing to close, and the iteration reports why.
+        const events = await stream?.catch(() => undefined);
+        await events?.close();
+      },
+    };
     connections.add(connection);
     const iterator = (async function* events() {
+      if (closed) return;
       stream = server.sse(path, Object.entries(headers));
       try {
         const events = await stream;
@@ -501,9 +511,11 @@ class TestClient {
 
   /** Close the connections and stop the server. */
   async close() {
-    for (const connection of this.connections) await connection.close();
+    const results = await Promise.allSettled([...this.connections].map(async (connection) => connection.close()));
     this.connections.clear();
     await this.server.stop();
+    const failed = results.find((result) => result.status === 'rejected');
+    if (failed) throw failed.reason;
   }
 }
 

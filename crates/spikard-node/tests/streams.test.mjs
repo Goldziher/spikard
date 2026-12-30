@@ -67,11 +67,16 @@ test("concurrent clients get their own stream, and Last-Event-ID resumes one", a
 
 test("a client that disconnects stops the producer", { timeout: 20_000 }, async () => {
   const disconnected = deferred();
+  const stopped = deferred();
   const app = new App().sse(
     "/quiet",
     async function* quiet(stream) {
-      yield { data: 1 };
-      await new Promise((resolve) => stream.signal.addEventListener("abort", resolve));
+      try {
+        yield { data: 1 };
+        await new Promise((resolve) => stream.signal.addEventListener("abort", resolve));
+      } finally {
+        stopped.resolve(stream.signal.aborted);
+      }
     },
     { onDisconnect: () => disconnected.resolve() },
   );
@@ -80,6 +85,51 @@ test("a client that disconnects stops the producer", { timeout: 20_000 }, async 
   await take(events, 1);
   await events.close();
   await disconnected.promise;
+  assert.equal(await stopped.promise, true);
+});
+
+test("an iterator that throws from return still reaches onDisconnect", { timeout: 20_000 }, async () => {
+  const disconnected = deferred();
+  const app = new App().sse(
+    "/throws",
+    () => ({
+      [Symbol.asyncIterator]: () => ({
+        next: async () => ({ done: false, value: { data: 1 } }),
+        return: () => {
+          throw new Error("cannot return");
+        },
+      }),
+    }),
+    { onDisconnect: () => disconnected.resolve() },
+  );
+  await serve(app);
+  const events = client.sse("/throws");
+  await take(events, 1);
+  await events.close();
+  await disconnected.promise;
+});
+
+test("a stream that is closed before its first step does not connect", async () => {
+  let connections = 0;
+  await serve(
+    new App().sse("/once", async function* once() {
+      connections += 1;
+      yield { data: 1 };
+    }),
+  );
+  const events = client.sse("/once");
+  await events.close();
+  assert.deepEqual(await events.next(), { done: true, value: undefined });
+  assert.equal(connections, 0);
+});
+
+test("the client stops the server after a stream failed to open", async () => {
+  await serve(new App());
+  const events = client.sse("/missing");
+  await assert.rejects(events.next());
+  await client.close();
+  await assert.rejects(client.websocket("/missing"));
+  client = undefined;
 });
 
 test("a WebSocket echoes text and binary messages and pushes its own", async () => {
