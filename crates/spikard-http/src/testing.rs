@@ -7,6 +7,9 @@ pub use multipart::{MultipartFilePart, build_multipart_body};
 
 pub mod form;
 
+/// Incremental SSE and WebSocket clients for a listening server.
+#[cfg_attr(alef, alef(skip))]
+pub mod live;
 pub mod test_client;
 pub use test_client::{GraphQLSubscriptionSnapshot, TestClient};
 

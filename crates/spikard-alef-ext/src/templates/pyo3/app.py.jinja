@@ -46,10 +46,11 @@ from spikard.introspection import _is_structured_type
 from spikard.options import AsyncApiConfig
 from spikard.params import Body, Cookie, Header, ParamBase, Path, Query
 from spikard.schema import extract_json_schema
+from spikard.streams import sse_endpoint, websocket_endpoint
 
 if TYPE_CHECKING:
     import asyncio
-    from collections.abc import Awaitable, Callable
+    from collections.abc import AsyncIterator, Awaitable, Callable
 
     from spikard.options import (
         ApiKeyConfig,
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
         RateLimitConfig,
         ServerConfig,
     )
+    from spikard.streams import SseContext, WebSocket
 
 __all__ = ["App", "RouteMiddleware"]
 
@@ -509,6 +511,18 @@ def _config_json(config: ServerConfig | None) -> str | None:
     return None if config is None else json.dumps(_config_value(config))
 
 
+class _TestRuntime:
+    """Stops the event loop of a test server, and lets the application start again."""
+
+    def __init__(self, app: App, runtime: HandlerRuntime) -> None:
+        self._app = app
+        self._runtime = runtime
+
+    def stop(self) -> None:
+        self._runtime.stop()
+        self._app._runtime = None
+
+
 class App:
     """Ergonomic Spikard application with typed handlers and DTO binding.
 
@@ -551,7 +565,7 @@ class App:
         if sync_workers is not None and sync_workers < 1:
             raise ValueError(f"sync_workers must be at least 1, got {sync_workers}")
         # Each entry is the ``(name, arguments, callable)`` tuple the native entrypoints read. ~keep
-        self._registrations: list[tuple[str, tuple[_RouteBuilder], Callable[..., Any]]] = []
+        self._registrations: list[tuple[str, tuple[_RouteBuilder] | tuple[str], Callable[..., Any]]] = []
         self._config = config
         self._sync_workers = _default_sync_workers() if sync_workers is None else sync_workers
         self._startup: list[Callable[[], object]] = []
@@ -739,6 +753,56 @@ class App:
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         """Register a route for ``method``, for example ``@app.route("PATCH", "/users/{id}")``."""
         return self._method_decorator(method, middleware)(path)
+
+    def websocket(
+        self, path: str
+    ) -> Callable[[Callable[[WebSocket], Awaitable[object]]], Callable[[WebSocket], Awaitable[object]]]:
+        """Register an ``async def`` handler of a WebSocket route; see :class:`spikard.WebSocket`.
+
+        Raises:
+            TypeError: If the handler is not a coroutine function.
+        """
+
+        def decorator(handler: Callable[[WebSocket], Awaitable[object]]) -> Callable[[WebSocket], Awaitable[object]]:
+            if not inspect.iscoroutinefunction(handler):
+                raise TypeError("a WebSocket handler must be an async def function")
+            self._registrations.append(("websocket", (path,), websocket_endpoint(handler)))
+            return handler
+
+        return decorator
+
+    def sse(
+        self, path: str, *, on_disconnect: Callable[[SseContext], object] | None = None
+    ) -> Callable[[Callable[[SseContext], AsyncIterator[Any]]], Callable[[SseContext], AsyncIterator[Any]]]:
+        """Register a handler of a server-sent events route.
+
+        The handler is called once for each connection and returns an async iterator of
+        :class:`spikard.SseEvent`, usually it is an async generator. ``on_disconnect`` is called when
+        the connection is over, after the iterator is closed.
+        """
+
+        def decorator(
+            handler: Callable[[SseContext], AsyncIterator[Any]],
+        ) -> Callable[[SseContext], AsyncIterator[Any]]:
+            self._registrations.append(("sse", (path,), sse_endpoint(handler, on_disconnect)))
+            return handler
+
+        return decorator
+
+    def _start_test_server(self) -> tuple[Any, HandlerRuntime]:
+        """Start the application on a free local port, for :class:`spikard.TestClient`."""
+        if self._runtime is not None:
+            raise RuntimeError("the application is running already")
+        start: Callable[..., Any] = _native.test_server_start
+        runtime = HandlerRuntime(self._sync_workers, self._startup)
+        try:
+            runtime.start()
+            server = start(self._registrations, _config_json(self._config), runtime)
+        except BaseException:
+            runtime.stop()
+            raise
+        self._runtime = runtime
+        return server, _TestRuntime(self, runtime)
 
     def run(self) -> None:
         """Run the HTTP server using the configured routes and server configuration.

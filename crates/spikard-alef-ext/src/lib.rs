@@ -327,6 +327,9 @@ const PYTHON_INIT_ADDITIONS: &[&str] = &[
     "from .app import App  # noqa: F811",
     "from .params import Body, Cookie, Header, Path, Query",
     "from ._internal.converters import register_decoder",
+    // Also replaces the `TestClient` of the extension module, which nothing can construct. ~keep
+    "from .streams import SseContext, SseEvent, TestClient, WebSocket, WebSocketDisconnect  # noqa: F811",
+    "__all__ += [\"SseContext\", \"SseEvent\", \"WebSocket\", \"WebSocketDisconnect\"]",
     "__all__ += [\"Body\", \"Cookie\", \"Header\", \"Path\", \"Query\", \"register_decoder\"]",
     "__all__.remove(\"Method\")",
     "del Method",
