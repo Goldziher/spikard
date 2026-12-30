@@ -576,16 +576,21 @@ class RepositoryWorkflowTests(unittest.TestCase):
         hiding = re.compile(r"^(?!.*\$\().*\|\|\s*(?:true|:)", re.MULTILINE)
         assert [path.name for path in files if hiding.search(path.read_text(encoding="utf-8"))] == []
 
-    def test_the_scaffold_check_runs_and_blocks_nothing(self) -> None:
-        """No registry has the version of the checkout before its release, so only this job may ignore a failure."""
+    def test_the_scaffold_check_is_a_required_result_of_the_names_only(self) -> None:
+        """No registry has the version of the checkout before its release, so a pull request asks for the names."""
         jobs = self.read("ci-rust.yaml")["jobs"]
-        assert [name for name, job in jobs.items() if job.get("continue-on-error")] == ["scaffold"]
+        assert [name for name, job in jobs.items() if job.get("continue-on-error")] == []
+        assert "scaffold" in jobs["ci-ok"]["needs"]
         assert [step["run"] for step in jobs["scaffold"]["steps"] if "run" in step] == [
             "mise run scaffold:registry:check"
         ]
         task = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["scaffold:registry:check"]
-        script = task["run"][-1].split()[1]
-        assert (ROOT / script).is_file()
+        _, script, flag, _binary = task["run"][-1].split()
+        assert (flag, (ROOT / script).is_file()) == ("--names-only", True)
+        # ~keep After a release the same script checks the version.
+        steps = self.read("test-published-packages.yaml")["jobs"]["resolve-scaffolds"]["steps"]
+        (command,) = [step["run"] for step in steps if script in step.get("run", "")]
+        assert "--names-only" not in command
 
     def test_a_pull_request_runs_the_prose_check_of_the_docs_site(self) -> None:
         """docs.yaml runs after the merge, when a finding already stops the site from being deployed."""

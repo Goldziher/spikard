@@ -548,10 +548,11 @@ jobs:
   # ~keep It blocks nothing: the projects name the version of this checkout, which no registry has before its release, and a
   # ~keep registry can be down. The job is red then, and `needs` still reports success to ci-ok.
   scaffold:
-    name: Scaffolded dependencies (not required)
+    # ~keep Only the package names: no registry has the version of a checkout before its release. resolve-scaffolds in
+    # ~keep test-published-packages.yaml checks the version after it.
+    name: Scaffolded package names
     needs: changes
     if: needs.changes.outputs.scaffold == 'true'
-    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -569,7 +570,7 @@ jobs:
           cache-key-prefix: rust-scaffold
           use-sccache: "true"
 
-      - name: Ask each registry for the dependency of a new project
+      - name: Ask each registry for the package of a new project
         run: mise run scaffold:registry:check
 
   # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`

@@ -2,19 +2,29 @@
 """Check that the spikard dependency of every scaffolded project exists in its registry.
 
 Scaffolds one project per language with the given `spikard` binary, reads the dependency from the
-generated manifest, and asks the registry for that package and version. It needs network access, and it
-fails for a version that is not published yet, so CI runs it as a non-blocking job until then.
+generated manifest, and asks the registry for that package. With `--names-only` the package has to exist,
+which a pull request requires: the version of the checkout is not published yet. Without it the registry
+also has to serve that version, which the published-package tests require after a release. It needs
+network access.
+
+A registry that does not answer is asked again, and is then reported as UNANSWERED, which says nothing
+about the package.
+
+Exits 1 when a package or version is missing or no language was examined, and 2 when the only problem is
+a registry that did not answer.
 
 Usage:
-    python3 crates/spikard-cli/scripts/check_scaffold_registry.py <path to spikard>
+    python3 crates/spikard-cli/scripts/check_scaffold_registry.py [--names-only] <path to spikard>
 """
 
 import argparse
+import http.client
 import json
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -24,6 +34,11 @@ from typing import NamedTuple
 
 TIMEOUT_SECONDS = 30
 USER_AGENT = "scaffold-registry-check"
+ATTEMPTS = 4
+RETRY_SECONDS = 5
+HTTP_NOT_FOUND = (404, 410)
+RESOLVED, MISSING, UNANSWERED = "resolved", "MISSING", "UNANSWERED"
+EXIT_MISSING, EXIT_UNANSWERED = 1, 2
 
 
 class Scaffold(NamedTuple):
@@ -104,33 +119,64 @@ def published_versions(scaffold: Scaffold, package: str) -> list[str]:
         return scaffold.versions(json.load(response), package)
 
 
-def check(language: str, package: str, version: str) -> str | None:
-    """Return what is wrong with a dependency, or `None` if its registry can serve it."""
+def ask(scaffold: Scaffold, package: str) -> list[str] | None:
+    """Return the published versions, or `None` if the registry has no such package.
+
+    A registry that does not answer is asked `ATTEMPTS` times; the last error is raised.
+    """
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            return published_versions(scaffold, package)
+        except urllib.error.HTTPError as error:
+            if error.code in HTTP_NOT_FOUND:
+                return None
+            if attempt == ATTEMPTS:
+                raise
+        except (OSError, http.client.HTTPException, ValueError, KeyError):
+            if attempt == ATTEMPTS:
+                raise
+        time.sleep(RETRY_SECONDS * attempt)
+    raise AssertionError("unreachable")
+
+
+def check(language: str, package: str, version: str | None) -> tuple[str, str]:
+    """Return the result for a dependency and what to say about it. Without a version only the name is checked."""
     try:
-        versions = published_versions(SCAFFOLDS[language], package)
-    except urllib.error.HTTPError as error:
-        return f"the registry has no package {package} ({error})"
-    except urllib.error.URLError as error:
-        return f"could not ask the registry for {package}: {error.reason}"
+        versions = ask(SCAFFOLDS[language], package)
+    except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
+        return UNANSWERED, f"the registry did not answer for {package} after {ATTEMPTS} attempts: {error}"
+    if versions is None:
+        return MISSING, f"the registry has no package {package}"
+    if version is None:
+        return RESOLVED, f"{package} exists"
     if comparable(version) not in {comparable(published) for published in versions}:
-        return f"{package} is published, but not in version {version}"
-    return None
+        return MISSING, f"{package} is published, but not in version {version}"
+    return RESOLVED, f"{package} {version} resolves"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Check every scaffolded language and report all problems."""
     parser = argparse.ArgumentParser(description="Check scaffolded spikard dependencies against their registries.")
     parser.add_argument("binary", type=Path, help="path to the spikard binary")
-    binary = parser.parse_args().binary.resolve()
+    parser.add_argument("--names-only", action="store_true", help="check that the package exists, not its version")
+    arguments = parser.parse_args(argv)
+    binary = arguments.binary.resolve()
 
-    failures = 0
+    results = []
     with tempfile.TemporaryDirectory() as directory:
         for language, scaffold in SCAFFOLDS.items():
             package, version = scaffolded_dependency(binary, language, scaffold, Path(directory))
-            problem = check(language, package, version)
-            failures += problem is not None
-            sys.stdout.write(f"{language}: {problem or f'{package} {version} resolves'}\n")
-    return 1 if failures else 0
+            result, message = check(language, package, None if arguments.names_only else version)
+            results.append(result)
+            sys.stdout.write(f"{language}: {result}: {message}\n")
+            # ~keep An annotation shows on the run page, so that an outage is not read as a wrong name.
+            if result != RESOLVED:
+                sys.stdout.write(f"::error title=Scaffold dependency {result}::{language}: {message}\n")
+    missing, unanswered = results.count(MISSING), results.count(UNANSWERED)
+    sys.stdout.write(f"examined {len(results)} languages: {missing} missing, {unanswered} unanswered\n")
+    if missing or not results:
+        return EXIT_MISSING
+    return EXIT_UNANSWERED if unanswered else 0
 
 
 if __name__ == "__main__":
