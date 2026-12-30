@@ -187,6 +187,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Changed
 
+- The rate limiter gives the IPv6 addresses of one /64 network one bucket, and an IPv4-mapped IPv6 address the bucket of its IPv4 address. `RateLimitConfig::ipv6_prefix_length` changes the length of the prefix; a length outside 1 to 128 stops the server at startup.
+
 - The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields.
 - The generated Python and Ruby routes answer with the documented status, unless the handler returns a response with its own.
 - The PHP and Elixir OpenAPI generators are labelled as previews. The help of `spikard generate sql` and the MCP tool `generate_sql` say that the command is a preview and writes JSON files without handlers.

@@ -1,6 +1,7 @@
 //! The rate limiter that step 6 of the request pipeline uses.
 //!
-//! Each client address has a token bucket of its own. A client can send from many addresses, so the
+//! Each client has a token bucket of its own. An IPv6 client normally holds a whole /64 network, so
+//! IPv6 addresses are grouped by a prefix. A client can send from many addresses, so the
 //! table has a cap: at the cap, new addresses share one bucket, and a background task removes the
 //! addresses whose bucket is full again.
 
@@ -12,7 +13,7 @@ use governor::clock::Clock;
 use governor::middleware::NoOpMiddleware;
 use governor::nanos::Nanos;
 use governor::state::{InMemoryState, NotKeyed};
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
@@ -21,6 +22,8 @@ use tokio::time::Instant;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 const DEFAULT_MAX_KEYS: u32 = 100_000;
+const DEFAULT_IPV6_PREFIX_LENGTH: u8 = 64;
+const IPV6_BITS: u8 = 128;
 /// The prune interval follows the time a bucket needs to refill, within these bounds.
 const MIN_PRUNE_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_PRUNE_INTERVAL: Duration = Duration::from_secs(60);
@@ -63,6 +66,8 @@ pub(crate) struct RateLimiter {
     refill: Duration,
     key: RateLimitKey,
     max_keys: usize,
+    /// The bits of an IPv6 address that name the client
+    ipv6_mask: u128,
     clock: LimiterClock,
     clients: DashMap<IpAddr, Client>,
     /// Number of entries in `clients`. Taking a slot here first keeps parallel inserts under the cap.
@@ -102,6 +107,10 @@ impl RateLimiter {
             .burst
             .map_or(Ok(requests), |burst| at_least_one("burst", burst))?;
         let max_keys = at_least_one("max_keys", config.max_keys.unwrap_or(DEFAULT_MAX_KEYS))?;
+        let prefix = config.ipv6_prefix_length.unwrap_or(DEFAULT_IPV6_PREFIX_LENGTH);
+        if !(1..=IPV6_BITS).contains(&prefix) {
+            return Err(invalid("ipv6_prefix_length", "must be from 1 to 128"));
+        }
         if config.period_ms == 0 {
             return Err(invalid("period_ms", "must be at least 1"));
         }
@@ -125,6 +134,7 @@ impl RateLimiter {
             refill,
             key: config.key,
             max_keys: usize::try_from(max_keys.get()).unwrap_or(usize::MAX),
+            ipv6_mask: u128::MAX << u32::from(IPV6_BITS - prefix),
             clock,
             clients: DashMap::new(),
             client_count: AtomicUsize::new(0),
@@ -138,7 +148,7 @@ impl RateLimiter {
     /// Take a token for a client address, or return how long the caller must wait for one.
     pub(crate) fn check(self: &Arc<Self>, address: Option<IpAddr>) -> Result<(), Duration> {
         let address = match self.key {
-            RateLimitKey::ClientAddress => address,
+            RateLimitKey::ClientAddress => address.map(|address| self.client_of(address)),
             RateLimitKey::Global => None,
         };
         let Some(address) = address else {
@@ -162,7 +172,16 @@ impl RateLimiter {
         }
     }
 
-    /// Number of client addresses that have a bucket.
+    /// The key of the client at `address`: an IPv4 address as it is, also in its IPv4-mapped form, and
+    /// the network of an IPv6 address.
+    fn client_of(&self, address: IpAddr) -> IpAddr {
+        match address.to_canonical() {
+            IpAddr::V6(address) => IpAddr::V6(Ipv6Addr::from_bits(address.to_bits() & self.ipv6_mask)),
+            address @ IpAddr::V4(_) => address,
+        }
+    }
+
+    /// Number of clients that have a bucket.
     pub(crate) fn key_count(&self) -> usize {
         self.client_count.load(Ordering::Relaxed)
     }
@@ -300,6 +319,47 @@ mod tests {
         assert_eq!(global.key_count(), 0);
     }
 
+    fn ip(text: &str) -> Option<IpAddr> {
+        Some(text.parse().expect("address"))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_addresses_of_one_ipv6_prefix_share_a_bucket() {
+        for (length, first, same, other) in [
+            (
+                None,
+                "2001:db8:0:1::1",
+                "2001:db8:0:1:ffff:ffff:ffff:ffff",
+                "2001:db8:0:2::1",
+            ),
+            (Some(48), "2001:db8:1::1", "2001:db8:1:ffff::1", "2001:db8:2::1"),
+            (Some(128), "2001:db8::1", "2001:db8::1", "2001:db8::2"),
+            (Some(1), "2001:db8::1", "4000::1", "fe80::1"),
+        ] {
+            let mut config = RateLimitConfig::per_second(1);
+            config.ipv6_prefix_length = length;
+            let limiter = limiter(&config);
+
+            assert!(limiter.check(ip(first)).is_ok(), "{length:?}");
+            assert!(limiter.check(ip(same)).is_err(), "{length:?}");
+            assert!(limiter.check(ip(other)).is_ok(), "{length:?}");
+            assert_eq!(limiter.key_count(), 2, "{length:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_ipv4_mapped_address_is_its_ipv4_address() {
+        let limiter = limiter(&RateLimitConfig::per_second(1));
+
+        assert!(limiter.check(ip("::ffff:192.0.2.1")).is_ok());
+        assert!(limiter.check(ip("192.0.2.1")).is_err());
+        assert!(
+            limiter.check(ip("::ffff:192.0.2.2")).is_ok(),
+            "mapped addresses are not grouped by the IPv6 prefix"
+        );
+        assert_eq!(limiter.key_count(), 2);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn requests_without_an_address_share_one_bucket() {
         let limiter = limiter(&RateLimitConfig::per_second(1));
@@ -408,6 +468,8 @@ mod tests {
             ("requests", RateLimitConfig::per_second(0)),
             ("burst", default.clone().with_burst(0)),
             ("max_keys", default.clone().with_max_keys(0)),
+            ("ipv6_prefix_length", default.clone().with_ipv6_prefix_length(0)),
+            ("ipv6_prefix_length", default.clone().with_ipv6_prefix_length(129)),
             ("period_ms", RateLimitConfig::per_period(1, Duration::ZERO)),
             (
                 "period_ms",

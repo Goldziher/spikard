@@ -231,7 +231,14 @@ the limit gets a `429` problem document with a `Retry-After` header.
 | `period_ms` | Length of the period in milliseconds | 1000 |
 | `burst` | Requests that one key may send at once | the value of `requests` |
 | `key` | `client_address` for one bucket per client, or `global` for one bucket in total | `client_address` |
-| `max_keys` | Client addresses tracked at the same time | 100,000 |
+| `max_keys` | Clients tracked at the same time | 100,000 |
+| `ipv6_prefix_length` | Leading bits of an IPv6 address that name the client, from 1 to 128 | 64 |
+
+An IPv6 client normally has a whole /64 network, so all addresses of one `ipv6_prefix_length` prefix share a bucket.
+Set `128` for one bucket per address, or a shorter prefix such as `56` when one client holds several /64 networks. IPv4
+addresses are not grouped, and an IPv4-mapped IPv6 address such as `::ffff:192.0.2.1` counts as its IPv4 address. The
+rule applies to the peer and to the address that a trusted proxy names. A length outside 1 to 128 stops the server from
+starting.
 
 The bucket refills evenly: with 100 requests per 1000 ms, one request becomes available every 10 ms. Each server process
 counts on its own.
