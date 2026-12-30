@@ -23,6 +23,8 @@ const ALEF_APP_FILE: &str = "App.swift";
 /// The file this module adds beside [`ALEF_APP_FILE`].
 const APP_FILE: &str = "ConfiguredApp.swift";
 
+const SWIFT_LIB: &str = "packages/swift/rust/src/lib.rs";
+
 const CALLBACKS: &str = "packages/swift/rust/src/extern_callbacks.rs";
 
 /// The argument that the handler bridge of alef declares whatever `dispatch_extra_params` in `alef.toml` says.
@@ -121,11 +123,22 @@ pub const fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<G
 /// Returns an error if alef renders no `App.swift`, or if one of the files does not hold the text to
 /// replace.
 pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()> {
+    use_the_exported_secret(files)?;
     if api.services.is_empty() {
         return Ok(());
     }
     files.push(configured_app(render_file(api, Language::Swift, ALEF_APP_FILE)?)?);
     repair_callbacks(files)
+}
+
+/// Name `SecretString` by the path that `spikard` exports. alef writes the path of its module
+/// (xberg-io/alef#1429), which is private to the facade.
+fn use_the_exported_secret(files: &mut [GeneratedFile]) -> Result<()> {
+    let lib = Path::new(SWIFT_LIB);
+    if files.iter().any(|file| file.path == lib) {
+        replace_exactly(files, lib, "spikard::secret::SecretString", "spikard::SecretString", 1)?;
+    }
+    Ok(())
 }
 
 fn configured_app(mut app: GeneratedFile) -> Result<GeneratedFile> {

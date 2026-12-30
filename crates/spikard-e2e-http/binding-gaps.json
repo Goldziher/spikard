@@ -41,7 +41,7 @@
     },
     {
       "capability": "handler_error",
-      "categories": ["grpc", "jsonrpc", "lifecycle_hooks", "problem_details", "response", "secure_defaults"],
+      "categories": ["grpc", "jsonrpc", "lifecycle_hooks", "problem_details", "request_id", "response", "secure_defaults"],
       "bindings": ["swift"],
       "reason": "The handler type is `(String) -> String`, which cannot throw."
     },
