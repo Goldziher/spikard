@@ -11,7 +11,8 @@ Commands:
 
 Rules on the header:
 
-  no-constructor       a type with a `_free` function has a function that creates it
+  no-constructor       a type with a `_free` function has a function that creates it: a constructor, or a
+                       getter whose comment says that its handle must be freed with that function
   unused-declaration   a forward-declared struct is used by at least one other declaration
 
 Every command prints how much it examined and fails when that is nothing.
@@ -50,6 +51,9 @@ JAVA_FUNCTION = re.compile(
     rf"\"(?P<name>spikard_\w+)\"(?:\s*,\s*(?P<descriptor>[A-Z_]+)\s*\)|(?:(?!\"spikard_).)*?{JAVA_LAYOUTS})", re.DOTALL
 )
 CSHARP_FUNCTION = re.compile(r"\bextern\s+\w+\s+(?P<name>spikard_\w+)\s*\((?P<parameters>[^;]*)\)\s*;")
+# A documented function that returns a handle. Its comment cannot run into the next one. ~keep
+DOCUMENTED_HANDLE = re.compile(rf"/\*\*(?P<comment>(?:(?!\*/).)*)\*/\s*{HANDLE}\s+spikard_\w+\s*\(", re.DOTALL)
+OWNED_BY_CALLER = re.compile(r"must be freed with `(spikard_\w+_free)`")
 ABI_FUNCTION = "spikard_abi_version"
 OTHER_ABI_CALL = "called the library with another ABI version: "
 ABI_VERSION = re.compile(r"^#define SPIKARD_ABI_VERSION (\d+)$", re.MULTILINE)
@@ -81,8 +85,20 @@ def parse_functions(text: str) -> list[Function]:
     ]
 
 
-def missing_constructors(functions: list[Function]) -> list[str]:
-    """Return the `_free` functions whose argument no function of the header can create."""
+def documented_owners(text: str) -> set[str]:
+    """Return the `_free` functions that the comment of a function which returns a handle names.
+
+    A field getter takes the handle of the owner of the field, so only its comment tells which type its
+    result has.
+    """
+    return {name for match in DOCUMENTED_HANDLE.finditer(text) for name in OWNED_BY_CALLER.findall(match["comment"])}
+
+
+def missing_constructors(functions: list[Function], owned: set[str]) -> list[str]:
+    """Return the `_free` functions whose argument no function of the header can create.
+
+    `owned` holds the `_free` functions that a documented getter hands a value to.
+    """
     creators = [
         function.name for function in functions if function.returns == HANDLE and HANDLE not in function.parameters
     ]
@@ -96,7 +112,7 @@ def missing_constructors(functions: list[Function]) -> list[str]:
             # Frees the string that the function named by the stem returns. ~keep
             created = returns.get(stem) == "char *"
         else:
-            created = any(name.startswith(f"{stem}_") for name in creators)
+            created = function.name in owned or any(name.startswith(f"{stem}_") for name in creators)
         if not created:
             missing.append(function.name)
     return missing
@@ -118,7 +134,8 @@ def check_header(path: Path) -> int:
         message = f"{path}: no `_free` function among {len(functions)} functions"
         raise CheckError(message)
     problems = [
-        f"no-constructor: {name} frees a type that no function creates" for name in missing_constructors(functions)
+        f"no-constructor: {name} frees a type that no function creates"
+        for name in missing_constructors(functions, documented_owners(text))
     ]
     problems += [f"unused-declaration: struct {name}" for name in unused_declarations(text)]
     print(f"{path}: {len(functions)} functions, {len(free_functions)} `_free` functions, {len(problems)} problems")

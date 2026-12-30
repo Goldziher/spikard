@@ -25,6 +25,17 @@ require_relative "params"
 require_relative "introspection"
 
 module Spikard
+  # The native types read their arguments as JSON, and a +Data+ variant has no JSON form of its own.
+  # steep:ignore:start
+  {
+    JwtKeySourceSecret => "secret",
+    JwtKeySourcePublicKeyPem => "public_key_pem",
+    JwtKeySourceJwks => "jwks"
+  }.each do |variant, type|
+    variant.define_method(:to_json) { |*args| to_h.compact.merge(type: type).to_json(*args) }
+  end
+  # steep:ignore:end
+
   # +App+ is the one application class. The native functions and the route builder below it are internal.
   private_constant :Native, :RouteBuilder
 
@@ -223,7 +234,7 @@ module Spikard
     def run
       handlers = @registrations.map(&:last)
       calls = Native::CallQueue.new(@workers)
-      threads = []
+      threads = [] #: Array[Thread]
       @workers.times { start_worker(threads, calls, handlers) }
       Native.app_run(@registrations.map(&:first), @config, calls)
     ensure

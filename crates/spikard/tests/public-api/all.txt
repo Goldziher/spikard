@@ -1,0 +1,281 @@
+pub mod spikard
+pub use spikard::ApiKeyConfig = spikard_core::security::ApiKeyConfig
+pub use spikard::AsyncApiConfig = spikard_http::asyncapi::AsyncApiConfig
+pub use spikard::AsyncApiError = spikard_http::asyncapi::schemas::AsyncApiError
+pub use spikard::AuthorizationConfig = spikard_core::http::AuthorizationConfig
+pub use spikard::BackgroundJobError = spikard_http::background::BackgroundJobError
+pub use spikard::BackgroundJobMetadata = spikard_http::background::BackgroundJobMetadata
+pub use spikard::BackgroundTaskConfig = spikard_http::background::BackgroundTaskConfig
+pub use spikard::Body = axum_core::body::Body
+pub use spikard::BodyError = spikard_core::request_data::BodyError
+pub use spikard::ByteSender = spikard_core::response::stream::ByteSender
+pub use spikard::ByteStream = spikard_core::response::stream::ByteStream
+pub use spikard::Cancellation = spikard_http::connection::Cancellation
+pub use spikard::ChannelSchemas = spikard_http::asyncapi::schemas::ChannelSchemas
+pub use spikard::Claims = spikard_core::claims::Claims
+pub use spikard::CloseFrame = spikard_http::websocket::message::CloseFrame
+pub use spikard::CloseReason = spikard_http::websocket::message::CloseReason
+pub use spikard::CompressionConfig = spikard_core::http::CompressionConfig
+pub use spikard::ConfigError = spikard_http::error::ConfigError
+pub use spikard::ConnectionClosed = spikard_core::response::stream::ConnectionClosed
+pub use spikard::ConnectionId = spikard_http::connection::ConnectionId
+pub use spikard::CorsConfig = spikard_core::http::CorsConfig
+pub use spikard::ErrorContext = spikard_core::lifecycle::ErrorContext
+pub use spikard::ErrorHook = spikard_core::lifecycle::ErrorHook
+pub use spikard::EventSender = spikard_core::response::stream::EventSender
+pub use spikard::EventStream = spikard_core::response::stream::EventStream
+pub use spikard::FrameOptions = spikard_http::server::security_headers::FrameOptions
+pub use spikard::FullSchemaConfig = spikard_graphql::schema::FullSchemaConfig
+pub use spikard::GraphQLRouteConfig = spikard_graphql::routes::GraphQLRouteConfig
+pub use spikard::GraphQLSubscriptionSnapshot = spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
+pub use spikard::Handler = spikard_http::handler_trait::Handler
+pub use spikard::HandlerCapabilities = spikard_http::handler_trait::HandlerCapabilities
+pub use spikard::HandlerCapabilitiesBuilder = spikard_http::handler_trait::HandlerCapabilitiesBuilder
+pub use spikard::HandlerError = spikard_http::error::Error
+pub use spikard::HandlerResult = spikard_http::handler_trait::HandlerResult
+pub use spikard::HealthConfig = spikard_http::health::HealthConfig
+pub use spikard::HookError = spikard_core::lifecycle::HookError
+pub use spikard::HookFuture = spikard_core::lifecycle::HookFuture
+pub use spikard::HookOutcome = spikard_core::lifecycle::HookOutcome
+pub use spikard::HstsConfig = spikard_http::server::security_headers::HstsConfig
+pub use spikard::HttpResponse = spikard_core::response::HttpResponse
+pub use spikard::InvalidCloseFrame = spikard_http::websocket::message::InvalidCloseFrame
+pub use spikard::InvalidCookie = spikard_core::response::cookie::InvalidCookie
+pub use spikard::InvalidSseField = spikard_core::sse_event::InvalidSseField
+pub use spikard::JsonRpcConfig = spikard_http::jsonrpc::JsonRpcConfig
+pub use spikard::JsonRpcMethodInfo = spikard_core::router::JsonRpcMethodInfo
+pub use spikard::JwtAlgorithm = spikard_core::security::JwtAlgorithm
+pub use spikard::JwtConfig = spikard_core::security::JwtConfig
+pub use spikard::JwtKeySource = spikard_core::security::JwtKeySource
+pub use spikard::LifecycleHookRef = spikard_core::http::LifecycleHookRef
+pub use spikard::LifecycleHooks = spikard_core::lifecycle::LifecycleHooks
+pub use spikard::LifecycleHooksBuilder = spikard_core::lifecycle::LifecycleHooksBuilder
+pub use spikard::LifecycleHooksConfig = spikard_core::http::LifecycleHooksConfig
+pub use spikard::MessageFormat = spikard_http::websocket::message::MessageFormat
+pub use spikard::Method = spikard_core::http::Method
+pub use spikard::MultipartConfig = spikard_core::http::MultipartConfig
+pub use spikard::OpenApiConfig = spikard_http::openapi::OpenApiConfig
+pub use spikard::ProblemCode = spikard_core::problem_code::ProblemCode
+pub use spikard::ProblemDetails = spikard_core::problem::ProblemDetails
+pub use spikard::ProblemFieldError = spikard_core::problem::ProblemFieldError
+pub use spikard::QueryMutationConfig = spikard_graphql::schema::QueryMutationConfig
+pub use spikard::QueryOnlyConfig = spikard_graphql::schema::QueryOnlyConfig
+pub use spikard::RateLimitConfig = spikard_core::http::RateLimitConfig
+pub use spikard::RateLimitKey = spikard_core::http::RateLimitKey
+pub use spikard::ReadinessCheck = spikard_http::health::ReadinessCheck
+pub use spikard::ReferrerPolicy = spikard_http::server::security_headers::ReferrerPolicy
+pub use spikard::Request = http::request::Request
+pub use spikard::RequestData = spikard_core::request_data::RequestData
+pub use spikard::RequestDataBuilder = spikard_core::request_data::RequestDataBuilder
+pub use spikard::RequestHook = spikard_core::lifecycle::RequestHook
+pub use spikard::RequestIdConfig = spikard_core::http::RequestIdConfig
+pub use spikard::Response = spikard_http::response::Response
+pub use spikard::ResponseBody = spikard_core::response::ResponseBody
+pub use spikard::ResponseHook = spikard_core::lifecycle::ResponseHook
+pub use spikard::ResponseSnapshot = spikard_http::testing::ResponseSnapshot
+pub use spikard::ResponseValidationMode = spikard_http::config::ResponseValidationMode
+pub use spikard::Route = spikard_core::router::Route
+pub use spikard::RouteMetadata = spikard_core::http::RouteMetadata
+pub use spikard::SameSite = spikard_core::response::cookie::SameSite
+pub use spikard::SchemaConfig = spikard_graphql::schema::SchemaConfig
+pub use spikard::SecretString = spikard_core::secret::SecretString
+pub use spikard::SecurityHeadersConfig = spikard_http::server::security_headers::SecurityHeadersConfig
+pub use spikard::ServerConfig = spikard_http::config::ServerConfig
+pub use spikard::ServerHandle = spikard_http::server::shutdown::ServerHandle
+pub use spikard::ServerState = spikard_http::server::shutdown::ServerState
+pub use spikard::SetCookie = spikard_core::response::cookie::SetCookie
+pub use spikard::SnapshotError = spikard_http::testing::SnapshotError
+pub use spikard::SseConfig = spikard_http::sse::config::SseConfig
+pub use spikard::SseContext = spikard_http::sse::context::SseContext
+pub use spikard::SseEvent = spikard_core::sse_event::SseEvent
+pub use spikard::SseEventProducer = spikard_http::sse::SseEventProducer
+pub use spikard::SseProducerFactory = spikard_http::sse::SseProducerFactory
+pub use spikard::SseRoute = spikard_http::sse::SseRoute
+pub use spikard::StaticFilesConfig = spikard_http::config::StaticFilesConfig
+pub use spikard::StreamError = spikard_core::response::stream::StreamError
+pub use spikard::TestClient = spikard_http::testing::test_client::TestClient
+pub use spikard::ToolAnnotations = spikard_core::tool::ToolAnnotations
+pub use spikard::ToolDefinition = spikard_core::tool::ToolDefinition
+pub use spikard::ToolInfo = spikard_core::tool::ToolInfo
+pub use spikard::TraceContext = spikard_core::trace_context::TraceContext
+pub use spikard::TrySendError = spikard_core::response::stream::TrySendError
+pub use spikard::WebSocketConfig = spikard_http::websocket::config::WebSocketConfig
+pub use spikard::WebSocketConnection = spikard_http::testing::WebSocketConnection
+pub use spikard::WebSocketContext = spikard_http::websocket::context::WebSocketContext
+pub use spikard::WebSocketHandler = spikard_http::websocket::WebSocketHandler
+pub use spikard::WebSocketHandlerFactory = spikard_http::websocket::WebSocketHandlerFactory
+pub use spikard::WebSocketMessage = spikard_http::testing::WebSocketMessage
+pub use spikard::WebSocketPayload = spikard_http::websocket::message::WebSocketPayload
+pub use spikard::WebSocketRoute = spikard_http::websocket::WebSocketRoute
+pub use spikard::WebSocketSendError = spikard_http::websocket::message::WebSocketSendError
+pub use spikard::WebSocketSender = spikard_http::websocket::sender::WebSocketSender
+pub use spikard::add_cors_headers = spikard_http::cors::add_cors_headers
+pub use spikard::error_hook = spikard_core::lifecycle::error_hook
+pub use spikard::grpc = spikard_http::grpc
+pub use spikard::handle_preflight = spikard_http::cors::handle_preflight
+pub use spikard::request_hook = spikard_core::lifecycle::request_hook
+pub use spikard::response_hook = spikard_core::lifecycle::response_hook
+pub use spikard::schema_full = spikard_graphql::schema::schema_full
+pub use spikard::schema_query_mutation = spikard_graphql::schema::schema_query_mutation
+pub use spikard::schema_query_only = spikard_graphql::schema::schema_query_only
+pub use spikard::validate_cors_request = spikard_http::cors::validate_cors_request
+pub mod spikard::testing
+pub use spikard::testing::GraphQLSubscriptionSnapshot = spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
+pub use spikard::testing::ResponseSnapshot = spikard_http::testing::ResponseSnapshot
+pub use spikard::testing::SnapshotError = spikard_http::testing::SnapshotError
+pub use spikard::testing::SseStream = spikard_http::testing::SseStream
+pub use spikard::testing::TestClient = spikard_http::testing::test_client::TestClient
+pub use spikard::testing::TestSseEvent = spikard_http::testing::SseEvent
+pub use spikard::testing::WebSocketConnection = spikard_http::testing::WebSocketConnection
+pub use spikard::testing::WebSocketMessage = spikard_http::testing::WebSocketMessage
+pub struct spikard::testing::TestServer
+impl spikard::testing::TestServer
+pub async fn spikard::testing::TestServer::call(&self, http::request::Request<axum_core::body::Body>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
+pub async fn spikard::testing::TestServer::connect_websocket(&self, &str) -> spikard_http::testing::WebSocketConnection
+pub fn spikard::testing::TestServer::from_app(spikard::App) -> core::result::Result<Self, spikard::AppError>
+pub fn spikard::testing::TestServer::from_router(axum::routing::Router) -> core::result::Result<Self, spikard::AppError>
+pub fn spikard::testing::test_client_from_app(spikard::App) -> core::result::Result<spikard_http::testing::test_client::TestClient, spikard_http::testing::SnapshotError>
+pub mod spikard::upload
+pub struct spikard::upload::UploadFile
+pub spikard::upload::UploadFile::content: bytes::bytes::Bytes
+pub spikard::upload::UploadFile::content_encoding: core::option::Option<alloc::string::String>
+pub spikard::upload::UploadFile::content_type: core::option::Option<alloc::string::String>
+pub spikard::upload::UploadFile::filename: alloc::string::String
+pub spikard::upload::UploadFile::size: core::option::Option<usize>
+impl spikard::upload::UploadFile
+pub const fn spikard::upload::UploadFile::as_bytes(&self) -> &bytes::bytes::Bytes
+pub fn spikard::upload::UploadFile::content_type_or_default(&self) -> &str
+pub fn spikard::upload::UploadFile::new(alloc::string::String, impl core::convert::Into<bytes::bytes::Bytes>, core::option::Option<alloc::string::String>, core::option::Option<usize>, core::option::Option<alloc::string::String>) -> Self
+pub fn spikard::upload::UploadFile::read_to_string(&self) -> core::io::error::Result<alloc::string::String>
+impl alloc::io::read::Read for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::read(&mut self, &mut [u8]) -> core::io::error::Result<usize>
+impl core::clone::Clone for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::clone(&self) -> Self
+impl core::fmt::Debug for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::io::seek::Seek for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::seek(&mut self, core::io::seek::SeekFrom) -> core::io::error::Result<u64>
+impl serde_core::ser::Serialize for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub mod spikard::validation
+pub fn spikard::validation::validate_jsonrpc_method_name(&str) -> core::result::Result<(), alloc::string::String>
+pub enum spikard::AppError
+pub spikard::AppError::Decode(alloc::string::String)
+pub spikard::AppError::Route(alloc::string::String)
+pub spikard::AppError::Server(alloc::string::String)
+impl core::convert::From<spikard::AppError> for spikard_http::error::Error
+pub fn spikard_http::error::Error::from(spikard::AppError) -> Self
+impl core::error::Error for spikard::AppError
+impl core::fmt::Debug for spikard::AppError
+pub fn spikard::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for spikard::AppError
+pub fn spikard::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct spikard::App
+impl spikard::App
+pub fn spikard::App::attach_axum_router(&mut self, axum::routing::Router) -> &mut Self
+pub fn spikard::App::config(self, spikard_http::config::ServerConfig) -> Self
+pub fn spikard::App::grpc_service(&mut self, spikard_http::grpc::registration::GrpcService, spikard_http::grpc::GrpcConfig) -> core::result::Result<&mut Self, spikard::AppError>
+pub fn spikard::App::into_router(self) -> core::result::Result<axum::routing::Router, spikard::AppError>
+pub fn spikard::App::into_router_and_config(self) -> core::result::Result<(axum::routing::Router, spikard_http::config::ServerConfig), spikard::AppError>
+pub fn spikard::App::merge_axum_router(self, axum::routing::Router) -> Self
+pub fn spikard::App::new() -> Self
+pub fn spikard::App::on_error(&mut self, alloc::rcs::arc::Arc<dyn spikard_core::lifecycle::ErrorHook>) -> &mut Self
+pub fn spikard::App::on_request(&mut self, alloc::rcs::arc::Arc<dyn spikard_core::lifecycle::RequestHook>) -> &mut Self
+pub fn spikard::App::on_response(&mut self, alloc::rcs::arc::Arc<dyn spikard_core::lifecycle::ResponseHook>) -> &mut Self
+pub fn spikard::App::pre_handler(&mut self, alloc::rcs::arc::Arc<dyn spikard_core::lifecycle::RequestHook>) -> &mut Self
+pub fn spikard::App::pre_validation(&mut self, alloc::rcs::arc::Arc<dyn spikard_core::lifecycle::RequestHook>) -> &mut Self
+pub fn spikard::App::readiness_check(&mut self, impl core::convert::Into<alloc::string::String>, impl spikard_http::health::ReadinessCheck) -> core::result::Result<&mut Self, spikard::AppError>
+pub fn spikard::App::route<H>(&mut self, spikard::RouteBuilder, H) -> core::result::Result<&mut Self, spikard::AppError> where H: spikard::IntoHandler + 'static
+pub async fn spikard::App::run(self) -> core::result::Result<(), spikard::AppError>
+pub fn spikard::App::sse<F>(&mut self, impl core::convert::Into<alloc::string::String>, F) -> core::result::Result<&mut Self, spikard::AppError> where F: spikard_http::sse::SseProducerFactory
+pub fn spikard::App::sse_route<F>(&mut self, spikard_http::sse::SseRoute<F>) -> core::result::Result<&mut Self, spikard::AppError> where F: spikard_http::sse::SseProducerFactory
+pub async fn spikard::App::start(self) -> core::result::Result<spikard_http::server::shutdown::ServerHandle, spikard::AppError>
+pub fn spikard::App::websocket<F>(&mut self, impl core::convert::Into<alloc::string::String>, F) -> core::result::Result<&mut Self, spikard::AppError> where F: spikard_http::websocket::WebSocketHandlerFactory
+pub fn spikard::App::websocket_route<F>(&mut self, spikard_http::websocket::WebSocketRoute<F>) -> core::result::Result<&mut Self, spikard::AppError> where F: spikard_http::websocket::WebSocketHandlerFactory
+impl core::default::Default for spikard::App
+pub fn spikard::App::default() -> Self
+pub struct spikard::RequestContext
+impl spikard::RequestContext
+pub fn spikard::RequestContext::body_value(&self) -> core::result::Result<&serde_json::value::Value, spikard_core::request_data::BodyError>
+pub fn spikard::RequestContext::claims(&self) -> core::option::Option<&spikard_core::claims::Claims>
+pub fn spikard::RequestContext::cookie(&self, &str) -> core::option::Option<&str>
+pub fn spikard::RequestContext::cookies_map(&self) -> &std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>
+pub const fn spikard::RequestContext::data(&self) -> &spikard_core::request_data::RequestData
+pub fn spikard::RequestContext::dependencies(&self) -> core::option::Option<&spikard_core::di::resolved::ResolvedDependencies>
+pub fn spikard::RequestContext::header(&self, &str) -> core::option::Option<&str>
+pub fn spikard::RequestContext::headers_map(&self) -> &http::header::map::HeaderMap
+pub fn spikard::RequestContext::json<T: serde_core::de::DeserializeOwned>(&self) -> core::result::Result<T, spikard::AppError>
+pub fn spikard::RequestContext::method(&self) -> &str
+pub fn spikard::RequestContext::path<T: serde_core::de::DeserializeOwned>(&self) -> core::result::Result<T, spikard::AppError>
+pub fn spikard::RequestContext::path_param(&self, &str) -> core::option::Option<&str>
+pub fn spikard::RequestContext::path_params(&self) -> &std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>
+pub fn spikard::RequestContext::path_str(&self) -> &str
+pub fn spikard::RequestContext::query<T: serde_core::de::DeserializeOwned>(&self) -> core::result::Result<T, spikard::AppError>
+pub fn spikard::RequestContext::query_value(&self) -> &serde_json::value::Value
+pub fn spikard::RequestContext::raw_query_params(&self) -> &std::collections::hash::map::HashMap<alloc::string::String, alloc::vec::Vec<alloc::string::String>>
+pub struct spikard::RouteBuilder
+impl spikard::RouteBuilder
+pub fn spikard::RouteBuilder::api_key_auth(self, spikard_core::security::ApiKeyConfig) -> Self
+pub fn spikard::RouteBuilder::authorization(self, spikard_core::http::AuthorizationConfig) -> Self
+pub const fn spikard::RouteBuilder::body_limit(self, usize) -> Self
+pub const fn spikard::RouteBuilder::compression(self, spikard_core::http::CompressionConfig) -> Self
+pub fn spikard::RouteBuilder::cors(self, spikard_core::http::CorsConfig) -> Self
+pub fn spikard::RouteBuilder::file_params_json(self, serde_json::value::Value) -> Self
+pub fn spikard::RouteBuilder::handler_dependencies(self, alloc::vec::Vec<alloc::string::String>) -> Self
+pub fn spikard::RouteBuilder::handler_name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn spikard::RouteBuilder::jsonrpc_method(self, spikard_core::router::JsonRpcMethodInfo) -> Self
+pub fn spikard::RouteBuilder::jwt_auth(self, spikard_core::security::JwtConfig) -> Self
+pub fn spikard::RouteBuilder::lifecycle_hooks(self, spikard_core::http::LifecycleHooksConfig) -> Self
+pub const fn spikard::RouteBuilder::multipart(self, spikard_core::http::MultipartConfig) -> Self
+pub fn spikard::RouteBuilder::new(spikard_core::http::Method, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn spikard::RouteBuilder::openrpc_spec(self, serde_json::value::Value) -> Self
+pub fn spikard::RouteBuilder::params<T: schemars::JsonSchema>(self) -> Self
+pub fn spikard::RouteBuilder::params_schema_json(self, serde_json::value::Value) -> Self
+pub const fn spikard::RouteBuilder::rate_limit(self, spikard_core::http::RateLimitConfig) -> Self
+pub fn spikard::RouteBuilder::request_body<T: schemars::JsonSchema>(self) -> Self
+pub const fn spikard::RouteBuilder::request_id(self, bool) -> Self
+pub fn spikard::RouteBuilder::request_schema_json(self, serde_json::value::Value) -> Self
+pub const fn spikard::RouteBuilder::request_timeout(self, u64) -> Self
+pub fn spikard::RouteBuilder::response_body<T: schemars::JsonSchema>(self) -> Self
+pub fn spikard::RouteBuilder::response_schema_json(self, serde_json::value::Value) -> Self
+pub const fn spikard::RouteBuilder::stream_idle_timeout_ms(self, u64) -> Self
+pub const fn spikard::RouteBuilder::sync(self) -> Self
+pub fn spikard::RouteBuilder::tool(self, spikard_core::tool::ToolInfo) -> Self
+impl core::clone::Clone for spikard::RouteBuilder
+pub fn spikard::RouteBuilder::clone(&self) -> Self
+pub struct spikard::UploadFile
+pub spikard::UploadFile::content: bytes::bytes::Bytes
+pub spikard::UploadFile::content_encoding: core::option::Option<alloc::string::String>
+pub spikard::UploadFile::content_type: core::option::Option<alloc::string::String>
+pub spikard::UploadFile::filename: alloc::string::String
+pub spikard::UploadFile::size: core::option::Option<usize>
+impl spikard::upload::UploadFile
+pub const fn spikard::upload::UploadFile::as_bytes(&self) -> &bytes::bytes::Bytes
+pub fn spikard::upload::UploadFile::content_type_or_default(&self) -> &str
+pub fn spikard::upload::UploadFile::new(alloc::string::String, impl core::convert::Into<bytes::bytes::Bytes>, core::option::Option<alloc::string::String>, core::option::Option<usize>, core::option::Option<alloc::string::String>) -> Self
+pub fn spikard::upload::UploadFile::read_to_string(&self) -> core::io::error::Result<alloc::string::String>
+impl alloc::io::read::Read for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::read(&mut self, &mut [u8]) -> core::io::error::Result<usize>
+impl core::clone::Clone for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::clone(&self) -> Self
+impl core::fmt::Debug for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::io::seek::Seek for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::seek(&mut self, core::io::seek::SeekFrom) -> core::io::error::Result<u64>
+impl serde_core::ser::Serialize for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for spikard::upload::UploadFile
+pub fn spikard::upload::UploadFile::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub trait spikard::IntoHandler
+pub fn spikard::IntoHandler::into_handler(self) -> alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>
+impl spikard::IntoHandler for alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>
+pub fn alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>::into_handler(self) -> alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>
+impl<F, Fut> spikard::IntoHandler for F where F: core::marker::Send + core::marker::Sync + 'static + core::ops::function::Fn(spikard::RequestContext) -> Fut, Fut: core::future::future::Future<Output = spikard_http::handler_trait::HandlerResult> + core::marker::Send + 'static
+pub fn F::into_handler(self) -> alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>
+pub fn spikard::delete(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
+pub fn spikard::get(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
+pub fn spikard::patch(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
+pub fn spikard::post(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
+pub fn spikard::put(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder

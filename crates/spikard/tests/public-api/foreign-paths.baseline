@@ -1,0 +1,12 @@
+# Foreign types in the public API that ADR 0027 does not allow. This list can only shrink.
+# `mise run rust:api:snapshot` removes the entries that no longer apply; it never adds one.
+fn spikard::App::attach_axum_router => axum::routing::Router
+fn spikard::App::into_router => axum::routing::Router
+fn spikard::App::into_router_and_config => axum::routing::Router
+fn spikard::App::merge_axum_router => axum::routing::Router
+fn spikard::RouteBuilder::params => schemars::JsonSchema
+fn spikard::RouteBuilder::request_body => schemars::JsonSchema
+fn spikard::RouteBuilder::response_body => schemars::JsonSchema
+fn spikard::testing::TestServer::call => axum_core::body::Body
+fn spikard::testing::TestServer::from_router => axum::routing::Router
+use spikard::Body => axum_core::body::Body

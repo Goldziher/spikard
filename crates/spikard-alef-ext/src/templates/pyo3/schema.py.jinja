@@ -191,6 +191,22 @@ def _field_schema(field_type: Any) -> dict[str, Any]:
     return extract_json_schema(field_type) or {}
 
 
+def _object_schema(properties: dict[str, Any], required: list[str], title: str) -> dict[str, Any]:
+    """Return the schema of a dataclass or NamedTuple from the schemas of its fields.
+
+    A ``$ref`` points at the ``$defs`` of the document root, so the ``$defs`` of the fields move there. ~keep
+    """
+    definitions: dict[str, Any] = {}
+    for name, schema in properties.items():
+        definitions.update(schema.get("$defs", {}))
+        properties[name] = {key: value for key, value in schema.items() if key != "$defs"}
+
+    result: dict[str, Any] = {"type": "object", "properties": properties, "required": required, "title": title}
+    if definitions:
+        result["$defs"] = definitions
+    return result
+
+
 def extract_json_schema(schema_source: Any) -> dict[str, Any] | None:  # noqa: C901, PLR0911, PLR0912, PLR0915
     """Extract JSON Schema from various Python schema sources.
 
@@ -311,12 +327,7 @@ def extract_json_schema(schema_source: Any) -> dict[str, Any] | None:  # noqa: C
                 if not has_default and not is_optional_type:
                     required.append(field.name)
 
-            return {
-                "type": "object",
-                "properties": properties,
-                "required": required,
-                "title": schema_source.__name__,
-            }
+            return _object_schema(properties, required, schema_source.__name__)
         except Exception as e:
             raise TypeError(f"Failed to extract schema from dataclass {schema_source.__name__}: {e}") from e
 
@@ -330,12 +341,7 @@ def extract_json_schema(schema_source: Any) -> dict[str, Any] | None:  # noqa: C
             for field_name in schema_source._fields:
                 properties[field_name] = _field_schema(type_hints.get(field_name))
 
-            return {
-                "type": "object",
-                "properties": properties,
-                "required": required,
-                "title": schema_source.__name__,
-            }
+            return _object_schema(properties, required, schema_source.__name__)
         except Exception as e:
             raise TypeError(f"Failed to extract schema from NamedTuple {schema_source.__name__}: {e}") from e
 

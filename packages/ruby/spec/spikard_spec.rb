@@ -52,6 +52,12 @@ RSpec.describe Spikard do
     json(response).fetch("errors").map { |error| error.fetch("loc") }
   end
 
+  it "takes a JWT key source variant in a JwtConfig" do
+    key = Spikard::JwtKeySourceSecret.new(secret: "a" * 32)
+
+    expect { Spikard::JwtConfig.new(key: key) }.not_to(raise_error)
+  end
+
   it "gives the handler the body as the Dry::Struct" do
     response = request(:post, "/users", body: {name: "Ada", age: 36})
 

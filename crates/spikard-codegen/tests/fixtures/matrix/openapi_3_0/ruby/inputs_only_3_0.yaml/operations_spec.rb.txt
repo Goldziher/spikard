@@ -11,15 +11,14 @@ require "socket"
 require_relative "client"
 
 RSpec.describe ApiClient do
-  # The application has no way to stop, so it runs in a process of its own. The variable replaces the
-  # port of the configuration.
+  # The application has no way to stop, so it runs in a process of its own. The program replaces the
+  # configuration of the application, which can have another address.
   before(:context) do
     port = TCPServer.open("127.0.0.1", 0) { |server| server.addr[1] }
-    environment = {
-      "SPIKARD_SERVER_PORT" => port.to_s
-    }
     handlers = File.join(__dir__, "handlers")
-    @application = Process.spawn(environment, RbConfig.ruby, "-r", handlers, "-e", "APP.run")
+    program = "APP.config({port: Integer(ARGV.fetch(0))}).run"
+    command = [RbConfig.ruby, "-r", handlers, "-e", program, port.to_s]
+    @application = Process.spawn(*command)
     wait_until_it_listens(port)
     @url = "http://127.0.0.1:#{port}"
   end

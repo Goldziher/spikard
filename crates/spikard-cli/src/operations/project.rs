@@ -11,7 +11,7 @@ use super::locate::in_document;
 use super::options::{Language, SpecInput};
 use super::plan::{self, FileReport, WriteOptions};
 use super::spec;
-use crate::codegen::{detect_primary_protocol, parse_asyncapi_schema};
+use crate::codegen::{detect_primary_protocol, parse_asyncapi_schema, spec_name};
 use crate::coordinates::{self, PACKAGE_VERSION, PackageCoordinate, SupportTier};
 use crate::doctor::{self as toolchains, DoctorReport, DoctorRequest};
 use crate::init::{InitEngine, InitError, InitRequest, InitSchema};
@@ -248,9 +248,14 @@ pub fn init_project(workspace: &Workspace, request: &InitProjectRequest) -> Resu
     };
     let (schema, generated, unsupported) = match source {
         Some((kind, schema, path)) => {
+            let named = spec_name(&path, Some(workspace));
             let source = SpecSource::of(ProjectPath::from(path));
             let out = ProjectPath::from(target.join(GENERATED_DIRECTORY));
-            let (files, diagnostics) = render_spec(workspace, kind, &source, request.language, &out)?;
+            let (mut files, diagnostics) = render_spec(workspace, kind, &source, request.language, &out)?;
+            // The next run reads the schema of the project, so the headers have to name that one. ~keep
+            for file in &mut files {
+                file.rename_spec(&named, &schema.path);
+            }
             (Some(schema), files, diagnostics)
         }
         None => (None, Vec::new(), Vec::new()),

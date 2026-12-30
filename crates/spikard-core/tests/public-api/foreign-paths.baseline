@@ -1,0 +1,2 @@
+# Foreign types in the public API that ADR 0027 does not allow. This list can only shrink.
+# `mise run rust:api:snapshot` removes the entries that no longer apply; it never adds one.

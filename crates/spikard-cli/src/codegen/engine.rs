@@ -424,7 +424,7 @@ fn server_file(directory: &Path, language: TargetLanguage, file: &ProjectFile) -
 
 /// How generated files refer to their schema: the path below the project root, or the file name when
 /// there is no root. An absolute path would make the output depend on the machine.
-fn spec_name(schema: &Path, workspace: Option<&Workspace>) -> String {
+pub fn spec_name(schema: &Path, workspace: Option<&Workspace>) -> String {
     workspace
         .and_then(|workspace| schema.strip_prefix(workspace.root()).ok())
         .filter(|path| !path.as_os_str().is_empty())
