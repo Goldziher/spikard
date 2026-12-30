@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1432411570; // alef:dart-schema-salt original=1625720054
+  int get rustContentHash => 533554833; // alef:dart-schema-salt original=1625720054
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -4679,7 +4679,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return GraphQLError_NotFound(field0: dco_decode_String(raw[1]));
       case 10:
         return GraphQLError_RateLimitExceeded(
-          field0: dco_decode_String(raw[1]),
+          message: dco_decode_String(raw[1]),
+          retryAfter: dco_decode_opt_box_autoadd_i_64(raw[2]),
         );
       case 11:
         return GraphQLError_InvalidInput(message: dco_decode_String(raw[1]));
@@ -6154,8 +6155,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_field0 = sse_decode_String(deserializer);
         return GraphQLError_NotFound(field0: var_field0);
       case 10:
-        var var_field0 = sse_decode_String(deserializer);
-        return GraphQLError_RateLimitExceeded(field0: var_field0);
+        var var_message = sse_decode_String(deserializer);
+        var var_retryAfter = sse_decode_opt_box_autoadd_i_64(deserializer);
+        return GraphQLError_RateLimitExceeded(
+          message: var_message,
+          retryAfter: var_retryAfter,
+        );
       case 11:
         var var_message = sse_decode_String(deserializer);
         return GraphQLError_InvalidInput(message: var_message);
@@ -7988,9 +7993,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case GraphQLError_NotFound(field0: final field0):
         sse_encode_i_32(9, serializer);
         sse_encode_String(field0, serializer);
-      case GraphQLError_RateLimitExceeded(field0: final field0):
+      case GraphQLError_RateLimitExceeded(
+        message: final message,
+        retryAfter: final retryAfter,
+      ):
         sse_encode_i_32(10, serializer);
-        sse_encode_String(field0, serializer);
+        sse_encode_String(message, serializer);
+        sse_encode_opt_box_autoadd_i_64(retryAfter, serializer);
       case GraphQLError_InvalidInput(message: final message):
         sse_encode_i_32(11, serializer);
         sse_encode_String(message, serializer);

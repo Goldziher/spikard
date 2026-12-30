@@ -724,8 +724,10 @@ sealed class GraphQLError with _$GraphQLError {
   /// Rate limit error
   ///
   /// Occurs when rate limit is exceeded.
-  const factory GraphQLError.rateLimitExceeded({required String field0}) =
-      GraphQLError_RateLimitExceeded;
+  const factory GraphQLError.rateLimitExceeded({
+    required String message,
+    PlatformInt64? retryAfter,
+  }) = GraphQLError_RateLimitExceeded;
 
   /// Invalid input error with validation details
   ///

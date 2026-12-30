@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1432411570; // alef:dart-schema-salt original=1625720054
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 533554833; // alef:dart-schema-salt original=1625720054
 
 // Section: executor
 
@@ -3324,8 +3324,9 @@ const _: fn() = || {
         crate::GraphQLError::NotFound { field0 } => {
             let _: String = field0;
         }
-        crate::GraphQLError::RateLimitExceeded { field0 } => {
-            let _: String = field0;
+        crate::GraphQLError::RateLimitExceeded { message, retry_after } => {
+            let _: String = message;
+            let _: Option<i64> = retry_after;
         }
         crate::GraphQLError::InvalidInput { message } => {
             let _: String = message;
@@ -4074,8 +4075,12 @@ impl SseDecode for crate::GraphQLError {
                 return crate::GraphQLError::NotFound { field0: var_field0 };
             }
             10 => {
-                let mut var_field0 = <String>::sse_decode(deserializer);
-                return crate::GraphQLError::RateLimitExceeded { field0: var_field0 };
+                let mut var_message = <String>::sse_decode(deserializer);
+                let mut var_retryAfter = <Option<i64>>::sse_decode(deserializer);
+                return crate::GraphQLError::RateLimitExceeded {
+                    message: var_message,
+                    retry_after: var_retryAfter,
+                };
             }
             11 => {
                 let mut var_message = <String>::sse_decode(deserializer);
@@ -5773,9 +5778,12 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::GraphQLError> {
             crate::GraphQLError::NotFound { field0 } => {
                 [9.into_dart(), field0.into_into_dart().into_dart()].into_dart()
             }
-            crate::GraphQLError::RateLimitExceeded { field0 } => {
-                [10.into_dart(), field0.into_into_dart().into_dart()].into_dart()
-            }
+            crate::GraphQLError::RateLimitExceeded { message, retry_after } => [
+                10.into_dart(),
+                message.into_into_dart().into_dart(),
+                retry_after.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
             crate::GraphQLError::InvalidInput { message } => {
                 [11.into_dart(), message.into_into_dart().into_dart()].into_dart()
             }
@@ -6986,9 +6994,10 @@ impl SseEncode for crate::GraphQLError {
                 <i32>::sse_encode(9, serializer);
                 <String>::sse_encode(field0, serializer);
             }
-            crate::GraphQLError::RateLimitExceeded { field0 } => {
+            crate::GraphQLError::RateLimitExceeded { message, retry_after } => {
                 <i32>::sse_encode(10, serializer);
-                <String>::sse_encode(field0, serializer);
+                <String>::sse_encode(message, serializer);
+                <Option<i64>>::sse_encode(retry_after, serializer);
             }
             crate::GraphQLError::InvalidInput { message } => {
                 <i32>::sse_encode(11, serializer);
