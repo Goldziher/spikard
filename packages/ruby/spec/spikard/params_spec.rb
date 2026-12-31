@@ -52,6 +52,18 @@ RSpec.describe Spikard::Query do
       expect(bindings(params)[1].schema).to(eq({"enum" => [10, 20], "type" => "integer"}))
     end
 
+    it "does not read a $ref inside an example as a reference" do
+      params = {limit: Spikard::Query.new(schema: {type: "string", examples: [{"$ref" => "#literal"}]})}
+
+      expect { bindings(params) }.not_to(raise_error)
+    end
+
+    it "takes one type from listed numbers and nil" do
+      params = {limit: Spikard::Query.new(default: 1, schema: {enum: [1, 2.5, nil]})}
+
+      expect(bindings(params)[1].schema["type"]).to(eq("number"))
+    end
+
     {
       "a name that is no keyword" => [{other: Spikard::Query.new}, "/items", /no keyword of the handler/],
       "a plain value" => [{limit: 1}, "/items", /must be a Spikard::Query/],
@@ -74,10 +86,25 @@ RSpec.describe Spikard::Query do
         "/",
         /cannot be an array/
       ],
+      "a header whose array type is a Symbol" => [
+        {api_key: Spikard::Header.new(schema: {type: :array})},
+        "/",
+        /cannot be an array/
+      ],
       "a schema with a local $ref" => [
         {limit: Spikard::Query.new(schema: {"$ref" => "#/$defs/positive", "$defs" => {"positive" => {minimum: 1}}})},
         "/items",
         /local \$ref/
+      ],
+      "a type list with more than strings" => [
+        {limit: Spikard::Query.new(schema: {type: ["integer", "null"]})},
+        "/items",
+        /must state one type/
+      ],
+      "a composed schema of numbers" => [
+        {limit: Spikard::Query.new(schema: {anyOf: [{type: "integer"}, {type: "null"}]})},
+        "/items",
+        /must state one type/
       ]
     }.each do |form, (params, path, message)|
       it "rejects #{form}" do

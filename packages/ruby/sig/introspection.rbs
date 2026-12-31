@@ -3,6 +3,9 @@ module Spikard
     BODYLESS_METHODS: Set[String]
     SPECIAL_PARAM_NAMES: Set[String]
     COMPOSING_KEYWORDS: Array[String]
+    TEXT_TYPES: Array[String]
+    LITERAL_KEYWORDS: Array[String]
+    NAMED_SCHEMA_KEYWORDS: Array[String]
 
     # Descriptions of keywords, by name.
     type params = Hash[Symbol | String, untyped]
@@ -29,6 +32,7 @@ module Spikard
 
     def self.reject_unbindable_schema: (String name, String source, Hash[String, untyped]? schema) -> void
 
+    def self.needs_unsupported_conversion?: (untyped schema) -> bool
     def self.local_reference?: (untyped node) -> bool
 
     def self.default_type: (untyped default) -> String
