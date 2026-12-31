@@ -27,7 +27,7 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via cg
 ## What you get
 
 - **Go module over Rust core** — Route definitions, request extraction, validation, and middleware through Go structs and errors
-- **Prebuilt native library** — `cmd/setup` downloads and verifies `spikard-ffi`; a source build can link it statically
+- **Prebuilt native library** — `cmd/setup` downloads and verifies the `spikard-ffi` shared library
 - **Shared fixtures** — The [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 
 ## Installation
@@ -40,20 +40,24 @@ go get {{ package_name }}@latest
 
 ## Quick example
 
+> [!WARNING]
+> This program does not build today. The server API (`TypedApp`, `Request` and `HTTPError`) is behind the build tag
+> `spikard_server_abi`, and calls handler functions that the C ABI does not have yet
+> ([#253]({{ repository }}/issues/253)). The default build of the module has no application to serve routes with.
+> The program shows the API that is planned to work once those functions exist.
+
 {{ snippets.quickstart | include_snippet(language) }}
 
-`ctx` ends when the client disconnects. An `HTTPError` answers with an RFC 9457 problem. Any other error,
-and a panic, answers 500 without the error text.
-
-Install the native library as described below, then run `go build`.
+In this API, `ctx` ends when the client disconnects, and an `HTTPError` answers with an RFC 9457 problem. Any other
+error, and a panic, answers 500 without the error text.
 
 ## Native library
 
-The Go module links the `spikard-ffi` native library. The prebuilt download links dynamically, so the
-binary needs the library when it runs. Build from source to link it statically.
+The Go module links the `spikard-ffi` native library dynamically, so the binary needs the library when it
+runs.
 
 <details>
-<summary><strong>Option 1: Download pre-built (dynamic)</strong></summary>
+<summary><strong>Download the pre-built library</strong></summary>
 
 Run in the package that imports the module:
 
@@ -77,27 +81,6 @@ The binary loads the shared library at run time:
 </details>
 
 <details>
-<summary><strong>Option 2: Build from source (static)</strong></summary>
-
-```bash
-git clone https://github.com/Goldziher/spikard.git
-cd spikard
-cargo rustc -p spikard-ffi --release --crate-type staticlib -- --print native-static-libs
-```
-
-This builds only `target/release/libspikard_ffi.a` and prints the system libraries it needs as
-`native-static-libs`. In your package, pass both to the linker:
-
-```bash
-CGO_LDFLAGS="-L/path/to/spikard/target/release -lspikard_ffi <native-static-libs>" go build
-```
-
-If the directory also holds the shared library, for example after `cargo build`, the linker prefers it.
-Copy the `.a` file to a directory of its own in that case.
-
-</details>
-
-<details>
 <summary><strong>Development (monorepo)</strong></summary>
 
 ```bash
@@ -116,7 +99,7 @@ go build -v
 |---|---|
 | **HTTP routing** | Type-safe route definitions with parameter validation |
 | **Middleware** | Via FFI bridge to Rust middleware stack (compression, rate limiting, auth) |
-| **Native library** | Prebuilt shared library through `cmd/setup`, or a static library built from source |
+| **Native library** | Prebuilt shared library through `cmd/setup` |
 | **Validation errors** | `422` responses with RFC 9457 problem details |
 | **Error handling** | `HTTPError` answers with RFC 9457 problem details; `errors.As` finds `AppError`, `SchemaError` and `GraphQLError` |
 
@@ -125,7 +108,7 @@ go build -v
 | Issue | Fix |
 |---|---|
 | `undefined reference to 'spikard_...'` | The library is older than the module. Run `cmd/setup` again, or rebuild it |
-| `cannot find -lspikard_ffi` | Native library missing. Run `go run {{ package_name }}/cmd/setup`, or build it from source |
+| `cannot find -lspikard_ffi` | Native library missing. Run `go run {{ package_name }}/cmd/setup` |
 | `cannot open shared object file` or `Library not loaded` | The binary cannot find the shared library at run time. See [Native library](#native-library) |
 
 ## Resources

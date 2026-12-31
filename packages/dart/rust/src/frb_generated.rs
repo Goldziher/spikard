@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1329288576; // alef:dart-schema-salt original=-806401817
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1945572097; // alef:dart-schema-salt original=1625720054
 
 // Section: executor
 
@@ -3081,34 +3081,6 @@ fn wire__crate__graph_ql_error_error_type_impl(
         },
     )
 }
-fn wire__crate__graph_ql_error_get_retry_after_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "graph_ql_error_get_retry_after",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
-            };
-            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <crate::GraphQLError>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, ()>((move || {
-                    let output_ok = Ok::<_, ()>(crate::GraphQLError::get_retry_after(&api_that))?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
 fn wire__crate__graph_ql_error_is_transient_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3352,9 +3324,8 @@ const _: fn() = || {
         crate::GraphQLError::NotFound { field0 } => {
             let _: String = field0;
         }
-        crate::GraphQLError::RateLimitExceeded { message, retry_after } => {
-            let _: String = message;
-            let _: Option<i64> = retry_after;
+        crate::GraphQLError::RateLimitExceeded { field0 } => {
+            let _: String = field0;
         }
         crate::GraphQLError::InvalidInput { message } => {
             let _: String = message;
@@ -3534,6 +3505,7 @@ const _: fn() = || {
         let _: Option<i64> = RateLimitConfig.burst;
         let _: crate::RateLimitKey = RateLimitConfig.key;
         let _: Option<i64> = RateLimitConfig.max_keys;
+        let _: Option<i64> = RateLimitConfig.ipv6_prefix_length;
     }
     {
         let RequestIdConfig = None::<crate::RequestIdConfig>.unwrap();
@@ -4103,12 +4075,8 @@ impl SseDecode for crate::GraphQLError {
                 return crate::GraphQLError::NotFound { field0: var_field0 };
             }
             10 => {
-                let mut var_message = <String>::sse_decode(deserializer);
-                let mut var_retryAfter = <Option<i64>>::sse_decode(deserializer);
-                return crate::GraphQLError::RateLimitExceeded {
-                    message: var_message,
-                    retry_after: var_retryAfter,
-                };
+                let mut var_field0 = <String>::sse_decode(deserializer);
+                return crate::GraphQLError::RateLimitExceeded { field0: var_field0 };
             }
             11 => {
                 let mut var_message = <String>::sse_decode(deserializer);
@@ -4917,12 +4885,14 @@ impl SseDecode for crate::RateLimitConfig {
         let mut var_burst = <Option<i64>>::sse_decode(deserializer);
         let mut var_key = <crate::RateLimitKey>::sse_decode(deserializer);
         let mut var_maxKeys = <Option<i64>>::sse_decode(deserializer);
+        let mut var_ipv6PrefixLength = <Option<i64>>::sse_decode(deserializer);
         return crate::RateLimitConfig {
             requests: var_requests,
             period_ms: var_periodMs,
             burst: var_burst,
             key: var_key,
             max_keys: var_maxKeys,
+            ipv6_prefix_length: var_ipv6PrefixLength,
         };
     }
 }
@@ -5474,12 +5444,11 @@ fn pde_ffi_dispatcher_primary_impl(
         96 => wire__crate__create_web_socket_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         97 => wire__crate__create_web_socket_message_from_json_impl(port, ptr, rust_vec_len, data_len),
         98 => wire__crate__graph_ql_error_error_type_impl(port, ptr, rust_vec_len, data_len),
-        99 => wire__crate__graph_ql_error_get_retry_after_impl(port, ptr, rust_vec_len, data_len),
-        100 => wire__crate__graph_ql_error_is_transient_impl(port, ptr, rust_vec_len, data_len),
-        101 => wire__crate__graph_ql_error_status_code_impl(port, ptr, rust_vec_len, data_len),
-        102 => wire__crate__schema_full_impl(port, ptr, rust_vec_len, data_len),
-        103 => wire__crate__schema_query_mutation_impl(port, ptr, rust_vec_len, data_len),
-        104 => wire__crate__schema_query_only_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__graph_ql_error_is_transient_impl(port, ptr, rust_vec_len, data_len),
+        100 => wire__crate__graph_ql_error_status_code_impl(port, ptr, rust_vec_len, data_len),
+        101 => wire__crate__schema_full_impl(port, ptr, rust_vec_len, data_len),
+        102 => wire__crate__schema_query_mutation_impl(port, ptr, rust_vec_len, data_len),
+        103 => wire__crate__schema_query_only_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5807,12 +5776,9 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::GraphQLError> {
             crate::GraphQLError::NotFound { field0 } => {
                 [9.into_dart(), field0.into_into_dart().into_dart()].into_dart()
             }
-            crate::GraphQLError::RateLimitExceeded { message, retry_after } => [
-                10.into_dart(),
-                message.into_into_dart().into_dart(),
-                retry_after.into_into_dart().into_dart(),
-            ]
-            .into_dart(),
+            crate::GraphQLError::RateLimitExceeded { field0 } => {
+                [10.into_dart(), field0.into_into_dart().into_dart()].into_dart()
+            }
             crate::GraphQLError::InvalidInput { message } => {
                 [11.into_dart(), message.into_into_dart().into_dart()].into_dart()
             }
@@ -6295,6 +6261,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::RateLimitConfig> {
             self.0.burst.into_into_dart().into_dart(),
             self.0.key.into_into_dart().into_dart(),
             self.0.max_keys.into_into_dart().into_dart(),
+            self.0.ipv6_prefix_length.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -7023,10 +6990,9 @@ impl SseEncode for crate::GraphQLError {
                 <i32>::sse_encode(9, serializer);
                 <String>::sse_encode(field0, serializer);
             }
-            crate::GraphQLError::RateLimitExceeded { message, retry_after } => {
+            crate::GraphQLError::RateLimitExceeded { field0 } => {
                 <i32>::sse_encode(10, serializer);
-                <String>::sse_encode(message, serializer);
-                <Option<i64>>::sse_encode(retry_after, serializer);
+                <String>::sse_encode(field0, serializer);
             }
             crate::GraphQLError::InvalidInput { message } => {
                 <i32>::sse_encode(11, serializer);
@@ -7679,6 +7645,7 @@ impl SseEncode for crate::RateLimitConfig {
         <Option<i64>>::sse_encode(self.burst, serializer);
         <crate::RateLimitKey>::sse_encode(self.key, serializer);
         <Option<i64>>::sse_encode(self.max_keys, serializer);
+        <Option<i64>>::sse_encode(self.ipv6_prefix_length, serializer);
     }
 }
 

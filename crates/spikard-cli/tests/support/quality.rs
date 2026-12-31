@@ -1579,7 +1579,12 @@ fn copy_files(from: &Path, to: &Path) -> Result<(), QualityError> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
-        fs::copy(entry.path(), to.join(entry.file_name()))?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_files(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
     }
     Ok(())
 }
@@ -1637,9 +1642,11 @@ prost = "0.14"
 schemars = {{ version = "1.2", features = ["derive", "chrono04", "uuid1"] }}
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
+serde_path_to_error = "0.1"
 spikard = {{ path = "{}" }}
 tokio = {{ version = "1", features = ["full"] }}
 tonic = "0.14"
+tracing = "0.1"
 uuid = {{ version = "1", features = ["serde", "v4"] }}
 
 # The manifest serves every kind of generated code, and none of them uses all the dependencies.

@@ -16,7 +16,7 @@ const SECONDS_PER_YEAR: u64 = 31_536_000;
 /// The server always sends `X-Content-Type-Options: nosniff`, whatever this configuration says. A
 /// header listed here is sent only when it is set, and never replaces one that a handler has set.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct SecurityHeadersConfig {
     /// `Strict-Transport-Security`. Browsers ignore it on plain HTTP, so it needs a proxy that
     /// terminates TLS.
@@ -32,7 +32,7 @@ pub struct SecurityHeadersConfig {
 
 /// HTTP Strict Transport Security settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct HstsConfig {
     /// How long a browser uses HTTPS only, in seconds. `0` makes it forget the host.
     pub max_age_secs: u64,

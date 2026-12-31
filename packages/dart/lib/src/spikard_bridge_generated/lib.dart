@@ -1802,12 +1802,18 @@ class RateLimitConfig {
   /// address leaves the table once it has been idle long enough for its bucket to be full again.
   final PlatformInt64? maxKeys;
 
+  /// Length of the IPv6 prefix that counts as one client, from 1 to 128. When it is not set, it is
+  /// 64, the network that a client normally has. IPv4 addresses are not grouped, and an
+  /// IPv4-mapped IPv6 address counts as its IPv4 address.
+  final PlatformInt64? ipv6PrefixLength;
+
   const RateLimitConfig({
     required this.requests,
     required this.periodMs,
     this.burst,
     required this.key,
     this.maxKeys,
+    this.ipv6PrefixLength,
   });
 
   @override
@@ -1816,7 +1822,8 @@ class RateLimitConfig {
       periodMs.hashCode ^
       burst.hashCode ^
       key.hashCode ^
-      maxKeys.hashCode;
+      maxKeys.hashCode ^
+      ipv6PrefixLength.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1827,12 +1834,14 @@ class RateLimitConfig {
           periodMs == other.periodMs &&
           burst == other.burst &&
           key == other.key &&
-          maxKeys == other.maxKeys;
+          maxKeys == other.maxKeys &&
+          ipv6PrefixLength == other.ipv6PrefixLength;
 }
 
 /// What a rate limit bucket belongs to.
 enum RateLimitKey {
-  /// One bucket per client address. The address is the peer of the connection. When the server's
+  /// One bucket per client. An IPv4 client is one address; IPv6 clients are grouped by
+  /// the IPv6 prefix length of the rate limit configuration. The address is the peer of the connection. When the server's
   /// `trusted_proxies` setting lists that peer, it is the client that the `X-Forwarded-For` header
   /// names. Requests without a peer address, such as in-process test requests, share one bucket.
   clientAddress,
@@ -2123,7 +2132,10 @@ class ServerConfig {
   /// no data of a response for that long. Over HTTP/2, only the stream of that response is.
   final BigInt? streamIdleTimeoutMs;
 
-  /// Maximum number of open connections (default: 0, no limit). More connections wait until one is closed
+  /// Maximum number of open connections (default: 20000). More connections wait until one is closed. 0 turns the
+  /// limit off
+  ///
+  /// A WebSocket and an SSE connection count for as long as they are open.
   final PlatformInt64? maxConnections;
 
   /// Limits for `multipart/form-data` bodies. A route can override them
@@ -2627,8 +2639,8 @@ class WebSocketConfig {
   final PlatformInt64? maxConnections;
 
   /// Origins of the pages that may connect, for example `https://app.example.com`; `*` accepts every page. Any
-  /// other page gets 403. `None` is the CORS policy, or the same origin if there is none. A client that sends no
-  /// `Origin` header, which is any client but a browser, is always accepted.
+  /// other page gets 403. `None` is the origins that the CORS policy lists, or the same origin if there is no policy
+  /// or it has `*`. A client that sends no `Origin` header, which is any client but a browser, is always accepted.
   final List<String>? allowedOrigins;
 
   /// Subprotocols that the server speaks, the preferred one first. A client that offers none of them is still

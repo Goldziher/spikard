@@ -1,0 +1,32 @@
+# frozen_string_literal: true
+
+module Spikard
+  # The codes of the problem registry, the values of the +code+ member of a problem document.
+  module ProblemCode
+{% for code in codes %}
+    # {{ code.description }}
+    {{ code.constant }} = "{{ code.value }}"
+{% endfor %}
+
+    # Every registered code, in order of status.
+    ALL = [
+{% for code in codes %}
+      {{ code.constant }},
+{% endfor %}
+    ].freeze
+
+    # The HTTP status of the response of each code.
+    STATUS = {
+{% for code in codes %}
+      {{ code.constant }} => {{ code.status }},
+{% endfor %}
+    }.freeze
+
+    # The +type+ member of the problem document of each code.
+    TYPE_URI = {
+{% for code in codes %}
+      {{ code.constant }} => "{{ code.type_uri }}",
+{% endfor %}
+    }.freeze
+  end
+end

@@ -1,0 +1,31 @@
+"""The codes of the problem registry, the values of the ``code`` member of a problem document."""
+
+from enum import StrEnum
+
+__all__ = ["ProblemCode"]
+
+
+class ProblemCode(StrEnum):
+    """A stable identifier for one kind of problem. A member is equal to its string value."""
+
+{% for code in codes %}
+    # {{ code.description }}
+    {{ code.constant }} = "{{ code.value }}"
+{% endfor %}
+
+    @property
+    def status(self) -> int:
+        """The HTTP status of the response."""
+        return _DETAILS[self.value][0]
+
+    @property
+    def type_uri(self) -> str:
+        """The ``type`` member of the problem document."""
+        return _DETAILS[self.value][1]
+
+
+_DETAILS: dict[str, tuple[int, str]] = {
+{% for code in codes %}
+    "{{ code.value }}": ({{ code.status }}, "{{ code.type_uri }}"),
+{% endfor %}
+}

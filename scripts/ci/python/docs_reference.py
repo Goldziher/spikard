@@ -159,6 +159,11 @@ def page_section(text: str) -> str:
     return found[0] if found else ""
 
 
+def collapsed(text: str) -> str:
+    """The text as alef writes it into a page, with one blank line for each run of them."""
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
 def check(root: Path) -> int:
     """Compare every page, the rules and the navigation with their sources."""
     problems: list[str] = []
@@ -179,7 +184,7 @@ def check(root: Path) -> int:
             unread += 1
             problems.append(f"{page}: {error}")
             continue
-        if not missing and held != sections[page]:
+        if not missing and collapsed(held) != collapsed(sections[page]):
             problems.append(f"{page}: the App section is out of date; {REFRESH}")
     text = (root / ALEF).read_text(encoding="utf-8")
     start, stop = between_markers(text)

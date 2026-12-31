@@ -31,6 +31,7 @@ type Request struct {
 	validatedParams json.RawMessage
 	body            []byte
 	bodyJSON        json.RawMessage
+	claims          json.RawMessage
 }
 
 // Method returns the HTTP method in upper case.
@@ -81,6 +82,19 @@ func (r *Request) BodyJSON() json.RawMessage { return r.bodyJSON }
 // ValidatedParams returns the declared parameters after validation and coercion, as a JSON object.
 // It is empty if the route has no parameter schema.
 func (r *Request) ValidatedParams() json.RawMessage { return r.validatedParams }
+
+// Claims returns the claims of the verified JSON Web Token, with the subject in "sub". The map is nil
+// if the route has no JWT authentication. Each call decodes the claims into a new map.
+func (r *Request) Claims() (map[string]any, error) {
+	var claims map[string]any
+	if len(r.claims) == 0 {
+		return claims, nil
+	}
+	if err := json.Unmarshal(r.claims, &claims); err != nil {
+		return nil, fmt.Errorf("decode claims: %w", err)
+	}
+	return claims, nil
+}
 
 // DecodeBody decodes the JSON, form or multipart body of a request into a T.
 //
