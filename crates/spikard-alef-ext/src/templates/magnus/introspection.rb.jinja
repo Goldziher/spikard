@@ -176,7 +176,7 @@ module Spikard
     # The core builds arrays for query values only, and converts a text value to one scalar +type+ only. Each
     # schema becomes a property of one object schema, where a reference to a part of its own no longer resolves.
     def self.reject_unbindable_schema(name, source, schema)
-      if source != "query" && Array(schema && schema["type"]).map(&:to_s).include?("array")
+      if source != "query" && schema && type_names(schema["type"]).include?("array")
         raise ArgumentError, "#{name}: a #{source} value cannot be an array"
       end
       if needs_unsupported_conversion?(schema)
@@ -201,14 +201,27 @@ module Spikard
       return true if listed.compact.any? { |value| default_type(value) != "string" }
 
       # Each member of an +allOf+ applies, so one that allows text only leaves nothing to convert.
-      return false if Array(schema["allOf"]).grep(Hash).any? { |member| text_only?(member) }
+      return false if schema_members(schema["allOf"]).any? { |member| text_only?(member) }
 
       COMPOSING_KEYWORDS.any? do |keyword|
-        Array(schema[keyword]).grep(Hash).any? do |member|
-          member = member.transform_keys(&:to_s)
-          !(Array(member["type"]).map(&:to_s) - TEXT_TYPES).empty? || needs_unsupported_conversion?(member, item: item)
+        schema_members(schema[keyword]).any? do |member|
+          !(type_names(member["type"]) - TEXT_TYPES).empty? || needs_unsupported_conversion?(member, item: item)
         end
       end
+    end
+
+    # The type names that a schema's +type+ lists.
+    def self.type_names(type)
+      return [] if type.nil?
+
+      (type.is_a?(Array) ? type : [type]).map(&:to_s)
+    end
+
+    # The subschemas of a composing keyword, with String keys.
+    def self.schema_members(members)
+      return [] unless members.is_a?(Array)
+
+      members.filter_map { |member| member.transform_keys(&:to_s) if member.is_a?(Hash) }
     end
 
     # The core converts text to the scalar types, and collects the values of an array that is no item itself.
@@ -219,7 +232,7 @@ module Spikard
     end
 
     def self.text_only?(schema)
-      types = Array(schema.transform_keys(&:to_s)["type"]).map(&:to_s)
+      types = type_names(schema["type"])
       !types.empty? && (types - TEXT_TYPES).empty?
     end
 
@@ -294,7 +307,7 @@ module Spikard
     # One object schema describes all parameters, so each needs a name of its own.
     def self.reject_shared_keys(bindings)
       key, shared = bindings.group_by(&:key).find { |_, group| group.size > 1 }
-      return unless key
+      return unless key && shared
 
       raise ArgumentError, "#{shared.map(&:name).join(" and ")} both read a value named #{key}"
     end

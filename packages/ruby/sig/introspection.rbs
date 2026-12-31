@@ -36,7 +36,9 @@ module Spikard
     def self.needs_unsupported_conversion?: (untyped schema, ?item: bool) -> bool
     def self.unsupported_type?: (String type, untyped items, item: bool) -> bool
     def self.local_reference?: (untyped node) -> bool
-    def self.text_only?: (Hash[untyped, untyped] schema) -> bool
+    def self.text_only?: (Hash[String, untyped] schema) -> bool
+    def self.type_names: (untyped type) -> Array[String]
+    def self.schema_members: (untyped members) -> Array[Hash[String, untyped]]
     def self.composed_schema: (String name, ParamBase param, Hash[String, untyped] schema) -> Hash[String, untyped]
 
     def self.default_type: (untyped default) -> String
