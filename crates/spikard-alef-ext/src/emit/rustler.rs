@@ -158,7 +158,10 @@ fn emit_app() -> Result<Vec<GeneratedFile>> {
     [
         ("packages/elixir/lib/spikard/app.ex", APP_TEMPLATE),
         ("packages/elixir/lib/spikard/request.ex", REQUEST_TEMPLATE),
-        ("packages/elixir/lib/spikard/response_headers.ex", RESPONSE_HEADERS_TEMPLATE),
+        (
+            "packages/elixir/lib/spikard/response_headers.ex",
+            RESPONSE_HEADERS_TEMPLATE,
+        ),
         ("packages/elixir/lib/spikard/server.ex", SERVER_TEMPLATE),
     ]
     .into_iter()

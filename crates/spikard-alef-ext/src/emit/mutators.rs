@@ -32,7 +32,8 @@ const WASM_LIB: &str = "crates/spikard-wasm/src/lib.rs";
 const RESPONSE: &str = "Response";
 const RESPONSE_MUTATORS: [&str; 2] = ["set_header", "set_cookie"];
 
-const ELIXIR_SET_HEADER: &str = "pub fn response_set_header(mut obj: Response, key: String, value: String) -> Response {
+const ELIXIR_SET_HEADER: &str = "pub fn response_set_header(obj: Response, key: String, value: String) -> Response {
+    let mut obj = obj;
     // Only the headers go through the core type, so that `content` stays byte for byte.
     let mut response = spikard::Response::new(None);
     response.headers = obj.headers;
@@ -42,7 +43,7 @@ const ELIXIR_SET_HEADER: &str = "pub fn response_set_header(mut obj: Response, k
 }";
 
 const ELIXIR_SET_COOKIE: &str = "pub fn response_set_cookie(
-    mut obj: Response,
+    obj: Response,
     key: String,
     value: String,
     secure: bool,
@@ -52,6 +53,7 @@ const ELIXIR_SET_COOKIE: &str = "pub fn response_set_cookie(
     path: Option<String>,
     same_site: Option<String>,
 ) -> Response {
+    let mut obj = obj;
     let mut response = spikard::Response::new(None);
     response.headers = obj.headers;
     response.set_cookie(key, value, secure, http_only, max_age, domain, path, same_site);
@@ -278,9 +280,7 @@ mod tests {
     use alef::cli::registry::try_get_backend;
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
-    use alef::core::ir::{
-        ApiSurface, FieldDef, MethodDef, ParamDef, PrimitiveType, ReceiverKind, TypeDef, TypeRef,
-    };
+    use alef::core::ir::{ApiSurface, FieldDef, MethodDef, ParamDef, PrimitiveType, ReceiverKind, TypeDef, TypeRef};
     use std::path::Path;
 
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
@@ -394,7 +394,13 @@ mod tests {
             .find(|file| file.path == Path::new(SWIFT_API))
             .unwrap()
             .content;
-        assert_eq!(swift.matches(") throws -> Response {").count(), 2);
+        for name in ["setHeader", "setCookie"] {
+            let signature = swift
+                .lines()
+                .find(|line| line.trim_start().starts_with(&format!("public func {name}(")))
+                .unwrap_or_else(|| panic!("{name} is not in {SWIFT_API}"));
+            assert!(signature.contains(") throws -> Response {"), "{signature}");
+        }
     }
 
     #[test]
