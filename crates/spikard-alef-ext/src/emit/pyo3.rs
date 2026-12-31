@@ -12,7 +12,7 @@
 //! `ApiSurface`.
 
 use crate::config::HttpExtensionConfig;
-use crate::emit::service_api;
+use crate::emit::{problem_codes, service_api};
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
@@ -107,7 +107,7 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
 ///
 /// # Errors
 ///
-/// Never fails; always returns `Ok(...)`.
+/// Returns an error if the problem code template does not render.
 pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
     if !cfg.lifecycle_hooks.is_empty() {
         tracing::debug!(
@@ -122,7 +122,7 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
         );
     }
 
-    let files = STATIC_FILES
+    let mut files: Vec<GeneratedFile> = STATIC_FILES
         .iter()
         .map(|(rel, content)| GeneratedFile {
             path: PathBuf::from(PACKAGE_DIR).join(rel),
@@ -130,6 +130,7 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
             generated_header: true,
         })
         .collect();
+    files.extend(problem_codes::python()?);
 
     Ok(files)
 }

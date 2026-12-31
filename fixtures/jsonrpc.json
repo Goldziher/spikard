@@ -1312,5 +1312,27 @@
       "batch",
       "params"
     ]
+  },
+  {
+    "id": "jsonrpc_missing_content_type",
+    "description": "A call without a Content-Type header answers 415 and does not run; application/json, with or without a charset, is accepted",
+    "category": "jsonrpc",
+    "probe": {
+      "kind": "content_type",
+      "requests": [
+        {
+          "status": 415
+        },
+        {
+          "content_type": "application/json",
+          "status": 200
+        },
+        {
+          "content_type": "application/json; charset=utf-8",
+          "status": 200
+        }
+      ]
+    },
+    "tags": ["jsonrpc", "content_type"]
   }
 ]

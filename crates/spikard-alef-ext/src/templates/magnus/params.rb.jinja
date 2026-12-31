@@ -1,24 +1,25 @@
 # frozen_string_literal: true
 
-# Descriptions of request parameters: a default value or factory, and a JSON schema.
+# Descriptions of the keyword parameters of a handler.
 #
-# +Spikard::App+ does not read these types from a handler yet. It binds the keywords of a handler to path
-# and query values by name, and a plain keyword default such as +limit: 10+ applies when the query leaves
-# the value out. Headers and cookies are in the request, the last positional argument of a handler:
+# Give them to a route as +params+, by keyword name. The class says where the value comes from:
 #
-#   app.get("/items") do |request|
-#     { agent: request["headers"]["user-agent"], session: request["cookies"]["session"] }
-#   end
+#   params = {
+#     limit: Spikard::Query.new(default: 10, schema: { type: "integer", maximum: 100 }),
+#     api_key: Spikard::Header.new(header_alias: "X-API-Key"),
+#     session: Spikard::Cookie.new(default_factory: -> { "anonymous" })
+#   }
+#   app.get("/items", params: params) { |limit:, api_key:, session:| ... }
+#
+# A keyword without a description is a path value when the path names it, and otherwise a query value.
 
 module Spikard
-  # Base class for all parameter wrappers.
-  #
-  # Provides common functionality for default values and default factories.
+  # The default, the default factory and the JSON schema that the parameter classes share.
   class ParamBase
     attr_reader :default, :default_factory, :schema
 
     def initialize(default: nil, default_factory: nil, schema: nil)
-      if default && default_factory
+      if !default.nil? && !default_factory.nil?
         raise ArgumentError, "Cannot specify both 'default' and 'default_factory'"
       end
 
@@ -42,55 +43,60 @@ module Spikard
     end
   end
 
-  # Query parameter with optional default or default_factory.
+  private_constant :ParamBase
+
+  # A query parameter.
   #
-  # @param default [Object] Static default value (if no default_factory provided)
-  # @param default_factory [Proc] Callable that generates default value when invoked
-  # @param schema [Hash] Optional JSON schema dict for custom validation (passed to Rust)
+  # @param default [Object] The value when the query has none
+  # @param default_factory [Proc] Called for each request that has no value
+  # @param schema [Hash] JSON schema that the value must match, or the request gets a 422
   class Query < ParamBase
-  end
-
-  # Request body parameter with optional default or default_factory.
-  #
-  # @param default [Object] Static default value (if no default_factory provided)
-  # @param default_factory [Proc] Callable that generates default value when invoked
-  # @param schema [Hash] Optional JSON schema dict for custom validation (passed to Rust)
-  class Body < ParamBase
-  end
-
-  # Path parameter metadata.
-  #
-  # Note: Path parameters are typically required and don't use defaults,
-  # but this class is provided for API consistency.
-  #
-  # @param default [Object] Static default value (rarely used for path params)
-  # @param default_factory [Proc] Callable that generates default value (rarely used)
-  # @param schema [Hash] Optional JSON schema dict for custom validation (passed to Rust)
-  class Path < ParamBase
-  end
-
-  # Description of a request header. No handler parameter is bound from it yet.
-  #
-  # @param default [Object] Default value if header is not present
-  # @param default_factory [Proc] Callable that generates default value when invoked
-  # @param header_alias [String] Alternative header name (e.g., "X-API-Key")
-  # @param convert_underscores [Boolean] Convert underscores to hyphens in header name
-  # @param schema [Hash] Optional JSON schema dict for custom validation (passed to Rust)
-  class Header < ParamBase
-    attr_reader :header_alias, :convert_underscores
-
-    def initialize(default: nil, default_factory: nil, header_alias: nil, convert_underscores: true, schema: nil)
-      super(default: default, default_factory: default_factory, schema: schema)
-      @header_alias = header_alias
-      @convert_underscores = convert_underscores
+    def source
+      "query"
     end
   end
 
-  # Description of a request cookie. No handler parameter is bound from it yet.
+  # A path parameter. Its value is always in the request, so it has no default.
   #
-  # @param default [Object] Default value if cookie is not present
-  # @param default_factory [Proc] Callable that generates default value when invoked
-  # @param schema [Hash] Optional JSON schema dict for custom validation (passed to Rust)
+  # @param schema [Hash] JSON schema that the value must match, or the request gets a 422. It replaces the
+  #   schema of a converter such as +{id:int}+, so it must state a +type+ there.
+  class Path < ParamBase
+    def initialize(schema: nil)
+      super(schema: schema)
+    end
+
+    def source
+      "path"
+    end
+  end
+
+  # A request header. The keyword +user_agent+ reads the header +user-agent+.
+  #
+  # @param default [Object] The value when the request has no such header
+  # @param default_factory [Proc] Called for each request that has no such header
+  # @param header_alias [String] The header to read instead, such as +"X-API-Key"+. It cannot contain +_+.
+  # @param schema [Hash] JSON schema that the value must match, or the request gets a 422
+  class Header < ParamBase
+    attr_reader :header_alias
+
+    def initialize(default: nil, default_factory: nil, header_alias: nil, schema: nil)
+      super(default: default, default_factory: default_factory, schema: schema)
+      @header_alias = header_alias
+    end
+
+    def source
+      "header"
+    end
+  end
+
+  # A request cookie with the name of the keyword.
+  #
+  # @param default [Object] The value when the request has no such cookie
+  # @param default_factory [Proc] Called for each request that has no such cookie
+  # @param schema [Hash] JSON schema that the value must match, or the request gets a 422
   class Cookie < ParamBase
+    def source
+      "cookie"
+    end
   end
 end

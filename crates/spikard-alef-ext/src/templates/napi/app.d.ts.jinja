@@ -68,7 +68,10 @@ export type Handler<Body = unknown, Query = QueryParams, Params = PathParams, Co
   request: TypedRequest<Body, Query, Params>,
 ) => TypedResponse<Content> | Promise<TypedResponse<Content>>;
 
-/** Middleware and security settings of one route. Each overrides the server-wide setting. */
+/**
+ * Middleware and security settings of one route. Each overrides the server-wide setting.
+ * An unknown name or a value of another type is a `TypeError` when the route is registered.
+ */
 export interface RouteMiddleware {
   /** Cross-origin resource sharing. */
   cors?: CorsConfig;
@@ -220,7 +223,7 @@ export declare class App {
     handler: Handler<unknown, Query, Params, Content>,
   ): this;
 
-  /** Set the server configuration. */
+  /** Set the server configuration. An unknown setting or a value of another type is a `TypeError`. */
   config(config: ServerConfig): this;
 
   /** Start the HTTP server. The promise settles when the server stops. */

@@ -139,6 +139,57 @@ async fn each_peer_address_has_its_own_bucket() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_addresses_of_one_ipv6_network_are_one_client() {
+    let router = server(RateLimitConfig::per_second(1), &[]);
+    assert_eq!(status(&router, "[2001:db8:0:1::1]:4000", None).await, StatusCode::OK);
+    assert_eq!(
+        status(&router, "[2001:db8:0:1:ffff::2]:4000", None).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(status(&router, "[2001:db8:0:2::1]:4000", None).await, StatusCode::OK);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_ipv6_prefix_length_is_a_setting() {
+    let router = server(RateLimitConfig::per_second(1).with_ipv6_prefix_length(128), &[]);
+    assert_eq!(status(&router, "[2001:db8::1]:4000", None).await, StatusCode::OK);
+    assert_eq!(status(&router, "[2001:db8::2]:4000", None).await, StatusCode::OK);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_ipv4_mapped_peer_is_its_ipv4_client() {
+    let router = server(RateLimitConfig::per_second(1), &[]);
+    assert_eq!(status(&router, "[::ffff:192.0.2.1]:4000", None).await, StatusCode::OK);
+    assert_eq!(
+        status(&router, "192.0.2.1:4000", None).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_address_that_a_trusted_proxy_names_is_grouped() {
+    let router = server(RateLimitConfig::per_second(1), &["10.0.0.0/8"]);
+    assert_eq!(status(&router, PROXY, Some("2001:db8:0:1::1")).await, StatusCode::OK);
+    assert_eq!(
+        status(&router, PROXY, Some("2001:db8:0:1::2")).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(status(&router, PROXY, Some("2001:db8:0:2::1")).await, StatusCode::OK);
+}
+
+#[test]
+fn an_ipv6_prefix_length_out_of_range_does_not_build() {
+    for length in [0, 129] {
+        let config = ServerConfig {
+            rate_limit: Some(RateLimitConfig::per_second(1).with_ipv6_prefix_length(length)),
+            ..Default::default()
+        };
+        let error = build(None, config).expect_err("an unusable prefix length");
+        assert!(error.starts_with("rate_limit.ipv6_prefix_length: "), "{error}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_global_key_counts_every_client_together() {
     let router = server(RateLimitConfig::per_second(1).with_key(RateLimitKey::Global), &[]);
     assert_eq!(status(&router, "192.0.2.1:4000", None).await, StatusCode::OK);

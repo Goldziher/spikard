@@ -785,6 +785,26 @@ mod tests {
     }
 
     #[test]
+    fn names_that_rust_cannot_tell_apart_are_an_error() {
+        for sdl in [
+            "type Query { user: User } type User { userName: String, user_name: String }",
+            "type Query { user: User } type User { userName(id: ID): String, user_name: String }",
+            "input Filter { userName: String, user_name: String } type Query { users(filter: Filter): String }",
+            "type Query { users(userName: String, user_name: String): String }",
+        ] {
+            let schema = parse_graphql_sdl_string(sdl).unwrap();
+            let error = RustGenerator::new().generate_complete(&schema).unwrap_err().to_string();
+            assert!(error.contains("'userName' and 'user_name'"), "{sdl}: {error}");
+        }
+    }
+
+    #[test]
+    fn an_interface_without_object_types_has_no_names_that_collide() {
+        let code = complete("interface Unused { userName: String, user_name: String } type Query { hello: String }");
+        assert_contains(&code, &["// Interface Unused has no discovered implementors"]);
+    }
+
+    #[test]
     fn every_name_of_the_schema_is_written() {
         let code = complete(
             "type Query { my_user(user_id: ID): HTTPError } type HTTPError { myURL: String } \

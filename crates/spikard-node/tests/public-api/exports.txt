@@ -3,6 +3,7 @@ FrameOptions
 GraphQLRouteConfig
 JwtAlgorithm
 LifecycleHookPhase
+ProblemCode
 RateLimitKey
 ReferrerPolicy
 ResponseValidationMode
@@ -17,6 +18,7 @@ healthConfigDefault
 hstsConfigDefault
 jsonRpcConfigDefault
 openApiConfigDefault
+problemCodeDetails
 problemDetailsBadRequest
 problemDetailsDefault
 problemDetailsInternalServerError

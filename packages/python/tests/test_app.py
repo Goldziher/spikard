@@ -10,13 +10,15 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple, TypedDict
+from typing import Annotated, Any, NamedTuple, TypedDict
 
 import msgspec
 import pytest
+from annotated_types import Ge, Predicate, Timezone
 
-from spikard import App, Body, Query
+from spikard import App, Body, ProblemCode, Query
 from spikard.schema import extract_json_schema
 
 SERVER = Path(__file__).with_name("app_server.py")
@@ -117,6 +119,13 @@ def test_the_core_rejects_a_body_that_the_derived_schema_excludes(
     assert reply.error_locations == locations
 
 
+def test_the_code_of_a_422_response_is_the_exported_problem_code(client: Client) -> None:
+    reply = client.send("POST", "/users", {"name": "Ada"})
+    assert reply.status == ProblemCode.VALIDATION_ERROR.status
+    assert reply.json["code"] == ProblemCode.VALIDATION_ERROR
+    assert reply.json["type"] == ProblemCode.VALIDATION_ERROR.type_uri
+
+
 def test_a_delete_route_receives_its_body(client: Client) -> None:
     reply = client.send("DELETE", "/orders", {"sku": "a-1", "quantity": 2})
     assert reply.status == 200
@@ -196,6 +205,96 @@ def test_the_core_rejects_a_parameter_that_the_derived_schema_excludes(
     reply = client.send("GET", path)
     assert reply.status == 422
     assert reply.error_locations == locations
+
+
+@pytest.mark.parametrize("route", ["/declared-minimum", "/annotated-minimum", "/msgspec-minimum"])
+def test_the_core_enforces_a_declared_constraint(client: Client, route: str) -> None:
+    rejected = client.send("GET", f"{route}?value=0")
+    assert rejected.status == 422
+    assert rejected.error_locations == [["query", "value"]]
+    accepted = client.send("GET", f"{route}?value=1")
+    assert (accepted.status, accepted.json) == (200, {"value": 1})
+
+
+@pytest.mark.parametrize(
+    ("route", "value"),
+    [
+        ("/nullable-minimum", 1),
+        ("/nullable-item-minimum", [1]),
+        ("/merged-item-bounds", [1]),
+    ],
+)
+def test_a_value_is_converted_before_a_nested_constraint_is_checked(client: Client, route: str, value: Any) -> None:
+    assert client.send("GET", f"{route}?value=0").status == 422
+    accepted = client.send("GET", f"{route}?value=1")
+    assert (accepted.status, accepted.json) == (200, {"value": value})
+
+
+def test_a_bound_of_the_annotation_and_one_of_its_metadata_both_apply_to_items(client: Client) -> None:
+    assert client.send("GET", "/merged-item-bounds?value=10").status == 200
+    assert client.send("GET", "/merged-item-bounds?value=11").status == 422
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        Annotated[int, Predicate(bool)],
+        Annotated[datetime, Timezone(...)],
+        Annotated[str, Ge(1)],
+        Annotated[int, msgspec.Meta(min_length=1)],
+        Annotated[int, Query(schema={"minimum": 1})],
+        list[Annotated[int, Predicate(bool)]],
+        Annotated[bytes, msgspec.Meta(max_length=2)],
+        Annotated[int, Ge(1)] | str | None,
+        list[Annotated[int, Ge(1)]] | str | None,
+        Annotated[int, msgspec.Meta(extra_json_schema={"minimum": 1})] | str | None,
+        tuple[int, Annotated[int, Ge(1)]],
+        tuple[Annotated[int, msgspec.Meta(ge=1)], int],
+        Annotated[int, Ge(5), msgspec.Meta(ge=1)],
+        Annotated[Annotated[int, Ge(5)] | None, msgspec.Meta(ge=1)],
+        Annotated[int, Ge(5), msgspec.Meta(extra_json_schema={"minimum": 1})],
+        Annotated[list[Annotated[int, Ge(5)]], msgspec.Meta(extra_json_schema={"items": {"minimum": 1}})],
+        Annotated[int, msgspec.Meta(extra_json_schema={"maximum": 1}), msgspec.Meta(extra_json_schema={"maximum": 2})],
+        dict[str, Annotated[int, Ge(1)]],
+        Annotated[int, msgspec.Meta(ge=1, extra_json_schema={"type": "string"})],
+    ],
+)
+def test_a_constraint_that_cannot_be_expressed_is_refused_at_registration(annotation: Any) -> None:
+    def search(value: annotation) -> None:
+        """Declares a constraint that the route cannot enforce."""
+
+    search.__annotations__["value"] = annotation
+    with pytest.raises(ValueError, match=r"^GET /search: parameter 'value': "):
+        App().add_route("GET", "/search", search)
+
+
+@pytest.mark.parametrize(
+    ("annotation", "declared"),
+    [
+        (Annotated[Any, Ge(1)], {"type": "integer"}),
+        (list[Annotated[Any, Ge(1)]], {"items": {"type": "integer"}}),
+        (list[Annotated[str, msgspec.Meta(extra_json_schema={"type": ["string", "null"]})] | None], None),
+        (Annotated[Any, msgspec.Meta(ge=1, extra_json_schema={"type": "integer"})], None),
+        (list[Annotated[int, Ge(1)]] | None, None),
+        (tuple[Annotated[int, Ge(1)], ...], None),
+        (list[int], {"items": True}),
+        (Annotated[Any, msgspec.Meta(extra_json_schema={"anyOf": [True, {"type": "integer"}]})], None),
+    ],
+)
+def test_a_constraint_is_checked_against_the_declared_schema(annotation: Any, declared: dict[str, Any] | None) -> None:
+    def search(value: Any = Query(schema=declared)) -> None:  # noqa: B008
+        """Declares a schema that the marker completes."""
+
+    search.__annotations__["value"] = annotation
+    App().add_route("GET", "/search", search)
+
+
+def test_a_declared_type_that_a_constraint_does_not_apply_to_is_refused() -> None:
+    def search(value: Annotated[int, Ge(1)] = Query(schema={"type": "string"})) -> None:  # noqa: B008
+        """Replaces the type of the annotation."""
+
+    with pytest.raises(ValueError, match=r"^GET /search: parameter 'value': "):
+        App().add_route("GET", "/search", search)
 
 
 def test_headers_and_cookies_are_bound_by_name(client: Client) -> None:

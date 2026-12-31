@@ -266,6 +266,47 @@ async fn a_handshake_follows_the_configured_origins_and_then_the_cors_policy() {
     }
 }
 
+#[tokio::test]
+async fn each_combination_of_allowed_origins_and_cors_policy_has_its_rule() {
+    const OWN: &str = "https://own.example.com";
+    const CORS: &str = "https://cors.example.com";
+    const SAME: &str = "https://api.example.com";
+    const FOREIGN: &str = "https://evil.example";
+    let all = [None, Some(SAME), Some(OWN), Some(CORS), Some(FOREIGN)];
+    let same_origin: &[Option<&str>] = &[None, Some(SAME)];
+    let own_list: &[Option<&str>] = &[None, Some(OWN)];
+    let cors_list: &[Option<&str>] = &[None, Some(CORS)];
+
+    for (allowed, cors, accepted) in [
+        (None, None, same_origin),
+        (None, Some(CORS), cors_list),
+        (None, Some("*"), same_origin),
+        (Some(OWN), None, own_list),
+        (Some(OWN), Some(CORS), own_list),
+        (Some(OWN), Some("*"), own_list),
+        (Some("*"), None, &all[..]),
+        (Some("*"), Some(CORS), &all[..]),
+        (Some("*"), Some("*"), &all[..]),
+    ] {
+        let config = allowed.map_or_else(WebSocketConfig::default, allowing);
+        let mut route = echo("/ws");
+        if let Some(cors) = cors {
+            route = route.cors(cors_for(cors));
+        }
+        let address = serve(router(server_with(config), route)).await;
+
+        for origin in all {
+            let connection = Connection::open(address, &handshake(origin)).await;
+            let expected = if accepted.contains(&origin) { "101" } else { "403" };
+            assert_eq!(
+                connection.status(),
+                expected,
+                "allowed_origins {allowed:?}, cors {cors:?}, origin {origin:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn an_invalid_origin_is_a_configuration_error() {
     const INVALID: &str = "app.example.com";

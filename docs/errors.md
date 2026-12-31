@@ -73,6 +73,30 @@ A registered code always has the same status, title and type. Some codes are reg
 
 <!-- END GENERATED PROBLEM CODES -->
 
+## Use the codes in your language
+
+The Python, TypeScript and Ruby packages export every code of this list, so you do not type the strings by hand.
+
+| Language | Code | Status and type URI |
+| --- | --- | --- |
+| Python | `ProblemCode.VALIDATION_ERROR`, a string enum | `ProblemCode.VALIDATION_ERROR.status` and `.type_uri` |
+| TypeScript | `ProblemCode.ValidationError`, a constant object and a string union | `problemCodeDetails[code].status` and `.typeUri` |
+| Ruby | `Spikard::ProblemCode::VALIDATION_ERROR` | `Spikard::ProblemCode::STATUS` and `TYPE_URI` |
+
+=== "Python"
+
+    --8<-- "snippets/python/validation/problem-codes.md"
+
+=== "TypeScript"
+
+    --8<-- "snippets/typescript/validation/problem-codes.md"
+
+=== "Ruby"
+
+    --8<-- "snippets/ruby/validation/problem-codes.md"
+
+A later release can add codes, so keep a branch for a code that your program does not know.
+
 ## GraphQL errors
 
 GraphQL is a preview in the Rust crates only. An error about a GraphQL document is not a problem document. It is an entry of `errors` in a GraphQL response with the HTTP status `200`, and its `extensions` can hold a `code`, a `status` and a `type`. These types exist only there:
