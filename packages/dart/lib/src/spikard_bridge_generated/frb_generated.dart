@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1945572097; // alef:dart-schema-salt original=1625720054
+  int get rustContentHash => -228190066; // alef:dart-schema-salt original=-806401817
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -487,6 +487,10 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<String> crateGraphQlErrorErrorType({required GraphQLError that});
+
+  Future<PlatformInt64?> crateGraphQlErrorGetRetryAfter({
+    required GraphQLError that,
+  });
 
   Future<bool> crateGraphQlErrorIsTransient({required GraphQLError that});
 
@@ -3955,7 +3959,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<bool> crateGraphQlErrorIsTransient({required GraphQLError that}) {
+  Future<PlatformInt64?> crateGraphQlErrorGetRetryAfter({
+    required GraphQLError that,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3965,6 +3971,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             generalizedFrbRustBinding,
             serializer,
             funcId: 99,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_i_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateGraphQlErrorGetRetryAfterConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateGraphQlErrorGetRetryAfterConstMeta =>
+      const TaskConstMeta(
+        debugName: "graph_ql_error_get_retry_after",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<bool> crateGraphQlErrorIsTransient({required GraphQLError that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_graph_ql_error(that, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 100,
             port: port_,
           );
         },
@@ -3997,7 +4034,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 100,
+            funcId: 101,
             port: port_,
           );
         },
@@ -4027,7 +4064,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 102,
             port: port_,
           );
         },
@@ -4054,7 +4091,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 103,
             port: port_,
           );
         },
@@ -4081,7 +4118,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 104,
             port: port_,
           );
         },
@@ -4679,7 +4716,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return GraphQLError_NotFound(field0: dco_decode_String(raw[1]));
       case 10:
         return GraphQLError_RateLimitExceeded(
-          field0: dco_decode_String(raw[1]),
+          message: dco_decode_String(raw[1]),
+          retryAfter: dco_decode_opt_box_autoadd_i_64(raw[2]),
         );
       case 11:
         return GraphQLError_InvalidInput(message: dco_decode_String(raw[1]));
@@ -6155,8 +6193,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_field0 = sse_decode_String(deserializer);
         return GraphQLError_NotFound(field0: var_field0);
       case 10:
-        var var_field0 = sse_decode_String(deserializer);
-        return GraphQLError_RateLimitExceeded(field0: var_field0);
+        var var_message = sse_decode_String(deserializer);
+        var var_retryAfter = sse_decode_opt_box_autoadd_i_64(deserializer);
+        return GraphQLError_RateLimitExceeded(
+          message: var_message,
+          retryAfter: var_retryAfter,
+        );
       case 11:
         var var_message = sse_decode_String(deserializer);
         return GraphQLError_InvalidInput(message: var_message);
@@ -7991,9 +8033,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case GraphQLError_NotFound(field0: final field0):
         sse_encode_i_32(9, serializer);
         sse_encode_String(field0, serializer);
-      case GraphQLError_RateLimitExceeded(field0: final field0):
+      case GraphQLError_RateLimitExceeded(
+        message: final message,
+        retryAfter: final retryAfter,
+      ):
         sse_encode_i_32(10, serializer);
-        sse_encode_String(field0, serializer);
+        sse_encode_String(message, serializer);
+        sse_encode_opt_box_autoadd_i_64(retryAfter, serializer);
       case GraphQLError_InvalidInput(message: final message):
         sse_encode_i_32(11, serializer);
         sse_encode_String(message, serializer);
