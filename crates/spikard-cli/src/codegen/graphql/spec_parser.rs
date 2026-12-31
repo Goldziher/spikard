@@ -145,6 +145,9 @@ pub struct GraphQLDirective {
     pub arguments: Vec<GraphQLArgument>,
     /// Directive description
     pub description: Option<String>,
+    /// Whether one location can have the directive more than once
+    #[serde(default)]
+    pub repeatable: bool,
 }
 
 /// Represents an enum value
@@ -264,6 +267,8 @@ struct IntrospectionDirectiveDef {
     description: Option<String>,
     locations: Vec<String>,
     args: Vec<IntrospectionInputValueDef>,
+    #[serde(rename = "isRepeatable", default)]
+    repeatable: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -704,6 +709,7 @@ fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
                         .map(introspection_argument_to_graphql)
                         .collect::<Result<Vec<_>>>()?,
                     description: directive.description,
+                    repeatable: directive.repeatable,
                 })
             })
             .collect::<Result<Vec<_>>>()?,
@@ -967,6 +973,7 @@ fn extract_directive(directive: &DirectiveDefinition<String>) -> Result<GraphQLD
             .collect(),
         arguments: extract_arguments(&format!("@{}", directive.name), &directive.arguments)?,
         description: directive.description.clone(),
+        repeatable: directive.repeatable,
     })
 }
 

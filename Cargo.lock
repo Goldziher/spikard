@@ -867,6 +867,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
 ]
@@ -4163,6 +4164,7 @@ dependencies = [
  "schemars_derive",
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -4533,6 +4535,7 @@ dependencies = [
  "heck",
  "minijinja",
  "serde",
+ "spikard-core",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
@@ -4587,6 +4590,7 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "sha2",
+ "spikard-core",
  "syn 3.0.10",
  "thiserror 2.0.24",
 ]
@@ -4640,6 +4644,7 @@ name = "spikard-examples"
 version = "0.18.0"
 dependencies = [
  "axum",
+ "chrono",
  "jsonwebtoken",
  "schemars",
  "serde",
@@ -4648,6 +4653,7 @@ dependencies = [
  "tokio",
  "tungstenite 0.30.0",
  "ureq",
+ "uuid",
 ]
 
 [[package]]

@@ -62,6 +62,17 @@ RSpec.describe 'the JSON-RPC application' do
     expect(call('users.missing', {}).dig('error', 'code')).to(eq(-32_601))
   end
 
+  it 'locates an error in the params, whatever their values say' do
+    user = { name: 'has invalid type for :user violates has invalid type for :name violates', email: 123,
+             password: 'abcdefgh1' }
+    expect(call('users.create', { user: user }).dig('error', 'data', 'errors', 0, 'loc')).to(eq(%w[body user email]))
+  end
+
+  it 'locates a refused value before an absent one' do
+    failure = call('users.update', { updates: 'none' }).dig('error', 'data', 'errors', 0)
+    expect(failure.values_at('type', 'loc')).to(eq(['value_error', %w[body updates]]))
+  end
+
   it 'does not answer a notification' do
     response = send_message({ jsonrpc: '2.0', method: 'users.getById', params: { userId: user_id } })
     expect(response.code).to(eq('204'))

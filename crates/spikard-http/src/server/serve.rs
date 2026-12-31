@@ -88,7 +88,6 @@ pub(super) async fn run(app: AppService) -> Result<(), ServerError> {
     };
     let listening = Listening::bind(app).await?;
     let shutdown = listening.shutdown.clone();
-    let _abort_on_drop = shutdown.aborted().clone().drop_guard();
 
     tokio::select! {
         result = listening.serve() => result,
@@ -169,7 +168,7 @@ impl Listening {
             open: TaskTracker::new(),
             handlers: TaskTracker::new(),
             finish: CancellationToken::new(),
-            abort: shutdown.aborted().clone(),
+            abort: CancellationToken::new(),
             disconnect: CancellationToken::new(),
             permits: limits.max_connections.map(|connections| {
                 let connections = usize::try_from(connections).unwrap_or(usize::MAX);
@@ -183,6 +182,8 @@ impl Listening {
             stream_idle_timeout: limits.stream_idle_timeout,
             state: ServingState::new(&resources),
         };
+        // ~keep The connections are in tasks of their own, which go on when this future is dropped.
+        let _abort_on_drop = connections.abort.clone().drop_guard();
         // ~keep An upgraded socket is in a task of its own, which goes on when this future is dropped.
         let _disconnect_on_drop = connections.disconnect.clone().drop_guard();
         let expired = shutdown.expired(limits.shutdown_timeout).shared();
@@ -206,6 +207,7 @@ impl Listening {
         if !all_closed {
             let aborted_connections = connections.len();
             shutdown.abort();
+            connections.abort.cancel();
             resources.abort();
             connections.finish_aborted().await;
             return Err(ServerError::DrainTimeout { aborted_connections });
@@ -245,7 +247,9 @@ struct Connections {
     handlers: TaskTracker,
     /// Cancelled when a connection takes no further request
     finish: CancellationToken,
-    /// Cancelled when a connection must end at once. A WebSocket can still send its close frame
+    /// Cancelled when a connection must end at once. A WebSocket can still send its close frame. Only
+    /// [`Listening::serve`] cancels it, after it has counted the open connections. A connection that ended before the
+    /// count would turn an abort into a clean end
     abort: CancellationToken,
     /// Cancelled when no socket can be used any more
     disconnect: CancellationToken,

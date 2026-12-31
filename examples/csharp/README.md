@@ -1,8 +1,8 @@
 # C# examples
 
 > [!WARNING]
-> These programs do not work with the current source. They use handlers with a `Request` and a `Response`, `RunAsync` and
-> `SpikardHttpException`, which the package does not have.
+> These programs do not work with the published 0.18 package. They use handlers with a `Request` and a `Response`,
+> `RunAsync` and `SpikardHttpException`, which it does not have.
 
 Small applications that use the public API of the `Spikard` package. Each directory holds the program (`Program.cs`) and a
 README with the command to run it and the expected output. All tests are in `tests/`, because a test project cannot be part of
@@ -13,7 +13,7 @@ a program.
 | [hello-world](hello-world/) | A route that returns JSON |
 | [validation](validation/) | A request body checked against a JSON Schema |
 | [error-handling](error-handling/) | RFC 9457 problem details from `SpikardHttpException` |
-| [testing](testing/) | A test of the logic and a test over a socket |
+| [testing](testing/) | A unit test of a handler and a test over a socket |
 
 ## Setup
 
@@ -42,5 +42,4 @@ serialized, its keys are in snake case, such as `status_code` and `path_params`.
 | WebSocket | A Tier 1 feature, and handlers can be written only in Rust | [#238](https://github.com/Goldziher/spikard/issues/238) |
 | Authentication | Outside the set of quickstarts for this binding | None |
 | Schema from a type | `RouteBuilder.RequestSchemaJson` takes JSON text only | None |
-| Request in a unit test | `Request` has no public constructor | Not filed yet |
 | Agent tool server | A Tier 1 feature that no package has yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use spikard::{App, AppError, ChannelSchemas, HandlerError, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender};
+use spikard::{App, AppError, ChannelSchemas, HandlerError, CloseReason, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender};
 
 #[allow(unused_imports, reason = "the payload of a message can have no name")]
 use super::models;
@@ -39,10 +39,14 @@ pub enum PresenceMessage {
     PresenceUpdate(models::PresenceUpdate),
 }
 
-/// What the application needs: one method for every channel.
-pub trait Handlers: Send + Sync + 'static {
-    /// Chat room for real-time messaging
-    ///
+
+/// One connection of `/chat/{roomId}`. It has its own value, which lives as long as the connection.
+pub trait ChatHandler: Send + 'static {
+    /// Called once, before any message of the client. An error closes the connection.
+    fn on_open(&mut self, _socket: &WebSocketSender) -> impl Future<Output = Result<(), HandlerError>> + Send {
+        async { Ok(()) }
+    }
+
     /// Handle a message of a client on `/chat/{roomId}`. It fits the schema of one of these messages:
     ///
     /// - `messageReceived`, which is a [`models::Message`]
@@ -52,61 +56,160 @@ pub trait Handlers: Send + Sync + 'static {
     /// - `typingStarted`, which is a [`models::TypingStarted`]
     /// - `typingStopped`, which is a [`models::TypingStopped`]
     ///
-    /// `None` sends no answer.
-    fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Send;
+    /// The return value answers the message, and `None` sends no answer. `socket` sends at any time, and a task can
+    /// keep a clone of it.
+    fn on_message(&mut self, socket: &WebSocketSender, message: Value) -> impl Future<Output = Option<ChatMessage>> + Send;
 
-    /// User notifications channel
-    ///
+    /// Called once when the connection is over, whatever ended it. It is not called when the upgrade fails and no
+    /// connection opens. The value is dropped then, so release in `Drop` what the factory acquired.
+    fn on_close(&mut self, _reason: CloseReason) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
+
+/// One connection of `/notifications/{userId}`. It has its own value, which lives as long as the connection.
+pub trait NotificationsHandler: Send + 'static {
+    /// Called once, before any message of the client. An error closes the connection.
+    fn on_open(&mut self, _socket: &WebSocketSender) -> impl Future<Output = Result<(), HandlerError>> + Send {
+        async { Ok(()) }
+    }
+
     /// Handle a message of a client on `/notifications/{userId}`. It fits the schema of one of these messages:
     ///
     /// - `notificationReceived`, which is a [`models::Notification`]
     ///
-    /// `None` sends no answer.
-    fn notifications(&self, message: Value) -> impl Future<Output = Option<NotificationsMessage>> + Send;
+    /// The return value answers the message, and `None` sends no answer. `socket` sends at any time, and a task can
+    /// keep a clone of it.
+    fn on_message(&mut self, socket: &WebSocketSender, message: Value) -> impl Future<Output = Option<NotificationsMessage>> + Send;
 
-    /// User presence updates
-    ///
+    /// Called once when the connection is over, whatever ended it. It is not called when the upgrade fails and no
+    /// connection opens. The value is dropped then, so release in `Drop` what the factory acquired.
+    fn on_close(&mut self, _reason: CloseReason) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
+
+/// One connection of `/presence`. It has its own value, which lives as long as the connection.
+pub trait PresenceHandler: Send + 'static {
+    /// Called once, before any message of the client. An error closes the connection.
+    fn on_open(&mut self, _socket: &WebSocketSender) -> impl Future<Output = Result<(), HandlerError>> + Send {
+        async { Ok(()) }
+    }
+
     /// Handle a message of a client on `/presence`. It fits the schema of one of these messages:
     ///
     /// - `presenceUpdate`, which is a [`models::PresenceUpdate`]
     ///
-    /// `None` sends no answer.
-    fn presence(&self, message: Value) -> impl Future<Output = Option<PresenceMessage>> + Send;
+    /// The return value answers the message, and `None` sends no answer. `socket` sends at any time, and a task can
+    /// keep a clone of it.
+    fn on_message(&mut self, socket: &WebSocketSender, message: Value) -> impl Future<Output = Option<PresenceMessage>> + Send;
+
+    /// Called once when the connection is over, whatever ended it. It is not called when the upgrade fails and no
+    /// connection opens. The value is dropped then, so release in `Drop` what the factory acquired.
+    fn on_close(&mut self, _reason: CloseReason) -> impl Future<Output = ()> + Send {
+        async {}
+    }
 }
 
-struct ChatChannel<H>(Arc<H>);
+/// What the application needs: for every channel, a function that creates the handler of a connection.
+pub trait Handlers: Send + Sync + 'static {
+    /// The state of one connection of `/chat/{roomId}`.
+    type ChatConnection: ChatHandler;
 
-impl<H: Handlers> WebSocketHandler for ChatChannel<H> {
+    /// Chat room for real-time messaging
+    ///
+    /// Accept or refuse a client of `/chat/{roomId}`, and create its handler. The request of `context` has
+    /// the path parameters, the query, the headers, the cookies and the claims. An error is the response of the
+    /// server.
+    fn chat(
+        &self,
+        context: WebSocketContext,
+    ) -> impl Future<Output = Result<Self::ChatConnection, HandlerError>> + Send;
+
+    /// The state of one connection of `/notifications/{userId}`.
+    type NotificationsConnection: NotificationsHandler;
+
+    /// User notifications channel
+    ///
+    /// Accept or refuse a client of `/notifications/{userId}`, and create its handler. The request of `context` has
+    /// the path parameters, the query, the headers, the cookies and the claims. An error is the response of the
+    /// server.
+    fn notifications(
+        &self,
+        context: WebSocketContext,
+    ) -> impl Future<Output = Result<Self::NotificationsConnection, HandlerError>> + Send;
+
+    /// The state of one connection of `/presence`.
+    type PresenceConnection: PresenceHandler;
+
+    /// User presence updates
+    ///
+    /// Accept or refuse a client of `/presence`, and create its handler. The request of `context` has
+    /// the path parameters, the query, the headers, the cookies and the claims. An error is the response of the
+    /// server.
+    fn presence(
+        &self,
+        context: WebSocketContext,
+    ) -> impl Future<Output = Result<Self::PresenceConnection, HandlerError>> + Send;
+}
+
+struct ChatChannel<T>(T);
+
+impl<T: ChatHandler> WebSocketHandler for ChatChannel<T> {
+    async fn on_open(&mut self, socket: &WebSocketSender) -> Result<(), HandlerError> {
+        ChatHandler::on_open(&mut self.0, socket).await
+    }
+
     async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
         // The runtime has checked the message. An error here closes the connection.
-        let Some(answer) = Handlers::chat(&*self.0, message.json()?).await else {
+        let Some(answer) = ChatHandler::on_message(&mut self.0, socket, message.json()?).await else {
             return Ok(());
         };
         socket.send_json(&answer).await.map_err(HandlerError::internal)
     }
+
+    async fn on_close(&mut self, reason: CloseReason) {
+        ChatHandler::on_close(&mut self.0, reason).await;
+    }
 }
 
-struct NotificationsChannel<H>(Arc<H>);
+struct NotificationsChannel<T>(T);
 
-impl<H: Handlers> WebSocketHandler for NotificationsChannel<H> {
+impl<T: NotificationsHandler> WebSocketHandler for NotificationsChannel<T> {
+    async fn on_open(&mut self, socket: &WebSocketSender) -> Result<(), HandlerError> {
+        NotificationsHandler::on_open(&mut self.0, socket).await
+    }
+
     async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
         // The runtime has checked the message. An error here closes the connection.
-        let Some(answer) = Handlers::notifications(&*self.0, message.json()?).await else {
+        let Some(answer) = NotificationsHandler::on_message(&mut self.0, socket, message.json()?).await else {
             return Ok(());
         };
         socket.send_json(&answer).await.map_err(HandlerError::internal)
     }
+
+    async fn on_close(&mut self, reason: CloseReason) {
+        NotificationsHandler::on_close(&mut self.0, reason).await;
+    }
 }
 
-struct PresenceChannel<H>(Arc<H>);
+struct PresenceChannel<T>(T);
 
-impl<H: Handlers> WebSocketHandler for PresenceChannel<H> {
+impl<T: PresenceHandler> WebSocketHandler for PresenceChannel<T> {
+    async fn on_open(&mut self, socket: &WebSocketSender) -> Result<(), HandlerError> {
+        PresenceHandler::on_open(&mut self.0, socket).await
+    }
+
     async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
         // The runtime has checked the message. An error here closes the connection.
-        let Some(answer) = Handlers::presence(&*self.0, message.json()?).await else {
+        let Some(answer) = PresenceHandler::on_message(&mut self.0, socket, message.json()?).await else {
             return Ok(());
         };
         socket.send_json(&answer).await.map_err(HandlerError::internal)
+    }
+
+    async fn on_close(&mut self, reason: CloseReason) {
+        PresenceHandler::on_close(&mut self.0, reason).await;
     }
 }
 
@@ -131,9 +234,9 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     let mut app = App::new();
     let shared = Arc::clone(&handlers);
     app.websocket_route(
-        WebSocketRoute::new("/chat/{roomId}", move |_: WebSocketContext| {
-            let channel = ChatChannel(Arc::clone(&shared));
-            async move { Ok(channel) }
+        WebSocketRoute::new("/chat/{roomId}", move |context: WebSocketContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::chat(&*handlers, context).await.map(ChatChannel) }
         })
         .schemas(channel_schemas(
             Some("{\"$defs\":{\"Message\":{\"properties\":{\"content\":{\"maxLength\":4000,\"type\":\"string\"},\"deletedAt\":{\"anyOf\":[{\"format\":\"date-time\",\"type\":\"string\"},{\"type\":\"null\"}]},\"editedAt\":{\"anyOf\":[{\"format\":\"date-time\",\"type\":\"string\"},{\"type\":\"null\"}]},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"isEdited\":{\"type\":\"boolean\"},\"mentions\":{\"items\":{\"format\":\"uuid\",\"type\":\"string\"},\"type\":\"array\"},\"metadata\":{\"$ref\":\"#/$defs/MessageMetadata\"},\"reactions\":{\"additionalProperties\":{\"items\":{\"format\":\"uuid\",\"type\":\"string\"},\"type\":\"array\"},\"type\":\"object\"},\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"sender\":{\"$ref\":\"#/$defs/User\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"$ref\":\"#/$defs/MessageType\"}},\"required\":[\"id\",\"content\",\"sender\",\"timestamp\"],\"type\":\"object\"},\"MessageMetadata\":{\"properties\":{\"fileName\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"fileSize\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},\"imageUrl\":{\"anyOf\":[{\"format\":\"uri\",\"type\":\"string\"},{\"type\":\"null\"}]},\"linkDescription\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"linkTitle\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}},\"required\":[],\"type\":\"object\"},\"MessageType\":{\"enum\":[\"text\",\"image\",\"file\",\"link\"],\"type\":\"string\"},\"TypingStarted\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"roomId\",\"timestamp\"],\"type\":\"object\"},\"TypingStopped\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"roomId\",\"timestamp\"],\"type\":\"object\"},\"User\":{\"properties\":{\"avatar\":{\"anyOf\":[{\"format\":\"uri\",\"type\":\"string\"},{\"type\":\"null\"}]},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"lastSeen\":{\"anyOf\":[{\"format\":\"date-time\",\"type\":\"string\"},{\"type\":\"null\"}]},\"status\":{\"$ref\":\"#/$defs/UserStatus\"},\"username\":{\"maxLength\":100,\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\",\"username\",\"status\"],\"type\":\"object\"},\"UserJoined\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"user\":{\"$ref\":\"#/$defs/User\"}},\"required\":[\"user\",\"timestamp\"],\"type\":\"object\"},\"UserLeft\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"timestamp\"],\"type\":\"object\"},\"UserStatus\":{\"enum\":[\"online\",\"away\",\"offline\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/Message\"},{\"$ref\":\"#/$defs/UserJoined\"},{\"$ref\":\"#/$defs/UserLeft\"},{\"$ref\":\"#/$defs/Message\"},{\"$ref\":\"#/$defs/TypingStarted\"},{\"$ref\":\"#/$defs/TypingStopped\"}]}"),
@@ -142,9 +245,9 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     )?;
     let shared = Arc::clone(&handlers);
     app.websocket_route(
-        WebSocketRoute::new("/notifications/{userId}", move |_: WebSocketContext| {
-            let channel = NotificationsChannel(Arc::clone(&shared));
-            async move { Ok(channel) }
+        WebSocketRoute::new("/notifications/{userId}", move |context: WebSocketContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::notifications(&*handlers, context).await.map(NotificationsChannel) }
         })
         .schemas(channel_schemas(
             Some("{\"$defs\":{\"Notification\":{\"properties\":{\"body\":{\"type\":\"string\"},\"data\":{\"additionalProperties\":{},\"type\":\"object\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"isRead\":{\"type\":\"boolean\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"type\":{\"$ref\":\"#/$defs/NotificationType\"}},\"required\":[\"id\",\"type\",\"timestamp\"],\"type\":\"object\"},\"NotificationType\":{\"enum\":[\"message\",\"mention\",\"friend_request\",\"system\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/Notification\"}]}"),
@@ -153,9 +256,9 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     )?;
     let shared = Arc::clone(&handlers);
     app.websocket_route(
-        WebSocketRoute::new("/presence", move |_: WebSocketContext| {
-            let channel = PresenceChannel(Arc::clone(&shared));
-            async move { Ok(channel) }
+        WebSocketRoute::new("/presence", move |context: WebSocketContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::presence(&*handlers, context).await.map(PresenceChannel) }
         })
         .schemas(channel_schemas(
             Some("{\"$defs\":{\"PresenceUpdate\":{\"properties\":{\"lastActivity\":{\"format\":\"date-time\",\"type\":\"string\"},\"status\":{\"$ref\":\"#/$defs/PresenceUpdateStatus\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"status\"],\"type\":\"object\"},\"PresenceUpdateStatus\":{\"enum\":[\"online\",\"away\",\"offline\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/PresenceUpdate\"}]}"),

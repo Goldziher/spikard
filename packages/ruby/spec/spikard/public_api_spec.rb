@@ -15,7 +15,6 @@ RSpec.describe Spikard do
       AuthorizationError
       BackgroundJobMetadata
       BackgroundTaskConfig
-      Body
       BuildingFailedError
       ComplexityLimitExceededError
       CompressionConfig
@@ -52,7 +51,6 @@ RSpec.describe Spikard do
       MultipartConfig
       NotFoundError
       OpenApiConfig
-      ParamBase
       ParseError
       ParseRequest
       ParseResult
@@ -60,6 +58,7 @@ RSpec.describe Spikard do
       ParsedMessage
       ParsedOperation
       Path
+      ProblemCode
       ProblemDetails
       ProblemFieldError
       Query
@@ -104,21 +103,21 @@ RSpec.describe Spikard do
 
   let(:app_methods) do
     {
-      "add_route" => "method, path, handler, body_type:, middleware:",
+      "add_route" => "method, path, handler, body_type:, middleware:, params:",
       "config" => "config",
-      "connect" => "path, middleware:, &block",
-      "delete" => "path, body:, middleware:, &block",
-      "get" => "path, middleware:, &block",
-      "head" => "path, middleware:, &block",
+      "connect" => "path, middleware:, params:, &block",
+      "delete" => "path, body:, middleware:, params:, &block",
+      "get" => "path, middleware:, params:, &block",
+      "head" => "path, middleware:, params:, &block",
       "into_router" => "",
-      "options" => "path, middleware:, &block",
-      "patch" => "path, body:, middleware:, &block",
-      "post" => "path, body:, middleware:, &block",
-      "put" => "path, body:, middleware:, &block",
-      "route" => "method, path, body:, middleware:, &block",
+      "options" => "path, middleware:, params:, &block",
+      "patch" => "path, body:, middleware:, params:, &block",
+      "post" => "path, body:, middleware:, params:, &block",
+      "put" => "path, body:, middleware:, params:, &block",
+      "route" => "method, path, body:, middleware:, params:, &block",
       "run" => "",
       "sse" => "path, on_disconnect:, &handler",
-      "trace" => "path, middleware:, &block",
+      "trace" => "path, middleware:, params:, &block",
       "websocket" => "path, &handler"
     }
   end

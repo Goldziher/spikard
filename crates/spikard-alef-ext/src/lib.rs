@@ -195,7 +195,8 @@ impl Extension for HttpExtension {
     ///
     /// For Java, let the configuration builder take the port as an `int`; see
     /// [`emit::java::accept_int_port`]. Hide the FFI class behind `Spikard`; see
-    /// [`emit::java_ffi::hide_ffi_class`].
+    /// [`emit::java_ffi::hide_ffi_class`]. Copy JSON arguments of `RouteBuilder` into native memory; see
+    /// [`emit::java_json::accept_json_values`].
     ///
     /// For JNI, reject an export that takes a native handle or lets a panic through; see
     /// [`emit::jni::check_exports`]. Turn on the lints for unsafe code; see [`emit::jni::check_unsafe_code`].
@@ -237,6 +238,7 @@ impl Extension for HttpExtension {
             Language::Java => {
                 emit::java::accept_int_port(files)?;
                 emit::java_ffi::hide_ffi_class(files)?;
+                emit::java_json::accept_json_values(files)?;
             }
             Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
             Language::KotlinAndroid => {
@@ -331,7 +333,8 @@ const PYTHON_INIT_ADDITIONS: &[&str] = &[
     // Also replaces the `TestClient` of the extension module, which nothing can construct. ~keep
     "from .streams import SseContext, SseEvent, TestClient, WebSocket, WebSocketDisconnect  # noqa: F811",
     "__all__ += [\"SseContext\", \"SseEvent\", \"WebSocket\", \"WebSocketDisconnect\"]",
-    "__all__ += [\"Body\", \"Cookie\", \"Header\", \"Path\", \"Query\", \"register_decoder\"]",
+    "from .problem_codes import ProblemCode",
+    "__all__ += [\"Body\", \"Cookie\", \"Header\", \"Path\", \"ProblemCode\", \"Query\", \"register_decoder\"]",
     "__all__.remove(\"Method\")",
     "del Method",
 ];
@@ -352,6 +355,7 @@ const RUBY_INIT_ADDITIONS: &[&str] = &[
     "require_relative 'spikard/app'",
     "require_relative 'spikard/params'",
     "require_relative 'spikard/introspection'",
+    "require_relative 'spikard/problem_codes'",
 ];
 
 #[cfg(test)]
@@ -413,6 +417,7 @@ mod tests {
                 .iter()
                 .any(|l| l == "from ._internal.converters import register_decoder")
         );
+        assert!(lines.iter().any(|l| l == "from .problem_codes import ProblemCode"));
         assert!(lines.iter().any(|l| l.starts_with("__all__ += [")));
         assert!(lines.ends_with(&["__all__.remove(\"Method\")".to_owned(), "del Method".to_owned()]));
     }
@@ -445,6 +450,7 @@ mod tests {
         assert!(lines.iter().any(|l| l == "require_relative 'spikard/app'"));
         assert!(lines.iter().any(|l| l == "require_relative 'spikard/params'"));
         assert!(lines.iter().any(|l| l == "require_relative 'spikard/introspection'"));
+        assert!(lines.iter().any(|l| l == "require_relative 'spikard/problem_codes'"));
     }
 
     #[test]

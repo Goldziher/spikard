@@ -16,6 +16,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::{Pin, pin};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
 use tokio::time::Instant;
@@ -28,8 +29,14 @@ const WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
 /// SIGINT and, where the core listens for it, SIGTERM.
 const SHUTDOWN_SIGNALS: &[i32] = if cfg!(unix) { &[2, 15] } else { &[2] };
 
-/// How long the server can take to stop before the signal is sent again; see [`Shutdown`].
+/// How long after a signal that the core may have missed it is sent again; see [`Shutdown`].
 const RESEND_AFTER: Duration = Duration::from_secs(2);
+
+/// A listener of the glue for one of the signals that stop the server.
+#[cfg(unix)]
+type SignalListener = tokio::signal::unix::Signal;
+#[cfg(windows)]
+type SignalListener = tokio::signal::windows::CtrlC;
 
 /// Define the private module `Spikard::Native`. `app.rb` hides the constant.
 pub fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {
@@ -207,6 +214,7 @@ pub fn app_run(
     let config = server_config(ruby, config)?;
     let mut shutdown = Shutdown {
         is_graceful: config.as_ref().is_none_or(|config| config.handle_signals),
+        listeners: Vec::new(),
         resend: Resend::Unneeded,
     };
     let app = streams::build_streaming_app(ruby, builders, config, calls, routes, connections)?;
@@ -231,11 +239,21 @@ fn serve(
 ) -> Result<(), Error> {
     let interrupt = Notify::new();
     let mut server = pin!(app.run());
+    let mut is_started = false;
     loop {
         let turn = without_gvl(
             ruby,
             || {
                 runtime.block_on(async {
+                    if !is_started {
+                        is_started = true;
+                        // The first poll installs the signal handlers of the core. ~keep
+                        let first = std::future::poll_fn(|context| Poll::Ready(server.as_mut().poll(context))).await;
+                        if let Poll::Ready(result) = first {
+                            return Some(result.map_err(|error| error.to_string()));
+                        }
+                        shutdown.listen();
+                    }
                     tokio::select! {
                         biased;
                         result = server.as_mut() => Some(result.map_err(|error| error.to_string())),
@@ -261,12 +279,16 @@ fn serve(
 /// `SignalException` in the main thread, unless the application handles the signal with `trap`. That
 /// exception must not cut the drain short.
 ///
-/// The core listens for the signals only after it has bound the port, and does not tell when. A signal
-/// that came earlier is lost to it, so a server that still runs after [`RESEND_AFTER`] gets the signal
-/// once more. A server that is already stopping ignores it.
+/// The core listens for the signals from the first poll of the server on. A signal that came earlier is
+/// lost to it, so a server that still runs after [`RESEND_AFTER`] gets the signal once more.
+///
+/// The core aborts the open requests on a second signal. So the glue listens too, from just after the
+/// core does, and never sends a signal again once its own listeners received one.
 struct Shutdown {
     /// Whether the core listens for the signals at all.
     is_graceful: bool,
+    /// Empty until the core listens.
+    listeners: Vec<SignalListener>,
     resend: Resend,
 }
 
@@ -282,6 +304,30 @@ enum Resend {
 }
 
 impl Shutdown {
+    /// Listen for the signals of the core. This needs the context of the runtime.
+    fn listen(&mut self) {
+        if !self.is_graceful {
+            return;
+        }
+        #[cfg(unix)]
+        let listeners = {
+            use tokio::signal::unix::{SignalKind, signal};
+            [signal(SignalKind::interrupt()), signal(SignalKind::terminate())]
+        };
+        #[cfg(windows)]
+        let listeners = [tokio::signal::windows::ctrl_c()];
+        // Without a listener the signal is sent again, as if it came too early. ~keep
+        self.listeners = listeners.into_iter().filter_map(Result::ok).collect();
+    }
+
+    /// Whether a signal came since [`Shutdown::listen`], so that the core has received it too.
+    fn has_heard_signal(&mut self) -> bool {
+        let mut context = Context::from_waker(Waker::noop());
+        self.listeners
+            .iter_mut()
+            .any(|listener| listener.poll_recv(&mut context).is_ready())
+    }
+
     /// Run the pending interrupts. A signal handler that returns leaves the server running.
     fn run_interrupts(&mut self, ruby: &Ruby) -> Result<(), Error> {
         while let Err(error) = ruby.thread_check_ints() {
@@ -321,6 +367,9 @@ impl Shutdown {
             return Ok(());
         }
         self.resend = Resend::Done;
+        if self.has_heard_signal() {
+            return Ok(());
+        }
         let process = ruby.module_process();
         let pid: i64 = process.funcall("pid", ())?;
         // `kill` runs the interrupts itself, so it can raise the exception of the signal it sends.

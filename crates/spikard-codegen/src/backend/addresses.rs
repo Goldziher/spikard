@@ -38,8 +38,8 @@ impl Cause {
         match self {
             Self::NoMessage => "it has no message that the application sends or receives",
             Self::NoEvent => "the application sends no event on it",
-            Self::OnlySends => "a handler can only answer a message, and the application receives none",
-            Self::Security => "a handler cannot check its security requirements",
+            Self::OnlySends => "the Rust generator does not support a channel on which the application only sends",
+            Self::Security => "the Rust generator does not support a channel with security requirements",
         }
     }
 
@@ -51,11 +51,11 @@ impl Cause {
             }
             Self::NoEvent => "the application sends no event on another channel with the same address",
             Self::OnlySends => {
-                "a handler can only answer a message, and the application receives none on another channel with the \
-                 same address"
+                "the Rust generator does not support another channel with the same address, on which the application \
+                 only sends"
             }
             Self::Security => {
-                "a handler cannot check the security requirements of another channel with the same address"
+                "the Rust generator does not support the security requirements of another channel with the same address"
             }
         }
     }
@@ -63,9 +63,9 @@ impl Cause {
 
 const DIFFERENT_SECURITY: &str = "another channel with the same address has other security requirements";
 const OVERLAPPING_SECURITY: &str =
-    "a handler cannot check the security requirements of a channel with an overlapping address";
+    "the Rust generator does not support the security requirements of a channel with an overlapping address";
 const SHARED_OVERLAPPING_SECURITY: &str = "another channel with the same address overlaps a channel whose security \
-     requirements a handler cannot check";
+     requirements the Rust generator does not support";
 
 /// The scopes of the schemes that a client needs together.
 type Alternative<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;

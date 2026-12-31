@@ -23,8 +23,16 @@ export class JsonRpcError extends Error {
 
   /** The error of a method without an implementation. */
   static notImplemented(method: string): JsonRpcError {
-    return new JsonRpcError(METHOD_NOT_FOUND, `Method not implemented: ${method}`);
+    const message = `Method not implemented: ${method}`;
+    const data = problem("jsonrpc_method_not_found", "JSON-RPC Method Not Found", 404, message);
+    return new JsonRpcError(METHOD_NOT_FOUND, message, data);
   }
+}
+
+/** A problem document of RFC 9457, the data of every error that the dispatcher makes. */
+function problem(code: string, title: string, status: number, detail: string): Record<string, unknown> {
+  const type = `https://goldziher.github.io/spikard/errors/${code.replace(/_/g, "-")}`;
+  return { type, title, status, detail, code };
 }
 
 /**
@@ -83,7 +91,9 @@ async function answer(handlers: Handlers, message: unknown): Promise<unknown> {
   const { jsonrpc, id, method, params } = isObject(message) ? message : {};
   const known = id === undefined || id === null || typeof id === "string" || typeof id === "number";
   if (!known || jsonrpc !== "2.0" || typeof method !== "string") {
-    return failure(known ? id : null, new JsonRpcError(INVALID_REQUEST, "Invalid Request"));
+    const detail = "The message is not a JSON-RPC 2.0 request";
+    const data = problem("jsonrpc_invalid_request", "Invalid JSON-RPC Request", 400, detail);
+    return failure(known ? id : null, new JsonRpcError(INVALID_REQUEST, "Invalid Request", data));
   }
   try {
     const result = await call(handlers, method, params);
@@ -93,9 +103,21 @@ async function answer(handlers: Handlers, message: unknown): Promise<unknown> {
     if (!(error instanceof JsonRpcError)) {
       console.error(`The JSON-RPC method ${JSON.stringify(method)} failed:`, error);
     }
-    const reason = error instanceof JsonRpcError ? error : new JsonRpcError(INTERNAL_ERROR, "Internal error");
+    const reason = error instanceof JsonRpcError ? error : internalError();
     return id === undefined ? undefined : failure(id, reason);
   }
+}
+
+function internalError(): JsonRpcError {
+  const detail = "The server failed to process the request";
+  const data = problem("internal_server_error", "Internal Server Error", 500, detail);
+  return new JsonRpcError(INTERNAL_ERROR, "Internal error", data);
+}
+
+function methodNotFound(method: string): JsonRpcError {
+  const detail = `No method has the name '${method}'`;
+  const data = problem("jsonrpc_method_not_found", "JSON-RPC Method Not Found", 404, detail);
+  return new JsonRpcError(METHOD_NOT_FOUND, "Method not found", data);
 }
 
 function failure(id: unknown, { code, message, data }: JsonRpcError): unknown {
@@ -214,7 +236,7 @@ async function call(handlers: Handlers, method: string, params: unknown): Promis
         ),
       );
     default:
-      throw new JsonRpcError(METHOD_NOT_FOUND, "Method not found");
+      throw methodNotFound(method);
   }
 }
 
@@ -233,27 +255,27 @@ function named(
   if (Array.isArray(params) && (byPosition || params.length === 0) && params.length <= names.length) {
     return Object.fromEntries(names.slice(0, params.length).map((name, index) => [name, params[index]]));
   }
-  throw invalidParams("The method does not accept params of this structure");
+  const msg = "The method does not accept params of this structure";
+  throw invalidParams([{ type: "type_error", loc: ["body"], msg }]);
 }
 
-/** The error for params that do not fit the method. Its data is a problem document of RFC 9457. */
-function invalidParams(detail: string): JsonRpcError {
-  return new JsonRpcError(INVALID_PARAMS, "Invalid params", {
-    type: "https://goldziher.github.io/spikard/errors/validation-error",
-    title: "Request Validation Failed",
-    status: 422,
-    detail,
-    code: "validation_error",
-  });
+/** The error for params that do not fit the method. Its data lists what failed and where. */
+function invalidParams(errors: { type: string; loc: string[]; msg: string }[]): JsonRpcError {
+  const count = errors.length === 1 ? "1 validation error" : `${errors.length} validation errors`;
+  const data = problem("validation_error", "Request Validation Failed", 422, `${count} in request`);
+  return new JsonRpcError(INVALID_PARAMS, "Invalid params", { ...data, errors });
 }
 
 function read<T>(schema: z.ZodType<T>, params: unknown): T {
   const result = schema.safeParse(params);
   if (!result.success) {
-    const issues = result.error.issues.map(({ path, message }) =>
-      path.length === 0 ? message : `${path.map(String).join(".")}: ${message}`,
+    throw invalidParams(
+      result.error.issues.map(({ path, message }) => ({
+        type: "value_error",
+        loc: ["body", ...path.map(String)],
+        msg: message,
+      })),
     );
-    throw invalidParams(issues.join("; "));
   }
   return result.data;
 }

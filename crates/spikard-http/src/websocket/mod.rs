@@ -149,7 +149,8 @@ impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
         self
     }
 
-    /// Accept the pages that a CORS policy allows, when `WebSocketConfig::allowed_origins` is not set.
+    /// Accept the pages that a CORS policy lists, when `WebSocketConfig::allowed_origins` is not set. A policy with
+    /// `*` is not taken over: the route then accepts its own origin only.
     #[must_use]
     pub fn cors(mut self, cors: CorsConfig) -> Self {
         self.options.cors = Some(cors);

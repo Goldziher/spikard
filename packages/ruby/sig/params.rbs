@@ -1,4 +1,5 @@
 module Spikard
+  # A private constant. RBS cannot state that.
   class ParamBase
     attr_reader default: untyped
     attr_reader default_factory: untyped
@@ -12,21 +13,24 @@ module Spikard
   end
 
   class Query < ParamBase
-  end
-
-  class Body < ParamBase
+    def source: () -> String
   end
 
   class Path < ParamBase
+    def initialize: (?schema: Hash[untyped, untyped]?) -> void
+
+    def source: () -> String
   end
 
   class Header < ParamBase
     attr_reader header_alias: String?
-    attr_reader convert_underscores: bool
 
-    def initialize: (?default: untyped, ?default_factory: untyped, ?header_alias: String?, ?convert_underscores: bool, ?schema: Hash[untyped, untyped]?) -> void
+    def initialize: (?default: untyped, ?default_factory: untyped, ?header_alias: String?, ?schema: Hash[untyped, untyped]?) -> void
+
+    def source: () -> String
   end
 
   class Cookie < ParamBase
+    def source: () -> String
   end
 end

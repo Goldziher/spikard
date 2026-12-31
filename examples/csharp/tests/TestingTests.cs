@@ -10,9 +10,19 @@ using Xunit;
 public sealed class TestingTests
 {
     [Fact]
-    public void TheNumbersAreAdded()
+    public void TheHandlerAddsTheNumbers()
     {
-        Assert.Equal(6, new Numbers([1, 2, 3]).Sum());
+        // No server: the test builds the request and calls the handler.
+        var request = new Request(
+            "POST",
+            "/sum",
+            headers: [new("content-type", "application/json")],
+            body: """{"values":[1,2,3]}"""u8.ToArray());
+
+        var response = Program.Sum(request);
+
+        Assert.Equal(200, response.StatusCode);
+        Assert.Equal("""{"sum":6}""", response.Content?.GetRawText());
     }
 
     [Fact]

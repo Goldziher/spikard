@@ -16,6 +16,10 @@ task with `WebSocketContext::cancellation`.
 
 `App::websocket_route` takes a `WebSocketRoute`, which can have settings, a CORS policy and message schemas of its own.
 
+A browser may connect only from the origin of the server, unless `WebSocketConfig::allowed_origins` or a CORS policy
+that lists origins says otherwise. A CORS policy of `*` does not count: set `allowed_origins: ["*"]` to accept every
+page. See [Server settings](../guides/configuration.md#server-settings).
+
 ## Server-Sent Events handler (Rust)
 
 `App::sse` takes a factory, which creates one producer for each connection, so every client gets all events. `next_event`

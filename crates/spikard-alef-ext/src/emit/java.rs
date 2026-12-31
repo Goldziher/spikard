@@ -278,13 +278,13 @@ mod tests {
         assert_eq!(service["configurators"][0].as_str(), Some("config"));
         assert!(APP.contains("public synchronized App config(final ServerConfig config)"));
         assert_eq!(names(&service["registrations"], "method"), ["route"]);
-        assert!(APP.contains("public synchronized int registerAppRoute("));
+        assert!(APP.contains("public synchronized App registerAppRoute("));
 
         let variants = names(&service["registrations"][0]["variants"], "name");
         assert!(!variants.is_empty());
         for name in variants {
             assert!(
-                APP.contains(&format!("public int {name}(final String path, final Callable handler)")),
+                APP.contains(&format!("public App {name}(final String path, final Callable handler)")),
                 "App.java has no method {name}"
             );
             assert!(

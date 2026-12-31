@@ -6,7 +6,7 @@
 //! | 204 | The body has only notifications |
 //! | 400 | The body could not be read or is not UTF-8 |
 //! | 413 | The body is larger than the limit |
-//! | 415 | The content type is not `application/json` |
+//! | 415 | The content type is missing or is not `application/json` |
 //!
 //! Every 4xx has an RFC 9457 problem document as its body.
 
@@ -57,9 +57,9 @@ pub(super) async fn handle_jsonrpc(
     }
 }
 
-/// Whether the content type is JSON. A request without one counts as JSON.
+/// Whether the content type is JSON. A request without one is refused.
 fn accepts_content_type(headers: &HeaderMap) -> bool {
-    headers.get(CONTENT_TYPE).is_none_or(|value| {
+    headers.get(CONTENT_TYPE).is_some_and(|value| {
         value.to_str().is_ok_and(|value| {
             let media_type = value.split(';').next().unwrap_or_default();
             media_type.trim().eq_ignore_ascii_case("application/json")
@@ -179,6 +179,13 @@ mod tests {
         assert_problem(response, StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type").await;
     }
 
+    #[tokio::test]
+    async fn a_missing_content_type_is_a_problem() {
+        let response = send(HeaderMap::new(), Ok("{}".to_string())).await;
+
+        assert_problem(response, StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type").await;
+    }
+
     #[test]
     fn json_is_accepted_in_any_case_and_with_parameters() {
         for value in [
@@ -188,7 +195,7 @@ mod tests {
         ] {
             assert!(accepts_content_type(&content_type(value)), "{value}");
         }
-        assert!(accepts_content_type(&HeaderMap::new()));
+        assert!(!accepts_content_type(&HeaderMap::new()));
         for value in [
             "text/plain",
             "text/plain; note=application/json",
@@ -224,7 +231,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_request_that_skipped_step_7_is_a_problem() {
-        let response = handle_jsonrpc(State(dispatcher()), HeaderMap::new(), None, Ok("{}".to_string())).await;
+        let headers = content_type("application/json");
+
+        let response = handle_jsonrpc(State(dispatcher()), headers, None, Ok("{}".to_string())).await;
 
         assert_problem(response, StatusCode::INTERNAL_SERVER_ERROR, "internal_server_error").await;
     }

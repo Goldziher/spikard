@@ -119,6 +119,28 @@ class CheckPlatformsTests(unittest.TestCase):
         edit = in_job("build-ruby", lambda job: job.replace("target: x86_64-pc-windows-msvc", "target: other", 1))
         self.assert_rejects(check_platforms.PUBLISH, edit, "job build-ruby: missing x86_64-pc-windows-msvc")
 
+    def test_a_ruby_version_without_an_extension_fails(self) -> None:
+        """The gems hold, and are tested on, every Ruby version of the file."""
+        for job, old, message in (
+            ("build-ruby", 'ruby: ["3.3", ', "job build-ruby: ruby: missing 3.3"),
+            ("package-ruby", '"3.3 ', "job package-ruby: RUBY_VERSIONS: missing 3.3"),
+            ("test-ruby-gems", 'ruby: ["3.3", ', "versions of test-ruby-gems: missing 3.3"),
+        ):
+            with self.subTest(job=job):
+                new = old.replace('"3.3", ', "").replace("3.3 ", "")
+                edit = in_job(job, lambda text, old=old, new=new: text.replace(old, new, 1))
+                self.assert_rejects(check_platforms.PUBLISH, edit, message)
+
+    def test_an_excluded_matrix_leg_fails(self) -> None:
+        """An exclusion would remove legs that the coverage check still counts."""
+
+        def exclude(job: str) -> str:
+            return re.sub(r"(\n( +)matrix:\n)( +)", r'\1\3exclude: [{ruby: "3.3"}]\n\3', job, count=1)
+
+        for name in ("build-ruby", "test-ruby-gems"):
+            with self.subTest(job=name):
+                self.assert_rejects(check_platforms.PUBLISH, in_job(name, exclude), f"job {name}: excludes matrix legs")
+
     def test_a_tier_1_target_without_a_test_leg_fails(self) -> None:
         """The test job must cover every required target."""
         for name in ("test-python-wheels", "test-node-bindings", "test-ruby-gems"):
@@ -137,6 +159,40 @@ class CheckPlatformsTests(unittest.TestCase):
         self.assert_rejects(check_platforms.PUBLISH, rid, "rid for x86_64-pc-windows-msvc is win7-x64, not win-x64")
         php = in_job("build-php", lambda job: job.replace('"8.3", ', ""))
         self.assert_rejects(check_platforms.PUBLISH, php, "job build-php: php: missing 8.3")
+
+    def test_a_wrong_gem_platform_in_the_package_job_fails(self) -> None:
+        """The gem is named after the row of the package job, not of the build job."""
+        edit = in_job("package-ruby", lambda job: job.replace("gem_platform: arm64-darwin", "gem_platform: arm64"))
+        self.assert_rejects(
+            check_platforms.PUBLISH,
+            edit,
+            "job package-ruby: gem_platform for aarch64-apple-darwin is arm64, not arm64-darwin",
+        )
+
+    def test_targets_included_next_to_a_runtime_axis_fail(self) -> None:
+        """Such rows do not cross with the axis, so that a version lacks a target."""
+
+        def include(job: str) -> str:
+            return re.sub(r"(\n( +)matrix:\n)( +)", r"\1\3include: [{target: x86_64-unknown-linux-gnu, os: ubuntu-24.04}]\n\3", job, count=1)
+
+        self.assert_rejects(
+            check_platforms.PUBLISH,
+            in_job("build-php", include),
+            "job build-php: takes targets from `include` next to the php axis",
+        )
+
+    def test_a_platform_included_next_to_the_ruby_axis_of_the_test_job_fails(self) -> None:
+        """The included platform runs without a Ruby version."""
+        row = "{platform: {os: windows-latest, target: x86_64-pc-windows-msvc}}"
+
+        def include(job: str) -> str:
+            return re.sub(r"(\n( +)matrix:\n)( +)", rf"\1\3include: [{row}]\n\3", job, count=1)
+
+        self.assert_rejects(
+            check_platforms.PUBLISH,
+            in_job("test-ruby-gems", include),
+            "job test-ruby-gems: takes targets from `include` next to the ruby axis",
+        )
 
     def test_a_nightly_toolchain_fails(self) -> None:
         """No publish workflow may name nightly."""
@@ -204,7 +260,7 @@ class CheckPlatformsTests(unittest.TestCase):
         for job, old, new, message in (
             ("build-node", "use_napi_cross: true", "use_napi_cross: false", "build-node: not in platforms.toml"),
             ("build-python", "manylinux2014", "manylinux_2_28", "build-python: not in platforms.toml"),
-            ("build-ruby", "ruby:4.0.10-bookworm", "ruby:4.0.10-trixie", "build-ruby: not in platforms.toml"),
+            ("build-ruby", "image: bookworm", "image: trixie", "build-ruby: not in platforms.toml"),
             ("build-php", "os: ubuntu-24.04,", "os: ubuntu-latest,", "build-php: not in platforms.toml"),
             ("build-cli", 'glibc-version: "2.28"', 'glibc-version: "2.35"', "build-cli: missing 2.28"),
         ):
@@ -426,6 +482,16 @@ class VerifyRegistriesTests(unittest.TestCase):
             f"Spikard.runtime.{target.names['nuget']} {VERSION}" for target in MATRIX.bindings["csharp"].targets
         ]
 
+    def test_packagist_needs_every_package(self) -> None:
+        """One package of two is not a release."""
+        entry = MATRIX.registries["packagist"]._replace(packages=("goldziher/spikard", "goldziher/spikard-app"))
+        url = "https://repo.packagist.org/p2/goldziher/spikard.json"
+        served = json.dumps({"packages": {"goldziher/spikard": [{"version": f"v{VERSION}"}]}}).encode()
+        items = verify_registries.check_packagist(
+            lambda asked: served if asked == url else None, entry, VERSION, MATRIX
+        )
+        assert [item.name for item in items if not item.served] == [f"goldziher/spikard-app {VERSION}"]
+
     def test_an_old_version_is_not_the_tagged_one(self) -> None:
         """A registry that serves an earlier version fails, which is how the Kotlin package went missing."""
         index = "https://api.nuget.org/v3-flatcontainer/spikard/index.json"
@@ -564,33 +630,52 @@ class ReleaseReportTests(unittest.TestCase):
 class PlatformGemTests(unittest.TestCase):
     """The platform gem installs without Rust."""
 
-    def test_holds_the_extension_and_no_sources(self) -> None:
-        """The library sits where native.rb looks for it, and nothing is left to compile."""
+    def build(self, root: Path, abis: list[str], *versions: str) -> subprocess.CompletedProcess[str]:
+        """Package one stand-in extension for each ABI."""
+        package = shutil.copytree(ROOT / "packages/ruby", root / "package")
+        for abi in abis:
+            (root / "ext" / abi).mkdir(parents=True)
+            (root / "ext" / abi / "spikard_rb.so").write_text("library", encoding="utf-8")
+        command = [
+            "ruby",
+            str(SCRIPTS / "build_platform_gem.rb"),
+            "aarch64-linux-musl",
+            str(package / "spikard.gemspec"),
+            str(root / "ext"),
+            str(root / "out"),
+            *versions,
+        ]
+        return subprocess.run(command, capture_output=True, text=True, check=False)
+
+    def test_holds_every_extension_and_no_sources(self) -> None:
+        """Each library sits where native.rb looks for it, and nothing is left to compile."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            package = shutil.copytree(ROOT / "packages/ruby", root / "package")
-            (root / "spikard_rb.so").write_text("library", encoding="utf-8")
-            build = [
-                "ruby",
-                str(SCRIPTS / "build_platform_gem.rb"),
-                "aarch64-linux-musl",
-                str(package / "spikard.gemspec"),
-                str(root / "spikard_rb.so"),
-                str(root / "out"),
-            ]
-            subprocess.run(build, capture_output=True, check=True)
+            result = self.build(root, ["3.3.0", "3.4.0", "4.0.0"], "3.3", "3.4", "4.0")
+            assert result.returncode == 0, result.stderr
+            assert "found 3 extensions" in result.stdout
             (gem,) = (root / "out").glob("*.gem")
             read = (
                 "s = Gem::Package.new(ARGV[0]).spec;"
                 "puts JSON.generate([s.platform.to_s, s.extensions, s.files, s.dependencies.map(&:name),"
-                "RbConfig::CONFIG['ruby_version']])"
+                "s.required_ruby_version.to_s])"
             )
             command = ["ruby", "-rjson", "-rrubygems/package", "-e", read, str(gem)]
             output = subprocess.run(command, capture_output=True, text=True, check=True).stdout
-        platform, extensions, files, dependencies, abi = json.loads(output)
+        platform, extensions, files, dependencies, required = json.loads(output)
         assert (platform, extensions, dependencies) == ("aarch64-linux-musl", [], ["sorbet-runtime"])
-        assert f"lib/spikard_rb/{abi}/spikard_rb.so" in files
+        for abi in ("3.3.0", "3.4.0", "4.0.0"):
+            assert f"lib/spikard_rb/{abi}/spikard_rb.so" in files
+        assert ">= 3.3" in required
+        assert "< 4.1.dev" in required
         assert not [file for file in files if file.startswith("ext/")]
+
+    def test_a_missing_extension_fails(self) -> None:
+        """A gem without one of the versions is not built."""
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.build(Path(directory), ["3.4.0", "4.0.0"], "3.3", "3.4", "4.0")
+            assert result.returncode != 0
+            assert "expected 3 extensions" in result.stderr
 
 
 class VersionPinTests(unittest.TestCase):
