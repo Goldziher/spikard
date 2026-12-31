@@ -538,9 +538,8 @@ impl ParameterValidator {
                         let input = error.input.take();
                         (error, (raw_value, input))
                     });
-                    let errors = report::bounded(entries, |(raw_value, input)| match raw_value {
-                        Some(raw_value) => Rejected::Text(raw_value),
-                        None => Rejected::Json(input),
+                    let errors = report::bounded(entries, |(raw_value, input)| {
+                        raw_value.map_or(Rejected::Json(input), Rejected::Text)
                     });
                     Err(ValidationError { errors })
                 }

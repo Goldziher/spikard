@@ -185,10 +185,9 @@ pub fn bounded<R>(
         .into_iter()
         .map(|(mut detail, source)| {
             let value = rejected(&source);
-            detail.input = match &mut budget {
-                Some(budget) => value.copy_within(budget),
-                None => value.to_value(),
-            };
+            detail.input = budget
+                .as_mut()
+                .map_or_else(|| value.to_value(), |budget| value.copy_within(budget));
             detail
         })
         .collect()
@@ -334,9 +333,8 @@ mod tests {
             (detail(&text), (None, &value)),
             (detail("last"), (None, &value)),
         ];
-        let errors = bounded(entries, |(raw, value)| match raw {
-            Some(raw) => Rejected::Text(raw),
-            None => Rejected::Json(value),
+        let errors = bounded(entries, |(raw, value)| {
+            raw.map_or(Rejected::Json(value), Rejected::Text)
         });
         let inputs: Vec<&Value> = errors.iter().map(|error| &error.input).collect();
         // The third copy of the text does not fit beside the message.

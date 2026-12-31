@@ -192,9 +192,8 @@ impl SchemaValidator {
             let whole = (error.schema_path().as_str() == "/required").then_some(data);
             (self.describe(&error), (whole, error))
         });
-        report::bounded(entries, |(whole, error)| match whole {
-            Some(data) => Rejected::Json(data),
-            None => Rejected::Json(error.instance()),
+        report::bounded(entries, |(whole, error)| {
+            Rejected::Json(whole.unwrap_or_else(|| error.instance()))
         })
     }
 
