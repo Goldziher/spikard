@@ -210,6 +210,20 @@ def test_the_core_enforces_a_declared_constraint(client: Client, route: str) -> 
 
 
 @pytest.mark.parametrize(
+    ("route", "value"),
+    [
+        ("/nullable-minimum", 1),
+        ("/nullable-item-minimum", [1]),
+        ("/merged-item-bounds", [1]),
+    ],
+)
+def test_a_value_is_converted_before_a_nested_constraint_is_checked(client: Client, route: str, value: Any) -> None:
+    assert client.send("GET", f"{route}?value=0").status == 422
+    accepted = client.send("GET", f"{route}?value=1")
+    assert (accepted.status, accepted.json) == (200, {"value": value})
+
+
+@pytest.mark.parametrize(
     "annotation",
     [
         Annotated[int, Predicate(bool)],
@@ -246,6 +260,7 @@ def test_a_constraint_that_cannot_be_expressed_is_refused_at_registration(annota
         (list[Annotated[int, Ge(1)]] | None, None),
         (tuple[Annotated[int, Ge(1)], ...], None),
         (list[int], {"items": True}),
+        (Annotated[Any, msgspec.Meta(extra_json_schema={"anyOf": [True, {"type": "integer"}]})], None),
     ],
 )
 def test_a_constraint_is_checked_against_the_declared_schema(annotation: Any, declared: dict[str, Any] | None) -> None:

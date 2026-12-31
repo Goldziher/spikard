@@ -94,6 +94,25 @@ def msgspec_minimum(value: Annotated[int, msgspec.Meta(ge=1)]) -> dict[str, Any]
     return {"value": value}
 
 
+@app.get("/nullable-minimum")
+def nullable_minimum(value: int = Query(schema={"type": ["integer", "null"], "minimum": 1})) -> dict[str, Any]:  # noqa: B008
+    return {"value": value}
+
+
+@app.get("/nullable-item-minimum")
+def nullable_item_minimum(
+    value: list[Annotated[int, msgspec.Meta(ge=1, extra_json_schema={"type": ["integer", "null"]})]],
+) -> dict[str, Any]:
+    return {"value": value}
+
+
+@app.get("/merged-item-bounds")
+def merged_item_bounds(
+    value: Annotated[list[Annotated[int, Ge(1)]], msgspec.Meta(extra_json_schema={"items": {"maximum": 10}})],
+) -> dict[str, Any]:
+    return {"value": value}
+
+
 @app.get("/teapot")
 def teapot() -> Response:
     return Response(status_code=418, headers={"x-kind": "teapot"}, content="short and stout")

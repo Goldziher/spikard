@@ -82,16 +82,7 @@ def field_definition_to_json_schema(field: FieldDefinition, declared: dict[str, 
         ]
 
     elif field.is_non_string_sequence:
-        schema["type"] = "array"
-        if field.inner_types:
-            if any(_has_constraint(inner) for inner in field.inner_types[1:]):
-                raise ValueError("a constraint on a tuple item that the schema does not describe cannot be expressed")
-            items = declared.get("items")
-            schema["items"] = field_definition_to_json_schema(
-                field.inner_types[0], items if isinstance(items, dict) else None
-            )
-        else:
-            schema["items"] = {"type": "string"}
+        schema = _sequence_schema(field, declared)
 
     elif field.is_literal:
         schema["enum"] = list(field.args)
@@ -113,6 +104,20 @@ def field_definition_to_json_schema(field: FieldDefinition, declared: dict[str, 
     return _merge_schema(schema, declared)
 
 
+def _sequence_schema(field: FieldDefinition, declared: dict[str, Any]) -> dict[str, Any]:
+    """Return the schema of a sequence. Its items are described by the first type argument."""
+    if not field.inner_types:
+        return {"type": "array", "items": {"type": "string"}}
+
+    if any(_has_constraint(inner) for inner in field.inner_types[1:]):
+        raise ValueError("a constraint on a tuple item that the schema does not describe cannot be expressed")
+    items = _merge_schema(field.extra.get("json_schema", {}), declared).get("items")
+    return {
+        "type": "array",
+        "items": field_definition_to_json_schema(field.inner_types[0], items if isinstance(items, dict) else None),
+    }
+
+
 def _has_constraint(field: FieldDefinition) -> bool:
     """Return whether the field, or a type inside it, declares a constraint or a ``json_schema``."""
     if field.extra.keys() & (_CONSTRAINT_KEYWORDS.keys() | {"json_schema"}):
@@ -128,8 +133,10 @@ def _merge_schema(derived: dict[str, Any], declared: dict[str, Any]) -> dict[str
     return merged
 
 
-def _schema_types(schema: dict[str, Any]) -> set[str | None]:
+def _schema_types(schema: dict[str, Any] | bool) -> set[str | None]:
     """Return the types that a schema allows. ``None`` stands for a part that names no type."""
+    if isinstance(schema, bool):
+        return {None} if schema else set()
     if "type" in schema:
         declared = schema["type"]
         return set(declared) if isinstance(declared, list) else {declared}
@@ -208,4 +215,4 @@ def _apply_constraints(schema: dict[str, Any], constraints: dict[str, Any], decl
             raise ValueError(f"the constraint {name!r} does not apply to the type of the parameter")
         schema[target] = constraints[name]
 
-    schema.update(extra)
+    schema.update(_merge_schema(schema, extra))
