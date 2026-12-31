@@ -1,4 +1,6 @@
 ```php
+<?php
+
 /** The numbers to add. */
 final readonly class Numbers
 {
