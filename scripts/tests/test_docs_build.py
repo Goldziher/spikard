@@ -445,7 +445,9 @@ class DocsBuildTests(DocsTree):
         sys.path.insert(0, str(SCRIPT.parent))
         import docs_regions  # noqa: PLC0415
 
-        for text in ("<?php\n// region: app\nrun();\n// endregion\n", "// region: app\n<?php\n\nrun();\n// endregion\n"):
+        above = "<?php\n// region: app\nrun();\n// endregion\n"
+        inside = "// region: app\n<?php\n\nrun();\n// endregion\n"
+        for text in (above, inside):
             regions, problems = docs_regions.parse_regions("app.php", "php/hello", "php", text)
             assert not problems
             assert [region.code for region in regions] == ["<?php\n\nrun();\n"]
