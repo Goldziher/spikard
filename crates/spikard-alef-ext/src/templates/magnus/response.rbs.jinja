@@ -4,7 +4,7 @@ module Spikard
   end
 
   class Response
-    @headers: Hash[String, String]?
+    @changed_headers: Hash[String, String]?
 
     def initial_headers: () -> Hash[String, String]
   end

@@ -144,6 +144,13 @@ RSpec.describe Spikard do
     )
   end
 
+  it "replaces a cookie whose header name has another casing" do
+    response = Spikard::Response.new(headers: {"Set-Cookie" => "session=old"})
+    response.set_cookie("session", "new", false, false)
+
+    expect(response.headers).to(eq({"set-cookie" => "session=new"}))
+  end
+
   it "sends the header and the cookie that are set on a response" do
     response = request(:get, "/response")
 

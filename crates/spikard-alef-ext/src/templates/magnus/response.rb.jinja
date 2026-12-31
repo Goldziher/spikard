@@ -9,18 +9,20 @@ module Spikard
     alias_method :initial_headers, :headers
 
     def headers
-      (@headers || initial_headers).dup
+      (@changed_headers || initial_headers).dup
     end
 
     def set_header(key, value)
-      @headers = headers.merge(key => value)
+      @changed_headers = headers.merge(key => value)
       nil
     end
 
     # A cookie that is already in the response is replaced.
     def set_cookie(key, value, secure, http_only, max_age = nil, domain = nil, path = nil, same_site = nil)
       cookie = Native.cookie_header(key, value, secure, http_only, max_age, domain, path, same_site)
-      set_header("set-cookie", cookie)
+      others = headers.reject { |name, _| name.casecmp?("set-cookie") }
+      @changed_headers = others.merge("set-cookie" => cookie)
+      nil
     end
   end
 end

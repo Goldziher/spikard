@@ -12,6 +12,7 @@ defmodule Spikard.AppTest do
     JwtKeySource,
     RateLimitConfig,
     Request,
+    ResponseHeaders,
     ServerConfig
   }
 
