@@ -334,6 +334,17 @@ SUITES: dict[str, Suite] = {
             run.reports, lambda name: run.names.find(name.rpartition(".")[2], suffix="Test")
         ),
     ),
+    "kotlin": Suite(
+        directory="e2e/kotlin",
+        reports="build/test-results",
+        command=lambda run: [
+            *("gradle", "test", "--no-daemon"),
+            *(part for category in run.categories for part in ("--tests", f"dev.spikard.e2e.{pascal(category)}Test")),
+        ],
+        read=lambda run, _: read_junit(
+            run.reports, lambda name: run.names.find(name.rpartition(".")[2], suffix="Test")
+        ),
+    ),
     "csharp": Suite(
         directory="e2e/csharp",
         command=lambda run: [

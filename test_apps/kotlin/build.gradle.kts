@@ -1,4 +1,9 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.TimeUnit
 
 plugins {
     kotlin("jvm") version "2.5.0"
@@ -33,8 +38,63 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
+// The tests send their requests to HarnessMain, a server of the Kotlin package in its own process. SUT_URL names
+// it. MOCK_SERVER_URL keeps alef's MockServerListener from starting the mock server.
+var harness: Process? = null
+
+fun awaitHarness(
+    process: Process,
+    port: Int,
+    log: File,
+) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
+    while (process.isAlive && System.nanoTime() < deadline) {
+        try {
+            Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 100) }
+            return
+        } catch (_: IOException) {
+            Thread.sleep(50)
+        }
+    }
+    process.destroyForcibly()
+    throw GradleException("HarnessMain does not serve port $port:\n${log.readText()}")
+}
+
+val stopHarness =
+    tasks.register("stopHarness") {
+        doLast {
+            harness?.let {
+                it.destroy()
+                if (!it.waitFor(10, TimeUnit.SECONDS)) it.destroyForcibly()
+            }
+        }
+    }
+
 tasks.test {
     useJUnitPlatform()
+    finalizedBy(stopHarness)
+    // A result of an earlier run says nothing about the package as it is now.
+    outputs.upToDateWhen { false }
+    doFirst {
+        val port = ServerSocket(0).use { it.localPort }
+        val log = layout.buildDirectory.file("harness.log").get().asFile
+        log.parentFile.mkdirs()
+        val builder =
+            ProcessBuilder(
+                javaLauncher.get().executablePath.asFile.path,
+                "--enable-native-access=ALL-UNNAMED",
+                "-Djava.library.path=${System.getProperty("native.lib.path") ?: "${rootDir}/../../target/release"}",
+                "-cp",
+                classpath.asPath,
+                "dev.spikard.e2e.HarnessMain",
+            ).redirectErrorStream(true).redirectOutput(log)
+        builder.environment()["SPIKARD_SERVER_PORT"] = port.toString()
+        val process = builder.start()
+        harness = process
+        awaitHarness(process, port, log)
+        environment("SUT_URL", "http://127.0.0.1:$port")
+        environment("MOCK_SERVER_URL", "http://127.0.0.1:$port")
+    }
     val libPath = System.getProperty("native.lib.path") ?: "${rootDir}/../../target/release"
     systemProperty("java.library.path", libPath)
     systemProperty("jna.library.path", libPath)

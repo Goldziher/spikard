@@ -272,7 +272,7 @@ URL_FALLBACK = re.compile(
 )
 
 # The Java harness lies between the tests. It listens on the address in SUT_URL and sends no request. ~keep
-HARNESS_SOURCES = frozenset({"HarnessMain.java"})
+HARNESS_SOURCES = frozenset({"HarnessMain.java", "HarnessMain.kt"})
 
 
 def url_fallbacks(language: str, e2e: Path) -> list[str]:
