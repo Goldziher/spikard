@@ -133,10 +133,10 @@ description = "Run the HTTP server"
 run = "cargo run --package spikard-http"
 
 [tasks."scaffold:registry:check"]
-description = "Check that the registries serve the spikard dependency of every scaffolded project (needs network)"
+description = "Check that the registries have the spikard package of every scaffolded project (needs network)"
 run = [
   "cargo build --locked --package spikard-cli",
-  "python3 crates/spikard-cli/scripts/check_scaffold_registry.py target/debug/spikard",
+  "python3 crates/spikard-cli/scripts/check_scaffold_registry.py --names-only target/debug/spikard",
 ]
 
 [tasks."fixtures:parity"]
@@ -1049,6 +1049,7 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project python scripts/tests/test_rust_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
+  "uv run --no-project python scripts/tests/test_php_library.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_published_suite.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_tier_versions.py",

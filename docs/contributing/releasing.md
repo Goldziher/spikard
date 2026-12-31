@@ -42,7 +42,10 @@ succeeded.
    build again from the tagged commit: `cargo publish` packages the crates itself, and Maven Central needs signatures.
 5. **Verify.** Every registry must serve the version with every platform artifact, and the package must install and run.
 6. **Publish what depends on the GitHub release.** Hex, Packagist and the Go module tag come last because their packages
-   download files from the GitHub release. Between this stage and the next, those files are not available yet.
+   download files from the GitHub release. Between this stage and the next, those files are not available yet. The PHP
+   library of the same version is pushed in this stage, with its tag, to the read-only repository
+   [`Goldziher/spikard-app`](https://github.com/Goldziher/spikard-app)
+   ([ADR 0045](../adr/0045-publish-the-php-library-from-a-read-only-split-repository.md)).
 7. **GitHub release.** It is created as a draft with the changelog section of the version as its text, gets every file and
    `SHA256SUMS`, and becomes public.
 8. **After the release.** The Swift branch is written, and the remaining packages are installed and tested. For a stable
@@ -318,6 +321,11 @@ These registries have no trusted publishing that this pipeline can use. A mainta
 | `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Maven Central signatures | not recorded | not recorded |
 | `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN` | Packagist update | not recorded | not recorded |
 | `HOMEBREW_TOKEN` | Push to `Goldziher/homebrew-tap` | not recorded | not recorded |
+| `SPIKARD_APP_DEPLOY_KEY` | Push to `Goldziher/spikard-app` | not recorded | not recorded |
+
+`SPIKARD_APP_DEPLOY_KEY` is the private half of an SSH key without a passphrase. Its public half is a deploy key of
+`Goldziher/spikard-app` with write access, so the key can write to that repository only. Save it in the `release`
+environment.
 
 `mise run ci:workflows:check` fails when a publish workflow uses a secret that this page does not name.
 

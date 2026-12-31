@@ -284,6 +284,13 @@ fn build_app(
     Ok(app)
 }
 
+/// Raised in Elixir as `ArgumentError`.
+#[derive(rustler::NifException)]
+#[module = "ArgumentError"]
+struct ArgumentError {
+    message: String,
+}
+
 /// Parse the server configuration, or return the default when there is none.
 fn server_config(json: Option<&str>) -> NifResult<spikard::ServerConfig> {
     let Some(json) = json else {
@@ -291,7 +298,9 @@ fn server_config(json: Option<&str>) -> NifResult<spikard::ServerConfig> {
     };
     serde_json::from_str(json).map_err(|error| {
         let reason = invalid_option(json).unwrap_or_else(|| error.to_string());
-        rustler::Error::RaiseTerm(Box::new(format!("invalid server configuration: {reason}")))
+        rustler::Error::RaiseTerm(Box::new(ArgumentError {
+            message: format!("invalid server configuration: {reason}"),
+        }))
     })
 }
 

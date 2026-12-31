@@ -440,6 +440,18 @@ class DocsBuildTests(DocsTree):
         assert self.read(SNIPPET) == code
         assert self.read("README.md") == f"<badge>\n`example.com/go`\n\n{code}"
 
+    def test_php_region_gets_the_opening_tag(self) -> None:
+        """A snippet saved as a file runs as PHP, also when the tag stands above the marker."""
+        sys.path.insert(0, str(SCRIPT.parent))
+        import docs_regions  # noqa: PLC0415
+
+        above = "<?php\n// region: app\nrun();\n// endregion\n"
+        inside = "// region: app\n<?php\n\nrun();\n// endregion\n"
+        for text in (above, inside):
+            regions, problems = docs_regions.parse_regions("app.php", "php/hello", "php", text)
+            assert not problems
+            assert [region.code for region in regions] == ["<?php\n\nrun();\n"]
+
     def test_hand_typed_block_fails(self) -> None:
         """A block typed into a guide is reported, also in a quote, a list or a tab."""
         for opening, prefix in (("```python", ""), ("~~~ py", ""), ("> ```python", "> "), ("- ```rust", "  ")):

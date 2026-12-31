@@ -146,6 +146,10 @@ nav = [
     { "ADR 0040 - Gate pull requests on callgrind instruction counts" = "adr/0040-gate-pull-requests-on-callgrind-instruction-counts.md" },
     { "ADR 0041 - Keep SQL to HTTP as schema extraction" = "adr/0041-keep-sql-to-http-as-schema-extraction.md" },
     { "ADR 0042 - Require Java 25 without preview features" = "adr/0042-require-java-25-without-preview-features.md" },
+    { "ADR 0043 - Limit open server connections by default" = "adr/0043-limit-open-server-connections-by-default.md" },
+    { "ADR 0044 - Require explicit origins for cross-origin WebSockets" = "adr/0044-require-explicit-origins-for-cross-origin-websockets.md" },
+    { "ADR 0045 - Publish the PHP library from a read-only split repository" = "adr/0045-publish-the-php-library-from-a-read-only-split-repository.md" },
+    { "ADR 0047 - Link the Go native library dynamically only" = "adr/0047-link-the-go-native-library-dynamically-only.md" },
   ] },
 
   { "Troubleshooting" = "troubleshooting.md" },

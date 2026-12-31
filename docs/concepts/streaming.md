@@ -10,6 +10,12 @@ The Rust core serves HTTP, WebSocket and SSE from one server.
   every client gets all events. The server sends a keep-alive comment every 15 seconds.
 - **Streamed response bodies**: a Rust `Handler` can build its body from a stream of byte chunks.
 
+## Origins of WebSocket handshakes
+
+A WebSocket route accepts pages of its own origin only. To accept others, list them in
+`WebSocketConfig::allowed_origins`, or give the route a CORS policy that lists them. A CORS policy of `*` is not taken
+over; see [Server settings](../guides/configuration.md#server-settings).
+
 ## Validation
 
 `WebSocketRoute::schemas` and `SseRoute::schemas` take JSON Schemas, and `from_asyncapi` takes them from an AsyncAPI

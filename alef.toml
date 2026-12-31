@@ -651,6 +651,7 @@ export interface RouteOptions<Body = unknown, Query = QueryParams, Params = Path
 #### RouteMiddleware
 
 Middleware and security settings of one route. Each overrides the server-wide setting.
+An unknown name or a value of another type is a `TypeError` when the route is registered.
 
 ```typescript
 export interface RouteMiddleware {
@@ -883,7 +884,7 @@ route<Query = QueryParams, Params = PathParams, Content = unknown>(
 
 #### App.config()
 
-Set the server configuration.
+Set the server configuration. An unknown setting or a value of another type is a `TypeError`.
 
 ```typescript
 config(config: ServerConfig): this
@@ -1624,8 +1625,9 @@ The server stops with its supervisor and not on a signal, whatever `handle_signa
 Run the HTTP server until it stops.
 
 Returns `:ok` after SIGINT or SIGTERM, when `handle_signals` of `Spikard.ServerConfig` is set. Returns
-`{:error, reason}` when the server cannot start or fails. Raises `ErlangError` when an option of the
-server configuration is invalid; the message names the option.
+`{:error, reason}` when the server cannot start or fails, also when it refuses a configuration value, such
+as a `trusted_proxies` entry that is not an address. Raises `ArgumentError` when the server configuration
+has an unknown option or a value of the wrong type; the message names the option.
 
 When the calling process dies, the server closes its port and waits up to 30 seconds for the open
 requests before it ends them.
@@ -2144,10 +2146,12 @@ Registers a handler for the route that `builder` describes.
 - `handler`: receives the request as JSON and returns the response as JSON
 - `builder`: the route. The app copies it, so the caller still closes it.
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int registerAppRoute(final Callable handler, final RouteBuilder builder)
+public App registerAppRoute(final Callable handler, final RouteBuilder builder)
 ```
 
 #### App.get()
@@ -2159,10 +2163,12 @@ Registers a handler for GET requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int get(final String path, final Callable handler)
+public App get(final String path, final Callable handler)
 ```
 
 #### App.post()
@@ -2174,10 +2180,12 @@ Registers a handler for POST requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int post(final String path, final Callable handler)
+public App post(final String path, final Callable handler)
 ```
 
 #### App.put()
@@ -2189,10 +2197,12 @@ Registers a handler for PUT requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int put(final String path, final Callable handler)
+public App put(final String path, final Callable handler)
 ```
 
 #### App.patch()
@@ -2204,10 +2214,12 @@ Registers a handler for PATCH requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int patch(final String path, final Callable handler)
+public App patch(final String path, final Callable handler)
 ```
 
 #### App.delete()
@@ -2219,10 +2231,12 @@ Registers a handler for DELETE requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int delete(final String path, final Callable handler)
+public App delete(final String path, final Callable handler)
 ```
 
 #### App.head()
@@ -2234,10 +2248,12 @@ Registers a handler for HEAD requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int head(final String path, final Callable handler)
+public App head(final String path, final Callable handler)
 ```
 
 #### App.options()
@@ -2249,10 +2265,12 @@ Registers a handler for OPTIONS requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int options(final String path, final Callable handler)
+public App options(final String path, final Callable handler)
 ```
 
 #### App.connect()
@@ -2264,10 +2282,12 @@ Registers a handler for CONNECT requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int connect(final String path, final Callable handler)
+public App connect(final String path, final Callable handler)
 ```
 
 #### App.trace()
@@ -2279,10 +2299,12 @@ Registers a handler for TRACE requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int trace(final String path, final Callable handler)
+public App trace(final String path, final Callable handler)
 ```
 
 #### App.run()
@@ -2473,7 +2495,7 @@ public fun options(path: String, options: RouteOptions = { this }, handler: Rout
 
 Registers `handler` for `method` and `path`.
 
-**Throws:** `IllegalStateException` if the server rejects the route
+**Throws:** `IllegalStateException` if the server rejects the route, with the reason in its message
 
 ```kotlin
 public fun route(method: Method, path: String, options: RouteOptions = { this }, handler: RouteHandler)
@@ -2492,8 +2514,12 @@ Every C# program starts here: create the application, register a handler for eac
 Collects routes and configuration, then runs one server.
 
 A handler that throws a `SpikardHttpException` answers with its problem. Any other
-exception answers with a 500 problem that does not carry the message. The token of a handler is
-cancelled when the client disconnects or the request times out. An App is safe for concurrent use.
+exception answers with a 500 problem that does not carry the message, and is written to
+`System.Diagnostics.Trace`. An App is safe for concurrent use.
+
+Each request in flight holds a thread of the native library until the task of its handler ends. The
+library does not report that a client disconnected or that a request timed out, so the token of a
+handler is cancelled only once the server has stopped and can no longer send its response.
 
 A complete program:
 
@@ -2783,6 +2809,11 @@ this function copies its value, so free the handle afterwards.
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
 
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
+
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
 freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -2817,6 +2848,11 @@ function copies it.
 `callback` answers one request: it takes `context` and the request as JSON, and returns the
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
+
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
 
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
@@ -2853,6 +2889,11 @@ function copies it.
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
 
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
+
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
 freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -2887,6 +2928,11 @@ function copies it.
 `callback` answers one request: it takes `context` and the request as JSON, and returns the
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
+
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
 
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
@@ -2923,6 +2969,11 @@ function copies it.
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
 
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
+
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
 freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -2957,6 +3008,11 @@ function copies it.
 `callback` answers one request: it takes `context` and the request as JSON, and returns the
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
+
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
 
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
@@ -2993,6 +3049,11 @@ function copies it.
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
 
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
+
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
 freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -3027,6 +3088,11 @@ function copies it.
 `callback` answers one request: it takes `context` and the request as JSON, and returns the
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
+
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
 
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
@@ -3063,6 +3129,11 @@ function copies it.
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
 
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
+
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
 freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -3097,6 +3168,11 @@ function copies it.
 `callback` answers one request: it takes `context` and the request as JSON, and returns the
 response as JSON, or null for a failure. Several threads can call it at the same time.
 `response_free` releases a response that `callback` returned.
+
+The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+you keep, and do not free or change it.
 
 `context_free` releases `context` and can be null. The library calls it exactly once for each call
 of this function, also when the function fails: after the server has stopped or the application is
@@ -3590,6 +3666,27 @@ module_name = "Spikard"
 package_name = "Spikard"
 min_macos_version = "13.0"
 min_ios_version = "16.0"
+# The core rejects unknown keys of these types. Without this list alef makes their Swift decoders strict too, and
+# gives each type that Swift cannot express strictly an opaque handle instead of a struct. The Swift `...FromJson`
+# helpers of these types therefore ignore unknown keys. ~keep
+lenient_serde_types = [
+  "AsyncApiConfig",
+  "BackgroundTaskConfig",
+  "CompressionConfig",
+  "ContactInfo",
+  "CorsConfig",
+  "HealthConfig",
+  "HstsConfig",
+  "JsonRpcConfig",
+  "LicenseInfo",
+  "OpenApiConfig",
+  "SecurityHeadersConfig",
+  "ServerConfig",
+  "ServerInfo",
+  "SseConfig",
+  "StaticFilesConfig",
+  "WebSocketConfig",
+]
 
 [crates.swift.extra_dependencies]
 spikard-core = { path = "../../../crates/spikard-core" }
