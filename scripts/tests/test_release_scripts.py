@@ -426,6 +426,16 @@ class VerifyRegistriesTests(unittest.TestCase):
             f"Spikard.runtime.{target.names['nuget']} {VERSION}" for target in MATRIX.bindings["csharp"].targets
         ]
 
+    def test_packagist_needs_every_package(self) -> None:
+        """One package of two is not a release."""
+        entry = MATRIX.registries["packagist"]._replace(packages=("goldziher/spikard", "goldziher/spikard-app"))
+        url = "https://repo.packagist.org/p2/goldziher/spikard.json"
+        served = json.dumps({"packages": {"goldziher/spikard": [{"version": f"v{VERSION}"}]}}).encode()
+        items = verify_registries.check_packagist(
+            lambda asked: served if asked == url else None, entry, VERSION, MATRIX
+        )
+        assert [item.name for item in items if not item.served] == [f"goldziher/spikard-app {VERSION}"]
+
     def test_an_old_version_is_not_the_tagged_one(self) -> None:
         """A registry that serves an earlier version fails, which is how the Kotlin package went missing."""
         index = "https://api.nuget.org/v3-flatcontainer/spikard/index.json"
