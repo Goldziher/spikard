@@ -120,7 +120,7 @@ openrpc/python/models.py 145 4962931dd5f013cd
 openrpc/python/routes.py 326 a530acb8fd80ccf4
 openrpc/ruby/handlers.rb 69 4749f2dc15fee3f1
 openrpc/ruby/models.rb 150 c256f6e4530ed24d
-openrpc/ruby/routes.rb 218 bdae5e8faf338e9f
+openrpc/ruby/routes.rb 222 3eb46ec86277e40a
 openrpc/rust/handlers.rs 30 2d46d548e3c5d355
 openrpc/rust/mod.rs 8 7f5dfbdc5b0bbcaa
 openrpc/rust/models.rs 236 7e91ce3b920816d5
