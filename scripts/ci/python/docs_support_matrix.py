@@ -12,7 +12,7 @@ mutation_check.py, when that file is there. A category whose tests pass without 
 `check` fails when the declared tier of a binding is higher than the matrix shows: a member of the tier's feature set
 is not exported, or a fixture category in it has no green result from a suite that drives the binding (ADR 0026, 0034).
 The C ABI has no generated suite: its category is green when the C smoke test passed and the suites of the bindings that
-call the same exports are green (ADR 0043).
+call the same exports are green (ADR 0046).
 
 docs_support_matrix.toml says what to look for. The other sources are:
 - docs/reference/api-<language>.md, which alef writes from its API model after the exclusions in alef.toml, and the

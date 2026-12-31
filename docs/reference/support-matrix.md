@@ -47,7 +47,7 @@ a tier.
 
 The C ABI has no generated suite, because Go and C# call the same exports. A category of the C ABI passes when the C
 smoke test passed and the category passes in the Go suite and in the C# suite of the same run
-([ADR 0043](../adr/0043-count-the-c-smoke-test-with-the-go-and-csharp-suites-for-the-c-abi.md)). Otherwise its cell names
+([ADR 0046](../adr/0046-count-the-c-smoke-test-with-the-go-and-csharp-suites-for-the-c-abi.md)). Otherwise its cell names
 what is missing. The smoke test does not run the fixtures, and the [mutation check](#mutation-check) does not cover it.
 
 - **pass**: every test of the category passed. "pass (4 of 6)" means that the suite cannot run two of the fixtures.

@@ -497,7 +497,7 @@ jobs:
           fi
 
       # ~keep The C ABI has no generated suite. The support matrix counts this test together with the Go and C# suites
-      # ~keep (ADR 0043), so it runs next to them, against the library they load.
+      # ~keep (ADR 0046), so it runs next to them, against the library they load.
       - name: Call the C ABI from a C program
         if: ${{ !cancelled() && matrix.language == 'go' }}
         env:

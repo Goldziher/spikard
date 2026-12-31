@@ -33,7 +33,7 @@ fn render_harness_main(e2e_config: &E2eConfig, package: &str) -> Result<String> 
     )?;
     let ctx = context! {
         package => package,
-        host => e2e_config.harness.host,
+        host => e2e_config.harness.host.as_str(),
         port => e2e_config.harness.port,
     };
     Ok(env.get_template("kotlin/harness_main.jinja")?.render(ctx)?)
