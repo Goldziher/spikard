@@ -151,14 +151,12 @@ number = 41
 status = "accepted"
 blake3 = "dd2de4093019b4c8489f0c9630ad4cbbddfea3650ac164146452c22ce27df46c"
 
-<<<<<<< HEAD
 [adrs."docs/adr/0045-publish-the-php-library-from-a-read-only-split-repository.md"]
 number = 45
 status = "accepted"
 blake3 = "e697775531c4a7fa21b474064088285b9f92e9b43787a811fdb141bbfa362b55"
-=======
+
 [adrs."docs/adr/0047-link-the-go-native-library-dynamically-only.md"]
 number = 47
 status = "accepted"
 blake3 = "687a2c285555c9b9e6b03ec1d1d7d11d699b45c02f501cb7b5e5cba3e5e2e6a3"
->>>>>>> origin/main

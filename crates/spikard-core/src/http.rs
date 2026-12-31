@@ -96,6 +96,7 @@ impl std::str::FromStr for Method {
 
 /// CORS configuration for a route
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CorsConfig {
     pub allowed_origins: Vec<String>,
     pub allowed_methods: Vec<String>,
@@ -282,6 +283,7 @@ impl Default for RouteMetadata {
 
 /// Compression configuration shared across runtimes
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CompressionConfig {
     /// Enable gzip compression
     #[serde(default = "default_true")]
