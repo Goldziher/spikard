@@ -45,10 +45,17 @@ RSpec.describe Spikard::Query do
       "a plain value" => [{limit: 1}, "/items", /must be a Spikard::Query/],
       "a Path that the path does not name" => [{limit: Spikard::Path.new}, "/items", /does not name it/],
       "a query value with the name of a path parameter" => [{id: Spikard::Query.new}, "/{id}", /parameter of that name/],
-      "a header alias with an underscore" => [{api_key: Spikard::Header.new(header_alias: "a_b")}, "/", /cannot contain _/],
+      "a header alias with an underscore" => [
+        {api_key: Spikard::Header.new(header_alias: "a_b")},
+        "/",
+        /cannot contain _/
+      ],
       "two values with one name" => [{api_key: Spikard::Header.new(header_alias: "Limit")}, "/", /both read/],
-      "a converter and a schema without a type" =>
-        [{id: Spikard::Path.new(schema: {minimum: 1})}, "/{id:int}", /must state its type/]
+      "a converter and a schema without a type" => [
+        {id: Spikard::Path.new(schema: {minimum: 1})},
+        "/{id:int}",
+        /must state its type/
+      ]
     }.each do |form, (params, path, message)|
       it "rejects #{form}" do
         expect { bindings(params, path: path) }.to(raise_error(ArgumentError, message))
