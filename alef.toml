@@ -651,6 +651,7 @@ export interface RouteOptions<Body = unknown, Query = QueryParams, Params = Path
 #### RouteMiddleware
 
 Middleware and security settings of one route. Each overrides the server-wide setting.
+An unknown name or a value of another type is a `TypeError` when the route is registered.
 
 ```typescript
 export interface RouteMiddleware {
@@ -883,7 +884,7 @@ route<Query = QueryParams, Params = PathParams, Content = unknown>(
 
 #### App.config()
 
-Set the server configuration.
+Set the server configuration. An unknown setting or a value of another type is a `TypeError`.
 
 ```typescript
 config(config: ServerConfig): this

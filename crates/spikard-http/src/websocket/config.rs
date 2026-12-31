@@ -37,8 +37,8 @@ pub struct WebSocketConfig {
     /// no limit.
     pub max_connections: Option<u32>,
     /// Origins of the pages that may connect, for example `https://app.example.com`; `*` accepts every page. Any
-    /// other page gets 403. `None` is the CORS policy, or the same origin if there is none. A client that sends no
-    /// `Origin` header, which is any client but a browser, is always accepted.
+    /// other page gets 403. `None` is the origins that the CORS policy lists, or the same origin if there is no policy
+    /// or it has `*`. A client that sends no `Origin` header, which is any client but a browser, is always accepted.
     pub allowed_origins: Option<Vec<String>>,
     /// Subprotocols that the server speaks, the preferred one first. A client that offers none of them is still
     /// accepted, without a subprotocol.

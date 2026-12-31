@@ -2436,6 +2436,26 @@ uint32_t spikard_rate_limit_config_max_keys(SpikardHandle handle);
 int32_t spikard_rate_limit_config_has_max_keys(SpikardHandle handle);
 
 /**
+ * Get the `ipv6_prefix_length` field from a `RateLimitConfig`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+uint8_t spikard_rate_limit_config_ipv6_prefix_length(SpikardHandle handle);
+
+/**
+ * Report whether the `ipv6_prefix_length` field on a `RateLimitConfig` is `Some`.
+ *
+ * `spikard_rate_limit_config_ipv6_prefix_length` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+int32_t spikard_rate_limit_config_has_ipv6_prefix_length(SpikardHandle handle);
+
+/**
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
  * freed with the appropriate free function.
  */
