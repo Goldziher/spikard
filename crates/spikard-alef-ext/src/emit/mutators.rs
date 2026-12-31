@@ -357,7 +357,11 @@ mod tests {
     }
 
     fn alef_output(api: &ApiSurface, language: Language) -> Vec<GeneratedFile> {
-        let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
+        let mut config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
+        // The test surface has none of the types that `lenient_serde_types` names. Alef rejects such a name.
+        if let Some(swift) = config.swift.as_mut() {
+            swift.lenient_serde_types.clear();
+        }
         try_get_backend(language)
             .unwrap()
             .generate_bindings(api, &config)
