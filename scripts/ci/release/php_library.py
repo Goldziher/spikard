@@ -1,4 +1,4 @@
-"""Build the PHP library package from packages/php, and push it to its read-only repository (ADR 0043).
+"""Build the PHP library package from packages/php, and push it to its read-only repository (ADR 0045).
 
 usage: php_library.py build 1.2.3 DIRECTORY
        php_library.py push 1.2.3 REMOTE
