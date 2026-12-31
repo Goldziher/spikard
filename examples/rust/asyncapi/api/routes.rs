@@ -37,7 +37,8 @@ pub trait ChatHandler: Send + 'static {
     /// keep a clone of it.
     fn on_message(&mut self, socket: &WebSocketSender, message: Value) -> impl Future<Output = Option<ChatMessage>> + Send;
 
-    /// Called once when the connection is over, whatever ended it.
+    /// Called once when the connection is over, whatever ended it. It is not called when the upgrade fails and no
+    /// connection opens. The value is dropped then, so release in `Drop` what the factory acquired.
     fn on_close(&mut self, _reason: CloseReason) -> impl Future<Output = ()> + Send {
         async {}
     }

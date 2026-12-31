@@ -10,7 +10,7 @@ asyncapi/chat-service/ruby/routes.rb 25 fb761139fc7ae80f
 asyncapi/chat-service/rust/handlers.rs 37 e07aac0a4d2b31e7
 asyncapi/chat-service/rust/mod.rs 10 c937401d3947f7ef
 asyncapi/chat-service/rust/models.rs 239 e65abbd89bbfd1f0
-asyncapi/chat-service/rust/routes.rs 147 05896458ebc13fa0
+asyncapi/chat-service/rust/routes.rs 148 3cba720df4f69c6c
 asyncapi/chat-service/rust/tests.rs 38 fac632ea8966356d
 asyncapi/chat-service/typescript/channels.test.ts 28 d93d52950b709b95
 asyncapi/chat-service/typescript/handlers.ts 55 29d8a647a3305929
@@ -117,10 +117,10 @@ openrpc/php/Routes.php 263 1258686030fc7367
 openrpc/python/__init__.py 2 f5427be3e642fc9c
 openrpc/python/handlers.py 72 a97ea0b5faafac75
 openrpc/python/models.py 145 4962931dd5f013cd
-openrpc/python/routes.py 305 3e1eaa6c5d8480b5
+openrpc/python/routes.py 326 a530acb8fd80ccf4
 openrpc/ruby/handlers.rb 69 4749f2dc15fee3f1
 openrpc/ruby/models.rb 150 c256f6e4530ed24d
-openrpc/ruby/routes.rb 216 1b76367e0a7b3995
+openrpc/ruby/routes.rb 218 bdae5e8faf338e9f
 openrpc/rust/handlers.rs 30 2d46d548e3c5d355
 openrpc/rust/mod.rs 8 7f5dfbdc5b0bbcaa
 openrpc/rust/models.rs 236 7e91ce3b920816d5
