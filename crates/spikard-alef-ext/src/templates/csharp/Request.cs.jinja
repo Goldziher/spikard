@@ -41,7 +41,8 @@ public sealed class Request
             .EnumerateObject()
             .ToDictionary(param => param.Name, param => Texts(param.Value), StringComparer.Ordinal)
             .AsReadOnly();
-        Cookies = Strings(root.GetProperty("cookies"));
+        // The `cookies` member keeps the last cookie of a name.
+        Cookies = ParseCookies(Headers.GetValueOrDefault("cookie") ?? []);
 
         var raw = root.GetProperty("raw_body");
         _body = raw.ValueKind == JsonValueKind.Null
@@ -166,4 +167,19 @@ public sealed class Request
 
     private static ReadOnlyDictionary<string, string> Strings(JsonElement map) =>
         map.EnumerateObject().ToDictionary(member => member.Name, member => Text(member.Value)).AsReadOnly();
+
+    private static ReadOnlyDictionary<string, string> ParseCookies(IEnumerable<string> headers)
+    {
+        var cookies = new Dictionary<string, string>();
+        var pairs = headers
+            .SelectMany(header => header.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .Select(pair => pair.Split('=', 2))
+            .Where(pair => pair.Length == 2);
+        foreach (var pair in pairs)
+        {
+            // The first cookie of a name has the most specific path (RFC 6265, section 5.4).
+            cookies.TryAdd(pair[0], pair[1].Trim('"'));
+        }
+        return cookies.AsReadOnly();
+    }
 }

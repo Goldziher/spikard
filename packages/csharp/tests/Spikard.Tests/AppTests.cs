@@ -89,7 +89,7 @@ public sealed class AppTests
         using var client = await StartAsync(app);
         using var message = new HttpRequestMessage(HttpMethod.Post, "/items/7?tag=a&tag=b&text=x+y%26z");
         message.Headers.Add("x-trace", "t1");
-        message.Headers.Add("Cookie", "session=s1; other=o");
+        message.Headers.Add("Cookie", "session=s1; other=o; session=root");
         message.Content = new StringContent("plain text", Encoding.UTF8, "text/plain");
 
         using var response = await client.SendAsync(message);
