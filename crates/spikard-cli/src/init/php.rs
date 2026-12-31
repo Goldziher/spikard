@@ -22,8 +22,8 @@ impl ProjectScaffolder for PhpScaffolder {
         ));
 
         files.push(ScaffoldedFile::new(
-            PathBuf::from("phpstan.neon"),
-            self.generate_phpstan_neon(),
+            PathBuf::from("mago.toml"),
+            self.generate_mago_toml(),
         ));
 
         files.push(ScaffoldedFile::new(
@@ -83,7 +83,7 @@ impl PhpScaffolder {
   }},
   "require-dev": {{
     "phpunit/phpunit": "^12.5 || ^13.5",
-    "phpstan/phpstan": "^2.4"
+    "carthage-software/mago": "^1.74"
   }},
   "autoload": {{
     "psr-4": {{
@@ -99,24 +99,26 @@ impl PhpScaffolder {
   "scripts": {{
     "serve": "php bin/server.php",
     "test": "vendor/bin/phpunit --configuration phpunit.xml",
-    "phpstan": "vendor/bin/phpstan analyse --configuration phpstan.neon"
+    "analyse": "vendor/bin/mago analyze"
   }}
 }}
 "#
         )
     }
 
-    fn generate_phpstan_neon(&self) -> String {
-        r"parameters:
-  level: max
-  paths:
-    - src
-    - tests
-  treatPhpDocTypesAsCertain: false
-  ignoreErrors:
-    - identifier: missingType.iterableValue
-      reportUnmatched: false
-"
+    fn generate_mago_toml(&self) -> String {
+        r#"version = "1"
+php-version = "8.3"
+
+[source]
+paths = ["src", "tests"]
+includes = ["vendor"]
+
+[analyzer]
+check-missing-type-hints = true
+check-closure-missing-type-hints = true
+find-overly-wide-return-types = true
+"#
         .to_string()
     }
 
@@ -302,7 +304,7 @@ composer test
 ## Static Analysis
 
 ```bash
-composer phpstan
+composer analyse
 ```
 
 ## Next Steps
@@ -336,17 +338,13 @@ mod tests {
     }
 
     #[test]
-    fn test_php_scaffolder_generates_phpstan_config() {
-        let scaffolder = PhpScaffolder;
-        let content = scaffolder.generate_phpstan_neon();
+    fn test_php_scaffolder_generates_mago_config() {
+        let content = PhpScaffolder.generate_mago_toml();
 
-        assert!(content.contains("level: max"));
-        assert!(content.contains("- src"));
-        assert!(content.contains("- tests"));
-        assert!(
-            !content.contains("checkMissingIterableValueType"),
-            "PHPStan 2 rejects a configuration with this parameter"
-        );
+        assert!(content.contains("paths = [\"src\", \"tests\"]"));
+        assert!(content.contains("includes = [\"vendor\"]"));
+        assert!(content.contains("check-missing-type-hints = true"));
+        assert!(!content.contains("ignore"));
     }
 
     #[test]

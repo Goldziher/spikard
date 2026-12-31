@@ -246,6 +246,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Changed
 
+- PHP projects are analysed with [Mago](https://github.com/carthage-software/mago) in place of PHPStan. `spikard init` writes `mago.toml` and a `composer analyse` script instead of `phpstan.neon` and `composer phpstan`, and `spikard doctor` runs `mago analyze` when there is a `mago.toml`; it no longer runs PHPStan.
 - The rate limiter gives the IPv6 addresses of one /64 network one bucket, and an IPv4-mapped IPv6 address the bucket of its IPv4 address. `RateLimitConfig::ipv6_prefix_length` changes the length of the prefix; a length outside 1 to 128 stops the server at startup.
 
 - `spikard validate-asyncapi` is deprecated and hidden: use `spikard validate asyncapi`. It reports the version that the document names, not always `3.0.0`.
