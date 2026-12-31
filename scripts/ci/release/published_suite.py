@@ -326,13 +326,12 @@ APPS: dict[str, App] = {
     "kotlin": App(
         "kotlin",
         "dev.spikard:spikard-kotlin",
-        CONTRACT,
+        REAL,
         lambda _: [],
         gradle("dev.spikard:spikard-kotlin", "testRuntimeClasspath"),
         lambda _: ["./gradlew", "test"],
         package_tests.read_junit,
         reports="build/test-results",
-        mock_server=True,
     ),
     "kotlin_android": App(
         "kotlin_android",

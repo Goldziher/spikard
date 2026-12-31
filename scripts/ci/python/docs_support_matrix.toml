@@ -190,7 +190,11 @@ page = "api-csharp.md"
 app = ["packages/csharp/src/Spikard/AppService.cs"]
 suite = "csharp"
 
+# The C ABI has no generated suite. Go and C# call its exports, so their suites and the C smoke test stand for one
+# (ADR 0046). ~keep
 [bindings.ffi]
+smoke = "ffi"
+suites = ["go", "csharp"]
 page = "api-c.md"
 app = ["crates/spikard-ffi/include/spikard.h"]
 

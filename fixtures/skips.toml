@@ -424,9 +424,15 @@ reason = "alef serves the files with a plain tower-http ServeDir instead of the 
 
 [[skip]]
 fixtures = ["static_file_server_hides_dotfile", "static_file_server_hides_well_known_by_default"]
-languages = ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"]
+languages = ["csharp", "dart", "elixir", "go", "java", "kotlin", "node", "php", "python", "ruby", "swift"]
 how = "omitted"
 reason = "The harness cannot serve static files (binding-gaps.json), and an unknown path answers the same 404, so the test would pass without the feature."
+
+[[skip]]
+fixtures = ["static_file_server_hides_dotfile", "static_file_server_hides_well_known_by_default"]
+languages = ["kotlin_android"]
+how = "skipped"
+reason = "alef applies the skip that the fixtures give `kotlin` to kotlin_android too. The mock server of this contract suite cannot test the dotfile rule."
 
 [[skip]]
 fixtures = ["20_content_length_mismatch"]

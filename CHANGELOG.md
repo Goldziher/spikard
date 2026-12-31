@@ -412,6 +412,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 ### Internal
 
 - A pull request fails when a registry has no package with the name that `spikard init` writes as a dependency. The exact version is checked after a release. ([#469](https://github.com/Goldziher/spikard/issues/469))
+- The Kotlin e2e suite starts a server through the `spikard-kotlin` package and no longer uses the mock server.
+- The tier check counts the C smoke test, together with the Go and C# suites, for the C ABI.
 - Every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
   - `expected_response` is read by the test assertion only. The generated harnesses no longer return it, so they no longer pass on responses the framework never produced.
   - A fixture that needs a feature outside its `handler` block names it in `features`.
