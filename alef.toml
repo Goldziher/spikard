@@ -2492,8 +2492,12 @@ Every C# program starts here: create the application, register a handler for eac
 Collects routes and configuration, then runs one server.
 
 A handler that throws a `SpikardHttpException` answers with its problem. Any other
-exception answers with a 500 problem that does not carry the message. The token of a handler is
-cancelled when the client disconnects or the request times out. An App is safe for concurrent use.
+exception answers with a 500 problem that does not carry the message, and is written to
+`System.Diagnostics.Trace`. An App is safe for concurrent use.
+
+Each request in flight holds a thread of the native library until the task of its handler ends. The
+library does not report that a client disconnected or that a request timed out, so the token of a
+handler is cancelled only once the server has stopped and can no longer send its response.
 
 A complete program:
 

@@ -40,6 +40,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Removed `SseEvent` from every binding. No binding could register a Server-Sent Events route with it; `TestingSseEvent` stays. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#sseevent-in-bindings))
 - Python: `StaticFilesConfig` is a frozen dataclass instead of the native class, like the other configuration types. It has no `to_json` method. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#python-static-files-configuration))
 - PHP: the application class is `Spikard\App`, which Composer loads from the library in `packages/php`. The global class `App`, the directory `packages/php/spikard` and the extension class `Spikard\Php\App` are gone. The methods `registerGraphqlRoute` and `registerGraphqlSdlRoute` of that class have no replacement; their routes were never served. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#php-application-class))
+- Node: `App` throws a `TypeError` that names the option for an unknown route option or server setting, also in nested objects, and for a value of the wrong type. `config` took other names, such as `max_body_size`, and passed them on. Route options and settings that 0.17.2 and earlier ignored, `jwtAuth` among them, now apply, so check the ones your application sets. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#node-route-options-and-server-configuration))
 - Node: the types of `@spikard/node` describe the `App` that runs, and `@spikard/node/service` has its own types. `RouteBuilder` is declared with its constructor, `new RouteBuilder(method, path)`. An unknown route option throws. The core now checks a body against the input side of its zod schema, so fields with a default are optional and unknown keys are dropped instead of rejected. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#node-application-types))
 - Elixir: handlers receive a `Spikard.Request` instead of a `Spikard.Conn`. Its `raw_body` is a binary; it was a list of integers. `Spikard.App.new/1` ignored its options; it now takes only `config`. Every public function of `Spikard.App` and `Spikard.Request` has a typespec. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#elixir-handlers))
 - Elixir: removed `Spikard.App.get_decorator/2` and the other `*_decorator` functions. Use `Spikard.App.get/3` and the other verb functions. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#elixir-handlers))
@@ -162,6 +163,9 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Rust (`unstable-grpc`): removed `GrpcHandler::rpc_mode`. `GrpcService::method` sets the mode. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#grpc-in-rust))
 - `ServerConfig::enable_http_trace` and the trace layer of tower-http are gone. The server opens one `tracing` span, `http.server.request`, for every request, also for one that a limit or a timeout refuses. It has the method, the route template, the status, the duration, the request ID and the trace ID. It replaces the span `http.request`, whose field `request_id` is now `http.request.id`. `spikard_http::telemetry::names` has the names. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
 - The spans `resolve_dependencies`, `cleanup_dependencies` and `call` are gone. `spikard.dependencies` and `spikard.handler` take their place; the cleanup has no span. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
+- `ServerConfig::max_connections` is 20,000 by default; it had no limit. At the limit a new client waits until another connection closes. Set it to 0 for no limit. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
+- A CORS policy of `*` no longer opens a WebSocket route to every origin. Without `allowed_origins` such a route accepts its own origin only; a policy that lists origins without `*` works as before. Set `allowed_origins` to `["*"]` to accept every page. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-limits-and-origins))
+- The JSON-RPC endpoint answers 415 `unsupported_media_type` to a request without a `Content-Type` header, which it read as JSON before. Send `Content-Type: application/json`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-graphql-json-rpc-and-grpc))
 
 ### Added
 
@@ -209,7 +213,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `ServerConfig::public_routes` lists the routes that need no credentials of the server. A pattern that matches no route stops the build. A listed route with `authorization` still needs the token of the server.
 - Request bodies with the `Content-Encoding` gzip or brotli are decompressed. The body limit applies to the decompressed size too, and another encoding answers 415.
 - `App::start` and `Server::start` start the server and return a `ServerHandle` with the bound address, the state, `stop`, `wait` and `shutdown`.
-- `ServerConfig::max_connections` limits the open connections, and `ServerConfig::stop_accept_window_ms` keeps the listener open for a time after a stop. Both are off by default.
+- `ServerConfig::max_connections` limits the open connections, 20,000 by default.
+- `ServerConfig::stop_accept_window_ms` keeps the listener open for a time after a stop. It is off by default without `ServerConfig::health`.
 - `RouteBuilder::stream_idle_timeout_ms` sets the idle timeout of one route.
 - `ServerConfig::response_validation` checks JSON responses with a 2xx status against the response schema of their route. `Off` is the default, `Log` logs a mismatch and sends the response, and `Enforce` answers with a 500 `response_validation_failed` problem. Streams are not checked.
 - `ServerConfig::expose_error_details` sends the cause of a 5xx to the client. It is off by default, and the server logs a warning when it is on.
@@ -233,6 +238,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Changed
 
+- The rate limiter gives the IPv6 addresses of one /64 network one bucket, and an IPv4-mapped IPv6 address the bucket of its IPv4 address. `RateLimitConfig::ipv6_prefix_length` changes the length of the prefix; a length outside 1 to 128 stops the server at startup.
+
 - `spikard validate-asyncapi` is deprecated and hidden: use `spikard validate asyncapi`. It reports the version that the document names, not always `3.0.0`.
 - `spikard init` writes all files or none, and lists every existing file in its way. An existing `README.md` or `.gitignore` stays.
 - The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields.
@@ -249,7 +256,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Schema validation no longer copies a request body, unless the schema has a binary field and the body holds an uploaded file. Errors are the same as before.
 - Upgraded the Rust dependencies, including `cookie` 0.18.4.
 - The C ABI starts a server in the background: `spikard_app_start`, `spikard_server_stop`, `spikard_server_wait`, `spikard_server_local_addr` and `spikard_server_free` ([#250](https://github.com/Goldziher/spikard/issues/250)).
-- The new Go and C# server APIs need handler functions that the C ABI does not have yet ([#253](https://github.com/Goldziher/spikard/issues/253)). Until then the Go files are behind the build tag `spikard_server_abi`, so the default build has no `App`, and the C# `App` cannot register a handler.
+- The new Go server API needs handler functions that the C ABI does not have yet ([#253](https://github.com/Goldziher/spikard/issues/253)). Until then the Go files are behind the build tag `spikard_server_abi`, so the default build has no `App`.
+- The C# `App` calls the JSON handler functions of the C ABI. Its token is cancelled only once the server has stopped, and `Request` has no `QueryString` and no `Route` for a `RouteBuilder`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#c-application-class))
 - Every package README states its support tier from ADR 0026, and the Swift, Dart, Zig, WebAssembly and Kotlin-Android packages call themselves experimental. The READMEs of WebAssembly and Kotlin-Android say that they have no server. No binding README generated from the shared template lists lifecycle hooks, WebSocket or SSE, and only the output languages of `spikard generate` list code generation.
 - Swift: the package supports macOS 13 (Apple Silicon) and iOS 16. It was limited to macOS 26 before.
 - The Ruby gem no longer ships `sig/service.rb`, a Ruby file among the signatures.
@@ -276,9 +284,11 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - A WebSocket connection that is silent for too long closes with code 1001 and the reason `idle timeout`. One that the server aborts at the end of a shutdown gets code 1001 and the reason `server shutdown`, unless it takes no data for half a second.
 - The README and the plugin guide list the coding agents with an install command, and those that have only a manifest.
 - `Response.set_cookie` percent-encodes a semicolon, a control character or a character that is not ASCII in every part of the cookie, and `=`, `,`, `"` and a space in its name.
+- A request with a query string or a body that fails its schema costs less work: query values are converted without extra copies, and a small validation report is no longer serialized only to check its size limit. The results are the same.
 
 ### Fixed
 
+- Ruby: each platform gem holds an extension for every supported Ruby version, so `gem install spikard` compiles nothing on any of them. Before, it compiled the source gem with Rust on all but the newest one. ([#467](https://github.com/Goldziher/spikard/issues/467))
 - Python: a route with a dataclass or NamedTuple body or return type that has an optional or repeated nested dataclass no longer fails at startup with a `$defs` pointer error.
 - Ruby: the body schema of a `Dry::Struct` accepts nested structs, `nil` for an optional attribute and every type of a union. It required a string for each of them.
 - CLI: `spikard init --from` names the copy of the schema in the headers of the generated files, so the next `spikard generate` changes nothing.
@@ -288,7 +298,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Go: `cmd/setup` reads the C library from the ELF interpreter of a system binary. A glibc host with the musl package installed was taken for a musl host.
 - The projects of `spikard init` for Python, TypeScript, Ruby, PHP and Elixir use the `App` of their package. They named classes and functions that the packages do not have, and the Ruby route `/echo` answered with an error. `pnpm start` finds the compiled files of the TypeScript project. ([#295](https://github.com/Goldziher/spikard/issues/295))
 - `POST /asyncapi/parse` and `POST /asyncapi/validate` accept an AsyncAPI document in which the example payload of a message is an array or another value that is not an object.
-- Node: `App` applies the route options `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit`, `requestId`, `jwtAuth`, `apiKeyAuth`, `authorization`, `lifecycleHooks` and `openrpcSpec`, and `config` applies every camelCase setting. Check the options your application already sets: earlier versions ignored them without an error. A 500 response no longer contains the exception text.
+- Node: `App` applies the route options `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit`, `requestId`, `jwtAuth`, `apiKeyAuth`, `authorization`, `lifecycleHooks` and `openrpcSpec`, and `config` applies every camelCase setting. Check the options your application already sets: 0.17.2 and earlier ignored them without an error. A 500 response no longer contains the exception text.
 - The Elixir package finds its native library on Windows. The release archive had a `lib` prefix that the package does not ask for there.
 - The installation page and package READMEs name the Go module `github.com/Goldziher/spikard/packages/go`, the Kotlin artifact `dev.spikard:spikard-kotlin`, and the oldest Java and .NET versions that the packages accept.
 - Query values such as `nan`, `inf` and `1e999` stay text; they became `null`. A `number` parameter with such a value is rejected with `float_parsing`.
@@ -374,9 +384,11 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The scheme of a JWT `Authorization` header is read without regard to case, so `bearer` works like `Bearer`.
 - Cookies that a client sends in more than one `Cookie` header, as HTTP/2 allows, all reach validation and the handler.
 - A GraphQL schema built from SDL resolves the fields of a root type that has another name, such as `schema { query: RootQuery }`.
+- A second stop signal could let `Server::run` return `Ok(())` although it had just aborted open connections. It now returns `ServerError::DrainTimeout` with their number.
 
 ### Internal
 
+- A pull request fails when a registry has no package with the name that `spikard init` writes as a dependency. The exact version is checked after a release. ([#469](https://github.com/Goldziher/spikard/issues/469))
 - Every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
   - `expected_response` is read by the test assertion only. The generated harnesses no longer return it, so they no longer pass on responses the framework never produced.
   - A fixture that needs a feature outside its `handler` block names it in `features`.

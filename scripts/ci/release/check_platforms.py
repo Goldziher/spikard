@@ -69,6 +69,11 @@ def matrix_of(job: dict) -> dict:
     return job.get("strategy", {}).get("matrix", {})
 
 
+def check_no_exclusions(report: Report, where: str, job: dict) -> None:
+    """The coverage checks read the declared legs, so a matrix must not take any of them away."""
+    report.require(where, "exclude" not in matrix_of(job), "excludes matrix legs, which this check does not read")
+
+
 def matrix_rows(job: dict) -> list[dict]:
     """The matrix entries that carry a target: the `include` list, or an axis of mappings."""
     matrix = matrix_of(job)
@@ -85,6 +90,31 @@ def step_input(job: dict, action: str, name: str) -> str:
     return ""
 
 
+def check_matrix_names(report: Report, where: str, rows: list[dict], binding: platforms.Binding) -> None:
+    """Every matrix row carries the ecosystem name of its target."""
+    by_triple = {target.triple: target for target in binding.targets}
+    for key, ecosystem in binding.settings.get("matrix_names", {}).items():
+        for row in rows:
+            if target := by_triple.get(row["target"]):
+                expected = target.names.get(ecosystem)
+                report.require(
+                    where, row.get(key) == expected, f"{key} for {target.triple} is {row.get(key)}, not {expected}"
+                )
+
+
+def check_no_included_targets(report: Report, where: str, job: dict, key: str) -> None:
+    """A matrix with a runtime axis must take its targets from an axis too."""
+    # ~keep An `include` row with a target does not cross with the runtime axis: a later row overwrites the target of
+    # ~keep an earlier one, so that only some pairs run. The target is in the row or in a mapping of the row.
+    included = any(
+        "target" in value
+        for row in matrix_of(job).get("include", [])
+        for value in (row, *row.values())
+        if isinstance(value, dict)
+    )
+    report.require(where, not included, f"takes targets from `include` next to the {key} axis, not from an axis")
+
+
 def check_build_job(report: Report, jobs: dict, binding: platforms.Binding) -> None:
     """Compare one build matrix: its targets, their ecosystem names and the runtime axis."""
     where = f"{PUBLISH}: job {binding.build_job}"
@@ -93,16 +123,8 @@ def check_build_job(report: Report, jobs: dict, binding: platforms.Binding) -> N
         return
     job = jobs[binding.build_job]
     rows = matrix_rows(job)
-    by_triple = {target.triple: target for target in binding.targets}
-    report.same(where, (row["target"] for row in rows), by_triple)
-    for key, ecosystem in binding.settings.get("matrix_names", {}).items():
-        for row in rows:
-            target = by_triple.get(row["target"])
-            if target:
-                expected = target.names.get(ecosystem)
-                report.require(
-                    where, row.get(key) == expected, f"{key} for {target.triple} is {row.get(key)}, not {expected}"
-                )
+    report.same(where, (row["target"] for row in rows), (target.triple for target in binding.targets))
+    check_matrix_names(report, where, rows, binding)
     if "artifact_runtimes" in binding.settings:
         check_runtime_axis(report, where, job, binding)
 
@@ -110,13 +132,36 @@ def check_build_job(report: Report, jobs: dict, binding: platforms.Binding) -> N
 def check_runtime_axis(report: Report, where: str, job: dict, binding: platforms.Binding) -> None:
     """Every target needs one leg for each artifact runtime."""
     key, runtimes = binding.settings["runtime_key"], binding.settings["artifact_runtimes"]
+    check_no_exclusions(report, where, job)
     axis = matrix_of(job).get(key)
     if axis:
         report.same(f"{where}: {key}", map(str, axis), runtimes)
+        check_no_included_targets(report, where, job, key)
         return
     for target in binding.targets:
         found = [str(row.get(key)) for row in matrix_rows(job) if row["target"] == target.triple]
         report.same(f"{where}: {key} for {target.triple}", found, runtimes)
+
+
+def check_package_job(report: Report, jobs: dict, binding: platforms.Binding) -> None:
+    """A package that holds every artifact runtime is assembled for every target, and tested on each runtime."""
+    if "package_job" not in binding.settings:
+        return
+    name, runtimes = binding.settings["package_job"], binding.settings["artifact_runtimes"]
+    where = f"{PUBLISH}: job {name}"
+    job = jobs.get(name, {})
+    rows = matrix_rows(job)
+    report.same(where, (row["target"] for row in rows), (target.triple for target in binding.targets))
+    check_matrix_names(report, where, rows, binding)
+    versions = str(job.get("env", {}).get("RUBY_VERSIONS", "")).split()
+    report.same(f"{where}: RUBY_VERSIONS", versions, runtimes)
+    test_job, key = jobs.get(binding.settings["test_job"], {}), binding.settings["runtime_key"]
+    check_no_exclusions(report, f"{PUBLISH}: job {binding.settings['test_job']}", test_job)
+    if key in matrix_of(test_job):
+        check_no_included_targets(report, f"{PUBLISH}: job {binding.settings['test_job']}", test_job, key)
+    tested = matrix_of(test_job).get(key, [])
+    report.same(f"{PUBLISH}: versions of {binding.settings['test_job']}", map(str, tested), runtimes)
+    report.same(f"platforms.toml: artifact_runtimes of {binding.key}", runtimes, binding.settings["runtimes"])
 
 
 def linked_glibc(job: dict, row: dict) -> str:
@@ -190,6 +235,7 @@ def check_publish_workflow(report: Report, root: Path, matrix: platforms.Matrix)
     for binding in matrix.bindings.values():
         check_build_job(report, jobs, binding)
         check_test_job(report, jobs, binding)
+        check_package_job(report, jobs, binding)
     expected = matrix.registries["crates"].packages
     # The action takes one version, and a preview crate has another one than the rest, so there can be several steps. ~keep
     crates = [

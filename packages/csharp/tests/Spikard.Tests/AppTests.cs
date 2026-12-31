@@ -89,7 +89,7 @@ public sealed class AppTests
         using var client = await StartAsync(app);
         using var message = new HttpRequestMessage(HttpMethod.Post, "/items/7?tag=a&tag=b&text=x+y%26z");
         message.Headers.Add("x-trace", "t1");
-        message.Headers.Add("Cookie", "session=s1; other=o");
+        message.Headers.Add("Cookie", "session=s1; other=o; session=root");
         message.Content = new StringContent("plain text", Encoding.UTF8, "text/plain");
 
         using var response = await client.SendAsync(message);
@@ -111,6 +111,35 @@ public sealed class AppTests
     }
 
     private sealed record Item(string Name, int Count);
+
+    [Fact]
+    public async Task HandlerReadsTheFieldsOfAForm()
+    {
+        await using var app = NewApp();
+        app.Post("/forms", request => Json(new
+        {
+            fields = JsonSerializer.Deserialize<JsonElement>(request.BodyJson.Span),
+            body = Encoding.UTF8.GetString(request.Body.Span),
+        }));
+        using var client = await StartAsync(app);
+
+        using var content = new FormUrlEncodedContent([KeyValuePair.Create("name", "pen")]);
+        using var response = await client.PostAsync("/forms", content);
+        var actual = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("pen", actual.GetProperty("fields").GetProperty("name").GetString());
+        Assert.Equal("name=pen", actual.GetProperty("body").GetString());
+    }
+
+    [Fact]
+    public async Task ARouteOfABuilderHasNoRouteTemplate()
+    {
+        await using var app = NewApp();
+        using var builder = new RouteBuilder(Method.Get, "/users/{id}");
+        app.Route(builder, request => Json(request.Route is null));
+        using var client = await StartAsync(app);
+
+        Assert.Equal("true", await client.GetStringAsync("/users/7"));
+    }
 
     [Theory]
     [InlineData("""{"name":"pen","count":2}""", HttpStatusCode.OK)]
@@ -173,29 +202,6 @@ public sealed class AppTests
         var problem = await ReadProblemAsync(response, HttpStatusCode.InternalServerError);
         Assert.False(problem.GetRawText().Contains("secret text", StringComparison.Ordinal), name);
         Assert.Equal("ok", await client.GetStringAsync("/works"));
-    }
-
-    [Fact]
-    public async Task TokenIsCancelledWhenTheClientDisconnects()
-    {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var app = NewApp();
-        app.Get("/slow", async (_, cancellationToken) =>
-        {
-            using var registration = cancellationToken.Register(() => cancelled.TrySetResult());
-            started.TrySetResult();
-            await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken);
-            return new Response();
-        });
-        using var client = await StartAsync(app);
-        using var disconnect = new CancellationTokenSource();
-        var request = client.GetAsync("/slow", disconnect.Token);
-
-        await started.Task.WaitAsync(Timeout);
-        await disconnect.CancelAsync();
-        await cancelled.Task.WaitAsync(Timeout);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
     }
 
     [Fact]

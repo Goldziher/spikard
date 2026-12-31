@@ -48,6 +48,29 @@ public sealed class AppShutdownTests
     }
 
     [Fact]
+    public async Task TheTokenOfAHandlerIsCancelledOnceTheServerHasStopped()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var app = NewApp(shutdownTimeoutMs: 1000);
+        app.Get("/stuck", async (_, cancellationToken) =>
+        {
+            using var registration = cancellationToken.Register(() => cancelled.TrySetResult());
+            started.TrySetResult();
+            await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken);
+            return new Response();
+        });
+        using var client = await StartAsync(app);
+        var request = client.GetAsync("/stuck");
+        await started.Task.WaitAsync(Timeout);
+        Assert.False(cancelled.Task.IsCompleted);
+
+        await Assert.ThrowsAsync<SpikardException>(() => app.StopAsync().WaitAsync(Timeout));
+        await cancelled.Task.WaitAsync(Timeout);
+        await Record.ExceptionAsync(() => request);
+    }
+
+    [Fact]
     public async Task ASecondStopSucceeds()
     {
         await using var app = NewApp(shutdownTimeoutMs: 5000);

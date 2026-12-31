@@ -293,6 +293,7 @@ impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::MultipartConf
 pub fn spikard_core::http::MultipartConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct spikard_core::http::RateLimitConfig
 pub spikard_core::http::RateLimitConfig::burst: core::option::Option<u32>
+pub spikard_core::http::RateLimitConfig::ipv6_prefix_length: core::option::Option<u8>
 pub spikard_core::http::RateLimitConfig::key: spikard_core::http::RateLimitKey
 pub spikard_core::http::RateLimitConfig::max_keys: core::option::Option<u32>
 pub spikard_core::http::RateLimitConfig::period_ms: u64
@@ -301,6 +302,7 @@ impl spikard_core::http::RateLimitConfig
 pub fn spikard_core::http::RateLimitConfig::per_period(u32, core::time::Duration) -> Self
 pub fn spikard_core::http::RateLimitConfig::per_second(u32) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_burst(self, u32) -> Self
+pub const fn spikard_core::http::RateLimitConfig::with_ipv6_prefix_length(self, u8) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_key(self, spikard_core::http::RateLimitKey) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_max_keys(self, u32) -> Self
 impl core::clone::Clone for spikard_core::http::RateLimitConfig
@@ -1942,6 +1944,7 @@ impl<'de> serde_core::de::Deserialize<'de> for spikard_core::problem::ProblemFie
 pub fn spikard_core::problem::ProblemFieldError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct spikard_core::RateLimitConfig
 pub spikard_core::RateLimitConfig::burst: core::option::Option<u32>
+pub spikard_core::RateLimitConfig::ipv6_prefix_length: core::option::Option<u8>
 pub spikard_core::RateLimitConfig::key: spikard_core::http::RateLimitKey
 pub spikard_core::RateLimitConfig::max_keys: core::option::Option<u32>
 pub spikard_core::RateLimitConfig::period_ms: u64
@@ -1950,6 +1953,7 @@ impl spikard_core::http::RateLimitConfig
 pub fn spikard_core::http::RateLimitConfig::per_period(u32, core::time::Duration) -> Self
 pub fn spikard_core::http::RateLimitConfig::per_second(u32) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_burst(self, u32) -> Self
+pub const fn spikard_core::http::RateLimitConfig::with_ipv6_prefix_length(self, u8) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_key(self, spikard_core::http::RateLimitKey) -> Self
 pub const fn spikard_core::http::RateLimitConfig::with_max_keys(self, u32) -> Self
 impl core::clone::Clone for spikard_core::http::RateLimitConfig
