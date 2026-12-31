@@ -137,6 +137,7 @@ pub fn drives(language: &str, capability: Capability) -> bool {
         | Capability::Compression
         | Capability::Cors
         | Capability::JwtAuth
+        | Capability::ParamConstraints
         | Capability::ParamsSchema
         | Capability::RateLimit
         | Capability::RequestId
@@ -145,7 +146,7 @@ pub fn drives(language: &str, capability: Capability) -> bool {
         | Capability::ServeHttp => true,
         Capability::FileParams => language != "python",
         // The public `App` of the Python binding derives everything from the handler's signature. ~keep
-        Capability::ParamConstraints | Capability::RawRequest => language != "python",
+        Capability::RawRequest => language != "python",
         Capability::ValidatedParams => language != "elixir",
         Capability::HandlerError => language != "swift",
         Capability::BackgroundTasks

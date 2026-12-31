@@ -29,8 +29,23 @@ fn token_before_semicolon(bytes: &[u8]) -> &[u8] {
     trim_ascii_whitespace(&bytes[..i])
 }
 
+/// Whether the token starts a gRPC or gRPC-Web content type. Such a body is framed messages, also with `+json`.
+#[inline]
+fn is_grpc_token(token: &[u8]) -> bool {
+    [&b"application/grpc+"[..], b"application/grpc-web"]
+        .iter()
+        .any(|prefix| {
+            token
+                .get(..prefix.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+        })
+}
+
 #[inline]
 fn is_json_like_token(token: &[u8]) -> bool {
+    if is_grpc_token(token) {
+        return false;
+    }
     if token.eq_ignore_ascii_case(b"application/json") {
         return true;
     }
@@ -656,7 +671,14 @@ mod tests {
 
     #[test]
     fn test_validate_json_content_type_rejects_grpc() {
-        for content_type in ["application/grpc", "application/grpc+proto", "application/grpc-web"] {
+        for content_type in [
+            "application/grpc",
+            "application/grpc+proto",
+            "application/grpc+json",
+            "Application/GRPC+JSON; charset=utf-8",
+            "application/grpc-web",
+            "application/grpc-web+json",
+        ] {
             let mut headers = HeaderMap::new();
             headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(content_type));
 

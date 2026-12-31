@@ -171,7 +171,14 @@ fn json_content_types_are_parsed() {
 
 #[test]
 fn another_content_type_is_not_json() {
-    for content_type in ["text/plain", "json", "application/x-www-form-urlencoded", ""] {
+    for content_type in [
+        "text/plain",
+        "json",
+        "application/x-www-form-urlencoded",
+        "",
+        "application/grpc+json",
+        "application/grpc-web+json",
+    ] {
         let expected = BodyError::NotJson {
             content_type: Some(content_type.to_string()),
         };
