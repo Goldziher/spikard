@@ -373,6 +373,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The scheme of a JWT `Authorization` header is read without regard to case, so `bearer` works like `Bearer`.
 - Cookies that a client sends in more than one `Cookie` header, as HTTP/2 allows, all reach validation and the handler.
 - A GraphQL schema built from SDL resolves the fields of a root type that has another name, such as `schema { query: RootQuery }`.
+- A second stop signal could let `Server::run` return `Ok(())` although it had just aborted open connections. It now returns `ServerError::DrainTimeout` with their number.
 
 ### Internal
 
