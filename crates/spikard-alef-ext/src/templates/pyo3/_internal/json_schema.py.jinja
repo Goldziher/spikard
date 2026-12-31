@@ -36,6 +36,7 @@ _CONSTRAINT_KEYWORDS = {
 }
 _TEXT_CONSTRAINTS = frozenset({"min_length", "max_length", "pattern"})
 _BINARY = (bytes, bytearray)
+_BOUND_KEYWORDS = frozenset(keyword for keyword, _ in _CONSTRAINT_KEYWORDS.values()) | {"minItems", "maxItems"}
 
 
 def field_definition_to_json_schema(field: FieldDefinition, declared: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -114,11 +115,35 @@ def _sequence_schema(field: FieldDefinition, declared: dict[str, Any]) -> dict[s
     unused = field.inner_types if positional else field.inner_types[1:]
     if any(_has_constraint(inner) for inner in unused):
         raise ValueError("a constraint on a tuple item that the schema does not describe cannot be expressed")
+    _reject_replaced_item_bounds(field, declared)
     items = _merge_schema(field.extra.get("json_schema", {}), declared).get("items")
     return {
         "type": "array",
         "items": field_definition_to_json_schema(field.inner_types[0], items if isinstance(items, dict) else None),
     }
+
+
+def _reject_replaced_item_bounds(field: FieldDefinition, declared: dict[str, Any]) -> None:
+    """Refuse ``items`` metadata of a sequence that gives a bound of the item type another value."""
+    inner = field.inner_types[0]
+    own = {keyword: inner.extra[name] for name, (keyword, _) in _CONSTRAINT_KEYWORDS.items() if name in inner.extra}
+    metadata = field.extra.get("json_schema", {}).get("items")
+    if isinstance(metadata, dict):
+        _reject_conflicting_bounds({**own, **inner.extra.get("json_schema", {})}, metadata, declared.get("items"))
+
+
+def _reject_conflicting_bounds(derived: dict[str, Any], extra: dict[str, Any], declared: Any) -> None:
+    """Refuse two values for one bound, unless the ``declared`` schema, which wins over both, sets the bound.
+
+    Raises:
+        ValueError: If ``derived`` and ``extra`` disagree. One of the two bounds would be dropped.
+    """
+    declared = declared if isinstance(declared, dict) else {}
+    for keyword in (_BOUND_KEYWORDS & derived.keys() & extra.keys()) - declared.keys():
+        if derived[keyword] != extra[keyword]:
+            raise ValueError(f"the schema keyword {keyword!r} is declared twice with different values")
+    if isinstance(derived.get("items"), dict) and isinstance(extra.get("items"), dict):
+        _reject_conflicting_bounds(derived["items"], extra["items"], declared.get("items"))
 
 
 def _has_constraint(field: FieldDefinition) -> bool:
@@ -216,6 +241,9 @@ def _apply_constraints(schema: dict[str, Any], constraints: dict[str, Any], decl
         target = keyword.replace("Length", "Items") if items else keyword
         if not types or not types <= (_ARRAYS if items else allowed):
             raise ValueError(f"the constraint {name!r} does not apply to the type of the parameter")
+        if target not in declared and schema.get(target, constraints[name]) != constraints[name]:
+            raise ValueError(f"the constraint {name!r} is declared twice with different values")
         schema[target] = constraints[name]
 
+    _reject_conflicting_bounds(schema, extra, declared)
     schema.update(_merge_schema(schema, extra))
