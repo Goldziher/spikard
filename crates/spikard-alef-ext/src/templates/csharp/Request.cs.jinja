@@ -16,6 +16,48 @@ public sealed class Request
     private readonly byte[] _bodyJson;
     private readonly byte[] _validatedParams;
 
+    /// <summary>Creates a request from managed values, to call a handler in a test without a server.</summary>
+    /// <remarks>
+    /// The query and the cookies are read as for a request of the server, and the request copies what it is
+    /// given. <see cref="Id"/> is null and <see cref="ValidatedParams"/> is empty. <see cref="BodyJson"/> is
+    /// the body if it is JSON and the content type is JSON or absent. A form or a multipart body is not
+    /// parsed.
+    /// </remarks>
+    /// <param name="method">The HTTP method, in any case.</param>
+    /// <param name="path">The path of the URL, without the query. It is not decoded.</param>
+    /// <param name="route">The path template, such as <c>/users/{id}</c>, or null for the path.</param>
+    /// <param name="query">The query as a client sends it, percent-encoded and without the question mark.</param>
+    /// <param name="headers">The headers. Repeat a name to give it several values.</param>
+    /// <param name="pathParams">The path parameters. They are not matched against the path.</param>
+    /// <param name="body">The bytes of the body.</param>
+    public Request(
+        string method,
+        string path,
+        string? route = null,
+        string query = "",
+        IEnumerable<KeyValuePair<string, string>>? headers = null,
+        IEnumerable<KeyValuePair<string, string>>? pathParams = null,
+        ReadOnlyMemory<byte> body = default)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(query);
+        Method = method.ToUpperInvariant();
+        Path = path;
+        Route = route ?? path;
+        QueryString = query;
+        // The server hands over header names in lower case.
+        Headers = Group(
+            (headers ?? []).Select(header => KeyValuePair.Create(header.Key.ToLowerInvariant(), header.Value)),
+            StringComparer.OrdinalIgnoreCase);
+        PathParams = (pathParams ?? []).ToDictionary().AsReadOnly();
+        Query = Group(ParseQuery(query), StringComparer.Ordinal);
+        Cookies = ParseCookies(Headers.GetValueOrDefault("cookie") ?? []);
+        _body = body.ToArray();
+        _bodyJson = IsJsonContentType(Header("content-type")) && IsJson(_body) ? _body : [];
+        _validatedParams = [];
+    }
+
     internal unsafe Request(NativeRequestView* view)
     {
         if (view->StructSize < (nuint)sizeof(NativeRequestView))
@@ -127,6 +169,17 @@ public sealed class Request
 
     private const int BadRequest = 400;
     private const int UnprocessableContent = 422;
+
+    private static bool IsJsonContentType(string? contentType)
+    {
+        if (contentType is null)
+        {
+            return true;
+        }
+        var mediaType = contentType.Split(';', 2)[0].Trim();
+        return mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+            || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool IsJson(byte[] body)
     {

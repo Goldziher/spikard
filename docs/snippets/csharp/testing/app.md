@@ -8,16 +8,18 @@ public sealed record Numbers(int[] Values)
     public int Sum() => Values.Sum();
 }
 
-/// <summary>An application whose logic and routes can both be tested.</summary>
+/// <summary>An application whose handler and routes can both be tested.</summary>
 public static class Program
 {
+    public static Response Sum(Request request) => new()
+    {
+        Content = JsonSerializer.SerializeToElement(new { sum = request.ReadBody<Numbers>().Sum() }),
+    };
+
     public static App NewApp()
     {
         var app = new App();
-        app.Post("/sum", request => new Response
-        {
-            Content = JsonSerializer.SerializeToElement(new { sum = request.ReadBody<Numbers>().Sum() }),
-        });
+        app.Post("/sum", Sum);
         return app;
     }
 
