@@ -46,6 +46,18 @@ public sealed class RequestTests
     }
 
     [Fact]
+    public void QueryEscapesDecodeAsTheyDoOnTheServer()
+    {
+        var request = new Request("GET", "/", query: "bad=%FF&two=%C3%A9&literal=%zz&short=%4&plus=a+%2B");
+
+        Assert.Equal(["\uFFFD"], request.Query["bad"]);
+        Assert.Equal(["\u00E9"], request.Query["two"]);
+        Assert.Equal(["%zz"], request.Query["literal"]);
+        Assert.Equal(["%4"], request.Query["short"]);
+        Assert.Equal(["a +"], request.Query["plus"]);
+    }
+
+    [Fact]
     public void HeaderNamesMatchInAnyCase()
     {
         var request = new Request("GET", "/", headers: [new("X-Trace", "t1"), new("x-TRACE", "t2")]);

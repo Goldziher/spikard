@@ -224,7 +224,31 @@ public sealed class Request
             .Select(pair => pair.Split('=', 2))
             .Select(pair => KeyValuePair.Create(DecodeQuery(pair[0]), pair.Length == 1 ? "" : DecodeQuery(pair[1])));
 
-    private static string DecodeQuery(string text) => Uri.UnescapeDataString(text.Replace('+', ' '));
+    /// <summary>
+    /// Decodes a query name or value as the server does: <c>+</c> is a space, percent escapes are bytes, and
+    /// bytes that are not UTF-8 become U+FFFD.
+    /// </summary>
+    private static string DecodeQuery(string text)
+    {
+        var input = Encoding.UTF8.GetBytes(text);
+        var output = new List<byte>(input.Length);
+        for (var i = 0; i < input.Length; i++)
+        {
+            var value = input[i];
+            if (value == '%' && i + 2 < input.Length
+                && char.IsAsciiHexDigit((char)input[i + 1]) && char.IsAsciiHexDigit((char)input[i + 2]))
+            {
+                value = Convert.ToByte(new string([(char)input[i + 1], (char)input[i + 2]]), 16);
+                i += 2;
+            }
+            else if (value == '+')
+            {
+                value = (byte)' ';
+            }
+            output.Add(value);
+        }
+        return Encoding.UTF8.GetString([.. output]);
+    }
 
     private static ReadOnlyDictionary<string, string> ParseCookies(IEnumerable<string> headers)
     {
