@@ -1,0 +1,58 @@
+# frozen_string_literal: true
+
+require_relative "../../lib/spikard"
+
+RSpec.describe Spikard::Query do
+  [Spikard::Query, Spikard::Header, Spikard::Cookie].each do |param|
+    it "gives #{param} a default from a value or a factory" do
+      expect(param.new(default: 1).get_default).to(eq(1))
+      expect(param.new(default_factory: -> { 2 }).get_default).to(eq(2))
+      expect(param.new.has_default?).to(be(false))
+    end
+
+    it "rejects a default together with a factory for #{param}" do
+      expect { param.new(default: false, default_factory: -> { true }) }.to(raise_error(ArgumentError))
+    end
+  end
+
+  it "takes no default for a path parameter" do
+    expect { Spikard::Path.new(default: 1) }.to(raise_error(ArgumentError))
+  end
+
+  describe "introspection" do
+    let(:handler) { proc { |id:, limit:, api_key: nil| [id, limit, api_key] } }
+
+    def bindings(params, path: "/items/{id}")
+      Spikard::Introspection.introspect(handler, "GET", path, nil, params).bindings
+    end
+
+    it "reads each keyword from the source of its description" do
+      params = {limit: described_class.new(default: 10), api_key: Spikard::Header.new(header_alias: "X-API-Key")}
+
+      expect(bindings(params).map { |binding| [binding.name, binding.source, binding.key, binding.schema] }).to(
+        eq(
+          [
+            ["id", "path", "id", {"type" => "string"}],
+            ["limit", "query", "limit", {"type" => "integer"}],
+            ["api_key", "header", "x-api-key", {"type" => "string"}]
+          ]
+        )
+      )
+    end
+
+    {
+      "a name that is no keyword" => [{other: Spikard::Query.new}, "/items", /no keyword of the handler/],
+      "a plain value" => [{limit: 1}, "/items", /must be a Spikard::Query/],
+      "a Path that the path does not name" => [{limit: Spikard::Path.new}, "/items", /does not name it/],
+      "a query value with the name of a path parameter" => [{id: Spikard::Query.new}, "/{id}", /parameter of that name/],
+      "a header alias with an underscore" => [{api_key: Spikard::Header.new(header_alias: "a_b")}, "/", /cannot contain _/],
+      "two values with one name" => [{api_key: Spikard::Header.new(header_alias: "Limit")}, "/", /both read/],
+      "a converter and a schema without a type" =>
+        [{id: Spikard::Path.new(schema: {minimum: 1})}, "/{id:int}", /must state its type/]
+    }.each do |form, (params, path, message)|
+      it "rejects #{form}" do
+        expect { bindings(params, path: path) }.to(raise_error(ArgumentError, message))
+      end
+    end
+  end
+end

@@ -12,24 +12,23 @@ module Spikard
   module Introspection
     # Resolved binding for a single non-body handler parameter.
     class Binding
-      attr_reader :name, :source, :target_type, :param_default
+      attr_reader :name, :source, :key, :schema, :param
 
-      # +target_type+ is nil for a path parameter whose converter, as in +{id:int}+, states the type.
-      def initialize(name, source, target_type, param_default, optional: false)
+      # +name+ is the keyword, and +key+ the name of the value in the request. +schema+ is nil for a path
+      # parameter whose converter, as in +{id:int}+, states the type. +param+ is the description that the
+      # route gave, or nil.
+      def initialize(name, source, schema, param: nil, key: name, optional: false)
         @name = name
         @source = source
-        @target_type = target_type
-        @param_default = param_default
+        @schema = schema
+        @param = param
+        @key = key
         @optional = optional
       end
 
       # Whether the handler has its own default for this parameter.
       def optional?
         @optional
-      end
-
-      def has_plain_default?
-        @param_default && !@param_default.is_a?(ParamBase)
       end
     end
 
@@ -113,9 +112,10 @@ module Spikard
     #
     # The handler receives the hydrated body DTO (if body_type is provided) and then the
     # request as positional arguments, and the remaining bindings as keywords by name.
-    def self.introspect(handler, method, path, body_type)
-      path_names = path_param_names(path)
-
+    #
+    # +params+ describes keywords, by name; see +Spikard::Query+. ArgumentError when it names something
+    # that the handler does not declare, or when two values would have the same name in the request.
+    def self.introspect(handler, method, path, body_type, params = nil)
       # Use handler.parameters (the block's own params), NOT
       # handler.method(:call).parameters, which for a Proc reflects Proc#call's
       # signature ([[:rest]]) rather than the block's declared params.
@@ -125,19 +125,93 @@ module Spikard
       declared = parameters.count { |kind, _| %i[req opt].include?(kind) }
       arguments = (body_type ? %i[body request] : %i[request]).first(declared)
 
-      # Keyword parameters become bindings, by name: path, otherwise query. *args and **kwargs are
-      # not bound.
+      # Keyword parameters become bindings, by name: as described, else path, otherwise query. *args and
+      # **kwargs are not bound.
       keywords = parameters.select do |kind, name|
         %i[key keyreq].include?(kind) && !SPECIAL_PARAM_NAMES.include?(name.to_s)
       end
+      described = described_params(params, keywords.map { |_, name| name.to_s })
+      path_names = path_param_names(path)
       typed_names = path.scan(/\{(\w+):[^{}]+\}/).flatten
-      bindings = keywords.map do |kind, name|
-        source = path_names.include?(name.to_s) ? "path" : "query"
-        type = String unless typed_names.include?(name.to_s)
-        Binding.new(name.to_s, source, type, nil, optional: kind == :key)
+      bindings = keywords.map do |kind, keyword|
+        name = keyword.to_s
+        optional = kind == :key
+        typed = typed_names.include?(name)
+        param = described[name]
+        next described_binding(name, param, path_names, typed: typed, optional: optional) if param
+
+        source = path_names.include?(name) ? "path" : "query"
+        schema = typed ? nil : { "type" => "string" }
+        Binding.new(name, source, schema, optional: optional)
       end
 
+      reject_shared_keys(bindings)
       RouteSpec.new(handler, bindings, arguments, body_type)
+    end
+
+    def self.described_params(params, keywords)
+      described = (params || {}).to_h { |name, param| [name.to_s, param] }
+      described.each do |name, param|
+        raise ArgumentError, "params names #{name}, which is no keyword of the handler" unless keywords.include?(name)
+        next if param.is_a?(ParamBase)
+
+        raise ArgumentError, "params[#{name}] must be a Spikard::Query, Path, Header or Cookie, got #{param.class}"
+      end
+    end
+
+    def self.described_binding(name, param, path_names, typed:, optional:)
+      source = param.source
+      key = param.is_a?(Header) ? header_key(name, param) : name
+      if source == "path"
+        raise ArgumentError, "#{name} is a Spikard::Path, but the path does not name it" unless path_names.include?(name)
+      elsif path_names.include?(key)
+        raise ArgumentError, "#{name} reads the #{source} value #{key}, but the path has a parameter of that name"
+      end
+
+      schema = property_schema(name, param, typed)
+      Binding.new(name, source, schema, param: param, key: key, optional: optional)
+    end
+
+    # The lower-case name of the header. The core reads +_+ in a header name as +-+.
+    def self.header_key(name, param)
+      key = (param.header_alias || name.tr("_", "-")).downcase
+      return key unless key.include?("_")
+
+      raise ArgumentError, "#{name}: a header alias cannot contain _; read request[\"headers\"] instead"
+    end
+
+    # The JSON schema of a described parameter, with a +type+ that the core converts the text to: the type of
+    # the schema, else that of a static default, else a string. Nil leaves a path converter in charge.
+    def self.property_schema(name, param, typed)
+      schema = (param.schema || {}).to_h.transform_keys(&:to_s)
+      return schema if schema.key?("type")
+
+      if typed
+        return nil if schema.empty?
+
+        raise ArgumentError, "#{name}: the schema of a path parameter with a converter must state its type"
+      end
+      return schema if COMPOSING_KEYWORDS.any? { |keyword| schema.key?(keyword) }
+
+      schema.merge("type" => default_type(param.default))
+    end
+
+    def self.default_type(default)
+      case default
+      when Integer then "integer"
+      when Float then "number"
+      when true, false then "boolean"
+      when Array then "array"
+      else "string"
+      end
+    end
+
+    # One object schema describes all parameters, so each needs a name of its own.
+    def self.reject_shared_keys(bindings)
+      key, shared = bindings.group_by(&:key).find { |_, group| group.size > 1 }
+      return unless key
+
+      raise ArgumentError, "#{shared.map(&:name).join(" and ")} both read a value named #{key}"
     end
 
     # Return the set of path-parameter names in path (handles {id} and {id:int}).
@@ -148,5 +222,6 @@ module Spikard
 
     BODYLESS_METHODS = Set.new(%w[GET HEAD OPTIONS TRACE CONNECT]).freeze
     SPECIAL_PARAM_NAMES = Set.new(%w[self]).freeze
+    COMPOSING_KEYWORDS = %w[anyOf oneOf allOf $ref enum const].freeze
   end
 end
