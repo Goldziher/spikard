@@ -146,6 +146,12 @@ public sealed class RequestTests
             $"over HTTP: {expected.GetRawText()}, constructed: {actual.GetRawText()}");
     }
 
+    [Fact]
+    public void A_constructed_request_has_no_claims()
+    {
+        Assert.Null(new Request("GET", "/").Claims);
+    }
+
     private static JsonElement Values(Request request) => JsonSerializer.SerializeToElement(new
     {
         method = request.Method,
