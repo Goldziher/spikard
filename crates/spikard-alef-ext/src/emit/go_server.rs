@@ -13,10 +13,11 @@
 //!   `destroy(context)` when it drops the route, and possibly when the registration fails.
 //! - `handler(context, const SPIKARDRequestView *, uint64_t token)` starts one request. The view stays
 //!   valid until the token is answered. Its fields are `method`, `path`, `query`, `route`, `headers`,
-//!   `headers_len`, `path_params`, `path_params_len`, `validated_params_json`, `body`, `request_id` and
-//!   `body_json`. A text or byte field is an `SPIKARDSlice` (`data`, `len`), and a header or parameter
-//!   an `SPIKARDHeader` (`name`, `value`). `body_json` is the body as JSON: the bytes of a JSON body,
-//!   and the fields the core parsed from a form or a multipart body.
+//!   `headers_len`, `path_params`, `path_params_len`, `validated_params_json`, `body`, `request_id`,
+//!   `body_json` and `claims_json`. A text or byte field is an `SPIKARDSlice` (`data`, `len`), and a header
+//!   or parameter an `SPIKARDHeader` (`name`, `value`). `body_json` is the body as JSON: the bytes of a
+//!   JSON body, and the fields the core parsed from a form or a multipart body. `claims_json` is the
+//!   claims of the verified JWT, and empty for a route without JWT authentication.
 //! - `spikard_respond(token, const SPIKARDResponseView *)` answers from any thread. The view has
 //!   `struct_size`, `status`, `body_kind` (0 none, 1 JSON, 2 bytes, 3 text), `headers`, `headers_len` and
 //!   `body`. A code other than 0 means that the token still needs an answer, unless it had one.

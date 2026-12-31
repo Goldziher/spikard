@@ -164,6 +164,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- A handler over the C ABI gets the claims of the verified JSON Web Token. The request JSON that `callback` receives holds them in `claims`, which is null for a route without JWT authentication; the C header says so. A Zig handler reads them with `Request.claims` and `Request.claimsAs`. The Go and C# requests have `Claims`, which needs the request view of [#253](https://github.com/Goldziher/spikard/issues/253) like the rest of their server APIs. ([#463](https://github.com/Goldziher/spikard/issues/463))
 - `spikard generate openapi` writes a typed client and a test for every operation, for Rust, Python, TypeScript and Ruby. The tests call the application through the client and fail until you write the handlers (#333).
 - `spikard generate openapi` writes typed unions for `oneOf` and `anyOf` in Rust, Python, TypeScript and Ruby. A discriminator selects the variant. PHP and Elixir report each union they widen (#332).
 - `spikard generate openapi` wires `security` into the generated routes for Rust, Python, TypeScript and Ruby: JWT bearer tokens, API keys in a header, and roles. Secrets come from environment variables. Any other scheme gets an `authorize_<scheme>` function in the handlers file, which refuses requests until you write it, and a warning. `create_app`, `createApp` and `build_app` take a second argument, `security`, when the document has a scheme that the runtime checks. PHP and Elixir report each secured operation (#331).

@@ -4351,6 +4351,11 @@ void spikard_app_free(SpikardHandle handle);
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
  *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
+ *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
  * freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -4381,6 +4386,11 @@ int32_t spikard_app_register_route(SpikardHandle owner,
  * `callback` answers one request: it takes `context` and the request as JSON, and returns the
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
+ *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
@@ -4413,6 +4423,11 @@ int32_t spikard_app_get(SpikardHandle owner,
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
  *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
+ *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
  * freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -4443,6 +4458,11 @@ int32_t spikard_app_post(SpikardHandle owner,
  * `callback` answers one request: it takes `context` and the request as JSON, and returns the
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
+ *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
@@ -4475,6 +4495,11 @@ int32_t spikard_app_put(SpikardHandle owner,
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
  *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
+ *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
  * freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -4505,6 +4530,11 @@ int32_t spikard_app_patch(SpikardHandle owner,
  * `callback` answers one request: it takes `context` and the request as JSON, and returns the
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
+ *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
@@ -4537,6 +4567,11 @@ int32_t spikard_app_delete(SpikardHandle owner,
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
  *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
+ *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
  * freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -4567,6 +4602,11 @@ int32_t spikard_app_head(SpikardHandle owner,
  * `callback` answers one request: it takes `context` and the request as JSON, and returns the
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
+ *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
@@ -4599,6 +4639,11 @@ int32_t spikard_app_options(SpikardHandle owner,
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
  *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
+ *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
  * freed, and after the last running `callback` has returned. That can happen on any thread, and
@@ -4629,6 +4674,11 @@ int32_t spikard_app_connect(SpikardHandle owner,
  * `callback` answers one request: it takes `context` and the request as JSON, and returns the
  * response as JSON, or null for a failure. Several threads can call it at the same time.
  * `response_free` releases a response that `callback` returned.
+ *
+ * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
+ * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
+ * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
+ * you keep, and do not free or change it.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
