@@ -130,6 +130,15 @@ test("a DELETE body is validated and reaches the handler", async () => {
   assert.deepEqual(await errorLocations(rejected), [["body", "reason"]]);
 });
 
+test("an unknown key of the server configuration is a TypeError before the server listens", () => {
+  const { App } = createRequire(import.meta.url)("../entry.cjs");
+
+  assert.throws(() => new App().config({ compression: { gzipp: true } }), {
+    name: "TypeError",
+    message: /unknown field `gzipp`/,
+  });
+});
+
 test("the native module has every name the package entry exports", () => {
   const entry = createRequire(import.meta.url)("../entry.cjs");
   const names = Object.keys(entry);

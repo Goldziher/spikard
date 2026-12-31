@@ -228,7 +228,12 @@ impl<'de> Deserialize<'de> for JwtKeySource {
     // ~keep Hand-written so that the error for another type does not quote the value. The derived impl quotes a plain string, and `"key": "the-secret"` is an easy mistake to make.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
-        #[serde(remote = "JwtKeySource", tag = "type", rename_all = "snake_case")]
+        #[serde(
+            remote = "JwtKeySource",
+            tag = "type",
+            rename_all = "snake_case",
+            deny_unknown_fields
+        )]
         enum Fields {
             Secret {
                 #[serde(deserialize_with = "deserialize_plain")]

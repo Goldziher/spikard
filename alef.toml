@@ -3590,6 +3590,26 @@ module_name = "Spikard"
 package_name = "Spikard"
 min_macos_version = "13.0"
 min_ios_version = "16.0"
+# The core rejects unknown keys of these types. Without this list alef makes their Swift decoders strict too, and
+# gives each type that Swift cannot express strictly an opaque handle instead of a struct. Rust still checks the keys. ~keep
+lenient_serde_types = [
+  "AsyncApiConfig",
+  "BackgroundTaskConfig",
+  "CompressionConfig",
+  "ContactInfo",
+  "CorsConfig",
+  "HealthConfig",
+  "HstsConfig",
+  "JsonRpcConfig",
+  "LicenseInfo",
+  "OpenApiConfig",
+  "SecurityHeadersConfig",
+  "ServerConfig",
+  "ServerInfo",
+  "SseConfig",
+  "StaticFilesConfig",
+  "WebSocketConfig",
+]
 
 [crates.swift.extra_dependencies]
 spikard-core = { path = "../../../crates/spikard-core" }

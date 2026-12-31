@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 /// Configuration for in-process background task execution.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct BackgroundTaskConfig {
     /// Whether the server starts a background task executor at router-construction time.
     ///

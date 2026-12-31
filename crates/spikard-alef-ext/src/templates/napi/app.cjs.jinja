@@ -228,10 +228,7 @@ const toSnakeCase = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLo
 const securitySchemeToWire = ({ location, ...scheme }) =>
   location === undefined ? scheme : { ...scheme, in: location };
 
-/**
- * Convert a `ServerConfig` to the form the core reads. The core ignores unknown keys, so a camelCase
- * key that reaches it has no effect.
- */
+/** Convert a `ServerConfig` to the form the core reads. The core rejects a key that it does not know. */
 function configToWire(value) {
   if (Array.isArray(value)) return value.map(configToWire);
   if (value === null || typeof value !== 'object') return value;
@@ -362,9 +359,13 @@ class App {
     return this;
   }
 
-  /** Set the server configuration. */
+  /** Set the server configuration. Throws a `TypeError` for an unknown key or an invalid value. */
   config(config) {
-    this.serviceApp.config(configToWire(config));
+    try {
+      this.serviceApp.config(configToWire(config));
+    } catch (error) {
+      throw new TypeError(`invalid server configuration: ${error.message}`, { cause: error });
+    }
     return this;
   }
 
