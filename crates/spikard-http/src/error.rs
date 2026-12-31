@@ -312,7 +312,8 @@ impl Error {
     }
 
     /// Log the code of the problem and the cause that [`to_problem`](Self::to_problem) hides: at `error` level for a
-    /// failure of the server, and at `debug` level for a refused request.
+    /// failure of the server, at `warn` level for a connection over the limit, and at `debug` level for a refused
+    /// request.
     ///
     /// Every path that answers a request with an error calls it once; [`into_axum`](Self::into_axum) already does.
     pub(crate) fn log_failure(&self) {
@@ -322,6 +323,17 @@ impl Error {
                 error = self.internal_detail(),
                 "request refused"
             );
+            return;
+        }
+        // ~keep A 503, but the limit works as configured: it is not a fault of the server.
+        if matches!(
+            self,
+            Self::Rejected {
+                code: ProblemCode::TooManyConnections,
+                ..
+            }
+        ) {
+            tracing::warn!(code = self.problem_code(), "connection limit reached");
             return;
         }
         let failures = match self {
