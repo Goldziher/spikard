@@ -196,6 +196,10 @@ module Spikard
       return !(type.map(&:to_s) - TEXT_TYPES).empty? if type.is_a?(Array)
       return false if type
 
+      # A listed type is added when the values share one, so these values are of several types.
+      listed = schema.key?("const") ? [schema["const"]] : Array(schema["enum"])
+      return true if listed.compact.any? { |value| default_type(value) != "string" }
+
       COMPOSING_KEYWORDS.any? do |keyword|
         Array(schema[keyword]).grep(Hash).any? do |member|
           member = member.transform_keys(&:to_s)

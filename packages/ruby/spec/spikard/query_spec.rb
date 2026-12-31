@@ -107,6 +107,11 @@ RSpec.describe Spikard::Query do
         "/items",
         /must state one type/
       ],
+      "an enum of mixed types" => [
+        {limit: described_class.new(schema: {enum: [1, "two"]})},
+        "/items",
+        /must state one type/
+      ],
       "a composed schema of numbers" => [
         {limit: described_class.new(schema: {anyOf: [{type: "integer"}, {type: "null"}]})},
         "/items",
