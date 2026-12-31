@@ -12,8 +12,8 @@ use async_graphql_parser::types::{DocumentOperations, ExecutableDocument, Operat
 use axum::RequestExt;
 use axum::body::{Body, Bytes};
 use axum::extract::Query as UrlQuery;
-use axum::http::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
-use axum::http::{Method, Request, StatusCode, Uri};
+use axum::http::header::{CONTENT_TYPE, HeaderMap};
+use axum::http::{Method, Request, Uri};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use spikard_http::{
@@ -22,7 +22,6 @@ use spikard_http::{
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::Duration;
 
 /// GraphQL request payload
 ///
@@ -301,28 +300,7 @@ async fn apply_body_limit(request: &RequestData) -> Result<Bytes, Error> {
 pub(crate) fn respond(result: Result<Value, GraphQLError>) -> HandlerResult {
     match result {
         Ok(body) => Ok(HttpResponse::json(body)),
-        Err(error) if error.status_code() == StatusCode::OK.as_u16() => {
-            Ok(HttpResponse::json(error.to_graphql_response()))
-        }
-        Err(error) => Err(request_error(error)),
-    }
-}
-
-/// Convert a failure outside the document. Its text is not sent to the client.
-fn request_error(error: GraphQLError) -> Error {
-    match error {
-        GraphQLError::AuthenticationError(reason) => Error::Unauthorized {
-            reason,
-            challenge: HeaderValue::from_static("Bearer"),
-        },
-        // The variant has no wait time. Zero makes the header name the shortest one, a second. ~keep
-        GraphQLError::RateLimitExceeded(_) => Error::RateLimited {
-            retry_after: Duration::ZERO,
-        },
-        _ => match StatusCode::from_u16(error.status_code()) {
-            Ok(status) if status.is_client_error() => Error::HandlerStatus(status),
-            _ => Error::internal(error),
-        },
+        Err(error) => error.into_handler_result(),
     }
 }
 
@@ -421,6 +399,8 @@ where
 mod tests {
     use super::*;
     use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
+    use axum::http::StatusCode;
+    use axum::http::header::HeaderValue;
     use serde_json::json;
     use spikard_http::ResponseBody;
 
@@ -494,7 +474,7 @@ mod tests {
     fn test_authentication_and_rate_limit_failures_carry_their_header() {
         // The server renders `challenge` as WWW-Authenticate and `retry_after` as Retry-After, at least 1. ~keep
         let unauthorized = respond(Err(GraphQLError::AuthenticationError("no token".into())));
-        let limited = respond(Err(GraphQLError::RateLimitExceeded("quota".into())));
+        let limited = respond(Err(rate_limited("quota")));
 
         assert!(
             matches!(
@@ -518,7 +498,7 @@ mod tests {
                 "unauthorized",
             ),
             (GraphQLError::AuthorizationError("SENTINEL".into()), 403, "forbidden"),
-            (GraphQLError::RateLimitExceeded("SENTINEL".into()), 429, "rate_limited"),
+            (rate_limited("SENTINEL"), 429, "rate_limited"),
             (
                 GraphQLError::InternalError("SENTINEL".into()),
                 500,
@@ -650,6 +630,13 @@ mod tests {
         let handler2 = handler1.clone();
 
         assert!(Arc::ptr_eq(&handler1.executor, &handler2.executor));
+    }
+
+    fn rate_limited(message: &str) -> GraphQLError {
+        GraphQLError::RateLimitExceeded {
+            message: message.to_string(),
+            retry_after: None,
+        }
     }
 
     fn url(query: &str) -> Uri {

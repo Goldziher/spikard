@@ -34,7 +34,7 @@ Run every example you add. If you cannot run it, say so in the pull request.
 
 Those are enough to build the Rust core and test its crates. The full `mise run test` needs more, because the `spikard-cli` tests check generated code with the tools of each target language:
 
-- PHP with Composer, and PHPStan on your `PATH`
+- PHP with Composer: run `composer install --ignore-platform-req=ext-spikard_php` in `packages/php`, which installs Mago
 - Elixir
 - the Ruby gems of `packages/ruby`: run `bundle install` there
 - the pnpm workspace: run `pnpm install` in the repository root

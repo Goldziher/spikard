@@ -3,19 +3,22 @@
 // ~keep `#[Object]` requires every resolver to be `async` and to take `&self`.
 #![allow(clippy::unused_async, clippy::unused_self, clippy::use_self)]
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use async_graphql::{Context, EmptySubscription, Object, Schema, SchemaBuilder, SimpleObject};
 use axum::http::Method as HttpMethod;
 use serde_json::{Value, json};
 use spikard_graphql::{
-    DynamicGraphQLHandler, DynamicSchemaConfig, GraphQLExecutor, GraphQLHandler, GraphQLRequestContext, SchemaConfig,
-    build_dynamic_schema,
+    DynamicGraphQLHandler, DynamicSchemaConfig, GraphQLError, GraphQLExecutor, GraphQLHandler, GraphQLRequestContext,
+    SchemaConfig, build_dynamic_schema,
 };
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::testing::{ResponseSnapshot, TestClient};
-use spikard_http::{Handler, JwtConfig, Method, Route, ServerConfig};
+use spikard_http::{Handler, HandlerResult, JwtConfig, Method, RequestData, Route, ServerConfig};
 
 const DEPTH_CODE: &str = "GRAPHQL_DEPTH_LIMIT_EXCEEDED";
 const COMPLEXITY_CODE: &str = "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED";
@@ -720,4 +723,35 @@ async fn sdl_route_enforces_the_same_rules() {
     assert_eq!(body["errors"].as_array().map(Vec::len), Some(1));
 
     assert_problem(&post(&client, padded_request(128 * 1024)).await, 413);
+}
+
+/// A handler of an application that fails with one GraphQL error.
+struct Failing(GraphQLError);
+
+impl Handler for Failing {
+    fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { self.0.clone().into_handler_result() })
+    }
+}
+
+#[tokio::test]
+async fn a_rate_limit_error_answers_429_with_its_wait_time() {
+    let error = GraphQLError::RateLimitExceeded {
+        message: "100 requests per minute".to_string(),
+        retry_after: Some(Duration::from_secs(30)),
+    };
+    let handler: Arc<dyn Handler> = Arc::new(Failing(error.clone()));
+    let client = client_for(&handler, graphql_routes(), ServerConfig::default());
+
+    let response = post(&client, json!({ "query": "{ version }" }).to_string()).await;
+
+    let mut problem = assert_problem(&response, 429);
+    assert_eq!(response.header("retry-after"), Some("30"));
+    let failure = error.into_handler_result().expect_err("a failure of the request");
+    let expected = serde_json::to_value(failure.to_problem()).expect("a problem serializes");
+    problem
+        .as_object_mut()
+        .expect("a problem is an object")
+        .remove("request_id");
+    assert_eq!(problem, expected);
 }
