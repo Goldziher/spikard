@@ -5,7 +5,7 @@ import { start } from "../support.ts";
 import { ProblemCode } from "@spikard/node";
 
 /** Say what a client does about the `code` member of a problem document. */
-function nextStep(code: ProblemCode): string {
+function nextStep(code: string): string {
   switch (code) {
     case ProblemCode.ValidationError:
       return "correct the listed fields";
@@ -33,7 +33,7 @@ test("every invalid field is reported", async () => {
   const response = await post(JSON.stringify({ item: "", quantity: 0 }));
 
   expect(response.status).toBe(422);
-  const problem = (await response.json()) as { code: ProblemCode };
+  const problem = (await response.json()) as { code: string };
   expect(nextStep(problem.code)).toBe("correct the listed fields");
   expect(problem).toMatchObject({
     title: "Request Validation Failed",

@@ -133,17 +133,26 @@ mod tests {
             .collect()
     }
 
-    /// The text without what a formatter or alef's header can change: comment lines, layout, the kind of
-    /// quote and trailing commas.
+    /// The text without what a formatter or alef's header can change: comment lines, layout outside
+    /// string literals, the kind of quote and trailing commas.
     fn normalized(source: &str) -> String {
-        let mut text: String = source
-            .lines()
-            .map(str::trim_start)
-            .filter(|line| !line.starts_with('#') && !line.starts_with("//"))
-            .flat_map(str::chars)
-            .filter(|character| !character.is_whitespace())
-            .map(|character| if character == '\'' { '"' } else { character })
-            .collect();
+        let mut text = String::new();
+        let mut in_string = false;
+        for line in source.lines().map(str::trim_start) {
+            if line.starts_with('#') || line.starts_with("//") {
+                continue;
+            }
+            for character in line.chars() {
+                match character {
+                    '\'' | '"' => {
+                        in_string = !in_string;
+                        text.push('"');
+                    }
+                    _ if in_string || !character.is_whitespace() => text.push(character),
+                    _ => {}
+                }
+            }
+        }
         for closer in ["}", "]", ")"] {
             text = text.replace(&format!(",{closer}"), closer);
         }
@@ -193,6 +202,10 @@ mod tests {
             normalized(expected)
         );
         assert_ne!(normalized("A = {\"not_found\"}\n"), normalized(expected));
+        assert_ne!(
+            normalized("A = {\"not_found \", \"conflict\"}\n"),
+            normalized(expected)
+        );
         assert_ne!(
             normalized("A = {\"not_found\", \"conflict\", \"gone\"}\n"),
             normalized(expected)
