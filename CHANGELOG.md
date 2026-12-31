@@ -365,6 +365,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Each SSE connection gets all events of its own producer. Clients of one route used to split the events between them.
 - `SseEventProducer::on_disconnect` runs once for every connection, also when the client goes away, the producer panics or the server aborts the connection. It ran only after the producer had ended.
 - A stop waits for `on_close` and `on_disconnect` to return. After the server has aborted the connections, they have one second.
+- While a WebSocket handler runs `on_message`, the server reads up to 64 messages or 256 KiB ahead, so that a client that leaves is seen. Each call for what that client had sent then has one second, so a handler that does not return or does not receive no longer keeps the connection open.
 - Binary WebSocket messages reach the handler. The server sent them back to the client before.
 - `validate_message` and `POST /asyncapi/validate` follow a `$ref` inside a message schema, a channel that is a `$ref`, and a reference to a name with an escaped slash, such as `#/channels/orders~1new/messages/NewOrder`.
 - `validate_message` and `POST /asyncapi/validate` return an error for a message whose `$ref` points to nothing. Before, every payload was valid.

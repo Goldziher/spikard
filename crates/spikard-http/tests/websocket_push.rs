@@ -310,6 +310,66 @@ async fn stalled_client_is_closed_by_idle_timeout() {
     within(stopped.recv()).await.expect("the waiting task goes on");
 }
 
+/// Never returns from a message.
+struct Stuck;
+
+impl WebSocketHandler for Stuck {
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn a_client_that_leaves_ends_a_connection_whose_handler_does_not_return() {
+    let (factory, mut reasons) = reported(|| Stuck);
+    let config = ServerConfig {
+        stream_idle_timeout_ms: Some(0),
+        ..ServerConfig::default()
+    };
+    let server = server(config, WebSocketRoute::new("/ws", factory));
+    let mut socket = connect(&server, "/ws").await;
+
+    for _ in 0..20 {
+        socket.send_text("unread").await;
+    }
+    socket.close().await;
+
+    let reason = within(reasons.recv()).await;
+    assert!(matches!(reason, Some(CloseReason::Client(_))), "{reason:?}");
+}
+
+/// Takes a while for each message, answers it and reports it.
+struct Slow(UnboundedSender<String>);
+
+impl WebSocketHandler for Slow {
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        self.0
+            .send(String::from_utf8_lossy(message.as_bytes()).into_owned())
+            .map_err(Error::internal)?;
+        socket.send(message).await.map_err(Error::internal)
+    }
+}
+
+#[tokio::test]
+async fn a_handler_gets_every_message_of_a_client_that_left() {
+    let (sender, mut handled) = unbounded_channel();
+    let (factory, mut reasons) = reported(move || Slow(sender.clone()));
+    let server = server(ServerConfig::default(), WebSocketRoute::new("/ws", factory));
+    let mut socket = connect(&server, "/ws").await;
+
+    for number in 0..20 {
+        socket.send_text(number.to_string()).await;
+    }
+    socket.close().await;
+
+    let reason = within(reasons.recv()).await;
+    assert!(matches!(reason, Some(CloseReason::Client(_))), "{reason:?}");
+    for number in 0..20 {
+        assert_eq!(handled.try_recv(), Ok(number.to_string()));
+    }
+}
+
 /// Answers with the number of messages that it got.
 struct Counter(u32);
 

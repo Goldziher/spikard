@@ -26,7 +26,9 @@ use futures::stream::{SplitSink, SplitStream};
 use futures::{FutureExt, SinkExt, StreamExt};
 use serde_json::Value;
 use spikard_core::{ConnectionClosed, TrySendError};
+use std::collections::VecDeque;
 use std::future::pending;
+use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -42,6 +44,16 @@ use tracing::{Instrument, Span, debug, error, info_span, trace, warn};
 /// The rest of the message may still be on its way. If the socket is closed before it is read, the operating
 /// system resets the connection and the client can lose the close frame. ~keep
 const CLOSE_LINGER: Duration = Duration::from_secs(1);
+
+/// How long each call of `on_message` has to return once the client has left.
+const DEPARTED_CLIENT_GRACE: Duration = Duration::from_secs(1);
+
+/// How many messages, and how many bytes of them, are read while a call of `on_message` runs.
+///
+/// The server reads ahead to see that the client left. The reading stops at the first limit that is reached, so the
+/// bytes can go over theirs by one message. ~keep
+const READ_AHEAD_MESSAGES: usize = 64;
+const READ_AHEAD_BYTES: usize = 256 * 1024;
 
 /// Everything that the connections of one route share.
 pub(super) struct Endpoint {
@@ -169,6 +181,9 @@ fn record_end(span: &Span, reason: &CloseReason, received: u64, sent: u64) {
 /// - One task writes: it empties the queue of `WebSocketSender::channel`, sends the pings of `Settings::ping_interval` and
 ///   sends the close frame. This one reads and owns the handler. The writer is aborted at the latest when this returns.
 /// - The protocol implementation answers pings.
+/// - While `on_message` runs, the reader reads ahead, up to [`READ_AHEAD_MESSAGES`] and [`READ_AHEAD_BYTES`], to see
+///   that the client left. `Connection::cancellation` then fires, and each call for what the client had sent has
+///   [`DEPARTED_CLIENT_GRACE`].
 /// - `Connection::idle` limits the time without a text or a binary message in either direction. Pings, pongs and the close do
 ///   not count.
 /// - `Connection::abort` drops a call of the handler that still runs. The connection stays open until then, because a
@@ -205,10 +220,11 @@ async fn run(socket: WebSocket, connection: Connection) {
     };
     let mut writer = writer.spawn(endpoint.settings.ping_interval, cancellation.guard());
     let mut reader = Reader {
-        source,
+        inbound: Inbound::new(source),
         handler,
         sender,
         endpoint,
+        cancellation,
         activity: Arc::clone(&activity),
         received: 0,
     };
@@ -222,7 +238,7 @@ async fn run(socket: WebSocket, connection: Connection) {
     };
 
     let Reader {
-        mut source,
+        inbound: Inbound { mut source, .. },
         mut handler,
         sender,
         received,
@@ -309,12 +325,13 @@ async fn finish_socket(reason: &CloseReason, source: &mut SplitStream<WebSocket>
 
 /// Reads from the client and calls the handler.
 struct Reader {
-    source: SplitStream<WebSocket>,
+    inbound: Inbound,
     handler: Box<dyn DynWebSocketHandler>,
     sender: WebSocketSender,
     endpoint: Arc<Endpoint>,
+    cancellation: Cancellation,
     activity: Arc<Activity>,
-    /// The messages of the client, without pings, pongs and the close
+    /// The messages of the client that were handled, without pings, pongs and the close
     received: u64,
 }
 
@@ -325,32 +342,23 @@ impl Reader {
             return handler_failed(&error, &self.sender);
         }
         loop {
-            let received = tokio::select! {
-                closed = &mut *writer => {
-                    return closed.ok().flatten().map_or(CloseReason::Dropped, CloseReason::Server);
+            let payload = if let Some(payload) = self.inbound.pop() {
+                payload
+            } else {
+                if let Some(reason) = self.inbound.end.take() {
+                    return reason;
                 }
-                received = self.source.next() => received,
-            };
-            let payload = match received {
-                Some(Ok(Message::Text(text))) => {
-                    trace_frame_received("text", text.len());
-                    WebSocketPayload::Text(text.as_str().to_string())
+                let frame = tokio::select! {
+                    closed = &mut *writer => {
+                        return closed.ok().flatten().map_or(CloseReason::Dropped, CloseReason::Server);
+                    }
+                    frame = self.inbound.source.next() => frame,
+                };
+                match read_frame(frame) {
+                    Some(Ok(payload)) => payload,
+                    Some(Err(reason)) => return reason,
+                    None => continue,
                 }
-                Some(Ok(Message::Binary(bytes))) => {
-                    trace_frame_received("binary", bytes.len());
-                    WebSocketPayload::Binary(bytes)
-                }
-                Some(Ok(Message::Ping(data))) => {
-                    trace_frame_received("ping", data.len());
-                    continue;
-                }
-                Some(Ok(Message::Pong(data))) => {
-                    trace_frame_received("pong", data.len());
-                    continue;
-                }
-                Some(Ok(Message::Close(frame))) => return closed_by_the_client(frame),
-                Some(Err(error)) => return socket_failed(&error),
-                None => return CloseReason::Dropped,
             };
             self.activity.record();
             self.received += 1;
@@ -360,21 +368,148 @@ impl Reader {
         }
     }
 
-    /// Pass a message to the handler, or answer it with a problem document. Returns a reason to end the connection.
+    /// Pass a message to the handler and read ahead while it runs. Returns a reason to end the connection.
+    ///
+    /// A handler that does not return must not hide that the client left: once it has, the call has
+    /// [`DEPARTED_CLIENT_GRACE`], and is then dropped with the messages that still wait.
     async fn receive(&mut self, payload: WebSocketPayload) -> Option<CloseReason> {
-        // The client did not see the close of the application yet. ~keep
-        if self.sender.is_closed() {
+        // The client did not see the close of the application yet. A client that left takes no answer, but the handler
+        // still gets what it sent. ~keep
+        if self.sender.closed_on_purpose() || (self.sender.is_closed() && !self.inbound.client_left()) {
             return None;
         }
-        if self.endpoint.format == MessageFormat::Json
-            && let Err(refused) = check_message(self.endpoint.schemas.as_ref(), &payload)
-        {
-            send_problem(&self.sender, &refused).await;
-            return None;
-        }
-        let result = self.handler.dyn_message(&self.sender, payload).await;
-        result.err().map(|error| handler_failed(&error, &self.sender))
+        let Self {
+            inbound,
+            handler,
+            sender,
+            endpoint,
+            cancellation,
+            ..
+        } = self;
+        let mut call = pin!(handle_message(handler.as_mut(), sender, endpoint, payload));
+        let outcome = tokio::select! {
+            biased;
+            outcome = &mut call => outcome,
+            () = inbound.read_ahead_until_the_client_leaves() => {
+                drop(cancellation.guard());
+                let reason = inbound.end.clone();
+                // Reading on sends the answer to a close of the client. ~keep
+                let answer = async {
+                    let _ = inbound.source.next().await;
+                    pending().await
+                };
+                let in_time = tokio::select! {
+                    in_time = timeout(DEPARTED_CLIENT_GRACE, &mut call) => in_time,
+                    never = answer => never,
+                };
+                match in_time {
+                    Ok(outcome) => outcome,
+                    // The handler closed the connection itself, so what looks like a client that left is its
+                    // answer. ~keep
+                    Err(_) if sender.closed_on_purpose() => call.await,
+                    Err(_) => {
+                        debug!("The client left and the WebSocket handler did not finish in time");
+                        return reason;
+                    }
+                }
+            }
+        };
+        // An answer to a client that left fails. The messages that it sent before are still handled. ~keep
+        outcome.filter(|reason| !(inbound.client_left() && *reason == CloseReason::Dropped))
     }
+}
+
+/// Pass a message to the handler, or answer it with a problem document. Returns a reason to end the connection.
+async fn handle_message(
+    handler: &mut dyn DynWebSocketHandler,
+    sender: &WebSocketSender,
+    endpoint: &Endpoint,
+    payload: WebSocketPayload,
+) -> Option<CloseReason> {
+    if endpoint.format == MessageFormat::Json
+        && let Err(refused) = check_message(endpoint.schemas.as_ref(), &payload)
+    {
+        send_problem(sender, &refused).await;
+        return None;
+    }
+    let result = handler.dyn_message(sender, payload).await;
+    result.err().map(|error| handler_failed(&error, sender))
+}
+
+/// What the client sends: the socket, and what was read from it before the handler was ready.
+struct Inbound {
+    source: SplitStream<WebSocket>,
+    waiting: VecDeque<WebSocketPayload>,
+    waiting_bytes: usize,
+    /// How the connection ends, once the last waiting message is handled
+    end: Option<CloseReason>,
+}
+
+impl Inbound {
+    const fn new(source: SplitStream<WebSocket>) -> Self {
+        Self {
+            source,
+            waiting: VecDeque::new(),
+            waiting_bytes: 0,
+            end: None,
+        }
+    }
+
+    fn pop(&mut self) -> Option<WebSocketPayload> {
+        let payload = self.waiting.pop_front()?;
+        self.waiting_bytes -= payload.as_bytes().len();
+        Some(payload)
+    }
+
+    /// Whether the client closed the connection or is gone
+    const fn client_left(&self) -> bool {
+        matches!(self.end, Some(CloseReason::Client(_) | CloseReason::Dropped))
+    }
+
+    /// Read until the client leaves. This waits for ever when a limit of the read-ahead is reached first, and when the
+    /// connection ends for another reason, for example a message over its limit: the client is still there then.
+    ///
+    /// Cancel safe.
+    async fn read_ahead_until_the_client_leaves(&mut self) {
+        while self.end.is_none() && self.waiting.len() < READ_AHEAD_MESSAGES && self.waiting_bytes < READ_AHEAD_BYTES {
+            match read_frame(self.source.next().await) {
+                Some(Ok(payload)) => {
+                    self.waiting_bytes += payload.as_bytes().len();
+                    self.waiting.push_back(payload);
+                }
+                Some(Err(reason)) => self.end = Some(reason),
+                None => {}
+            }
+        }
+        if !self.client_left() {
+            pending::<()>().await;
+        }
+    }
+}
+
+/// The message of a frame, or why the connection ends. `None` for a ping and a pong.
+fn read_frame(frame: Option<Result<Message, axum::Error>>) -> Option<Result<WebSocketPayload, CloseReason>> {
+    Some(match frame {
+        Some(Ok(Message::Text(text))) => {
+            trace_frame_received("text", text.len());
+            Ok(WebSocketPayload::Text(text.as_str().to_string()))
+        }
+        Some(Ok(Message::Binary(bytes))) => {
+            trace_frame_received("binary", bytes.len());
+            Ok(WebSocketPayload::Binary(bytes))
+        }
+        Some(Ok(Message::Ping(data))) => {
+            trace_frame_received("ping", data.len());
+            return None;
+        }
+        Some(Ok(Message::Pong(data))) => {
+            trace_frame_received("pong", data.len());
+            return None;
+        }
+        Some(Ok(Message::Close(frame))) => Err(closed_by_the_client(frame)),
+        Some(Err(error)) => Err(socket_failed(&error)),
+        None => Err(CloseReason::Dropped),
+    })
 }
 
 /// Queue the problem document of `error` as a text message.

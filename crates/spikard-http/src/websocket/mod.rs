@@ -48,9 +48,16 @@ use std::sync::Arc;
 
 /// Handles one connection.
 ///
-/// The server calls the methods one after the other. While one runs, it reads no further message of the client; work that
-/// takes long belongs in a task that holds a clone of the sender. An error or a panic of `on_open` or `on_message` closes
-/// the connection with code 1011, and only the log has the cause.
+/// The server calls the methods one after the other; work that takes long belongs in a task that holds a clone of the
+/// sender. An error or a panic of `on_open` or `on_message` closes the connection with code 1011, and only the log has
+/// the cause.
+///
+/// While `on_message` runs, the server reads at most 64 more messages or 256 KiB, whichever comes first, so that it
+/// sees a client that leaves. The [`Cancellation`](crate::Cancellation) of the connection fires then. The handler still
+/// gets the messages that the client had sent, and can no longer answer them: an error of a send to that client is
+/// ignored. A call that takes more than one second after the client left is dropped, with the messages that wait. A
+/// client that sent more than the server reads ahead is seen to be gone only when the handler catches up, or at the idle
+/// timeout.
 #[cfg_attr(alef, alef(skip))]
 pub trait WebSocketHandler: Send + 'static {
     /// Called once, before any message of the client.
