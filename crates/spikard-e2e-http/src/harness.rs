@@ -308,10 +308,19 @@ fn middleware_payload(middleware: &HttpMiddleware) -> Map<String, Value> {
     );
     config(
         "rate_limit",
-        middleware
-            .rate_limit
-            .as_ref()
-            .map(|limit| pick(limit, &["requests", "period_ms", "burst", "key", "max_keys"])),
+        middleware.rate_limit.as_ref().map(|limit| {
+            pick(
+                limit,
+                &[
+                    "requests",
+                    "period_ms",
+                    "burst",
+                    "key",
+                    "max_keys",
+                    "ipv6_prefix_length",
+                ],
+            )
+        }),
     );
     config("authorization", middleware.authorization.as_ref().map(authorization));
 

@@ -288,8 +288,8 @@ fn a_feature_the_harness_cannot_register_is_not_listed_as_removed() {
         (
             "java",
             "problem_details",
-            vec!["jwt_auth", "authorization"],
-            vec!["request_schema", "params_schema"],
+            vec!["request_schema", "params_schema", "jwt_auth", "authorization"],
+            vec![],
         ),
         ("ruby", "multipart", vec!["request_schema", "file_params"], vec![]),
         ("python", "lifecycle_hooks", vec![], vec![]),

@@ -20,7 +20,7 @@ const DEFAULT_PING_INTERVAL_MS: u64 = 30_000;
 ///
 /// `ServerConfig::websocket` applies to each route that has no settings of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct WebSocketConfig {
     /// Largest frame from a client in bytes; a larger one closes the connection with code 1009. `None` is 64 KiB,
     /// `Some(0)` is no limit.
@@ -37,8 +37,8 @@ pub struct WebSocketConfig {
     /// no limit.
     pub max_connections: Option<u32>,
     /// Origins of the pages that may connect, for example `https://app.example.com`; `*` accepts every page. Any
-    /// other page gets 403. `None` is the CORS policy, or the same origin if there is none. A client that sends no
-    /// `Origin` header, which is any client but a browser, is always accepted.
+    /// other page gets 403. `None` is the origins that the CORS policy lists, or the same origin if there is no policy
+    /// or it has `*`. A client that sends no `Origin` header, which is any client but a browser, is always accepted.
     pub allowed_origins: Option<Vec<String>>,
     /// Subprotocols that the server speaks, the preferred one first. A client that offers none of them is still
     /// accepted, without a subprotocol.
