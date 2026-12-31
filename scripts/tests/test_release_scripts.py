@@ -181,6 +181,19 @@ class CheckPlatformsTests(unittest.TestCase):
             "job build-php: takes targets from `include` next to the php axis",
         )
 
+    def test_a_platform_included_next_to_the_ruby_axis_of_the_test_job_fails(self) -> None:
+        """The included platform runs without a Ruby version."""
+        row = "{platform: {os: windows-latest, target: x86_64-pc-windows-msvc}}"
+
+        def include(job: str) -> str:
+            return re.sub(r"(\n( +)matrix:\n)( +)", rf"\1\3include: [{row}]\n\3", job, count=1)
+
+        self.assert_rejects(
+            check_platforms.PUBLISH,
+            in_job("test-ruby-gems", include),
+            "job test-ruby-gems: takes targets from `include` next to the ruby axis",
+        )
+
     def test_a_nightly_toolchain_fails(self) -> None:
         """No publish workflow may name nightly."""
         nightly = in_job("build-php", lambda job: job.replace('toolchain: "1.101.0"', "toolchain: nightly"))

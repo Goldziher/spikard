@@ -102,6 +102,19 @@ def check_matrix_names(report: Report, where: str, rows: list[dict], binding: pl
                 )
 
 
+def check_no_included_targets(report: Report, where: str, job: dict, key: str) -> None:
+    """A matrix with a runtime axis must take its targets from an axis too."""
+    # ~keep An `include` row with a target does not cross with the runtime axis: a later row overwrites the target of
+    # ~keep an earlier one, so that only some pairs run. The target is in the row or in a mapping of the row.
+    included = any(
+        "target" in value
+        for row in matrix_of(job).get("include", [])
+        for value in (row, *row.values())
+        if isinstance(value, dict)
+    )
+    report.require(where, not included, f"takes targets from `include` next to the {key} axis, not from an axis")
+
+
 def check_build_job(report: Report, jobs: dict, binding: platforms.Binding) -> None:
     """Compare one build matrix: its targets, their ecosystem names and the runtime axis."""
     where = f"{PUBLISH}: job {binding.build_job}"
@@ -123,10 +136,7 @@ def check_runtime_axis(report: Report, where: str, job: dict, binding: platforms
     axis = matrix_of(job).get(key)
     if axis:
         report.same(f"{where}: {key}", map(str, axis), runtimes)
-        # ~keep An `include` row with a target does not cross with the axis: a later row overwrites the target of an
-        # ~keep earlier one, so that only some pairs are built.
-        included = any("target" in row for row in matrix_of(job).get("include", []))
-        report.require(where, not included, f"takes targets from `include` next to the {key} axis, not from an axis")
+        check_no_included_targets(report, where, job, key)
         return
     for target in binding.targets:
         found = [str(row.get(key)) for row in matrix_rows(job) if row["target"] == target.triple]
@@ -145,10 +155,11 @@ def check_package_job(report: Report, jobs: dict, binding: platforms.Binding) ->
     check_matrix_names(report, where, rows, binding)
     versions = str(job.get("env", {}).get("RUBY_VERSIONS", "")).split()
     report.same(f"{where}: RUBY_VERSIONS", versions, runtimes)
-    check_no_exclusions(
-        report, f"{PUBLISH}: job {binding.settings['test_job']}", jobs.get(binding.settings["test_job"], {})
-    )
-    tested = matrix_of(jobs.get(binding.settings["test_job"], {})).get(binding.settings["runtime_key"], [])
+    test_job, key = jobs.get(binding.settings["test_job"], {}), binding.settings["runtime_key"]
+    check_no_exclusions(report, f"{PUBLISH}: job {binding.settings['test_job']}", test_job)
+    if key in matrix_of(test_job):
+        check_no_included_targets(report, f"{PUBLISH}: job {binding.settings['test_job']}", test_job, key)
+    tested = matrix_of(test_job).get(key, [])
     report.same(f"{PUBLISH}: versions of {binding.settings['test_job']}", map(str, tested), runtimes)
     report.same(f"platforms.toml: artifact_runtimes of {binding.key}", runtimes, binding.settings["runtimes"])
 
