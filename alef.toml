@@ -355,11 +355,15 @@ Register `handler` for `method` and `path` and return it unchanged.
 `middleware` configures the per-route middleware (CORS, compression, rate limiting,
 auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec).
 
+A path, query, header or cookie parameter gets the schema of its type, with the constraints in
+`Annotated`, merged with the `schema` of its `Path`, `Query`, `Header` or `Cookie` default.
+
 Raises:
 
 ```python
-ValueError: If `method` is not an HTTP method, if `middleware` has an unknown key, or if
-    `handler` declares a request body on a GET, HEAD, OPTIONS, TRACE or CONNECT route.
+ValueError: If `method` is not an HTTP method, if `middleware` has an unknown key, if
+    `handler` declares a request body on a GET, HEAD, OPTIONS, TRACE or CONNECT route, or if
+    a constraint of a parameter cannot be expressed in its schema.
 ```
 
 ```python
