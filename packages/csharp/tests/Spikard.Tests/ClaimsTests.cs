@@ -15,7 +15,7 @@ public sealed class ClaimsTests
         + "TpRpCJeXROQ12-ehRCVZm6EgN7Dn6QpfoekxJvnzgQg";
 
     private static Response Subject(Request request) =>
-        new() { Content = JsonSerializer.SerializeToElement(request.Claims?.GetProperty("sub").GetString()) };
+        new() { Content = JsonSerializer.SerializeToElement(new { sub = request.Claims?.GetProperty("sub").GetString() }) };
 
     [Fact]
     public async Task HandlerReadsTheSubjectOfAVerifiedToken()
@@ -37,8 +37,8 @@ public sealed class ClaimsTests
         };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
 
-        Assert.Equal("\"user123\"", await client.GetStringAsync("/me"));
-        Assert.Equal("null", await client.GetStringAsync("/anonymous"));
+        Assert.Equal("{\"sub\":\"user123\"}", await client.GetStringAsync("/me"));
+        Assert.Equal("{\"sub\":null}", await client.GetStringAsync("/anonymous"));
 
         await app.StopAsync().WaitAsync(Timeout);
     }
