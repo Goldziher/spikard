@@ -150,3 +150,8 @@ blake3 = "b21ed3f9169458579fedb808c50d53afb134a11971c6cb11951f9df736ce0162"
 number = 41
 status = "accepted"
 blake3 = "dd2de4093019b4c8489f0c9630ad4cbbddfea3650ac164146452c22ce27df46c"
+
+[adrs."docs/adr/0045-publish-the-php-library-from-a-read-only-split-repository.md"]
+number = 45
+status = "accepted"
+blake3 = "e697775531c4a7fa21b474064088285b9f92e9b43787a811fdb141bbfa362b55"

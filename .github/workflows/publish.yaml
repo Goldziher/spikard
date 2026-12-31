@@ -2106,6 +2106,40 @@ jobs:
           version: ${{ needs.prepare.outputs.version }}
           repository-url: https://github.com/Goldziher/spikard
 
+  # ~keep ADR 0045: the class Spikard\App is a Composer library in a read-only repository that only this job writes. It
+  # ~keep requires the extension at its own version, so it is published in the same stage. A second run changes nothing.
+  publish-php-library:
+    name: Publish the PHP library
+    needs: [prepare, gate, verify-registries]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep The deploy key can write to Goldziher/spikard-app only. The host key is the Ed25519 key that GitHub
+      # ~keep publishes, with the fingerprint SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU, so no other host is
+      # ~keep accepted. The key is in a file that only this user can read, and the step removes it when it ends.
+      - name: Push the library and its tag
+        env:
+          DEPLOY_KEY: ${{ secrets.SPIKARD_APP_DEPLOY_KEY }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::the release environment has no SPIKARD_APP_DEPLOY_KEY"
+            exit 1
+          fi
+          ssh_directory="$(mktemp -d)"
+          trap 'rm -rf "$ssh_directory"' EXIT
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" > "$ssh_directory/key")
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" \
+            > "$ssh_directory/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $ssh_directory/key -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh_directory/known_hosts -o GlobalKnownHostsFile=/dev/null"
+          python3 scripts/ci/release/php_library.py push "$VERSION" git@github.com:Goldziher/spikard-app.git
+
   tag-go-module:
     name: Tag the Go module
     needs: [prepare, gate, verify-registries]
@@ -2127,7 +2161,7 @@ jobs:
 
   verify-release-dependent:
     name: Verify the other registries
-    needs: [prepare, publish-hex, publish-packagist, tag-go-module]
+    needs: [prepare, publish-hex, publish-packagist, publish-php-library, tag-go-module]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
