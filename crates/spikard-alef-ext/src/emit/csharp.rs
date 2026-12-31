@@ -6,12 +6,20 @@
 //! code take the place of alef's; `[workspace.ownership]` in `alef.toml` lists them, so alef does not
 //! write them.
 //!
-//! The templates rely on the C ABI that [`crate::emit::go_server`] describes, and on
-//! `spikard_server_wait(server, timeout_ms)`, which blocks until the server has ended. A
-//! `timeout_ms` of `UINT64_MAX` has no limit. Both `spikard_server_wait` and `spikard_server_stop`
-//! return 0 for a clean end and 6 for a server that has stopped but aborted requests at the shutdown
-//! timeout, which is an error. `spikard_server_stop` returns 8 for a server that was stopped before,
-//! which is not.
+//! The templates rely on this contract of the C ABI:
+//!
+//! - `spikard_app_register_route(owner, callback, response_free, context, context_free, builder)` and
+//!   `spikard_app_<verb>(owner, callback, response_free, context, context_free, path)` register a route.
+//!   The library calls `context_free(context)` once for each of these calls, also for one that fails.
+//! - `callback(context, request)` answers one request on a thread that may block. The request is the JSON
+//!   form of `RequestData`, and the result is a `Response` as JSON, or null for a 500. The library hands
+//!   the result to `response_free`. It reports no cancellation.
+//! - `spikard_app_start(owner)` binds the address and returns a server handle, or 0 with the last error
+//!   set. It uses up `owner`, also when it fails.
+//! - `spikard_server_wait(server, timeout_ms)` blocks until the server has ended; `UINT64_MAX` has no
+//!   limit. It and `spikard_server_stop(server, timeout_ms)` return 0 for a clean end and 6 for a server
+//!   that has stopped but aborted requests at the shutdown timeout, which is an error.
+//!   `spikard_server_stop` returns 8 for a server that was stopped before, which is not.
 
 use crate::config::HttpExtensionConfig;
 use crate::emit::{app_routes, problem};
@@ -202,6 +210,23 @@ mod tests {
         for (at, call) in app.match_indices("NativeMethods.spikard_") {
             let name = app[at + "NativeMethods.".len()..].split('(').next().expect(call);
             assert!(native.contains(&format!(" {name}(")), "{name} has no declaration");
+        }
+    }
+
+    #[test]
+    fn a_registration_passes_the_json_callbacks_before_the_route() {
+        let native = rendered("AppNativeMethods.cs");
+        let callbacks = "        ulong owner,\n\
+                         \x20       delegate* unmanaged[Cdecl]<nint, byte*, byte*> callback,\n\
+                         \x20       delegate* unmanaged[Cdecl]<byte*, void> responseFree,\n\
+                         \x20       nint context,\n\
+                         \x20       delegate* unmanaged[Cdecl]<nint, void> contextFree,\n";
+        for (name, last) in [
+            ("register_route", "ulong builder"),
+            ("get", "[MarshalAs(UnmanagedType.LPUTF8Str)] string path"),
+        ] {
+            let declaration = format!(" spikard_app_{name}(\n{callbacks}        {last});");
+            assert!(native.contains(&declaration), "{name}");
         }
     }
 
