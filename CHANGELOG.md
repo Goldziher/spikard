@@ -14,6 +14,9 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Breaking
 
+- `spikard generate graphql` names its file after `--target`: `types`, `resolvers` or `schema`. Only `all` and `rbs` still write `graphql_schema`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-file-names))
+- `spikard generate jsonrpc` writes an RFC 9457 problem document with a registered `code` as the `data` of every error that the dispatcher makes, and the `-32602` document lists what failed in `errors`. The generated Rust code needs `tracing` among the dependencies of your crate, and logs a result that cannot be serialized. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#json-rpc-error-data))
+- The Rust code of `spikard generate asyncapi` creates one handler for each connection from its `WebSocketContext` or `SseContext`. `Handlers` has an associated type and a factory for each channel, and a trait for each channel replaces its method. A WebSocket handler gets the `WebSocketSender`, and every SSE client gets all events of its own handler. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#generated-rust-asyncapi-handlers))
 - Every HTTP error that the server makes is an `application/problem+json` document with a registered `code`. This replaces empty and plain-text bodies, `{"error": ...}` and `{"detail": ...}`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
 - A 401 has one fixed detail and a `WWW-Authenticate` header; it no longer says which check failed. The server logs the reason, in the events `JWT authentication failed` and `API key authentication failed`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
 - The body of a 500 from a handler or a hook, and the error object of a failed JSON-RPC call, no longer contain the text of the failure. The server logs it. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
@@ -295,6 +298,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 - Java and Kotlin: a route can have a schema. `RouteBuilder.requestSchemaJson`, `responseSchemaJson`, `paramsSchemaJson`, `fileParamsJson` and `openrpcSpec` take JSON text or a value that Jackson serializes; every value threw a `SpikardRsException` before. Text that is not valid JSON throws one that names the parameter. ([#461](https://github.com/Goldziher/spikard/issues/461))
 - Ruby: each platform gem holds an extension for every supported Ruby version, so `gem install spikard` compiles nothing on any of them. Before, it compiled the source gem with Rust on all but the newest one. ([#467](https://github.com/Goldziher/spikard/issues/467))
+- GraphQL code generation: Python resolvers get arguments with reserved names such as `class`, the Rust generator refuses names that collide, such as `userName` and `user_name` in one type, `repeatable` stays in the emitted schema, and the Ruby schema has a `resolve_type` stub.
 - Python: a route with a dataclass or NamedTuple body or return type that has an optional or repeated nested dataclass no longer fails at startup with a `$defs` pointer error.
 - Ruby: the body schema of a `Dry::Struct` accepts nested structs, `nil` for an optional attribute and every type of a union. It required a string for each of them.
 - CLI: `spikard init --from` names the copy of the schema in the headers of the generated files, so the next `spikard generate` changes nothing.
