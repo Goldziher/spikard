@@ -94,6 +94,28 @@ static void release(char *response) {
     free(response);
 }
 
+/* What a handler found in the `claims` member of its requests. */
+typedef struct {
+    atomic_int subject;
+    atomic_int empty;
+} SeenClaims;
+
+static char *read_claims(void *data, const char *request) {
+    static const char response[] = "{\"content\":\"answer\",\"status_code\":200,\"headers\":{}}";
+    SeenClaims *seen = data;
+    char *copy = malloc(sizeof response);
+    if (strstr(request, "\"claims\":null") != NULL) {
+        atomic_fetch_add(&seen->empty, 1);
+    }
+    if (strstr(request, "\"claims\":{") != NULL && strstr(request, "\"sub\":\"user123\"") != NULL) {
+        atomic_fetch_add(&seen->subject, 1);
+    }
+    if (copy != NULL) {
+        memcpy(copy, response, sizeof response);
+    }
+    return copy;
+}
+
 static void release_context(void *data) {
     Context *context = data;
     if (atomic_load(&context->running) != 0) {
@@ -314,10 +336,10 @@ static uint16_t free_port(void) {
     return port;
 }
 
-/* The status of a GET request, or 0 when the server does not answer. */
-static int request_status(uint16_t port, const char *path) {
+/* The status of a GET request with the header lines `headers`, or 0 when the server does not answer. */
+static int request_status_with(uint16_t port, const char *path, const char *headers) {
     struct sockaddr_in address = {0};
-    char buffer[256];
+    char buffer[1024];
     size_t used = 0;
     int status = 0;
     int client = socket(AF_INET, SOCK_STREAM, 0);
@@ -329,7 +351,7 @@ static int request_status(uint16_t port, const char *path) {
     }
     if (connect(client, (struct sockaddr *)&address, sizeof address) == 0) {
         int length = snprintf(buffer, sizeof buffer,
-                              "GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", path);
+                              "GET %s HTTP/1.1\r\nHost: localhost\r\n%sConnection: close\r\n\r\n", path, headers);
         if (length > 0 && send(client, buffer, (size_t)length, 0) == length) {
             ssize_t received;
             while (used < sizeof buffer - 1 &&
@@ -344,6 +366,10 @@ static int request_status(uint16_t port, const char *path) {
     }
     close(client);
     return status;
+}
+
+static int request_status(uint16_t port, const char *path) {
+    return request_status_with(port, path, "");
 }
 
 /* Every context is released exactly once, and only after the server has stopped. */
@@ -458,6 +484,58 @@ static void check_background_server(void) {
     CHECK(spikard_server_stop(server, 0) == SpikardErrorCodeInvalidHandle);
 }
 
+/* A handler reads the claims of a verified token, and an empty value on a route without authentication. */
+static void check_claims(void) {
+    static SeenClaims secured;
+    static SeenClaims anonymous;
+    /* The claims of the token include "sub": "user123", and it expires in 2053. */
+    static const char authorization[] =
+        "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
+        "eyJzdWIiOiJ1c2VyMTIzIiwiZXhwIjoyNjI2NzgzOTQ2LCJpYXQiOjE3NjI3ODM5NDYsImF1ZCI6WyJodHRwczovL2FwaS5leGFt"
+        "cGxlLmNvbSJdLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20ifQ."
+        "TpRpCJeXROQ12-ehRCVZm6EgN7Dn6QpfoekxJvnzgQg\r\n";
+    SpikardHandle app = spikard_app_new();
+    SpikardHandle config = spikard_server_config_from_json("{\"port\":0}");
+    SpikardHandle jwt = spikard_jwt_config_from_json(
+        "{\"key\":{\"type\":\"secret\",\"secret\":\"test-secret-key-do-not-use-in-production\"},"
+        "\"audience\":[\"https://api.example.com\"],\"issuer\":\"https://auth.example.com\"}");
+    SpikardHandle builder = spikard_route_builder_jwt_auth(spikard_route_builder_new(0, "/me"), jwt);
+    SpikardHandle server;
+    char address[64] = {0};
+    uintptr_t needed = 0;
+    const char *colon;
+
+    CHECK(app != 0);
+    CHECK(config != 0);
+    CHECK(jwt != 0);
+    CHECK(builder != 0);
+    CHECK(spikard_app_config(app, config) == app);
+    spikard_server_config_free(config);
+    spikard_jwt_config_free(jwt);
+    CHECK(spikard_app_register_route(app, read_claims, release, &secured, NULL, builder) == 0);
+    spikard_route_builder_free(builder);
+    CHECK(spikard_app_get(app, read_claims, release, &anonymous, NULL, "/open") == 0);
+    server = spikard_app_start(app);
+    CHECK(server != 0);
+    if (server == 0) {
+        return;
+    }
+    CHECK(spikard_server_local_addr(server, address, sizeof address, &needed) == 0);
+    colon = strrchr(address, ':');
+    CHECK(colon != NULL);
+    if (colon != NULL) {
+        uint16_t port = (uint16_t)strtoul(colon + 1, NULL, 10);
+        CHECK(request_status_with(port, "/me", authorization) == 200);
+        CHECK(request_status(port, "/open") == 200);
+    }
+    CHECK(atomic_load(&secured.subject) == 1);
+    CHECK(atomic_load(&secured.empty) == 0);
+    CHECK(atomic_load(&anonymous.empty) == 1);
+    CHECK(atomic_load(&anonymous.subject) == 0);
+    CHECK(spikard_server_stop(server, 0) == 0);
+    spikard_server_free(server);
+}
+
 int main(void) {
     const char *version = spikard_version();
     char parts[64];
@@ -471,6 +549,7 @@ int main(void) {
     check_rejected_arguments();
     check_served_contexts();
     check_background_server();
+    check_claims();
 
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
