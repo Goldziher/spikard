@@ -180,6 +180,13 @@ class ReferenceTests(Tree):
         self.write(APP, PYTHON.replace("def run(self)", "def run(self, port: int)"))
         self.assert_problem(f"{PYTHON_PAGE}: the App section is out of date")
 
+    def test_the_formatter_of_alef_may_drop_blank_lines(self) -> None:
+        """`alef docs` leaves one blank line where a program has two."""
+        self.write(SNIPPET, self.read(SNIPPET).replace("app = App()\n", "app = App()\n\n\nrun = app.run\n"))
+        self.refresh()
+        self.write(PYTHON_PAGE, self.read(PYTHON_PAGE).replace("app = App()\n\n\n", "app = App()\n\n"))
+        assert self.run_script("check")[0] == 0
+
     def test_a_missing_program_is_reported(self) -> None:
         """A section without its program is not written."""
         (self.root / SNIPPET).unlink()
