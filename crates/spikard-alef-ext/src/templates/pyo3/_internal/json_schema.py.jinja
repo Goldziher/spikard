@@ -109,7 +109,10 @@ def _sequence_schema(field: FieldDefinition, declared: dict[str, Any]) -> dict[s
     if not field.inner_types:
         return {"type": "array", "items": {"type": "string"}}
 
-    if any(_has_constraint(inner) for inner in field.inner_types[1:]):
+    # One schema describes every item, which would put the first type's constraint on the other positions of a tuple.
+    positional = len(field.args) > 1 and field.args[-1] is not Ellipsis
+    unused = field.inner_types if positional else field.inner_types[1:]
+    if any(_has_constraint(inner) for inner in unused):
         raise ValueError("a constraint on a tuple item that the schema does not describe cannot be expressed")
     items = _merge_schema(field.extra.get("json_schema", {}), declared).get("items")
     return {

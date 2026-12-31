@@ -116,11 +116,28 @@ def _extract_annotated_constraints(meta: Any) -> dict[str, Any]:
 
 
 def _merge_metadata(items: Any) -> dict[str, Any]:
-    """Merge the constraints of several metadata items."""
+    """Merge the constraints of several metadata items.
+
+    Raises:
+        ValueError: If two items give one constraint different values. One of the two would be dropped.
+    """
     merged: dict[str, Any] = {}
     for item in items:
-        merged.update(_extract_annotated_constraints(item))
+        for name, value in _extract_annotated_constraints(item).items():
+            if name == "json_schema":
+                value = _merge_distinct(merged.get(name, {}), value)  # noqa: PLW2901
+            elif name in merged and merged[name] != value:
+                raise ValueError(f"the constraint {name!r} is declared twice with different values")
+            merged[name] = value
     return merged
+
+
+def _merge_distinct(first: dict[str, Any], second: dict[str, Any]) -> dict[str, Any]:
+    """Join the keywords of two declared schemas, which may not disagree."""
+    for keyword in first.keys() & second.keys():
+        if first[keyword] != second[keyword]:
+            raise ValueError(f"the schema keyword {keyword!r} is declared twice with different values")
+    return {**first, **second}
 
 
 def _extract_msgspec_constraints(meta: msgspec.Meta) -> dict[str, Any]:

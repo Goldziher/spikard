@@ -223,6 +223,11 @@ def test_a_value_is_converted_before_a_nested_constraint_is_checked(client: Clie
     assert (accepted.status, accepted.json) == (200, {"value": value})
 
 
+def test_a_bound_of_the_annotation_and_one_of_its_metadata_both_apply_to_items(client: Client) -> None:
+    assert client.send("GET", "/merged-item-bounds?value=10").status == 200
+    assert client.send("GET", "/merged-item-bounds?value=11").status == 422
+
+
 @pytest.mark.parametrize(
     "annotation",
     [
@@ -237,6 +242,9 @@ def test_a_value_is_converted_before_a_nested_constraint_is_checked(client: Clie
         list[Annotated[int, Ge(1)]] | str | None,
         Annotated[int, msgspec.Meta(extra_json_schema={"minimum": 1})] | str | None,
         tuple[int, Annotated[int, Ge(1)]],
+        tuple[Annotated[int, msgspec.Meta(ge=1)], int],
+        Annotated[int, Ge(5), msgspec.Meta(ge=1)],
+        Annotated[int, msgspec.Meta(extra_json_schema={"maximum": 1}), msgspec.Meta(extra_json_schema={"maximum": 2})],
         dict[str, Annotated[int, Ge(1)]],
         Annotated[int, msgspec.Meta(ge=1, extra_json_schema={"type": "string"})],
     ],
