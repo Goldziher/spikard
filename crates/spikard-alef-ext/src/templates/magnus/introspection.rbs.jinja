@@ -25,6 +25,12 @@ module Spikard
 
     def self.property_schema: (String name, untyped param, boolish typed) -> Hash[String, untyped]?
 
+    def self.with_listed_type: (Hash[String, untyped] schema) -> Hash[String, untyped]
+
+    def self.reject_unbindable_schema: (String name, String source, Hash[String, untyped]? schema) -> void
+
+    def self.local_reference?: (untyped node) -> bool
+
     def self.default_type: (untyped default) -> String
 
     def self.reject_shared_keys: (Array[Binding] bindings) -> void

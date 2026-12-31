@@ -40,6 +40,18 @@ RSpec.describe Spikard::Query do
       )
     end
 
+    it "keeps the path converter away from a header with the keyword of a path parameter" do
+      params = {id: Spikard::Header.new(header_alias: "x-id", default: 10)}
+
+      expect(bindings(params, path: "/items/{id:int}").first.schema).to(eq({"type" => "integer"}))
+    end
+
+    it "takes the type from the values of an enum" do
+      params = {limit: Spikard::Query.new(default: 10, schema: {enum: [10, 20]})}
+
+      expect(bindings(params)[1].schema).to(eq({"enum" => [10, 20], "type" => "integer"}))
+    end
+
     {
       "a name that is no keyword" => [{other: Spikard::Query.new}, "/items", /no keyword of the handler/],
       "a plain value" => [{limit: 1}, "/items", /must be a Spikard::Query/],
@@ -55,6 +67,17 @@ RSpec.describe Spikard::Query do
         {id: Spikard::Path.new(schema: {minimum: 1})},
         "/{id:int}",
         /must state its type/
+      ],
+      "a header that is an array" => [{api_key: Spikard::Header.new(default: [])}, "/", /cannot be an array/],
+      "a cookie that is an array" => [
+        {api_key: Spikard::Cookie.new(schema: {type: "array"})},
+        "/",
+        /cannot be an array/
+      ],
+      "a schema with a local $ref" => [
+        {limit: Spikard::Query.new(schema: {"$ref" => "#/$defs/positive", "$defs" => {"positive" => {minimum: 1}}})},
+        "/items",
+        /local \$ref/
       ]
     }.each do |form, (params, path, message)|
       it "rejects #{form}" do
