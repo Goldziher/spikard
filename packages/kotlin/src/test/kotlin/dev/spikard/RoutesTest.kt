@@ -16,6 +16,7 @@ import java.net.http.HttpResponse.BodyHandlers
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -46,6 +47,9 @@ class RoutesTest {
                     respond(item.copy(quantity = item.quantity + 1), status = 201, headers = mapOf("x-kind" to "item"))
                 }
                 get("/broken") { error("secret detail") }
+                post("/checked", { requestSchemaJson(mapOf("type" to "object", "required" to listOf("name"))) }) {
+                    respond("ok")
+                }
             }
         // Nothing ends serve(), so the server runs until the test JVM exits.
         thread(isDaemon = true, name = "spikard-server") {
@@ -90,6 +94,29 @@ class RoutesTest {
         val response = send("GET", "/broken")
         assertEquals(500, response.statusCode())
         assertFalse("secret detail" in response.body())
+    }
+
+    @Test
+    fun `a route with a schema rejects an invalid body`() {
+        assertEquals(200, send("POST", "/checked", """{"name":"pen"}""").statusCode())
+        assertEquals(422, send("POST", "/checked", "{}").statusCode())
+    }
+
+    @Test
+    fun `a rejected route is an exception with the reason`() {
+        App().use { app ->
+            val failure =
+                assertFailsWith<IllegalStateException> {
+                    app.routes {
+                        // A pattern with a lookahead does not compile.
+                        post("/bad", { requestSchemaJson("""{"type":"string","pattern":"(?=a)"}""") }) {
+                            respond("ok")
+                        }
+                    }
+                }
+            assertTrue("Failed to register route" in failure.message.orEmpty(), failure.message)
+            assertTrue("Schema compilation failed" in failure.message.orEmpty(), failure.message)
+        }
     }
 
     private fun send(
