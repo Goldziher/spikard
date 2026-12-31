@@ -139,6 +139,7 @@ Creates:
 ```text
 user_service/
 ├── Gemfile
+├── Steepfile
 ├── bin/server
 ├── lib/user_service.rb
 ├── sig/user_service.rbs
