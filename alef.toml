@@ -477,6 +477,36 @@ def route(
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]
 ```
 
+#### App.websocket()
+
+Register an `async def` handler of a WebSocket route; see :class:`spikard.WebSocket`.
+
+Raises:
+
+```python
+TypeError: If the handler is not a coroutine function.
+```
+
+```python
+def websocket(
+    self, path: str
+) -> Callable[[Callable[[WebSocket], Awaitable[object]]], Callable[[WebSocket], Awaitable[object]]]
+```
+
+#### App.sse()
+
+Register a handler of a server-sent events route.
+
+The handler is called once for each connection and returns an async iterator of
+:class:`spikard.SseEvent`, usually it is an async generator. `on_disconnect` is called when
+the connection is over, after the iterator is closed.
+
+```python
+def sse(
+    self, path: str, *, on_disconnect: Callable[[SseContext], object] | None = None
+) -> Callable[[Callable[[SseContext], AsyncIterator[Any]]], Callable[[SseContext], AsyncIterator[Any]]]
+```
+
 #### App.run()
 
 Run the HTTP server using the configured routes and server configuration.
@@ -522,8 +552,6 @@ replace = '''
 ${1}### App
 
 Every TypeScript program starts here: create the application, register a handler for each route, and start the server.
-
-Application that registers routes with typed handlers.
 
 A complete program:
 
@@ -652,6 +680,67 @@ export interface RouteOptions<Body = unknown, Query = QueryParams, Params = Path
 }
 ```
 
+#### SseContext
+
+What the handler of a server-sent events route gets.
+
+```typescript
+export interface SseContext extends ConnectionContext {
+  /** The ID of the last event that a returning client got. */
+  lastEventId?: string;
+  /** Aborted when the connection is over. */
+  signal: AbortSignal;
+}
+```
+
+#### SseEventInput
+
+One event that a handler yields.
+
+```typescript
+export interface SseEventInput {
+  /** Sent as JSON. */
+  data: unknown;
+  event?: string;
+  id?: string;
+  /** How long the client waits before it connects again, in milliseconds. */
+  retry?: number;
+}
+```
+
+#### SseOptions
+
+```typescript
+export interface SseOptions {
+  /** Called once when the connection is over. */
+  onDisconnect?: (stream: SseContext) => void | Promise<void>;
+}
+```
+
+#### WebSocketConnection
+
+The connection of a WebSocket route. Iterate it to receive until the connection is over.
+
+```typescript
+export interface WebSocketConnection extends ConnectionContext, AsyncIterable<string | Buffer> {
+  /** The subprotocol that the server chose. */
+  protocol?: string;
+  /** The close code, after the connection is over. */
+  closeCode?: number;
+  closeReason: string;
+  /** The next message; `undefined` when the connection is over. */
+  receive(): Promise<string | Buffer | undefined>;
+  receiveText(): Promise<string>;
+  receiveJson(): Promise<JsonValue>;
+  /** Waits while the send buffer is full. Rejects when the connection is closed. */
+  send(data: string | Buffer): Promise<void>;
+  sendText(text: string): Promise<void>;
+  sendBytes(bytes: Uint8Array): Promise<void>;
+  sendJson(value: unknown): Promise<void>;
+  close(code?: number, reason?: string): Promise<void>;
+}
+```
+
 #### RouteMiddleware
 
 Middleware and security settings of one route. Each overrides the server-wide setting.
@@ -684,10 +773,52 @@ export interface RouteMiddleware {
 }
 ```
 
+#### ConnectionContext
+
+What the handler of a connection knows about the request that opened it.
+
+```typescript
+export interface ConnectionContext {
+  /** A number that is unique among the connections of the server. */
+  connectionId: string;
+  pathParams: PathParams;
+  query: JsonValue;
+  /** The names are lower-case. */
+  headers: Record<string, string>;
+  cookies: Record<string, string>;
+  /** Claims of the verified JWT; `null` without JWT authentication. */
+  claims: Record<string, JsonValue> | null;
+}
+```
+
 #### App()
 
 ```typescript
 constructor()
+```
+
+#### App.websocket()
+
+Register a WebSocket route. The connection closes with code 1000 when the promise resolves.
+
+```typescript
+websocket(path: string, handler: (socket: WebSocketConnection) => Promise<void>): this
+```
+
+#### App.sse()
+
+Register a route that sends server-sent events. `handler` is called once for each connection.
+
+```typescript
+sse(path: string, handler: (stream: SseContext) => AsyncIterable<SseEventInput>, options?: SseOptions): this
+```
+
+#### App.startTestServer()
+
+Start a server on a free local port; see `TestClient.fromApp`.
+
+```typescript
+startTestServer(): Promise<unknown>
 ```
 
 #### App.get()
@@ -1073,6 +1204,25 @@ Register a route for any supported HTTP method, for example `"DELETE"`.
 
 ```ruby
 def route(method, path, body: nil, middleware: nil, params: nil, &block)
+```
+
+#### App.websocket()
+
+Register a WebSocket route. The block gets the Spikard::WebSocket of each client on a thread of its
+own. The connection closes with code 1000 when the block returns, and 1011 when it raises.
+
+```ruby
+def websocket(path, &handler)
+```
+
+#### App.sse()
+
+Register a route that sends server-sent events. The block gets a Spikard::SseContext for each client
+and returns an Enumerable of Spikard::SseEvent. `on_disconnect` is called with the context when the
+connection is over.
+
+```ruby
+def sse(path, on_disconnect: nil, &handler)
 ```
 
 #### App.run()
