@@ -1,7 +1,7 @@
 # Error handling
 
 > [!WARNING]
-> This program does not work with the current source. See [C# examples](../README.md).
+> This program does not work with the published 0.18 package. See [C# examples](../README.md).
 
 A handler that throws a `SpikardHttpException` answers with RFC 9457 problem details.
 

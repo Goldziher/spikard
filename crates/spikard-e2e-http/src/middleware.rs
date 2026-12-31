@@ -89,7 +89,17 @@ pub const MIDDLEWARE: [MiddlewareSpec; 15] = [
     spec("openrpc", &["enabled", "spec"]),
     MiddlewareSpec {
         client_settings: &["warmup_requests", "warmup_expect_status", "sleep_ms_between"],
-        ..spec("rate_limit", &["requests", "period_ms", "burst", "key", "max_keys"])
+        ..spec(
+            "rate_limit",
+            &[
+                "requests",
+                "period_ms",
+                "burst",
+                "key",
+                "max_keys",
+                "ipv6_prefix_length",
+            ],
+        )
     },
     MiddlewareSpec {
         required: &["enabled"],

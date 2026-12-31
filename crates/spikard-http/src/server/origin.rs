@@ -36,6 +36,9 @@ pub(crate) enum OriginPolicy {
 impl OriginPolicy {
     /// The policy of a route: `allowed_origins` if it is set, else the origins of `cors`, else the same origin.
     ///
+    /// A `*` in `cors` is not taken over: such a `cors` also means the same origin (ADR 0044). Only `allowed_origins`
+    /// accepts every page.
+    ///
     /// `field` is the path of the setting that holds `allowed_origins`; an error names it.
     ///
     /// A browser sends its cookies with every handshake, so a `cors` that combines any origin with credentials is an
@@ -49,12 +52,15 @@ impl OriginPolicy {
             (Some(origins), _) => Self::listed(field, origins),
             (None, Some(cors)) => {
                 let policy = Self::listed("cors.allowed_origins", &cors.allowed_origins)?;
-                if policy == Self::Any && cors.allow_credentials == Some(true) {
+                if policy != Self::Any {
+                    return Ok(policy);
+                }
+                if cors.allow_credentials == Some(true) {
                     return Err(ConfigError::ForbiddenCorsPolicy {
                         field: "cors".to_string(),
                     });
                 }
-                Ok(policy)
+                Ok(Self::SameOrigin)
             }
             (None, None) => Ok(Self::SameOrigin),
         }
@@ -408,7 +414,25 @@ mod tests {
         assert!(!accepts(&from_own, "example.com", "https://cors.example"));
 
         assert_eq!(resolve(None, None), OriginPolicy::SameOrigin);
-        assert_eq!(resolve(None, Some(&CorsConfig::default())), OriginPolicy::Any);
+        assert_eq!(resolve(None, Some(&CorsConfig::default())), OriginPolicy::SameOrigin);
+    }
+
+    #[test]
+    fn a_wildcard_of_the_cors_policy_is_not_taken_over() {
+        let cors = CorsConfig {
+            allowed_origins: strings(&["https://cors.example", "*"]),
+            ..CorsConfig::default()
+        };
+        let any = strings(&["*"]);
+
+        assert_eq!(
+            OriginPolicy::resolve(FIELD, None, Some(&cors)).expect("valid origins"),
+            OriginPolicy::SameOrigin
+        );
+        assert_eq!(
+            OriginPolicy::resolve(FIELD, Some(&any), Some(&cors)).expect("valid origins"),
+            OriginPolicy::Any
+        );
     }
 
     #[test]

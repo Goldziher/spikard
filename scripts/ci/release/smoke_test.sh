@@ -20,6 +20,16 @@ python)
   python -c 'import spikard; assert spikard.ContactInfo(name="smoke").name == "smoke"'
   ;;
 ruby)
+  # ~keep A platform gem must install on a machine without Rust, so a runner that has cargo hides it.
+  while command -v cargo >/dev/null 2>&1; do
+    cargo_dir=$(dirname "$(command -v cargo)")
+    stripped=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF -e "$cargo_dir" -e "$cargo_dir/" | paste -sd: -)
+    [ "$stripped" != "$PATH" ] || {
+      echo "cannot take cargo off PATH: $cargo_dir" >&2; exit 1
+    }
+    PATH=$stripped
+  done
+  echo "no cargo on PATH; $(ruby -v)"
   gem install "$artifacts"/*.gem --no-document
   ruby -e 'require "spikard"; raise "wrong value" unless Spikard::ContactInfo.new(name: "smoke").name == "smoke"'
   ;;

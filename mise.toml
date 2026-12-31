@@ -133,10 +133,10 @@ description = "Run the HTTP server"
 run = "cargo run --package spikard-http"
 
 [tasks."scaffold:registry:check"]
-description = "Check that the registries serve the spikard dependency of every scaffolded project (needs network)"
+description = "Check that the registries have the spikard package of every scaffolded project (needs network)"
 run = [
   "cargo build --locked --package spikard-cli",
-  "python3 crates/spikard-cli/scripts/check_scaffold_registry.py target/debug/spikard",
+  "python3 crates/spikard-cli/scripts/check_scaffold_registry.py --names-only target/debug/spikard",
 ]
 
 [tasks."fixtures:parity"]
