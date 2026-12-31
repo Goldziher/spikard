@@ -2,6 +2,9 @@
 //!
 //! Included by path from the test binaries that use it.
 
+// Each test binary that includes this file uses a different part of it.
+#![allow(dead_code)]
+
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
