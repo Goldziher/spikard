@@ -57,6 +57,16 @@ fn make_env() -> Environment<'static> {
     )
     .expect("built-in template parse failed");
     env.add_template_owned(
+        "response.rb.jinja".to_owned(),
+        include_str!("../templates/magnus/response.rb.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
+    env.add_template_owned(
+        "response.rbs.jinja".to_owned(),
+        include_str!("../templates/magnus/response.rbs.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
+    env.add_template_owned(
         "app.rbs.jinja".to_owned(),
         include_str!("../templates/magnus/app.rbs.jinja").to_owned(),
     )
@@ -203,6 +213,12 @@ fn emit_ergonomic(env: &Environment<'static>) -> Vec<GeneratedFile> {
         generated_header: true,
     });
 
+    files.push(GeneratedFile {
+        path: PathBuf::from("packages/ruby/lib/spikard/response.rb"),
+        content: render(env, "response.rb.jinja", context! {}),
+        generated_header: true,
+    });
+
     files
 }
 
@@ -233,6 +249,7 @@ fn emit_signatures(env: &Environment<'static>, api: &ApiSurface, cfg: &HttpExten
         ("streams", render(env, "streams.rbs.jinja", context! {})),
         ("params", render(env, "params.rbs.jinja", context! {})),
         ("introspection", render(env, "introspection.rbs.jinja", context! {})),
+        ("response", render(env, "response.rbs.jinja", context! {})),
     ];
     if !cfg.error_types.is_empty() {
         let names: Vec<String> = cfg.error_types.iter().map(|error| error.name.clone()).collect();

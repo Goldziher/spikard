@@ -18,6 +18,19 @@ final class SpikardTests: XCTestCase {
     XCTAssertEqual(decoded, original)
   }
 
+  func testAHeaderAndACookieCanBeReadFromTheReturnedResponse() throws {
+    let original = Response(headers: ["x-id": "1"])
+    let changed = try original
+      .setHeader(key: "x-kind", value: "response")
+      .setCookie(
+        key: "session", value: "abc", secure: false, httpOnly: true, maxAge: nil, domain: nil, path: nil,
+        sameSite: nil)
+
+    XCTAssertEqual(
+      changed.headers, ["x-id": "1", "x-kind": "response", "set-cookie": "session=abc; HttpOnly"])
+    XCTAssertEqual(original.headers, ["x-id": "1"])
+  }
+
   /// `run()` returns only when the process gets a signal, so the server stays up until the tests end.
   /// The port differs from the default one, so an ignored configuration fails the test.
   func testTheServerAnswersOnTheConfiguredPort() throws {
@@ -28,6 +41,13 @@ final class SpikardTests: XCTestCase {
       { _ in #"{"content":{"message":"hi"},"status_code":201,"headers":{"x-test":"yes"}}"# },
       path: "/hello")
     try app.get({ _ in "not a reply" }, path: "/broken")
+    let changed = try Response(statusCode: 201)
+      .setHeader(key: "x-kind", value: "response")
+      .setCookie(
+        key: "session", value: "abc", secure: true, httpOnly: true, maxAge: 60, domain: nil, path: "/",
+        sameSite: "Lax")
+    let reply = String(decoding: try JSONEncoder().encode(changed), as: UTF8.self)
+    try app.get({ _ in reply }, path: "/headers")
 
     nonisolated(unsafe) let server = app
     Thread.detachNewThread {
@@ -44,6 +64,13 @@ final class SpikardTests: XCTestCase {
     XCTAssertEqual(body, #"{"message":"hi"}"#)
 
     XCTAssertEqual(try get("http://127.0.0.1:\(port)/broken").0.statusCode, 500)
+
+    let (withHeaders, _) = try get("http://127.0.0.1:\(port)/headers")
+    XCTAssertEqual(withHeaders.statusCode, 201)
+    XCTAssertEqual(withHeaders.value(forHTTPHeaderField: "x-kind"), "response")
+    XCTAssertEqual(
+      withHeaders.value(forHTTPHeaderField: "set-cookie"),
+      "session=abc; Max-Age=60; Path=/; Secure; HttpOnly; SameSite=Lax")
   }
 
   private final class Outcome: @unchecked Sendable {

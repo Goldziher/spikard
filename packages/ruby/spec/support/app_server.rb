@@ -32,6 +32,13 @@ app.get("/nested") { [1, nil, [2, [nil, "a"]], {owner: User.new(name: "Ada", age
 
 app.get("/accepted") { {status_code: 202, content: {users: [User.new(name: "Ada", age: 36)]}, headers: {}} }
 
+app.get("/response") do
+  response = Spikard::Response.new(content: JSON.generate({created: true}), status_code: 201)
+  response.set_header("x-kind", "response")
+  response.set_cookie("session", "abc", true, true, 60, nil, "/", "Lax")
+  response
+end
+
 app.get("/raise") { raise ArgumentError, "refused" }
 
 app.get("/session") do |request|

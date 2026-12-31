@@ -7,6 +7,9 @@ directory:
     <language>/output.log    the output, for a runner that writes no report
     <language>/reports/      the report files of the runner
 
+`check_ffi.py smoke` leaves run.json and output.log of the C smoke test under `ffi`. That test names no category, so it
+passes or it does not.
+
 The count check proves that a suite ran every fixture. So a category passed when its suite is complete and no failed
 test belongs to the category.
 """
@@ -24,6 +27,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 AFFIX_RE = re.compile(r"^test|(?:tests?|spec)$")
+SMOKE_RE = re.compile(r"^[1-9]\d* checks, 0 failures$", re.MULTILINE)
 
 
 class ReportError(Exception):
@@ -41,6 +45,17 @@ def files(directory: Path, pattern: str) -> list[Path]:
     if not found:
         raise ReportError(f"{directory.name}: the reports hold no {pattern} file")
     return found
+
+
+def c_smoke(directory: Path) -> list[tuple[str, ...]]:
+    """No failed tests of the C smoke test, if its output shows that checks ran and none failed."""
+    try:
+        output = (directory / "output.log").read_text(encoding="utf-8")
+    except FileNotFoundError as error:
+        raise ReportError(f"{directory.name}: output.log is missing") from error
+    if not SMOKE_RE.search(output):
+        raise ReportError(f"{directory.name}: the output shows no run of checks without a failure")
+    return []
 
 
 def junit(directory: Path) -> list[tuple[str, ...]]:
@@ -104,6 +119,7 @@ def printed(pattern: str) -> Callable[[Path], list[tuple[str, ...]]]:
 
 
 READERS: dict[str, Callable[[Path], list[tuple[str, ...]]]] = {
+    "ffi": c_smoke,
     "python": junit,
     "node": junit,
     "wasm": junit,

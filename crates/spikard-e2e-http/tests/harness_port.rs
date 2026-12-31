@@ -11,7 +11,7 @@ use spikard_e2e_http::E2eHttpExtension;
 const HARNESS_PORT: u16 = 8123;
 
 /// The harness file of each language, how it reads the port, and how the port reaches the server.
-const PORT_WIRING: [(&str, &str, &str, &str); 9] = [
+const PORT_WIRING: [(&str, &str, &str, &str); 10] = [
     (
         "python",
         "app_harness.py",
@@ -66,6 +66,12 @@ const PORT_WIRING: [(&str, &str, &str, &str); 9] = [
         "HarnessMain.java",
         r#"System.getenv("SPIKARD_SERVER_PORT")"#,
         "app.config(ServerConfig.builder().withHost(effectiveHost).withPort(effectivePort).build());",
+    ),
+    (
+        "kotlin",
+        "HarnessMain.kt",
+        r#"System.getenv("SPIKARD_SERVER_PORT")"#,
+        "app.config(ServerConfig.builder().withHost(HOST).withPort(port).build())",
     ),
 ];
 

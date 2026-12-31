@@ -17,6 +17,7 @@ pub mod java_json;
 pub mod jni;
 pub mod kotlin;
 pub mod magnus;
+pub mod mutators;
 pub mod napi;
 pub mod panics;
 pub mod php;

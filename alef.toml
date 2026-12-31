@@ -113,6 +113,7 @@ user_owned = [
   "e2e/go/go.mod",
   "e2e/java/pom.xml",
   "e2e/kotlin/build.gradle.kts",
+  "e2e/kotlin/settings.gradle.kts",
   "e2e/kotlin_android/build.gradle.kts",
   "e2e/node/package.json",
   "e2e/wasm/package.json",
@@ -179,6 +180,21 @@ search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == nul
 replace = 'String baseUrl = sutUrl;'
 
 [[workspace.sync.text_replacements]]
+path = "e2e/kotlin/src/test/kotlin/dev/spikard/e2e/*Test.kt"
+search = 'val baseUrl = System\.getenv\("SUT_URL"\) \?: (?:System\.getProperty\("SUT_URL"\) \?: System\.getProperty\("mockServerUrl"\) \?: "http://[0-9.:]+"|error\("SUT_URL is not set"\))'
+replace = 'val baseUrl = System.getenv("SUT_URL") ?: error("SUT_URL is not set")'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/kotlin/src/test/kotlin/dev/spikard/e2e/SutServerSetup.kt"
+search = '( \* )(?:Defaults to http://[0-9.:]+ if not already set\.|Fails if it is not set\.)'
+replace = '${1}Fails if it is not set.'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/kotlin/src/test/kotlin/dev/spikard/e2e/SutServerSetup.kt"
+search = '(else \{\n\s+)(?:"http://[0-9.:]+"|error\("SUT_URL is not set"\))'
+replace = '${1}error("SUT_URL is not set")'
+
+[[workspace.sync.text_replacements]]
 path = "test_apps/python/tests/test_*.py"
 search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])'
 replace = 'os.environ["SUT_URL"]'
@@ -207,6 +223,21 @@ replace = '${1}t.Fatal("SUT_URL is not set")'
 path = "test_apps/java/src/test/java/dev/spikard/e2e/*Test.java"
 search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);'
 replace = 'String baseUrl = sutUrl;'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/kotlin/src/test/kotlin/dev/spikard/e2e/*Test.kt"
+search = 'val baseUrl = System\.getenv\("SUT_URL"\) \?: (?:System\.getProperty\("SUT_URL"\) \?: System\.getProperty\("mockServerUrl"\) \?: "http://[0-9.:]+"|error\("SUT_URL is not set"\))'
+replace = 'val baseUrl = System.getenv("SUT_URL") ?: error("SUT_URL is not set")'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/kotlin/src/test/kotlin/dev/spikard/e2e/SutServerSetup.kt"
+search = '( \* )(?:Defaults to http://[0-9.:]+ if not already set\.|Fails if it is not set\.)'
+replace = '${1}Fails if it is not set.'
+
+[[workspace.sync.text_replacements]]
+path = "test_apps/kotlin/src/test/kotlin/dev/spikard/e2e/SutServerSetup.kt"
+search = '(else \{\n\s+)(?:"http://[0-9.:]+"|error\("SUT_URL is not set"\))'
+replace = '${1}error("SUT_URL is not set")'
 
 [[workspace.sync.text_replacements]]
 path = "e2e/swift_e2e/Tests/SpikardE2ETests/*Tests.swift"
@@ -4257,9 +4288,10 @@ e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run csharp -- dot
 
 [crates.test.kotlin]
 precondition = "command -v gradle >/dev/null 2>&1"
-before = "python3 scripts/ci/python/native_build.py ffi mock-server"
+before = "python3 scripts/ci/python/native_build.py ffi"
 command = "cd packages/kotlin && gradle test --no-daemon"
-e2e = "echo 'contract-kotlin: runs against the mock server, not the spikard binding' && rm -f /tmp/alef_contract_kotlin_ms.log; (tail -f /dev/null | e2e/rust/target/release/mock-server fixtures) >/tmp/alef_contract_kotlin_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 200); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_contract_kotlin_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; echo \"MOCK_SERVER_URL=$U\"; if [ -z \"$U\" ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_ms.log; kill $MS 2>/dev/null || true; exit 1; fi; cd e2e/kotlin && SUT_URL=\"$U\" python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run kotlin --reports build/test-results -- gradle test --no-daemon; RC=$?; if [ $RC -ne 0 ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_ms.log; fi; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
+# The build script of the suite starts HarnessMain, which serves through the package of this checkout. ~keep
+e2e = "cd e2e/kotlin && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run kotlin --reports build/test-results -- gradle test --no-daemon"
 
 [crates.test.kotlin_android]
 precondition = "command -v gradle >/dev/null 2>&1"

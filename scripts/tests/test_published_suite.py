@@ -37,6 +37,7 @@ HARNESSES = (
     "cmd/harness/main.go",
     "server/FixtureServer.cs",
     "src/test/**/HarnessMain.java",
+    "src/test/**/HarnessMain.kt",
     "Sources/Harness/main.swift",
 )
 FROM_FILES = {"node", "wasm", "csharp", "rust", "elixir", "dart", "swift_e2e", "zig"}

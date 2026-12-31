@@ -42,6 +42,7 @@ type SignalListener = tokio::signal::windows::CtrlC;
 pub fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {
     let native = module.define_module("Native")?;
     native.define_module_function("app_run", function!(app_run, 5))?;
+    native.define_module_function("cookie_header", function!(cookie_header, 8))?;
     native.define_module_function("app_into_router", function!(app_into_router, -1))?;
 
     let queue = native.define_class("CallQueue", ruby.class_object())?;
@@ -390,6 +391,23 @@ fn shutdown_signal(ruby: &Ruby, error: &Error) -> Option<i32> {
     }
     let signal: i32 = exception.funcall("signo", ()).ok()?;
     SHUTDOWN_SIGNALS.contains(&signal).then_some(signal)
+}
+
+/// The value of the `set-cookie` header that `spikard::Response::set_cookie` writes.
+#[allow(clippy::too_many_arguments)]
+fn cookie_header(
+    key: String,
+    value: String,
+    secure: bool,
+    http_only: bool,
+    max_age: Option<i64>,
+    domain: Option<String>,
+    path: Option<String>,
+    same_site: Option<String>,
+) -> String {
+    let mut response = spikard::Response::new(None);
+    response.set_cookie(key, value, secure, http_only, max_age, domain, path, same_site);
+    response.headers.remove("set-cookie").unwrap_or_default()
 }
 
 /// Check that the router can be built from the routes and an optional configuration.

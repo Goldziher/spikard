@@ -12,11 +12,12 @@ defmodule Spikard.AppTest do
     JwtKeySource,
     RateLimitConfig,
     Request,
+    ResponseHeaders,
     ServerConfig
   }
 
   # Functions with `@doc false`: other modules of the package call them, applications do not.
-  @internal %{App => [], Request => [from_native: 1]}
+  @internal %{App => [], Request => [from_native: 1], ResponseHeaders => []}
 
   @verbs [:get, :post, :put, :patch, :delete, :head, :options, :connect, :trace]
   @verbs_with_body [:post, :put, :patch, :delete]
@@ -67,7 +68,7 @@ defmodule Spikard.AppTest do
     assert apps == [App]
   end
 
-  for module <- [App, Request] do
+  for module <- [App, Request, ResponseHeaders] do
     test "every public function of #{inspect(module)} has a spec and a doc" do
       definitions = definitions(unquote(module))
       {:ok, specs} = Code.Typespec.fetch_specs(unquote(module))

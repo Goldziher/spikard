@@ -176,6 +176,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - A CORS policy of `*` no longer opens a WebSocket route to every origin. Without `allowed_origins` such a route accepts its own origin only; a policy that lists origins without `*` works as before. Set `allowed_origins` to `["*"]` to accept every page. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-limits-and-origins))
 - The JSON-RPC endpoint answers 415 `unsupported_media_type` to a request without a `Content-Type` header, which it read as JSON before. Send `Content-Type: application/json`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-graphql-json-rpc-and-grpc))
 - Python: a path, query, header or cookie parameter now enforces the `schema` of its `Path`, `Query`, `Header` or `Cookie` default and every constraint in `Annotated`, also `msgspec.Meta`. Both were ignored in some or all installs, so a request that was accepted can now answer 422. Registering a route with a constraint that its schema cannot express raises `ValueError`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#python-parameter-constraints))
+- Swift: `Response.setHeader` and `setCookie` return the changed `Response`. They returned nothing and changed nothing. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#response-headers-and-cookies-in-bindings))
 
 ### Added
 
@@ -252,6 +253,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `ServerConfig::health` turns on a liveness and a readiness endpoint, `/livez` and `/readyz` by default. They need no credentials. Readiness answers 503 after the server was told to stop, and when a check that `App::readiness_check` registered fails or takes too long. With `health`, `stop_accept_window_ms` is 1000 by default. The endpoints are off by default.
 - With a gRPC service registered, the built-in server also speaks HTTP/2 without TLS on its port, to a client that starts with the HTTP/2 preface. HTTP/1.1 requests work as before. Without a gRPC service the server speaks HTTP/1.1 only. `stream_idle_timeout_ms` applies to each HTTP/2 stream, with the value of its route: a stream whose client takes no data for that long is reset, and the connection stays open. Only requests with the content type `application/grpc`, with or without a message format, are gRPC calls; a gRPC-Web request reaches its HTTP route.
 - The OpenRPC document has the request and response schema of the route for a JSON-RPC method that has no schema of its own.
+- Elixir: `Spikard.ResponseHeaders.set_header/3` and `set_cookie/4` add a header or a cookie to a `Spikard.Response` and return the changed response.
 
 ### Changed
 
@@ -311,6 +313,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Ruby: each platform gem holds an extension for every supported Ruby version, so `gem install spikard` compiles nothing on any of them. Before, it compiled the source gem with Rust on all but the newest one. ([#467](https://github.com/Goldziher/spikard/issues/467))
 - GraphQL code generation: Python resolvers get arguments with reserved names such as `class`, the Rust generator refuses names that collide, such as `userName` and `user_name` in one type, `repeatable` stays in the emitted schema, and the Ruby schema has a `resolve_type` stub.
 - Python: `spikard` depends on `annotated-types`. Without that package, `Annotated` constraints on parameters were dropped without an error. ([#458](https://github.com/Goldziher/spikard/issues/458))
+- Setting a header or a cookie on a response has an effect in Ruby, Elixir, Swift and WebAssembly. It did nothing, without an error: Ruby did not have the methods that its signatures declare. ([#457](https://github.com/Goldziher/spikard/issues/457))
+- Ruby: a handler can return a `Spikard::Response`. The answer was a 200 with a Ruby object description as its body.
 - Python: a route with a dataclass or NamedTuple body or return type that has an optional or repeated nested dataclass no longer fails at startup with a `$defs` pointer error.
 - Ruby: the body schema of a `Dry::Struct` accepts nested structs, `nil` for an optional attribute and every type of a union. It required a string for each of them.
 - CLI: `spikard init --from` names the copy of the schema in the headers of the generated files, so the next `spikard generate` changes nothing.
@@ -412,6 +416,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 ### Internal
 
 - A pull request fails when a registry has no package with the name that `spikard init` writes as a dependency. The exact version is checked after a release. ([#469](https://github.com/Goldziher/spikard/issues/469))
+- The Kotlin e2e suite starts a server through the `spikard-kotlin` package and no longer uses the mock server.
+- The tier check counts the C smoke test, together with the Go and C# suites, for the C ABI.
 - Every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
   - `expected_response` is read by the test assertion only. The generated harnesses no longer return it, so they no longer pass on responses the framework never produced.
   - A fixture that needs a feature outside its `handler` block names it in `features`.

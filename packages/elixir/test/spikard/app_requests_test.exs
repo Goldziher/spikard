@@ -136,6 +136,13 @@ defmodule Spikard.AppRequestsTest do
     assert Jason.decode!(body) == %{"created" => true}
   end
 
+  test "the client receives the header and the cookie that are set on a response", %{url: url} do
+    assert {201, headers, body} = get(url <> "/headers")
+    assert {~c"x-kind", ~c"response"} in headers
+    assert {~c"set-cookie", ~c"session=abc; Max-Age=60; Path=/; Secure; HttpOnly; SameSite=Lax"} in headers
+    assert Jason.decode!(body) == %{"created" => true}
+  end
+
   test "a handler that fails gives a 500 problem without the cause and the server keeps running", %{url: url} do
     for path <- ["/raise", "/throw", "/exit", "/invalid"] do
       assert {500, headers, body} = get(url <> path)
