@@ -126,6 +126,7 @@ object HarnessMain {
         when (from) {
             "body" -> { request -> optionalBody(request) }
             "path_params" -> { request -> request.pathParams }
+            "query_params" -> { request -> request.queryParams.mapValues { (_, all) -> all.singleOrNull() ?: all } }
             "headers" -> { request -> request.headers }
             "cookies" -> { request -> request.cookies }
             else -> throw IllegalArgumentException("HttpRequest has no accessor for $from")

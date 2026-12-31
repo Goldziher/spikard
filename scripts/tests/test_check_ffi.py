@@ -437,6 +437,14 @@ class SmokeTests(unittest.TestCase):
         assert self.smoke("echo '3 checks, 0 failures'") == 0
         assert self.smoke("echo '3 checks, 1 failures'; exit 1") == 1
 
+    def test_the_command_line_runs_the_check(self) -> None:
+        """The CI command reaches the check."""
+        (self.directory / "libspikard_ffi.so").touch()
+        (self.directory / "program").write_text("#!/bin/sh\necho '3 checks, 0 failures'\n", encoding="utf-8")
+        (self.directory / "status").write_text("0", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"CC": str(self.compiler)}), redirect_stdout(io.StringIO()):
+            assert gate.main(["smoke", "--library-dir", str(self.directory)]) == 0
+
     def test_a_program_that_does_not_compile_fails(self) -> None:
         """A program that does not compile fails."""
         (self.directory / "libspikard_ffi.dylib").touch()

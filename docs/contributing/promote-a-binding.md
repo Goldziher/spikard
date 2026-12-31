@@ -44,7 +44,9 @@ The binding meets the list above and this one.
 1. Run the e2e suite through `crates/spikard-e2e-http/scripts/suite_counts.py run LANGUAGE -- COMMAND` with the
    environment variable `E2E_REPORTS` set to a directory. The script keeps its report there. Then write
    `target/support-results.json` with `python3 scripts/ci/python/docs_support_matrix.py collect`, and run
-   `mise run docs:support:check`. The **Support matrix** job of `ci-bindings.yaml` runs the same check in CI.
+   `mise run docs:support:check`. The **Support matrix** job of `ci-bindings.yaml` runs the same check in CI. The C
+   ABI has no generated suite: before `collect`, run the C smoke test (`python3 scripts/check_ffi.py smoke`), the Go
+   suite and the C# suite with the same `E2E_REPORTS` directory.
 2. Set the new tier in `alef.toml`, the `tier` field under `[crates.readme.languages.<language>]`. It decides the
    published version, the platforms the release must build, the notice in the package README, the tables of this
    site and the tier that the CLI and its MCP server report.

@@ -416,9 +416,9 @@ def main(arguments: list[str] | None = None) -> int:
     commands.add_parser("callers", help="compare the Java and C# declarations with the header")
     abi = commands.add_parser("abi", help="run a program with a library of another ABI version")
     abi.add_argument("program", nargs="*", help="the program after --; {library_dir} is the directory of the library")
-    smoke = commands.add_parser("smoke", help="compile and run the C smoke test")
+    smoke_parser = commands.add_parser("smoke", help="compile and run the C smoke test")
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-    smoke.add_argument("--library-dir", type=Path, default=target / "release")
+    smoke_parser.add_argument("--library-dir", type=Path, default=target / "release")
     options = parser.parse_args(arguments)
     try:
         if options.command == "header":
