@@ -161,7 +161,10 @@ jobs:
 
       - name: Build the platform gem
         if: matrix.language == 'ruby'
-        run: sh scripts/ci/release/build_ruby_extension.sh x86_64-linux dist/packages
+        run: |
+          sh scripts/ci/release/build_ruby_extension.sh dist/ruby-ext
+          ruby scripts/ci/release/build_platform_gem.rb x86_64-linux packages/ruby/spikard.gemspec \
+            dist/ruby-ext dist/packages
 
       - name: Package the crates
         # ~keep publish.yaml also builds every crate from its archive. Here the projects of the Rust legs do that.

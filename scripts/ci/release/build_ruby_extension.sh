@@ -1,14 +1,14 @@
 #!/bin/sh
-# Compiles the Ruby extension for the platform this runs on and builds its platform gem.
+# Compiles the Ruby extension for the platform and the Ruby this runs on, into OUTPUT_DIR/<Ruby ABI>/, where
+# build_platform_gem.rb reads it.
 #
-# usage: build_ruby_extension.sh GEM_PLATFORM OUTPUT_DIR
+# usage: build_ruby_extension.sh OUTPUT_DIR
 #
 # In a `ruby:*-alpine` or `ruby:*-bookworm` container it first installs a compiler and Rust. The container decides the C
 # library the gem needs: musl, or a glibc no newer than the one in the image. POSIX sh, because Alpine has no bash.
 set -eu
 
-platform=$1
-output=$2
+output=$1
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 extension_dir="$root/packages/ruby/ext/spikard_rb/native"
 
@@ -28,7 +28,8 @@ if ! command -v cargo >/dev/null; then
 fi
 
 gem install rb_sys --version "~> 0.9.130" --no-document
-(cd "$extension_dir" && ruby extconf.rb && make)
+(cd "$extension_dir" && rm -f Makefile spikard_rb.so spikard_rb.bundle && ruby extconf.rb && make)
 library=$(ruby -rrbconfig -e 'print "spikard_rb.#{RbConfig::CONFIG["DLEXT"]}"')
-ruby "$root/scripts/ci/release/build_platform_gem.rb" \
-  "$platform" "$root/packages/ruby/spikard.gemspec" "$extension_dir/$library" "$output"
+abi=$(ruby -rrbconfig -e 'print RbConfig::CONFIG.fetch("ruby_version")')
+mkdir -p "$output/$abi"
+cp "$extension_dir/$library" "$output/$abi/"
