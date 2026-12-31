@@ -80,6 +80,7 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/native_build.py"
               - "scripts/ci/python/package_tests.py"
+              - "scripts/check_ffi.py"
               - "scripts/check_jvm_artifacts.py"
               - "scripts/ci/python/docs_facts.py"
               - "scripts/ci/python/docs_support*"
@@ -494,6 +495,14 @@ jobs:
             echo "::error::Deno did not run and pass exactly 44 tests"
             exit 1
           fi
+
+      # ~keep The C ABI has no generated suite. The support matrix counts this test together with the Go and C# suites
+      # ~keep (ADR 0043), so it runs next to them, against the library they load.
+      - name: Call the C ABI from a C program
+        if: ${{ !cancelled() && matrix.language == 'go' }}
+        env:
+          E2E_REPORTS: ${{ github.workspace }}/target/e2e-reports
+        run: python3 scripts/check_ffi.py smoke
 
       # ~keep A leg that failed before its suite ran has no report; the support-matrix job shows it as "no result".
       - name: Keep the E2E reports

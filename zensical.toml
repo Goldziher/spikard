@@ -146,6 +146,7 @@ nav = [
     { "ADR 0040 - Gate pull requests on callgrind instruction counts" = "adr/0040-gate-pull-requests-on-callgrind-instruction-counts.md" },
     { "ADR 0041 - Keep SQL to HTTP as schema extraction" = "adr/0041-keep-sql-to-http-as-schema-extraction.md" },
     { "ADR 0042 - Require Java 25 without preview features" = "adr/0042-require-java-25-without-preview-features.md" },
+    { "ADR 0043 - Count the C smoke test with the Go and C# suites for the C ABI" = "adr/0043-count-the-c-smoke-test-with-the-go-and-csharp-suites-for-the-c-abi.md" },
   ] },
 
   { "Troubleshooting" = "troubleshooting.md" },

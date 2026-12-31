@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -447,6 +448,28 @@ class SmokeTests(unittest.TestCase):
         for program in ("exit 0", "echo '0 checks, 0 failures'"):
             with self.subTest(program=program):
                 assert "no checks" in error_of(partial(self.smoke, program))
+
+    def test_the_result_is_kept_for_the_support_matrix(self) -> None:
+        """With E2E_REPORTS the run leaves a status and the output, also when it is an error."""
+        (self.directory / "libspikard_ffi.so").touch()
+        kept = self.directory / "reports"
+        (self.directory / "status").write_text("0", encoding="utf-8")
+        cases = (
+            ("echo '3 checks, 0 failures'", 0, False),
+            ("echo '3 checks, 1 failures'; exit 1", 1, False),
+            ("exit 0", 1, True),
+        )
+        for program, status, is_error in cases:
+            with self.subTest(program=program):
+                (self.directory / "program").write_text(f"#!/bin/sh\n{program}\n", encoding="utf-8")
+                environment = {"CC": str(self.compiler), "E2E_REPORTS": str(kept)}
+                with mock.patch.dict(os.environ, environment), redirect_stdout(io.StringIO()) as printed:
+                    check = partial(gate.smoke, ROOT, self.directory, ROOT / gate.HEADER.parent)
+                    assert bool(error_of(check)) == is_error
+                result = json.loads((kept / "ffi/run.json").read_text(encoding="utf-8"))
+                assert result["status"] == status
+                assert bool(result["problems"]) == is_error
+                assert (kept / "ffi/output.log").read_text(encoding="utf-8") == printed.getvalue()
 
     def test_a_missing_library_is_an_error(self) -> None:
         """A missing library is an error."""

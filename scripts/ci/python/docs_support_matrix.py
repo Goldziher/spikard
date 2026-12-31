@@ -11,6 +11,8 @@ mutation_check.py, when that file is there. A category whose tests pass without 
 
 `check` fails when the declared tier of a binding is higher than the matrix shows: a member of the tier's feature set
 is not exported, or a fixture category in it has no green result from a suite that drives the binding (ADR 0026, 0034).
+The C ABI has no generated suite: its category is green when the C smoke test passed and the suites of the bindings that
+call the same exports are green (ADR 0043).
 
 docs_support_matrix.toml says what to look for. The other sources are:
 - docs/reference/api-<language>.md, which alef writes from its API model after the exclusions in alef.toml, and the
@@ -49,6 +51,7 @@ MUTATION_STATUSES = (mutation_check.RED, mutation_check.GREEN, mutation_check.NO
 FIXTURES = "fixtures"
 SKIPS = f"{FIXTURES}/skips.toml"
 GAPS = "crates/spikard-e2e-http/binding-gaps.json"
+SMOKE_SOURCE = "crates/spikard-ffi/tests/smoke.c"
 CORE = ("crates/spikard/src", "crates/spikard-core/src", "crates/spikard-graphql/src", "crates/spikard-http/src")
 REPOSITORY = "https://github.com/Goldziher/spikard"
 TIER_1 = 1
@@ -109,6 +112,15 @@ class Suite:
 
 
 @dataclass(frozen=True)
+class SharedExports:
+    """The evidence for a binding without a suite of its own: a smoke test, and the suites that call its exports."""
+
+    smoke: str
+    suites: tuple[tuple[str, Suite], ...]
+    """The label and the suite of each of those bindings."""
+
+
+@dataclass(frozen=True)
 class Binding:
     """One binding: a column of the matrix."""
 
@@ -117,6 +129,7 @@ class Binding:
     tier: int
     suite: Suite | None
     exports: frozenset[str]
+    shared: SharedExports | None = None
 
 
 @dataclass(frozen=True)
@@ -136,6 +149,10 @@ class Matrix:
     def mutated(self, binding: Binding, category: str) -> str:
         """What the tests of a category did when the feature was removed from the harness."""
         language = binding.suite.language if binding.suite else ""
+        return self.verdict(language, category)
+
+    def verdict(self, language: str, category: str) -> str:
+        """The mutation verdict for one category of one suite."""
         return self.mutation.get("status", {}).get((language, category), "no result")
 
     def exported(self, binding: Binding, feature: dict) -> list[str]:
@@ -147,12 +164,36 @@ class Matrix:
         ]
 
     def cell(self, binding: Binding, category: str) -> str:
-        """The result of one fixture category in the suite of a binding, without the kind of the suite."""
-        suite = binding.suite
-        if suite is None:
+        """The result of one fixture category for a binding, without the kind of the suite."""
+        if binding.shared:
+            return self.shared_cell(binding.shared, category)
+        if binding.suite is None:
             return "no suite"
+        return self.suite_cell(binding.suite, category)
+
+    def shared_cell(self, shared: SharedExports, category: str) -> str:
+        """Green if the smoke test passed and every suite over the same exports is green: the least of their passes."""
+        smoke = self.results.get("suites", {}).get(shared.smoke)
+        if smoke is None:
+            return "no result"
+        if not smoke["complete"]:
+            return "smoke test failed"
+        cells = []
+        for label, suite in shared.suites:
+            cell = self.suite_cell(suite, category)
+            if suite.contract or not GREEN.fullmatch(cell):
+                return f"{label}: {'contract suite' if suite.contract else cell}"
+            cells.append((self.tested(suite, category), cell))
+        return min(cells)[1]
+
+    def tested(self, suite: Suite, category: str) -> int:
+        """The number of fixtures of a category that a suite tests."""
+        return len(self.fixtures[category]) - self.untested.get((suite.language, category), 0)
+
+    def suite_cell(self, suite: Suite, category: str) -> str:
+        """The result of one fixture category in one suite."""
         total = len(self.fixtures[category])
-        tested = total - self.untested.get((suite.language, category), 0)
+        tested = self.tested(suite, category)
         if not tested:
             return "not tested"
         result = self.results.get("suites", {}).get(suite.language)
@@ -162,7 +203,7 @@ class Matrix:
             return f"{failed} failed"
         if not result["complete"]:
             return "no result"
-        if self.mutated(binding, category) == mutation_check.GREEN:
+        if self.verdict(suite.language, category) == mutation_check.GREEN:
             return "passes without the feature"
         return "pass" if tested == total else f"pass ({tested} of {total})"
 
@@ -245,6 +286,17 @@ def load_mutation(root: Path) -> dict:
     return {"commit": commit, "date": date, "status": status}
 
 
+def shared_exports(key: str, entry: dict, suites: dict[str, Suite]) -> SharedExports | None:
+    """The smoke test and the suites that stand for the suite a binding does not have."""
+    if "smoke" not in entry:
+        return None
+    others = entry.get("suites", [])
+    if not others or (without := [other for other in others if other not in suites]):
+        named = ", ".join(without) if others else "none"
+        raise FactError(f"{DEFINITION}: {key} needs `suites` that name bindings with a suite, not {named}")
+    return SharedExports(entry["smoke"], tuple((docs_facts.LABELS[other], suites[other]) for other in others))
+
+
 def load(root: Path) -> Matrix:
     """Read every source."""
     definition = tomllib.loads(docs_facts.read(root, DEFINITION))
@@ -254,13 +306,16 @@ def load(root: Path) -> Matrix:
     tiers = docs_facts.language_tiers(root)
     if differ := tiers.keys() ^ definition["bindings"].keys():
         raise FactError(f"{DEFINITION} and {docs_facts.ALEF} do not both list {', '.join(sorted(differ))}")
+    suites = {
+        key: Suite(language, entry.get("directory", language), language in gaps["contract_suites"])
+        for key, entry in definition["bindings"].items()
+        if (language := entry.get("suite"))
+    }
     bindings = []
     for key, entry in definition["bindings"].items():
-        suite = None
-        if language := entry.get("suite"):
-            suite = Suite(language, entry.get("directory", language), language in gaps["contract_suites"])
         exports = page_members(root, entry["page"]) | app_members(root, key, entry.get("app", []))
-        bindings.append(Binding(key, docs_facts.LABELS[key], tiers[key], suite, frozenset(exports)))
+        shared = shared_exports(key, entry, suites)
+        bindings.append(Binding(key, docs_facts.LABELS[key], tiers[key], suites.get(key), frozenset(exports), shared))
     path = root / RESULTS
     results = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     return Matrix(
@@ -412,7 +467,10 @@ def tests_table(matrix: Matrix, tier: int) -> str:
     for binding in bindings:
         suite = binding.suite
         kind = "no suite"
-        if suite:
+        if binding.shared:
+            others = " and ".join(label for label, _ in binding.shared.suites)
+            kind = f"[C smoke test, with the {others} suites]({REPOSITORY}/blob/main/{SMOKE_SOURCE})"
+        elif suite:
             kind = f"[{'contract' if suite.contract else 'real binding'}]({REPOSITORY}/tree/main/e2e/{suite.directory})"
         kinds.append(kind)
     rows = [["**Kind of suite**", "", "", *kinds]]
