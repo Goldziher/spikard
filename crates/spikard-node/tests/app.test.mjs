@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
@@ -158,6 +159,25 @@ test("an unknown route option is refused", () => {
   assert.equal(routes().length, 0);
 });
 
+test("a route option of another type is refused with its name", () => {
+  for (const [options, message] of [
+    [{ bodyLimit: "1024" }, 'route option "bodyLimit" must be a non-negative integer'],
+    [{ requestTimeout: -1 }, 'route option "requestTimeout" must be a non-negative integer'],
+    [{ requestId: "false" }, 'route option "requestId" must be a boolean'],
+    [{ jwtAuth: "a-secret-value" }, 'route option "jwtAuth" must be an object'],
+    [{ apiKeyAuth: null }, 'route option "apiKeyAuth" must be an object'],
+    [{ authorization: { requiredRoles: "admin" } }, 'route option "authorization.requiredRoles" must be an array'],
+    [{ authorization: { requiredRole: ["admin"] } }, "unknown route options: authorization.requiredRole"],
+    [{ body: { type: "object" } }, 'route option "body" must be a zod schema'],
+  ]) {
+    assert.throws(() => app.post("/secure", options, () => ({})), {
+      name: "TypeError",
+      message: `POST /secure: ${message}`,
+    });
+  }
+  assert.equal(routes().length, 0);
+});
+
 test("every HTTP method registers, with or without options", () => {
   const methods = ["Get", "Post", "Put", "Patch", "Delete", "Head", "Options", "Connect", "Trace"];
   for (const method of methods) {
@@ -249,6 +269,133 @@ test("the server configuration reaches the core with the names it reads", () => 
       security_schemes: { apiToken: { type: "apiKey", in: "header", name: "X-Token" } },
     },
   });
+});
+
+/**
+ * The interfaces, enums and object unions of a declaration file of the installed package, so the tests
+ * below fail when `index.d.ts` gains a setting that `App` does not know.
+ */
+function declarations(file) {
+  const root = path.join(project, "node_modules", "@spikard", "node");
+  const source = readFileSync(path.join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const fields = (body) =>
+    [...body.matchAll(/(\w+)\??: ([^;{}]+)(?=;| \}|$)/gm)].map(([, name, type]) => [name, type.trim()]);
+  return {
+    interfaces: new Map(
+      [...source.matchAll(/export interface (\w+) \{(.*?)\n\}/gs)].map(([, name, body]) => [name, fields(body)]),
+    ),
+    enums: new Map(
+      [...source.matchAll(/export declare enum (\w+) \{.*?= "([^"]*)"/gs)].map(([, name, value]) => [name, value]),
+    ),
+    unions: new Map(
+      [...source.matchAll(/export type (\w+) =\s*(\| \{.*?\});\n/gs)].map(([, name, body]) => [
+        name,
+        [...body.matchAll(/\{([^{}]*)\}/g)].map(([, variant]) => fields(variant)),
+      ]),
+    ),
+  };
+}
+
+/** The most variants of one union in `index.d.ts`. */
+const VARIANTS = 3;
+
+/** A value of the declared `type`; `variant` chooses the member of each union. */
+function sample(types, type, variant) {
+  if (type === "string") return "text";
+  if (type === "number") return 1;
+  if (type === "boolean") return true;
+  if (type === "JsonValue") return { anyName: 1 };
+  if (type.startsWith('"')) return JSON.parse(type);
+  const list = /^Array<(.+)>$/.exec(type);
+  if (list) return [sample(types, list[1], variant)];
+  const map = /^Record<string, (.+)>$/.exec(type);
+  if (map) return { entry: sample(types, map[1], variant) };
+  if (types.enums.has(type)) return types.enums.get(type);
+  const union = types.unions.get(type);
+  const members = union ? union[variant % union.length] : types.interfaces.get(type);
+  assert.ok(members, `the test cannot read the type ${type}`);
+  return Object.fromEntries(members.map(([name, member]) => [name, sample(types, member, variant)]));
+}
+
+/** Every way to get one name or one type wrong: `{ value, at, unknown }`, where `at` names the setting. */
+function mistakes(types, type, variant, at) {
+  if (type === "JsonValue") return [];
+  const value = sample(types, type, variant);
+  const wrap = (entry, wrapper) => ({ ...entry, value: wrapper(entry.value) });
+  const list = /^Array<(.+)>$/.exec(type);
+  if (list) {
+    const items = mistakes(types, list[1], variant, `${at}[0]`).map((item) => wrap(item, (wrong) => [wrong]));
+    return [{ value: {}, at }, ...items];
+  }
+  const map = /^Record<string, (.+)>$/.exec(type);
+  if (map) {
+    const entries = mistakes(types, map[1], variant, `${at}.entry`);
+    return [{ value: 1, at }, ...entries.map((item) => wrap(item, (wrong) => ({ entry: wrong })))];
+  }
+  if (typeof value !== "object") return [{ value: typeof value === "string" ? 1 : "1", at }];
+  const union = types.unions.get(type);
+  const members = union ? union[variant % union.length] : types.interfaces.get(type);
+  const prefix = at === "" ? "" : `${at}.`;
+  return [
+    ...(at === "" ? [] : [{ value: 1, at }]),
+    { value: { ...value, misspelled: 1 }, at: `${prefix}misspelled`, unknown: true },
+    ...members.flatMap(([name, member]) =>
+      mistakes(types, member, variant, `${prefix}${name}`).map((item) =>
+        wrap(item, (wrong) => ({ ...value, [name]: wrong })),
+      ),
+    ),
+  ];
+}
+
+test("config takes every setting of index.d.ts and names a wrong one", () => {
+  const types = declarations("index.d.ts");
+  for (let variant = 0; variant < VARIANTS; variant += 1) {
+    app.config(sample(types, "ServerConfig", variant));
+    for (const { value, at, unknown } of mistakes(types, "ServerConfig", variant, "")) {
+      const message = unknown ? `unknown server settings: ${at}` : `server setting "${at}" must be`;
+      assert.throws(
+        () => app.config(value),
+        (error) => error instanceof TypeError && error.message.startsWith(message),
+        message,
+      );
+    }
+  }
+});
+
+test("a route takes every middleware setting of the types and names a wrong one", () => {
+  const types = declarations("index.d.ts");
+  const options = declarations("app.d.ts").interfaces.get("RouteMiddleware");
+  assert.equal(options.length, 11);
+  for (const [option, type] of options) {
+    for (let variant = 0; variant < VARIANTS; variant += 1) {
+      app.get("/all", { [option]: sample(types, type, variant) }, () => ({}));
+      const registered = routes().length;
+      for (const { value, at, unknown } of mistakes(types, type, variant, option)) {
+        const message = unknown ? `unknown route options: ${at}` : `route option "${at}" must be`;
+        assert.throws(
+          () => app.get("/all", { [option]: value }, () => ({})),
+          (error) => error instanceof TypeError && error.message.startsWith(`GET /all: ${message}`),
+          message,
+        );
+      }
+      assert.equal(routes().length, registered);
+    }
+  }
+});
+
+test("null is a setting that is not set", () => {
+  app.config({ rateLimit: null, jwtAuth: undefined });
+  assert.deepEqual(app.getServiceApp()._app.configuration, { rate_limit: null });
+});
+
+test("null is refused for a setting that the core requires", () => {
+  const rejects = (config, message) => assert.throws(() => app.config(config), { name: "TypeError", message });
+  rejects({ host: null }, 'server setting "host" must be a string');
+  rejects(
+    { openapi: { securitySchemes: { example: null } } },
+    'server setting "openapi.securitySchemes.example" must be an object',
+  );
+  rejects({ compression: { gzip: null } }, 'server setting "compression.gzip" must be a boolean');
 });
 
 test("run and intoRouter reach the native app", async () => {

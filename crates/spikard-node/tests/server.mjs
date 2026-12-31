@@ -1,14 +1,47 @@
-/** The application that `server.test.mjs` starts and sends requests to. The argument is the port. */
+/**
+ * The application that `server.test.mjs` starts and sends requests to. The first argument is the port.
+ * With `jwtAuth` or `apiKeyAuth` as the second, that authentication is set for the whole server in
+ * `app.config`, and no route has options of its own.
+ */
 
 import { createRequire } from "node:module";
 import { z } from "zod";
+import { API_KEY, JWT_SECRET } from "./credentials.mjs";
 
 const { App } = createRequire(import.meta.url)("../entry.cjs");
 
 const Order = z.object({ sku: z.string(), quantity: z.number().int(), note: z.string().default("none") });
 
+const AUTHENTICATION = {
+  jwtAuth: { key: { type: "secret", secret: JWT_SECRET } },
+  apiKeyAuth: { keys: [API_KEY] },
+};
+const [port, serverWide] = process.argv.slice(2);
+
 const app = new App();
-app.config({ port: Number(process.argv[2]) });
+/** How often a protected handler ran. */
+let protectedCalls = 0;
+const protectedHandler = () => {
+  protectedCalls += 1;
+  return { content: { protected: true } };
+};
+const calls = () => ({ content: { calls: protectedCalls } });
+
+if (serverWide !== undefined) {
+  app.config({ port: Number(port), [serverWide]: AUTHENTICATION[serverWide], publicRoutes: ["/calls"] });
+  app.get("/protected", protectedHandler);
+  app.get("/calls", calls);
+  await app.run();
+  process.exit(0);
+}
+
+app.config({ port: Number(port) });
+
+const { jwtAuth, apiKeyAuth } = AUTHENTICATION;
+app.get("/calls", calls);
+app.get("/jwt", { jwtAuth }, protectedHandler);
+app.get("/admin", { jwtAuth, authorization: { requiredRoles: ["admin"] } }, protectedHandler);
+app.get("/api-key", { apiKeyAuth }, protectedHandler);
 
 app.post("/orders", { body: Order }, async ({ body }) => ({ content: body }));
 
