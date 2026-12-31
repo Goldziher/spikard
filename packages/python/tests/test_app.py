@@ -220,6 +220,11 @@ def test_the_core_enforces_a_declared_constraint(client: Client, route: str) -> 
         list[Annotated[int, Predicate(bool)]],
         Annotated[bytes, msgspec.Meta(max_length=2)],
         Annotated[int, Ge(1)] | str | None,
+        list[Annotated[int, Ge(1)]] | str | None,
+        Annotated[int, msgspec.Meta(extra_json_schema={"minimum": 1})] | str | None,
+        tuple[int, Annotated[int, Ge(1)]],
+        dict[str, Annotated[int, Ge(1)]],
+        Annotated[int, msgspec.Meta(ge=1, extra_json_schema={"type": "string"})],
     ],
 )
 def test_a_constraint_that_cannot_be_expressed_is_refused_at_registration(annotation: Any) -> None:
@@ -237,6 +242,10 @@ def test_a_constraint_that_cannot_be_expressed_is_refused_at_registration(annota
         (Annotated[Any, Ge(1)], {"type": "integer"}),
         (list[Annotated[Any, Ge(1)]], {"items": {"type": "integer"}}),
         (list[Annotated[str, msgspec.Meta(extra_json_schema={"type": ["string", "null"]})] | None], None),
+        (Annotated[Any, msgspec.Meta(ge=1, extra_json_schema={"type": "integer"})], None),
+        (list[Annotated[int, Ge(1)]] | None, None),
+        (tuple[Annotated[int, Ge(1)], ...], None),
+        (list[int], {"items": True}),
     ],
 )
 def test_a_constraint_is_checked_against_the_declared_schema(annotation: Any, declared: dict[str, Any] | None) -> None:
