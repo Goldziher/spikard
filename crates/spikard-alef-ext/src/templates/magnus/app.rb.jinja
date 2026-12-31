@@ -234,7 +234,9 @@ module Spikard
     def run
       handlers = @registrations.map(&:last)
       calls = Native::CallQueue.new(@workers)
-      threads = [] #: Array[Thread]
+      # A leading annotation, because alef's formatter moves a trailing one to the line above.
+      # @type var threads: Array[Thread]
+      threads = []
       @workers.times { start_worker(threads, calls, handlers) }
       Native.app_run(@registrations.map(&:first), @config, calls)
     ensure
