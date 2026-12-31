@@ -220,6 +220,7 @@ owned_paths = [
   "packages/ruby/sig/introspection.rbs",
   "packages/ruby/sig/params.rbs",
   "packages/ruby/sig/problem_codes.rbs",
+  "packages/ruby/sig/response.rbs",
   "packages/ruby/sig/types.rbs",
   "packages/ruby/spikard.gemspec",
   "packages/swift/README.md",

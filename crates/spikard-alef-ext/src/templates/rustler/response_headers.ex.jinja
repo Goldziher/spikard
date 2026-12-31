@@ -1,0 +1,32 @@
+defmodule Spikard.ResponseHeaders do
+  @moduledoc """
+  Adds headers and cookies to a `Spikard.Response`. Each function returns the changed response.
+
+  A response holds one `set-cookie` header, so a second cookie replaces the first.
+  """
+
+  alias Spikard.Native
+  alias Spikard.Response
+
+  @doc """
+  Sets the header `name` to `value`.
+  """
+  @spec set_header(Response.t(), String.t(), String.t()) :: Response.t()
+  def set_header(%Response{} = response, name, value), do: Native.response_set_header(response, name, value)
+
+  @doc """
+  Sets the cookie `name` to `value`.
+
+  The options are `:secure` and `:http_only` (both `false` by default), `:max_age` in seconds, `:domain`,
+  `:path` and `:same_site`.
+  """
+  @spec set_cookie(Response.t(), String.t(), String.t(), keyword()) :: Response.t()
+  def set_cookie(%Response{} = response, name, value, opts \\ []) do
+    opts = Keyword.validate!(opts, [:max_age, :domain, :path, :same_site, secure: false, http_only: false])
+
+    %{max_age: max_age, domain: domain, path: path, same_site: same_site, secure: secure, http_only: http_only} =
+      Map.merge(%{max_age: nil, domain: nil, path: nil, same_site: nil}, Map.new(opts))
+
+    Native.response_set_cookie(response, name, value, secure, http_only, max_age, domain, path, same_site)
+  end
+end

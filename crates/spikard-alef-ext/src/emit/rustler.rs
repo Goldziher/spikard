@@ -135,6 +135,7 @@ const VERBS_WITH_BODY: &[&str] = &["post", "put", "patch", "delete"];
 
 const APP_TEMPLATE: &str = include_str!("../templates/rustler/app.ex.jinja");
 const REQUEST_TEMPLATE: &str = include_str!("../templates/rustler/request.ex.jinja");
+const RESPONSE_HEADERS_TEMPLATE: &str = include_str!("../templates/rustler/response_headers.ex.jinja");
 const SERVER_TEMPLATE: &str = include_str!("../templates/rustler/server.ex.jinja");
 const SERVICE_TEMPLATE: &str = include_str!("../templates/rustler/service.rs.jinja");
 
@@ -143,7 +144,7 @@ const MIX_PROJECT: &str = "packages/elixir/mix.exs";
 /// The line alef scaffolds so that Mix compiles its own `service.ex`.
 const NIF_ELIXIRC_PATHS: &str = "\n      elixirc_paths: [\"lib\", \"native/spikard_nif/src\"],";
 
-/// Render `Spikard.App`, `Spikard.Request` and `Spikard.Server`.
+/// Render `Spikard.App`, `Spikard.Request`, `Spikard.ResponseHeaders` and `Spikard.Server`.
 fn emit_app() -> Result<Vec<GeneratedFile>> {
     let mut env = Environment::new();
     env.set_syntax(
@@ -157,6 +158,10 @@ fn emit_app() -> Result<Vec<GeneratedFile>> {
     [
         ("packages/elixir/lib/spikard/app.ex", APP_TEMPLATE),
         ("packages/elixir/lib/spikard/request.ex", REQUEST_TEMPLATE),
+        (
+            "packages/elixir/lib/spikard/response_headers.ex",
+            RESPONSE_HEADERS_TEMPLATE,
+        ),
         ("packages/elixir/lib/spikard/server.ex", SERVER_TEMPLATE),
     ]
     .into_iter()
@@ -573,11 +578,13 @@ mod tests {
             if file.path.ends_with("app.ex") {
                 assert!(VERBS.iter().all(|verb| functions.contains(verb)));
                 assert_eq!(functions.len(), VERBS.len() + 7);
-            } else {
+            } else if file.path.ends_with("request.ex") {
                 assert_eq!(
                     functions,
                     ["path_param", "query_param", "header", "cookie", "from_native"]
                 );
+            } else {
+                assert_eq!(functions, ["set_header", "set_cookie"]);
             }
         }
     }
