@@ -491,3 +491,23 @@ async fn a_connection_over_the_maximum_waits_for_a_free_place() {
     let received = read_to_close(second).await;
     assert!(received.starts_with("HTTP/1.1 200 "), "{received}");
 }
+
+#[tokio::test]
+async fn a_maximum_of_zero_serves_any_number_of_connections() {
+    let server = start(items(
+        ServerConfig {
+            max_connections: Some(0),
+            ..config()
+        },
+        Answer::Text,
+        None,
+    ))
+    .await;
+    let mut first = send(&server, GET).await;
+    let mut byte = [0];
+    first.read_exact(&mut byte).await.expect("the first client is served");
+
+    let received = read_to_close(send(&server, GET_AND_CLOSE).await).await;
+
+    assert!(received.starts_with("HTTP/1.1 200 "), "{received}");
+}
