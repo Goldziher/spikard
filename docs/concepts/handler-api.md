@@ -111,6 +111,8 @@ In Python and Ruby, the parameters of the handler decide what it receives. Apart
 cookie parameters, a parameter with the name of a path parameter gets that value, and any other one gets the query
 value of its name. A PHP handler that a verb method registers receives the declared body only.
 
+### Ruby parameter descriptions
+
 Ruby cannot read the default of a block keyword without calling the block, so a Ruby route marks a keyword in its `params:`
 option, a Hash of keyword name to description:
 
