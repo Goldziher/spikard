@@ -289,6 +289,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- `application/grpc+json` and `application/grpc-web+json` are no longer read as a JSON document. A route with a request schema answers 415 for them, as for the other gRPC content types, where it answered 400 before.
 - Ruby: each platform gem holds an extension for every supported Ruby version, so `gem install spikard` compiles nothing on any of them. Before, it compiled the source gem with Rust on all but the newest one. ([#467](https://github.com/Goldziher/spikard/issues/467))
 - Python: a route with a dataclass or NamedTuple body or return type that has an optional or repeated nested dataclass no longer fails at startup with a `$defs` pointer error.
 - Ruby: the body schema of a `Dry::Struct` accepts nested structs, `nil` for an optional attribute and every type of a union. It required a string for each of them.
