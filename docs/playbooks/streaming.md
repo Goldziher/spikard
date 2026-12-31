@@ -36,8 +36,9 @@ client that disconnects stops the producer. In TypeScript the stop is cooperativ
 iterator is asked to return, but a pending `await` goes on until it settles. Pass the signal to it, or listen for
 `abort`.
 
-Eight messages of a client wait for a WebSocket handler that does not receive them. The server reads at most 64 more
-messages or 256 KiB beyond that, so that it sees a client that leaves. A handler then has one second to take each message
+Eight messages of a client wait for a WebSocket handler that does not receive them. Beyond that the server reads ahead,
+so that it sees a client that leaves. It stops after 64 messages, or with the message that brings them to 256 KiB or
+more, so they can take more than 256 KiB by one message. A handler then has one second to take each message
 that does not fit; after that, the server drops the rest and ends the connection. A client that sent more than the server
 reads ahead before it left is seen to be gone only when the handler receives, or at `stream_idle_timeout_ms`, 60 seconds
 by default; with `0` the connection stays until the handler receives or the server stops. In Rust the same applies to a

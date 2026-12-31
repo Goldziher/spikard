@@ -391,6 +391,8 @@ impl Reader {
             biased;
             outcome = &mut call => outcome,
             () = inbound.read_ahead_until_the_client_leaves() => {
+                // Read before the cancellation fires: the handler may close the connection in answer to it. ~keep
+                let closed_by_the_handler = sender.closed_on_purpose();
                 drop(cancellation.guard());
                 let reason = inbound.end.clone();
                 // Reading on sends the answer to a close of the client. ~keep
@@ -406,7 +408,7 @@ impl Reader {
                     Ok(outcome) => outcome,
                     // The handler closed the connection itself, so what looks like a client that left is its
                     // answer. ~keep
-                    Err(_) if sender.closed_on_purpose() => call.await,
+                    Err(_) if closed_by_the_handler => call.await,
                     Err(_) => {
                         debug!("The client left and the WebSocket handler did not finish in time");
                         return reason;

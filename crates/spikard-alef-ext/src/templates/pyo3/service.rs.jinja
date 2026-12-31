@@ -24,6 +24,9 @@ const MAX_BATCH: usize = 64;
 /// Why a call has no answer: the loop has closed, or it cancelled the task before the handler ran.
 const LOOP_STOPPED: &str = "the event loop stopped before the handler answered";
 
+/// Why a send or a close has no result: the server's runtime shut down first.
+const SERVER_STOPPED: &str = "the server stopped";
+
 /// Any reason a handler call gave no response.
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
@@ -85,6 +88,32 @@ enum Message {
     Done(Py<PyAny>, Option<String>),
 }
 
+/// Calls `done` on the loop exactly once. A task that the runtime drops, also before its first poll,
+/// reports [`SERVER_STOPPED`], so that nothing on the loop waits for ever.
+struct Completion {
+    done: Option<Py<PyAny>>,
+    messages: mpsc::Sender<Message>,
+}
+
+impl Completion {
+    fn finish(mut self, error: Option<String>) {
+        self.send(error);
+    }
+
+    fn send(&mut self, error: Option<String>) {
+        if let Some(done) = self.done.take() {
+            // This fails when the dispatcher thread has ended, with the interpreter.
+            let _ = self.messages.send(Message::Done(done, error));
+        }
+    }
+}
+
+impl Drop for Completion {
+    fn drop(&mut self) {
+        self.send(Some(SERVER_STOPPED.to_owned()));
+    }
+}
+
 /// Passes calls from Tokio to the event loop through the thread `spikard-dispatch`.
 ///
 /// The thread is the only one that takes the GIL for async handlers, and it takes it once for all the
@@ -123,10 +152,10 @@ impl Dispatcher {
                         .collect();
                     let scheduled = Python::try_attach(|py| {
                         // This fails when the loop is closed. The batch is dropped, so its requests fail.
+                        // A batch is scheduled after the last handler is dropped too: it can hold the end of a
+                        // send or a cancellation that the loop waits for. ~keep
                         let messages = held.lock().unwrap_or_else(PoisonError::into_inner).clone();
-                        if let Some(messages) = messages {
-                            let _ = schedule(py, &event_loop, &run_batch, batch, &messages, &runtime);
-                        }
+                        let _ = schedule(py, &event_loop, &run_batch, batch, messages.as_ref(), &runtime);
                     });
                     if scheduled.is_none() {
                         // The interpreter is shutting down.
@@ -201,7 +230,7 @@ fn schedule(
     event_loop: &Py<PyAny>,
     run_batch: &Py<PyAny>,
     batch: Vec<Message>,
-    messages: &mpsc::Sender<Message>,
+    messages: Option<&mpsc::Sender<Message>>,
     runtime: &tokio::runtime::Handle,
 ) -> PyResult<()> {
     let calls = PyList::empty(py);
@@ -221,15 +250,19 @@ fn schedule(
                     Some(attachment) => {
                         let value = match attachment {
                             Attachment::Binary(data) => PyBytes::new(py, &data).into_any(),
-                            Attachment::Sender(socket) => Bound::new(
-                                py,
-                                SocketSender {
-                                    socket,
-                                    runtime: runtime.clone(),
-                                    messages: messages.clone(),
-                                },
-                            )?
-                            .into_any(),
+                            Attachment::Sender(socket) => {
+                                // Without a sender the server is gone. Dropping the reply fails the call.
+                                let Some(messages) = messages else { continue };
+                                Bound::new(
+                                    py,
+                                    SocketSender {
+                                        socket,
+                                        runtime: runtime.clone(),
+                                        messages: messages.clone(),
+                                    },
+                                )?
+                                .into_any()
+                            }
                         };
                         py.import("functools")?.getattr("partial")?.call1((handler, value))?
                     }
@@ -448,6 +481,15 @@ fn payload(data: &Bound<'_, PyAny>) -> PyResult<spikard::WebSocketPayload> {
     Ok(spikard::WebSocketPayload::Binary(bytes.into()))
 }
 
+impl SocketSender {
+    fn completion(&self, done: Py<PyAny>) -> Completion {
+        Completion {
+            done: Some(done),
+            messages: self.messages.clone(),
+        }
+    }
+}
+
 #[pymethods]
 impl SocketSender {
     /// `"sent"`, `"full"` or `"closed"`.
@@ -463,11 +505,10 @@ impl SocketSender {
     fn send_when_ready(&self, data: &Bound<'_, PyAny>, done: Py<PyAny>) -> PyResult<()> {
         let payload = payload(data)?;
         let socket = self.socket.clone();
-        let messages = self.messages.clone();
+        let completion = self.completion(done);
         self.runtime.spawn(async move {
             let error = socket.send(payload).await.err().map(|error| error.to_string());
-            // This fails when the server has stopped. Nobody waits then.
-            let _ = messages.send(Message::Done(done, error));
+            completion.finish(error);
         });
         Ok(())
     }
@@ -475,10 +516,10 @@ impl SocketSender {
     fn close(&self, code: u16, reason: String, done: Py<PyAny>) -> PyResult<()> {
         let frame = spikard::CloseFrame::new(code, reason).map_err(|error| PyValueError::new_err(error.to_string()))?;
         let socket = self.socket.clone();
-        let messages = self.messages.clone();
+        let completion = self.completion(done);
         self.runtime.spawn(async move {
             let error = socket.close(frame).await.err().map(|error| error.to_string());
-            let _ = messages.send(Message::Done(done, error));
+            completion.finish(error);
         });
         Ok(())
     }

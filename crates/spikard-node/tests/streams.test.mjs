@@ -1,6 +1,7 @@
 /** WebSocket and server-sent events routes against a real server. Needs the compiled binding. */
 
 import assert from "node:assert/strict";
+import { get } from "node:http";
 import { afterEach, test } from "vitest";
 import { App, TestClient } from "../entry.mjs";
 
@@ -123,13 +124,54 @@ test("a stream that is closed before its first step does not connect", async () 
   assert.equal(connections, 0);
 });
 
+/** The status of a request on a connection of its own. */
+const status = (url) =>
+  new Promise((resolve, reject) => {
+    get(url, { agent: false, timeout: 2000 }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    })
+      .on("timeout", function abort() {
+        this.destroy(new Error("no response"));
+      })
+      .on("error", reject);
+  });
+
 test("the client stops the server after a stream failed to open", async () => {
-  await serve(new App());
+  await serve(new App().get("/alive", () => ({ alive: true })));
+  const url = `${client.baseUrl}/alive`;
   const events = client.sse("/missing");
   await assert.rejects(events.next());
+  assert.equal(await status(url), 200);
   await client.close();
-  await assert.rejects(client.websocket("/missing"));
   client = undefined;
+  await assert.rejects(status(url), { code: "ECONNREFUSED" });
+});
+
+// A handler cannot hold the headers back without blocking the event loop, so a stand-in server does.
+test("the client stops the server while a stream is still opening", async () => {
+  let refuse;
+  const opening = new TestClient({
+    sse: () => new Promise((_resolve, reject) => (refuse = reject)),
+    stop: async () => refuse(new Error("the server stopped")),
+  });
+  const step = opening.sse("/pending").next();
+  await opening.close();
+  assert.deepEqual(await step, { done: true, value: undefined });
+});
+
+test("a stream that opens after the client closed is closed", async () => {
+  let open;
+  let closes = 0;
+  const opening = new TestClient({
+    sse: () => new Promise((resolve) => (open = resolve)),
+    stop: async () => {},
+  });
+  const step = opening.sse("/late").next();
+  await opening.close();
+  open({ next: async () => assert.fail("read after the close"), close: async () => (closes += 1) });
+  assert.deepEqual(await step, { done: true, value: undefined });
+  assert.equal(closes, 1);
 });
 
 test("a WebSocket echoes text and binary messages and pushes its own", async () => {

@@ -32,6 +32,12 @@ pub struct Reported<H> {
     closed: UnboundedSender<CloseReason>,
 }
 
+impl<H> Reported<H> {
+    pub fn new(handler: H, closed: UnboundedSender<CloseReason>) -> Self {
+        Self { handler, closed }
+    }
+}
+
 impl<H: WebSocketHandler> WebSocketHandler for Reported<H> {
     async fn on_open(&mut self, socket: &WebSocketSender) -> Result<(), Error> {
         self.handler.on_open(socket).await

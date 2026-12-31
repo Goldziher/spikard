@@ -1,6 +1,7 @@
 """WebSocket and server-sent event routes against a real server."""
 
 import asyncio
+import contextlib
 import json
 import threading
 from collections.abc import AsyncIterator
@@ -147,3 +148,74 @@ def test_closing_an_old_client_again_keeps_the_new_server() -> None:
         first.close()
 
         assert app.loop.is_running()
+
+
+@pytest.mark.parametrize("waiting", [False, True])
+def test_receive_after_the_client_closed_is_a_disconnect(waiting: bool) -> None:
+    app = App()
+
+    @app.websocket("/quiet")
+    async def quiet(socket: WebSocket) -> None:
+        async for _ in socket:
+            pass
+
+    with TestClient.from_app(app) as client, client.websocket("/quiet") as socket:
+        closer = threading.Timer(0.2, socket.close, args=(4001, "enough"))
+        if waiting:
+            closer.start()
+        else:
+            socket.close(4001, "enough")
+        with pytest.raises(WebSocketDisconnect) as raised:
+            socket.receive()
+        closer.cancel()
+
+    assert (raised.value.code, raised.value.reason) == (4001, "enough")
+
+
+def test_a_close_returns_when_the_native_runtime_is_gone() -> None:
+    app = App()
+    retained: list[WebSocket] = []
+    disconnecting = threading.Event()
+    server_stopped = threading.Event()
+    closed = threading.Event()
+
+    async def disconnected(_stream: SseContext) -> None:
+        disconnecting.set()
+        # Holds on, past a cancellation too, until the native runtime is shut down.
+        while not server_stopped.is_set():
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.sleep(0.01)
+        await retained[0].close()
+        closed.set()
+
+    @app.websocket("/keep")
+    async def keep(socket: WebSocket) -> None:
+        retained.append(socket)
+        await socket.send_text("kept")
+        async for _ in socket:
+            pass
+
+    @app.sse("/events", on_disconnect=disconnected)
+    async def events(_stream: SseContext) -> AsyncIterator[SseEvent]:
+        yield SseEvent(1)
+        await asyncio.Event().wait()
+
+    client = TestClient.from_app(app)
+    assert client.websocket("/keep").receive_text() == "kept"
+    stream = client.sse("/events")
+    next(stream)
+    stream.close()
+    assert disconnecting.wait(timeout=10)
+    stop_loop = client._runtime.stop
+
+    def stop_loop_after_the_server() -> None:
+        server_stopped.set()
+        stop_loop()
+
+    client._runtime.stop = stop_loop_after_the_server
+    stopping = threading.Thread(target=client.close, daemon=True)
+    stopping.start()
+    stopping.join(timeout=20)
+
+    assert not stopping.is_alive()
+    assert closed.is_set()

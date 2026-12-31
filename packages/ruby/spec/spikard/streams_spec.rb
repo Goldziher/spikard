@@ -27,6 +27,16 @@ RSpec.describe "The stream routes of Spikard::App" do
     end
   end
 
+  it "checks the stream routes in into_router" do
+    valid = Spikard::App.new.websocket("/chat") { |_socket| nil }.sse("/ticks") { |_stream| [] }
+    expect { valid.into_router }.not_to(raise_error)
+
+    %i[websocket sse].each do |kind|
+      app = Spikard::App.new.public_send(kind, "no-slash") { |_connection| nil }
+      expect { app.into_router }.to(raise_error(RuntimeError, /must start with/))
+    end
+  end
+
   it "sends events with type, ID, data and retry" do
     app = Spikard::App.new
     ticker(app)
