@@ -388,6 +388,16 @@ test("null is a setting that is not set", () => {
   assert.deepEqual(app.getServiceApp()._app.configuration, { rate_limit: null });
 });
 
+test("null is refused for a setting that the core requires", () => {
+  const rejects = (config, message) => assert.throws(() => app.config(config), { name: "TypeError", message });
+  rejects({ host: null }, 'server setting "host" must be a string');
+  rejects(
+    { openapi: { securitySchemes: { example: null } } },
+    'server setting "openapi.securitySchemes.example" must be an object',
+  );
+  rejects({ compression: { gzip: null } }, 'server setting "compression.gzip" must be a boolean');
+});
+
 test("run and intoRouter reach the native app", async () => {
   await app.run();
   await app.intoRouter();

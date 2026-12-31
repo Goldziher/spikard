@@ -48,35 +48,45 @@ const PROBLEM_TYPE_BASE = "https://goldziher.github.io/spikard/errors";
 // one that protects a route. `tests/app.test.mjs` compares these shapes with `index.d.ts`.
 //
 // A shape is the name of a leaf type, `{ list }`, `{ record }`, `{ fields }` or, for a union that the
-// property `type` tells apart, `{ variants }`.
+// property `type` tells apart, `{ variants }`. `nullable` names the fields that the core declares as
+// optional. Only those take `null`.
 const STRING = "string";
 const BOOLEAN = "boolean";
 const INTEGER = "integer";
 const ANY = "any";
 const list = (item) => ({ list: item });
 const record = (item) => ({ record: item });
-const object = (fields) => ({ fields });
-const variants = (byType) => ({
+const object = (fields, nullable = []) => ({ fields, nullable });
+const variants = (byType, nullable = []) => ({
   variants: Object.fromEntries(
-    Object.entries(byType).map(([type, fields]) => [type, object({ type: STRING, ...fields })]),
+    Object.entries(byType).map(([type, fields]) => [type, object({ type: STRING, ...fields }, nullable)]),
   ),
 });
 const STRINGS = list(STRING);
 
 const COMPRESSION = object({ gzip: BOOLEAN, brotli: BOOLEAN, minSize: INTEGER, quality: INTEGER });
-const RATE_LIMIT = object({ requests: INTEGER, periodMs: INTEGER, burst: INTEGER, key: STRING, maxKeys: INTEGER });
-const JWT = object({
-  algorithm: STRING,
-  key: variants({
-    secret: { secret: STRING },
-    public_key_pem: { pem: STRING },
-    jwks: { url: STRING, cacheTtlMs: INTEGER, minRefreshIntervalMs: INTEGER },
-  }),
-  audience: STRINGS,
-  issuer: STRING,
-  leewaySecs: INTEGER,
-});
-const API_KEY = object({ keys: STRINGS, headerName: STRING, queryParameter: STRING });
+const RATE_LIMIT = object({ requests: INTEGER, periodMs: INTEGER, burst: INTEGER, key: STRING, maxKeys: INTEGER }, [
+  "burst",
+  "maxKeys",
+]);
+const JWT = object(
+  {
+    algorithm: STRING,
+    key: variants(
+      {
+        secret: { secret: STRING },
+        public_key_pem: { pem: STRING },
+        jwks: { url: STRING, cacheTtlMs: INTEGER, minRefreshIntervalMs: INTEGER },
+      },
+      ["cacheTtlMs", "minRefreshIntervalMs"],
+    ),
+    audience: STRINGS,
+    issuer: STRING,
+    leewaySecs: INTEGER,
+  },
+  ["key", "issuer"],
+);
+const API_KEY = object({ keys: STRINGS, headerName: STRING, queryParameter: STRING }, ["headerName", "queryParameter"]);
 const HOOKS = list(object({ name: STRING, handler: STRING, dependencies: STRINGS, config: ANY, order: INTEGER }));
 
 /** The shape of each route option that is a setting of `RouteBuilder`. */
@@ -113,85 +123,129 @@ const MIDDLEWARE_SHAPES = {
 };
 
 /** The shape of `ServerConfig`. */
-const SERVER_CONFIG_SHAPE = object({
-  host: STRING,
-  port: INTEGER,
-  workers: INTEGER,
-  enableRequestId: BOOLEAN,
-  maxBodySize: INTEGER,
-  headerReadTimeoutMs: INTEGER,
-  responseHeadersTimeoutMs: INTEGER,
-  streamIdleTimeoutMs: INTEGER,
-  maxConnections: INTEGER,
-  multipart: object({ maxParts: INTEGER, maxPartSize: INTEGER, maxFieldSize: INTEGER, maxFilenameLength: INTEGER }),
-  compression: COMPRESSION,
-  rateLimit: RATE_LIMIT,
-  trustedProxies: STRINGS,
-  jwtAuth: JWT,
-  apiKeyAuth: API_KEY,
-  publicRoutes: STRINGS,
-  staticFiles: list(
-    object({
-      directory: STRING,
-      routePrefix: STRING,
-      indexFile: BOOLEAN,
-      cacheControl: STRING,
-      allowWellKnown: BOOLEAN,
-      allowExternalSymlinks: BOOLEAN,
-    }),
-  ),
-  shutdownTimeoutMs: INTEGER,
-  stopAcceptWindowMs: INTEGER,
-  handleSignals: BOOLEAN,
-  asyncapi: object({ enabled: BOOLEAN, spec: ANY, enableDevEndpoints: BOOLEAN }),
-  openapi: object({
-    enabled: BOOLEAN,
-    title: STRING,
-    version: STRING,
-    description: STRING,
-    swaggerUiPath: STRING,
-    redocPath: STRING,
-    openapiJsonPath: STRING,
-    contact: object({ name: STRING, email: STRING, url: STRING }),
-    license: object({ name: STRING, url: STRING }),
-    servers: list(object({ url: STRING, description: STRING })),
-    securitySchemes: record(
-      variants({
-        http: { scheme: STRING, bearerFormat: STRING },
-        // `in` is the name that the core and OpenAPI use for `location`.
-        apiKey: { location: STRING, in: STRING, name: STRING },
-      }),
-    ),
-  }),
-  jsonrpc: object({ enabled: BOOLEAN, endpointPath: STRING, enableBatch: BOOLEAN, maxBatchSize: INTEGER }),
-  backgroundTasks: object({
-    enabled: BOOLEAN,
-    maxQueueSize: INTEGER,
-    maxConcurrentTasks: INTEGER,
-    drainTimeoutSecs: INTEGER,
-  }),
-  health: object({ livenessPath: STRING, readinessPath: STRING, checkTimeoutMs: INTEGER }),
-  recordedHeaders: STRINGS,
-  exposeErrorDetails: BOOLEAN,
-  development: BOOLEAN,
-  responseValidation: STRING,
-  securityHeaders: object({
-    hsts: object({ maxAgeSecs: INTEGER, includeSubdomains: BOOLEAN, preload: BOOLEAN }),
-    frameOptions: STRING,
-    frameAncestors: STRINGS,
-    referrerPolicy: STRING,
-  }),
-  websocket: object({
-    maxFrameSize: INTEGER,
-    maxMessageSize: INTEGER,
-    sendBuffer: INTEGER,
-    pingIntervalMs: INTEGER,
+const SERVER_CONFIG_SHAPE = object(
+  {
+    host: STRING,
+    port: INTEGER,
+    workers: INTEGER,
+    enableRequestId: BOOLEAN,
+    maxBodySize: INTEGER,
+    headerReadTimeoutMs: INTEGER,
+    responseHeadersTimeoutMs: INTEGER,
+    streamIdleTimeoutMs: INTEGER,
     maxConnections: INTEGER,
-    allowedOrigins: STRINGS,
-    subprotocols: STRINGS,
-  }),
-  sse: object({ keepAliveMs: INTEGER, keepAliveText: STRING, buffer: INTEGER, maxConnections: INTEGER }),
-});
+    multipart: object({ maxParts: INTEGER, maxPartSize: INTEGER, maxFieldSize: INTEGER, maxFilenameLength: INTEGER }, [
+      "maxParts",
+      "maxPartSize",
+      "maxFieldSize",
+      "maxFilenameLength",
+    ]),
+    compression: COMPRESSION,
+    rateLimit: RATE_LIMIT,
+    trustedProxies: STRINGS,
+    jwtAuth: JWT,
+    apiKeyAuth: API_KEY,
+    publicRoutes: STRINGS,
+    staticFiles: list(
+      object(
+        {
+          directory: STRING,
+          routePrefix: STRING,
+          indexFile: BOOLEAN,
+          cacheControl: STRING,
+          allowWellKnown: BOOLEAN,
+          allowExternalSymlinks: BOOLEAN,
+        },
+        ["cacheControl"],
+      ),
+    ),
+    shutdownTimeoutMs: INTEGER,
+    stopAcceptWindowMs: INTEGER,
+    handleSignals: BOOLEAN,
+    asyncapi: object({ enabled: BOOLEAN, spec: ANY, enableDevEndpoints: BOOLEAN }, ["spec"]),
+    openapi: object(
+      {
+        enabled: BOOLEAN,
+        title: STRING,
+        version: STRING,
+        description: STRING,
+        swaggerUiPath: STRING,
+        redocPath: STRING,
+        openapiJsonPath: STRING,
+        contact: object({ name: STRING, email: STRING, url: STRING }, ["name", "email", "url"]),
+        license: object({ name: STRING, url: STRING }, ["url"]),
+        servers: list(object({ url: STRING, description: STRING }, ["description"])),
+        securitySchemes: record(
+          variants(
+            {
+              http: { scheme: STRING, bearerFormat: STRING },
+              // `in` is the name that the core and OpenAPI use for `location`.
+              apiKey: { location: STRING, in: STRING, name: STRING },
+            },
+            ["bearerFormat"],
+          ),
+        ),
+      },
+      ["description", "contact", "license"],
+    ),
+    jsonrpc: object({ enabled: BOOLEAN, endpointPath: STRING, enableBatch: BOOLEAN, maxBatchSize: INTEGER }),
+    backgroundTasks: object({
+      enabled: BOOLEAN,
+      maxQueueSize: INTEGER,
+      maxConcurrentTasks: INTEGER,
+      drainTimeoutSecs: INTEGER,
+    }),
+    health: object({ livenessPath: STRING, readinessPath: STRING, checkTimeoutMs: INTEGER }, ["checkTimeoutMs"]),
+    recordedHeaders: STRINGS,
+    exposeErrorDetails: BOOLEAN,
+    development: BOOLEAN,
+    responseValidation: STRING,
+    securityHeaders: object(
+      {
+        hsts: object({ maxAgeSecs: INTEGER, includeSubdomains: BOOLEAN, preload: BOOLEAN }),
+        frameOptions: STRING,
+        frameAncestors: STRINGS,
+        referrerPolicy: STRING,
+      },
+      ["hsts", "frameOptions", "referrerPolicy"],
+    ),
+    websocket: object(
+      {
+        maxFrameSize: INTEGER,
+        maxMessageSize: INTEGER,
+        sendBuffer: INTEGER,
+        pingIntervalMs: INTEGER,
+        maxConnections: INTEGER,
+        allowedOrigins: STRINGS,
+        subprotocols: STRINGS,
+      },
+      ["maxFrameSize", "maxMessageSize", "sendBuffer", "pingIntervalMs", "maxConnections", "allowedOrigins"],
+    ),
+    sse: object({ keepAliveMs: INTEGER, keepAliveText: STRING, buffer: INTEGER, maxConnections: INTEGER }, [
+      "keepAliveMs",
+      "keepAliveText",
+      "buffer",
+      "maxConnections",
+    ]),
+  },
+  [
+    "maxBodySize",
+    "headerReadTimeoutMs",
+    "responseHeadersTimeoutMs",
+    "streamIdleTimeoutMs",
+    "maxConnections",
+    "compression",
+    "rateLimit",
+    "jwtAuth",
+    "apiKeyAuth",
+    "shutdownTimeoutMs",
+    "stopAcceptWindowMs",
+    "asyncapi",
+    "openapi",
+    "jsonrpc",
+    "health",
+  ],
+);
 
 /** Route options that hold a zod schema. */
 const SCHEMA_OPTIONS = ["body", "query", "params"];
@@ -214,7 +268,8 @@ const LEAF_TYPES = {
  * Throw a `TypeError` for a name that `shape` does not have, or a value of another type. A message
  * names the setting and never shows its value, which can be a secret.
  *
- * `context` says whose settings these are. A nested `null` passes when `nullable` is true.
+ * `context` says whose settings these are. A nested `null` passes when `nullable` is true and the
+ * field is one of the shape's `nullable` names.
  */
 function checkShape(value, shape, path, context) {
   const reject = (expected) => {
@@ -225,8 +280,8 @@ function checkShape(value, shape, path, context) {
     if (!accepts(value)) reject(expected);
     return;
   }
-  const child = (entry, entryShape, name) => {
-    if (entry === undefined || (entry === null && context.nullable)) return;
+  const child = (entry, entryShape, name, nullable = false) => {
+    if (entry === undefined || (entry === null && context.nullable && nullable)) return;
     checkShape(entry, entryShape, name, context);
   };
   if (shape.list !== undefined) {
@@ -239,20 +294,20 @@ function checkShape(value, shape, path, context) {
     for (const [name, entry] of Object.entries(value)) child(entry, shape.record, `${path}.${name}`);
     return;
   }
-  let { fields } = shape;
+  let { fields, nullable } = shape;
   if (shape.variants !== undefined) {
     if (!Object.hasOwn(shape.variants, value.type)) {
       const types = Object.keys(shape.variants).join(", ");
       throw new TypeError(`${context.prefix}${context.kind} "${path}.type" must be one of: ${types}`);
     }
-    fields = shape.variants[value.type].fields;
+    ({ fields, nullable } = shape.variants[value.type]);
   }
   for (const [name, entry] of Object.entries(value)) {
     const nested = path === "" ? name : `${path}.${name}`;
     if (!Object.hasOwn(fields, name)) {
       throw new TypeError(`${context.prefix}unknown ${context.kind}s: ${nested}`);
     }
-    child(entry, fields[name], nested);
+    child(entry, fields[name], nested, nullable.includes(name));
   }
 }
 
