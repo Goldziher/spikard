@@ -43,25 +43,250 @@ const toJsonSchema = (schema) => zodToJsonSchema(schema, { io: "input", unrepres
 const PROBLEM_CONTENT_TYPE = "application/problem+json";
 const PROBLEM_TYPE_BASE = "https://goldziher.github.io/spikard/errors";
 
-/** Route options that set the `RouteBuilder` method of the same name. */
-const MIDDLEWARE_OPTIONS = [
-  "cors",
-  "compression",
-  "bodyLimit",
-  "requestTimeout",
-  "rateLimit",
-  "requestId",
-  "jwtAuth",
-  "apiKeyAuth",
-  "authorization",
-  "lifecycleHooks",
-  "openrpcSpec",
-];
+// The names and types of every setting that a route option or `config` takes, as `index.d.ts` declares
+// them. The native module and the core drop most names they do not know, and a dropped name can be the
+// one that protects a route. `tests/app.test.mjs` compares these shapes with `index.d.ts`.
+//
+// A shape is the name of a leaf type, `{ list }`, `{ record }`, `{ fields }` or, for a union that the
+// property `type` tells apart, `{ variants }`.
+const STRING = "string";
+const BOOLEAN = "boolean";
+const INTEGER = "integer";
+const ANY = "any";
+const list = (item) => ({ list: item });
+const record = (item) => ({ record: item });
+const object = (fields) => ({ fields });
+const variants = (byType) => ({
+  variants: Object.fromEntries(
+    Object.entries(byType).map(([type, fields]) => [type, object({ type: STRING, ...fields })]),
+  ),
+});
+const STRINGS = list(STRING);
+
+const COMPRESSION = object({ gzip: BOOLEAN, brotli: BOOLEAN, minSize: INTEGER, quality: INTEGER });
+const RATE_LIMIT = object({ requests: INTEGER, periodMs: INTEGER, burst: INTEGER, key: STRING, maxKeys: INTEGER });
+const JWT = object({
+  algorithm: STRING,
+  key: variants({
+    secret: { secret: STRING },
+    public_key_pem: { pem: STRING },
+    jwks: { url: STRING, cacheTtlMs: INTEGER, minRefreshIntervalMs: INTEGER },
+  }),
+  audience: STRINGS,
+  issuer: STRING,
+  leewaySecs: INTEGER,
+});
+const API_KEY = object({ keys: STRINGS, headerName: STRING, queryParameter: STRING });
+const HOOKS = list(object({ name: STRING, handler: STRING, dependencies: STRINGS, config: ANY, order: INTEGER }));
+
+/** The shape of each route option that is a setting of `RouteBuilder`. */
+const MIDDLEWARE_SHAPES = {
+  cors: object({
+    allowedOrigins: STRINGS,
+    allowedMethods: STRINGS,
+    allowedHeaders: STRINGS,
+    exposeHeaders: STRINGS,
+    maxAge: INTEGER,
+    allowCredentials: BOOLEAN,
+  }),
+  compression: COMPRESSION,
+  bodyLimit: INTEGER,
+  requestTimeout: INTEGER,
+  rateLimit: RATE_LIMIT,
+  requestId: BOOLEAN,
+  jwtAuth: JWT,
+  apiKeyAuth: API_KEY,
+  authorization: object({
+    requiredRoles: STRINGS,
+    requiredScopes: STRINGS,
+    requiredPermissions: STRINGS,
+    requireAll: BOOLEAN,
+  }),
+  lifecycleHooks: object({
+    onRequest: HOOKS,
+    preValidation: HOOKS,
+    preHandler: HOOKS,
+    onResponse: HOOKS,
+    onError: HOOKS,
+  }),
+  openrpcSpec: ANY,
+};
+
+/** The shape of `ServerConfig`. */
+const SERVER_CONFIG_SHAPE = object({
+  host: STRING,
+  port: INTEGER,
+  workers: INTEGER,
+  enableRequestId: BOOLEAN,
+  maxBodySize: INTEGER,
+  headerReadTimeoutMs: INTEGER,
+  responseHeadersTimeoutMs: INTEGER,
+  streamIdleTimeoutMs: INTEGER,
+  maxConnections: INTEGER,
+  multipart: object({ maxParts: INTEGER, maxPartSize: INTEGER, maxFieldSize: INTEGER, maxFilenameLength: INTEGER }),
+  compression: COMPRESSION,
+  rateLimit: RATE_LIMIT,
+  trustedProxies: STRINGS,
+  jwtAuth: JWT,
+  apiKeyAuth: API_KEY,
+  publicRoutes: STRINGS,
+  staticFiles: list(
+    object({
+      directory: STRING,
+      routePrefix: STRING,
+      indexFile: BOOLEAN,
+      cacheControl: STRING,
+      allowWellKnown: BOOLEAN,
+      allowExternalSymlinks: BOOLEAN,
+    }),
+  ),
+  shutdownTimeoutMs: INTEGER,
+  stopAcceptWindowMs: INTEGER,
+  handleSignals: BOOLEAN,
+  asyncapi: object({ enabled: BOOLEAN, spec: ANY, enableDevEndpoints: BOOLEAN }),
+  openapi: object({
+    enabled: BOOLEAN,
+    title: STRING,
+    version: STRING,
+    description: STRING,
+    swaggerUiPath: STRING,
+    redocPath: STRING,
+    openapiJsonPath: STRING,
+    contact: object({ name: STRING, email: STRING, url: STRING }),
+    license: object({ name: STRING, url: STRING }),
+    servers: list(object({ url: STRING, description: STRING })),
+    securitySchemes: record(
+      variants({
+        http: { scheme: STRING, bearerFormat: STRING },
+        // `in` is the name that the core and OpenAPI use for `location`.
+        apiKey: { location: STRING, in: STRING, name: STRING },
+      }),
+    ),
+  }),
+  jsonrpc: object({ enabled: BOOLEAN, endpointPath: STRING, enableBatch: BOOLEAN, maxBatchSize: INTEGER }),
+  backgroundTasks: object({
+    enabled: BOOLEAN,
+    maxQueueSize: INTEGER,
+    maxConcurrentTasks: INTEGER,
+    drainTimeoutSecs: INTEGER,
+  }),
+  health: object({ livenessPath: STRING, readinessPath: STRING, checkTimeoutMs: INTEGER }),
+  recordedHeaders: STRINGS,
+  exposeErrorDetails: BOOLEAN,
+  development: BOOLEAN,
+  responseValidation: STRING,
+  securityHeaders: object({
+    hsts: object({ maxAgeSecs: INTEGER, includeSubdomains: BOOLEAN, preload: BOOLEAN }),
+    frameOptions: STRING,
+    frameAncestors: STRINGS,
+    referrerPolicy: STRING,
+  }),
+  websocket: object({
+    maxFrameSize: INTEGER,
+    maxMessageSize: INTEGER,
+    sendBuffer: INTEGER,
+    pingIntervalMs: INTEGER,
+    maxConnections: INTEGER,
+    allowedOrigins: STRINGS,
+    subprotocols: STRINGS,
+  }),
+  sse: object({ keepAliveMs: INTEGER, keepAliveText: STRING, buffer: INTEGER, maxConnections: INTEGER }),
+});
 
 /** Route options that hold a zod schema. */
 const SCHEMA_OPTIONS = ["body", "query", "params"];
 
+/** Route options that set the `RouteBuilder` method of the same name. */
+const MIDDLEWARE_OPTIONS = Object.keys(MIDDLEWARE_SHAPES);
+
 const ROUTE_OPTIONS = new Set([...SCHEMA_OPTIONS, ...MIDDLEWARE_OPTIONS]);
+
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+const LEAF_TYPES = {
+  string: ["a string", (value) => typeof value === "string"],
+  boolean: ["a boolean", (value) => typeof value === "boolean"],
+  integer: ["a non-negative integer", (value) => Number.isSafeInteger(value) && value >= 0],
+  any: ["a value", () => true],
+};
+
+/**
+ * Throw a `TypeError` for a name that `shape` does not have, or a value of another type. A message
+ * names the setting and never shows its value, which can be a secret.
+ *
+ * `context` says whose settings these are. A nested `null` passes when `nullable` is true.
+ */
+function checkShape(value, shape, path, context) {
+  const reject = (expected) => {
+    throw new TypeError(`${context.prefix}${context.kind} "${path}" must be ${expected}`);
+  };
+  if (typeof shape === "string") {
+    const [expected, accepts] = LEAF_TYPES[shape];
+    if (!accepts(value)) reject(expected);
+    return;
+  }
+  const child = (entry, entryShape, name) => {
+    if (entry === undefined || (entry === null && context.nullable)) return;
+    checkShape(entry, entryShape, name, context);
+  };
+  if (shape.list !== undefined) {
+    if (!Array.isArray(value)) reject("an array");
+    value.forEach((entry, index) => checkShape(entry, shape.list, `${path}[${index}]`, context));
+    return;
+  }
+  if (!isObject(value)) reject("an object");
+  if (shape.record !== undefined) {
+    for (const [name, entry] of Object.entries(value)) child(entry, shape.record, `${path}.${name}`);
+    return;
+  }
+  let { fields } = shape;
+  if (shape.variants !== undefined) {
+    if (!Object.hasOwn(shape.variants, value.type)) {
+      const types = Object.keys(shape.variants).join(", ");
+      throw new TypeError(`${context.prefix}${context.kind} "${path}.type" must be one of: ${types}`);
+    }
+    fields = shape.variants[value.type].fields;
+  }
+  for (const [name, entry] of Object.entries(value)) {
+    const nested = path === "" ? name : `${path}.${name}`;
+    if (!Object.hasOwn(fields, name)) {
+      throw new TypeError(`${context.prefix}unknown ${context.kind}s: ${nested}`);
+    }
+    child(entry, fields[name], nested);
+  }
+}
+
+/** Check the options of a route before any of them reaches `RouteBuilder`. */
+function checkRouteOptions(method, path, options) {
+  const prefix = `${method} ${path}: `;
+  if (!isObject(options)) {
+    throw new TypeError(`${prefix}the route options must be an object`);
+  }
+  // A misspelled option must not pass silently: it could be the one that protects the route.
+  const unknown = Object.keys(options).filter((option) => !ROUTE_OPTIONS.has(option));
+  if (unknown.length > 0) {
+    throw new TypeError(`${prefix}unknown route options: ${unknown.join(", ")}`);
+  }
+  for (const [name, value] of Object.entries(options)) {
+    if (value === undefined) continue;
+    if (SCHEMA_OPTIONS.includes(name)) {
+      if (typeof value?.safeParse !== "function") {
+        throw new TypeError(`${prefix}route option "${name}" must be a zod schema`);
+      }
+      continue;
+    }
+    // The native module rejects a nested `null`, so it is a wrong type here.
+    checkShape(value, MIDDLEWARE_SHAPES[name], name, { prefix, kind: "route option", nullable: false });
+  }
+}
+
+/** Check a `ServerConfig`. The core reads `null` as a setting that is not set. */
+function checkServerConfig(config) {
+  if (!isObject(config)) {
+    throw new TypeError("the server configuration must be an object");
+  }
+  checkShape(config, SERVER_CONFIG_SHAPE, "", { prefix: "", kind: "server setting", nullable: true });
+}
 
 /** The methods whose routes can declare a request body. */
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -235,8 +460,8 @@ const securitySchemeToWire = ({ location, ...scheme }) =>
   location === undefined ? scheme : { ...scheme, in: location };
 
 /**
- * Convert a `ServerConfig` to the form the core reads. The core ignores unknown keys, so a camelCase
- * key that reaches it has no effect.
+ * Convert a `ServerConfig` to the form the core reads. The core ignores most unknown keys, so a
+ * camelCase key that reaches it has no effect.
  */
 function configToWire(value) {
   if (Array.isArray(value)) return value.map(configToWire);
@@ -316,11 +541,7 @@ class App {
     if (typeof handler !== "function") {
       throw new TypeError(`${method} ${path}: the handler must be a function`);
     }
-    // A misspelled option must not pass silently: it could be the one that protects the route.
-    const unknown = Object.keys(options).filter((option) => !ROUTE_OPTIONS.has(option));
-    if (unknown.length > 0) {
-      throw new TypeError(`${method} ${path}: unknown route options: ${unknown.join(", ")}`);
-    }
+    checkRouteOptions(method, path, options);
     if (options.body !== undefined && !BODY_METHODS.has(method.toUpperCase())) {
       throw new TypeError(`${method} ${path}: a ${method} route cannot declare a request body`);
     }
@@ -368,8 +589,9 @@ class App {
     return this;
   }
 
-  /** Set the server configuration. */
+  /** Set the server configuration. An unknown setting or a value of another type is a `TypeError`. */
   config(config) {
+    checkServerConfig(config);
     this.serviceApp.config(configToWire(config));
     return this;
   }
