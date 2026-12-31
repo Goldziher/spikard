@@ -218,6 +218,8 @@ def test_the_core_enforces_a_declared_constraint(client: Client, route: str) -> 
         Annotated[int, msgspec.Meta(min_length=1)],
         Annotated[int, Query(schema={"minimum": 1})],
         list[Annotated[int, Predicate(bool)]],
+        Annotated[bytes, msgspec.Meta(max_length=2)],
+        Annotated[int, Ge(1)] | str | None,
     ],
 )
 def test_a_constraint_that_cannot_be_expressed_is_refused_at_registration(annotation: Any) -> None:
@@ -225,6 +227,30 @@ def test_a_constraint_that_cannot_be_expressed_is_refused_at_registration(annota
         """Declares a constraint that the route cannot enforce."""
 
     search.__annotations__["value"] = annotation
+    with pytest.raises(ValueError, match=r"^GET /search: parameter 'value': "):
+        App().add_route("GET", "/search", search)
+
+
+@pytest.mark.parametrize(
+    ("annotation", "declared"),
+    [
+        (Annotated[Any, Ge(1)], {"type": "integer"}),
+        (list[Annotated[Any, Ge(1)]], {"items": {"type": "integer"}}),
+        (list[Annotated[str, msgspec.Meta(extra_json_schema={"type": ["string", "null"]})] | None], None),
+    ],
+)
+def test_a_constraint_is_checked_against_the_declared_schema(annotation: Any, declared: dict[str, Any] | None) -> None:
+    def search(value: Any = Query(schema=declared)) -> None:  # noqa: B008
+        """Declares a schema that the marker completes."""
+
+    search.__annotations__["value"] = annotation
+    App().add_route("GET", "/search", search)
+
+
+def test_a_declared_type_that_a_constraint_does_not_apply_to_is_refused() -> None:
+    def search(value: Annotated[int, Ge(1)] = Query(schema={"type": "string"})) -> None:  # noqa: B008
+        """Replaces the type of the annotation."""
+
     with pytest.raises(ValueError, match=r"^GET /search: parameter 'value': "):
         App().add_route("GET", "/search", search)
 
