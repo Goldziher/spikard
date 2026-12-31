@@ -162,7 +162,7 @@ impl ServerConfigBuilder {
         self
     }
 
-    /// Set the maximum number of open connections; 0 is no limit
+    /// Set the maximum number of open connections (default: 20000); 0 is no limit
     pub fn max_connections(mut self, connections: u32) -> Self {
         self.config.max_connections = Some(connections);
         self

@@ -249,9 +249,9 @@ defmodule Spikard.AppSupervisionTest do
     app = App.config(App.new(), %ServerConfig{port: "eighty"})
 
     Process.flag(:trap_exit, true)
-    assert {:error, %ErlangError{original: reason}} = App.start_link(app: app)
+    assert {:error, %ArgumentError{message: reason}} = App.start_link(app: app)
     assert reason =~ "port"
-    assert_raise ErlangError, ~r/port/, fn -> App.run(app) end
+    assert_raise ArgumentError, ~r/port/, fn -> App.run(app) end
   end
 
   test "run stops the server when its caller dies" do
