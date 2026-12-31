@@ -92,11 +92,15 @@ fn every_channel_has_a_member_a_route_and_a_test() {
             let project = project(backend, &spec(name));
             let (member, route, test) = match (backend, is_socket) {
                 (Backend::Rust, true) => (
-                    "(&self, message: Value) -> impl Future",
+                    "(&mut self, socket: &WebSocketSender, message: Value) -> impl Future",
                     "WebSocketRoute::new(",
                     "#[tokio::test]",
                 ),
-                (Backend::Rust, false) => ("(&self) -> impl Future", "SseRoute::new(", "#[tokio::test]"),
+                (Backend::Rust, false) => (
+                    "fn next_event(&mut self) -> impl Future",
+                    "SseRoute::new(",
+                    "#[tokio::test]",
+                ),
                 (Backend::Python(_), true) => ("(self, socket: WebSocket)", "app.websocket(", "\ndef test_"),
                 (Backend::Python(_), false) => ("(self, stream: SseContext)", "app.sse(", "\ndef test_"),
                 (Backend::TypeScript, true) => ("(socket: WebSocketConnection)", "app.websocket(", "\ntest("),
@@ -339,9 +343,12 @@ fn a_channel_that_a_handler_cannot_serve_has_no_code() {
     for (source, reason) in [
         (
             push,
-            "a handler can only answer a message, and the application receives none",
+            "the Rust generator does not support a channel on which the application only sends",
         ),
-        (secured, "a handler cannot check its security requirements"),
+        (
+            secured,
+            "the Rust generator does not support a channel with security requirements",
+        ),
     ] {
         let source = source.to_string();
         let rust = project(Backend::Rust, &source);
@@ -378,8 +385,10 @@ fn the_security_of_a_subscription_protects_the_events() {
     let routes = file(&secured, "routes");
     assert!(!routes.contains("\"/feed\""), "{routes}");
     assert!(
-        messages(&secured)
-            .contains(&"no code is generated for this channel: a handler cannot check its security requirements"),
+        messages(&secured).contains(
+            &"no code is generated for this channel: the Rust generator does not support a channel with security \
+                  requirements"
+        ),
         "{:?}",
         secured.diagnostics
     );
@@ -431,14 +440,14 @@ fn about<'a>(project: &'a Project, id: &str, part: &str) -> Vec<&'a str> {
 }
 
 const REFUSED: &str = "no code is generated for this channel: ";
-const OWN_SECURITY: &str = "a handler cannot check its security requirements";
+const OWN_SECURITY: &str = "the Rust generator does not support a channel with security requirements";
 const SHARED_SECURITY: &str =
-    "a handler cannot check the security requirements of another channel with the same address";
+    "the Rust generator does not support the security requirements of another channel with the same address";
 const DIFFERENT_SECURITY: &str = "another channel with the same address has other security requirements";
 const OVERLAPPING_SECURITY: &str =
-    "a handler cannot check the security requirements of a channel with an overlapping address";
+    "the Rust generator does not support the security requirements of a channel with an overlapping address";
 const SHARED_OVERLAPPING_SECURITY: &str = "another channel with the same address overlaps a channel whose security \
-     requirements a handler cannot check";
+     requirements the Rust generator does not support";
 
 #[test]
 fn channels_with_one_route_are_registered_once() {
@@ -568,11 +577,14 @@ fn a_channel_that_only_sends_shares_its_refusal() {
         let rust = project(Backend::Rust, &source.to_string());
         let routes = file(&rust, "routes");
         assert!(!routes.contains("\"/rooms/"), "{sending}\n{routes}");
-        let reason = "a handler can only answer a message, and the application receives none";
+        let reason = "the Rust generator does not support a channel on which the application only sends";
         assert_eq!(about(&rust, sending, REFUSED), [format!("{REFUSED}{reason}")]);
         assert_eq!(
             about(&rust, other, REFUSED),
-            [format!("{REFUSED}{reason} on another channel with the same address")]
+            [format!(
+                "{REFUSED}the Rust generator does not support another channel with the same address, on which the \
+                 application only sends"
+            )]
         );
     }
 }

@@ -1,35 +1,90 @@
 // Server-Sent Events Notification API 1.0.0
 
-use spikard::{App, AppError};
+use spikard::{App, AppError, HandlerError, SseContext};
 
-use super::routes::{Handlers, UserNotificationsMessage, SystemEventsMessage, AnalyticsEventsMessage, OrderUpdatesMessage, StatusPageMessage, build_app};
+use super::routes::{Handlers, UserNotificationsHandler, SystemEventsHandler, AnalyticsEventsHandler, OrderUpdatesHandler, StatusPageHandler, UserNotificationsMessage, SystemEventsMessage, AnalyticsEventsMessage, OrderUpdatesMessage, StatusPageMessage, build_app};
 
 /// Implement the channels here.
 pub struct ApiHandlers;
 
 impl Handlers for ApiHandlers {
-    /// Return the events of `/user/{userId}/notifications`. Until then the stream ends at once.
-    async fn user_notifications(&self) -> Option<UserNotificationsMessage> {
-        None
+    type UserNotificationsConnection = UserNotificationsConnection;
+
+    async fn user_notifications(&self, _context: SseContext) -> Result<UserNotificationsConnection, HandlerError> {
+        Ok(UserNotificationsConnection)
     }
 
-    /// Return the events of `/system/events`. Until then the stream ends at once.
-    async fn system_events(&self) -> Option<SystemEventsMessage> {
-        None
+    type SystemEventsConnection = SystemEventsConnection;
+
+    async fn system_events(&self, _context: SseContext) -> Result<SystemEventsConnection, HandlerError> {
+        Ok(SystemEventsConnection)
     }
 
-    /// Return the events of `/analytics/{accountId}/events`. Until then the stream ends at once.
-    async fn analytics_events(&self) -> Option<AnalyticsEventsMessage> {
-        None
+    type AnalyticsEventsConnection = AnalyticsEventsConnection;
+
+    async fn analytics_events(&self, _context: SseContext) -> Result<AnalyticsEventsConnection, HandlerError> {
+        Ok(AnalyticsEventsConnection)
     }
 
-    /// Return the events of `/orders/{orderId}/status`. Until then the stream ends at once.
-    async fn order_updates(&self) -> Option<OrderUpdatesMessage> {
-        None
+    type OrderUpdatesConnection = OrderUpdatesConnection;
+
+    async fn order_updates(&self, _context: SseContext) -> Result<OrderUpdatesConnection, HandlerError> {
+        Ok(OrderUpdatesConnection)
     }
 
-    /// Return the events of `/status/feed`. Until then the stream ends at once.
-    async fn status_page(&self) -> Option<StatusPageMessage> {
+    type StatusPageConnection = StatusPageConnection;
+
+    async fn status_page(&self, _context: SseContext) -> Result<StatusPageConnection, HandlerError> {
+        Ok(StatusPageConnection)
+    }
+}
+
+/// The handler of one connection of `/user/{userId}/notifications`. Its fields are the state of the connection.
+pub struct UserNotificationsConnection;
+
+impl UserNotificationsHandler for UserNotificationsConnection {
+    /// Until this returns events, the stream ends at once.
+    async fn next_event(&mut self) -> Option<UserNotificationsMessage> {
+        None
+    }
+}
+
+/// The handler of one connection of `/system/events`. Its fields are the state of the connection.
+pub struct SystemEventsConnection;
+
+impl SystemEventsHandler for SystemEventsConnection {
+    /// Until this returns events, the stream ends at once.
+    async fn next_event(&mut self) -> Option<SystemEventsMessage> {
+        None
+    }
+}
+
+/// The handler of one connection of `/analytics/{accountId}/events`. Its fields are the state of the connection.
+pub struct AnalyticsEventsConnection;
+
+impl AnalyticsEventsHandler for AnalyticsEventsConnection {
+    /// Until this returns events, the stream ends at once.
+    async fn next_event(&mut self) -> Option<AnalyticsEventsMessage> {
+        None
+    }
+}
+
+/// The handler of one connection of `/orders/{orderId}/status`. Its fields are the state of the connection.
+pub struct OrderUpdatesConnection;
+
+impl OrderUpdatesHandler for OrderUpdatesConnection {
+    /// Until this returns events, the stream ends at once.
+    async fn next_event(&mut self) -> Option<OrderUpdatesMessage> {
+        None
+    }
+}
+
+/// The handler of one connection of `/status/feed`. Its fields are the state of the connection.
+pub struct StatusPageConnection;
+
+impl StatusPageHandler for StatusPageConnection {
+    /// Until this returns events, the stream ends at once.
+    async fn next_event(&mut self) -> Option<StatusPageMessage> {
         None
     }
 }

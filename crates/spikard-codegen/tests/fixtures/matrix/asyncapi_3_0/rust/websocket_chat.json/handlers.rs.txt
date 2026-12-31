@@ -1,26 +1,59 @@
 // WebSocket Chat API 1.0.0
 
 use serde_json::Value;
-use spikard::{App, AppError};
+use spikard::{App, AppError, HandlerError, WebSocketContext, WebSocketSender};
 
-use super::routes::{Handlers, ChatMessage, NotificationsMessage, PresenceMessage, build_app};
+use super::routes::{Handlers, ChatHandler, NotificationsHandler, PresenceHandler, ChatMessage, NotificationsMessage, PresenceMessage, build_app};
 
 /// Implement the channels here.
 pub struct ApiHandlers;
 
 impl Handlers for ApiHandlers {
-    /// Answer the messages of `/chat/{roomId}`. Until then no client gets an answer.
-    async fn chat(&self, _message: Value) -> Option<ChatMessage> {
-        None
+    type ChatConnection = ChatConnection;
+
+    async fn chat(&self, _context: WebSocketContext) -> Result<ChatConnection, HandlerError> {
+        Ok(ChatConnection)
     }
 
-    /// Answer the messages of `/notifications/{userId}`. Until then no client gets an answer.
-    async fn notifications(&self, _message: Value) -> Option<NotificationsMessage> {
-        None
+    type NotificationsConnection = NotificationsConnection;
+
+    async fn notifications(&self, _context: WebSocketContext) -> Result<NotificationsConnection, HandlerError> {
+        Ok(NotificationsConnection)
     }
 
-    /// Answer the messages of `/presence`. Until then no client gets an answer.
-    async fn presence(&self, _message: Value) -> Option<PresenceMessage> {
+    type PresenceConnection = PresenceConnection;
+
+    async fn presence(&self, _context: WebSocketContext) -> Result<PresenceConnection, HandlerError> {
+        Ok(PresenceConnection)
+    }
+}
+
+/// The handler of one connection of `/chat/{roomId}`. Its fields are the state of the connection.
+pub struct ChatConnection;
+
+impl ChatHandler for ChatConnection {
+    /// Until this returns messages, no client gets an answer.
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: Value) -> Option<ChatMessage> {
+        None
+    }
+}
+
+/// The handler of one connection of `/notifications/{userId}`. Its fields are the state of the connection.
+pub struct NotificationsConnection;
+
+impl NotificationsHandler for NotificationsConnection {
+    /// Until this returns messages, no client gets an answer.
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: Value) -> Option<NotificationsMessage> {
+        None
+    }
+}
+
+/// The handler of one connection of `/presence`. Its fields are the state of the connection.
+pub struct PresenceConnection;
+
+impl PresenceHandler for PresenceConnection {
+    /// Until this returns messages, no client gets an answer.
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: Value) -> Option<PresenceMessage> {
         None
     }
 }

@@ -983,11 +983,16 @@ auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec) â€
 Hash. It gets only as many of the two as it declares positional parameters. Its keywords are
 bound to path and query values by name.
 
+`params` is a Hash of keyword name to `Spikard::Query`, `Path`, `Header` or `Cookie`. It says where a
+keyword comes from, and gives it a default or a JSON schema. A value that does not match the schema,
+or a missing one without a default, is a 422 response and the handler does not run. A keyword with a
+Ruby default of its own is optional.
+
 An error keeps its class. An unsupported method or middleware key, and a body type for a method
 that takes no body, raise ArgumentError.
 
 ```ruby
-def add_route(method, path, handler, body_type: nil, middleware: nil)
+def add_route(method, path, handler, body_type: nil, middleware: nil, params: nil)
 ```
 
 #### App.get()
@@ -995,7 +1000,7 @@ def add_route(method, path, handler, body_type: nil, middleware: nil)
 Register a GET route.
 
 ```ruby
-def get(path, middleware: nil, &block)
+def get(path, middleware: nil, params: nil, &block)
 ```
 
 #### App.post()
@@ -1003,7 +1008,7 @@ def get(path, middleware: nil, &block)
 Register a POST route with optional body DTO class.
 
 ```ruby
-def post(path, body: nil, middleware: nil, &block)
+def post(path, body: nil, middleware: nil, params: nil, &block)
 ```
 
 #### App.put()
@@ -1011,7 +1016,7 @@ def post(path, body: nil, middleware: nil, &block)
 Register a PUT route with optional body DTO class.
 
 ```ruby
-def put(path, body: nil, middleware: nil, &block)
+def put(path, body: nil, middleware: nil, params: nil, &block)
 ```
 
 #### App.patch()
@@ -1019,7 +1024,7 @@ def put(path, body: nil, middleware: nil, &block)
 Register a PATCH route with optional body DTO class.
 
 ```ruby
-def patch(path, body: nil, middleware: nil, &block)
+def patch(path, body: nil, middleware: nil, params: nil, &block)
 ```
 
 #### App.delete()
@@ -1027,7 +1032,7 @@ def patch(path, body: nil, middleware: nil, &block)
 Register a DELETE route with optional body DTO class.
 
 ```ruby
-def delete(path, body: nil, middleware: nil, &block)
+def delete(path, body: nil, middleware: nil, params: nil, &block)
 ```
 
 #### App.head()
@@ -1035,7 +1040,7 @@ def delete(path, body: nil, middleware: nil, &block)
 Register a HEAD route.
 
 ```ruby
-def head(path, middleware: nil, &block)
+def head(path, middleware: nil, params: nil, &block)
 ```
 
 #### App.options()
@@ -1043,7 +1048,7 @@ def head(path, middleware: nil, &block)
 Register an OPTIONS route.
 
 ```ruby
-def options(path, middleware: nil, &block)
+def options(path, middleware: nil, params: nil, &block)
 ```
 
 #### App.trace()
@@ -1051,7 +1056,7 @@ def options(path, middleware: nil, &block)
 Register a TRACE route.
 
 ```ruby
-def trace(path, middleware: nil, &block)
+def trace(path, middleware: nil, params: nil, &block)
 ```
 
 #### App.connect()
@@ -1059,7 +1064,7 @@ def trace(path, middleware: nil, &block)
 Register a CONNECT route.
 
 ```ruby
-def connect(path, middleware: nil, &block)
+def connect(path, middleware: nil, params: nil, &block)
 ```
 
 #### App.route()
@@ -1067,7 +1072,7 @@ def connect(path, middleware: nil, &block)
 Register a route for any supported HTTP method, for example `"DELETE"`.
 
 ```ruby
-def route(method, path, body: nil, middleware: nil, &block)
+def route(method, path, body: nil, middleware: nil, params: nil, &block)
 ```
 
 #### App.run()

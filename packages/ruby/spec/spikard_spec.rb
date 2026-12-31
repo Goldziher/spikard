@@ -136,6 +136,45 @@ RSpec.describe Spikard do
     expect(json(response)).to(eq({"source" => "cli", "session" => "abc"}))
   end
 
+  it "gives a described keyword its value from the query, a header or a cookie" do
+    headers = {"X-API-Key" => "secret", "X-Trace" => "abc", "Cookie" => "session=s-123"}
+    response = request(:get, "/described/7?limit=5&tag=new", headers: headers)
+
+    expect(response.code).to(eq("200"))
+    expect(json(response)).to(
+      eq({"id" => 7, "limit" => 5, "api_key" => "secret", "x_trace" => "abc", "session" => "s-123", "tag" => "new"})
+    )
+  end
+
+  it "gives a described keyword its default when the request has no value" do
+    first = json(request(:get, "/described/7", headers: {"X-API-Key" => "secret"}))
+    second = json(request(:get, "/described/7", headers: {"X-API-Key" => "secret"}))
+
+    expect(first.values_at("limit", "session", "tag")).to(eq([10, "anonymous", "own"]))
+    expect([first, second].map { |body| body.fetch("x_trace") }).to(all(start_with("trace-")))
+    expect(first.fetch("x_trace")).not_to(eq(second.fetch("x_trace")))
+  end
+
+  {
+    "a query value over the maximum" => ["/described/7?limit=101", {}, %w[query limit]],
+    "a path value under the minimum" => ["/described/0", {}, %w[path id]],
+    "a cookie that is too short" => ["/described/7", {"Cookie" => "session=a"}, %w[cookie session]]
+  }.each do |form, (path, headers, location)|
+    it "answers 422 to #{form}" do
+      response = request(:get, path, headers: {"X-API-Key" => "secret"}.merge(headers))
+
+      expect(response.code).to(eq("422"))
+      expect(error_locations(response)).to(include(location))
+    end
+  end
+
+  it "answers 422 to a request without a required header" do
+    response = request(:get, "/described/7")
+
+    expect(response.code).to(eq("422"))
+    expect(error_locations(response)).to(include(%w[headers x-api-key]))
+  end
+
   it "sends the status, headers and content of an envelope" do
     response = request(:get, "/teapot")
 
