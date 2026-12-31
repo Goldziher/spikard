@@ -3,7 +3,8 @@
 
 use crate::codegen::graphql::spec_parser::{GraphQLField, GraphQLSchema, GraphQLType, TypeKind};
 use anyhow::{Result, bail};
-use std::collections::BTreeSet;
+use spikard_codegen::escape::{IdentifierKind, rust};
+use std::collections::{BTreeMap, BTreeSet};
 
 const BUILT_IN_SCALARS: [&str; 5] = ["String", "Int", "Float", "Boolean", "ID"];
 
@@ -148,7 +149,31 @@ impl<'a> Layout<'a> {
         }
     }
 
+    /// GraphQL tells `userName` and `user_name` apart, but Rust gets one name from both.
+    fn check_names(&self) -> Result<()> {
+        for definition in self.schema.types.values() {
+            let owner = definition.name.as_str();
+            match definition.kind {
+                TypeKind::Enum => {
+                    let values = definition.enum_values.iter().map(|value| value.name.as_str());
+                    check_distinct(owner, "values", IdentifierKind::Variant, values)?;
+                }
+                TypeKind::InputObject => {
+                    let fields = definition.input_fields.iter().map(|field| field.name.as_str());
+                    check_distinct(owner, "fields", IdentifierKind::Variable, fields)?;
+                }
+                // An interface without an object type becomes no Rust type, so its fields cannot collide. ~keep
+                TypeKind::Interface if definition.possible_types.is_empty() => {}
+                _ => check_field_names(owner, &definition.fields)?,
+            }
+        }
+        check_field_names("Query", &self.schema.queries)?;
+        check_field_names("Mutation", &self.schema.mutations)?;
+        check_field_names("Subscription", &self.schema.subscriptions)
+    }
+
     fn check(&self) -> Result<()> {
+        self.check_names()?;
         for definition in self.schema.types.values() {
             let has_members = matches!(definition.kind, TypeKind::Interface | TypeKind::Union);
             let has_subscription = definition.possible_types.iter().any(|name| name == "Subscription");
@@ -292,6 +317,37 @@ fn is_stable_snake_case(name: &str) -> bool {
         && !name.ends_with('_')
         && !name.contains("__")
         && !digit_gets_underscore
+}
+
+fn check_field_names(owner: &str, fields: &[GraphQLField]) -> Result<()> {
+    let names = fields.iter().map(|field| field.name.as_str());
+    check_distinct(owner, "fields", IdentifierKind::Variable, names)?;
+    for field in fields {
+        let arguments = field.arguments.iter().map(|argument| argument.name.as_str());
+        let place = format!("{owner}.{}", field.name);
+        check_distinct(&place, "arguments", IdentifierKind::Variable, arguments)?;
+    }
+    Ok(())
+}
+
+/// Fails when two of the `names` become the same Rust identifier.
+fn check_distinct<'n>(
+    owner: &str,
+    members: &str,
+    kind: IdentifierKind,
+    names: impl Iterator<Item = &'n str>,
+) -> Result<()> {
+    let mut seen = BTreeMap::new();
+    for name in names {
+        let identifier = rust::identifier(name, kind).to_string();
+        if let Some(other) = seen.insert(identifier.clone(), name) {
+            bail!(
+                "'{owner}' has the {members} '{other}' and '{name}', which are both `{identifier}` in Rust. Rename one \
+                 of them in the schema"
+            );
+        }
+    }
+    Ok(())
 }
 
 fn pairs(name: &str) -> impl Iterator<Item = (char, char)> {

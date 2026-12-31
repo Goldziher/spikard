@@ -189,6 +189,10 @@ impl<'a> SdlBuilder<'a> {
                 result.push(')');
             }
 
+            if directive.repeatable {
+                result.push_str(" repeatable");
+            }
+
             if !directive.locations.is_empty() {
                 result.push_str(" on ");
                 result.push_str(&directive.locations.join(" | "));
@@ -721,6 +725,19 @@ mod tests {
         );
         assert!(rebuilt.contains("interface Resource implements Node {"), "{rebuilt}");
         assert!(rebuilt.contains("type Query implements Node {"), "{rebuilt}");
+    }
+
+    #[test]
+    fn a_repeatable_directive_stays_repeatable() {
+        let sdl = assert_same(
+            "directive @tag(name: String!) repeatable on OBJECT \
+             directive @once on OBJECT type Query { id: ID }",
+        );
+        assert!(
+            sdl.contains("directive @tag(name: String!) repeatable on OBJECT"),
+            "{sdl}"
+        );
+        assert!(sdl.contains("directive @once on OBJECT"), "{sdl}");
     }
 
     #[test]

@@ -165,7 +165,7 @@ mod tests {
     use crate::emit::service_api::{crate_config, render_named, surface_with_route};
     use alef::cli::registry::try_get_backend;
     use alef::core::backend::GeneratedFile;
-    use alef::core::config::Language;
+    use alef::core::config::{Language, ResolvedCrateConfig};
     use alef::core::ir::ApiSurface;
     use std::path::Path;
 
@@ -176,10 +176,20 @@ mod tests {
     const README_FACTS: &str = include_str!("../../../../templates/readme/partials/facts.md.jinja");
     const INSTALLATION_TEMPLATE: &str = include_str!("../../../../templates/readme/partials/installation.md.jinja");
 
+    /// The crate configuration for a stand-in surface, which has none of the types that
+    /// `lenient_serde_types` names. Alef rejects a name that matches no type.
+    fn swift_config(api: &ApiSurface) -> ResolvedCrateConfig {
+        let mut config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
+        if let Some(swift) = config.swift.as_mut() {
+            swift.lenient_serde_types.clear();
+        }
+        config
+    }
+
     #[test]
     fn the_added_app_applies_the_configuration_through_the_bridge_library() {
         let api = surface_with_route();
-        let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
+        let config = swift_config(&api);
         let app = configured_app(render_named(&api, Language::Swift, &config, ALEF_APP_FILE).unwrap()).unwrap();
 
         assert_eq!(app.path, Path::new("packages/swift/Sources/Spikard").join(APP_FILE));
@@ -190,7 +200,7 @@ mod tests {
     #[test]
     fn the_callback_glue_reports_rejected_routes_and_unreadable_replies() {
         let api = surface_with_route();
-        let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
+        let config = swift_config(&api);
         let mut files = try_get_backend(Language::Swift)
             .unwrap()
             .generate_bindings(&api, &config)

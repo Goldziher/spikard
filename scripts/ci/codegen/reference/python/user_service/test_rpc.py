@@ -71,6 +71,14 @@ def test_errors(url: str) -> None:
     assert error_code(call(url, "users.missing", {})) == -32601
 
 
+def test_location(url: str) -> None:
+    # The server ignores "user.email", which reads like the path to the value that it refuses.
+    user = {"name": "Ada", "email": 123, "password": "abcdefgh1"}
+    error = call(url, "users.create", {"user": user, "user.email": "unrelated"})["error"]
+    assert isinstance(error, dict)
+    assert error["data"]["errors"][0]["loc"] == ["body", "user", "email"]
+
+
 def test_notification(url: str) -> None:
     notification = {"jsonrpc": "2.0", "method": "users.getById", "params": {"userId": USER_ID}}
     assert send(url, notification) == (204, b"")

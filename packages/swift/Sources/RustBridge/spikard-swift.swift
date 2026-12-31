@@ -3225,8 +3225,8 @@ public class RateLimitConfig: RateLimitConfigRefMut {
     }
 }
 extension RateLimitConfig {
-    public convenience init(_ requests: UInt32, _ period_ms: UInt64, _ burst: Optional<UInt32>, _ key: RateLimitKey, _ max_keys: Optional<UInt32>) {
-        self.init(ptr: __swift_bridge__$RateLimitConfig$new(requests, period_ms, burst.intoFfiRepr(), {key.isOwned = false; return key.ptr;}(), max_keys.intoFfiRepr()))
+    public convenience init(_ requests: UInt32, _ period_ms: UInt64, _ burst: Optional<UInt32>, _ key: RateLimitKey, _ max_keys: Optional<UInt32>, _ ipv6_prefix_length: Optional<UInt8>) {
+        self.init(ptr: __swift_bridge__$RateLimitConfig$new(requests, period_ms, burst.intoFfiRepr(), {key.isOwned = false; return key.ptr;}(), max_keys.intoFfiRepr(), ipv6_prefix_length.intoFfiRepr()))
     }
 }
 public class RateLimitConfigRefMut: RateLimitConfigRef {
@@ -3260,6 +3260,10 @@ extension RateLimitConfigRef {
 
     public func maxKeys() -> Optional<UInt32> {
         __swift_bridge__$RateLimitConfig$max_keys(ptr).intoSwiftRepr()
+    }
+
+    public func ipv6PrefixLength() -> Optional<UInt8> {
+        __swift_bridge__$RateLimitConfig$ipv6_prefix_length(ptr).intoSwiftRepr()
     }
 }
 extension RateLimitConfig: Vectorizable {

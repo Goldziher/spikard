@@ -51,4 +51,20 @@ end
 
 app.route("DELETE", "/unread/{id:int}", body: User) { |id:| {id: id} }
 
+traces = Thread::Queue.new
+(1..100).each { |number| traces << "trace-#{number}" }
+
+described = {
+  id: Spikard::Path.new(schema: {type: "integer", minimum: 1}),
+  limit: Spikard::Query.new(default: 10, schema: {type: "integer", maximum: 100}),
+  tag: Spikard::Query.new,
+  api_key: Spikard::Header.new(header_alias: "X-API-Key"),
+  x_trace: Spikard::Header.new(default_factory: -> { traces.pop }),
+  session: Spikard::Cookie.new(default: "anonymous", schema: {type: "string", minLength: 3})
+}
+
+app.get("/described/{id:int}", params: described) do |id:, limit:, api_key:, x_trace:, session:, tag: "own"|
+  {id: id, limit: limit, api_key: api_key, x_trace: x_trace, session: session, tag: tag}
+end
+
 app.run

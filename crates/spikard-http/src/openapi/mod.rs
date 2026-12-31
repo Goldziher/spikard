@@ -14,6 +14,7 @@ use utoipa::openapi::security::SecurityScheme;
 
 /// OpenAPI configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OpenApiConfig {
     /// Enable OpenAPI generation (default: false for zero overhead)
     pub enabled: bool,
@@ -89,6 +90,7 @@ fn default_openapi_json_path() -> String {
 
 /// Contact information
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ContactInfo {
     /// Name of the contact person or organisation.
     pub name: Option<String>,
@@ -100,6 +102,7 @@ pub struct ContactInfo {
 
 /// License information
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LicenseInfo {
     /// SPDX license identifier or display name (e.g. `"MIT"`).
     pub name: String,
@@ -109,6 +112,7 @@ pub struct LicenseInfo {
 
 /// Server information
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ServerInfo {
     /// Base URL of the server (e.g. `"https://api.example.com/v1"`).
     pub url: String,
@@ -118,7 +122,7 @@ pub struct ServerInfo {
 
 /// Security scheme types
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum SecuritySchemeInfo {
     #[serde(rename = "http")]
     Http {

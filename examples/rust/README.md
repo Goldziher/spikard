@@ -14,6 +14,7 @@ run it and the expected output.
 | [sse](sse/) | A stream of server-sent events |
 | [websocket](websocket/) | A WebSocket endpoint with JSON messages |
 | [openapi](openapi/) | A project that `spikard generate openapi` wrote, with its own handler |
+| [asyncapi](asyncapi/) | A project that `spikard generate asyncapi` wrote, with its own handler |
 | [error-handling](error-handling/) | RFC 9457 problem details |
 | [testing](testing/) | Tests in process and over a socket |
 

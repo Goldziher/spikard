@@ -13,9 +13,12 @@ require("./service.cjs");
 // properties of `index.d.ts` onto the thrown errors, so do it here. A second time changes nothing.
 const native = require("./binding.cjs")(require("./index.js"));
 const { App } = require("./app.cjs");
+const { ProblemCode, problemCodeDetails } = require("./problem-code.cjs");
 
 module.exports = {
   App,
+  ProblemCode,
+  problemCodeDetails,
   FrameOptions: native.FrameOptions,
   GraphQLRouteConfig: native.GraphQLRouteConfig,
   JwtAlgorithm: native.JwtAlgorithm,

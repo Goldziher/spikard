@@ -416,6 +416,17 @@ impl RequestData {
 
 fn is_json_content_type(content_type: &str) -> bool {
     let media_type = content_type.split(';').next().unwrap_or_default().trim().as_bytes();
+    // ~keep A gRPC or gRPC-Web body is framed messages, so it is not a JSON document even with `+json`.
+    let is_grpc = [&b"application/grpc+"[..], b"application/grpc-web"]
+        .iter()
+        .any(|prefix| {
+            media_type
+                .get(..prefix.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+        });
+    if is_grpc {
+        return false;
+    }
     let suffix = media_type.len().saturating_sub("+json".len());
     media_type.eq_ignore_ascii_case(b"application/json") || media_type[suffix..].eq_ignore_ascii_case(b"+json")
 }

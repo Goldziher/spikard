@@ -2,6 +2,11 @@
 //!
 //! `[go_native]` in `spikard-http.toml` is the one list. This module writes it into `cmd/setup`,
 //! which downloads the archives, and limits the cgo link flags in `binding.go` to it.
+//!
+//! It also changes three things in alef's `cmd/setup`; `native_assets.go.jinja` holds the replacements.
+//! The files are published in the cache only when the extraction is complete, the C library is read
+//! from the running system, and there is no `-link` option: a static link does not work on every
+//! published platform. ~keep
 
 #![allow(
     clippy::literal_string_with_formatting_args,
@@ -42,6 +47,48 @@ const ALEF_PLATFORM_HELP: &str = "\"release platform override (for example linux
 const RELEASE_PLATFORM_HELP: &str = "\"release platform override: \"+strings.Join(publishedPlatforms, \", \")";
 
 const ALEF_PLATFORM_USAGE: &str = "-platform linux-x86_64-musl # select a release platform";
+
+/// The end of alef's `downloadAndVerify`, which extracts straight into the cache except for a Linux dynamic link.
+const ALEF_EXTRACTION: &str = concat!(
+    "\tif err := os.MkdirAll(cacheDir, 0o755); err != nil {\n",
+    "\t\treturn fmt.Errorf(\"mkdir %s: %w\", cacheDir, err)\n",
+    "\t}\n",
+    "\tif runtime.GOOS == \"linux\" && link == \"dynamic\" {\n",
+    "\t\tif err := installLinuxDynamic(bytes.NewReader(body), cacheDir); err != nil {\n",
+    "\t\t\treturn fmt.Errorf(\"install %s: %w\", assetName, err)\n",
+    "\t\t}\n",
+    "\t} else if err := extractTarGz(bytes.NewReader(body), cacheDir); err != nil {\n",
+    "\t\treturn fmt.Errorf(\"extract %s: %w\", assetName, err)\n",
+    "\t}\n",
+    "\treturn nil\n",
+);
+const ATOMIC_EXTRACTION: &str = concat!(
+    "\tif err := installNativeLibrary(bytes.NewReader(body), cacheDir, link); err != nil {\n",
+    "\t\treturn fmt.Errorf(\"install %s: %w\", assetName, err)\n",
+    "\t}\n",
+    "\treturn nil\n",
+);
+
+/// alef's C library detection, which takes any installed musl loader for a musl host.
+const ALEF_MUSL_DETECTION: &str = concat!(
+    "func hostUsesMusl() bool {\n",
+    "\tif fileExists(\"/etc/alpine-release\") {\n",
+    "\t\treturn true\n",
+    "\t}\n",
+    "\tmatches, _ := filepath.Glob(\"/lib/ld-musl-*.so.1\")\n",
+    "\tif len(matches) > 0 {\n",
+    "\t\treturn true\n",
+    "\t}\n",
+    "\tout, _ := exec.Command(\"ldd\", \"--version\").CombinedOutput()\n",
+    "\treturn strings.Contains(strings.ToLower(string(out)), \"musl\")\n",
+    "}\n\n",
+);
+
+/// alef's `-link` option. `cmd/setup` links dynamically only.
+const ALEF_LINK_OPTION: &str =
+    "\tflag.StringVar(&opts.link, \"link\", \"dynamic\", \"native link mode: dynamic or static\")\n";
+const DYNAMIC_LINK: &str = "\topts.link = \"dynamic\"\n";
+const LINK_USAGE: &str = "cmd/setup -link static ";
 
 const LINKER_FLAGS: &str = "func linkerFlags(cacheDir, link string, includeDynamicLibrary bool) (string, error) {\n";
 
@@ -145,7 +192,7 @@ fn rewrite_setup(source: &str, example_platform: &str) -> Result<String> {
     let checked = format!("{PLATFORM_DETECTED}{PLATFORM_CHECK}");
     let usage = format!("-platform {example_platform}      # select a release platform");
     let slashed = format!("{LINKER_FLAGS}{SLASHED_CACHE_DIR}");
-    let mut content = without_asset_prefix(source)?;
+    let mut content = without_link_usage(&without_asset_prefix(source)?)?;
     for (from, to) in [
         (ALEF_ASSET_NAME, RELEASE_ASSET_NAME),
         (ALEF_ASSET_COMMENT, RELEASE_ASSET_COMMENT),
@@ -155,6 +202,9 @@ fn rewrite_setup(source: &str, example_platform: &str) -> Result<String> {
         (LINKER_FLAGS, slashed.as_str()),
         (ALEF_WINDOWS_ENV_FLAGS, WINDOWS_ENV_FLAGS),
         (ALEF_ENV_FLAGS, ENV_FLAGS),
+        (ALEF_EXTRACTION, ATOMIC_EXTRACTION),
+        (ALEF_MUSL_DETECTION, ""),
+        (ALEF_LINK_OPTION, DYNAMIC_LINK),
     ] {
         ensure!(
             content.matches(from).count() == 1,
@@ -180,6 +230,16 @@ fn without_asset_prefix(source: &str) -> Result<String> {
         .split_inclusive('\n')
         .filter(|line| !is_declaration(line))
         .collect())
+}
+
+/// Drop the usage line of the `-link` option.
+fn without_link_usage(source: &str) -> Result<String> {
+    let is_usage = |line: &&str| line.contains(LINK_USAGE);
+    ensure!(
+        source.lines().filter(is_usage).count() == 1,
+        "cmd/setup/main.go: expected one {LINK_USAGE:?} usage line; alef changed its template, so update go_native.rs"
+    );
+    Ok(source.split_inclusive('\n').filter(|line| !is_usage(line)).collect())
 }
 
 /// Keep the `#cgo` link flags of the published platforms and drop the rest.
@@ -229,7 +289,8 @@ mod tests {
     const LINUX: &str = "#cgo linux,amd64 LDFLAGS: -L${SRCDIR}/.lib/linux-x86_64 -lspikard_ffi\n";
     const WINDOWS_ARM: &str = "#cgo windows,arm64 LDFLAGS: -L${SRCDIR}/.lib/windows-aarch64 -lspikard_ffi\n";
 
-    const SETUP: &str = r#"//	setup -platform linux-x86_64-musl # select a release platform
+    const SETUP: &str = r#"//	go run example.com/cmd/setup -link static      # link the explicit static archive
+//	setup -platform linux-x86_64-musl # select a release platform
 const (
 	repoURL           = "https://example.com/repo"
 	assetPrefix       = "spikard"
@@ -241,13 +302,37 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("determine platform: %w", err)
 	}
+	flag.StringVar(&opts.link, "link", "dynamic", "native link mode: dynamic or static")
 	flag.StringVar(&opts.platformOverride, "platform", "",
 		"release platform override (for example linux-x86_64-musl)")
+}
+
+func hostUsesMusl() bool {
+	if fileExists("/etc/alpine-release") {
+		return true
+	}
+	matches, _ := filepath.Glob("/lib/ld-musl-*.so.1")
+	if len(matches) > 0 {
+		return true
+	}
+	out, _ := exec.Command("ldd", "--version").CombinedOutput()
+	return strings.Contains(strings.ToLower(string(out)), "musl")
 }
 
 // `<assetPrefix>-go-v<version>-<os>-<arch>.tar.gz` release assets
 func downloadAndVerify() {
 	assetName := fmt.Sprintf("%s-go-v%s-%s.tar.gz", assetPrefix, version, platform)
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", cacheDir, err)
+	}
+	if runtime.GOOS == "linux" && link == "dynamic" {
+		if err := installLinuxDynamic(bytes.NewReader(body), cacheDir); err != nil {
+			return fmt.Errorf("install %s: %w", assetName, err)
+		}
+	} else if err := extractTarGz(bytes.NewReader(body), cacheDir); err != nil {
+		return fmt.Errorf("extract %s: %w", assetName, err)
+	}
+	return nil
 }
 
 func linkerFlags(cacheDir, link string, includeDynamicLibrary bool) (string, error) {
@@ -272,6 +357,7 @@ func run() error {
 	if err := requirePublishedPlatform(platform); err != nil {
 		return err
 	}
+	opts.link = "dynamic"
 	flag.StringVar(&opts.platformOverride, "platform", "",
 		"release platform override: "+strings.Join(publishedPlatforms, ", "))
 }
@@ -279,6 +365,10 @@ func run() error {
 // release archives named by assetNameTemplate
 func downloadAndVerify() {
 	assetName := releaseAssetName(version, platform)
+	if err := installNativeLibrary(bytes.NewReader(body), cacheDir, link); err != nil {
+		return fmt.Errorf("install %s: %w", assetName, err)
+	}
+	return nil
 }
 
 func linkerFlags(cacheDir, link string, includeDynamicLibrary bool) (string, error) {

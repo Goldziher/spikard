@@ -1,4 +1,4 @@
-import { App, type CorsConfig, type Method, serverConfigDefault } from "@spikard/node";
+import { App, type CorsConfig, type Method, ProblemCode, problemCodeDetails, serverConfigDefault } from "@spikard/node";
 import { Method as ServiceMethod, RouteBuilder, App as ServiceApp } from "@spikard/node/service";
 import { z } from "zod";
 
@@ -45,6 +45,14 @@ app
     const page: number = request.query.page;
     return { content: page };
   });
+
+const code: ProblemCode = ProblemCode.ValidationError;
+const problemStatus: number = problemCodeDetails[code].status;
+void problemStatus;
+
+// @ts-expect-error a misspelled code is a type error
+const misspelled: ProblemCode = "validation_eror";
+void misspelled;
 
 const verb: Method = "GET";
 app.route(verb, "/by-name", async () => ({}));

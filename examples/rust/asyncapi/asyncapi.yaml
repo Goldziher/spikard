@@ -1,0 +1,40 @@
+asyncapi: 3.0.0
+info:
+  title: Chat Service
+  version: 1.0.0
+
+servers:
+  production:
+    host: chat.example.com
+    protocol: wss
+
+channels:
+  chat:
+    address: /chat/{roomId}
+    messages:
+      chatMessage:
+        payload:
+          type: object
+          required: [text]
+          properties:
+            text:
+              type: string
+              maxLength: 500
+            replyTo:
+              type: string
+              format: uuid
+
+      chatMessageBroadcast:
+        payload:
+          type: object
+          properties:
+            messageId:
+              type: string
+              format: uuid
+            userId:
+              type: string
+            text:
+              type: string
+            timestamp:
+              type: string
+              format: date-time

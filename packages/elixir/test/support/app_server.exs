@@ -61,7 +61,9 @@ app =
   |> App.get("/guarded", fn _request -> json.("guarded") end,
     middleware: [api_key_auth: %ApiKeyConfig{keys: ["route-key"], header_name: "X-Route-Key"}, request_id: true]
   )
-  |> App.get("/token", show_request, middleware: [jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")}])
+  |> App.get("/token", show_request,
+    middleware: [jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")}]
+  )
   |> App.get("/role", show_request, middleware: [authorization: %AuthorizationConfig{required_roles: ["admin"]}])
   |> App.get("/rate", show_request, middleware: [rate_limit: %RateLimitConfig{requests: 1, period_ms: 60_000, burst: 1}])
   |> App.get("/cors", show_request, middleware: [cors: %CorsConfig{allowed_origins: ["https://example.com"]}])

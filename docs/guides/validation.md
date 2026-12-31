@@ -36,6 +36,10 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 
 Validate URL query strings with type constraints and custom rules.
 
+In Python, put a constraint in `Annotated`, from `annotated_types` or `msgspec.Meta`, or pass a JSON Schema as the
+`schema` of `Query`. `Path`, `Header` and `Cookie` take the same argument. Registering the route raises `ValueError` for
+a constraint that JSON Schema cannot express.
+
 Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Path parameter validation

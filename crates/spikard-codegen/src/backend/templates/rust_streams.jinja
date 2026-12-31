@@ -5,6 +5,10 @@
 {% macro output(stream) %}
 {% if stream.sent %}Option<{{ stream.message_name }}>{% else %}(){% endif %}
 {%- endmacro %}
+{# The next event of a stream. #}
+{% macro output_event(stream) %}
+Option<{{ stream.message_name }}>
+{%- endmacro %}
 {% set sockets = streams | selectattr("kind", "eq", "websocket") %}
 {% set events = streams | selectattr("kind", "eq", "sse") %}
 {% set sending = streams | selectattr("sent") %}
@@ -28,7 +32,7 @@ use serde::{Deserialize, Serialize};
 {% endif %}
 use serde_json::Value;
 {% endif %}
-use spikard::{App, AppError{% if streams %}, ChannelSchemas{% endif %}{% if sockets %}, HandlerError{% endif %}{% if events %}, SseContext, SseEvent, SseEventProducer, SseRoute{% endif %}{% if sockets %}, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender{% endif %}};
+use spikard::{App, AppError{% if streams %}, ChannelSchemas, HandlerError{% endif %}{% if sockets %}, CloseReason{% endif %}{% if events %}, SseContext, SseEvent, SseEventProducer, SseRoute{% endif %}{% if sockets %}, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender{% endif %}};
 {% if streams %}
 
 #[allow(unused_imports, reason = "the payload of a message can have no name")]
@@ -47,20 +51,16 @@ pub enum {{ stream.message_name }} {
 }
 {% endfor %}
 
-/// What the application needs: one method for every channel.
-pub trait Handlers: Send + Sync + 'static {
 {% for stream in streams %}
-{% if not loop.first %}
 
-{% endif %}
-{% if stream.docs is not none %}
-    {{ stream.docs | docstring(4) }}
-    ///
-{% endif %}
-{% if stream.kind == "sse" %}
-    {{ ("The next event of `" ~ stream.address ~ "`. All clients share the source, and `None` ends the stream of") | docstring(4) }}
-    /// the client that waits for it.
-{% else %}
+{% if stream.kind == "websocket" %}
+{{ ("One connection of `" ~ stream.address ~ "`. It has its own value, which lives as long as the connection.") | docstring }}
+pub trait {{ stream.handler_name }}: Send + 'static {
+    /// Called once, before any message of the client. An error closes the connection.
+    fn on_open(&mut self, _socket: &WebSocketSender) -> impl Future<Output = Result<(), HandlerError>> + Send {
+        async { Ok(()) }
+    }
+
     {{ ("Handle a message of a client on `" ~ stream.address ~ "`. It fits the schema of one of these messages:") | docstring(4) }}
     ///
 {% for message in stream.received %}
@@ -70,46 +70,110 @@ pub trait Handlers: Send + Sync + 'static {
     {{ ("- `" ~ message.id ~ "`, which is a [`models::" ~ message.model_text ~ "`]") | docstring(4) }}
 {% endif %}
 {% endfor %}
-{% if stream.sent %}
     ///
-    /// `None` sends no answer.
+{% if stream.sent %}
+    /// The return value answers the message, and `None` sends no answer. `socket` sends at any time, and a task can
+    /// keep a clone of it.
+{% else %}
+    /// `socket` sends at any time, and a task can keep a clone of it.
 {% endif %}
+    fn on_message(&mut self, socket: &WebSocketSender, message: Value) -> impl Future<Output = {{ output(stream) }}> + Send;
+
+    /// Called once when the connection is over, whatever ended it. It is not called when the upgrade fails and no
+    /// connection opens. The value is dropped then, so release in `Drop` what the factory acquired.
+    fn on_close(&mut self, _reason: CloseReason) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
+{% else %}
+{{ ("The events of one client of `" ~ stream.address ~ "`.") | docstring }}
+pub trait {{ stream.handler_name }}: Send + 'static {
+    /// The next event of this client. `None` ends its stream, and a browser then connects again.
+    fn next_event(&mut self) -> impl Future<Output = {{ output_event(stream) }}> + Send;
+
+    /// The ID of the event that `next_event` has just returned. A client that connects again sends the last ID that it
+    /// got, which `SseContext::last_event_id` returns.
+    fn event_id(&self) -> Option<String> {
+        None
+    }
+
+    /// Called once when the connection is over.
+    fn on_disconnect(&mut self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
 {% endif %}
-    fn {{ stream.name }}(&self{% if stream.kind == "websocket" %}, message: Value{% endif %}) -> impl Future<Output = {{ output(stream) }}> + Send;
+{% endfor %}
+
+/// What the application needs: for every channel, a function that creates the handler of a connection.
+pub trait Handlers: Send + Sync + 'static {
+{% for stream in streams %}
+{% if not loop.first %}
+
+{% endif %}
+    {{ ("The state of one connection of `" ~ stream.address ~ "`.") | docstring(4) }}
+    type {{ stream.connection_name }}: {{ stream.handler_name }};
+
+{% if stream.docs is not none %}
+    {{ stream.docs | docstring(4) }}
+    ///
+{% endif %}
+    {{ ("Accept or refuse a client of `" ~ stream.address ~ "`, and create its handler. The request of `context` has") | docstring(4) }}
+    /// the path parameters, the query, the headers, the cookies and the claims. An error is the response of the
+    /// server.
+    fn {{ stream.name }}(
+        &self,
+        context: {% if stream.kind == "websocket" %}WebSocketContext{% else %}SseContext{% endif %},
+    ) -> impl Future<Output = Result<Self::{{ stream.connection_name }}, HandlerError>> + Send;
 {% endfor %}
 }
 {% for stream in streams %}
 
-struct {{ stream.channel_name }}<H>(Arc<H>);
+struct {{ stream.channel_name }}<T>(T);
 
 {% if stream.kind == "websocket" %}
-impl<H: Handlers> WebSocketHandler for {{ stream.channel_name }}<H> {
-{% if stream.sent %}
+impl<T: {{ stream.handler_name }}> WebSocketHandler for {{ stream.channel_name }}<T> {
+    async fn on_open(&mut self, socket: &WebSocketSender) -> Result<(), HandlerError> {
+        {{ stream.handler_name }}::on_open(&mut self.0, socket).await
+    }
+
     async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
         // The runtime has checked the message. An error here closes the connection.
-        let Some(answer) = Handlers::{{ stream.name }}(&*self.0, message.json()?).await else {
+{% if stream.sent %}
+        let Some(answer) = {{ stream.handler_name }}::on_message(&mut self.0, socket, message.json()?).await else {
             return Ok(());
         };
         socket.send_json(&answer).await.map_err(HandlerError::internal)
 {% else %}
-    async fn on_message(&mut self, _socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
-        // The runtime has checked the message. An error here closes the connection.
-        Handlers::{{ stream.name }}(&*self.0, message.json()?).await;
+        {{ stream.handler_name }}::on_message(&mut self.0, socket, message.json()?).await;
         Ok(())
 {% endif %}
     }
+
+    async fn on_close(&mut self, reason: CloseReason) {
+        {{ stream.handler_name }}::on_close(&mut self.0, reason).await;
+    }
 }
 {% else %}
-impl<H: Handlers> SseEventProducer for {{ stream.channel_name }}<H> {
+impl<T: {{ stream.handler_name }}> SseEventProducer for {{ stream.channel_name }}<T> {
     async fn next_event(&mut self) -> Option<SseEvent> {
-        let message = Handlers::{{ stream.name }}(&*self.0).await?;
+        let message = {{ stream.handler_name }}::next_event(&mut self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
-        match message {
+        let event = match message {
 {% for message in stream.sent %}
             {{ stream.message_name }}::{{ message.variant }}(_) => {% if message.event is none %}Some(SseEvent::new(data)){% else %}SseEvent::with_type({{ message.event | string_literal }}, data).ok(){% endif %},
 {% endfor %}
+        }?;
+        match {{ stream.handler_name }}::event_id(&self.0) {
+            // An ID with a line break cannot be sent, so it ends the stream.
+            Some(id) => event.with_id(id).ok(),
+            None => Some(event),
         }
+    }
+
+    async fn on_disconnect(&mut self) {
+        {{ stream.handler_name }}::on_disconnect(&mut self.0).await;
     }
 }
 {% endif %}
@@ -142,9 +206,9 @@ pub fn build_app({% if not streams %}_{% endif %}handlers: impl Handlers) -> Res
 {% if stream.kind == "websocket" %}
     let shared = Arc::clone(&handlers);
     app.websocket_route(
-        WebSocketRoute::new({{ stream.address | string_literal }}, move |_: WebSocketContext| {
-            let channel = {{ stream.channel_name }}(Arc::clone(&shared));
-            async move { Ok(channel) }
+        WebSocketRoute::new({{ stream.address | string_literal }}, move |context: WebSocketContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::{{ stream.name }}(&*handlers, context).await.map({{ stream.channel_name }}) }
         })
         .schemas(channel_schemas(
             Some({{ stream.received_schema | string_literal }}),
@@ -158,9 +222,9 @@ pub fn build_app({% if not streams %}_{% endif %}handlers: impl Handlers) -> Res
 {% else %}
     let shared = Arc::clone(&handlers);
     app.sse_route(
-        SseRoute::new({{ stream.address | string_literal }}, move |_: SseContext| {
-            let channel = {{ stream.channel_name }}(Arc::clone(&shared));
-            async move { Ok(channel) }
+        SseRoute::new({{ stream.address | string_literal }}, move |context: SseContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::{{ stream.name }}(&*handlers, context).await.map({{ stream.channel_name }}) }
         })
         .schemas(channel_schemas(None, Some({{ stream.sent_schema | string_literal }}))?),
     )?;
@@ -172,9 +236,9 @@ pub fn build_app({% if not streams %}_{% endif %}handlers: impl Handlers) -> Res
 {% if sockets %}
 use serde_json::Value;
 {% endif %}
-use spikard::{App, AppError};
+use spikard::{App, AppError{% if streams %}, HandlerError{% endif %}{% if events %}, SseContext{% endif %}{% if sockets %}, WebSocketContext, WebSocketSender{% endif %}};
 
-use super::routes::{Handlers, {% for stream in sending %}{{ stream.message_name }}, {% endfor %}build_app};
+use super::routes::{Handlers, {% for stream in streams %}{{ stream.handler_name }}, {% endfor %}{% for stream in sending %}{{ stream.message_name }}, {% endfor %}build_app};
 
 /// Implement the channels here.
 pub struct ApiHandlers;
@@ -184,22 +248,35 @@ impl Handlers for ApiHandlers {
 {% if not loop.first %}
 
 {% endif %}
+    type {{ stream.connection_name }} = {{ stream.connection_name }};
+
+    async fn {{ stream.name }}(&self, _context: {% if stream.kind == "websocket" %}WebSocketContext{% else %}SseContext{% endif %}) -> Result<{{ stream.connection_name }}, HandlerError> {
+        Ok({{ stream.connection_name }})
+    }
+{% endfor %}
+}
+{% for stream in streams %}
+
+{{ ("The handler of one connection of `" ~ stream.address ~ "`. Its fields are the state of the connection.") | docstring }}
+pub struct {{ stream.connection_name }};
+
+impl {{ stream.handler_name }} for {{ stream.connection_name }} {
 {% if stream.kind == "sse" %}
-    {{ ("Return the events of `" ~ stream.address ~ "`. Until then the stream ends at once.") | docstring(4) }}
-    async fn {{ stream.name }}(&self) -> {{ output(stream) }} {
+    /// Until this returns events, the stream ends at once.
+    async fn next_event(&mut self) -> {{ output_event(stream) }} {
         None
     }
 {% elif stream.sent %}
-    {{ ("Answer the messages of `" ~ stream.address ~ "`. Until then no client gets an answer.") | docstring(4) }}
-    async fn {{ stream.name }}(&self, _message: Value) -> {{ output(stream) }} {
+    /// Until this returns messages, no client gets an answer.
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: Value) -> {{ output(stream) }} {
         None
     }
 {% else %}
-    {{ ("Handle the messages of `" ~ stream.address ~ "`. Until then they are dropped.") | docstring(4) }}
-    async fn {{ stream.name }}(&self, _message: Value) {}
+    /// Until this does something with them, messages are dropped.
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: Value) {}
 {% endif %}
-{% endfor %}
 }
+{% endfor %}
 
 /// The application that these handlers serve.
 ///
