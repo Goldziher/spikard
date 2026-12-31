@@ -115,6 +115,7 @@ class RoutesTest {
                     }
                 }
             assertTrue("Failed to register route" in failure.message.orEmpty(), failure.message)
+            assertTrue("Schema compilation failed" in failure.message.orEmpty(), failure.message)
         }
     }
 

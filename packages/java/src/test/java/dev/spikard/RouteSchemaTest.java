@@ -123,7 +123,8 @@ class RouteSchemaTest {
                 HttpClient client = HttpClient.newHttpClient()) {
             assertThatIllegalStateException()
                     .isThrownBy(() -> register(app, Method.POST, "/bad", route -> route.requestSchemaJson(schema)))
-                    .withMessageContaining("Failed to register route");
+                    .withMessageContaining("Failed to register route")
+                    .withMessageContaining("Schema compilation failed");
 
             // The app still takes routes, and returns itself for the next one.
             assertThat(app.get("/good", OK)).isSameAs(app);
