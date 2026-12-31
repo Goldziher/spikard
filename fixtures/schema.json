@@ -650,6 +650,7 @@
             "burst": {},
             "key": {},
             "max_keys": {},
+            "ipv6_prefix_length": {},
             "warmup_requests": {
               "description": "Drives the test client only."
             },

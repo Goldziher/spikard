@@ -161,6 +161,9 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Rust (`unstable-grpc`): removed `GrpcHandler::rpc_mode`. `GrpcService::method` sets the mode. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#grpc-in-rust))
 - `ServerConfig::enable_http_trace` and the trace layer of tower-http are gone. The server opens one `tracing` span, `http.server.request`, for every request, also for one that a limit or a timeout refuses. It has the method, the route template, the status, the duration, the request ID and the trace ID. It replaces the span `http.request`, whose field `request_id` is now `http.request.id`. `spikard_http::telemetry::names` has the names. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
 - The spans `resolve_dependencies`, `cleanup_dependencies` and `call` are gone. `spikard.dependencies` and `spikard.handler` take their place; the cleanup has no span. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#spans-of-requests))
+- `ServerConfig::max_connections` is 20,000 by default; it had no limit. At the limit a new client waits until another connection closes. Set it to 0 for no limit. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
+- A CORS policy of `*` no longer opens a WebSocket route to every origin. Without `allowed_origins` such a route accepts its own origin only; a policy that lists origins without `*` works as before. Set `allowed_origins` to `["*"]` to accept every page. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-limits-and-origins))
+- The JSON-RPC endpoint answers 415 `unsupported_media_type` to a request without a `Content-Type` header, which it read as JSON before. Send `Content-Type: application/json`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-graphql-json-rpc-and-grpc))
 
 ### Added
 
@@ -208,7 +211,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `ServerConfig::public_routes` lists the routes that need no credentials of the server. A pattern that matches no route stops the build. A listed route with `authorization` still needs the token of the server.
 - Request bodies with the `Content-Encoding` gzip or brotli are decompressed. The body limit applies to the decompressed size too, and another encoding answers 415.
 - `App::start` and `Server::start` start the server and return a `ServerHandle` with the bound address, the state, `stop`, `wait` and `shutdown`.
-- `ServerConfig::max_connections` limits the open connections, and `ServerConfig::stop_accept_window_ms` keeps the listener open for a time after a stop. Both are off by default.
+- `ServerConfig::max_connections` limits the open connections, 20,000 by default.
+- `ServerConfig::stop_accept_window_ms` keeps the listener open for a time after a stop. It is off by default without `ServerConfig::health`.
 - `RouteBuilder::stream_idle_timeout_ms` sets the idle timeout of one route.
 - `ServerConfig::response_validation` checks JSON responses with a 2xx status against the response schema of their route. `Off` is the default, `Log` logs a mismatch and sends the response, and `Enforce` answers with a 500 `response_validation_failed` problem. Streams are not checked.
 - `ServerConfig::expose_error_details` sends the cause of a 5xx to the client. It is off by default, and the server logs a warning when it is on.
@@ -231,6 +235,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The OpenRPC document has the request and response schema of the route for a JSON-RPC method that has no schema of its own.
 
 ### Changed
+
+- The rate limiter gives the IPv6 addresses of one /64 network one bucket, and an IPv4-mapped IPv6 address the bucket of its IPv4 address. `RateLimitConfig::ipv6_prefix_length` changes the length of the prefix; a length outside 1 to 128 stops the server at startup.
 
 - `spikard validate-asyncapi` is deprecated and hidden: use `spikard validate asyncapi`. It reports the version that the document names, not always `3.0.0`.
 - `spikard init` writes all files or none, and lists every existing file in its way. An existing `README.md` or `.gitignore` stays.
