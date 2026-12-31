@@ -30,7 +30,7 @@ x-ai-rulez:
 
 **Test**:
 
-- `mise run test`: Rust workspace tests. The `spikard-cli` tests check generated code, so they need PHP with Composer and PHPStan, Elixir, the `packages/ruby` bundle and the pnpm workspace.
+- `mise run test`: Rust workspace tests. The `spikard-cli` tests check generated code, so they need PHP with Composer and the dependencies of `packages/php` (Mago), Elixir, the `packages/ruby` bundle and the pnpm workspace.
 - `cargo test --locked -p spikard -p spikard-core -p spikard-http -p spikard-graphql -p spikard-codegen`: core tests that need only Rust.
 - `mise run rust:test:quick`: Rust unit tests only; needs the same toolchains.
 - `mise run test:bindings`: package tests of every binding.

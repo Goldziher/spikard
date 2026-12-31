@@ -569,7 +569,7 @@ end
 
 ---
 
-### Problem 12: PHP - PHPStan Level Max Error
+### Problem 12: PHP - Mago Analysis Error
 
 **Error Message:**
 
@@ -578,7 +578,7 @@ Property App\Models\User::$email has no type specified.
 ```
 
 **Root Cause:**
-Generated PHP code lacks proper type hints, failing PHPStan's strict analysis.
+Generated PHP code lacks proper type hints, failing Mago's analysis.
 
 **Solution:**
 
@@ -619,7 +619,7 @@ class User
 
 - Use a PHP version that the [support matrix](reference/support-matrix.md) lists
 - Specify formats in OpenAPI schema
-- Run PHPStan with `--level=max` locally
+- Run `mago analyze` locally, with `check-missing-type-hints = true` under `[analyzer]` in `mago.toml`
 - Keep generated code in separate namespace
 
 ---
@@ -1340,7 +1340,7 @@ tsc --noEmit
 steep check
 
 # PHP
-phpstan analyse --level=max
+mago analyze
 
 # Rust
 cargo clippy -- -D warnings

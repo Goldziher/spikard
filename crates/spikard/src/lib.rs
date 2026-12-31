@@ -1030,13 +1030,54 @@ pub enum AppError {
     Server(String),
     /// Failed to extract DTO from the request context.
     #[error("Failed to decode payload: {0}")]
-    Decode(String),
+    Decode(#[from] DecodeError),
+}
+
+/// Why a handler could not read a part of the request as the type it asked for.
+///
+/// As the error of a handler, it answers:
+///
+/// | Cause | Status |
+/// | --- | --- |
+/// | The body is malformed JSON | 400 |
+/// | The request declares a content type that is not JSON | 415 |
+/// | The body, the query or the path is well formed but does not match the type | 422 |
+/// | The server has not read the body | 500 |
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum DecodeError {
+    /// The body could not be read as the requested type.
+    #[error(transparent)]
+    Body(#[from] BodyError),
+    /// The query parameters do not match the requested type.
+    #[error("the query parameters do not match the expected type: {message}")]
+    Query {
+        /// What did not match
+        message: String,
+    },
+    /// The path parameters do not match the requested type.
+    #[error("the path parameters do not match the expected type: {message}")]
+    Path {
+        /// What did not match
+        message: String,
+    },
+}
+
+impl From<DecodeError> for HandlerError {
+    fn from(error: DecodeError) -> Self {
+        match error {
+            DecodeError::Body(error) => error.into(),
+            DecodeError::Query { .. } => Self::type_mismatch("query", error.to_string()),
+            DecodeError::Path { .. } => Self::type_mismatch("path", error.to_string()),
+        }
+    }
 }
 
 impl From<AppError> for HandlerError {
     fn from(err: AppError) -> Self {
         match err {
-            AppError::Decode(detail) => Self::BadRequest { detail },
+            AppError::Decode(error) => error.into(),
             err => Self::internal(err),
         }
     }
@@ -1068,19 +1109,25 @@ impl RequestContext {
     ///
     /// # Errors
     ///
-    /// Returns an error if the request declares another content type than JSON, or if the body cannot be
-    /// deserialized into the provided type.
+    /// Returns [`AppError::Decode`] with the [`BodyError`]. Returned from a handler, it answers 400 for malformed
+    /// JSON, 415 for another content type than JSON and 422 for JSON that does not match the type.
     pub fn json<T: DeserializeOwned>(&self) -> std::result::Result<T, AppError> {
-        self.data.json_as().map_err(|err| AppError::Decode(err.to_string()))
+        self.data.json_as().map_err(|error| DecodeError::Body(error).into())
     }
 
     /// Deserialize query parameters into the provided type.
     ///
     /// # Errors
     ///
-    /// Returns an error if the query parameters cannot be deserialized into the provided type.
+    /// Returns [`AppError::Decode`] if the query parameters do not match the provided type. Returned from a handler,
+    /// it answers 422.
     pub fn query<T: DeserializeOwned>(&self) -> std::result::Result<T, AppError> {
-        T::deserialize(self.data.query()).map_err(|err| AppError::Decode(err.to_string()))
+        T::deserialize(self.data.query()).map_err(|error| {
+            DecodeError::Query {
+                message: error.to_string(),
+            }
+            .into()
+        })
     }
 
     /// Borrow the parsed query parameters as JSON.
@@ -1099,10 +1146,16 @@ impl RequestContext {
     ///
     /// # Errors
     ///
-    /// Returns an error if the path parameters cannot be serialized or deserialized.
+    /// Returns [`AppError::Decode`] if the path parameters do not match the provided type. Returned from a handler,
+    /// it answers 422.
     pub fn path<T: DeserializeOwned>(&self) -> std::result::Result<T, AppError> {
-        let value = serde_json::to_value(self.data.path_params()).map_err(|err| AppError::Decode(err.to_string()))?;
-        serde_json::from_value(value).map_err(|err| AppError::Decode(err.to_string()))
+        let mismatch = |error: serde_json::Error| {
+            AppError::Decode(DecodeError::Path {
+                message: error.to_string(),
+            })
+        };
+        let value = serde_json::to_value(self.data.path_params()).map_err(mismatch)?;
+        serde_json::from_value(value).map_err(mismatch)
     }
 
     /// Borrow the raw path parameter map.
@@ -1388,11 +1441,21 @@ mod tests {
     }
 
     #[test]
-    fn a_decode_error_is_a_bad_request_and_shows_its_message() {
-        let error = HandlerError::from(AppError::Decode("bad json".to_string()));
+    fn a_decode_error_has_the_status_of_its_cause() {
+        let message = || "missing field `id`".to_string();
+        for (cause, status) in [
+            (DecodeError::Body(BodyError::NotRead), 500),
+            (DecodeError::Body(BodyError::NotJson { content_type: None }), 415),
+            (DecodeError::Body(BodyError::InvalidJson { line: 1, column: 2 }), 400),
+            (DecodeError::Body(BodyError::Deserialize { message: message() }), 422),
+            (DecodeError::Query { message: message() }, 422),
+            (DecodeError::Path { message: message() }, 422),
+        ] {
+            let name = format!("{cause:?}");
+            let error = HandlerError::from(AppError::Decode(cause));
 
-        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(error.to_problem().detail.as_deref(), Some("bad json"));
+            assert_eq!(error.status().as_u16(), status, "{name}");
+        }
     }
 
     #[test]
