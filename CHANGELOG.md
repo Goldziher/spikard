@@ -173,6 +173,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `ServerConfig::max_connections` is 20,000 by default; it had no limit. At the limit a new client waits until another connection closes. Set it to 0 for no limit. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
 - A CORS policy of `*` no longer opens a WebSocket route to every origin. Without `allowed_origins` such a route accepts its own origin only; a policy that lists origins without `*` works as before. Set `allowed_origins` to `["*"]` to accept every page. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-limits-and-origins))
 - The JSON-RPC endpoint answers 415 `unsupported_media_type` to a request without a `Content-Type` header, which it read as JSON before. Send `Content-Type: application/json`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-graphql-json-rpc-and-grpc))
+- Python: a path, query, header or cookie parameter now enforces the `schema` of its `Path`, `Query`, `Header` or `Cookie` default and every constraint in `Annotated`, also `msgspec.Meta`. Both were ignored in some or all installs, so a request that was accepted can now answer 422. Registering a route with a constraint that its schema cannot express raises `ValueError`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#python-parameter-constraints))
 
 ### Added
 
@@ -303,6 +304,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `application/grpc+json` and `application/grpc-web+json` are no longer read as a JSON document. A route with a request schema answers 415 for them, as for the other gRPC content types, where it answered 400 before.
 - Ruby: each platform gem holds an extension for every supported Ruby version, so `gem install spikard` compiles nothing on any of them. Before, it compiled the source gem with Rust on all but the newest one. ([#467](https://github.com/Goldziher/spikard/issues/467))
 - GraphQL code generation: Python resolvers get arguments with reserved names such as `class`, the Rust generator refuses names that collide, such as `userName` and `user_name` in one type, `repeatable` stays in the emitted schema, and the Ruby schema has a `resolve_type` stub.
+- Python: `spikard` depends on `annotated-types`. Without that package, `Annotated` constraints on parameters were dropped without an error. ([#458](https://github.com/Goldziher/spikard/issues/458))
 - Python: a route with a dataclass or NamedTuple body or return type that has an optional or repeated nested dataclass no longer fails at startup with a `$defs` pointer error.
 - Ruby: the body schema of a `Dry::Struct` accepts nested structs, `nil` for an optional attribute and every type of a union. It required a string for each of them.
 - CLI: `spikard init --from` names the copy of the schema in the headers of the generated files, so the next `spikard generate` changes nothing.
