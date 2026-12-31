@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.21.0'
 scope = 'all'
-tree = 'sha256:d59a47d0fbdcd7d87fbd02ee6e680e316f8b14c091fd1c7369bd40b6110d87bf'
+tree = 'sha256:2d75bf4354609ab21042ef429e4763b480adc813aca99cad1d695039e5b6a15f'
 
 [[include]]
 name = 'xberg-bindings'
@@ -395,7 +395,7 @@ digest = 'sha256:7e338ef4b6fa877c1556848e2613fc81b2a91714146368e862736e30f748901
 kind = 'rule'
 id = 'codegen-and-serialization'
 path = 'rules/codegen-and-serialization.md'
-digest = 'sha256:5c6166e3e325d4042432946ce1888b1003e5e3f892c80479800af61021a4e0c0'
+digest = 'sha256:f4d6e247358cc4d298924fcdb8f992e012fdfac5fd67d285089edf9ffc7d5e81'
 
 [[item]]
 kind = 'rule'
