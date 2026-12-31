@@ -128,8 +128,10 @@ each value against `schema`, a JSON Schema, and a request that does not match it
 default, gets a 422 response. The value is converted to the `type` of the schema. Without a `type`, the type of a
 static `default` applies (integer, number, boolean or array), and otherwise the value is a string. The values of an
 `enum` or a `const` give the type when they share one. A schema with `anyOf`, `oneOf`, `allOf` or `$ref` must state
-the `type` of a default that is not a string. Only a query value can be an array, and a parameter schema cannot
-use a local `$ref`. A `default_factory`
+the `type` of a default that is not a string. A value converts to a string, an integer, a number or a boolean, so
+registration refuses an object, an `enum` of mixed types and a `type` list such as `["integer", "null"]`. The items
+of an array follow the same rules. Only a query value can be an array, and a parameter schema cannot use a local
+`$ref`. A `default_factory`
 runs for each request that has no value, and a default is not checked against the schema. The Ruby default of a keyword
 makes it optional. A header alias cannot contain `_`, two keywords cannot read values of one name, and the schema of a
 path parameter with a converter such as `{id:int}` must state its `type`. A body is declared with `body:`.
