@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -437,8 +438,55 @@ func TestInstallByRenamePublishesOnlyACompleteExtraction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read cache root: %v", err)
 	}
-	if len(entries) != 1 {
-		t.Fatalf("expected only the cache directory, found %d entries", len(entries))
+	if len(entries) != 2 {
+		t.Fatalf("expected only the cache directory and its lock, found %d entries", len(entries))
+	}
+}
+
+// Concurrent -force runs publish into one populated cache. Each run must succeed, and must find
+// the complete library there although other runs still publish.
+func TestInstallByRenameAllowsConcurrentPublishers(t *testing.T) {
+	const publishers, rounds = 8, 20
+	libraryName := selectedLibFilename("dynamic")
+	archive := buildArchive(t, libraryName)
+	for range rounds {
+		root := t.TempDir()
+		cacheDir := filepath.Join(root, "platform")
+		library := filepath.Join(cacheDir, libraryName)
+		if err := os.Mkdir(cacheDir, 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(library, []byte("partial"), 0o644); err != nil {
+			t.Fatalf("write partial library: %v", err)
+		}
+
+		start := make(chan struct{})
+		var group sync.WaitGroup
+		for range publishers {
+			group.Go(func() {
+				<-start
+				if err := installByRename(bytes.NewReader(archive), cacheDir, "dynamic"); err != nil {
+					t.Errorf("installByRename: %v", err)
+					return
+				}
+				got, err := os.ReadFile(library)
+				if err != nil {
+					t.Errorf("read library: %v", err)
+				} else if string(got) != testLibraryContent {
+					t.Errorf("library = %q, want %q", got, testLibraryContent)
+				}
+			})
+		}
+		close(start)
+		group.Wait()
+
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			t.Fatalf("read cache root: %v", err)
+		}
+		if len(entries) != 2 {
+			t.Fatalf("expected only the cache directory and its lock, found %d entries", len(entries))
+		}
 	}
 }
 

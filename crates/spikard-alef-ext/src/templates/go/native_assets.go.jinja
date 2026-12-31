@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"debug/elf"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -112,8 +115,29 @@ func installByRename(archive io.Reader, cacheDir, link string) error {
 	return publishDirectory(stage, cacheDir)
 }
 
-// publishDirectory renames stage to dest and removes what dest held before.
-func publishDirectory(stage, dest string) error {
+// publishDirectory makes dest hold the files of stage. One lock covers the whole replacement, so
+// concurrent runs cannot interleave their renames.
+func publishDirectory(stage, dest string) (err error) {
+	// The lock is next to dest: dest is renamed here, and Windows cannot rename a directory that
+	// holds an open file. It stays in place, so that all runs lock the same file.
+	lock := dest + ".lock"
+	if err := os.MkdirAll(lock, 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", lock, err)
+	}
+	release, err := lockLinuxPublication(lock)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if releaseErr := release(); releaseErr != nil {
+			err = errors.Join(err, fmt.Errorf("release native publication lock: %w", releaseErr))
+		}
+	}()
+	// Another run can have published these files. Its caller reads dest without the lock, so dest
+	// must not be moved again.
+	if sameFiles(stage, dest) {
+		return nil
+	}
 	if os.Rename(stage, dest) == nil {
 		return nil
 	}
@@ -128,4 +152,25 @@ func publishDirectory(stage, dest string) error {
 		return fmt.Errorf("publish %s: %w", dest, err)
 	}
 	return nil
+}
+
+// sameFiles reports whether two directories hold the same file names with the same content.
+func sameFiles(first, second string) bool {
+	firstFiles, firstErr := readFiles(first)
+	secondFiles, secondErr := readFiles(second)
+	return firstErr == nil && secondErr == nil && maps.EqualFunc(firstFiles, secondFiles, bytes.Equal)
+}
+
+// readFiles returns the content of every file below dir, by its path relative to dir.
+func readFiles(dir string) (map[string][]byte, error) {
+	root := os.DirFS(dir)
+	files := map[string][]byte{}
+	err := fs.WalkDir(root, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		files[name], err = fs.ReadFile(root, name)
+		return err
+	})
+	return files, err
 }
