@@ -278,7 +278,15 @@ jobs:
         uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: "8.4"
-          tools: phpstan
+
+      # ~keep The tests of spikard-cli analyse generated PHP with the Mago of packages/php. Its first run downloads the
+      # ~keep binary, so that happens here and not in tests that run at once.
+      - name: Install Mago
+        if: ${{ !cancelled() }}
+        working-directory: packages/php
+        run: |
+          composer install --no-interaction --no-progress --ignore-platform-req=ext-spikard_php
+          composer exec -- mago --version
 
       - name: Setup Elixir
         if: ${{ !cancelled() }}

@@ -32,6 +32,9 @@ pub(crate) fn loggable_failures(failures: &[ProblemFieldError]) -> Vec<String> {
         .collect()
 }
 
+/// Longest message of an [`Error::type_mismatch`], in bytes.
+const MAX_MISMATCH_MESSAGE: usize = 1024;
+
 /// Body of a response whose problem document cannot be serialized.
 const FALLBACK_PROBLEM: &str = r#"{"type":"https://goldziher.github.io/spikard/errors/internal-server-error","title":"Internal Server Error","status":500,"code":"internal_server_error"}"#;
 
@@ -194,6 +197,29 @@ impl Error {
                 .downcast_ref::<HostException>()
                 .map(|exception| exception.type_name.clone()),
             source,
+        }
+    }
+
+    /// A part of a well-formed request, such as `body` or `query`, that does not match the type that the handler
+    /// asked for: a 422 with one failure. A long message is cut, because it can quote a value of the request.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn type_mismatch(part: &str, mut message: String) -> Self {
+        if message.len() > MAX_MISMATCH_MESSAGE {
+            let mut end = MAX_MISMATCH_MESSAGE;
+            while !message.is_char_boundary(end) {
+                end -= 1;
+            }
+            message.truncate(end);
+            message.push_str("...");
+        }
+        Self::Validation {
+            errors: vec![ProblemFieldError {
+                error_type: "type_error".to_string(),
+                loc: vec![part.to_string()],
+                msg: message,
+                ..ProblemFieldError::default()
+            }],
         }
     }
 
@@ -457,6 +483,7 @@ impl From<BodyError> for Error {
             // ~keep The server reads the body before the call, so this is not the fault of the client.
             BodyError::NotRead => Self::internal(error),
             BodyError::NotJson { content_type } => Self::UnsupportedMediaType { content_type },
+            BodyError::Deserialize { .. } => Self::type_mismatch("body", error.to_string()),
             error => Self::MalformedBody {
                 detail: error.to_string(),
             },
@@ -746,10 +773,21 @@ mod tests {
             (BodyError::NotRead, 500),
             (not_json, 415),
             (BodyError::InvalidJson { line: 1, column: 2 }, 400),
-            (mismatch, 400),
+            (mismatch, 422),
         ] {
             assert_eq!(Error::from(error.clone()).status().as_u16(), status, "{error}");
         }
+    }
+
+    #[test]
+    fn a_long_type_mismatch_message_is_cut_at_a_character() {
+        let error = Error::type_mismatch("body", "\u{e9}".repeat(MAX_MISMATCH_MESSAGE));
+
+        let problem = error.to_problem();
+        assert_eq!(problem.status, 422);
+        assert_eq!(problem.errors[0].loc, ["body"]);
+        assert!(problem.errors[0].msg.len() <= MAX_MISMATCH_MESSAGE + "...".len());
+        assert!(problem.errors[0].msg.ends_with("..."));
     }
 
     /// Every variant with the status and the code it must have.

@@ -39,7 +39,10 @@ fn every_error() -> Vec<GraphQLError> {
         GraphQLError::AuthenticationError(String::new()),
         GraphQLError::AuthorizationError(String::new()),
         GraphQLError::NotFound(String::new()),
-        GraphQLError::RateLimitExceeded(String::new()),
+        GraphQLError::RateLimitExceeded {
+            message: String::new(),
+            retry_after: None,
+        },
         GraphQLError::InvalidInput { message: String::new() },
         GraphQLError::InternalError(String::new()),
     ]
@@ -99,7 +102,7 @@ const fn reference(error: &GraphQLError) -> Option<Reference> {
         | GraphQLError::AuthenticationError(_)
         | GraphQLError::AuthorizationError(_)
         | GraphQLError::NotFound(_)
-        | GraphQLError::RateLimitExceeded(_)
+        | GraphQLError::RateLimitExceeded { .. }
         | GraphQLError::InvalidInput { .. }
         | GraphQLError::InternalError(_) => return None,
     };
@@ -120,11 +123,13 @@ fn type_uri(error: &GraphQLError) -> String {
     let type_uri = response["errors"][0]["extensions"]["type"]
         .as_str()
         .expect("an error has a type");
-    assert_eq!(
-        error.to_http_response()["type"],
-        type_uri,
-        "{error:?} has a different type over HTTP"
-    );
+    if let Err(failure) = error.clone().into_handler_result() {
+        assert_eq!(
+            failure.to_problem().type_uri,
+            type_uri,
+            "{error:?} has a different type over HTTP"
+        );
+    }
     type_uri.to_string()
 }
 

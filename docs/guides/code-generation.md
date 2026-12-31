@@ -797,7 +797,7 @@ spikard doctor --dir . --lang python
 | TypeScript | `tsc --noEmit`, if there is a `tsconfig.json`                                            |
 | Rust       | `cargo check --all-targets`, `cargo clippy --all-targets -- -D warnings`                 |
 | Ruby       | `bundle exec steep check`, if there is a `Steepfile`; `bundle exec rubocop`, if there is a `.rubocop.yml` |
-| PHP        | `composer validate`; `phpstan analyse`, if there is a `phpstan.neon`                     |
+| PHP        | `composer validate`; `mago analyze`, if there is a `mago.toml`                           |
 | Elixir     | `mix compile --warnings-as-errors`, `mix format --check-formatted`                       |
 
 A check whose tool or configuration is missing is reported as not run. The command exits with code 6 if a check fails or if none ran.

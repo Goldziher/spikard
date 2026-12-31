@@ -121,6 +121,15 @@ const char *spikard_last_error_context(void);
 const char *spikard_last_error_variant(void);
 
 /**
+ * Return the last error's `retry_after` value in whole milliseconds, or `-1` when the last
+ * error did not carry one.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
+ * This function does not allocate and returns no owned pointer.
+ */
+int64_t spikard_last_error_retry_after(void);
+
+/**
  * Return the last error's `status_code` value (the zero value when there is no typed error).
  * # Safety
  * Caller must ensure all pointer arguments are valid or null.

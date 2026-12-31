@@ -8,6 +8,7 @@
     "ext-spikard_php": "*"
   },
   "require-dev": {
+    "carthage-software/mago": "^1.74",
     "phpunit/phpunit": "^11.5 || ^12.0 || ^13.1"
   },
   "autoload": {
@@ -17,7 +18,6 @@
   },
   "autoload-dev": {
     "psr-4": {
-      "Spikard\\PHPStan\\": "phpstan/",
       "Spikard\\Tests\\": "tests/"
     }
   },
@@ -28,8 +28,8 @@
   },
   "scripts": {
     "analyse": [
-      "phpstan analyse",
-      "phpstan analyse --configuration phpstan/namespaces.neon"
+      "mago analyze",
+      "mago --config mago.namespaces.toml guard"
     ],
     "format": "poly fmt --fix",
     "format:check": "poly fmt --check",

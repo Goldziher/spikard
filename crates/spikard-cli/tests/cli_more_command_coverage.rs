@@ -105,7 +105,7 @@ fn cli_init_command_creates_expected_project_structures_for_each_binding() -> Re
             "php_demo",
             vec![
                 "composer.json",
-                "phpstan.neon",
+                "mago.toml",
                 "phpunit.xml",
                 ".gitignore",
                 "README.md",

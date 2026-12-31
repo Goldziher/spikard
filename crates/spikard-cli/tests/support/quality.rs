@@ -341,7 +341,7 @@ impl QualityValidator {
     /// - Python: `poly lint` (bundled ruff)
     /// - TypeScript: `biome check`
     /// - Ruby: `rubocop`
-    /// - PHP: `phpstan --level=max`
+    /// - PHP: `mago analyze`, with missing type hints reported
     /// - Rust: `cargo clippy -- -D warnings`
     ///
     /// # Arguments
@@ -399,22 +399,19 @@ impl QualityValidator {
                 .map(|_| ())
             }
             TargetLanguage::Php => {
-                let file = write_temp_file(code, "php")?;
-                let bootstrap = write_php_validation_bootstrap()?;
+                let workdir = write_temp_php_project(code)?;
                 let package_dir = workspace_root().join("packages/php");
                 run_tool_in_dir(
                     "composer",
                     &[
                         "exec",
                         "--",
-                        "phpstan",
-                        "analyse",
-                        "--no-progress",
-                        "--error-format=raw",
-                        "--level=max",
-                        "--autoload-file",
-                        bootstrap.path().to_str().unwrap(),
-                        file.path().to_str().unwrap(),
+                        "mago",
+                        "--workspace",
+                        workdir.path().to_str().unwrap(),
+                        "analyze",
+                        "--reporting-format",
+                        "short",
                     ],
                     &package_dir,
                 )
@@ -805,8 +802,28 @@ fn write_temp_elixir_project(code: &str) -> Result<ElixirTempProject, QualityErr
     })
 }
 
-fn write_php_validation_bootstrap() -> Result<NamedTempFile, QualityError> {
-    write_temp_file(PHP_VALIDATION_BOOTSTRAP, "php")
+/// A Mago workspace that analyses `code`, with the declarations of the classes that it uses.
+fn write_temp_php_project(code: &str) -> Result<TempDir, QualityError> {
+    const CONFIG: &str = r#"php-version = "8.3"
+
+[source]
+paths = ["generated.php"]
+includes = ["bootstrap.php"]
+
+[analyzer]
+check-missing-type-hints = true
+"#;
+
+    let workdir = tempfile::tempdir().map_err(|error| QualityError::IoError(error.to_string()))?;
+    for (name, content) in [
+        ("mago.toml", CONFIG),
+        ("bootstrap.php", PHP_VALIDATION_BOOTSTRAP),
+        ("generated.php", code),
+    ] {
+        fs::write(workdir.path().join(name), content).map_err(|error| QualityError::IoError(error.to_string()))?;
+    }
+
+    Ok(workdir)
 }
 
 /// Executes a validation tool and captures its output
