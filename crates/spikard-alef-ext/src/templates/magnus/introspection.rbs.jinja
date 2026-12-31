@@ -4,7 +4,7 @@ module Spikard
     SPECIAL_PARAM_NAMES: Set[String]
     COMPOSING_KEYWORDS: Array[String]
     TEXT_TYPES: Array[String]
-    LITERAL_KEYWORDS: Array[String]
+    SUBSCHEMA_KEYWORDS: Array[String]
     NAMED_SCHEMA_KEYWORDS: Array[String]
 
     # Descriptions of keywords, by name.
@@ -34,6 +34,8 @@ module Spikard
 
     def self.needs_unsupported_conversion?: (untyped schema) -> bool
     def self.local_reference?: (untyped node) -> bool
+    def self.text_only?: (Hash[untyped, untyped] schema) -> bool
+    def self.composed_schema: (String name, ParamBase param, Hash[String, untyped] schema) -> Hash[String, untyped]
 
     def self.default_type: (untyped default) -> String
 

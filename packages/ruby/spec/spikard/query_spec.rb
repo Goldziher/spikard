@@ -112,6 +112,16 @@ RSpec.describe Spikard::Query do
         "/items",
         /must state one type/
       ],
+      "an array of nullable items" => [
+        {limit: described_class.new(schema: {type: "array", items: {type: %w[integer null]}})},
+        "/items",
+        /must state one type/
+      ],
+      "a composed schema whose default is a number" => [
+        {limit: described_class.new(default: 10, schema: {allOf: [{minimum: 1}]})},
+        "/items",
+        /must state the type of the default/
+      ],
       "a composed schema of numbers" => [
         {limit: described_class.new(schema: {anyOf: [{type: "integer"}, {type: "null"}]})},
         "/items",
@@ -120,6 +130,16 @@ RSpec.describe Spikard::Query do
     }.each do |form, (params, path, message)|
       it "rejects #{form}" do
         expect { bindings(params, path: path) }.to(raise_error(ArgumentError, message))
+      end
+    end
+
+    {
+      "an allOf with a member that allows text only" => {allOf: [{type: "string"}, {type: %w[string integer]}]},
+      "a $ref among annotation data" => {:type => "string", "x-metadata" => {"$ref" => "#literal"}},
+      "an array of integers" => {type: "array", items: {type: "integer"}}
+    }.each do |form, schema|
+      it "accepts #{form}" do
+        expect { bindings({limit: described_class.new(schema: schema)}, path: "/items") }.not_to(raise_error)
       end
     end
   end

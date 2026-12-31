@@ -127,7 +127,8 @@ For example, `app.get("/items", params: { limit: Spikard::Query.new(default: 10)
 each value against `schema`, a JSON Schema, and a request that does not match it, or that lacks a value without a
 default, gets a 422 response. The value is converted to the `type` of the schema. Without a `type`, the type of a
 static `default` applies (integer, number, boolean or array), and otherwise the value is a string. The values of an
-`enum` or a `const` give the type when they share one. Only a query value can be an array, and a parameter schema cannot
+`enum` or a `const` give the type when they share one. A schema with `anyOf`, `oneOf`, `allOf` or `$ref` must state
+the `type` of a default that is not a string. Only a query value can be an array, and a parameter schema cannot
 use a local `$ref`. A `default_factory`
 runs for each request that has no value, and a default is not checked against the schema. The Ruby default of a keyword
 makes it optional. A header alias cannot contain `_`, two keywords cannot read values of one name, and the schema of a

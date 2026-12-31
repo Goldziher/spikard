@@ -194,11 +194,15 @@ module Spikard
       schema = schema.transform_keys(&:to_s)
       type = schema["type"]
       return !(type.map(&:to_s) - TEXT_TYPES).empty? if type.is_a?(Array)
+      return needs_unsupported_conversion?(schema["items"]) if type == "array"
       return false if type
 
       # A listed type is added when the values share one, so these values are of several types.
       listed = schema.key?("const") ? [schema["const"]] : Array(schema["enum"])
       return true if listed.compact.any? { |value| default_type(value) != "string" }
+
+      # Each member of an +allOf+ applies, so one that allows text only leaves nothing to convert.
+      return false if Array(schema["allOf"]).grep(Hash).any? { |member| text_only?(member) }
 
       COMPOSING_KEYWORDS.any? do |keyword|
         Array(schema[keyword]).grep(Hash).any? do |member|
@@ -208,7 +212,12 @@ module Spikard
       end
     end
 
-    # Looks for a local +$ref+ where a subschema can stand. Annotations and literal values are data.
+    def self.text_only?(schema)
+      types = Array(schema.transform_keys(&:to_s)["type"]).map(&:to_s)
+      !types.empty? && (types - TEXT_TYPES).empty?
+    end
+
+    # Looks for a local +$ref+ where a subschema can stand. Every other keyword holds data.
     def self.local_reference?(node)
       case node
       when Array then node.any? { |item| local_reference?(item) }
@@ -216,9 +225,9 @@ module Spikard
         node.any? do |key, value|
           case key.to_s
           when "$ref" then value.to_s.start_with?("#")
-          when *LITERAL_KEYWORDS then false
+          when *SUBSCHEMA_KEYWORDS then local_reference?(value)
           when *NAMED_SCHEMA_KEYWORDS then value.is_a?(Hash) && local_reference?(value.values)
-          else local_reference?(value)
+          else false
           end
         end
       else false
@@ -244,10 +253,17 @@ module Spikard
 
         raise ArgumentError, "#{name}: the schema of a path parameter with a converter must state its type"
       end
-      return schema if COMPOSING_KEYWORDS.any? { |keyword| schema.key?(keyword) }
+      return composed_schema(name, param, schema) if COMPOSING_KEYWORDS.any? { |keyword| schema.key?(keyword) }
       return with_listed_type(schema) if schema.key?("enum") || schema.key?("const")
 
       schema.merge("type" => default_type(param.default))
+    end
+
+    # A +type+ beside +anyOf+ and the like could refuse values that a member allows, so none is added.
+    def self.composed_schema(name, param, schema)
+      return schema if default_type(param.default) == "string"
+
+      raise ArgumentError, "#{name}: the schema must state the type of the default"
     end
 
     # The values of an +enum+ or a +const+ decide the type that the text is converted to, when they share one.
@@ -287,7 +303,10 @@ module Spikard
     SPECIAL_PARAM_NAMES = Set.new(%w[self]).freeze
     COMPOSING_KEYWORDS = %w[anyOf oneOf allOf $ref].freeze
     TEXT_TYPES = %w[string null].freeze
-    LITERAL_KEYWORDS = %w[const default enum example examples].freeze
-    NAMED_SCHEMA_KEYWORDS = %w[properties patternProperties dependentSchemas $defs definitions].freeze
+    SUBSCHEMA_KEYWORDS = %w[
+      additionalItems additionalProperties allOf anyOf contains contentSchema else if items not oneOf prefixItems
+      propertyNames then unevaluatedItems unevaluatedProperties
+    ].freeze
+    NAMED_SCHEMA_KEYWORDS = %w[properties patternProperties dependentSchemas dependencies $defs definitions].freeze
   end
 end
