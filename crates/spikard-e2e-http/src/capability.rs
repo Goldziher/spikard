@@ -137,13 +137,13 @@ pub fn drives(language: &str, capability: Capability) -> bool {
         | Capability::Compression
         | Capability::Cors
         | Capability::JwtAuth
+        | Capability::ParamsSchema
         | Capability::RateLimit
         | Capability::RequestId
+        | Capability::RequestSchema
         | Capability::RequestTimeout
         | Capability::ServeHttp => true,
-        // `RouteBuilder.java` hands these documents to a native handle that takes a pointer. ~keep
-        Capability::ParamsSchema | Capability::RequestSchema => language != "java",
-        Capability::FileParams => !matches!(language, "java" | "python"),
+        Capability::FileParams => language != "python",
         // The public `App` of the Python binding derives everything from the handler's signature. ~keep
         Capability::ParamConstraints | Capability::RawRequest => language != "python",
         Capability::ValidatedParams => language != "elixir",

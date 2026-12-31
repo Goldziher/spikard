@@ -12,8 +12,9 @@ publish = false
 alef = "1.5.0"
 anyhow = "1"
 heck = "0.5"
-minijinja = "3"
+minijinja = { version = "3", features = ["serde"] }
 serde = { version = "1.0", features = ["derive"] }
+spikard-core.workspace = true
 toml = "1.2"
 tracing = "0.1"
 

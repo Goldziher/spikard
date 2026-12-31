@@ -3,6 +3,8 @@
 import entry from "./entry.cjs";
 
 export const App = entry.App;
+export const ProblemCode = entry.ProblemCode;
+export const problemCodeDetails = entry.problemCodeDetails;
 export const FrameOptions = entry.FrameOptions;
 export const GraphQLRouteConfig = entry.GraphQLRouteConfig;
 export const JwtAlgorithm = entry.JwtAlgorithm;

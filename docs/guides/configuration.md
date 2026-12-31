@@ -73,7 +73,10 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 - `stream_idle_timeout_ms` – how long a response stream, an SSE stream or a WebSocket connection may stay silent. Then
   it closes. Keep-alive comments, pings and pongs do not count. A connection also closes when the client takes no data of
   a response for that long
-- `max_connections` – how many connections may be open at the same time. Further ones wait
+- `max_connections` – how many connections may be open at the same time, 20,000 by default. A further client is not
+  refused: the server does not accept its connection until another one closes, so it waits in the backlog of the
+  operating system. A WebSocket or SSE connection counts for as long as it is open. `0` turns the limit off. The limit of
+  the process on open files, which `ulimit -n` shows, applies too and is often lower
 - `shutdown_timeout_ms` – how long a stop waits for open requests and background tasks. Then it aborts them. See
   [Stopping a server](../concepts/runtime.md#stopping-a-server)
 - `stop_accept_window_ms` – how long the server accepts connections after it was told to stop. Use it behind a load
@@ -97,7 +100,7 @@ A limit that you do not set has its default, and `0` turns it off:
 | `response_headers_timeout_ms` | 30,000 |
 | `stream_idle_timeout_ms` | 60,000 |
 | `shutdown_timeout_ms` | 30,000 |
-| `max_connections` | no limit |
+| `max_connections` | 20,000 |
 | `stop_accept_window_ms` | 0, or 1,000 with `health` |
 
 `ServerConfig::development()` has larger limits, sends the cause of a failure to the client and logs a warning at startup.
@@ -128,8 +131,21 @@ Spikard parses a body as multipart only when its `Content-Type` is `multipart/fo
 | `send_buffer` | 64 messages that wait for a slow client | not valid |
 | `ping_interval_ms` | 30,000 | no pings |
 | `max_connections` | 10,000; one more answers 503 | no limit |
-| `allowed_origins` | the CORS policy of the route, or the same origin if there is none | |
+| `allowed_origins` | the origins that the CORS policy of the route lists, else the same origin | |
 | `subprotocols` | none | |
+
+A browser does not apply CORS to a WebSocket handshake, so the server checks the `Origin` header itself. With
+`allowed_origins` set, only the listed origins connect, and `"*"` accepts every page. Without it:
+
+| CORS policy of the route | A handshake of a page is accepted from |
+| --- | --- |
+| Lists origins | the listed origins. List the origin of the server too, if its pages connect |
+| Has `*` | the origin of the server only |
+| None | the origin of the server only |
+
+A wildcard CORS policy does not open the socket. To accept every page, set `allowed_origins: ["*"]` in `websocket` or on
+the route. A handshake without an `Origin` header, which no browser sends, is always accepted. A refused one answers 403
+`origin_not_allowed`.
 
 | Setting of `sse` | Default | `0` |
 | --- | --- | --- |
@@ -157,6 +173,12 @@ Pings and keep-alive comments do not reset `stream_idle_timeout_ms`.
   `/asyncapi.json`, `/rpc`, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. With `jwt_auth` or
   `api_key_auth` set there, each of them needs credentials. To keep a route open, list it in
   [`public_routes`](../concepts/middleware.md#public-routes)
+
+## JSON-RPC endpoint
+
+With `jsonrpc` set, `POST /rpc` answers JSON-RPC 2.0 calls; `endpoint_path` changes the path. A request must have the
+`Content-Type` `application/json`, with or without parameters such as `charset=utf-8`. A request with another content
+type, or with none, answers 415 `unsupported_media_type`, and no method runs.
 
 ## Request spans
 
@@ -231,7 +253,14 @@ the limit gets a `429` problem document with a `Retry-After` header.
 | `period_ms` | Length of the period in milliseconds | 1000 |
 | `burst` | Requests that one key may send at once | the value of `requests` |
 | `key` | `client_address` for one bucket per client, or `global` for one bucket in total | `client_address` |
-| `max_keys` | Client addresses tracked at the same time | 100,000 |
+| `max_keys` | Clients tracked at the same time | 100,000 |
+| `ipv6_prefix_length` | Leading bits of an IPv6 address that name the client, from 1 to 128 | 64 |
+
+An IPv6 client normally has a whole /64 network, so all addresses of one `ipv6_prefix_length` prefix share a bucket.
+Set `128` for one bucket per address, or a shorter prefix such as `56` when one client holds several /64 networks. IPv4
+addresses are not grouped, and an IPv4-mapped IPv6 address such as `::ffff:192.0.2.1` counts as its IPv4 address. The
+rule applies to the peer and to the address that a trusted proxy names. A length outside 1 to 128 stops the server from
+starting.
 
 The bucket refills evenly: with 100 requests per 1000 ms, one request becomes available every 10 ms. Each server process
 counts on its own.

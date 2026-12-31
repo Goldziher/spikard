@@ -44,14 +44,12 @@ public class Routes internal constructor(
     /**
      * Registers [handler] for [method] and [path].
      *
-     * @throws IllegalStateException if the server rejects the route
+     * @throws IllegalStateException if the server rejects the route, with the reason in its message
      */
     public fun route(method: Method, path: String, options: RouteOptions = { this }, handler: RouteHandler) {
-        val status =
-            RouteBuilder.create(method, path).use { initial ->
-                initial.options().use { builder -> app.registerAppRoute(blockingHandler(context, handler), builder) }
-            }
-        check(status == 0) { "the server rejected the route $method $path" }
+        RouteBuilder.create(method, path).use { initial ->
+            initial.options().use { builder -> app.registerAppRoute(blockingHandler(context, handler), builder) }
+        }
     }
 }
 

@@ -3,6 +3,8 @@
 import entry from "./entry.cjs";
 
 export const App = entry.App;
+export const ProblemCode = entry.ProblemCode;
+export const problemCodeDetails = entry.problemCodeDetails;
 {% for name in values %}
 export const {{ name }} = entry.{{ name }};
 {% endfor %}

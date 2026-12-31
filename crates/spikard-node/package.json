@@ -29,6 +29,8 @@
     "entry.cjs",
     "entry.d.ts",
     "entry.mjs",
+    "problem-code.cjs",
+    "problem-code.d.ts",
     "index.js",
     "binding.cjs",
     "index.d.ts",

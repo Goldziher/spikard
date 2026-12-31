@@ -112,6 +112,7 @@ nuget = "win-arm64"
 # matrix_names: matrix keys whose value is one of the target's names.
 # runtimes: the language versions supported. artifact_runtimes: the versions that get their own artifact, listed
 #   on the matrix axis `runtime_key`.
+# package_job: the job that puts the artifacts of all `artifact_runtimes` of a target into one package.
 # published_test: the job in test-published-packages.yaml that installs the package, with the matrix axis that lists
 #   every version in `runtimes`, or the tool whose version in mise.toml is the one tested.
 # glibc: the glibc version the Linux glibc packages are linked against, which is the oldest one they load on.
@@ -144,7 +145,10 @@ matrix_names = { gem_platform = "gem" }
 runtimes = ["3.3", "3.4", "4.0"]
 published_test = { job = "test-ruby", axis = "ruby-version" }
 glibc = "2.36"
-note = "The platform gems hold a Ruby 4.0 extension. Ruby 3.3 and 3.4 install the source gem, which needs Rust."
+# ~keep Each platform gem holds one extension for each of these; package_job puts them together.
+artifact_runtimes = ["3.3", "3.4", "4.0"]
+runtime_key = "ruby"
+package_job = "package-ruby"
 
 [bindings.php]
 label = "PHP"

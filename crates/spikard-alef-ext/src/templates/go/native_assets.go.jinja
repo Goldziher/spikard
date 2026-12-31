@@ -1,7 +1,17 @@
 package main
 
 import (
+	"bytes"
+	"debug/elf"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -31,4 +41,136 @@ func requirePublishedPlatform(platform string) error {
 		"no prebuilt native library for platform %q (published: %s); build %s from source and set CGO_LDFLAGS",
 		platform, strings.Join(publishedPlatforms, ", "), ffiLibName,
 	)
+}
+
+// systemBinaries are dynamically linked programs of the running system.
+var systemBinaries = []string{"/bin/sh", "/usr/bin/env"}
+
+// hostUsesMusl reports whether the running system uses musl. The ELF interpreter of a system
+// binary names its C library. An installed loader file does not: a glibc system can have the musl
+// package too. ldd is asked only when no system binary names an interpreter.
+func hostUsesMusl() bool {
+	for _, path := range systemBinaries {
+		if interpreter := elfInterpreter(path); interpreter != "" {
+			return strings.HasPrefix(filepath.Base(interpreter), "ld-musl-")
+		}
+	}
+	out, _ := exec.Command("ldd", "--version").CombinedOutput()
+	return strings.Contains(strings.ToLower(string(out)), "musl")
+}
+
+// elfInterpreter returns the program interpreter of an ELF file, or "" when it has none.
+func elfInterpreter(path string) string {
+	object, err := elf.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer object.Close()
+	for _, segment := range object.Progs {
+		if segment.Type != elf.PT_INTERP {
+			continue
+		}
+		name, err := io.ReadAll(segment.Open())
+		if err != nil {
+			return ""
+		}
+		return string(bytes.TrimRight(name, "\x00"))
+	}
+	return ""
+}
+
+// installNativeLibrary publishes the files of a verified archive in cacheDir. An interrupted run
+// leaves no library there, because the files are extracted into a private directory first.
+func installNativeLibrary(archive io.Reader, cacheDir, link string) error {
+	if runtime.GOOS == "linux" && link == "dynamic" {
+		// Stages inside cacheDir, which is also the publication lock.
+		if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+			return fmt.Errorf("mkdir %s: %w", cacheDir, err)
+		}
+		return installLinuxDynamic(archive, cacheDir)
+	}
+	return installByRename(archive, cacheDir, link)
+}
+
+// installByRename extracts into a directory next to cacheDir and renames it when all files are complete.
+func installByRename(archive io.Reader, cacheDir, link string) error {
+	parent := filepath.Dir(cacheDir)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", parent, err)
+	}
+	stage, err := os.MkdirTemp(parent, ".install-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	if err := os.Chmod(stage, 0o755); err != nil {
+		return err
+	}
+	if err := extractTarGz(archive, stage); err != nil {
+		return err
+	}
+	if err := verifyNativeLibrary(stage, link); err != nil {
+		return err
+	}
+	return publishDirectory(stage, cacheDir)
+}
+
+// publishDirectory makes dest hold the files of stage. One lock covers the whole replacement, so
+// concurrent runs cannot interleave their renames.
+func publishDirectory(stage, dest string) (err error) {
+	// The lock is next to dest: dest is renamed here, and Windows cannot rename a directory that
+	// holds an open file. It stays in place, so that all runs lock the same file.
+	lock := dest + ".lock"
+	if err := os.MkdirAll(lock, 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", lock, err)
+	}
+	release, err := lockLinuxPublication(lock)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if releaseErr := release(); releaseErr != nil {
+			err = errors.Join(err, fmt.Errorf("release native publication lock: %w", releaseErr))
+		}
+	}()
+	// Another run can have published these files. Its caller reads dest without the lock, so dest
+	// must not be moved again.
+	if sameFiles(stage, dest) {
+		return nil
+	}
+	if os.Rename(stage, dest) == nil {
+		return nil
+	}
+	previous := stage + ".previous"
+	if err := os.Rename(dest, previous); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("replace %s: %w", dest, err)
+	}
+	defer os.RemoveAll(previous)
+	if err := os.Rename(stage, dest); err != nil {
+		// Best effort: a failed replacement keeps the earlier cache. There may be none.
+		_ = os.Rename(previous, dest)
+		return fmt.Errorf("publish %s: %w", dest, err)
+	}
+	return nil
+}
+
+// sameFiles reports whether two directories hold the same file names with the same content.
+func sameFiles(first, second string) bool {
+	firstFiles, firstErr := readFiles(first)
+	secondFiles, secondErr := readFiles(second)
+	return firstErr == nil && secondErr == nil && maps.EqualFunc(firstFiles, secondFiles, bytes.Equal)
+}
+
+// readFiles returns the content of every file below dir, by its path relative to dir.
+func readFiles(dir string) (map[string][]byte, error) {
+	root := os.DirFS(dir)
+	files := map[string][]byte{}
+	err := fs.WalkDir(root, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		files[name], err = fs.ReadFile(root, name)
+		return err
+	})
+	return files, err
 }

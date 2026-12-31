@@ -29,12 +29,25 @@ public final class ExampleServer implements AutoCloseable {
     /** Sends one request without a body. */
     public HttpResponse<String> request(final String method, final String path)
             throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + server.address().getPort() + path))
-                .timeout(REQUEST_TIMEOUT)
-                .method(method, HttpRequest.BodyPublishers.noBody())
-                .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return send(builder(path).method(method, HttpRequest.BodyPublishers.noBody()));
+    }
+
+    /** Sends one request with a JSON body. */
+    public HttpResponse<String> request(final String method, final String path, final String body)
+            throws IOException, InterruptedException {
+        return send(builder(path)
+                .header("content-type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(body)));
+    }
+
+    private HttpRequest.Builder builder(final String path) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.address().getPort() + path))
+                .timeout(REQUEST_TIMEOUT);
+    }
+
+    private HttpResponse<String> send(final HttpRequest.Builder request)
+            throws IOException, InterruptedException {
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     /** Decodes the body of a response. */
