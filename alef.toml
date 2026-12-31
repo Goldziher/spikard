@@ -1624,8 +1624,8 @@ The server stops with its supervisor and not on a signal, whatever `handle_signa
 Run the HTTP server until it stops.
 
 Returns `:ok` after SIGINT or SIGTERM, when `handle_signals` of `Spikard.ServerConfig` is set. Returns
-`{:error, reason}` when the server cannot start or fails. Raises `ErlangError` when an option of the
-server configuration is invalid; the message names the option.
+`{:error, reason}` when the server cannot start or fails. Raises `ArgumentError` when an option of the
+server configuration is unknown or invalid; the message names the option.
 
 When the calling process dies, the server closes its port and waits up to 30 seconds for the open
 requests before it ends them.
