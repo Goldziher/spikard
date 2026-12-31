@@ -1624,8 +1624,9 @@ The server stops with its supervisor and not on a signal, whatever `handle_signa
 Run the HTTP server until it stops.
 
 Returns `:ok` after SIGINT or SIGTERM, when `handle_signals` of `Spikard.ServerConfig` is set. Returns
-`{:error, reason}` when the server cannot start or fails. Raises `ArgumentError` when an option of the
-server configuration is unknown or invalid; the message names the option.
+`{:error, reason}` when the server cannot start or fails, also when it refuses a configuration value, such
+as a `trusted_proxies` entry that is not an address. Raises `ArgumentError` when the server configuration
+has an unknown option or a value of the wrong type; the message names the option.
 
 When the calling process dies, the server closes its port and waits up to 30 seconds for the open
 requests before it ends them.
@@ -3595,7 +3596,8 @@ package_name = "Spikard"
 min_macos_version = "13.0"
 min_ios_version = "16.0"
 # The core rejects unknown keys of these types. Without this list alef makes their Swift decoders strict too, and
-# gives each type that Swift cannot express strictly an opaque handle instead of a struct. Rust still checks the keys. ~keep
+# gives each type that Swift cannot express strictly an opaque handle instead of a struct. The Swift `...FromJson`
+# helpers of these types therefore ignore unknown keys. ~keep
 lenient_serde_types = [
   "AsyncApiConfig",
   "BackgroundTaskConfig",
