@@ -1,7 +1,7 @@
 # Hello world
 
 > [!WARNING]
-> This program does not work with the current source. See [C# examples](../README.md).
+> This program does not work with the published 0.18 package. See [C# examples](../README.md).
 
 One route that reads a path parameter and returns JSON.
 

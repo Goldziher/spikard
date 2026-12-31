@@ -13,8 +13,13 @@ namespace Spikard;
 /// </summary>
 /// <remarks>
 /// A handler that throws a <see cref="SpikardHttpException"/> answers with its problem. Any other
-/// exception answers with a 500 problem that does not carry the message. The token of a handler is
-/// cancelled when the client disconnects or the request times out. An App is safe for concurrent use.
+/// exception answers with a 500 problem that does not carry the message, and is written to
+/// <see cref="System.Diagnostics.Trace"/>. An App is safe for concurrent use.
+/// <para>
+/// Each request in flight holds a thread of the native library until the task of its handler ends. The
+/// library does not report that a client disconnected or that a request timed out, so the token of a
+/// handler is cancelled only once the server has stopped and can no longer send its response.
+/// </para>
 /// </remarks>
 public sealed class App : IAsyncDisposable
 {
@@ -37,6 +42,7 @@ public sealed class App : IAsyncDisposable
     private const int MaxAddressBytes = 128;
 
     private readonly Lock _gate = new();
+    private readonly CancellationTokenSource _stopped = new();
     private AppHandle? _app;
     private ulong _server;
     private Task? _start;
@@ -103,10 +109,16 @@ public sealed class App : IAsyncDisposable
     public unsafe App Route(RouteBuilder builder, Func<Request, CancellationToken, Task<Response>> handler)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return Register(handler, (app, context) =>
+        // The library does not say which path a builder has.
+        return Register(handler, route: null, (app, context) =>
         {
             var code = NativeMethods.spikard_app_register_route(
-                app, builder.Handle, HandlerBridge.HandleCallback, context, HandlerBridge.ReleaseCallback);
+                app,
+                HandlerBridge.HandleCallback,
+                HandlerBridge.FreeResponseCallback,
+                context,
+                HandlerBridge.ReleaseCallback,
+                builder.Handle);
             GC.KeepAlive(builder);
             return code;
         });
@@ -121,8 +133,13 @@ public sealed class App : IAsyncDisposable
     public unsafe App {{ route.method }}(string path, Func<Request, CancellationToken, Task<Response>> handler)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return Register(handler, (app, context) => NativeMethods.spikard_app_{{ route.name }}(
-            app, path, HandlerBridge.HandleCallback, context, HandlerBridge.ReleaseCallback));
+        return Register(handler, path, (app, context) => NativeMethods.spikard_app_{{ route.name }}(
+            app,
+            HandlerBridge.HandleCallback,
+            HandlerBridge.FreeResponseCallback,
+            context,
+            HandlerBridge.ReleaseCallback,
+            path));
     }
 
     /// <inheritdoc cref="{{ route.method }}(string, Func{Request, CancellationToken, Task{Response}})"/>
@@ -232,13 +249,16 @@ public sealed class App : IAsyncDisposable
         return (request, _) => Task.FromResult(handler(request));
     }
 
-    private App Register(Func<Request, CancellationToken, Task<Response>> handler, Func<ulong, nint, int> call)
+    private App Register(
+        Func<Request, CancellationToken, Task<Response>> handler,
+        string? route,
+        Func<ulong, nint, int> call)
     {
         ArgumentNullException.ThrowIfNull(handler);
         lock (_gate)
         {
             var app = OpenApp();
-            var context = HandlerBridge.Add(handler);
+            var context = HandlerBridge.Add(handler, route, _stopped.Token);
             try
             {
                 if (call(app.Value, context) != 0)
@@ -308,6 +328,8 @@ public sealed class App : IAsyncDisposable
             return;
         }
         var error = await Task.Run(Stop).ConfigureAwait(false);
+        // No response can be sent any more. The callbacks on the token run on the thread pool.
+        _ = _stopped.CancelAsync();
         if (_end is { } end)
         {
             await end.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);

@@ -1,7 +1,7 @@
 # Testing
 
 > [!WARNING]
-> This program does not work with the current source. See [C# examples](../README.md).
+> This program does not work with the published 0.18 package. See [C# examples](../README.md).
 
 The logic is a method of a record, because a test cannot create a `Request`. A second test serves the app on a free port.
 Both are in `../tests/TestingTests.cs`.
