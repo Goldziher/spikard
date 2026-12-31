@@ -2,19 +2,24 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, test } from "vitest";
+import { API_KEY, JWT_SECRET } from "./credentials.mjs";
 
 const SERVER = fileURLToPath(new URL("server.mjs", import.meta.url));
 const ATTEMPTS = 100;
 const RETRY_MS = 200;
+const EXPIRY_SECONDS = 600;
 
-let server;
+const servers = [];
 let url;
+/** The servers that set their authentication in `app.config`, by the name of the setting. */
+const configured = {};
 
 /** The environment of a server process. SPIKARD_SERVER_PORT would override the configured port. */
 const serverEnv = () => {
@@ -31,27 +36,38 @@ const freePort = async () => {
   return port;
 };
 
-beforeAll(async () => {
+/** Start `server.mjs` with `args` after the port, and return its base URL. */
+const startServer = async (...args) => {
   const port = await freePort();
-  url = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, [SERVER, String(port)], { env: serverEnv(), stdio: "inherit" });
+  const base = `http://127.0.0.1:${port}`;
+  const server = spawn(process.execPath, [SERVER, String(port), ...args], { env: serverEnv(), stdio: "inherit" });
+  servers.push(server);
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     assert.equal(server.exitCode, null, "the server exited before it accepted a connection");
     try {
-      await fetch(`${url}/teapot`);
-      return;
+      await fetch(`${base}/calls`);
+      return base;
     } catch {
       await sleep(RETRY_MS);
     }
   }
-  assert.fail(`no server at ${url}`);
+  assert.fail(`no server at ${base}`);
+};
+
+beforeAll(async () => {
+  url = await startServer();
+  for (const setting of ["jwtAuth", "apiKeyAuth"]) {
+    configured[setting] = await startServer(setting);
+  }
 });
 
 afterAll(async () => {
-  if (server?.exitCode === null) {
-    const exited = once(server, "exit");
-    server.kill("SIGKILL");
-    await exited;
+  for (const server of servers) {
+    if (server.exitCode === null) {
+      const exited = once(server, "exit");
+      server.kill("SIGKILL");
+      await exited;
+    }
   }
 });
 
@@ -130,6 +146,15 @@ test("a DELETE body is validated and reaches the handler", async () => {
   assert.deepEqual(await errorLocations(rejected), [["body", "reason"]]);
 });
 
+test("an unknown key of the server configuration is a TypeError before the server listens", () => {
+  const { App } = createRequire(import.meta.url)("../entry.cjs");
+
+  assert.throws(() => new App().config({ compression: { gzipp: true } }), {
+    name: "TypeError",
+    message: /unknown server settings: compression\.gzipp/,
+  });
+});
+
 test("the native module has every name the package entry exports", () => {
   const entry = createRequire(import.meta.url)("../entry.cjs");
   const names = Object.keys(entry);
@@ -163,4 +188,60 @@ test("a handler that throws or rejects gives a fixed problem and the server keep
     assert.doesNotMatch(await failed.text(), /refused/);
     assert.equal((await fetch(`${url}/items/7`)).status, 200);
   }
+});
+
+const encode = (part) => Buffer.from(JSON.stringify(part)).toString("base64url");
+
+const bearer = (secret, ...roles) => {
+  const claims = { sub: "tester", exp: Math.floor(Date.now() / 1000) + EXPIRY_SECONDS, roles };
+  const signed = `${encode({ alg: "HS256", typ: "JWT" })}.${encode(claims)}`;
+  return { authorization: `Bearer ${signed}.${createHmac("sha256", secret).update(signed).digest("base64url")}` };
+};
+
+const protectedCalls = async (base) => (await (await fetch(`${base}/calls`)).json()).calls;
+
+/** Send each case in turn. The protected handler must run for a 200 and for no other status. */
+const assertAccess = async (base, path, cases) => {
+  for (const [name, headers, status] of cases) {
+    const before = await protectedCalls(base);
+    const response = await fetch(base + path, { headers });
+    assert.equal(response.status, status, `${path}: ${name}`);
+    assert.equal(await protectedCalls(base), before + (status === 200 ? 1 : 0), `${path}: ${name}`);
+  }
+};
+
+const jwtCases = () => [
+  ["no token", {}, 401],
+  ["a token with a wrong signature", bearer("another-secret-of-at-least-32-bytes"), 401],
+  ["a valid token", bearer(JWT_SECRET), 200],
+];
+
+const apiKeyCases = () => [
+  ["no key", {}, 401],
+  ["a wrong key", { "x-api-key": "wrong" }, 401],
+  ["the right key", { "x-api-key": API_KEY }, 200],
+];
+
+test("a route with jwtAuth needs a valid token", async () => {
+  await assertAccess(url, "/jwt", jwtCases());
+});
+
+test("a route with apiKeyAuth needs the key", async () => {
+  await assertAccess(url, "/api-key", apiKeyCases());
+});
+
+test("a route with authorization refuses a valid token without the role", async () => {
+  await assertAccess(url, "/admin", [
+    ["no token", {}, 401],
+    ["a token without the role", bearer(JWT_SECRET, "member"), 403],
+    ["a token with the role", bearer(JWT_SECRET, "admin"), 200],
+  ]);
+});
+
+test("jwtAuth in the server configuration needs a valid token", async () => {
+  await assertAccess(configured.jwtAuth, "/protected", jwtCases());
+});
+
+test("apiKeyAuth in the server configuration needs the key", async () => {
+  await assertAccess(configured.apiKeyAuth, "/protected", apiKeyCases());
 });

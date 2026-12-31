@@ -76,25 +76,118 @@ impl ReportBudget {
     }
 }
 
-/// The first `entries`, as many as a report takes. `input` then gives each its rejected value.
+/// What the validator rejected, before it is copied into an entry.
+pub enum Rejected<'a> {
+    /// A value of the data.
+    Json(&'a Value),
+    /// A string of the request, as it was received.
+    Text(&'a str),
+}
+
+impl Rejected<'_> {
+    fn to_value(&self) -> Value {
+        match *self {
+            Self::Json(value) => value.clone(),
+            Self::Text(text) => Value::String(text.to_string()),
+        }
+    }
+
+    /// The value, or `null` if it does not fit in `budget`.
+    fn copy_within(&self, budget: &mut ReportBudget) -> Value {
+        match *self {
+            Self::Json(value) => budget.copy(value),
+            Self::Text(text) if budget.charge(text) => self.to_value(),
+            Self::Text(_) => Value::Null,
+        }
+    }
+}
+
+// The functions below take an upper bound of a compact JSON length from `room`, and return `false` if it is not
+// enough. They read the length of a string instead of escaping it, which makes them much cheaper than measuring. ~keep
+
+/// The most bytes of an entry and its comma without its strings, `input` and `ctx`.
+const ENTRY_BYTES: usize = 64;
+
+fn take(room: &mut usize, bytes: usize) -> bool {
+    room.checked_sub(bytes).map(|rest| *room = rest).is_some()
+}
+
+fn take_text(text: &str, room: &mut usize) -> bool {
+    // A byte takes at most six, as in `\u0001`. The quotes and a separator are three more. ~keep
+    take(room, text.len().saturating_mul(6).saturating_add(3))
+}
+
+fn take_value(value: &Value, room: &mut usize) -> bool {
+    match value {
+        Value::Null | Value::Bool(_) => take(room, 6),
+        // A number is short to write, and its length has no bound if `serde_json` keeps its digits. ~keep
+        Value::Number(number) => json_len_within(number, *room).is_some_and(|length| take(room, length + 1)),
+        Value::String(text) => take_text(text, room),
+        Value::Array(items) => take(room, 3) && items.iter().all(|item| take_value(item, room)),
+        Value::Object(members) => {
+            take(room, 3)
+                && members
+                    .iter()
+                    .all(|(name, member)| take_text(name, room) && take_value(member, room))
+        }
+    }
+}
+
+fn take_entry(detail: &ValidationErrorDetail, room: &mut usize) -> bool {
+    take(room, ENTRY_BYTES)
+        && take_text(&detail.error_type, room)
+        && detail.loc.iter().all(|name| take_text(name, room))
+        && take_text(&detail.msg, room)
+        && take_value(&detail.input, room)
+        && detail.ctx.as_ref().is_none_or(|ctx| take_value(ctx, room))
+}
+
+/// The budget that is left after `entries`, all of which fit.
+fn measured<R>(entries: &[(ValidationErrorDetail, R)]) -> ReportBudget {
+    let mut budget = ReportBudget::new();
+    for (detail, _) in entries {
+        budget.admits(detail);
+    }
+    budget
+}
+
+/// The first `entries`, as many as a report takes. `rejected` then gives each its rejected value.
 ///
 /// The texts come first, so that a large rejected value does not displace the failures after it.
 pub fn bounded<R>(
     entries: impl IntoIterator<Item = (ValidationErrorDetail, R)>,
-    input: impl Fn(&R, &mut ReportBudget) -> Value,
+    rejected: impl Fn(&R) -> Rejected<'_>,
 ) -> Vec<ValidationErrorDetail> {
-    let mut budget = ReportBudget::new();
+    // Most reports are far below the limit. Nothing is measured while the upper bounds fit. ~keep
+    let mut room = MAX_REPORT_BYTES;
+    let mut budget = None;
     let mut admitted = Vec::new();
-    for (detail, rejected) in entries.into_iter().take(MAX_FAILURES) {
-        if !budget.admits(&detail) {
+    for (detail, source) in entries.into_iter().take(MAX_FAILURES) {
+        if budget.is_none() && !take_entry(&detail, &mut room) {
+            budget = Some(measured(&admitted));
+        }
+        if let Some(budget) = &mut budget
+            && !budget.admits(&detail)
+        {
             break;
         }
-        admitted.push((detail, rejected));
+        admitted.push((detail, source));
+    }
+    if budget.is_none()
+        && !admitted.iter().all(|(_, source)| match rejected(source) {
+            Rejected::Json(value) => take(&mut room, 1) && take_value(value, &mut room),
+            Rejected::Text(text) => take(&mut room, 1) && take_text(text, &mut room),
+        })
+    {
+        budget = Some(measured(&admitted));
     }
     admitted
         .into_iter()
-        .map(|(mut detail, rejected)| {
-            detail.input = input(&rejected, &mut budget);
+        .map(|(mut detail, source)| {
+            let value = rejected(&source);
+            detail.input = budget
+                .as_mut()
+                .map_or_else(|| value.to_value(), |budget| value.copy_within(budget));
             detail
         })
         .collect()
@@ -209,5 +302,42 @@ mod tests {
         assert!(budget.admits("x"));
         assert!(!budget.admits(&"x".repeat(MAX_REPORT_BYTES)));
         assert_eq!(budget.copy(&json!(1)), json!(1));
+    }
+
+    fn detail(msg: &str) -> ValidationErrorDetail {
+        ValidationErrorDetail {
+            error_type: "\u{1}".to_string(),
+            loc: vec!["body".to_string(), "\"quoted\"".to_string()],
+            msg: msg.to_string(),
+            input: Value::Null,
+            ctx: Some(json!({ "\n": [1.5e300, -9_223_372_036_854_775_808_i64, true, null, {}, []] })),
+        }
+    }
+
+    #[test]
+    fn the_upper_bound_of_an_entry_is_not_below_its_length() {
+        let entry = detail(&"\u{1}\u{e9}\\".repeat(50));
+        let mut room = MAX_REPORT_BYTES;
+        assert!(take_entry(&entry, &mut room));
+        let length = serde_json::to_string(&entry).expect("an entry serializes").len();
+        assert!(MAX_REPORT_BYTES - room > length);
+    }
+
+    #[test]
+    fn a_value_over_the_upper_bound_is_measured() {
+        // The upper bounds of these are over the limit, their lengths are not.
+        let text = "x".repeat(20 * 1_024);
+        let value = json!(text);
+        let entries = [
+            (detail("first"), (Some(text.as_str()), &value)),
+            (detail(&text), (None, &value)),
+            (detail("last"), (None, &value)),
+        ];
+        let errors = bounded(entries, |(raw, value)| {
+            raw.map_or(Rejected::Json(value), Rejected::Text)
+        });
+        let inputs: Vec<&Value> = errors.iter().map(|error| &error.input).collect();
+        // The third copy of the text does not fit beside the message.
+        assert_eq!(inputs, [&value, &value, &Value::Null]);
     }
 }

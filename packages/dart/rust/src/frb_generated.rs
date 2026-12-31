@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1432411570; // alef:dart-schema-salt original=1625720054
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1945572097; // alef:dart-schema-salt original=1625720054
 
 // Section: executor
 
@@ -3505,6 +3505,7 @@ const _: fn() = || {
         let _: Option<i64> = RateLimitConfig.burst;
         let _: crate::RateLimitKey = RateLimitConfig.key;
         let _: Option<i64> = RateLimitConfig.max_keys;
+        let _: Option<i64> = RateLimitConfig.ipv6_prefix_length;
     }
     {
         let RequestIdConfig = None::<crate::RequestIdConfig>.unwrap();
@@ -4884,12 +4885,14 @@ impl SseDecode for crate::RateLimitConfig {
         let mut var_burst = <Option<i64>>::sse_decode(deserializer);
         let mut var_key = <crate::RateLimitKey>::sse_decode(deserializer);
         let mut var_maxKeys = <Option<i64>>::sse_decode(deserializer);
+        let mut var_ipv6PrefixLength = <Option<i64>>::sse_decode(deserializer);
         return crate::RateLimitConfig {
             requests: var_requests,
             period_ms: var_periodMs,
             burst: var_burst,
             key: var_key,
             max_keys: var_maxKeys,
+            ipv6_prefix_length: var_ipv6PrefixLength,
         };
     }
 }
@@ -6258,6 +6261,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::RateLimitConfig> {
             self.0.burst.into_into_dart().into_dart(),
             self.0.key.into_into_dart().into_dart(),
             self.0.max_keys.into_into_dart().into_dart(),
+            self.0.ipv6_prefix_length.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -7641,6 +7645,7 @@ impl SseEncode for crate::RateLimitConfig {
         <Option<i64>>::sse_encode(self.burst, serializer);
         <crate::RateLimitKey>::sse_encode(self.key, serializer);
         <Option<i64>>::sse_encode(self.max_keys, serializer);
+        <Option<i64>>::sse_encode(self.ipv6_prefix_length, serializer);
     }
 }
 

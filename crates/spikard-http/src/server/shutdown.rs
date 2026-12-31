@@ -129,14 +129,10 @@ impl Shutdown {
         }
     }
 
+    /// Ask the server to end its open connections. The server cancels them itself, see [`expired`](Self::expired).
     pub(super) fn abort(&self) {
         self.stop();
         self.abort.cancel();
-    }
-
-    /// Cancelled when the open connections must end at once.
-    pub(super) const fn aborted(&self) -> &CancellationToken {
-        &self.abort
     }
 
     /// Ends `window` after the server was told to stop.

@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1432411570; // alef:dart-schema-salt original=1625720054
+  int get rustContentHash => -1945572097; // alef:dart-schema-salt original=1625720054
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -5219,14 +5219,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RateLimitConfig dco_decode_rate_limit_config(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return RateLimitConfig(
       requests: dco_decode_i_64(arr[0]),
       periodMs: dco_decode_u_64(arr[1]),
       burst: dco_decode_opt_box_autoadd_i_64(arr[2]),
       key: dco_decode_rate_limit_key(arr[3]),
       maxKeys: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      ipv6PrefixLength: dco_decode_opt_box_autoadd_i_64(arr[5]),
     );
   }
 
@@ -6944,12 +6945,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_burst = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_key = sse_decode_rate_limit_key(deserializer);
     var var_maxKeys = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_ipv6PrefixLength = sse_decode_opt_box_autoadd_i_64(deserializer);
     return RateLimitConfig(
       requests: var_requests,
       periodMs: var_periodMs,
       burst: var_burst,
       key: var_key,
       maxKeys: var_maxKeys,
+      ipv6PrefixLength: var_ipv6PrefixLength,
     );
   }
 
@@ -8688,6 +8691,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_i_64(self.burst, serializer);
     sse_encode_rate_limit_key(self.key, serializer);
     sse_encode_opt_box_autoadd_i_64(self.maxKeys, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.ipv6PrefixLength, serializer);
   }
 
   @protected

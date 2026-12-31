@@ -651,6 +651,7 @@ export interface RouteOptions<Body = unknown, Query = QueryParams, Params = Path
 #### RouteMiddleware
 
 Middleware and security settings of one route. Each overrides the server-wide setting.
+An unknown name or a value of another type is a `TypeError` when the route is registered.
 
 ```typescript
 export interface RouteMiddleware {
@@ -883,7 +884,7 @@ route<Query = QueryParams, Params = PathParams, Content = unknown>(
 
 #### App.config()
 
-Set the server configuration.
+Set the server configuration. An unknown setting or a value of another type is a `TypeError`.
 
 ```typescript
 config(config: ServerConfig): this
@@ -1624,8 +1625,9 @@ The server stops with its supervisor and not on a signal, whatever `handle_signa
 Run the HTTP server until it stops.
 
 Returns `:ok` after SIGINT or SIGTERM, when `handle_signals` of `Spikard.ServerConfig` is set. Returns
-`{:error, reason}` when the server cannot start or fails. Raises `ErlangError` when an option of the
-server configuration is invalid; the message names the option.
+`{:error, reason}` when the server cannot start or fails, also when it refuses a configuration value, such
+as a `trusted_proxies` entry that is not an address. Raises `ArgumentError` when the server configuration
+has an unknown option or a value of the wrong type; the message names the option.
 
 When the calling process dies, the server closes its port and waits up to 30 seconds for the open
 requests before it ends them.
@@ -3614,6 +3616,27 @@ module_name = "Spikard"
 package_name = "Spikard"
 min_macos_version = "13.0"
 min_ios_version = "16.0"
+# The core rejects unknown keys of these types. Without this list alef makes their Swift decoders strict too, and
+# gives each type that Swift cannot express strictly an opaque handle instead of a struct. The Swift `...FromJson`
+# helpers of these types therefore ignore unknown keys. ~keep
+lenient_serde_types = [
+  "AsyncApiConfig",
+  "BackgroundTaskConfig",
+  "CompressionConfig",
+  "ContactInfo",
+  "CorsConfig",
+  "HealthConfig",
+  "HstsConfig",
+  "JsonRpcConfig",
+  "LicenseInfo",
+  "OpenApiConfig",
+  "SecurityHeadersConfig",
+  "ServerConfig",
+  "ServerInfo",
+  "SseConfig",
+  "StaticFilesConfig",
+  "WebSocketConfig",
+]
 
 [crates.swift.extra_dependencies]
 spikard-core = { path = "../../../crates/spikard-core" }
