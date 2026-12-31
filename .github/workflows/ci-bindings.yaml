@@ -189,7 +189,7 @@ jobs:
   # ~keep take only the mock server from `native`.
   bindings:
     name: &binding-name >-
-      ${{ matrix.language }}${{ contains(fromJSON('["kotlin","kotlin-android","dart","zig","wasm"]'), matrix.language)
+      ${{ matrix.language }}${{ contains(fromJSON('["kotlin-android","dart","zig","wasm"]'), matrix.language)
       && ' (contract suite)' || '' }}
     needs: [changes, native]
     if: needs.changes.outputs.bindings == 'true'

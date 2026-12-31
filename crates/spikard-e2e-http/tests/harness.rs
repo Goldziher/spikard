@@ -389,6 +389,7 @@ fn every_harness_implements_the_behaviours_it_receives() {
             let spelled = [
                 format!("\"{kind}\":"),
                 format!("\"{kind}\" =>"),
+                format!("\"{kind}\" ->"),
                 format!("\"{kind}\"\n"),
                 format!("'{kind}':"),
                 format!("'{kind}' =>"),
@@ -648,6 +649,11 @@ fn harnesses_import_the_package_entry_point_only() {
             "import unconfigured.alef.*;\n",
             &["import static unconfigured.alef", "NativeLib", "java.lang.foreign"][..],
         ),
+        (
+            "kotlin",
+            "import unconfigured.alef.*\n",
+            &["NativeLib", "java.lang.foreign", "registerApp(", "Callable"][..],
+        ),
     ] {
         let code = harness_code(language);
         assert!(code.contains(import), "{language} harness lacks `{import}`");
@@ -836,7 +842,7 @@ fn python_leaves_out_parameters_its_app_cannot_declare() {
 }
 
 #[test]
-fn java_leaves_out_schemas_its_builder_cannot_take() {
+fn java_and_kotlin_leave_out_schemas_their_builder_cannot_take() {
     let gaps = Gaps::load().expect("gap list");
     let bare = sample_fixture(&json!({ "kind": "fixed" }));
     let with = |key: &str, value: Value| {
@@ -859,11 +865,13 @@ fn java_leaves_out_schemas_its_builder_cannot_take() {
         ),
     ] {
         let (groups, catalogue) = sample(&fixture);
-        let error = plan("java", &groups, &catalogue, &gaps).expect_err("the builder needs a native pointer");
-        assert!(
-            matches!(&error, HarnessError::UndeclaredGap { capability, .. } if *capability == missing),
-            "{error}"
-        );
+        for language in ["java", "kotlin"] {
+            let error = plan(language, &groups, &catalogue, &gaps).expect_err("the builder needs a native pointer");
+            assert!(
+                matches!(&error, HarnessError::UndeclaredGap { capability, .. } if *capability == missing),
+                "{language}: {error}"
+            );
+        }
         assert_eq!(
             plan("ruby", &groups, &catalogue, &gaps)
                 .expect("ruby takes it")
@@ -954,6 +962,7 @@ fn a_harness_exits_when_a_planned_route_is_not_registered() {
         ("elixir", "System.halt(1)"),
         ("go", "log.Fatalf(\"%d of %d routes are not registered\""),
         ("java", "System.exit(1);"),
+        ("kotlin", "exitProcess(1)"),
         ("node", "process.exit(1);"),
         ("php", "exit(1);"),
         ("python", "sys.exit("),
@@ -997,7 +1006,7 @@ fn mock_server_suites_are_labelled_as_contract_suites() {
     let gaps = Gaps::load().expect("gap list");
     let config =
         std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../alef.toml")).expect("alef.toml");
-    for language in ["dart", "kotlin", "kotlin_android", "wasm", "zig"] {
+    for language in ["dart", "kotlin_android", "wasm", "zig"] {
         assert!(gaps.is_contract_suite(language), "{language}");
         let name = gaps.suite_name(language);
         assert_eq!(name, format!("contract-{}", language.replace('_', "-")));
@@ -1014,7 +1023,7 @@ fn mock_server_suites_are_labelled_as_contract_suites() {
             "{language} e2e does not announce {name}"
         );
     }
-    for language in ["csharp", "php", "python"] {
+    for language in ["csharp", "kotlin", "php", "python"] {
         assert_eq!(gaps.suite_name(language), format!("e2e-{language}"));
     }
 }

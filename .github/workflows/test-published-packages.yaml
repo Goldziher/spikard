@@ -478,7 +478,7 @@ jobs:
         run: python3 scripts/ci/release/published_suite.py csharp "$VERSION"
 
   test-kotlin:
-    name: Contract test of the Kotlin package (${{ matrix.os }})
+    name: Real-binding test of the Kotlin package (${{ matrix.os }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.maven-kotlin == 'true' }}
     strategy:
