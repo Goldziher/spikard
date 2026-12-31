@@ -14,7 +14,7 @@ x-ai-rulez:
 
 ## Inputs today
 
-- OpenAPI: a document parsed with an OpenAPI 3.0 model. The documents Spikard itself emits are 3.1.0.
+- OpenAPI: a 3.0 or 3.1 document. The documents Spikard itself emits are 3.1.0.
 - AsyncAPI 3.0 with WebSocket or SSE channels.
 - OpenRPC 1.3.x for JSON-RPC 2.0 handlers.
 - GraphQL SDL or introspection JSON, Protobuf, and SQL queries annotated with `@http`.
