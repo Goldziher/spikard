@@ -1,6 +1,22 @@
 import { expect, test } from "vitest";
 import { start } from "../support.ts";
 
+// region: problem-codes
+import { ProblemCode } from "@spikard/node";
+
+/** Say what a client does about the `code` member of a problem document. */
+function nextStep(code: ProblemCode): string {
+  switch (code) {
+    case ProblemCode.ValidationError:
+      return "correct the listed fields";
+    case ProblemCode.RateLimited:
+      return "wait, then send the request again";
+    default:
+      return "report the failure";
+  }
+}
+// endregion
+
 async function post(body: string): Promise<Response> {
   const url = await start(import.meta.dirname);
   return fetch(`${url}/orders`, { method: "POST", headers: { "content-type": "application/json" }, body });
@@ -17,7 +33,9 @@ test("every invalid field is reported", async () => {
   const response = await post(JSON.stringify({ item: "", quantity: 0 }));
 
   expect(response.status).toBe(422);
-  expect(await response.json()).toMatchObject({
+  const problem = (await response.json()) as { code: ProblemCode };
+  expect(nextStep(problem.code)).toBe("correct the listed fields");
+  expect(problem).toMatchObject({
     title: "Request Validation Failed",
     detail: "2 validation errors in request",
     errors: expect.arrayContaining([

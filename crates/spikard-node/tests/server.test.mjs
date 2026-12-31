@@ -82,6 +82,15 @@ test("the core rejects a body that the derived schema excludes", async () => {
   }
 });
 
+test("the code of a 422 response is the exported problem code", async () => {
+  const { ProblemCode, problemCodeDetails } = createRequire(import.meta.url)("../entry.cjs");
+  const response = await postOrder({ sku: "a-1" });
+  const problem = await response.json();
+  assert.equal(problem.code, ProblemCode.ValidationError);
+  assert.equal(response.status, problemCodeDetails[ProblemCode.ValidationError].status);
+  assert.equal(problem.type, problemCodeDetails[ProblemCode.ValidationError].typeUri);
+});
+
 test("path, query, header and cookie values reach the handler", async () => {
   const headers = { "X-Request-Source": "cli", Cookie: "session=abc" };
   const response = await fetch(`${url}/items/7?limit=3`, { headers });

@@ -20,6 +20,7 @@ pub mod napi;
 pub mod panics;
 pub mod php;
 pub mod problem;
+pub mod problem_codes;
 pub mod pyo3;
 pub mod rewrite;
 pub mod rustler;
