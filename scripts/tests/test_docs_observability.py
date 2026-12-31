@@ -1,0 +1,127 @@
+"""Tests for the check of the observability page against the telemetry names."""
+
+from __future__ import annotations
+
+import io
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/ci/python"))
+
+import docs_observability  # noqa: E402
+
+SOURCE = """\
+pub const OTHER: &str = "_OTHER";
+
+spans! {
+    REQUEST = "request", "One request";
+}
+
+fields! {
+    METHOD = "method", "The method";
+    ROUTE = "route", "The route";
+}
+
+metrics! {
+    DURATION = "duration", "s", Histogram,
+        [METHOD, ROUTE],
+        "The time";
+}
+"""
+
+PAGE = """\
+## Spans
+
+| Name | Fields |
+| --- | --- |
+| `request` | `method` |
+
+## Fields
+
+| Name | Holds |
+| --- | --- |
+| `method` | The method, or `_OTHER` |
+| `route` | The route |
+
+## Metrics
+
+| Name | Kind | Unit | Labels |
+| --- | --- | --- | --- |
+| `duration` | histogram | `s` | `method`, `route` |
+
+| Value | Stands for |
+| --- | --- |
+| `_OTHER` | Another method |
+"""
+
+
+def problems(source: str = SOURCE, page: str = PAGE) -> list[str]:
+    """The differences between a module and a page."""
+    return docs_observability.check(docs_observability.read_names(source), page)
+
+
+class DocsObservabilityTests(unittest.TestCase):
+    """Run the check on sample files with planted faults."""
+
+    def test_accepts_a_complete_page(self) -> None:
+        """A page with a row for every name passes."""
+        assert problems() == []
+
+    def test_rejects_a_missing_name_of_each_kind(self) -> None:
+        """A new span, field, metric or value in the module fails until the page has it."""
+        for old, new, expected in (
+            ('"One request";', '"One request";\n    AUTH = "auth", "Auth";', "lacks `auth`"),
+            ('"The route";', '"The route";\n    SIZE = "size", "Size";', "lacks `size`"),
+            ('"The time";', '"The time";\n    COUNT = "count", "1", Counter, [ROUTE], "Count";', "lacks `count`"),
+            ('"_OTHER";', '"_OTHER";\npub const NONE: &str = "_none";', "value `_none`"),
+        ):
+            with self.subTest(expected):
+                assert any(expected in problem for problem in problems(SOURCE.replace(old, new)))
+
+    def test_a_name_in_prose_does_not_count(self) -> None:
+        """Only a table row documents a name."""
+        page = PAGE.replace("| `route` | The route |\n", "") + "\nThe `route` field.\n"
+        assert problems(page=page) == ["the Fields table lacks `route`"]
+
+    def test_rejects_a_name_that_the_module_does_not_have(self) -> None:
+        """A removed or renamed name must leave the page."""
+        page = PAGE.replace("| `route` | The route |", "| `route` | The route |\n| `old` | Gone |")
+        assert problems(page=page) == ["the Fields table has `old`, which the module does not declare"]
+
+    def test_rejects_a_wrong_kind_unit_or_label(self) -> None:
+        """A metric row states what the module states."""
+        for old, new in (("histogram", "counter"), ("`s`", "`ms`"), ("`method`, `route` |\n\n", "`method` |\n\n")):
+            with self.subTest(new):
+                assert any("metric `duration` needs" in problem for problem in problems(page=PAGE.replace(old, new)))
+
+    def test_rejects_an_unknown_field_of_a_span(self) -> None:
+        """A span row names fields of the module only."""
+        page = PAGE.replace("| `request` | `method` |", "| `request` | `verb` |")
+        assert problems(page=page) == ["span `request` lists `verb`, which is no field"]
+
+    def test_fails_when_a_declaration_is_not_read(self) -> None:
+        """A name in a form that the patterns do not know must not pass unchecked."""
+        source = SOURCE.replace('METHOD = "method", "The method";', 'METHOD = concat!("me", "thod"), "The method";')
+        with self.assertRaises(ValueError):
+            docs_observability.read_names(source)
+
+    def test_exit_status(self) -> None:
+        """0 for agreement, 1 for a difference, 2 when there is nothing to read."""
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            root = Path(directory)
+            arguments = ["--root", directory]
+            assert docs_observability.main(arguments) == docs_observability.EXIT_NOTHING_CHECKED
+            for name, text in ((docs_observability.NAMES, SOURCE), (docs_observability.PAGE, PAGE)):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8")
+            assert docs_observability.main(arguments) == 0
+            (root / docs_observability.PAGE).write_text("# Empty\n", encoding="utf-8")
+            assert docs_observability.main(arguments) == 1
+
+
+if __name__ == "__main__":
+    unittest.main()

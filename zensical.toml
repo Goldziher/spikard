@@ -30,6 +30,7 @@ nav = [
     { "Validation Engine" = "concepts/validation.md" },
     { "Middleware & Extensions" = "concepts/middleware.md" },
     { "Streaming & Async IO" = "concepts/streaming.md" },
+    { "Observability" = "concepts/observability.md" },
     { "Versioning & Stability" = "concepts/versioning.md" },
     { "Python Binding Architecture" = "python/architecture.md" },
   ] },
