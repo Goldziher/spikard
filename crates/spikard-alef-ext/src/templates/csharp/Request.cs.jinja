@@ -16,39 +16,45 @@ public sealed class Request
     private readonly byte[] _bodyJson;
     private readonly byte[] _validatedParams;
     private readonly byte[] _claims;
+    private readonly bool _mayBeJson;
 
-    internal unsafe Request(NativeRequestView* view)
+    // The nesting that the library accepts in a body is deeper than the default of System.Text.Json.
+    private const int MaxDepth = 256;
+
+    /// <summary>Reads the JSON form of a request that the C ABI passes to a handler.</summary>
+    internal Request(ReadOnlySpan<byte> wire, string? route)
     {
-        if (view->StructSize < (nuint)sizeof(NativeRequestView))
-        {
-            throw new SpikardException("The native library is older than this package");
-        }
-        Method = Text(view->Method);
-        Path = Text(view->Path);
-        Route = Text(view->Route);
-        QueryString = Text(view->Query);
-        Id = view->RequestId.Length == 0 ? null : Text(view->RequestId);
-        _body = view->Body.Bytes.ToArray();
-        _bodyJson = view->BodyJson.Bytes.ToArray();
-        _validatedParams = view->ValidatedParamsJson.Bytes.ToArray();
-        _claims = view->ClaimsJson.Bytes.ToArray();
+        var reader = new Utf8JsonReader(wire, new JsonReaderOptions { MaxDepth = MaxDepth });
+        using var document = JsonDocument.ParseValue(ref reader);
+        var root = document.RootElement;
 
-        var headers = new List<KeyValuePair<string, string>>();
-        foreach (var header in new ReadOnlySpan<NativeHeader>(view->Headers, checked((int)view->HeadersLength)))
-        {
-            headers.Add(new(Text(header.Name), Text(header.Value)));
-        }
-        Headers = Group(headers, StringComparer.OrdinalIgnoreCase);
+        Method = Text(root.GetProperty("method"));
+        Path = Text(root.GetProperty("path"));
+        Route = route;
+        Id = root.GetProperty("request_id").GetString();
 
-        var pathParams = new Dictionary<string, string>();
-        foreach (var param in new ReadOnlySpan<NativeHeader>(view->PathParams, checked((int)view->PathParamsLength)))
-        {
-            pathParams[Text(param.Name)] = Text(param.Value);
-        }
-        PathParams = pathParams.AsReadOnly();
-
-        Query = Group(ParseQuery(QueryString), StringComparer.Ordinal);
+        Headers = root.GetProperty("headers_multi")
+            .EnumerateObject()
+            .ToDictionary(header => header.Name, header => Texts(header.Value), StringComparer.OrdinalIgnoreCase)
+            .AsReadOnly();
+        PathParams = Strings(root.GetProperty("path_params"));
+        Query = root.GetProperty("raw_query_params")
+            .EnumerateObject()
+            .ToDictionary(param => param.Name, param => Texts(param.Value), StringComparer.Ordinal)
+            .AsReadOnly();
+        // The `cookies` member keeps the last cookie of a name.
         Cookies = ParseCookies(Headers.GetValueOrDefault("cookie") ?? []);
+
+        var raw = root.GetProperty("raw_body");
+        _body = raw.ValueKind == JsonValueKind.Null
+            ? []
+            : raw.EnumerateArray().Select(element => element.GetByte()).ToArray();
+        _mayBeJson = IsJsonContentType(Header("content-type"));
+        // `body` is the parsed body: the fields of a form or a multipart body, and null for any other.
+        var parsed = root.GetProperty("body");
+        _bodyJson = _mayBeJson && _body.Length > 0 && IsJson(_body) ? _body : Json(parsed);
+        _validatedParams = Json(root.GetProperty("validated_params"));
+        _claims = Json(root.GetProperty("claims"));
     }
 
     /// <summary>The HTTP method in upper case.</summary>
@@ -57,11 +63,11 @@ public sealed class Request
     /// <summary>The path of the URL, without the query.</summary>
     public string Path { get; }
 
-    /// <summary>The path template that matched, such as <c>/users/{id}</c>.</summary>
-    public string Route { get; }
-
-    /// <summary>The query as the client sent it, without the question mark.</summary>
-    public string QueryString { get; }
+    /// <summary>
+    /// The path the route was registered with, such as <c>/users/{id}</c>. It is null for a route that a
+    /// <see cref="RouteBuilder"/> describes, because the library does not pass it on.
+    /// </summary>
+    public string? Route { get; }
 
     /// <summary>The request ID, or null if request IDs are off.</summary>
     public string? Id { get; }
@@ -69,7 +75,7 @@ public sealed class Request
     /// <summary>The path parameters as they were matched.</summary>
     public IReadOnlyDictionary<string, string> PathParams { get; }
 
-    /// <summary>The values of each query parameter, in the order of the query.</summary>
+    /// <summary>The values of each query parameter. The values of one name are in the order of the query.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Query { get; }
 
     /// <summary>The values of each header. A name matches in any case.</summary>
@@ -78,7 +84,7 @@ public sealed class Request
     /// <summary>The cookies of the request.</summary>
     public IReadOnlyDictionary<string, string> Cookies { get; }
 
-    /// <summary>The bytes of the body as the client sent them.</summary>
+    /// <summary>The bytes of the body as the server read them.</summary>
     public ReadOnlyMemory<byte> Body => _body;
 
     /// <summary>
@@ -111,16 +117,16 @@ public sealed class Request
     {
         if (_bodyJson.Length == 0)
         {
-            throw new SpikardHttpException(BadRequest, "The request has no JSON or form body");
+            throw new SpikardHttpException(
+                BadRequest,
+                _mayBeJson && _body.Length > 0
+                    ? "The request body is not valid JSON"
+                    : "The request has no JSON or form body");
         }
         try
         {
             return JsonSerializer.Deserialize<T>(_bodyJson, options ?? JsonSerializerOptions.Web)
                 ?? throw new SpikardHttpException(UnprocessableContent, "The request body is null");
-        }
-        catch (JsonException error) when (!IsJson(_bodyJson))
-        {
-            throw new SpikardHttpException(BadRequest, "The request body is not valid JSON", error);
         }
         catch (JsonException error)
         {
@@ -136,11 +142,22 @@ public sealed class Request
     private const int BadRequest = 400;
     private const int UnprocessableContent = 422;
 
+    private static bool IsJsonContentType(string? contentType)
+    {
+        if (contentType is null)
+        {
+            return true;
+        }
+        var mediaType = contentType.Split(';', 2)[0].Trim();
+        return mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+            || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool IsJson(byte[] body)
     {
         try
         {
-            using var document = JsonDocument.Parse(body);
+            using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = MaxDepth });
             return true;
         }
         catch (JsonException)
@@ -149,23 +166,15 @@ public sealed class Request
         }
     }
 
-    private static string Text(NativeSlice slice) => Encoding.UTF8.GetString(slice.Bytes);
+    private static byte[] Json(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Null ? [] : Encoding.UTF8.GetBytes(value.GetRawText());
 
-    private static ReadOnlyDictionary<string, IReadOnlyList<string>> Group(
-        IEnumerable<KeyValuePair<string, string>> pairs,
-        StringComparer comparer) =>
-        pairs
-            .GroupBy(pair => pair.Key, pair => pair.Value, comparer)
-            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group], comparer)
-            .AsReadOnly();
+    private static string Text(JsonElement value) => value.GetString() ?? "";
 
-    private static IEnumerable<KeyValuePair<string, string>> ParseQuery(string query) =>
-        query
-            .Split('&', StringSplitOptions.RemoveEmptyEntries)
-            .Select(pair => pair.Split('=', 2))
-            .Select(pair => KeyValuePair.Create(DecodeQuery(pair[0]), pair.Length == 1 ? "" : DecodeQuery(pair[1])));
+    private static IReadOnlyList<string> Texts(JsonElement values) => [.. values.EnumerateArray().Select(Text)];
 
-    private static string DecodeQuery(string text) => Uri.UnescapeDataString(text.Replace('+', ' '));
+    private static ReadOnlyDictionary<string, string> Strings(JsonElement map) =>
+        map.EnumerateObject().ToDictionary(member => member.Name, member => Text(member.Value)).AsReadOnly();
 
     private static ReadOnlyDictionary<string, string> ParseCookies(IEnumerable<string> headers)
     {
