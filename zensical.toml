@@ -150,6 +150,7 @@ nav = [
     { "ADR 0044 - Require explicit origins for cross-origin WebSockets" = "adr/0044-require-explicit-origins-for-cross-origin-websockets.md" },
     { "ADR 0045 - Publish the PHP library from a read-only split repository" = "adr/0045-publish-the-php-library-from-a-read-only-split-repository.md" },
     { "ADR 0047 - Link the Go native library dynamically only" = "adr/0047-link-the-go-native-library-dynamically-only.md" },
+    { "ADR 0048 - Restate the code references of the pre-1.0 decisions" = "adr/0048-restate-the-code-references-of-the-pre-1-0-decisions.md" },
   ] },
 
   { "Troubleshooting" = "troubleshooting.md" },
