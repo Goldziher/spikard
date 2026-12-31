@@ -19,7 +19,7 @@ gradle = "9.9.4"
 ruby = "4.0.10"
 zig = "0.17.1"
 # Poly release attestations are issued by polylint/polylint. ~keep
-"github:polylint/polylint" = "0.40.0"
+"github:polylint/polylint" = "0.40.1"
 "github:Goldziher/adrlint" = "0.5.5"
 cargo-deny = "0.20.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
@@ -737,7 +737,7 @@ description = "Lint PHP binding with poly"
 run = "poly lint packages/php"
 
 [tasks."php:typecheck"]
-description = "Analyse the PHP package with PHPStan"
+description = "Analyse the PHP package with Mago"
 dir = "packages/php"
 run = "composer run analyse"
 

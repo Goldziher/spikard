@@ -327,7 +327,6 @@ jobs:
         uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: "8.4"
-          tools: phpstan
 
       - name: Build PHP native extension
         # ~keep The crate is outside the root workspace, and without `extension-module` it builds an empty library.
