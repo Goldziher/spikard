@@ -43,5 +43,4 @@ missing. On any other platform, build from source.
 
 ## Notes
 
-- **Ruby**: The platform gems hold a Ruby 4.0 extension. Ruby 3.3 and 3.4 install the source gem, which needs Rust.
 - **PHP** has no Windows x86_64 package: ext-php-rs needs the unstable `abi_vectorcall` Rust feature on Windows.

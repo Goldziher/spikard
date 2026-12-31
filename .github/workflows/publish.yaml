@@ -445,34 +445,36 @@ jobs:
           retention-days: 30
 
   build-ruby:
-    name: Build Ruby gem (${{ matrix.gem_platform }})
+    name: Build Ruby extension (${{ matrix.platform.gem_platform }}, Ruby ${{ matrix.ruby }})
     needs: prepare
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 60
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        # ~keep A Linux gem is compiled in the container named by `image`, which sets the C library it needs: musl, or
-        # ~keep glibc 2.36 instead of the newer one of the runner.
-        include:
+        # ~keep One extension for each Ruby minor version and target; package-ruby puts those of a target in one gem.
+        ruby: ["3.3", "3.4", "4.0"]
+        # ~keep A Linux extension is compiled in the `ruby:<version>-<image>` container, which sets the C library it
+        # ~keep needs: musl, or glibc 2.36 instead of the newer one of the runner.
+        platform:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             gem_platform: x86_64-linux
-            image: "ruby:4.0.10-bookworm"
+            image: bookworm
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             gem_platform: aarch64-linux
-            image: "ruby:4.0.10-bookworm"
+            image: bookworm
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             gem_platform: x86_64-linux-musl
-            image: "ruby:4.0.10-alpine"
+            image: alpine
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
             gem_platform: aarch64-linux-musl
-            image: "ruby:4.0.10-alpine"
+            image: alpine
           - os: macos-26
             target: aarch64-apple-darwin
             gem_platform: arm64-darwin
@@ -480,42 +482,84 @@ jobs:
             target: x86_64-pc-windows-msvc
             gem_platform: x64-mingw-ucrt
     env:
-      GEM_PLATFORM: ${{ matrix.gem_platform }}
-      IMAGE: ${{ matrix.image }}
+      IMAGE: ${{ matrix.platform.image && format('ruby:{0}-{1}', matrix.ruby, matrix.platform.image) || '' }}
       RUST_TOOLCHAIN: "1.101.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.101.0"
-      - name: Create the output directories
+      - name: Create the output directory
         # ~keep Before a container does: a directory it creates belongs to root.
         shell: bash
-        run: mkdir -p dist/gems
-      - name: Build the platform gem in a container
-        if: ${{ matrix.image }}
+        run: mkdir -p dist/ext
+      - name: Build the extension in a container
+        if: ${{ matrix.platform.image }}
         run: >-
           docker run --rm --volume "$PWD:/src" --workdir /src --env RUST_TOOLCHAIN "$IMAGE"
-          sh scripts/ci/release/build_ruby_extension.sh "$GEM_PLATFORM" dist/gems
+          sh scripts/ci/release/build_ruby_extension.sh dist/ext
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        if: ${{ !matrix.image }}
+        if: ${{ !matrix.platform.image }}
         with:
-          tools: ruby
-      - name: Build the platform gem
+          tools: ruby=${{ matrix.ruby }}
+      - name: Build the extension
         if: runner.os == 'macOS'
-        run: sh scripts/ci/release/build_ruby_extension.sh "$GEM_PLATFORM" dist/gems
+        run: sh scripts/ci/release/build_ruby_extension.sh dist/ext
       # ~keep Windows needs the MSYS2 and GNU Rust toolchains this action installs. It leaves the extension in lib/.
       - uses: xberg-io/actions/build-ruby-gem@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         if: runner.os == 'Windows'
         with:
           package-dir: packages/ruby
           rewrite-native-deps: "false"
-      - name: Package the platform gem
+      - name: Collect the extension
         if: runner.os == 'Windows'
         shell: bash
+        run: |
+          abi=$(ruby -rrbconfig -e 'print RbConfig::CONFIG.fetch("ruby_version")')
+          mkdir -p "dist/ext/$abi"
+          cp packages/ruby/lib/spikard_rb.so "dist/ext/$abi/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ruby-ext-${{ matrix.platform.target }}-${{ matrix.ruby }}
+          path: dist/ext/
+          if-no-files-found: error
+          retention-days: 30
+
+  package-ruby:
+    name: Package Ruby gem (${{ matrix.gem_platform }})
+    needs: [prepare, build-ruby]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, gem_platform: x86_64-linux }
+          - { target: aarch64-unknown-linux-gnu, gem_platform: aarch64-linux }
+          - { target: x86_64-unknown-linux-musl, gem_platform: x86_64-linux-musl }
+          - { target: aarch64-unknown-linux-musl, gem_platform: aarch64-linux-musl }
+          - { target: aarch64-apple-darwin, gem_platform: arm64-darwin }
+          - { target: x86_64-pc-windows-msvc, gem_platform: x64-mingw-ucrt }
+    env:
+      GEM_PLATFORM: ${{ matrix.gem_platform }}
+      # ~keep The versions the gem must hold an extension for; check_platforms.py compares them with platforms.toml.
+      RUBY_VERSIONS: "3.3 3.4 4.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: ruby
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ruby-ext-${{ matrix.target }}-*
+          path: dist/ext
+          merge-multiple: true
+      - name: Package the platform gem
         run: >-
           ruby scripts/ci/release/build_platform_gem.rb "$GEM_PLATFORM"
-          packages/ruby/spikard.gemspec packages/ruby/lib/spikard_rb.so dist/gems
+          packages/ruby/spikard.gemspec dist/ext dist/gems $RUBY_VERSIONS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-gems-${{ matrix.target }}
@@ -524,40 +568,41 @@ jobs:
           retention-days: 30
 
   test-ruby-gems:
-    name: Test Ruby gem (${{ matrix.target }})
+    name: Test Ruby gem (${{ matrix.platform.target }}, Ruby ${{ matrix.ruby }})
     # ~keep Publishing waits for this job, so a package that does not load on a Tier 1 target is never published.
-    needs: [prepare, build-ruby]
-    runs-on: ${{ matrix.os }}
+    needs: [prepare, package-ruby]
+    runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 20
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, image: "ruby:4.0.10-slim-bookworm" }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, image: "ruby:4.0.10-slim-bookworm" }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, image: "ruby:4.0.10-alpine" }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, image: "ruby:4.0.10-alpine" }
+        ruby: ["3.3", "3.4", "4.0"]
+        platform:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, image: slim-bookworm }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, image: slim-bookworm }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, image: alpine }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, image: alpine }
           - { os: macos-26, target: aarch64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-gems-${{ matrix.target }}
+          name: release-gems-${{ matrix.platform.target }}
           path: dist/smoke
       - name: Install and call the package in a container
-        if: ${{ matrix.image }}
+        if: ${{ matrix.platform.image }}
         env:
-          IMAGE: ${{ matrix.image }}
+          IMAGE: ruby:${{ matrix.ruby }}-${{ matrix.platform.image }}
         run: docker run --rm --volume "$PWD:/src" --workdir /src "$IMAGE" sh scripts/ci/release/smoke_test.sh ruby dist/smoke
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        if: ${{ !matrix.image }}
+        if: ${{ !matrix.platform.image }}
         with:
-          tools: ruby
+          tools: ruby=${{ matrix.ruby }}
       - name: Install and call the package
-        if: ${{ !matrix.image }}
+        if: ${{ !matrix.platform.image }}
         shell: bash
         run: sh scripts/ci/release/smoke_test.sh ruby dist/smoke
 
@@ -1581,6 +1626,7 @@ jobs:
       - package-node
       - build-wasm
       - build-ruby
+      - package-ruby
       - test-ruby-gems
       - build-ruby-source
       - build-php
