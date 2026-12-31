@@ -248,7 +248,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Schema validation no longer copies a request body, unless the schema has a binary field and the body holds an uploaded file. Errors are the same as before.
 - Upgraded the Rust dependencies, including `cookie` 0.18.4.
 - The C ABI starts a server in the background: `spikard_app_start`, `spikard_server_stop`, `spikard_server_wait`, `spikard_server_local_addr` and `spikard_server_free` ([#250](https://github.com/Goldziher/spikard/issues/250)).
-- The new Go and C# server APIs need handler functions that the C ABI does not have yet ([#253](https://github.com/Goldziher/spikard/issues/253)). Until then the Go files are behind the build tag `spikard_server_abi`, so the default build has no `App`, and the C# `App` cannot register a handler.
+- The new Go server API needs handler functions that the C ABI does not have yet ([#253](https://github.com/Goldziher/spikard/issues/253)). Until then the Go files are behind the build tag `spikard_server_abi`, so the default build has no `App`.
+- The C# `App` calls the JSON handler functions of the C ABI. Its token is cancelled only once the server has stopped, and `Request` has no `QueryString` and no `Route` for a `RouteBuilder`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#c-application-class))
 - Every package README states its support tier from ADR 0026, and the Swift, Dart, Zig, WebAssembly and Kotlin-Android packages call themselves experimental. The READMEs of WebAssembly and Kotlin-Android say that they have no server. No binding README generated from the shared template lists lifecycle hooks, WebSocket or SSE, and only the output languages of `spikard generate` list code generation.
 - Swift: the package supports macOS 13 (Apple Silicon) and iOS 16. It was limited to macOS 26 before.
 - The Ruby gem no longer ships `sig/service.rb`, a Ruby file among the signatures.
