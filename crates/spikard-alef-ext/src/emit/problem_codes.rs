@@ -202,10 +202,7 @@ mod tests {
             normalized(expected)
         );
         assert_ne!(normalized("A = {\"not_found\"}\n"), normalized(expected));
-        assert_ne!(
-            normalized("A = {\"not_found \", \"conflict\"}\n"),
-            normalized(expected)
-        );
+        assert_ne!(normalized("A = {\"not_found \", \"conflict\"}\n"), normalized(expected));
         assert_ne!(
             normalized("A = {\"not_found\", \"conflict\", \"gone\"}\n"),
             normalized(expected)
