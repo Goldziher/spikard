@@ -90,6 +90,18 @@ def step_input(job: dict, action: str, name: str) -> str:
     return ""
 
 
+def check_matrix_names(report: Report, where: str, rows: list[dict], binding: platforms.Binding) -> None:
+    """Every matrix row carries the ecosystem name of its target."""
+    by_triple = {target.triple: target for target in binding.targets}
+    for key, ecosystem in binding.settings.get("matrix_names", {}).items():
+        for row in rows:
+            if target := by_triple.get(row["target"]):
+                expected = target.names.get(ecosystem)
+                report.require(
+                    where, row.get(key) == expected, f"{key} for {target.triple} is {row.get(key)}, not {expected}"
+                )
+
+
 def check_build_job(report: Report, jobs: dict, binding: platforms.Binding) -> None:
     """Compare one build matrix: its targets, their ecosystem names and the runtime axis."""
     where = f"{PUBLISH}: job {binding.build_job}"
@@ -98,16 +110,8 @@ def check_build_job(report: Report, jobs: dict, binding: platforms.Binding) -> N
         return
     job = jobs[binding.build_job]
     rows = matrix_rows(job)
-    by_triple = {target.triple: target for target in binding.targets}
-    report.same(where, (row["target"] for row in rows), by_triple)
-    for key, ecosystem in binding.settings.get("matrix_names", {}).items():
-        for row in rows:
-            target = by_triple.get(row["target"])
-            if target:
-                expected = target.names.get(ecosystem)
-                report.require(
-                    where, row.get(key) == expected, f"{key} for {target.triple} is {row.get(key)}, not {expected}"
-                )
+    report.same(where, (row["target"] for row in rows), (target.triple for target in binding.targets))
+    check_matrix_names(report, where, rows, binding)
     if "artifact_runtimes" in binding.settings:
         check_runtime_axis(report, where, job, binding)
 
@@ -119,6 +123,10 @@ def check_runtime_axis(report: Report, where: str, job: dict, binding: platforms
     axis = matrix_of(job).get(key)
     if axis:
         report.same(f"{where}: {key}", map(str, axis), runtimes)
+        # ~keep An `include` row with a target does not cross with the axis: a later row overwrites the target of an
+        # ~keep earlier one, so that only some pairs are built.
+        included = any("target" in row for row in matrix_of(job).get("include", []))
+        report.require(where, not included, f"takes targets from `include` next to the {key} axis, not from an axis")
         return
     for target in binding.targets:
         found = [str(row.get(key)) for row in matrix_rows(job) if row["target"] == target.triple]
@@ -132,7 +140,9 @@ def check_package_job(report: Report, jobs: dict, binding: platforms.Binding) ->
     name, runtimes = binding.settings["package_job"], binding.settings["artifact_runtimes"]
     where = f"{PUBLISH}: job {name}"
     job = jobs.get(name, {})
-    report.same(where, (row["target"] for row in matrix_rows(job)), (target.triple for target in binding.targets))
+    rows = matrix_rows(job)
+    report.same(where, (row["target"] for row in rows), (target.triple for target in binding.targets))
+    check_matrix_names(report, where, rows, binding)
     versions = str(job.get("env", {}).get("RUBY_VERSIONS", "")).split()
     report.same(f"{where}: RUBY_VERSIONS", versions, runtimes)
     check_no_exclusions(

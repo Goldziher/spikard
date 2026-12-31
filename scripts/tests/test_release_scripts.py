@@ -160,6 +160,27 @@ class CheckPlatformsTests(unittest.TestCase):
         php = in_job("build-php", lambda job: job.replace('"8.3", ', ""))
         self.assert_rejects(check_platforms.PUBLISH, php, "job build-php: php: missing 8.3")
 
+    def test_a_wrong_gem_platform_in_the_package_job_fails(self) -> None:
+        """The gem is named after the row of the package job, not of the build job."""
+        edit = in_job("package-ruby", lambda job: job.replace("gem_platform: arm64-darwin", "gem_platform: arm64"))
+        self.assert_rejects(
+            check_platforms.PUBLISH,
+            edit,
+            "job package-ruby: gem_platform for aarch64-apple-darwin is arm64, not arm64-darwin",
+        )
+
+    def test_targets_included_next_to_a_runtime_axis_fail(self) -> None:
+        """Such rows do not cross with the axis, so that a version lacks a target."""
+
+        def include(job: str) -> str:
+            return re.sub(r"(\n( +)matrix:\n)( +)", r"\1\3include: [{target: x86_64-unknown-linux-gnu, os: ubuntu-24.04}]\n\3", job, count=1)
+
+        self.assert_rejects(
+            check_platforms.PUBLISH,
+            in_job("build-php", include),
+            "job build-php: takes targets from `include` next to the php axis",
+        )
+
     def test_a_nightly_toolchain_fails(self) -> None:
         """No publish workflow may name nightly."""
         nightly = in_job("build-php", lambda job: job.replace('toolchain: "1.101.0"', "toolchain: nightly"))
