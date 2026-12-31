@@ -8,6 +8,8 @@ const DEFAULT_HEADER_READ_TIMEOUT_MS: u64 = 10_000;
 const DEFAULT_RESPONSE_HEADERS_TIMEOUT_MS: u64 = 30_000;
 const DEFAULT_STREAM_IDLE_TIMEOUT_MS: u64 = 60_000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS: u64 = 30_000;
+/// Twice the default of one WebSocket or SSE route, so that a full one leaves room for other requests (ADR 0043).
+const DEFAULT_MAX_CONNECTIONS: u32 = 20_000;
 /// With a readiness endpoint, which a load balancer has to see before the server stops accepting
 const DEFAULT_STOP_ACCEPT_WINDOW_MS: u64 = 1_000;
 
@@ -44,7 +46,7 @@ impl ServerConfig {
             header_read_timeout: timeout(self.header_read_timeout_ms, DEFAULT_HEADER_READ_TIMEOUT_MS),
             response_headers_timeout: timeout(self.response_headers_timeout_ms, DEFAULT_RESPONSE_HEADERS_TIMEOUT_MS),
             stream_idle_timeout: timeout(self.stream_idle_timeout_ms, DEFAULT_STREAM_IDLE_TIMEOUT_MS),
-            max_connections: self.max_connections.filter(|connections| *connections != 0),
+            max_connections: limit(self.max_connections, DEFAULT_MAX_CONNECTIONS),
             shutdown_timeout: timeout(self.shutdown_timeout_ms, DEFAULT_SHUTDOWN_TIMEOUT_MS),
             stop_accept_window: duration(self.stop_accept_window_ms.unwrap_or(default_window)),
         }
@@ -96,7 +98,7 @@ mod tests {
                 header_read_timeout: Some(Duration::from_secs(10)),
                 response_headers_timeout: Some(Duration::from_secs(30)),
                 stream_idle_timeout: Some(Duration::from_secs(60)),
-                max_connections: None,
+                max_connections: Some(20_000),
                 shutdown_timeout: Some(Duration::from_secs(30)),
                 stop_accept_window: Duration::ZERO,
             }

@@ -336,6 +336,8 @@ async fn assert_fixture(fixture: &Value) {
     }
 
     let mut settings = settings.clone();
+    // `files` describes the directory of the fixture, and is not a setting. ~keep
+    settings.as_object_mut().expect("static files settings").remove("files");
     settings["directory"] = json!(directory.path());
     let router = router(serde_json::from_value(settings).expect("static files config"));
     let method: Method = http["request"]["method"]

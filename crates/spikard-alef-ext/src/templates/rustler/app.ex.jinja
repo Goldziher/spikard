@@ -200,8 +200,9 @@ defmodule Spikard.App do
   Run the HTTP server until it stops.
 
   Returns `:ok` after SIGINT or SIGTERM, when `handle_signals` of `Spikard.ServerConfig` is set. Returns
-  `{:error, reason}` when the server cannot start or fails. Raises `ErlangError` when an option of the
-  server configuration is invalid; the message names the option.
+  `{:error, reason}` when the server cannot start or fails, also when it refuses a configuration value, such
+  as a `trusted_proxies` entry that is not an address. Raises `ArgumentError` when the server configuration
+  has an unknown option or a value of the wrong type; the message names the option.
 
   When the calling process dies, the server closes its port and waits up to 30 seconds for the open
   requests before it ends them.
@@ -212,7 +213,7 @@ defmodule Spikard.App do
   @spec run(t()) :: :ok | {:error, term()}
   def run(%__MODULE__{} = app) do
     case app |> definition() |> Server.run(@shutdown_ms) do
-      {:error, %ErlangError{} = error} -> raise error
+      {:error, %exception{} = error} when exception in [ArgumentError, ErlangError] -> raise error
       outcome -> outcome
     end
   end

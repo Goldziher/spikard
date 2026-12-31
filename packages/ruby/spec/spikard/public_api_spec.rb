@@ -59,6 +59,7 @@ RSpec.describe Spikard do
       ParsedMessage
       ParsedOperation
       Path
+      ProblemCode
       ProblemDetails
       ProblemFieldError
       Query

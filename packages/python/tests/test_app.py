@@ -18,7 +18,7 @@ import msgspec
 import pytest
 from annotated_types import Ge, Predicate, Timezone
 
-from spikard import App, Body, Query
+from spikard import App, Body, ProblemCode, Query
 from spikard.schema import extract_json_schema
 
 SERVER = Path(__file__).with_name("app_server.py")
@@ -117,6 +117,13 @@ def test_the_core_rejects_a_body_that_the_derived_schema_excludes(
     reply = client.send("POST", path, body)
     assert reply.status == 422
     assert reply.error_locations == locations
+
+
+def test_the_code_of_a_422_response_is_the_exported_problem_code(client: Client) -> None:
+    reply = client.send("POST", "/users", {"name": "Ada"})
+    assert reply.status == ProblemCode.VALIDATION_ERROR.status
+    assert reply.json["code"] == ProblemCode.VALIDATION_ERROR
+    assert reply.json["type"] == ProblemCode.VALIDATION_ERROR.type_uri
 
 
 def test_a_delete_route_receives_its_body(client: Client) -> None:

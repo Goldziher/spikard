@@ -26,6 +26,7 @@ use std::sync::Arc;
 
 /// AsyncAPI HTTP endpoint configuration
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct AsyncApiConfig {
     /// Serve GET /asyncapi.json (default: false)
     pub enabled: bool,

@@ -28,12 +28,6 @@
       "reason": "`App.add_route` derives the route from the handler's signature and has no option for multipart file rules."
     },
     {
-      "capability": "file_params",
-      "categories": ["content_types", "multipart"],
-      "bindings": ["java"],
-      "reason": "`RouteBuilder.fileParamsJson(Object)` passes its argument to a native handle that takes a pointer, so a `String` throws. alef must copy the JSON text into native memory first."
-    },
-    {
       "capability": "grpc",
       "categories": ["grpc", "server_config"],
       "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
@@ -82,55 +76,6 @@
       "categories": ["openrpc"],
       "bindings": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "The JSON-RPC endpoint behind an OpenRPC document needs `ServerConfig.jsonrpc`, which a harness that serves every fixture from one app cannot set per fixture."
-    },
-    {
-      "capability": "params_schema",
-      "categories": [
-        "auth",
-        "background_tasks",
-        "content_types",
-        "cookies",
-        "cors",
-        "edge_cases",
-        "headers",
-        "http_methods",
-        "json_bodies",
-        "path_params",
-        "problem_details",
-        "query_params",
-        "server_config",
-        "status_codes",
-        "validation_errors"
-      ],
-      "bindings": ["java"],
-      "reason": "`RouteBuilder.paramsSchemaJson(Object)` passes its argument to a native handle that takes a pointer, so a `String` throws. alef must copy the JSON text into native memory first."
-    },
-    {
-      "capability": "request_schema",
-      "categories": [
-        "background",
-        "background_tasks",
-        "body_limits",
-        "content_types",
-        "cookies",
-        "edge_cases",
-        "grpc",
-        "headers",
-        "http_methods",
-        "json_bodies",
-        "jsonrpc",
-        "lifecycle_hooks",
-        "multipart",
-        "openrpc",
-        "problem_details",
-        "response",
-        "server_config",
-        "status_codes",
-        "url_encoded",
-        "validation_errors"
-      ],
-      "bindings": ["java"],
-      "reason": "`RouteBuilder.requestSchemaJson(Object)` passes its argument to a native handle that takes a pointer, so a `String` throws. alef must copy the JSON text into native memory first."
     },
     {
       "capability": "server_config",

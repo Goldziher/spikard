@@ -8,6 +8,7 @@ A region is the code between `region: <name>` and `endregion`, each alone in a c
 
 The region `hello_route` of a file in `examples/python/hello-world/` becomes
 `docs/snippets/python/hello-world/hello_route.md`. Regions may nest. A name is unique within its example directory.
+A PHP region without `<?php` gets one, so that the snippet runs when a reader saves it as a file.
 """
 
 from __future__ import annotations
@@ -144,6 +145,9 @@ def parse_regions(source: str, directory: str, fence: str | None, text: str) -> 
             if not code.strip():
                 problems.append(f"{source}:{start}: region {name} is empty")
             elif fence is not None:
+                # PHP prints a file without an opening tag, and the tag stands above the marker. ~keep
+                if fence == "php" and not code.startswith("<?php"):
+                    code = f"<?php\n\n{code}"
                 regions.append(Region(directory, name, source, fence, code))
         elif NEAR_MARKER_RE.match(line):
             problems.append(f"{source}:{number}: not a valid region marker: {line.strip()}")

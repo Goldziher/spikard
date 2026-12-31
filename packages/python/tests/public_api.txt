@@ -79,6 +79,7 @@ Path
 Path.__init__(self, default: 'Any' = Ellipsis, *, default_factory: 'Callable[[], Any] | None' = None, schema: 'dict[str, Any] | None' = None) -> 'None'
 Path.get_default(self) -> 'Any'
 Path.has_default(self) -> 'bool'
+ProblemCode
 ProblemDetails
 ProblemFieldError
 Query

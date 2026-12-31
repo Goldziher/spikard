@@ -96,8 +96,8 @@ There is no server in this package: it has no application, route, or handler API
 
 {% if language == "csharp" %}
 A handler that throws a `SpikardHttpException` answers with an RFC 9457 problem. Any other exception
-answers with a 500 problem without its message. The token of a handler is cancelled when the client
-disconnects.
+answers with a 500 problem without its message. The token of a handler is cancelled only once the server
+has stopped, not when the client disconnects.
 
 {% endif %}
 {% elif snippets.hello_route %}

@@ -53,6 +53,8 @@ pub const App = struct {
         body: std.json.Value,
         /// The body as it was received.
         raw_body: ?[]const u8 = null,
+        /// The claims of the verified JSON Web Token, or null if the route has no JWT authentication.
+        claims: ?std.json.Value = null,
 
         pub fn pathParam(self: Request, name: []const u8) ?[]const u8 {
             return self.path_params.map.get(name);
@@ -70,6 +72,13 @@ pub const App = struct {
         /// Read the JSON body as a `T`. Fields that `T` does not have are ignored.
         pub fn json(self: Request, comptime T: type, allocator: std.mem.Allocator) !T {
             return std.json.parseFromValueLeaky(T, allocator, self.body, .{ .ignore_unknown_fields = true });
+        }
+
+        /// Read the claims as a `T`, or return null if the route has no JWT authentication. Claims that
+        /// `T` does not have are ignored.
+        pub fn claimsAs(self: Request, comptime T: type, allocator: std.mem.Allocator) !?T {
+            const claims = self.claims orelse return null;
+            return try std.json.parseFromValueLeaky(T, allocator, claims, .{ .ignore_unknown_fields = true });
         }
     };
 
