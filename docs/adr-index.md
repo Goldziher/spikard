@@ -59,3 +59,4 @@ Records 0025 to 0039 are the v1.0.0 design; start with [0025](adr/0025-define-th
 | [0042](adr/0042-require-java-25-without-preview-features.md) | Require Java 25 without preview features | proposed | 2026-12-25 |
 | [0043](adr/0043-limit-open-server-connections-by-default.md) | Limit open server connections by default | proposed | 2026-12-30 |
 | [0044](adr/0044-require-explicit-origins-for-cross-origin-websockets.md) | Require explicit origins for cross-origin WebSockets | proposed | 2026-12-30 |
+| [0047](adr/0047-link-the-go-native-library-dynamically-only.md) | Link the Go native library dynamically only | accepted | 2026-12-31 |
