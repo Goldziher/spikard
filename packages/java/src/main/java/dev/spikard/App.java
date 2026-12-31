@@ -56,13 +56,15 @@ public class App implements AutoCloseable {
      *
      * @param handler receives the request as JSON and returns the response as JSON
      * @param builder the route. The app copies it, so the caller still closes it.
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public synchronized int registerAppRoute(final Callable handler, final RouteBuilder builder) {
+    public synchronized App registerAppRoute(final Callable handler, final RouteBuilder builder) {
         long app = requireHandle();
         try (RouteBuilder.HandleLease lease = builder.borrowHandle()) {
-            return AppLib.registerRoute(app, Handlers.add(handler), lease.handle().address());
+            checkRegistration(AppLib.registerRoute(app, Handlers.add(handler), lease.handle().address()), "the route");
         }
+        return this;
     }
 
     /**
@@ -70,10 +72,11 @@ public class App implements AutoCloseable {
      *
      * @param path the path, for example {@code /users/{id}}
      * @param handler receives the request as JSON and returns the response as JSON
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public int get(final String path, final Callable handler) {
-        return register(AppLib.GET, path, handler);
+    public App get(final String path, final Callable handler) {
+        return register(AppLib.GET, "GET", path, handler);
     }
 
     /**
@@ -81,10 +84,11 @@ public class App implements AutoCloseable {
      *
      * @param path the path, for example {@code /users/{id}}
      * @param handler receives the request as JSON and returns the response as JSON
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public int post(final String path, final Callable handler) {
-        return register(AppLib.POST, path, handler);
+    public App post(final String path, final Callable handler) {
+        return register(AppLib.POST, "POST", path, handler);
     }
 
     /**
@@ -92,10 +96,11 @@ public class App implements AutoCloseable {
      *
      * @param path the path, for example {@code /users/{id}}
      * @param handler receives the request as JSON and returns the response as JSON
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public int put(final String path, final Callable handler) {
-        return register(AppLib.PUT, path, handler);
+    public App put(final String path, final Callable handler) {
+        return register(AppLib.PUT, "PUT", path, handler);
     }
 
     /**
@@ -103,10 +108,11 @@ public class App implements AutoCloseable {
      *
      * @param path the path, for example {@code /users/{id}}
      * @param handler receives the request as JSON and returns the response as JSON
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public int patch(final String path, final Callable handler) {
-        return register(AppLib.PATCH, path, handler);
+    public App patch(final String path, final Callable handler) {
+        return register(AppLib.PATCH, "PATCH", path, handler);
     }
 
     /**
@@ -114,10 +120,11 @@ public class App implements AutoCloseable {
      *
      * @param path the path, for example {@code /users/{id}}
      * @param handler receives the request as JSON and returns the response as JSON
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public int delete(final String path, final Callable handler) {
-        return register(AppLib.DELETE, path, handler);
+    public App delete(final String path, final Callable handler) {
+        return register(AppLib.DELETE, "DELETE", path, handler);
     }
 
     /**
@@ -125,10 +132,11 @@ public class App implements AutoCloseable {
      *
      * @param path the path, for example {@code /users/{id}}
      * @param handler receives the request as JSON and returns the response as JSON
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public int head(final String path, final Callable handler) {
-        return register(AppLib.HEAD, path, handler);
+    public App head(final String path, final Callable handler) {
+        return register(AppLib.HEAD, "HEAD", path, handler);
     }
 
     /**
@@ -136,10 +144,11 @@ public class App implements AutoCloseable {
      *
      * @param path the path, for example {@code /users/{id}}
      * @param handler receives the request as JSON and returns the response as JSON
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public int options(final String path, final Callable handler) {
-        return register(AppLib.OPTIONS, path, handler);
+    public App options(final String path, final Callable handler) {
+        return register(AppLib.OPTIONS, "OPTIONS", path, handler);
     }
 
     /**
@@ -147,10 +156,11 @@ public class App implements AutoCloseable {
      *
      * @param path the path, for example {@code /users/{id}}
      * @param handler receives the request as JSON and returns the response as JSON
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public int connect(final String path, final Callable handler) {
-        return register(AppLib.CONNECT, path, handler);
+    public App connect(final String path, final Callable handler) {
+        return register(AppLib.CONNECT, "CONNECT", path, handler);
     }
 
     /**
@@ -158,10 +168,11 @@ public class App implements AutoCloseable {
      *
      * @param path the path, for example {@code /users/{id}}
      * @param handler receives the request as JSON and returns the response as JSON
-     * @return 0 on success, another number if the server rejects the route
+     * @return this app
+     * @throws IllegalStateException if the app is closed or has served, or the server rejects the route
      */
-    public int trace(final String path, final Callable handler) {
-        return register(AppLib.TRACE, path, handler);
+    public App trace(final String path, final Callable handler) {
+        return register(AppLib.TRACE, "TRACE", path, handler);
     }
 
     /**
@@ -227,10 +238,20 @@ public class App implements AutoCloseable {
         }
     }
 
-    private synchronized int register(final MethodHandle function, final String path, final Callable handler) {
+    private synchronized App register(
+            final MethodHandle function, final String method, final String path, final Callable handler) {
         long app = requireHandle();
         Objects.requireNonNull(path, "path must not be null");
-        return AppLib.register(function, app, Handlers.add(handler), path);
+        checkRegistration(
+                AppLib.register(function, app, Handlers.add(handler), path), "the route " + method + " " + path);
+        return this;
+    }
+
+    /** Call this right after the registration, before another native call replaces its error. */
+    private static void checkRegistration(final int status, final String route) {
+        if (status != 0) {
+            throw AppLib.failure("register " + route);
+        }
     }
 
     private long requireHandle() {
