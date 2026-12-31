@@ -2144,10 +2144,12 @@ Registers a handler for the route that `builder` describes.
 - `handler`: receives the request as JSON and returns the response as JSON
 - `builder`: the route. The app copies it, so the caller still closes it.
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int registerAppRoute(final Callable handler, final RouteBuilder builder)
+public App registerAppRoute(final Callable handler, final RouteBuilder builder)
 ```
 
 #### App.get()
@@ -2159,10 +2161,12 @@ Registers a handler for GET requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int get(final String path, final Callable handler)
+public App get(final String path, final Callable handler)
 ```
 
 #### App.post()
@@ -2174,10 +2178,12 @@ Registers a handler for POST requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int post(final String path, final Callable handler)
+public App post(final String path, final Callable handler)
 ```
 
 #### App.put()
@@ -2189,10 +2195,12 @@ Registers a handler for PUT requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int put(final String path, final Callable handler)
+public App put(final String path, final Callable handler)
 ```
 
 #### App.patch()
@@ -2204,10 +2212,12 @@ Registers a handler for PATCH requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int patch(final String path, final Callable handler)
+public App patch(final String path, final Callable handler)
 ```
 
 #### App.delete()
@@ -2219,10 +2229,12 @@ Registers a handler for DELETE requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int delete(final String path, final Callable handler)
+public App delete(final String path, final Callable handler)
 ```
 
 #### App.head()
@@ -2234,10 +2246,12 @@ Registers a handler for HEAD requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int head(final String path, final Callable handler)
+public App head(final String path, final Callable handler)
 ```
 
 #### App.options()
@@ -2249,10 +2263,12 @@ Registers a handler for OPTIONS requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int options(final String path, final Callable handler)
+public App options(final String path, final Callable handler)
 ```
 
 #### App.connect()
@@ -2264,10 +2280,12 @@ Registers a handler for CONNECT requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int connect(final String path, final Callable handler)
+public App connect(final String path, final Callable handler)
 ```
 
 #### App.trace()
@@ -2279,10 +2297,12 @@ Registers a handler for TRACE requests to `path`.
 - `path`: the path, for example `/users/{id}`
 - `handler`: receives the request as JSON and returns the response as JSON
 
-**Returns:** 0 on success, another number if the server rejects the route
+**Returns:** this app
+
+**Throws:** `IllegalStateException` if the app is closed or has served, or the server rejects the route
 
 ```java
-public int trace(final String path, final Callable handler)
+public App trace(final String path, final Callable handler)
 ```
 
 #### App.run()

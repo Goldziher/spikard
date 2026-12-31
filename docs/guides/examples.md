@@ -43,6 +43,10 @@ handler does not run.
 
     --8<-- "snippets/go/validation/app.md"
 
+=== "Java"
+
+    --8<-- "snippets/java/validation/app.md"
+
 === "C#"
 
     --8<-- "snippets/csharp/validation/app.md"

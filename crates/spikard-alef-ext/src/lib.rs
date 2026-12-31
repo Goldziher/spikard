@@ -195,7 +195,8 @@ impl Extension for HttpExtension {
     ///
     /// For Java, let the configuration builder take the port as an `int`; see
     /// [`emit::java::accept_int_port`]. Hide the FFI class behind `Spikard`; see
-    /// [`emit::java_ffi::hide_ffi_class`].
+    /// [`emit::java_ffi::hide_ffi_class`]. Copy JSON arguments of `RouteBuilder` into native memory; see
+    /// [`emit::java_json::accept_json_values`].
     ///
     /// For JNI, reject an export that takes a native handle or lets a panic through; see
     /// [`emit::jni::check_exports`]. Turn on the lints for unsafe code; see [`emit::jni::check_unsafe_code`].
@@ -237,6 +238,7 @@ impl Extension for HttpExtension {
             Language::Java => {
                 emit::java::accept_int_port(files)?;
                 emit::java_ffi::hide_ffi_class(files)?;
+                emit::java_json::accept_json_values(files)?;
             }
             Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
             Language::KotlinAndroid => {

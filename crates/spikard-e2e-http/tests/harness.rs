@@ -836,50 +836,20 @@ fn python_leaves_out_parameters_its_app_cannot_declare() {
 }
 
 #[test]
-fn java_leaves_out_schemas_its_builder_cannot_take() {
+fn java_takes_the_schemas_of_a_route() {
     let gaps = Gaps::load().expect("gap list");
     let bare = sample_fixture(&json!({ "kind": "fixed" }));
-    let with = |key: &str, value: Value| {
+    for (key, value) in [
+        ("body_schema", json!({ "type": "object" })),
+        ("parameters", json!({ "query": { "q": { "type": "string" } } })),
+        ("parameters", json!({ "files": { "image": { "required": true } } })),
+    ] {
         let mut fixture = bare.clone();
         fixture["http"]["handler"][key] = value;
-        fixture
-    };
-    for (fixture, missing) in [
-        (
-            with("body_schema", json!({ "type": "object" })),
-            Capability::RequestSchema,
-        ),
-        (
-            with("parameters", json!({ "query": { "q": { "type": "string" } } })),
-            Capability::ParamsSchema,
-        ),
-        (
-            with("parameters", json!({ "files": { "image": { "required": true } } })),
-            Capability::FileParams,
-        ),
-    ] {
         let (groups, catalogue) = sample(&fixture);
-        let error = plan("java", &groups, &catalogue, &gaps).expect_err("the builder needs a native pointer");
-        assert!(
-            matches!(&error, HarnessError::UndeclaredGap { capability, .. } if *capability == missing),
-            "{error}"
-        );
-        assert_eq!(
-            plan("ruby", &groups, &catalogue, &gaps)
-                .expect("ruby takes it")
-                .routes
-                .len(),
-            1
-        );
+        let plan = plan("java", &groups, &catalogue, &gaps).expect("java takes it");
+        assert_eq!(plan.routes.len(), 1);
     }
-    let (groups, catalogue) = sample(&bare);
-    assert_eq!(
-        plan("java", &groups, &catalogue, &gaps)
-            .expect("nothing to marshal")
-            .routes
-            .len(),
-        1
-    );
 }
 
 #[test]
