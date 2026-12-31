@@ -3,6 +3,7 @@
 #[path = "common/log_capture.rs"]
 mod log_capture;
 #[path = "common/raw_http.rs"]
+#[allow(dead_code, reason = "no test here repeats a request")]
 mod raw_http;
 
 use log_capture::CapturedLogs;
