@@ -77,6 +77,14 @@ RSpec.describe Spikard do
     end
   end
 
+  it "answers a 422 with the exported problem code" do
+    response = request(:post, "/users", body: {name: "Ada"})
+    code = Spikard::ProblemCode::VALIDATION_ERROR
+
+    expect(Integer(response.code)).to(eq(Spikard::ProblemCode::STATUS.fetch(code)))
+    expect(json(response).values_at("code", "type")).to(eq([code, Spikard::ProblemCode::TYPE_URI.fetch(code)]))
+  end
+
   it "converts a typed path value and the structs inside an Array" do
     response = request(:put, "/users/7", body: {name: "Ada", age: 36})
 

@@ -329,7 +329,8 @@ const PYTHON_INIT_ADDITIONS: &[&str] = &[
     "from .app import App  # noqa: F811",
     "from .params import Body, Cookie, Header, Path, Query",
     "from ._internal.converters import register_decoder",
-    "__all__ += [\"Body\", \"Cookie\", \"Header\", \"Path\", \"Query\", \"register_decoder\"]",
+    "from .problem_codes import ProblemCode",
+    "__all__ += [\"Body\", \"Cookie\", \"Header\", \"Path\", \"ProblemCode\", \"Query\", \"register_decoder\"]",
     "__all__.remove(\"Method\")",
     "del Method",
 ];
@@ -350,6 +351,7 @@ const RUBY_INIT_ADDITIONS: &[&str] = &[
     "require_relative 'spikard/app'",
     "require_relative 'spikard/params'",
     "require_relative 'spikard/introspection'",
+    "require_relative 'spikard/problem_codes'",
 ];
 
 #[cfg(test)]
@@ -411,6 +413,7 @@ mod tests {
                 .iter()
                 .any(|l| l == "from ._internal.converters import register_decoder")
         );
+        assert!(lines.iter().any(|l| l == "from .problem_codes import ProblemCode"));
         assert!(lines.iter().any(|l| l.starts_with("__all__ += [")));
         assert!(lines.ends_with(&["__all__.remove(\"Method\")".to_owned(), "del Method".to_owned()]));
     }
@@ -443,6 +446,7 @@ mod tests {
         assert!(lines.iter().any(|l| l == "require_relative 'spikard/app'"));
         assert!(lines.iter().any(|l| l == "require_relative 'spikard/params'"));
         assert!(lines.iter().any(|l| l == "require_relative 'spikard/introspection'"));
+        assert!(lines.iter().any(|l| l == "require_relative 'spikard/problem_codes'"));
     }
 
     #[test]
