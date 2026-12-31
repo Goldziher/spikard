@@ -20,7 +20,7 @@ func subjectHandler(_ context.Context, req *Request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return JSON(http.StatusOK, claims["sub"])
+	return JSON(http.StatusOK, map[string]any{"sub": claims["sub"]})
 }
 
 func TestHandlerReadsTheSubjectOfAVerifiedToken(t *testing.T) {
@@ -47,7 +47,7 @@ func TestHandlerReadsTheSubjectOfAVerifiedToken(t *testing.T) {
 	}
 	server := startTestServer(t, app)
 
-	for path, want := range map[string]string{"/me": `"user123"`, "/anonymous": "null"} {
+	for path, want := range map[string]string{"/me": `{"sub":"user123"}`, "/anonymous": `{"sub":null}`} {
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+server.Addr().String()+path, nil)
 		if err != nil {
 			t.Fatalf("request: %v", err)
