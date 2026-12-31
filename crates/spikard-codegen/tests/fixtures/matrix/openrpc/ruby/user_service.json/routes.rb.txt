@@ -184,6 +184,9 @@ module Routes
     if value.is_a?(Hash) && type.is_a?(Class) && type <= Dry::Struct
       failed_attribute(type, value)
     elsif value.is_a?(Array) && type.respond_to?(:member)
+      # A rule of the array itself, such as `min_size`, is reported for the array and not for one of its elements.
+      return [[], false] unless type.rule.(value).success?
+
       index = value.index { |item| !type.member.try(item).success? }
       index ? below(index.to_s, type.member, value[index]) : [[], false]
     else
@@ -196,6 +199,7 @@ module Routes
     keys = type.schema.keys.to_h { |key| [key.name, key] }
     value.each do |name, item|
       key = keys[name]
+      return [[name.to_s], false] if key.nil? && type.schema.strict?
       return below(name.to_s, key.type, item) if key && !key.type.try(item).success?
     end
     absent = type.schema.keys.find { |key| key.required? && !value.key?(key.name) }
