@@ -410,17 +410,21 @@ fn cookie_header(
     response.headers.remove("set-cookie").unwrap_or_default()
 }
 
-/// Check that the router can be built from the routes and an optional configuration.
+/// Check that the router can be built from the routes, an optional configuration and the optional stream
+/// routes, an Array of `[kind, path]`.
 pub fn app_into_router(ruby: &Ruby, args: &[Value]) -> Result<(), Error> {
-    let args = magnus::scan_args::scan_args::<(RArray,), (Option<Value>,), (), (), (), ()>(args)?;
+    let args = magnus::scan_args::scan_args::<(RArray,), (Option<Value>, Option<RArray>), (), (), (), ()>(args)?;
     let (builders,) = args.required;
     let config = match args.optional.0 {
         Some(config) => server_config(ruby, config)?,
         None => None,
     };
     let calls = Arc::new(WorkQueue::new(NonZeroUsize::MIN));
-    build_app(ruby, builders, config, &calls)?
-        .into_router()
+    let mut app = build_app(ruby, builders, config, &calls)?;
+    if let Some(routes) = args.optional.1 {
+        streams::add_unserved_routes(ruby, &mut app, routes)?;
+    }
+    app.into_router()
         .map(drop)
         .map_err(|error| runtime_error(ruby, error.to_string()))?;
     Ok(())

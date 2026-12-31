@@ -649,7 +649,7 @@ fn ruby_init(ruby: &Ruby) -> Result<(), Error> {
             .unwrap();
         for call in [
             "Native.app_run(@registrations.map(&:first), @config, calls, native_stream_routes, connections)",
-            "Native.app_into_router(@registrations.map(&:first), @config)",
+            "Native.app_into_router(@registrations.map(&:first), @config, native_stream_routes)",
         ] {
             assert_eq!(app.content.matches(call).count(), 1, "{call}");
         }

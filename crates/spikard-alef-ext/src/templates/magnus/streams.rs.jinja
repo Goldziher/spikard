@@ -388,6 +388,11 @@ fn add_routes(
     Ok(())
 }
 
+/// [`add_routes`] for an application that is never served, so that no connection reaches the queue.
+pub(super) fn add_unserved_routes(ruby: &Ruby, app: &mut spikard::App, routes: RArray) -> Result<(), Error> {
+    add_routes(ruby, app, routes, &Arc::new(WorkQueue::new(std::num::NonZeroUsize::MIN)))
+}
+
 /// [`build_app`] and the stream routes.
 pub(super) fn build_streaming_app(
     ruby: &Ruby,
