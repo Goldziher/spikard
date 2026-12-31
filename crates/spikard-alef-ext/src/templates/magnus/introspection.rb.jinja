@@ -176,7 +176,7 @@ module Spikard
     # The core builds arrays for query values only, and converts a text value to one scalar +type+ only. Each
     # schema becomes a property of one object schema, where a reference to a part of its own no longer resolves.
     def self.reject_unbindable_schema(name, source, schema)
-      if %w[header cookie].include?(source) && Array(schema && schema["type"]).map(&:to_s).include?("array")
+      if source != "query" && Array(schema && schema["type"]).map(&:to_s).include?("array")
         raise ArgumentError, "#{name}: a #{source} value cannot be an array"
       end
       if needs_unsupported_conversion?(schema)
@@ -188,14 +188,13 @@ module Spikard
     end
 
     # Whether a schema asks for a value other than a string without naming the one type to convert the text to.
-    def self.needs_unsupported_conversion?(schema)
+    def self.needs_unsupported_conversion?(schema, item: false)
       return false unless schema.is_a?(Hash)
 
       schema = schema.transform_keys(&:to_s)
       type = schema["type"]
       return !(type.map(&:to_s) - TEXT_TYPES).empty? if type.is_a?(Array)
-      return needs_unsupported_conversion?(schema["items"]) if type == "array"
-      return false if type
+      return unsupported_type?(type.to_s, schema["items"], item: item) if type
 
       # A listed type is added when the values share one, so these values are of several types.
       listed = schema.key?("const") ? [schema["const"]] : Array(schema["enum"])
@@ -207,9 +206,16 @@ module Spikard
       COMPOSING_KEYWORDS.any? do |keyword|
         Array(schema[keyword]).grep(Hash).any? do |member|
           member = member.transform_keys(&:to_s)
-          !(Array(member["type"]).map(&:to_s) - TEXT_TYPES).empty? || needs_unsupported_conversion?(member)
+          !(Array(member["type"]).map(&:to_s) - TEXT_TYPES).empty? || needs_unsupported_conversion?(member, item: item)
         end
       end
+    end
+
+    # The core converts text to the scalar types, and collects the values of an array that is no item itself.
+    def self.unsupported_type?(type, items, item:)
+      return item || needs_unsupported_conversion?(items, item: true) if type == "array"
+
+      !SCALAR_TYPES.include?(type)
     end
 
     def self.text_only?(schema)
@@ -303,6 +309,7 @@ module Spikard
     SPECIAL_PARAM_NAMES = Set.new(%w[self]).freeze
     COMPOSING_KEYWORDS = %w[anyOf oneOf allOf $ref].freeze
     TEXT_TYPES = %w[string null].freeze
+    SCALAR_TYPES = %w[string null integer number boolean].freeze
     SUBSCHEMA_KEYWORDS = %w[
       additionalItems additionalProperties allOf anyOf contains contentSchema else if items not oneOf prefixItems
       propertyNames then unevaluatedItems unevaluatedProperties

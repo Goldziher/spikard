@@ -122,6 +122,22 @@ RSpec.describe Spikard::Query do
         "/items",
         /must state the type of the default/
       ],
+      "a path value that is an array" => [
+        {id: Spikard::Path.new(schema: {type: "array", items: {type: "integer"}})},
+        "/{id}",
+        /cannot be an array/
+      ],
+      "an object" => [{limit: described_class.new(schema: {type: "object"})}, "/items", /must state one type/],
+      "an array of arrays" => [
+        {limit: described_class.new(schema: {type: "array", items: {type: "array"}})},
+        "/items",
+        /must state one type/
+      ],
+      "an array of nullable items whose type is a Symbol" => [
+        {limit: described_class.new(schema: {type: :array, items: {type: %w[integer null]}})},
+        "/items",
+        /must state one type/
+      ],
       "a composed schema of numbers" => [
         {limit: described_class.new(schema: {anyOf: [{type: "integer"}, {type: "null"}]})},
         "/items",
@@ -136,7 +152,9 @@ RSpec.describe Spikard::Query do
     {
       "an allOf with a member that allows text only" => {allOf: [{type: "string"}, {type: %w[string integer]}]},
       "a $ref among annotation data" => {:type => "string", "x-metadata" => {"$ref" => "#literal"}},
-      "an array of integers" => {type: "array", items: {type: "integer"}}
+      "an array of integers" => {type: "array", items: {type: "integer"}},
+      "an array without items" => {type: "array"},
+      "a scalar type written as a Symbol" => {type: :integer}
     }.each do |form, schema|
       it "accepts #{form}" do
         expect { bindings({limit: described_class.new(schema: schema)}, path: "/items") }.not_to(raise_error)

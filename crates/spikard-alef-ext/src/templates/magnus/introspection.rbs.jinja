@@ -4,6 +4,7 @@ module Spikard
     SPECIAL_PARAM_NAMES: Set[String]
     COMPOSING_KEYWORDS: Array[String]
     TEXT_TYPES: Array[String]
+    SCALAR_TYPES: Array[String]
     SUBSCHEMA_KEYWORDS: Array[String]
     NAMED_SCHEMA_KEYWORDS: Array[String]
 
@@ -32,7 +33,8 @@ module Spikard
 
     def self.reject_unbindable_schema: (String name, String source, Hash[String, untyped]? schema) -> void
 
-    def self.needs_unsupported_conversion?: (untyped schema) -> bool
+    def self.needs_unsupported_conversion?: (untyped schema, ?item: bool) -> bool
+    def self.unsupported_type?: (String type, untyped items, item: bool) -> bool
     def self.local_reference?: (untyped node) -> bool
     def self.text_only?: (Hash[untyped, untyped] schema) -> bool
     def self.composed_schema: (String name, ParamBase param, Hash[String, untyped] schema) -> Hash[String, untyped]
