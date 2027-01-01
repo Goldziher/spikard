@@ -65,7 +65,7 @@ The labels of the metrics are fields of this table too.
 | `http.request.id` | The ID of the request, also when the client does not receive it |
 | `http.request.headers` | The headers that `ServerConfig::recorded_headers` lists |
 | `trace_id` | The ID of the distributed trace |
-| `error.type` | The type of the host exception or the code of the problem, for a 5xx response |
+| `error.type` | The type of the host exception or the code of the problem, for a 5xx response. Without either, the status code, such as `500` |
 | `spikard.error.detail` | The cause of a failure. The client receives it only for a 5xx response with `ServerConfig::expose_error_details`, which is off by default |
 | `spikard.problem.code` | The code of the problem document |
 | `exception.type` | The type of the exception that the host language raised |
@@ -99,8 +99,8 @@ The unit is in [UCUM](https://ucum.org/) notation.
 | `http.server.request.duration` | histogram | `s` | `http.request.method`, `http.route`, `spikard.http.status_class`, `http.response.status_code` | The time until the head of the response, or until the request ended without one |
 | `spikard.http.requests` | counter | `{request}` | `http.request.method`, `http.route`, `spikard.http.status_class`, `http.response.status_code` | The number of requests, also of those that ended without a response |
 | `http.server.active_requests` | gauge | `{request}` | `http.request.method` | The number of requests that wait for the head of their response |
-| `http.server.request.body.size` | histogram | `By` | `http.request.method`, `http.route`, `spikard.http.status_class` | The size of the request bodies |
-| `http.server.response.body.size` | histogram | `By` | `http.request.method`, `http.route`, `spikard.http.status_class` | The size of the response bodies, counted when a body ends |
+| `http.server.request.body.size` | histogram | `By` | `http.request.method`, `http.route`, `spikard.http.status_class` | The bytes the server read from request bodies, which can be less than their size |
+| `http.server.response.body.size` | histogram | `By` | `http.request.method`, `http.route`, `spikard.http.status_class` | The bytes of response bodies, counted when a body ends or is dropped, which can be less than their size |
 | `spikard.rate_limit.rejections` | counter | `{request}` | `http.route` | The number of requests and calls that the rate limit refused |
 | `spikard.streams.active` | gauge | `{stream}` | `http.route`, `spikard.stream.kind` | The number of open streams and connections |
 

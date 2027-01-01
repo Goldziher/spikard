@@ -127,6 +127,18 @@ class DocsObservabilityTests(unittest.TestCase):
         with pytest.raises(ValueError):
             docs_observability.read_names(source)
 
+    def test_fails_when_two_entries_share_a_line(self) -> None:
+        """An entry after another on its line is not read, so the check does not pass."""
+        source = SOURCE.replace('"One request";', '"One request"; AUTH = "auth", "Auth";')
+        with pytest.raises(ValueError, match="spans! declares 2 names, and 1 were read"):
+            problems(source)
+
+    def test_hidden_text_documents_nothing(self) -> None:
+        """A row in a comment or in a code fence is not on the page."""
+        row = "| `route` | The route |"
+        for hidden in (f"<!--\n{row}\n-->", f"```\n{row}\n```"):
+            assert problems(page=PAGE.replace(row, hidden)) == ["the Fields table lacks `route`"]
+
     def test_exit_status(self) -> None:
         """0 for agreement, 1 for a difference, 2 when there is nothing to read."""
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):

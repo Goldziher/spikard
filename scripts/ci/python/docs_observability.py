@@ -30,6 +30,10 @@ ENTRY_RE = re.compile(r'^\s*([A-Z0-9_]+)\s*=\s*"([^"]+)",', re.MULTILINE)
 METRIC_RE = re.compile(r'([A-Z0-9_]+)\s*=\s*"([^"]+)",\s*"([^"]+)",\s*(\w+),\s*\[([^\]]*)\]')
 CONSTANT_RE = re.compile(r'^pub const \w+: &str = "([^"]+)";', re.MULTILINE)
 CONSTANT_DECLARATION_RE = re.compile(r"^pub const \w+\s*:\s*&(?:'static\s+)?str\b", re.MULTILINE)
+# ~keep A string can hold `=` and a comment can hold an entry, and neither declares a name.
+NOT_CODE_RE = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\n]*')
+# ~keep The page does not show these, so a table in them documents nothing.
+HIDDEN_RE = re.compile(r"<!--.*?(?:-->|\Z)|^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\Z)", re.DOTALL | re.MULTILINE)
 CODE_RE = re.compile(r"`([^`]+)`")
 SECTIONS = {"spans": "Spans", "fields": "Fields", "metrics": "Metrics"}
 VALUES_SECTION = "Fixed values"
@@ -54,7 +58,7 @@ def read_names(source: str) -> Names:
             raise ValueError(f"no {kind}! block")
         blocks[kind] = found[1]
     # ~keep An entry that a pattern does not match would leave a name unchecked, so the counts must agree.
-    declared = {kind: len(re.findall(r"^\s*[A-Z0-9_]+\s*=", block, re.MULTILINE)) for kind, block in blocks.items()}
+    declared = {kind: len(re.findall(r"\b[A-Z0-9_]+\s*=", NOT_CODE_RE.sub("", block))) for kind, block in blocks.items()}
     spans = ENTRY_RE.findall(blocks["spans"])
     fields = ENTRY_RE.findall(blocks["fields"])
     metrics = METRIC_RE.findall(blocks["metrics"])
@@ -81,7 +85,7 @@ def table_rows(page: str) -> dict[str, list[list[str]]]:
     """The body rows of the tables whose first cell is code, by `## ` section."""
     rows: dict[str, list[list[str]]] = {}
     section = ""
-    for line in page.splitlines():
+    for line in HIDDEN_RE.sub("", page).splitlines():
         if line.startswith("## "):
             section = line[3:].strip()
         elif line.startswith("|"):
