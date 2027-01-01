@@ -434,6 +434,7 @@ fn is_json_content_type(content_type: &str) -> bool {
 /// Builder for [`RequestData`]
 #[derive(Debug)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct RequestDataBuilder {
     data: RequestData,
     json: Option<Value>,

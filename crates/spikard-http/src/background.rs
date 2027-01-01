@@ -75,6 +75,7 @@ impl BackgroundJob {
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[non_exhaustive]
 pub struct BackgroundJobError {
     pub message: String,
 }
@@ -94,6 +95,7 @@ impl From<&str> for BackgroundJobError {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum BackgroundSpawnError {
     QueueFull,
 }
@@ -143,6 +145,7 @@ impl BackgroundMetrics {
 }
 
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct BackgroundHandle {
     sender: mpsc::Sender<BackgroundJob>,
     metrics: Arc<BackgroundMetrics>,
@@ -185,6 +188,7 @@ impl BackgroundHandle {
     }
 }
 
+#[non_exhaustive]
 pub struct BackgroundRuntime {
     handle: BackgroundHandle,
     drain_timeout: Duration,

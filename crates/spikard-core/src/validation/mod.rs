@@ -91,6 +91,7 @@ const UNDESCRIBED: &str = "The data does not match the schema and is too large t
 
 /// Schema validator that compiles and validates JSON Schema
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SchemaValidator {
     compiled: Arc<Validator>,
     schema: Value,

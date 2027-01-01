@@ -45,6 +45,7 @@ use std::time::Duration;
 /// A clone of the builder is independent: it starts with the dependencies registered so far, and
 /// later calls on one copy do not change the other.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct ServerConfigBuilder {
     config: ServerConfig,
     dependencies: DependencyContainer,

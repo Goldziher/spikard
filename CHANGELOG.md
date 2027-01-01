@@ -14,6 +14,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Breaking
 
+- Rust: `AppError`, `DependencyError`, `ErrorCondition`, `ParameterSource` and `BackgroundSpawnError` are `#[non_exhaustive]`, so a `match` on them outside their crate needs a wildcard arm. `LiveSseEvent` and `BackgroundJobError` can no longer be built with a struct literal. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#non-exhaustive-types))
 - Rust: no public function of `spikard`, `spikard-core` or `spikard-http` returns a `String` as its error. `Method::from_str`, route building, schema compilation, the OpenAPI, AsyncAPI and testing helpers, `RouterBuilder`, `validate_jsonrpc_method_name` and the closure of `provide_factory` have typed errors. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-types))
 - `spikard generate graphql` names its file after `--target`: `types`, `resolvers` or `schema`. Only `all` and `rbs` still write `graphql_schema`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-file-names))
 - `spikard generate jsonrpc` writes an RFC 9457 problem document with a registered `code` as the `data` of every error that the dispatcher makes, and the `-32602` document lists what failed in `errors`. The generated Rust code needs `tracing` among the dependencies of your crate, and logs a result that cannot be serialized. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#json-rpc-error-data))

@@ -205,6 +205,7 @@ impl HandlerCapabilities {
 /// Builder of [`HandlerCapabilities`]. Each method sets the field of the same name.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct HandlerCapabilitiesBuilder {
     capabilities: HandlerCapabilities,
 }
@@ -269,6 +270,7 @@ impl HandlerCapabilitiesBuilder {
 /// `static_response` configuration. The server uses the static response of its
 /// [`capabilities`](Handler::capabilities), and invokes `call()` only when the route
 /// has a schema, lifecycle hooks or middleware of its own.
+#[non_exhaustive]
 pub struct StaticResponseHandler {
     response: StaticResponse,
 }

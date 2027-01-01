@@ -50,6 +50,7 @@ pub fn test_client_from_app(app: App) -> Result<TestClient, SnapshotError> {
 ///
 /// Tests can build an `App`, convert it into a `TestServer`, and then issue
 /// HTTP/SSE/WebSocket requests without touching `axum-test` directly.
+#[non_exhaustive]
 pub struct TestServer {
     mock_server: AxumTestServer,
     http_server: AxumTestServer,

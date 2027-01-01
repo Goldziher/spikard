@@ -33,6 +33,7 @@ pub(super) type Outcome = Option<Result<(), Arc<ServerError>>>;
 /// Clones control the same server. The server goes on when every handle is dropped.
 #[derive(Clone)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct ServerHandle {
     local_addr: SocketAddr,
     shutdown: Shutdown,

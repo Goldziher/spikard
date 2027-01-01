@@ -130,7 +130,7 @@ pub use spikard::testing::TestSseEvent = spikard_http::testing::SseEvent
 pub use spikard::testing::TestingError = spikard_http::error::TestingError
 pub use spikard::testing::WebSocketConnection = spikard_http::testing::WebSocketConnection
 pub use spikard::testing::WebSocketMessage = spikard_http::testing::WebSocketMessage
-pub struct spikard::testing::TestServer
+#[non_exhaustive] pub struct spikard::testing::TestServer
 impl spikard::testing::TestServer
 pub async fn spikard::testing::TestServer::call(&self, http::request::Request<axum_core::body::Body>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard::testing::TestServer::connect_websocket(&self, &str) -> spikard_http::testing::WebSocketConnection
@@ -185,7 +185,7 @@ impl core::fmt::Display for spikard::validation::MethodNameError
 pub fn spikard::validation::MethodNameError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard::validation::MethodNameError
 pub fn spikard::validation::validate_jsonrpc_method_name(&str) -> core::result::Result<(), spikard::validation::MethodNameError>
-pub enum spikard::AppError
+#[non_exhaustive] pub enum spikard::AppError
 pub spikard::AppError::Decode(spikard::DecodeError)
 pub spikard::AppError::Route(alloc::string::String)
 pub spikard::AppError::Server(alloc::string::String)
@@ -223,7 +223,7 @@ pub fn spikard::DecodeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::
 impl core::fmt::Display for spikard::DecodeError
 pub fn spikard::DecodeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard::DecodeError
-pub struct spikard::App
+#[non_exhaustive] pub struct spikard::App
 impl spikard::App
 pub fn spikard::App::attach_axum_router(&mut self, axum::routing::Router) -> &mut Self
 pub fn spikard::App::config(self, spikard_http::config::ServerConfig) -> Self
@@ -246,7 +246,7 @@ pub fn spikard::App::websocket<F>(&mut self, impl core::convert::Into<alloc::str
 pub fn spikard::App::websocket_route<F>(&mut self, spikard_http::websocket::WebSocketRoute<F>) -> core::result::Result<&mut Self, spikard::AppError> where F: spikard_http::websocket::WebSocketHandlerFactory
 impl core::default::Default for spikard::App
 pub fn spikard::App::default() -> Self
-pub struct spikard::RequestContext
+#[non_exhaustive] pub struct spikard::RequestContext
 impl spikard::RequestContext
 pub fn spikard::RequestContext::body_value(&self) -> core::result::Result<&serde_json::value::Value, spikard_core::request_data::BodyError>
 pub fn spikard::RequestContext::claims(&self) -> core::option::Option<&spikard_core::claims::Claims>
@@ -265,7 +265,7 @@ pub fn spikard::RequestContext::path_str(&self) -> &str
 pub fn spikard::RequestContext::query<T: serde_core::de::DeserializeOwned>(&self) -> core::result::Result<T, spikard::AppError>
 pub fn spikard::RequestContext::query_value(&self) -> &serde_json::value::Value
 pub fn spikard::RequestContext::raw_query_params(&self) -> &std::collections::hash::map::HashMap<alloc::string::String, alloc::vec::Vec<alloc::string::String>>
-pub struct spikard::RouteBuilder
+#[non_exhaustive] pub struct spikard::RouteBuilder
 impl spikard::RouteBuilder
 pub fn spikard::RouteBuilder::api_key_auth(self, spikard_core::security::ApiKeyConfig) -> Self
 pub fn spikard::RouteBuilder::authorization(self, spikard_core::http::AuthorizationConfig) -> Self

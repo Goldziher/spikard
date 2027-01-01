@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 /// Parameter source - where the parameter comes from
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[non_exhaustive]
 pub enum ParameterSource {
     Query,
     Path,
@@ -53,6 +54,7 @@ struct ParameterValidatorInner {
 
 /// Parameter validator that uses JSON Schema
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ParameterValidator {
     inner: Arc<ParameterValidatorInner>,
 }

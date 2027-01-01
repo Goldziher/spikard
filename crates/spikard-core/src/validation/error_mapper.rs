@@ -8,6 +8,7 @@ use serde_json::Value;
 
 /// Represents the different types of validation errors that can occur
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ErrorCondition {
     /// String length is below minimum
     StringTooShort { min_length: Option<u64> },

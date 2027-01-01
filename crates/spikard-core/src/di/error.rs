@@ -16,6 +16,7 @@
 /// assert_eq!(error.to_string(), "Dependency not found: database");
 /// ```
 #[derive(thiserror::Error, Debug, Clone)]
+#[non_exhaustive]
 pub enum DependencyError {
     /// A circular dependency was detected during registration or resolution
     ///

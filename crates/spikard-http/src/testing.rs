@@ -287,6 +287,7 @@ fn decode_brotli(body: Vec<u8>) -> Result<Vec<u8>, SnapshotError> {
 ///
 /// Provides a simple interface for sending and receiving WebSocket messages
 /// during tests without needing a real network connection.
+#[non_exhaustive]
 pub struct WebSocketConnection {
     inner: TestWebSocket,
 }
@@ -488,6 +489,7 @@ pub async fn connect_websocket(server: &TestServer, path: &str) -> WebSocketConn
 ///
 /// Wraps a response body and provides methods to parse SSE events.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct SseStream {
     body: String,
     events: Vec<SseEvent>,

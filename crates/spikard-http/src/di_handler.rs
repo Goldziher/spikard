@@ -57,6 +57,7 @@ use tracing::{Instrument, Span, info_span};
 ///
 /// This struct is `Send + Sync` and can be safely shared across threads.
 /// The container is shared via `Arc`, and all dependencies must be `Send + Sync`.
+#[non_exhaustive]
 pub struct DependencyInjectingHandler {
     /// The wrapped handler that will receive the enriched request
     inner: Arc<dyn Handler>,
