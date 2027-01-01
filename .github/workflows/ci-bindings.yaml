@@ -106,12 +106,15 @@ jobs:
             examples:
               - "crates/spikard/**"
               - "crates/spikard-core/**"
+              - "crates/spikard-ffi/**"
               - "crates/spikard-graphql/**"
               - "crates/spikard-http/**"
               - "crates/spikard-node/**"
               - "crates/spikard-php/**"
               - "crates/spikard-py/**"
+              - "packages/csharp/**"
               - "packages/elixir/**"
+              - "packages/java/**"
               - "packages/php/**"
               - "packages/python/**"
               - "packages/ruby/**"
@@ -663,6 +666,11 @@ jobs:
             # ~keep ext-php-rs bindgen fails on ubuntu-26.04, see the bindings job.
             os: ubuntu-24.04
           - language: elixir
+          # ~keep Go has no leg: its server API is behind the build tag spikard_server_abi until the C library has
+          # ~keep the functions it calls (#253), so its examples do not build.
+          - language: java
+            mise-tools: java
+          - language: csharp
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -694,6 +702,17 @@ jobs:
         with:
           elixir-version: "1.18"
           otp-version: "27"
+
+      - name: Setup Maven
+        if: matrix.language == 'java'
+        uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      # ~keep dotnet is a mise lock gap; setup-dotnet stays.
+      - name: Setup .NET
+        if: matrix.language == 'csharp'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
 
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
