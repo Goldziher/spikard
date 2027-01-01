@@ -395,8 +395,14 @@ impl<'a> RouteCollector<'a> {
         self.add_document(api_documents::openrpc(&document))
     }
 
-    /// Add the liveness and the readiness endpoint, if they are enabled.
     /// The MCP endpoint. Call it after the last handler route: the route table is the list of the tools.
+    #[cfg_attr(
+        not(feature = "mcp"),
+        expect(
+            clippy::needless_pass_by_ref_mut,
+            reason = "only the build with the `mcp` feature adds a route"
+        )
+    )]
     fn add_mcp(&mut self) -> Result<(), BuildError> {
         let config = self.config;
         let Some(mcp) = config.mcp.as_ref().filter(|mcp| mcp.enabled) else {
@@ -438,6 +444,7 @@ impl<'a> RouteCollector<'a> {
         }
     }
 
+    /// Add the liveness and the readiness endpoint, if they are enabled.
     fn add_health(&mut self, checks: Vec<NamedCheck>) -> Result<(), BuildError> {
         let config = self.config;
         let Some(health) = &config.health else {

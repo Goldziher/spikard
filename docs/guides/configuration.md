@@ -208,6 +208,8 @@ not a tool. A route that cannot be a tool, or two tools of one name, stop the se
 The endpoint speaks revision `2026-07-28` over streamable HTTP: `server/discover`, `tools/list`, sorted by name with 50
 tools a page, and `tools/call`. It has no `initialize` handshake, no sessions and no batches. It refuses a request
 whose `Origin` header is not the origin of the server.
+The `Origin` check compares with the `Host` of the request, so it does not protect against DNS rebinding. Set
+`api_key_auth` or `jwt_auth`, also on a server that listens only on localhost.
 
 The endpoint is a route, so the server settings apply to a request to it, such as `jwt_auth`, `api_key_auth` and
 `rate_limit`. A `tools/call` then runs through the rate limit, the lifecycle hooks, the authentication and

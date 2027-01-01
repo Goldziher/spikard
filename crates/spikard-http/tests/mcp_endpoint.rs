@@ -166,7 +166,10 @@ async fn discovery_names_the_server_and_the_revision() {
 
     assert_eq!(discovered["supportedVersions"], json!([PROTOCOL_REVISION]));
     assert_eq!(discovered["capabilities"], json!({"tools": {}}));
-    assert_eq!(discovered["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "spikard");
+    assert_eq!(
+        discovered["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+        "spikard"
+    );
 }
 
 #[tokio::test]
@@ -197,7 +200,13 @@ async fn a_long_list_has_pages() {
     loop {
         let page = result(&app, "tools/list", params).await;
         pages += 1;
-        names.extend(page["tools"].as_array().expect("a list").iter().map(|tool| tool["name"].clone()));
+        names.extend(
+            page["tools"]
+                .as_array()
+                .expect("a list")
+                .iter()
+                .map(|tool| tool["name"].clone()),
+        );
         let Some(cursor) = page["nextCursor"].as_str() else {
             break;
         };
@@ -231,7 +240,12 @@ async fn a_call_runs_the_validator_and_the_hooks_of_the_route() {
 async fn the_arguments_become_the_path_and_the_query() {
     let app = app();
 
-    let called = call(&app, "get_item", json!({"path": {"id": 7}, "query": {"q": "a b&c=d/%"}})).await;
+    let called = call(
+        &app,
+        "get_item",
+        json!({"path": {"id": 7}, "query": {"q": "a b&c=d/%"}}),
+    )
+    .await;
 
     assert_eq!(
         called["structuredContent"]["params"],

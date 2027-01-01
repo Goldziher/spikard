@@ -45,7 +45,6 @@ pub(super) async fn call(
         .await
         .unwrap_or_else(|payload| {
             let error = Error::from_panic(payload.as_ref());
-            error.log_failure();
             error.into_axum()
         });
     // ~keep The answer of the endpoint is a 200, which does not show a failure of the server.
@@ -122,7 +121,13 @@ fn request_for(route: &ToolRoute, carrier: &Parts, mapped: ToolRequest) -> Resul
     let uri = Uri::try_from(target).map_err(|_| vec![invalid("arguments", "arguments", "The URL is too long")])?;
 
     let mut headers = carrier.headers.clone();
-    for name in [CONTENT_TYPE, CONTENT_LENGTH, CONTENT_ENCODING, TRANSFER_ENCODING, ACCEPT] {
+    for name in [
+        CONTENT_TYPE,
+        CONTENT_LENGTH,
+        CONTENT_ENCODING,
+        TRANSFER_ENCODING,
+        ACCEPT,
+    ] {
         headers.remove(name);
     }
     for name in CARRIER_HEADERS {

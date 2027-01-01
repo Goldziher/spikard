@@ -14,13 +14,13 @@
 
 use super::call::{self, ToolRoute};
 use super::{McpConfig, PROTOCOL_REVISION};
+use crate::ApiKeyConfig;
 use crate::error::{BuildError, Error};
 use crate::middleware::read_within_limit;
 use crate::server::layers::{LayerState, StepProbe};
 use crate::server::origin::OriginPolicy;
 use crate::server::route_table::{Endpoint, RouteTable};
 use crate::server::stack::call_stack;
-use crate::ApiKeyConfig;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::CONTENT_TYPE;
@@ -212,10 +212,7 @@ impl Service {
             Err(refusal) => Err(refusal),
         };
         Ok(match outcome {
-            Ok(result) => message(
-                StatusCode::OK,
-                &json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-            ),
+            Ok(result) => message(StatusCode::OK, &json!({ "jsonrpc": "2.0", "id": id, "result": result })),
             Err(refusal) => refusal.into_response(&id),
         })
     }
@@ -302,7 +299,10 @@ impl Service {
 fn parse(body: &[u8]) -> Result<Map<String, Value>, Refusal> {
     match serde_json::from_slice(body) {
         Ok(Value::Object(message)) if message.get("jsonrpc").and_then(Value::as_str) == Some("2.0") => Ok(message),
-        Ok(Value::Array(_)) => Err(Refusal::bad_request(INVALID_REQUEST, "Batch requests are not supported")),
+        Ok(Value::Array(_)) => Err(Refusal::bad_request(
+            INVALID_REQUEST,
+            "Batch requests are not supported",
+        )),
         Ok(_) => Err(Refusal::bad_request(
             INVALID_REQUEST,
             "The body is not a JSON-RPC 2.0 message",

@@ -12,10 +12,13 @@
 //!   issuer from the URL in [`JwtKeySource::Jwks`]. Without it, a JWKS key source is an error when
 //!   the router is built.
 //!
+//! - `mcp`, on by default: enables `spikard-http/mcp`, which serves the routes with tool metadata as MCP tools at
+//!   the path of `ServerConfig::mcp`. Without it, an enabled `mcp` setting is an error when the router is built.
+//!
 //! - `unstable-grpc`, off by default: adds the module `grpc` and `App::grpc_service`, which serve gRPC
 //!   services. This is a preview: it can change in any release.
 //!
-//! `jwks` does not add or remove an item of this crate.
+//! `jwks` and `mcp` do not add or remove an item of this crate.
 
 #![warn(missing_docs)]
 
@@ -48,6 +51,7 @@ pub use spikard_graphql::{
 use spikard_http::SchemaRegistry;
 #[cfg(feature = "unstable-grpc")]
 pub use spikard_http::grpc;
+pub use spikard_http::mcp::McpConfig;
 #[cfg(not(target_arch = "wasm32"))]
 use spikard_http::server::Server;
 pub use spikard_http::{
@@ -76,7 +80,6 @@ pub use spikard_http::{
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
     SameSite, SetCookie, StreamError, TraceContext, TrySendError,
 };
-pub use spikard_http::mcp::McpConfig;
 pub use spikard_http::{CoreError, DependencyError};
 pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 #[cfg(not(target_arch = "wasm32"))]
