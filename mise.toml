@@ -903,7 +903,7 @@ run = ["python3 scripts/tests/test_docs_reference.py", "python3 scripts/ci/pytho
 
 [tasks."docs:observability:check"]
 description = "Check that the observability page and the telemetry names of spikard-http agree"
-run = ["python3 scripts/tests/test_docs_observability.py", "python3 scripts/ci/python/docs_observability.py"]
+run = ["uv run --no-project --with pytest==9.2.0 python scripts/tests/test_docs_observability.py", "python3 scripts/ci/python/docs_observability.py"]
 
 [tasks."docs:support:check"]
 description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs"
