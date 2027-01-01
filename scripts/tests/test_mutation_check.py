@@ -206,6 +206,14 @@ class RunTests(FakeRepository):
         assert statuses == {"cors": ERROR, "di": NOT_APPLICABLE, "path_params": ERROR}
         assert "`bash -c exit 3` exited with status 3" in errors
 
+    def test_a_suite_in_which_nothing_passes_is_reported_as_broken(self) -> None:
+        """A build that fails inside the test command is not blamed on each category."""
+        self.harness.write_text("raise\n")
+        status, statuses, errors = self.run_ruby()
+        assert status == 1
+        assert statuses == {"cors": ERROR, "di": NOT_APPLICABLE, "path_params": ERROR}
+        assert "the binding or its suite did not build or start" in errors
+
     def test_an_unknown_replay_category_is_an_error(self) -> None:
         """A typo does not run the plain check."""
         status, _, errors = self.main("run", "ruby", "--output", str(self.root / "x.json"), "--replay", "teleport")

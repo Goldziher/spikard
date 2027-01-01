@@ -557,6 +557,9 @@ def check_language(plan: Sequence[Planned], runner: Runner) -> list[Row]:
     try:
         runner.prepare()
         baseline = runner.outcomes([planned.category for planned in applicable], None)
+        if not any(baseline.values()):
+            message = "no test passes against the generated harness: the binding or its suite did not build or start"
+            raise MutationError(message)
     except MutationError as error:
         return rows + [
             Row(planned.language, planned.category, ERROR, str(error), planned.removes, planned.not_driven)

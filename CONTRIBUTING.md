@@ -121,6 +121,17 @@ mise run python:e2e         # Run one suite; also node:e2e, ruby:e2e and so on
 mise run e2e:test           # Run all of them
 ```
 
+The `Mutation check` workflow runs each fixture category against a harness without the feature of that category, and fails
+if the category stays green ([ADR 0034](docs/adr/0034-count-only-suites-that-exercise-the-binding-as-e2e.md)). It runs weekly
+and on release-candidate tags. To check one binding locally, with its toolchain installed:
+
+```bash
+python3 scripts/ci/python/mutation_check.py run ruby --output mutation/ruby.json
+```
+
+To prove that the check can fail, add `--replay body_limits`, or set the `replay` input of the workflow. The handlers of
+that category then answer with the expected response, and the run must fail.
+
 ### Linting and formatting
 
 ```bash
