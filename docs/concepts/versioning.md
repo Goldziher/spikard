@@ -146,9 +146,9 @@ The MCP server of the CLI, `spikard mcp`, answers a client as follows:
 
 Over HTTP, a request also names its revision in the `MCP-Protocol-Version` header, and there are no sessions.
 
-Applications cannot serve MCP yet ([#322](https://github.com/Goldziher/spikard/issues/322) tracks it). Their
-endpoint will serve only the same revision, as
-[ADR 0049](../adr/0049-serve-only-the-newest-mcp-protocol-revision.md) records.
+The [MCP endpoint of an application](../guides/configuration.md#mcp-endpoint) serves only the same revision, as
+[ADR 0049](../adr/0049-serve-only-the-newest-mcp-protocol-revision.md) records. It also answers HTTP status 400 for
+another revision and for an `initialize` request.
 
 ## Deprecation
 

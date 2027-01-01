@@ -180,6 +180,43 @@ With `jsonrpc` set, `POST /rpc` answers JSON-RPC 2.0 calls; `endpoint_path` chan
 `Content-Type` `application/json`, with or without parameters such as `charset=utf-8`. A request with another content
 type, or with none, answers 415 `unsupported_media_type`, and no method runs.
 
+## MCP endpoint
+
+In Rust, set `ServerConfig::mcp` to serve routes as tools of the [Model Context Protocol](https://modelcontextprotocol.io).
+The language bindings cannot set it yet. It needs the cargo feature `mcp`, which `spikard` enables by default and
+`spikard-http` does not; without it, an enabled setting is an error at startup.
+
+```rust
+use spikard::{McpConfig, ServerConfig};
+
+let config = ServerConfig {
+    mcp: Some(McpConfig::default()),
+    ..ServerConfig::default()
+};
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Serve the endpoint |
+| `endpoint_path` | `/mcp` | Path of the endpoint |
+| `server_name` | `spikard` | Name that a client gets |
+| `server_version` | Version of `spikard-http` | Version that a client gets |
+
+The tools are the routes that have tool metadata (`.tool(ToolInfo::new(name, description))`); a route without it is
+not a tool. A route that cannot be a tool, or two tools of one name, stop the server at startup.
+
+The endpoint speaks revision `2026-07-28` over streamable HTTP: `server/discover`, `tools/list`, sorted by name with 50
+tools a page, and `tools/call`. It has no `initialize` handshake, no sessions and no batches. It refuses a request
+whose `Origin` header is not the origin of the server.
+
+The endpoint is a route, so the server settings apply to a request to it, such as `jwt_auth`, `api_key_auth` and
+`rate_limit`. A `tools/call` then runs through the rate limit, the lifecycle hooks, the authentication and
+authorization, the body limit, the timeout and the validation of the route of the tool, with the headers of the request
+to the endpoint. The token of that request pays for the call if both have the same rate limit.
+
+A call that the route answers with a 4xx or 5xx is a result with `isError: true`, whose `structuredContent` is the
+problem document. A route that answers with a stream or with binary data cannot be used as a tool.
+
 ## Request spans
 
 The server opens one `tracing` span for every request, at `info` level and with the target `spikard_http::request`. There

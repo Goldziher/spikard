@@ -188,6 +188,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- Rust: `ServerConfig::mcp` serves the routes that have tool metadata as MCP tools at `/mcp`, over streamable HTTP and revision `2026-07-28` only, with `server/discover`, `tools/list` (50 tools a page) and `tools/call`. A call runs through the rate limit, hooks, authentication, limits and validation of its route. The cargo feature is `mcp`, which `spikard` enables by default. `RouteTool::for_route` derives the tool of one route. The bindings cannot set it yet ([#359](https://github.com/Goldziher/spikard/issues/359)).
 - Kotlin: `HttpRequest.validatedParams` holds the parameters that the parameter schema of a route declares, converted to their declared types.
 - MCP protocol revision 2026-07-28 is pinned: `spikard_http::mcp::PROTOCOL_REVISION` names it. The [stability policy](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision) states how it changes ([#371](https://github.com/Goldziher/spikard/issues/371)).
 - `spikard init --lang ruby` now writes a `Steepfile` that loads the gem's RBS signatures.

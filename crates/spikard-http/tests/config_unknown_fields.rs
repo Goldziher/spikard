@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use spikard_core::JwtKeySource;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, BackgroundTaskConfig, CompressionConfig, ContactInfo, CorsConfig, HealthConfig,
-    HstsConfig, JsonRpcConfig, JwtConfig, LicenseInfo, MultipartConfig, OpenApiConfig, RateLimitConfig,
+    HstsConfig, JsonRpcConfig, JwtConfig, LicenseInfo, McpConfig, MultipartConfig, OpenApiConfig, RateLimitConfig,
     SecurityHeadersConfig, SecuritySchemeInfo, ServerConfig, ServerInfo, SseConfig, StaticFilesConfig, WebSocketConfig,
 };
 use std::collections::{BTreeSet, HashMap};
@@ -50,6 +50,7 @@ fn cases() -> Vec<Case> {
         case!(JwtKeySource, { "type": "public_key_pem", "pem": "PEM" }),
         case!(JwtKeySource, { "type": "jwks", "url": "https://issuer.example/keys" }),
         case!(LicenseInfo, { "name": "MIT" }),
+        case!(McpConfig, {}),
         case!(MultipartConfig, {}),
         case!(OpenApiConfig, { "enabled": true, "title": "API", "version": "1" }),
         case!(RateLimitConfig, {}),

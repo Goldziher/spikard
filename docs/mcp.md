@@ -10,6 +10,9 @@ agent can scaffold projects and drive every codegen pipeline without a human typ
 It is built on [`rmcp`](https://crates.io/crates/rmcp) and is **enabled by default** — the `mcp`
 feature is in `spikard-cli`'s default feature set, and every published binary has it.
 
+This page is about that development server. An application can also serve its own routes as MCP tools; see the
+[MCP endpoint](guides/configuration.md#mcp-endpoint) of the server.
+
 !!! warning "Experimental"
 
     Spikard is experimental and pre-1.0. Tool names and parameters may change between releases.

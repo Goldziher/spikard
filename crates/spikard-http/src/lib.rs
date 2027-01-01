@@ -9,6 +9,9 @@
 //! - `jwks`, off by default: fetches the public keys of a JWT issuer from the URL in
 //!   [`JwtKeySource::Jwks`]. It has no effect when the target is `wasm32`. Without it, a JWKS key
 //!   source is an error when the router is built.
+//! - `mcp`, off by default: serves the routes that have tool metadata as tools of the Model Context Protocol, at the
+//!   path that `ServerConfig::mcp` names. It has no effect when the target is `wasm32`. Without it, an enabled `mcp`
+//!   setting is an error when the router is built.
 //! - `unstable-grpc`, off by default: adds the module `grpc` and `RouterBuilder::grpc`, which serve gRPC
 //!   services. This is a preview: it can change in any release. It has no effect when the target is
 //!   `wasm32`.
@@ -88,6 +91,7 @@ pub use handler_trait::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use health::{HealthConfig, ReadinessCheck};
 pub use jsonrpc::JsonRpcConfig;
+pub use mcp::McpConfig;
 pub use lifecycle::{
     ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, LifecycleHookPhase, LifecycleHooks,
     LifecycleHooksBuilder, RequestHook, ResponseHook, error_hook, request_hook, response_hook,

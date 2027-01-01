@@ -6,6 +6,8 @@ use crate::error::BuildError;
 use crate::grpc::{GrpcConfig, GrpcService};
 use crate::health::{self, NamedCheck, ReadinessCheck};
 use crate::jsonrpc::JsonRpcDispatcher;
+#[cfg(feature = "mcp")]
+use crate::mcp::McpServer;
 use crate::server::api_documents::{self, DocumentEndpoint};
 use crate::server::client_address::TrustedProxies;
 #[cfg(feature = "unstable-grpc")]
@@ -196,6 +198,7 @@ impl RouterBuilder {
         routes.add_static_files()?;
         routes.add_documents(&metadata)?;
         routes.add_jsonrpc(supplied_openrpc)?;
+        routes.add_mcp()?;
         routes.add_health(readiness_checks)?;
         let (table, policies) = routes.finish()?;
         let telemetry = Telemetry::new(&config, &table)?;
@@ -393,6 +396,48 @@ impl<'a> RouteCollector<'a> {
     }
 
     /// Add the liveness and the readiness endpoint, if they are enabled.
+    /// The MCP endpoint. Call it after the last handler route: the route table is the list of the tools.
+    fn add_mcp(&mut self) -> Result<(), BuildError> {
+        let config = self.config;
+        let Some(mcp) = config.mcp.as_ref().filter(|mcp| mcp.enabled) else {
+            return Ok(());
+        };
+        #[cfg(not(feature = "mcp"))]
+        {
+            Err(crate::ConfigError::InvalidValue {
+                field: "mcp.enabled".to_string(),
+                reason: format!(
+                    "the endpoint {} needs the cargo feature `mcp` of spikard-http",
+                    mcp.endpoint_path
+                ),
+            }
+            .into())
+        }
+        #[cfg(feature = "mcp")]
+        {
+            let template = mcp.endpoint_path.clone();
+            if template.contains('{') {
+                return Err(crate::ConfigError::InvalidValue {
+                    field: "mcp.endpoint_path".to_string(),
+                    reason: "it cannot have path parameters".to_string(),
+                }
+                .into());
+            }
+            let policy = self.policies.resolve_service(RouteFamily::Mcp, &template);
+            let server = McpServer::from_table(&self.table, mcp, config.api_key_auth.as_ref(), policy.body_limit)?;
+            let probe = self.probe.clone();
+            self.table
+                .insert(NewRoute {
+                    family: RouteFamily::Mcp,
+                    method: Some(Method::POST),
+                    template,
+                    endpoint: Endpoint::Deferred(Box::new(move |state: &LayerState| server.into_service(state, probe))),
+                    policy,
+                })
+                .map(drop)
+        }
+    }
+
     fn add_health(&mut self, checks: Vec<NamedCheck>) -> Result<(), BuildError> {
         let config = self.config;
         let Some(health) = &config.health else {

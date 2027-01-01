@@ -339,6 +339,14 @@ impl ServerConfigBuilder {
         self
     }
 
+    /// Set the MCP endpoint
+    #[must_use]
+    #[cfg_attr(alef, alef(skip))]
+    pub fn mcp(mut self, mcp: Option<crate::mcp::McpConfig>) -> Self {
+        self.config.mcp = mcp;
+        self
+    }
+
     /// Set lifecycle hooks for request/response processing
     #[must_use]
     pub fn lifecycle_hooks(mut self, hooks: Option<std::sync::Arc<LifecycleHooks>>) -> Self {

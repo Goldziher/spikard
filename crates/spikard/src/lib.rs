@@ -76,6 +76,7 @@ pub use spikard_http::{
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
     SameSite, SetCookie, StreamError, TraceContext, TrySendError,
 };
+pub use spikard_http::mcp::McpConfig;
 pub use spikard_http::{CoreError, DependencyError};
 pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 #[cfg(not(target_arch = "wasm32"))]
@@ -613,32 +614,12 @@ fn append_hooks(hooks: &mut LifecycleHooks, added: &LifecycleHooks) {
     }
 }
 
-/// Derive the tool of `route`. `None` if the route is not a tool.
-fn route_tool(
-    route: &Route,
-    server_api_key: Option<&ApiKeyConfig>,
-) -> Option<std::result::Result<RouteTool, ToolError>> {
-    let info = route.tool.as_ref()?;
-    let api_keys: Vec<&ApiKeyConfig> = server_api_key.into_iter().chain(route.api_key_auth.as_ref()).collect();
-    let headers: Vec<String> = api_keys
-        .iter()
-        .map(|config| config.effective_header_name().to_ascii_lowercase())
-        .collect();
-    let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
-    let query: Vec<&str> = api_keys
-        .iter()
-        .filter_map(|config| config.query_parameter.as_deref())
-        .collect();
-    Some(RouteTool::from_route(route, info, &headers, &query))
-}
-
 /// Check the tool metadata of a route on its own.
 ///
 /// The API key names of the server are not known yet, because [`App::config`] can follow the route.
 /// [`check_tools`] repeats the check with them.
 fn check_tool(route: &Route) -> std::result::Result<(), AppError> {
-    route_tool(route, None)
-        .transpose()
+    RouteTool::for_route(route, None)
         .map(drop)
         .map_err(|error| AppError::Route(error.to_string()))
 }
@@ -649,7 +630,7 @@ fn check_tools(config: &ServerConfig, routes: &[(Route, Arc<dyn Handler>)]) -> s
     let failure = |error: ToolError| AppError::Server(error.to_string());
     let tools = routes
         .iter()
-        .filter_map(|(route, _)| route_tool(route, config.api_key_auth.as_ref()))
+        .filter_map(|(route, _)| RouteTool::for_route(route, config.api_key_auth.as_ref()).transpose())
         .collect::<std::result::Result<Vec<_>, _>>()
         .map_err(failure)?;
     tool_definitions(&tools).map(drop).map_err(failure)
