@@ -79,7 +79,7 @@ pub use connection::{Cancellation, ConnectionId};
 pub use di_handler::DependencyInjectingHandler;
 #[cfg(not(target_arch = "wasm32"))]
 pub use error::ServerError;
-pub use error::{BuildError, ConfigError, Error};
+pub use error::{BuildError, ConfigError, Error, OpenApiError, TestingError};
 pub use handler_trait::{
     Handler, HandlerCapabilities, HandlerCapabilitiesBuilder, HandlerResult, RequestData, StaticResponse,
     StaticResponseHandler, ValidatedParams,
@@ -101,7 +101,9 @@ pub use server::security_headers::{FrameOptions, HstsConfig, ReferrerPolicy, Sec
 pub use server::{Server, ServerHandle, ServerState};
 #[cfg(not(target_arch = "wasm32"))]
 pub use service::AppService;
+pub use spikard_core::Error as CoreError;
 pub use spikard_core::ToolInfo;
+pub use spikard_core::di::DependencyError;
 pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig};
 pub use spikard_core::parameters::ParameterSource;
 /// The module path under which the generated bindings name [`RequestData`].

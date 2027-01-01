@@ -160,7 +160,7 @@ pub fn spikard::upload::UploadFile::serialize<__S>(&self, __S) -> core::result::
 impl<'de> serde_core::de::Deserialize<'de> for spikard::upload::UploadFile
 pub fn spikard::upload::UploadFile::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub mod spikard::validation
-pub fn spikard::validation::validate_jsonrpc_method_name(&str) -> core::result::Result<(), alloc::string::String>
+pub fn spikard::validation::validate_jsonrpc_method_name(&str) -> core::result::Result<(), spikard::validation::MethodNameError>
 pub enum spikard::AppError
 pub spikard::AppError::Decode(spikard::DecodeError)
 pub spikard::AppError::Route(alloc::string::String)

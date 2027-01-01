@@ -3210,7 +3210,6 @@ dependencies = [
 name = "spikard-core"
 version = "0.18.0"
 dependencies = [
- "anyhow",
  "bytes",
  "futures-core",
  "http",

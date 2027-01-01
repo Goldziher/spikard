@@ -259,7 +259,14 @@ fn router_returns_error_for_invalid_cache_control_header_value() {
     };
 
     let err = build_router_with_handlers_and_config(routes, config, Vec::new()).expect_err("invalid header");
-    assert!(err.contains("Invalid cache-control header"));
+    assert!(
+        matches!(
+            &err,
+            spikard_http::BuildError::Config(spikard_http::ConfigError::InvalidValue { field, reason })
+                if field == "static_files.cache_control" && reason.contains("Invalid cache-control header")
+        ),
+        "{err}"
+    );
 }
 
 /// Verify that a route registered with `StaticResponseHandler` serves the

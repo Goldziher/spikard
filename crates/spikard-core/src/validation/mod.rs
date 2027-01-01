@@ -121,9 +121,10 @@ impl SchemaValidator {
     /// The schema is read as JSON Schema 2020-12, whatever its `$schema` says, and `format` is checked.
     ///
     /// # Errors
-    /// Returns an error if the schema is invalid or breaks one of the limits.
-    pub fn new(schema: Value) -> Result<Self, String> {
-        let compiled = compile::compile(&schema, Self::MAX_SCHEMA_BYTES).map_err(|error| error.to_string())?;
+    /// Returns [`crate::Error::SchemaTooLarge`] for a schema over [`Self::MAX_SCHEMA_BYTES`], and
+    /// [`crate::Error::InvalidSchema`] for one that cannot be compiled.
+    pub fn new(schema: Value) -> Result<Self, crate::Error> {
+        let compiled = compile::compile(&schema, Self::MAX_SCHEMA_BYTES)?;
 
         Ok(Self {
             compiled: Arc::new(compiled),

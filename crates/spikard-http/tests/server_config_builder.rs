@@ -204,7 +204,9 @@ mod di_builder_tests {
             .provide_factory("result", |resolved| {
                 let multiplier = resolved.get::<i32>("multiplier").map(|v| *v);
                 async move {
-                    let mult = multiplier.ok_or("multiplier not found")?;
+                    let mult = multiplier.ok_or_else(|| DependencyError::NotFound {
+                        key: "multiplier".to_string(),
+                    })?;
                     Ok(mult * 21)
                 }
             })

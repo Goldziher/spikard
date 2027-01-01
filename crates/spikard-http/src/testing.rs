@@ -10,6 +10,7 @@ pub mod form;
 pub mod test_client;
 pub use test_client::{GraphQLSubscriptionSnapshot, TestClient};
 
+use crate::TestingError;
 use brotli::Decompressor;
 use flate2::read::GzDecoder;
 pub use form::encode_urlencoded_body;
@@ -297,14 +298,22 @@ impl WebSocketConnection {
     }
 
     /// Close the WebSocket connection with code 1000 (Normal Closure) and no reason.
-    pub async fn close(self) -> Result<(), String> {
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`close_with`](Self::close_with).
+    pub async fn close(self) -> Result<(), TestingError> {
         self.close_with(1000, None).await
     }
 
     /// Close the WebSocket connection with a specific RFC 6455 close code and optional reason.
     ///
     /// Common codes: 1000 Normal Closure, 1001 Going Away, 1002 Protocol Error.
-    pub async fn close_with(mut self, code: u16, reason: Option<String>) -> Result<(), String> {
+    ///
+    /// # Errors
+    ///
+    /// None at present: the transport of the test server panics when it cannot send the frame.
+    pub async fn close_with(mut self, code: u16, reason: Option<String>) -> Result<(), TestingError> {
         use axum_test::WsMessage;
         use tungstenite::protocol::frame::CloseFrame;
         use tungstenite::protocol::frame::coding::CloseCode;
@@ -376,12 +385,15 @@ impl WebSocketMessage {
     }
 
     /// Get the message as JSON, if it's a text message containing JSON.
-    pub fn as_json(&self) -> Result<Value, String> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestingError::NotText`] for another kind of message, and [`TestingError::InvalidJson`] for text that
+    /// is not JSON.
+    pub fn as_json(&self) -> Result<Value, TestingError> {
         match self {
-            WebSocketMessage::Text(text) => {
-                serde_json::from_str(text).map_err(|e| format!("Failed to parse JSON: {}", e))
-            }
-            _ => Err("Message is not text".to_string()),
+            WebSocketMessage::Text(text) => serde_json::from_str(text).map_err(TestingError::InvalidJson),
+            _ => Err(TestingError::NotText),
         }
     }
 
@@ -432,10 +444,12 @@ pub struct SseStream {
 
 impl SseStream {
     /// Create a new SSE stream from a response.
-    pub fn from_response(response: &ResponseSnapshot) -> Result<Self, String> {
-        let body = response
-            .text()
-            .map_err(|e| format!("Failed to read response body: {}", e))?;
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestingError::InvalidUtf8`] for a body that is not UTF-8.
+    pub fn from_response(response: &ResponseSnapshot) -> Result<Self, TestingError> {
+        let body = response.text().map_err(TestingError::InvalidUtf8)?;
 
         let events = Self::parse_events(&body);
 
@@ -474,7 +488,11 @@ impl SseStream {
     }
 
     /// Get events as JSON values.
-    pub fn events_as_json(&self) -> Result<Vec<Value>, String> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestingError::InvalidJson`] for the first event whose data is not JSON.
+    pub fn events_as_json(&self) -> Result<Vec<Value>, TestingError> {
         self.events
             .iter()
             .map(|event| event.as_json())
@@ -491,8 +509,12 @@ pub struct SseEvent {
 
 impl SseEvent {
     /// Parse the event data as JSON.
-    pub fn as_json(&self) -> Result<Value, String> {
-        serde_json::from_str(&self.data).map_err(|e| format!("Failed to parse JSON: {}", e))
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestingError::InvalidJson`] for data that is not JSON.
+    pub fn as_json(&self) -> Result<Value, TestingError> {
+        serde_json::from_str(&self.data).map_err(TestingError::InvalidJson)
     }
 }
 
@@ -526,7 +548,7 @@ mod tests {
         let event = SseEvent {
             data: "not-json".to_string(),
         };
-        assert!(event.as_json().is_err());
+        assert!(matches!(event.as_json(), Err(TestingError::InvalidJson(_))));
     }
 
     #[test]

@@ -171,3 +171,21 @@ fn an_attached_route_that_the_application_has_already_is_an_error() {
         "{error}"
     );
 }
+
+#[test]
+fn registering_a_path_that_is_not_valid_is_an_invalid_route() {
+    let metadata = get_route("/orders");
+    let mut route = Route::from_metadata(metadata.clone(), &SchemaRegistry::new()).expect("route");
+    route.path = "/orders/:id".to_string();
+    let mut builder = RouterBuilder::new(ServerConfig::default());
+
+    let error = builder
+        .route(route, metadata, Arc::new(Ok200))
+        .err()
+        .expect("the old parameter syntax is refused");
+
+    assert!(
+        matches!(&error, BuildError::InvalidRoute { path, .. } if path == "/orders/:id"),
+        "{error}"
+    );
+}
