@@ -515,15 +515,23 @@ def gaps_table(matrix: Matrix) -> str:
     return table(["Needed by the fixtures", "Fixture categories", "Bindings", "Reason"], rows)
 
 
+# The values of `how` in skips.toml, which suite_counts.py checks. ~keep
+SKIP_EFFECTS = {
+    "omitted": "no test",
+    "skipped": "skipped at run time",
+    "empty": "passes without checking anything",
+}
+
+
 def skips_table(matrix: Matrix) -> str:
-    """Every fixture that a suite does not test."""
+    """Every fixture that a suite does not test, and what the suite does with it instead."""
     rows = []
     for skip in matrix.skips:
         if suites := suite_names(matrix, skip["languages"]):
             fixtures = [f"`{fixture}`" for fixture in skip.get("fixtures", [])]
             fixtures += [f"all of `{skip['category']}`"] if "category" in skip else []
-            rows.append([", ".join(fixtures), suites, skip["reason"]])
-    return table(["Fixtures", "Suites", "Reason"], rows)
+            rows.append([", ".join(fixtures), suites, SKIP_EFFECTS[skip["how"]], skip["reason"]])
+    return table(["Fixtures", "Suites", "Effect", "Reason"], rows)
 
 
 def source_line(root: Path, matrix: Matrix) -> str:

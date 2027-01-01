@@ -206,7 +206,7 @@ class SupportMatrixTests(DocsTree):
             ),
             (
                 "fixtures/skips.toml",
-                '[[skip]]\ncategory = "cors"\nlanguages = ["go", "node"]\nreason = "No."\n',
+                '[[skip]]\ncategory = "cors"\nlanguages = ["go", "node"]\nhow = "omitted"\nreason = "No."\n',
                 "(not tested)",
             ),
         )
