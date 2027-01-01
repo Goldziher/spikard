@@ -10,6 +10,7 @@ from itertools import islice
 
 import pytest
 from spikard import App, SseContext, SseEvent, TestClient, WebSocket, WebSocketDisconnect
+from spikard.streams import TestWebSocket
 
 WAIT_SECONDS = 10
 
@@ -101,6 +102,21 @@ def test_the_handler_closes_with_its_own_code() -> None:
             socket.receive()
 
         assert (socket.close_code, socket.close_reason) == (4001, "done")
+
+
+def test_a_connection_error_during_a_close_is_not_a_disconnect() -> None:
+    class Failing:
+        def receive(self) -> None:
+            raise RuntimeError("the peer reset the connection")
+
+        def close(self, _code: int, _reason: str) -> None:
+            pass
+
+    socket = TestWebSocket(Failing())
+    socket.close()
+
+    with pytest.raises(RuntimeError, match="reset"):
+        socket.receive()
 
 
 def test_the_handler_learns_the_close_code_of_the_client() -> None:

@@ -361,6 +361,10 @@ def sse_endpoint(
     return endpoint
 
 
+# What the native client raises for a connection that is over. ~keep
+_CONNECTION_CLOSED = "the connection is closed"
+
+
 class TestWebSocket:
     """The client side of a WebSocket connection. Its calls block."""
 
@@ -395,8 +399,8 @@ class TestWebSocket:
         try:
             message, code, reason = self._native.receive()
         except RuntimeError as error:
-            # Without a close of either side this is an error of the connection. ~keep
-            if self._closed is None:
+            # Any other error, and any without a close of either side, is one of the connection. ~keep
+            if self._closed is None or str(error) != _CONNECTION_CLOSED:
                 raise
             raise WebSocketDisconnect(*self._closed) from error
         if message is None:
