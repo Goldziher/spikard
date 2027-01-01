@@ -95,7 +95,9 @@ jobs:
             languages: swift
             os: macos-26
             build-mode: manual
-            build: cd packages/swift && swift build
+            # ~keep The library target only: the Demo executable links the archive that cargo builds, which this job
+            # ~keep does not build. Every Swift source that ships is in this target or in one it depends on.
+            build: cd packages/swift && swift build --target Spikard
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
