@@ -24,7 +24,7 @@ final class ServerLib {
     static final int OK = 0;
 
     /** The status of a stop that dropped requests because the timeout passed. */
-    static final int DRAIN_TIMEOUT = 6;
+    static final int DRAIN_TIMEOUT = 9;
 
     /** The status of a stop of a server that has ended before. */
     static final int ALREADY_STOPPED = 8;

@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import unittest
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import yaml
@@ -61,6 +63,21 @@ def commit(root: Path, files: dict[str, str], message: str = "change") -> str:
     git(root, "add", "--all")
     git(root, "commit", "--quiet", "--no-verify", "--message", message)
     return git(root, "rev-parse", "HEAD")
+
+
+def runs_gradle(job: dict[str, Any]) -> bool:
+    """Whether a step or a matrix build command of the job runs Gradle."""
+    steps = job.get("steps", [])
+    matrix = job.get("strategy", {}).get("matrix", {})
+    entries = matrix.get("include", []) if isinstance(matrix, dict) else []
+    commands = [step.get("run", "") for step in steps] + [entry.get("build", "") for entry in entries]
+    return any("/publish-maven-gradle@" in step.get("uses", "") for step in steps) or any(
+        re.search(r"(?m)(^\s*|&& )(gradle|\./gradlew) ", command) for command in commands
+    )
+
+
+def installs_gradle(job: dict[str, Any]) -> bool:
+    return any("/setup-gradle@" in step.get("uses", "") for step in job.get("steps", []))
 
 
 class ReleaseFlowTests(unittest.TestCase):
@@ -295,6 +312,24 @@ class ReleaseFlowTests(unittest.TestCase):
             with self.subTest(first=first, second=second):
                 assert check_release_flow.overlap(first, second) is expected
                 assert check_release_flow.overlap(second, first) is expected
+
+    def test_every_job_that_runs_gradle_installs_the_gradle_of_mise(self) -> None:
+        """A job without setup-gradle runs the gradle of the runner image, which no test has run."""
+        jobs = {
+            f"{file.name}: {name}": job
+            for file in sorted(WORKFLOWS.glob("*.y*ml"))
+            for name, job in yaml.safe_load(file.read_text(encoding="utf-8"))["jobs"].items()
+        }
+
+        assert "codeql.yml: analyze-bindings" in [name for name, job in jobs.items() if runs_gradle(job)]
+        assert [name for name, job in jobs.items() if runs_gradle(job) and not installs_gradle(job)] == []
+
+    def test_a_gradle_command_of_a_matrix_needs_setup_gradle(self) -> None:
+        """The CodeQL job takes its build command from the matrix."""
+        job = {"strategy": {"matrix": {"include": [{"build": "cd packages/java\ngradle build"}]}}}
+
+        assert runs_gradle(job)
+        assert not installs_gradle(job)
 
     def test_the_gems_are_published_with_the_ruby_of_mise(self) -> None:
         """The job has no checkout, so it cannot read the version from mise.toml."""

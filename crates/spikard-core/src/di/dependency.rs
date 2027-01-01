@@ -36,7 +36,7 @@ type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 ///
 /// # Examples
 ///
-/// ```ignore
+/// ```
 /// use spikard_core::di::{Dependency, DependencyError, ResolvedDependencies};
 /// use spikard_core::RequestData;
 /// use std::any::Any;
@@ -89,7 +89,7 @@ pub trait Dependency: Send + Sync {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::{Dependency, DependencyError, ResolvedDependencies};
     /// use spikard_core::RequestData;
     /// use std::any::Any;
@@ -137,7 +137,7 @@ pub trait Dependency: Send + Sync {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::Dependency;
     /// # use spikard_core::di::{DependencyError, ResolvedDependencies};
     /// # use spikard_core::RequestData;
@@ -168,7 +168,7 @@ pub trait Dependency: Send + Sync {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::Dependency;
     /// # use spikard_core::di::{DependencyError, ResolvedDependencies};
     /// # use spikard_core::RequestData;
@@ -201,7 +201,7 @@ pub trait Dependency: Send + Sync {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::Dependency;
     /// # use spikard_core::di::{DependencyError, ResolvedDependencies};
     /// # use spikard_core::RequestData;
@@ -238,7 +238,7 @@ pub trait Dependency: Send + Sync {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::Dependency;
     /// # use spikard_core::di::{DependencyError, ResolvedDependencies};
     /// # use spikard_core::RequestData;
