@@ -15,15 +15,22 @@ if test "$PHP_SPIKARD_PHP" != "no"; then
   dnl Invoke cargo build to compile the Rust FFI library and copy it to modules/.
   AC_CONFIG_COMMANDS([cargo-build], [
     if test -f "crates/spikard-php/Cargo.toml"; then
-      (cd crates/spikard-php && cargo build --release --features extension-module) || exit 1
+      dnl The crate is excluded from the root workspace, so its default target directory is its own.
+      dnl --target-dir also overrides a configured build.target-dir. A relative path is relative to the crate.
+      target_dir="${CARGO_TARGET_DIR:-target}"
+      (cd crates/spikard-php && cargo build --release --features extension-module --target-dir "$target_dir") || exit 1
+      case "$target_dir" in
+        /*) release_dir="$target_dir/release" ;;
+        *) release_dir="crates/spikard-php/$target_dir/release" ;;
+      esac
 
       dnl Detect output filename based on platform
-      if test -f "crates/spikard-php/target/release/libspikard_php.dylib"; then
-        cargo_lib="crates/spikard-php/target/release/libspikard_php.dylib"
-      elif test -f "crates/spikard-php/target/release/libspikard_php.so"; then
-        cargo_lib="crates/spikard-php/target/release/libspikard_php.so"
+      if test -f "$release_dir/libspikard_php.dylib"; then
+        cargo_lib="$release_dir/libspikard_php.dylib"
+      elif test -f "$release_dir/libspikard_php.so"; then
+        cargo_lib="$release_dir/libspikard_php.so"
       else
-        echo "ERROR: cargo build succeeded but .so/.dylib not found in crates/spikard-php/target/release" >&2
+        echo "ERROR: cargo build succeeded but .so/.dylib not found in $release_dir" >&2
         exit 1
       fi
 
