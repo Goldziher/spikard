@@ -4,10 +4,14 @@
 mod asyncapi;
 #[path = "../auth/test.rs"]
 mod auth;
+#[path = "../background/test.rs"]
+mod background;
 #[path = "../dependency-injection/test.rs"]
 mod dependency_injection;
 #[path = "../error-handling/test.rs"]
 mod error_handling;
+#[path = "../grpc/test.rs"]
+mod grpc;
 #[path = "../hello-world/test.rs"]
 mod hello_world;
 #[path = "../lifecycle-hooks/test.rs"]
