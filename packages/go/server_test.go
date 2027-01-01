@@ -393,8 +393,9 @@ func residentBytes(t *testing.T) int64 {
 	return pages * int64(os.Getpagesize())
 }
 
-// The leak check of the Go lint task runs this test with -asan, where LeakSanitizer reports every C
-// string that is not freed. The size check below finds the same leak without a sanitizer.
+// The go:leak-check task runs this test with -asan, where LeakSanitizer reports every C string that is
+// not freed. The size check below finds the same leak without a sanitizer. Neither runs while this file
+// has the spikard_server_abi build tag (#253): the C library lacks functions that the server calls.
 func TestRegisteringRoutesFreesTheirPaths(t *testing.T) {
 	const (
 		rounds         = 10

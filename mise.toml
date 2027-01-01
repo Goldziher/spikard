@@ -719,6 +719,19 @@ description = "Lint Go binding with golangci-lint and go vet, and check its C st
 dir = "packages/go"
 run = ["golangci-lint run ./...", "go vet ./...", "python3 ../../scripts/ci/go/check_c_strings.py"]
 
+[tasks."go:leak-check"]
+description = "Run the Go route path tests with -asan and LeakSanitizer (Linux; needs the library in packages/go/.lib)"
+dir = "packages/go"
+# ~keep ASan keeps freed memory in a quarantine, 256 MiB by default, which a test that measures the resident size
+# ~keep counts as growth. `go test` passes when -run matches nothing, so the output must show a test that passed.
+env = { ASAN_OPTIONS = "detect_leaks=1:quarantine_size_mb=16" }
+run = '''
+status=0
+output=$(go test -asan -count=1 -v -run 'FreesTheirPaths$' . 2>&1) || status=$?
+printf '%s\n' "$output"
+[ "$status" -eq 0 ] && printf '%s\n' "$output" | grep -q -e '^--- PASS: .*FreesTheirPaths '
+'''
+
 [tasks."ruby:format"]
 description = "Format Ruby binding with rubocop"
 dir = "packages/ruby"
