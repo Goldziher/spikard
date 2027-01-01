@@ -3,9 +3,9 @@
 //! A [`WebSocketHandlerFactory`] creates one [`WebSocketHandler`] for each connection, so the state of a connection is in
 //! the handler itself. The handler sends through its [`WebSocketSender`] at any time, also without a message of the client.
 //!
-//! ```ignore
-//! use spikard_http::websocket::{WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketSender};
-//! use spikard_http::Error;
+//! ```
+//! use spikard_http::websocket::{WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender};
+//! use spikard_http::{Error, RouterBuilder, ServerConfig};
 //!
 //! struct Counter {
 //!     received: u32,
@@ -18,8 +18,10 @@
 //!     }
 //! }
 //!
-//! let counter = |_context: WebSocketContext| async { Ok(Counter { received: 0 }) };
-//! router.websocket(WebSocketRoute::new("/count", counter));
+//! let mut router = RouterBuilder::new(ServerConfig::default());
+//! router.websocket(WebSocketRoute::new("/count", |_context: WebSocketContext| async {
+//!     Ok(Counter { received: 0 })
+//! }));
 //! ```
 
 mod config;

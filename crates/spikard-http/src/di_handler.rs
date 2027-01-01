@@ -24,21 +24,28 @@
 //!
 //! # Examples
 //!
-//! ```ignore
-//! use spikard_http::di_handler::DependencyInjectingHandler;
+//! ```
 //! use spikard_core::di::DependencyContainer;
+//! use spikard_http::di_handler::DependencyInjectingHandler;
+//! use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData};
+//! use std::future::Future;
+//! use std::pin::Pin;
 //! use std::sync::Arc;
 //!
-//! # tokio_test::block_on(async {
-//! let container = Arc::new(DependencyContainer::new());
-//! let handler = Arc::new(MyHandler::new());
+//! struct Hello;
+//!
+//! impl Handler for Hello {
+//!     fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+//!         Box::pin(async { Ok(HttpResponse::text("hello")) })
+//!     }
+//! }
 //!
 //! let di_handler = DependencyInjectingHandler::new(
-//!     handler,
-//!     container,
+//!     Arc::new(Hello),
+//!     Arc::new(DependencyContainer::new()),
 //!     vec!["database".to_string(), "cache".to_string()],
 //! );
-//! # });
+//! assert_eq!(di_handler.required_dependencies(), ["database", "cache"]);
 //! ```
 
 use crate::handler_trait::{Handler, HandlerCapabilities, HandlerResult, RequestData};
@@ -78,21 +85,28 @@ impl DependencyInjectingHandler {
     ///
     /// # Examples
     ///
-    /// ```ignore
-    /// use spikard_http::di_handler::DependencyInjectingHandler;
+    /// ```
     /// use spikard_core::di::DependencyContainer;
+    /// use spikard_http::di_handler::DependencyInjectingHandler;
+    /// use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData};
+    /// use std::future::Future;
+    /// use std::pin::Pin;
     /// use std::sync::Arc;
     ///
-    /// # tokio_test::block_on(async {
-    /// let container = Arc::new(DependencyContainer::new());
-    /// let handler = Arc::new(MyHandler::new());
+    /// struct Hello;
+    ///
+    /// impl Handler for Hello {
+    ///     fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    ///         Box::pin(async { Ok(HttpResponse::text("hello")) })
+    ///     }
+    /// }
     ///
     /// let di_handler = DependencyInjectingHandler::new(
-    ///     handler,
-    ///     container,
-    ///     vec!["db".to_string()],
+    ///     Arc::new(Hello),
+    ///     Arc::new(DependencyContainer::new()),
+    ///     vec!["database".to_string(), "cache".to_string()],
     /// );
-    /// # });
+    /// assert_eq!(di_handler.required_dependencies(), ["database", "cache"]);
     /// ```
     #[must_use]
     pub fn new(

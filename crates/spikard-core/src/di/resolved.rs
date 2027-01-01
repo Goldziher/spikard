@@ -31,7 +31,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 ///
 /// # Examples
 ///
-/// ```ignore
+/// ```
 /// use spikard_core::di::ResolvedDependencies;
 /// use std::sync::Arc;
 ///
@@ -73,7 +73,7 @@ impl ResolvedDependencies {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::ResolvedDependencies;
     ///
     /// let resolved = ResolvedDependencies::new();
@@ -95,13 +95,14 @@ impl ResolvedDependencies {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::ResolvedDependencies;
     /// use std::sync::Arc;
     ///
     /// let mut resolved = ResolvedDependencies::new();
     /// let config = Arc::new("production".to_string());
     /// resolved.insert("config".to_string(), config);
+    /// assert!(resolved.contains("config"));
     /// ```
     pub fn insert(&mut self, key: String, value: Arc<dyn Any + Send + Sync>) {
         lock(&self.dependencies).insert(key, value);
@@ -122,7 +123,7 @@ impl ResolvedDependencies {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::ResolvedDependencies;
     /// use std::sync::Arc;
     ///
@@ -159,7 +160,7 @@ impl ResolvedDependencies {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::ResolvedDependencies;
     /// use std::sync::Arc;
     ///
@@ -182,7 +183,7 @@ impl ResolvedDependencies {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::ResolvedDependencies;
     /// use std::sync::Arc;
     ///
@@ -204,7 +205,7 @@ impl ResolvedDependencies {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::ResolvedDependencies;
     /// use std::sync::Arc;
     ///
@@ -233,7 +234,7 @@ impl ResolvedDependencies {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::ResolvedDependencies;
     ///
     /// # tokio_test::block_on(async {
@@ -263,7 +264,7 @@ impl ResolvedDependencies {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::ResolvedDependencies;
     /// use std::sync::{Arc, Mutex};
     ///

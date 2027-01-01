@@ -17,26 +17,27 @@ use std::time::Duration;
 ///
 /// The builder provides methods to register dependencies that will be injected into handlers:
 ///
-/// ```ignorerust
+/// ```
 /// use spikard_http::ServerConfig;
-/// use std::sync::Arc;
 ///
 /// let config = ServerConfig::builder()
 ///     .port(3000)
 ///     .provide_value("app_name", "MyApp".to_string())
 ///     .provide_value("max_connections", 100)
 ///     .build()?;
+/// # Ok::<(), spikard_http::ConfigError>(())
 /// ```
 ///
 /// For factory dependencies that create values on-demand:
 ///
-/// ```ignorerust
+/// ```
 /// use spikard_http::ServerConfig;
 ///
 /// let config = ServerConfig::builder()
 ///     .port(3000)
 ///     .provide_value("db_url", "postgresql://localhost/mydb".to_string())
 ///     .build()?;
+/// # Ok::<(), spikard_http::ConfigError>(())
 /// ```
 ///
 /// The `provide*` methods do not fail. The builder keeps the first registration error, such as a
@@ -361,7 +362,7 @@ impl ServerConfigBuilder {
     ///
     /// # Example
     ///
-    /// ```ignorerust
+    /// ```
     /// use spikard_http::ServerConfig;
     ///
     /// let config = ServerConfig::builder()
@@ -369,6 +370,7 @@ impl ServerConfigBuilder {
     ///     .provide_value("version", "1.0.0".to_string())
     ///     .provide_value("max_connections", 100)
     ///     .build()?;
+    /// # Ok::<(), spikard_http::ConfigError>(())
     /// ```
     #[must_use]
     pub fn provide_value<T: Clone + Send + Sync + 'static>(self, key: impl Into<String>, value: T) -> Self {
@@ -395,20 +397,24 @@ impl ServerConfigBuilder {
     ///
     /// # Example
     ///
-    /// ```ignorerust
+    /// ```
     /// use spikard_http::{DependencyError, ServerConfig};
-    /// use std::sync::Arc;
     ///
     /// let config = ServerConfig::builder()
     ///     .provide_value("db_url", "postgresql://localhost/mydb".to_string())
-    ///     .provide_factory("db_pool", |resolved| async move {
-    ///         let url: Arc<String> = resolved.get("db_url").ok_or_else(|| DependencyError::NotFound {
-    ///             key: "db_url".to_string(),
-    ///         })?;
-    ///         // Create database pool...
-    ///         Ok(format!("Pool: {}", url))
+    ///     .provide_factory("db_pool", |resolved| {
+    ///         // Take what the future needs before it: the future cannot borrow `resolved`
+    ///         let url = resolved.get::<String>("db_url");
+    ///         async move {
+    ///             let url = url.ok_or_else(|| DependencyError::NotFound {
+    ///                 key: "db_url".to_string(),
+    ///             })?;
+    ///             // Create database pool...
+    ///             Ok::<_, DependencyError>(format!("Pool: {url}"))
+    ///         }
     ///     })
     ///     .build()?;
+    /// # Ok::<(), spikard_http::ConfigError>(())
     /// ```
     #[must_use]
     pub fn provide_factory<F, Fut, T>(mut self, key: impl Into<String>, factory: F) -> Self
@@ -452,9 +458,9 @@ impl ServerConfigBuilder {
     ///
     /// # Example
     ///
-    /// ```ignorerust
-    /// use spikard_http::ServerConfig;
+    /// ```
     /// use spikard_core::di::ValueDependency;
+    /// use spikard_http::ServerConfig;
     /// use std::sync::Arc;
     ///
     /// let dep = ValueDependency::new("custom", "value".to_string());
@@ -462,6 +468,7 @@ impl ServerConfigBuilder {
     /// let config = ServerConfig::builder()
     ///     .provide(Arc::new(dep))
     ///     .build()?;
+    /// # Ok::<(), spikard_http::ConfigError>(())
     /// ```
     #[must_use]
     pub fn provide(self, dependency: std::sync::Arc<dyn Dependency>) -> Self {

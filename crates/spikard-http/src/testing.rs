@@ -1,3 +1,5 @@
+//! Test clients and helpers for a Spikard server.
+
 use axum::body::Body;
 use axum::http::Request as AxumRequest;
 use axum_test::{TestResponse as AxumTestResponse, TestServer, TestWebSocket, WsMessage};

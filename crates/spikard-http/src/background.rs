@@ -1,3 +1,5 @@
+//! Background tasks that run in the server process.
+
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,6 +28,7 @@ pub struct BackgroundTaskConfig {
     pub max_queue_size: usize,
     /// Tasks that run at the same time, at least 1
     pub max_concurrent_tasks: usize,
+    /// Seconds that the queued and running tasks have to finish when the server stops
     pub drain_timeout_secs: u64,
 }
 
@@ -40,9 +43,12 @@ impl Default for BackgroundTaskConfig {
     }
 }
 
+/// What the log records about a background job
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct BackgroundJobMetadata {
+    /// Name of the job
     pub name: Cow<'static, str>,
+    /// Identifier of the request that queued the job
     pub request_id: Option<String>,
 }
 
@@ -74,9 +80,11 @@ impl BackgroundJob {
     }
 }
 
+/// The failure of a background job
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[non_exhaustive]
 pub struct BackgroundJobError {
+    /// What went wrong
     pub message: String,
 }
 
@@ -94,9 +102,11 @@ impl From<&str> for BackgroundJobError {
     }
 }
 
+/// Why a background job was not queued
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum BackgroundSpawnError {
+    /// The queue did not take the job
     QueueFull,
 }
 
@@ -144,6 +154,7 @@ impl BackgroundMetrics {
     }
 }
 
+/// Queues background jobs. A clone uses the same queue
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct BackgroundHandle {
@@ -188,6 +199,7 @@ impl BackgroundHandle {
     }
 }
 
+/// The executor of background jobs
 #[non_exhaustive]
 pub struct BackgroundRuntime {
     handle: BackgroundHandle,
@@ -203,6 +215,11 @@ impl BackgroundRuntime {
         clippy::unused_async,
         reason = "public `async fn`: the caller has to be inside a Tokio runtime"
     )]
+    /// Start the executor on the current Tokio runtime.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `max_queue_size` is 0 or more than a tokio channel can hold.
     pub async fn start(config: BackgroundTaskConfig) -> Self {
         Self::start_on(&tokio::runtime::Handle::current(), config)
     }
@@ -246,6 +263,7 @@ impl BackgroundRuntime {
         }
     }
 
+    /// A handle that queues jobs for this executor
     #[must_use]
     pub fn handle(&self) -> BackgroundHandle {
         self.handle.clone()

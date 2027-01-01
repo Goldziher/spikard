@@ -14,9 +14,13 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[non_exhaustive]
 pub enum ParameterSource {
+    /// The query string
     Query,
+    /// A placeholder of the path
     Path,
+    /// A request header
     Header,
+    /// A cookie
     Cookie,
 }
 
