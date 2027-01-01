@@ -2811,6 +2811,22 @@
     "route": "/query/enum"
   },
   {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "float_query_param_infinity_rejected",
+    "method": "GET",
+    "middleware": {},
+    "params_schema_json": "{\"properties\":{\"value\":{\"source\":\"query\",\"type\":\"number\"}},\"required\":[\"value\"],\"type\":\"object\"}",
+    "route": "/query/float"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "float_query_param_nan_rejected",
+    "method": "GET",
+    "middleware": {},
+    "params_schema_json": "{\"properties\":{\"value\":{\"source\":\"query\",\"type\":\"number\"}},\"required\":[\"value\"],\"type\":\"object\"}",
+    "route": "/query/float"
+  },
+  {
     "behaviour": { "from": "validated_params", "headers": {}, "kind": "echo", "status": 200 },
     "id": "float_query_param_with_ge_constraint_success",
     "method": "GET",
