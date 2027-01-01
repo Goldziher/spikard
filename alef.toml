@@ -3821,6 +3821,11 @@ exclude_types = [
   "ValidationResponse",
 ]
 
+# ~keep The service glue of spikard-alef-ext names the `http` types. alef writes the manifest in its
+# scaffold stage, so the dependency is declared here and not added to the generated file.
+[crates.ffi.extra_dependencies]
+http = "1"
+
 [crates.go]
 module = "github.com/Goldziher/spikard/packages/go"
 package_name = "spikard"

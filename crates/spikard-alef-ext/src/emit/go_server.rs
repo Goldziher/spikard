@@ -162,13 +162,14 @@ mod tests {
     #[test]
     fn a_running_server_does_not_hold_the_app_lock() {
         let content = rendered(&["get"]);
-        for method in [
-            "Start(ctx context.Context) (*Server, error)",
-            "Run(ctx context.Context) error",
+        // `Run` takes the app through `Start`.
+        for (method, takes) in [
+            ("Start(ctx context.Context) (*Server, error)", "s.take()"),
+            ("Run(ctx context.Context) error", "s.Start(ctx)"),
         ] {
             let start = content.find(&format!("func (s *App) {method} {{\n")).expect(method);
             let body = &content[start..start + content[start..].find("\n}\n").expect(method)];
-            assert!(body.contains("s.take()"), "{method}");
+            assert!(body.contains(takes), "{method}");
             assert!(!body.contains("s.mu"), "{method}");
         }
         assert!(!content.contains("StartBackground"));

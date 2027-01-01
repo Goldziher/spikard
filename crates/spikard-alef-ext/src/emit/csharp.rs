@@ -214,18 +214,16 @@ mod tests {
     }
 
     #[test]
-    fn a_registration_passes_the_json_callbacks_before_the_route() {
+    fn a_registration_passes_the_route_before_the_callbacks() {
         let native = rendered("AppNativeMethods.cs");
-        let callbacks = "        ulong owner,\n\
-                         \x20       delegate* unmanaged[Cdecl]<nint, byte*, byte*> callback,\n\
-                         \x20       delegate* unmanaged[Cdecl]<byte*, void> responseFree,\n\
+        let callbacks = "        delegate* unmanaged[Cdecl]<nint, NativeRequestView*, ulong, void> callback,\n\
                          \x20       nint context,\n\
-                         \x20       delegate* unmanaged[Cdecl]<nint, void> contextFree,\n";
-        for (name, last) in [
+                         \x20       delegate* unmanaged[Cdecl]<nint, void> contextFree);";
+        for (name, route) in [
             ("register_route", "ulong builder"),
             ("get", "[MarshalAs(UnmanagedType.LPUTF8Str)] string path"),
         ] {
-            let declaration = format!(" spikard_app_{name}(\n{callbacks}        {last});");
+            let declaration = format!(" spikard_app_{name}(\n        ulong owner,\n        {route},\n{callbacks}");
             assert!(native.contains(&declaration), "{name}");
         }
     }

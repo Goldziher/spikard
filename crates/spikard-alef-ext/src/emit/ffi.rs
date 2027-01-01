@@ -48,10 +48,6 @@ const CHECKED_UNSAFE: &str = "\
 const BUILD_START: &str = "use std::ffi::OsString;\n";
 const BUILD_START_WITH_LINTS: &str = "#![allow(clippy::pedantic, clippy::nursery)]\n\nuse std::ffi::OsString;\n";
 
-/// The dependencies of the manifest, and the same ones with the HTTP types that the service glue names.
-const DEPENDENCIES: &str = "[dependencies]\nserde = \"1\"\n";
-const DEPENDENCIES_WITH_HTTP: &str = "[dependencies]\nhttp = \"1\"\nserde = \"1\"\n";
-
 /// The lint tables alef writes in place of the lints of the workspace.
 const LOCAL_LINTS: &str = "\
 # This crate deliberately does not use `[lints]` / `workspace = true`: its C-ABI /
@@ -181,7 +177,6 @@ pub fn assign_error_codes(api: &mut ApiSurface) -> Result<()> {
 ///
 /// - Compile the service glue of this extension instead of the one alef renders.
 /// - Give the failures of a server handle their own error codes.
-/// - Add the `http` dependency of the service glue.
 /// - Turn on the lints for unsafe code.
 /// - Drop the forward declarations no exported function uses.
 /// - Describe the runtime stack size without naming another project's features.
@@ -201,7 +196,6 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
         file.content = render_service(api)?;
         replace_exactly(files, Path::new(LIB), service_api::MODULE, SERVICE_MODULE, 1)?;
         add_server_codes(files)?;
-        replace_exactly(files, Path::new(MANIFEST), DEPENDENCIES, DEPENDENCIES_WITH_HTTP, 1)?;
     }
     require_error_codes(files)?;
     check_unsafe_code(files)?;
@@ -440,9 +434,9 @@ fn is_used(declaration: &str, pointees: &BTreeSet<String>) -> Result<bool> {
 mod tests {
     use super::{
         BUILD, CBINDGEN, ERROR_CODES, LAST_BUILTIN_CODE, LIB, LOCAL_LINTS, MANIFEST, NEUTRAL_RUNTIME_COMMENT,
-        RUNTIME_COMMENT, RUNTIME_CONSTANT, SERVER_CODES, UNCHECKED_UNSAFE, add_server_codes, assign_error_codes,
-        check_unsafe_code, drop_unused_declarations, hide_consuming_entrypoints, neutralize_runtime_comment,
-        pointee_types, render_service, require_error_codes, use_workspace_lints,
+        RUNTIME_COMMENT, RUNTIME_CONSTANT, SERVER_CODES, SERVICE_TEMPLATE, UNCHECKED_UNSAFE, add_server_codes,
+        assign_error_codes, check_unsafe_code, drop_unused_declarations, hide_consuming_entrypoints,
+        neutralize_runtime_comment, pointee_types, render_service, require_error_codes, use_workspace_lints,
     };
     use crate::emit::service_api::crate_config;
     use alef::cli::registry::try_get_backend;
@@ -798,6 +792,13 @@ mod tests {
                 .starts_with("no error code for spikard::AppError::New(..);")
         );
         assert!(require_error_codes(&[]).is_err());
+    }
+
+    #[test]
+    fn the_manifest_gets_the_http_dependency_of_the_service() {
+        let config = crate_config(ALEF_TOML, "spikard").unwrap();
+        assert!(config.extra_deps_for_language(Language::Ffi).contains_key("http"));
+        assert!(SERVICE_TEMPLATE.contains("http::"));
     }
 
     #[test]
