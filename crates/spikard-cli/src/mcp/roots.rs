@@ -45,7 +45,7 @@ pub fn workspace_of_client(
             start: std::env::current_dir().unwrap_or_default(),
         }))
     };
-    if !capabilities.is_some_and(|client| client.roots.is_some()) {
+    if capabilities.is_none_or(|client| client.roots.is_none()) {
         return Err(no_root());
     }
     let Some(response) = responses.and_then(|responses| responses.get(ROOTS_REQUEST)) else {

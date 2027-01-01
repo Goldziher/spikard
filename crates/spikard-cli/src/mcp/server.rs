@@ -353,16 +353,20 @@ impl ServerHandler for SpikardMcp {
     ) -> Result<CallToolResponse, ErrorData> {
         let name = request.name.as_ref();
         if self.workspace.is_some() || TOOLS_WITHOUT_ROOT.contains(&name) || !self.tool_router.has_route(name) {
-            let call = ToolCallContext::new(self, request, context);
-            return self.tool_router.call(call).await;
+            return self
+                .tool_router
+                .call(ToolCallContext::new(self, request, context))
+                .await;
         }
         let capabilities = context.client_capabilities();
         let root = roots::workspace_of_client(request.input_responses.as_ref(), capabilities.as_ref());
         match root {
             Ok(ClientRoot::Named(workspace)) => {
                 let server = Self::with(Some(Arc::new(workspace)));
-                let call = ToolCallContext::new(&server, request, context);
-                server.tool_router.call(call).await
+                server
+                    .tool_router
+                    .call(ToolCallContext::new(&server, request, context))
+                    .await
             }
             Ok(ClientRoot::Ask(input_required)) => Ok(input_required.into()),
             Err(error) => error.into_call_tool_result(),
