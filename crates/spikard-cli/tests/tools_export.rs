@@ -127,7 +127,63 @@ fn a_keyword_beside_a_reference_does_not_loosen_the_target() {
 
     let text = tool.to_string();
     assert!(text.contains(r#""minimum":10"#), "{text}");
-    assert!(text.contains(r#""allOf":[{"minimum":1}]"#), "{text}");
+    assert!(text.contains(r#"{"minimum":1}]"#), "{text}");
+}
+
+#[test]
+fn keywords_beside_a_reference_stay_together_and_apart_from_the_target() {
+    let code = json!({ "type": "string", "if": { "pattern": "^a" }, "then": { "minLength": 2 } });
+    let siblings = json!({ "if": { "pattern": "^b" }, "then": { "maxLength": 3 }, "else": { "minLength": 5 } });
+    let mut schema = siblings.clone();
+    schema["$ref"] = json!("#/components/schemas/Code");
+    schema["description"] = json!("A code.");
+    let operation = json!({
+        "operationId": "getItem",
+        "x-spikard-tool": { "name": "get_item", "description": "Get an item." },
+        "parameters": [{ "name": "code", "in": "query", "schema": schema }],
+        "responses": { "204": { "description": "None" } }
+    });
+    let tool = tool_of(&operation, &json!({ "Code": code }));
+
+    let parameter = &tool["inputSchema"]["properties"]["query"]["properties"]["code"];
+    assert_eq!(
+        *parameter,
+        json!({ "type": "string", "description": "A code.", "allOf": [code, siblings] })
+    );
+}
+
+#[test]
+fn an_optional_body_is_not_required() {
+    let operation = |flatten: bool, required: Option<bool>| {
+        let mut body = json!({ "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["text"],
+            "properties": { "text": { "type": "string" } }
+        } } } });
+        if let Some(required) = required {
+            body["required"] = json!(required);
+        }
+        json!({
+            "operationId": "createItem",
+            "x-spikard-tool": { "name": "create_item", "description": "Create an item.", "flatten_input": flatten },
+            "parameters": [{ "name": "id", "in": "query", "required": true, "schema": { "type": "integer" } }],
+            "requestBody": body,
+            "responses": { "204": { "description": "None" } }
+        })
+    };
+    let input = |flatten, required| tool_of(&operation(flatten, required), &json!({}))["inputSchema"].clone();
+
+    for required in [None, Some(false)] {
+        let nested = input(false, required);
+        assert_eq!(nested["required"], json!(["query"]), "{nested}");
+        assert_eq!(nested["properties"]["body"]["required"], json!(["text"]), "{nested}");
+
+        let flattened = input(true, required);
+        assert_eq!(flattened["required"], json!(["id"]), "{flattened}");
+        assert!(flattened["properties"].get("text").is_some(), "{flattened}");
+    }
+    assert_eq!(input(false, Some(true))["required"], json!(["query", "body"]));
+    assert_eq!(input(true, Some(true))["required"], json!(["id", "text"]));
 }
 
 #[test]

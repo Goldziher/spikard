@@ -13,6 +13,7 @@ use clap::Args;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use spikard_core::{Route, RouteMetadata, SchemaRegistry, ToolDefinition, ToolInfo, route_tool_definitions};
+use std::collections::BTreeMap;
 
 /// Extension of an operation that makes it a tool. Its value has the fields of [`ToolInfo`].
 const TOOL_EXTENSION: &str = "x-spikard-tool";
@@ -138,6 +139,8 @@ fn definitions(text: &str) -> Result<Vec<ToolDefinition>, Failure> {
     let registry = SchemaRegistry::new();
     let credentials = credentials(&document).map_err(Failure::at("/components/securitySchemes"))?;
     let mut routes: Vec<Route> = Vec::new();
+    // By tool name: the arguments that an optional request body must not make required.
+    let mut optional: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     let paths = document.get("paths").and_then(Value::as_object);
     for (path, item) in paths.into_iter().flatten().filter(|(path, _)| path.starts_with('/')) {
         let pointer = format!("/paths/{}", escaped(path));
@@ -153,16 +156,58 @@ fn definitions(text: &str) -> Result<Vec<ToolDefinition>, Failure> {
             let route = route(&document, &registry, &credentials, path, method, item, operation)
                 .and_then(|route| {
                     // Alone first, so that an error has the place of its operation.
-                    route_tool_definitions([&route], None)?;
+                    let alone = route_tool_definitions([&route], None)?;
+                    let names = optional_arguments(&document, operation)?;
+                    optional.extend(alone.into_iter().map(|tool| (tool.name, names.clone())));
                     Ok(route)
                 })
                 .map_err(Failure::at(&pointer))?;
             routes.push(route);
         }
     }
-    route_tool_definitions(&routes, None)
+    let mut tools = route_tool_definitions(&routes, None)
         .map_err(anyhow::Error::from)
-        .map_err(Failure::at("/paths"))
+        .map_err(Failure::at("/paths"))?;
+    for tool in &mut tools {
+        if let Some(names) = optional.get(&tool.name) {
+            not_required(&mut tool.input_schema, names);
+        }
+    }
+    Ok(tools)
+}
+
+/// The arguments that come from the request body of `operation`, if the body is optional, as it is by default. The
+/// core has no optional body, so it lists them as required.
+fn optional_arguments(document: &Value, operation: &Value) -> anyhow::Result<Vec<Value>> {
+    let Some(body) = operation.get("requestBody") else {
+        return Ok(Vec::new());
+    };
+    if follow(document, body)?["required"] == true {
+        return Ok(Vec::new());
+    }
+    if operation[TOOL_EXTENSION]["flatten_input"] != true {
+        return Ok(vec![json!("body")]);
+    }
+    // Flattened, the members that the body requires are the arguments.
+    let schema = request_schema(document, operation)?;
+    Ok(schema
+        .as_ref()
+        .and_then(|schema| schema["required"].as_array())
+        .cloned()
+        .unwrap_or_default())
+}
+
+/// Take `names` out of the `required` of `schema`.
+fn not_required(schema: &mut Value, names: &[Value]) {
+    let Some(keywords) = schema.as_object_mut() else {
+        return;
+    };
+    if let Some(required) = keywords.get_mut("required").and_then(Value::as_array_mut) {
+        required.retain(|name| !names.contains(name));
+        if required.is_empty() {
+            keywords.remove("required");
+        }
+    }
 }
 
 /// The route of one operation.
@@ -281,39 +326,88 @@ fn parameter_schema(
     Ok(Some(bundle.with_definitions(schema)))
 }
 
-/// Replace a reference to a component at the root of `schema` with its target. A keyword beside the reference
-/// applies in addition to the target: one that the target also has goes into `allOf`, so neither is lost.
+/// Replace a reference to a component at the root of `schema` with its target. Keywords beside the reference apply in
+/// addition to the target, in their own schema: some act together, such as `if` and `then`, so the two are not merged.
 fn inline_reference(document: &Value, schema: &mut Value) -> anyhow::Result<()> {
-    for _ in 0..MAX_REFERENCES {
-        let Some(reference) = schema
-            .get("$ref")
-            .and_then(Value::as_str)
-            .filter(|reference| reference.starts_with(SCHEMA_REFERENCE))
-        else {
-            return Ok(());
-        };
-        let mut inlined = target(document, reference)?.clone();
-        if let (Some(keywords), Some(members)) = (schema.as_object(), inlined.as_object_mut()) {
-            let mut conflicting = Vec::new();
-            for (keyword, value) in keywords.iter().filter(|(keyword, _)| *keyword != "$ref") {
-                let replaces = ANNOTATIONS.contains(&keyword.as_str());
-                if replaces || members.get(keyword).is_none_or(|of_target| of_target == value) {
-                    members.insert(keyword.clone(), value.clone());
-                } else {
-                    conflicting.push(json!({ keyword.as_str(): value }));
-                }
+    inline_followed(document, schema, 0)
+}
+
+/// [`inline_reference`], after `followed` references.
+fn inline_followed(document: &Value, schema: &mut Value, followed: usize) -> anyhow::Result<()> {
+    let Some(reference) = schema
+        .get("$ref")
+        .and_then(Value::as_str)
+        .filter(|reference| reference.starts_with(SCHEMA_REFERENCE))
+    else {
+        return Ok(());
+    };
+    if followed == MAX_REFERENCES {
+        bail!("the references form a cycle");
+    }
+    let mut inlined = target(document, reference)?.clone();
+    inline_followed(document, &mut inlined, followed + 1)?;
+    let mut siblings = schema.as_object().cloned().unwrap_or_default();
+    siblings.remove("$ref");
+    let annotations = take(&mut siblings, &ANNOTATIONS);
+    if !siblings.is_empty() {
+        inlined = beside(document, inlined, siblings, followed)?;
+    }
+    if let Some(keywords) = inlined.as_object_mut() {
+        keywords.extend(annotations);
+    }
+    *schema = inlined;
+    Ok(())
+}
+
+/// Remove the `names` that `keywords` has, and return them.
+fn take(keywords: &mut Map<String, Value>, names: &[&str]) -> Map<String, Value> {
+    names.iter().filter_map(|name| keywords.remove_entry(*name)).collect()
+}
+
+/// A schema that requires both `target` and `siblings`. Its root also has the annotations of the target, and a copy of
+/// what the conversion of a parameter reads.
+fn beside(
+    document: &Value,
+    mut target: Value,
+    mut siblings: Map<String, Value>,
+    followed: usize,
+) -> anyhow::Result<Value> {
+    let mut root = target
+        .as_object_mut()
+        .map_or_else(Map::new, |keywords| take(keywords, &ANNOTATIONS));
+    // These see what every subschema evaluated only from outside the `allOf`.
+    root.extend(take(&mut siblings, &["unevaluatedItems", "unevaluatedProperties"]));
+
+    let of_both = |keyword: &str| {
+        [target.get(keyword), siblings.get(keyword)]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+    };
+    let types = of_both("type");
+    if let Some(kind) = types.iter().find(|kind| kind.is_string()).or_else(|| types.first()) {
+        root.insert("type".to_string(), (*kind).clone());
+    }
+    if let Some(format) = of_both("format").first() {
+        root.insert("format".to_string(), (*format).clone());
+    }
+    if root.get("type").is_some_and(|kind| kind == "array") {
+        // With `prefixItems`, `items` is about the later items only, so it is not copied alone.
+        if let Some(prefix) = of_both("prefixItems").first() {
+            root.insert("prefixItems".to_string(), (*prefix).clone());
+        } else {
+            let mut items: Vec<Value> = of_both("items").into_iter().cloned().collect();
+            for schema in &mut items {
+                inline_followed(document, schema, followed + 1)?;
             }
-            if !conflicting.is_empty() {
-                let all = members.entry("allOf").or_insert_with(|| json!([]));
-                let Some(all) = all.as_array_mut() else {
-                    bail!("the `allOf` of `{reference}` is not an array");
-                };
-                all.extend(conflicting);
+            let position = items.iter().position(|schema| schema.get("type").is_some());
+            if let Some(schema) = items.into_iter().nth(position.unwrap_or_default()) {
+                root.insert("items".to_string(), schema);
             }
         }
-        *schema = inlined;
     }
-    bail!("the references form a cycle")
+    root.insert("allOf".to_string(), Value::Array(vec![target, Value::Object(siblings)]));
+    Ok(Value::Object(root))
 }
 
 /// The schema of the JSON body of `message`, a request body or a response. `None` without `content`.
@@ -556,7 +650,7 @@ mod tests {
         let query = &tools[0].input_schema["properties"]["query"]["properties"];
         assert_eq!(query["ids"]["items"]["type"], "integer");
         assert_eq!(query["after"]["type"], "integer");
-        assert_eq!(query["after"]["minimum"], 1);
+        assert_eq!(query["after"]["allOf"][1]["minimum"], 1);
     }
 
     #[test]
