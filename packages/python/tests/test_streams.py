@@ -223,14 +223,20 @@ def test_a_close_returns_when_the_native_runtime_is_gone() -> None:
                 await asyncio.sleep(0.01)
         task = asyncio.current_task()
         assert task is not None
-        cancellations = task.cancelling()
-        try:
-            # Raises when the runtime is gone. The point is that it does not wait forever.
-            await retained[0].close()
-        finally:
-            # A cancellation of this task would end the wait too, and proves nothing.
-            if task.cancelling() == cancellations:
-                closed.set()
+        # The end of the loop cancels this task, which also ends a wait that would never end by itself. So start the
+        # close again after each such cancellation, until it ends by itself.
+        while True:
+            cancellations = task.cancelling()
+            try:
+                # Raises when the runtime is gone. The point is that it does not wait forever.
+                await retained[0].close()
+            except asyncio.CancelledError:
+                if task.cancelling() != cancellations:
+                    continue
+            except RuntimeError:
+                pass
+            closed.set()
+            return
 
     @app.websocket("/keep")
     async def keep(socket: WebSocket) -> None:
