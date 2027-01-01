@@ -68,14 +68,14 @@ retry?:number;
 export interface SseOptions{
 onDisconnect?:(stream:SseContext)=>void|Promise<void>;
 }
-export interface WebSocketConnection extends ConnectionContext,AsyncIterable<string|Buffer>{
+export interface WebSocketConnection extends ConnectionContext,AsyncIterable<string|Uint8Array>{
 protocol?:string;
 closeCode?:number;
 closeReason:string;
-receive():Promise<string|Buffer|undefined>;
+receive():Promise<string|Uint8Array|undefined>;
 receiveText():Promise<string>;
 receiveJson():Promise<JsonValue>;
-send(data:string|Buffer):Promise<void>;
+send(data:string|Uint8Array):Promise<void>;
 sendText(text:string):Promise<void>;
 sendBytes(bytes:Uint8Array):Promise<void>;
 sendJson(value:unknown):Promise<void>;
@@ -84,10 +84,10 @@ close(code?:number,reason?:string):Promise<void>;
 export interface TestWebSocket{
 closeCode?:number;
 closeReason:string;
-receive():Promise<string|Buffer|undefined>;
+receive():Promise<string|Uint8Array|undefined>;
 receiveText():Promise<string>;
 receiveJson():Promise<JsonValue>;
-send(data:string|Buffer):Promise<void>;
+send(data:string|Uint8Array):Promise<void>;
 sendText(text:string):Promise<void>;
 sendBytes(bytes:Uint8Array):Promise<void>;
 sendJson(value:unknown):Promise<void>;
