@@ -3193,7 +3193,6 @@ name = "spikard"
 version = "0.18.0"
 dependencies = [
  "axum",
- "axum-test",
  "base64 0.23.1",
  "bytes",
  "schemars",
@@ -3203,7 +3202,6 @@ dependencies = [
  "spikard-graphql",
  "spikard-http",
  "thiserror",
- "tracing",
 ]
 
 [[package]]

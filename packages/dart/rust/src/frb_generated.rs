@@ -2661,6 +2661,7 @@ fn wire__crate__create_response_from_json_impl(
         },
     )
 }
+#[cfg(any(feature = "testing", all(feature = "testing", not(target_arch = "wasm32"))))]
 fn wire__crate__create_response_snapshot_from_json_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2857,6 +2858,7 @@ fn wire__crate__create_server_info_from_json_impl(
         },
     )
 }
+#[cfg(feature = "testing")]
 fn wire__crate__create_snapshot_error_from_json_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3025,6 +3027,7 @@ fn wire__crate__create_web_socket_config_from_json_impl(
         },
     )
 }
+#[cfg(feature = "testing")]
 fn wire__crate__create_web_socket_message_from_json_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -5462,6 +5465,7 @@ fn pde_ffi_dispatcher_primary_impl(
         81 => wire__crate__create_referrer_policy_from_json_impl(port, ptr, rust_vec_len, data_len),
         82 => wire__crate__create_request_id_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         83 => wire__crate__create_response_from_json_impl(port, ptr, rust_vec_len, data_len),
+        #[cfg(any(feature = "testing", all(feature = "testing", not(target_arch = "wasm32"))))]
         84 => wire__crate__create_response_snapshot_from_json_impl(port, ptr, rust_vec_len, data_len),
         85 => wire__crate__create_response_validation_mode_from_json_impl(port, ptr, rust_vec_len, data_len),
         86 => wire__crate__create_schema_config_from_json_impl(port, ptr, rust_vec_len, data_len),
@@ -5469,12 +5473,14 @@ fn pde_ffi_dispatcher_primary_impl(
         88 => wire__crate__create_security_scheme_info_from_json_impl(port, ptr, rust_vec_len, data_len),
         89 => wire__crate__create_server_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         90 => wire__crate__create_server_info_from_json_impl(port, ptr, rust_vec_len, data_len),
+        #[cfg(feature = "testing")]
         91 => wire__crate__create_snapshot_error_from_json_impl(port, ptr, rust_vec_len, data_len),
         92 => wire__crate__create_sse_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         93 => wire__crate__create_static_files_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         94 => wire__crate__create_tool_info_from_json_impl(port, ptr, rust_vec_len, data_len),
         95 => wire__crate__create_upload_file_from_json_impl(port, ptr, rust_vec_len, data_len),
         96 => wire__crate__create_web_socket_config_from_json_impl(port, ptr, rust_vec_len, data_len),
+        #[cfg(feature = "testing")]
         97 => wire__crate__create_web_socket_message_from_json_impl(port, ptr, rust_vec_len, data_len),
         98 => wire__crate__graph_ql_error_error_type_impl(port, ptr, rust_vec_len, data_len),
         99 => wire__crate__graph_ql_error_get_retry_after_impl(port, ptr, rust_vec_len, data_len),

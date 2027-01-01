@@ -68,16 +68,10 @@ async fn snapshot_response_reports_invalid_headers_and_decompression_errors() {
 
     let client = TestClient::from_router(app).expect("client");
 
-    let err = client
-        .get("/bad-header", None, None)
-        .await
-        .expect_err("invalid header");
+    let err = client.get("/bad-header", None, None).await.expect_err("invalid header");
     assert!(matches!(err, SnapshotError::InvalidHeader(_)));
 
-    let err = client
-        .get("/bad-gzip", None, None)
-        .await
-        .expect_err("bad gzip");
+    let err = client.get("/bad-gzip", None, None).await.expect_err("bad gzip");
     assert!(matches!(err, SnapshotError::Decompression(_)));
 }
 
@@ -115,14 +109,12 @@ async fn websocket_testing_wrappers_roundtrip_and_message_helpers() {
     assert_eq!(msg.as_text(), Some("hi"));
     assert!(matches!(msg.as_json(), Err(TestingError::InvalidJson(_))));
 
-    ws.send_message(WebSocketMessage::Binary(b"bin".to_vec()))
-        .await;
+    ws.send_message(WebSocketMessage::Binary(b"bin".to_vec())).await;
     let msg = ws.receive_message().await;
     assert_eq!(msg.as_binary().expect("binary"), b"bin");
     assert!(matches!(msg.as_json(), Err(TestingError::NotText)));
 
-    ws.send_message(WebSocketMessage::Ping(b"ping".to_vec()))
-        .await;
+    ws.send_message(WebSocketMessage::Ping(b"ping".to_vec())).await;
     let msg = ws.receive_message().await;
     assert!(matches!(msg, WebSocketMessage::Pong(_)));
 

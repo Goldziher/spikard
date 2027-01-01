@@ -19,6 +19,9 @@ include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*", "!/
 [package.metadata.cargo-machete]
 ignored = ["getrandom"]
 
+[package.metadata.docs.rs]
+features = ["testing"]
+
 [features]
 default = []
 # The in-process test client, module `testing`. It has no effect on wasm32.
@@ -122,9 +125,6 @@ proptest.workspace = true
 spikard-http = { path = ".", features = ["testing"] }
 tempfile = "3.27"
 tracing-subscriber.workspace = true
-
-[package.metadata.docs.rs]
-features = ["testing"]
 
 [[test]]
 name = "grpc_server_integration"
