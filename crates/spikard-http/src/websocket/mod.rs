@@ -5,7 +5,8 @@
 //!
 //! ```
 //! use spikard_http::websocket::{WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender};
-//! use spikard_http::{Error, RouterBuilder, ServerConfig};
+//! use spikard_http::__private::RouterBuilder;
+//! use spikard_http::{Error, ServerConfig};
 //!
 //! struct Counter {
 //!     received: u32,

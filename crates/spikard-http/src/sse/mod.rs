@@ -6,7 +6,8 @@
 //! ```
 //! use serde_json::json;
 //! use spikard_http::sse::{SseContext, SseEvent, SseEventProducer, SseRoute};
-//! use spikard_http::{RouterBuilder, ServerConfig};
+//! use spikard_http::__private::RouterBuilder;
+//! use spikard_http::ServerConfig;
 //!
 //! struct Countdown(u32);
 //!
