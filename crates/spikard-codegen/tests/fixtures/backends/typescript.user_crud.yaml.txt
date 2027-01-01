@@ -345,7 +345,9 @@ export function createApp(): App {
     "/users",
     {
       query: ListUsersQuerySchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     listUsers,
   );
@@ -353,7 +355,9 @@ export function createApp(): App {
     "/users",
     {
       body: CreateUserInputSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     createUser,
   );
@@ -361,7 +365,9 @@ export function createApp(): App {
     "/users/{userId}",
     {
       params: GetUserByIdParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     getUserById,
   );
@@ -370,7 +376,9 @@ export function createApp(): App {
     {
       body: UpdateUserInputSchema,
       params: UpdateUserParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     updateUser,
   );
@@ -378,7 +386,9 @@ export function createApp(): App {
     "/users/{userId}",
     {
       params: DeleteUserParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     deleteUser,
   );
@@ -386,7 +396,9 @@ export function createApp(): App {
     "/users/{userId}/profile",
     {
       params: GetUserProfileParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     getUserProfile,
   );
@@ -395,7 +407,9 @@ export function createApp(): App {
     {
       body: UpdateProfileInputSchema,
       params: UpdateUserProfileParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     updateUserProfile,
   );
@@ -409,7 +423,9 @@ export function createApp(): App {
   app.post(
     "/auth/logout",
     {
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     logout,
   );

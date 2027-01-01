@@ -20,11 +20,11 @@ const authorization = { requiredRoles: ["admin"] };
 const app = new App();
 app.config({ port: Number(process.env.PORT ?? 8000) });
 
-app.get("/account", { jwtAuth }, () => ({ content: { plan: "free" } }));
+app.get("/account", { middleware: { jwtAuth } }, () => ({ content: { plan: "free" } }));
 
-app.get("/admin", { jwtAuth, authorization }, () => ({ content: { users: 3 } }));
+app.get("/admin", { middleware: { jwtAuth, authorization } }, () => ({ content: { users: 3 } }));
 
-app.get("/report", { apiKeyAuth }, () => ({ content: { orders: 12 } }));
+app.get("/report", { middleware: { apiKeyAuth } }, () => ({ content: { orders: 12 } }));
 
 await app.run();
 // endregion

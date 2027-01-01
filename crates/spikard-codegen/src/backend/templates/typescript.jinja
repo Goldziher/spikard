@@ -211,14 +211,18 @@ export function createApp({% if part == "routes" %}{% if not operations %}_{% en
 {% if operation.parameters | selectattr("location", "eq", "query") %}
       query: {{ operation.query_name }}Schema,
 {% endif %}
+{% if operation.security.jwt or operation.security.roles or operation.security.api_key %}
+      middleware: {
 {% if operation.security.jwt %}
-      jwtAuth: security.{{ operation.security.jwt }},
+        jwtAuth: security.{{ operation.security.jwt }},
 {% endif %}
 {% if operation.security.roles %}
-      authorization: { requiredRoles: [{% for role in operation.security.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], requireAll: true },
+        authorization: { requiredRoles: [{% for role in operation.security.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], requireAll: true },
 {% endif %}
 {% if operation.security.api_key %}
-      apiKeyAuth: { keys: security.{{ operation.security.api_key.name }}, headerName: {{ operation.security.api_key.header | string_literal }} },
+        apiKeyAuth: { keys: security.{{ operation.security.api_key.name }}, headerName: {{ operation.security.api_key.header | string_literal }} },
+{% endif %}
+      },
 {% endif %}
     },
 {% if operation.security.hooks %}

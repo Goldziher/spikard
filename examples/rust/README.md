@@ -17,6 +17,8 @@ run it and the expected output.
 | [asyncapi](asyncapi/) | A project that `spikard generate asyncapi` wrote, with its own handler |
 | [error-handling](error-handling/) | RFC 9457 problem details |
 | [testing](testing/) | Tests in process and over a socket |
+| [background](background/) | Work that goes on after the response, and a test that waits for it |
+| [grpc](grpc/) | A gRPC method, a preview behind the feature `unstable-grpc` |
 
 Test all of them with `mise run examples:rust`. To copy an example into your own project, take the dependencies it
 imports from `Cargo.toml` in this directory. `StatusCode` and the header types come from `axum`, because the `spikard`
