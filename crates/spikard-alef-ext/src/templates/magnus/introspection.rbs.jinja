@@ -15,6 +15,8 @@ module Spikard
 
     def self.derive_json_schema: (untyped body_type) -> Hash[String, untyped]?
 
+    def self.struct_schema: (untyped struct) -> Hash[String, untyped]
+
     def self.attribute_schema: (untyped dry_type) -> Hash[String, untyped]
 
     def self.json_schema_type_for: (untyped dry_type) -> String

@@ -275,6 +275,8 @@ module Spikard
       handlers = @registrations.map(&:last)
       calls = Native::CallQueue.new(@workers)
       connections = Native::ConnectionQueue.new(@workers)
+      # A leading annotation, because alef's formatter moves a trailing one to the line above.
+      # @type var threads: Array[Thread]
       threads = []
       @workers.times { start_worker(threads, calls, handlers) }
       streams = StreamThreads.new(connections, @stream_routes.dup) unless @stream_routes.empty?
