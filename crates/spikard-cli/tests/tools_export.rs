@@ -35,7 +35,10 @@ fn the_export_is_that_of_the_snapshot() {
     }
     let snapshot = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{} ({error}): run this test with {UPDATE_VARIABLE}=1", path.display()));
-    assert_eq!(current, snapshot, "if this is meant, run this test with {UPDATE_VARIABLE}=1");
+    assert_eq!(
+        current, snapshot,
+        "if this is meant, run this test with {UPDATE_VARIABLE}=1"
+    );
 }
 
 #[test]
@@ -80,5 +83,8 @@ fn an_exported_tool_is_that_of_the_route() {
 
     let exported: Value = serde_json::from_slice(&export("json")).expect("one JSON document");
     assert_eq!(exported["tools"].as_array().map(Vec::len), Some(2));
-    assert_eq!(exported["tools"][0], serde_json::to_value(&expected[0]).expect("serializes"));
+    assert_eq!(
+        exported["tools"][0],
+        serde_json::to_value(&expected[0]).expect("serializes")
+    );
 }

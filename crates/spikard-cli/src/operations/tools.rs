@@ -77,6 +77,7 @@ struct ToolEntry {
 #[schemars(crate = "rmcp::schemars", rename = "ToolAnnotations")]
 #[serde(rename_all = "camelCase")]
 #[allow(dead_code, reason = "only the schema is used")]
+#[allow(clippy::struct_field_names, reason = "the names are those of the MCP annotations")]
 struct ToolHints {
     /// A call changes nothing
     read_only_hint: bool,
@@ -140,7 +141,10 @@ fn definitions(text: &str) -> Result<Vec<ToolDefinition>, Failure> {
         let pointer = format!("/paths/{}", escaped(path));
         let item = follow(&document, item).map_err(Failure::at(&pointer))?;
         for method in METHODS {
-            let Some(operation) = item.get(method).filter(|operation| operation.get(TOOL_EXTENSION).is_some()) else {
+            let Some(operation) = item
+                .get(method)
+                .filter(|operation| operation.get(TOOL_EXTENSION).is_some())
+            else {
                 continue;
             };
             let pointer = format!("{pointer}/{method}");
@@ -244,14 +248,18 @@ fn parameter_schema(
         if parameter.get("content").is_some() {
             bail!("the parameter `{name}` has `content`; a tool needs its `schema`");
         }
-        let mut schema = bundle.schema(parameter.get("schema").cloned().unwrap_or_else(|| json!({})))?;
+        let mut schema = parameter.get("schema").cloned().unwrap_or_else(|| json!({}));
+        // The value of a parameter is read by its `type`, so the parameter and its items need theirs inline.
+        inline_reference(document, &mut schema)?;
+        if let Some(items) = schema.get_mut("items") {
+            inline_reference(document, items)?;
+        }
+        let mut schema = bundle.schema(schema)?;
         let Some(keywords) = schema.as_object_mut() else {
             bail!("the schema of the parameter `{name}` is not an object");
         };
         if let Some(description) = parameter.get("description") {
-            keywords
-                .entry("description")
-                .or_insert_with(|| description.clone());
+            keywords.entry("description").or_insert_with(|| description.clone());
         }
         keywords.insert("source".to_string(), json!(location));
         if location == "path" || parameter["required"] == true {
@@ -269,6 +277,28 @@ fn parameter_schema(
         schema["required"] = Value::Array(required);
     }
     Ok(Some(bundle.with_definitions(schema)))
+}
+
+/// Replace a reference to a component at the root of `schema` with its target. A keyword beside the reference
+/// replaces that of the target.
+fn inline_reference(document: &Value, schema: &mut Value) -> anyhow::Result<()> {
+    for _ in 0..MAX_REFERENCES {
+        let Some(reference) = schema
+            .get("$ref")
+            .and_then(Value::as_str)
+            .filter(|reference| reference.starts_with(SCHEMA_REFERENCE))
+        else {
+            return Ok(());
+        };
+        let mut inlined = target(document, reference)?.clone();
+        if let (Some(keywords), Some(members)) = (schema.as_object(), inlined.as_object_mut()) {
+            for (keyword, value) in keywords.iter().filter(|(keyword, _)| *keyword != "$ref") {
+                members.insert(keyword.clone(), value.clone());
+            }
+        }
+        *schema = inlined;
+    }
+    bail!("the references form a cycle")
 }
 
 /// The schema of the JSON body of `message`, a request body or a response. `None` without `content`.
@@ -439,6 +469,7 @@ mod tests {
             "components": {
                 "securitySchemes": { "key": { "type": "apiKey", "in": "header", "name": "X-Tenant-Key" } },
                 "schemas": {
+                    "Id": { "type": "integer" },
                     "Node": {
                         "type": "object",
                         "properties": { "next": { "$ref": "#/components/schemas/Node" } }
@@ -449,7 +480,7 @@ mod tests {
         .to_string()
     }
 
-    fn tool(extra: Value) -> Value {
+    fn tool(extra: &Value) -> Value {
         let mut operation = json!({
             "x-spikard-tool": { "name": "add", "description": "Add." },
             "responses": {}
@@ -460,18 +491,18 @@ mod tests {
         operation
     }
 
-    fn body(schema: Value) -> Value {
+    fn body(schema: &Value) -> Value {
         json!({ "requestBody": { "content": { "application/json": { "schema": schema } } } })
     }
 
-    fn failure(operation: Value) -> (String, String) {
-        let failure = definitions(&document(&operation)).expect_err("not a tool");
+    fn failure(operation: &Value) -> (String, String) {
+        let failure = definitions(&document(operation)).expect_err("not a tool");
         (failure.pointer, format!("{:#}", failure.error))
     }
 
     #[test]
     fn a_recursive_component_is_moved_into_the_definitions() {
-        let operation = tool(body(json!({ "$ref": "#/components/schemas/Node" })));
+        let operation = tool(&body(&json!({ "$ref": "#/components/schemas/Node" })));
         let tools = definitions(&document(&operation)).expect("a tool");
         let body = &tools[0].input_schema["properties"]["body"];
         assert_eq!(body["type"], "object");
@@ -480,7 +511,7 @@ mod tests {
 
     #[test]
     fn an_api_key_parameter_is_not_an_argument() {
-        let operation = tool(json!({ "parameters": [
+        let operation = tool(&json!({ "parameters": [
             { "name": "x-tenant-key", "in": "header", "schema": { "type": "string" } }
         ] }));
         let tools = definitions(&document(&operation)).expect("a tool");
@@ -491,15 +522,30 @@ mod tests {
     }
 
     #[test]
+    fn a_referenced_parameter_type_is_inlined() {
+        let operation = tool(&json!({ "parameters": [
+            { "name": "ids", "in": "query", "schema": {
+                "type": "array", "items": { "$ref": "#/components/schemas/Id" }
+            } },
+            { "name": "after", "in": "query", "schema": { "$ref": "#/components/schemas/Id", "minimum": 1 } }
+        ] }));
+        let tools = definitions(&document(&operation)).expect("a tool");
+        let query = &tools[0].input_schema["properties"]["query"]["properties"];
+        assert_eq!(query["ids"]["items"]["type"], "integer");
+        assert_eq!(query["after"]["type"], "integer");
+        assert_eq!(query["after"]["minimum"], 1);
+    }
+
+    #[test]
     fn a_reference_that_leaves_the_document_is_refused() {
-        let (pointer, message) = failure(tool(body(json!({ "$ref": "../secret.json" }))));
+        let (pointer, message) = failure(&tool(&body(&json!({ "$ref": "../secret.json" }))));
         assert_eq!(pointer, "/paths/~1items/post");
         assert!(message.contains("does not name a schema"), "{message}");
     }
 
     #[test]
     fn an_unknown_field_of_the_extension_is_refused() {
-        let (_, message) = failure(json!({
+        let (_, message) = failure(&json!({
             "x-spikard-tool": { "name": "add", "description": "Add.", "readonly": true }
         }));
         assert!(message.contains("readonly"), "{message}");

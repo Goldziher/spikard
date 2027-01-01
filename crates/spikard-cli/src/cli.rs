@@ -12,10 +12,11 @@ use crate::mcp::{ListenAddress, McpServerError, NonLoopbackHost};
 use crate::operations::Transport;
 use crate::operations::{
     self, AsyncApiValidationSummary, DoctorRequest, ErrorCode, ErrorDocument, ErrorExplanation, ErrorReport,
-    ExitStatus, ExplainErrorRequest, ExportToolsRequest, FeatureSummary, FeaturesRequest, FileReport, GenerateAsyncapiHandlersRequest,
-    GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest, GenerateProjectRequest,
-    GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest, InitResult, Language,
-    LanguageSupport, OperationError, SpecLocation, ToolExport, ValidateAsyncapiRequest, ValidateRequest, ValidationResult,
+    ExitStatus, ExplainErrorRequest, ExportToolsRequest, FeatureSummary, FeaturesRequest, FileReport,
+    GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
+    GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest,
+    InitResult, Language, LanguageSupport, OperationError, SpecLocation, ToolExport, ValidateAsyncapiRequest,
+    ValidateRequest, ValidationResult,
 };
 use crate::output::{emit, emit_error, install_diagnostics};
 use crate::workspace::{Workspace, WorkspaceError};
@@ -445,7 +446,11 @@ fn run(cli: Cli) -> Result<(), CliError> {
         }
         Commands::Tools {
             command: ToolsCommand::Export(request),
-        } => print_result(format, &operations::export_tools(&workspace(root)?, &request)?, tools_text),
+        } => print_result(
+            format,
+            &operations::export_tools(&workspace(root)?, &request)?,
+            tools_text,
+        ),
         Commands::Doctor(request) => run_doctor(format, &workspace(root)?, &request),
         Commands::Explain(request) => print_result(format, &operations::explain_error(&request), explanation_text),
         Commands::Features(request) => print_result(format, &operations::features(&request), features_text),

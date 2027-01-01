@@ -33,8 +33,8 @@ pub use axum::http::Request;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
-use spikard_core::{di, route_tool_definitions};
 pub use spikard_core::{ToolAnnotations, ToolDefinition, ToolInfo};
+use spikard_core::{di, route_tool_definitions};
 
 /// The path under which the generated bindings name [`SecretString`] (xberg-io/alef#1429).
 #[doc(hidden)]

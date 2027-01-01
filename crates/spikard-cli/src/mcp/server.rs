@@ -3,10 +3,10 @@
 use super::contract::{Parameters, ToolError, output_schema};
 use super::roots::{self, ClientRoot};
 use crate::operations::{
-    self, DoctorReport, DoctorRequest, ErrorExplanation, ExplainErrorRequest, ExportToolsRequest, FeatureSummary, FeaturesRequest,
-    GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
-    GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest,
-    InitResult, OperationError, ToolExport, ValidateRequest, ValidationResult,
+    self, DoctorReport, DoctorRequest, ErrorExplanation, ExplainErrorRequest, ExportToolsRequest, FeatureSummary,
+    FeaturesRequest, GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
+    GenerateOpenapiRequest, GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
+    InitProjectRequest, InitResult, OperationError, ToolExport, ValidateRequest, ValidationResult,
 };
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
