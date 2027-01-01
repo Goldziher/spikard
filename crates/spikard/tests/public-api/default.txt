@@ -29,7 +29,6 @@ pub use spikard::EventStream = spikard_core::response::stream::EventStream
 pub use spikard::FrameOptions = spikard_http::server::security_headers::FrameOptions
 pub use spikard::FullSchemaConfig = spikard_graphql::schema::FullSchemaConfig
 pub use spikard::GraphQLRouteConfig = spikard_graphql::routes::GraphQLRouteConfig
-pub use spikard::GraphQLSubscriptionSnapshot = spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
 pub use spikard::Handler = spikard_http::handler_trait::Handler
 pub use spikard::HandlerCapabilities = spikard_http::handler_trait::HandlerCapabilities
 pub use spikard::HandlerCapabilitiesBuilder = spikard_http::handler_trait::HandlerCapabilitiesBuilder
@@ -74,7 +73,6 @@ pub use spikard::RequestIdConfig = spikard_core::http::RequestIdConfig
 pub use spikard::Response = spikard_http::response::Response
 pub use spikard::ResponseBody = spikard_core::response::ResponseBody
 pub use spikard::ResponseHook = spikard_core::lifecycle::ResponseHook
-pub use spikard::ResponseSnapshot = spikard_http::testing::ResponseSnapshot
 pub use spikard::ResponseValidationMode = spikard_http::config::ResponseValidationMode
 pub use spikard::Route = spikard_core::router::Route
 pub use spikard::RouteMetadata = spikard_core::http::RouteMetadata
@@ -86,7 +84,6 @@ pub use spikard::ServerConfig = spikard_http::config::ServerConfig
 pub use spikard::ServerHandle = spikard_http::server::shutdown::ServerHandle
 pub use spikard::ServerState = spikard_http::server::shutdown::ServerState
 pub use spikard::SetCookie = spikard_core::response::cookie::SetCookie
-pub use spikard::SnapshotError = spikard_http::testing::SnapshotError
 pub use spikard::SseConfig = spikard_http::sse::config::SseConfig
 pub use spikard::SseContext = spikard_http::sse::context::SseContext
 pub use spikard::SseEvent = spikard_core::sse_event::SseEvent
@@ -95,18 +92,15 @@ pub use spikard::SseProducerFactory = spikard_http::sse::SseProducerFactory
 pub use spikard::SseRoute = spikard_http::sse::SseRoute
 pub use spikard::StaticFilesConfig = spikard_http::config::StaticFilesConfig
 pub use spikard::StreamError = spikard_core::response::stream::StreamError
-pub use spikard::TestClient = spikard_http::testing::test_client::TestClient
 pub use spikard::ToolAnnotations = spikard_core::tool::ToolAnnotations
 pub use spikard::ToolDefinition = spikard_core::tool::ToolDefinition
 pub use spikard::ToolInfo = spikard_core::tool::ToolInfo
 pub use spikard::TraceContext = spikard_core::trace_context::TraceContext
 pub use spikard::TrySendError = spikard_core::response::stream::TrySendError
 pub use spikard::WebSocketConfig = spikard_http::websocket::config::WebSocketConfig
-pub use spikard::WebSocketConnection = spikard_http::testing::WebSocketConnection
 pub use spikard::WebSocketContext = spikard_http::websocket::context::WebSocketContext
 pub use spikard::WebSocketHandler = spikard_http::websocket::WebSocketHandler
 pub use spikard::WebSocketHandlerFactory = spikard_http::websocket::WebSocketHandlerFactory
-pub use spikard::WebSocketMessage = spikard_http::testing::WebSocketMessage
 pub use spikard::WebSocketPayload = spikard_http::websocket::message::WebSocketPayload
 pub use spikard::WebSocketRoute = spikard_http::websocket::WebSocketRoute
 pub use spikard::WebSocketSendError = spikard_http::websocket::message::WebSocketSendError
@@ -120,23 +114,6 @@ pub use spikard::schema_full = spikard_graphql::schema::schema_full
 pub use spikard::schema_query_mutation = spikard_graphql::schema::schema_query_mutation
 pub use spikard::schema_query_only = spikard_graphql::schema::schema_query_only
 pub use spikard::validate_cors_request = spikard_http::cors::validate_cors_request
-pub mod spikard::testing
-pub use spikard::testing::GraphQLSubscriptionSnapshot = spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub use spikard::testing::ResponseSnapshot = spikard_http::testing::ResponseSnapshot
-pub use spikard::testing::SnapshotError = spikard_http::testing::SnapshotError
-pub use spikard::testing::SseStream = spikard_http::testing::SseStream
-pub use spikard::testing::TestClient = spikard_http::testing::test_client::TestClient
-pub use spikard::testing::TestSseEvent = spikard_http::testing::SseEvent
-pub use spikard::testing::TestingError = spikard_http::error::TestingError
-pub use spikard::testing::WebSocketConnection = spikard_http::testing::WebSocketConnection
-pub use spikard::testing::WebSocketMessage = spikard_http::testing::WebSocketMessage
-#[non_exhaustive] pub struct spikard::testing::TestServer
-impl spikard::testing::TestServer
-pub async fn spikard::testing::TestServer::call(&self, http::request::Request<axum_core::body::Body>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard::testing::TestServer::connect_websocket(&self, &str) -> spikard_http::testing::WebSocketConnection
-pub fn spikard::testing::TestServer::from_app(spikard::App) -> core::result::Result<Self, spikard::AppError>
-pub fn spikard::testing::TestServer::from_router(axum::routing::Router) -> core::result::Result<Self, spikard::AppError>
-pub fn spikard::testing::test_client_from_app(spikard::App) -> core::result::Result<spikard_http::testing::test_client::TestClient, spikard_http::testing::SnapshotError>
 pub mod spikard::upload
 pub struct spikard::upload::UploadFile
 pub spikard::upload::UploadFile::content: bytes::bytes::Bytes

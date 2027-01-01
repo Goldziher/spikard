@@ -5,11 +5,11 @@ use axum::routing::get;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use spikard_http::TestingError;
-use spikard_http::testing::{SnapshotError, WebSocketMessage, call_test_server, connect_websocket, snapshot_response};
+use spikard_http::testing::{SnapshotError, TestClient, WebSocketMessage};
 use std::io::Write;
 
 #[tokio::test]
-async fn call_test_server_preserves_method_headers_query_and_body() {
+async fn send_preserves_method_headers_query_and_body() {
     let app = axum::Router::new().route(
         "/echo",
         get(|req: Request<Body>| async move {
@@ -25,17 +25,17 @@ async fn call_test_server_preserves_method_headers_query_and_body() {
         }),
     );
 
-    let server = axum_test::TestServer::new(app);
+    let client = TestClient::from_router(app).expect("client");
     let request = Request::builder()
         .method("GET")
         .uri("/echo?q=1")
         .header("x-test", "1")
-        .body(Body::from("abc"))
+        .body(bytes::Bytes::from_static(b"abc"))
         .expect("request");
 
-    let response = call_test_server(&server, request).await;
-    assert_eq!(response.status_code(), StatusCode::OK);
-    let text = response.text();
+    let response = client.send(request).await.expect("response");
+    assert_eq!(response.status, StatusCode::OK.as_u16());
+    let text = response.text().expect("text");
     assert!(text.contains("GET"));
     assert!(text.contains("/echo"));
     assert!(text.contains("q=1"));
@@ -66,16 +66,12 @@ async fn snapshot_response_reports_invalid_headers_and_decompression_errors() {
             }),
         );
 
-    let server = axum_test::TestServer::new(app);
+    let client = TestClient::from_router(app).expect("client");
 
-    let err = snapshot_response(server.get("/bad-header").await)
-        .await
-        .expect_err("invalid header");
+    let err = client.get("/bad-header", None, None).await.expect_err("invalid header");
     assert!(matches!(err, SnapshotError::InvalidHeader(_)));
 
-    let err = snapshot_response(server.get("/bad-gzip").await)
-        .await
-        .expect_err("bad gzip");
+    let err = client.get("/bad-gzip", None, None).await.expect_err("bad gzip");
     assert!(matches!(err, SnapshotError::Decompression(_)));
 }
 
@@ -104,29 +100,21 @@ async fn websocket_testing_wrappers_roundtrip_and_message_helpers() {
         }),
     );
 
-    let server = axum_test::TestServer::new_with_config(
-        app,
-        axum_test::TestServerConfig {
-            transport: Some(axum_test::Transport::HttpRandomPort),
-            ..axum_test::TestServerConfig::default()
-        },
-    );
+    let client = TestClient::from_router(app).expect("client");
 
-    let mut ws = connect_websocket(&server, "/ws").await;
+    let mut ws = client.connect_websocket("/ws").await.expect("connect");
 
     ws.send_text("hi").await;
     let msg = ws.receive_message().await;
     assert_eq!(msg.as_text(), Some("hi"));
     assert!(matches!(msg.as_json(), Err(TestingError::InvalidJson(_))));
 
-    ws.send_message(axum_test::WsMessage::Binary(bytes::Bytes::from_static(b"bin")))
-        .await;
+    ws.send_message(WebSocketMessage::Binary(b"bin".to_vec())).await;
     let msg = ws.receive_message().await;
     assert_eq!(msg.as_binary().expect("binary"), b"bin");
     assert!(matches!(msg.as_json(), Err(TestingError::NotText)));
 
-    ws.send_message(axum_test::WsMessage::Ping(bytes::Bytes::from_static(b"ping")))
-        .await;
+    ws.send_message(WebSocketMessage::Ping(b"ping".to_vec())).await;
     let msg = ws.receive_message().await;
     assert!(matches!(msg, WebSocketMessage::Pong(_)));
 
@@ -150,7 +138,7 @@ async fn snapshot_response_decodes_gzip_body() {
         }),
     );
 
-    let server = axum_test::TestServer::new(app);
-    let snapshot = snapshot_response(server.get("/gzip").await).await.expect("snapshot");
+    let client = TestClient::from_router(app).expect("client");
+    let snapshot = client.get("/gzip", None, None).await.expect("snapshot");
     assert_eq!(snapshot.text().expect("text"), "hello gzip");
 }

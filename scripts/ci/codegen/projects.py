@@ -378,6 +378,8 @@ def run_rust(leg: Leg) -> package_tests.Counts:
     crates = rehearsal.unpack_crates(leg.packages)
     package = '[package]\nname = "generated-project"\nversion = "0.0.0"\nedition = "2024"\npublish = false\n'
     dependencies = f'[dependencies]\nspikard = "={version}"\n{RUST_DEPENDENCIES}'
+    # The generated tests use the test client.
+    dependencies += f'\n[dev-dependencies]\nspikard = {{ version = "={version}", features = ["testing"] }}\n'
     leg.write("Cargo.toml", f"[workspace]\n\n{package}\n{dependencies}\n{crates}\n")
     modules = sorted(path.name for path in (leg.project / "src").iterdir())
     leg.write("src/lib.rs", "".join(f"pub mod {name};\n" for name in modules))

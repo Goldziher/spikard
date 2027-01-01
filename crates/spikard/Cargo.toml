@@ -19,6 +19,9 @@ include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*"]
 [package.metadata.cargo-machete]
 ignored = ["tracing-subscriber"]
 
+[package.metadata.docs.rs]
+features = ["testing"]
+
 [lib]
 name = "spikard"
 path = "src/lib.rs"
@@ -27,12 +30,13 @@ path = "src/lib.rs"
 default = ["jwks"]
 # Verify JWTs with the public keys of a JWKS URL
 jwks = ["spikard-http/jwks"]
+# The in-process test client, module `testing`
+testing = ["spikard-http/testing"]
 # Preview of gRPC services, outside the stability policy (ADR 0037)
 unstable-grpc = ["spikard-http/unstable-grpc"]
 
 [dependencies]
 axum.workspace = true
-axum-test = "21"
 base64 = "0.23"
 bytes = "1.12"
 schemars = { version = "1.2", features = ["derive"] }
@@ -45,6 +49,8 @@ thiserror.workspace = true
 
 [dev-dependencies]
 async-graphql = "7"
+# The integration tests use the module `testing`. ~keep
+spikard = { path = ".", default-features = false, features = ["testing"] }
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
 tracing.workspace = true

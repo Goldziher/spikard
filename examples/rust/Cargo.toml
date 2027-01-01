@@ -92,6 +92,7 @@ uuid = { version = "1", features = ["serde"] }
 
 [dev-dependencies]
 jsonwebtoken = { workspace = true }
+spikard = { workspace = true, features = ["testing"] }
 tungstenite = "0.30"
 ureq = { version = "3.6", default-features = false }
 

@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:13e519e3aea168b05e7b6804aa077b24eb327d88b04a6272fb40074684cc08c9
-Source-Hash: blake3:bbbae6f8cff0e0879619c08be0d7b95961549c646961e85f77cfbb04aa264ef7
+Content-Hash: blake3:522c1a9062815ed3e1fe39cc93eecc7eb41c966ade069b448c0d70b786eb319a
+Source-Hash: blake3:76afd02f506a539861be2627942845a1e85beced46eb01b6b81672fc09a3c28f
 Schema-Version: v1
 -->
 
@@ -223,7 +223,8 @@ pub fn build_app() -> Result<App, AppError> {
 }
 ```
 
-`TestServer` calls it in process, with validation and middleware:
+`TestServer` calls it in process, with validation and middleware. It needs the Cargo feature `testing`, so add `spikard`
+with that feature to `[dev-dependencies]`:
 
 <!-- example: rust/testing/in-process -->
 

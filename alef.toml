@@ -3640,6 +3640,8 @@ hooks = ["ai-rulez-validate", "ai-rulez-plugin-verify"]
 name = "spikard"
 core_import = "spikard"
 sources = []
+# ~keep The bindings wrap the test client, which the core crate compiles only with this feature.
+features = ["testing"]
 version_from = "Cargo.toml"
 workspace_root = "."
 auto_path_mappings = false
@@ -3779,6 +3781,8 @@ spikard-http = { path = "../../../../crates/spikard-http" }
 
 [crates.wasm]
 package_name = "@spikard/node-wasm"
+# ~keep WebAssembly has no test client.
+features = []
 core_crate_override = "spikard-http"
 # ~keep `spikard-core` stays a dependency: the generated code converts API keys through its `SecretString`.
 exclude_extra_dependencies = ["spikard-http", "spikard-graphql"]
@@ -4063,7 +4067,9 @@ methods = [
   "Route.with_jsonrpc_method",
   "Response.with_status",
   "TestClient.from_router",
-  "TestClient.http_server",
+  "TestClient.send",
+  "TestClient.connect_websocket",
+  "TestClient.connect_websocket_with_headers",
   "WebSocketConnection.new",
   "WebSocketConnection.send_json",
   "WebSocketConnection.receive_json",
@@ -4211,8 +4217,6 @@ functions = [
   "build_graphql_body",
   "build_router_with_handlers_and_config",
   "build_server_runtime",
-  "call_test_server",
-  "connect_websocket",
   "extract_parameters_from_schema",
   "extract_path_param_names",
   "generate_openapi_spec",
@@ -4225,7 +4229,6 @@ functions = [
   "security_scheme_info_to_openapi",
   "snapshot_http_response",
   "snapshot_http_response_allow_body_errors",
-  "snapshot_response",
   "strip_type_hints",
   "tool_definitions",
   "type_hint_to_schema",

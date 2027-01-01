@@ -4,6 +4,20 @@ The Rust crate ships an in-process test client for HTTP, WebSocket and SSE route
 Python and TypeScript export cannot be created from an `App`, and the PHP and Ruby `App` classes have no in-process
 HTTP client. In those languages, start the application and send it requests with any HTTP client.
 
+## Enable the test client in Rust
+
+The Rust test client is behind the Cargo feature `testing`, which is off by default, so that a server does not build a
+test framework. Enable it for your tests:
+
+```toml
+[dev-dependencies]
+spikard = { version = "{{ version }}", features = ["testing"] }
+```
+
+The feature adds the module `spikard::testing` and the types `TestClient`, `ResponseSnapshot`, `SnapshotError`,
+`WebSocketConnection`, `WebSocketMessage` and `GraphQLSubscriptionSnapshot`. With `spikard-http` alone, enable its
+feature of the same name.
+
 ## Quick Start
 
 === "Python"

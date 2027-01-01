@@ -1,8 +1,7 @@
 //! Test clients and helpers for a Spikard server.
 
 use axum::body::Body;
-use axum::http::Request as AxumRequest;
-use axum_test::{TestResponse as AxumTestResponse, TestServer, TestWebSocket, WsMessage};
+use axum_test::{TestResponse as AxumTestResponse, TestWebSocket, WsMessage};
 
 pub mod multipart;
 pub use multipart::{MultipartFilePart, build_multipart_body};
@@ -23,6 +22,8 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
+use tungstenite::protocol::frame::CloseFrame;
+use tungstenite::protocol::frame::coding::CloseCode;
 
 /// Snapshot of an Axum response used by higher-level language bindings.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -117,47 +118,8 @@ impl Default for SnapshotError {
     }
 }
 
-/// Execute an HTTP request against an Axum [`TestServer`] by rehydrating it
-/// into the server's own [`axum_test::TestRequest`] builder.
-///
-/// # Panics
-///
-/// Panics when the body of `request` cannot be read.
-pub async fn call_test_server(server: &TestServer, request: AxumRequest<Body>) -> AxumTestResponse {
-    let (parts, body) = request.into_parts();
-
-    let mut path = parts.uri.path().to_string();
-    if let Some(query) = parts.uri.query()
-        && !query.is_empty()
-    {
-        path.push('?');
-        path.push_str(query);
-    }
-
-    let mut test_request = server.method(parts.method.clone(), &path);
-
-    for (name, value) in &parts.headers {
-        test_request = test_request.add_header(name.clone(), value.clone());
-    }
-
-    let collected = body
-        .collect()
-        .await
-        .expect("failed to read request body for test dispatch");
-    let bytes = collected.to_bytes();
-    if !bytes.is_empty() {
-        test_request = test_request.bytes(bytes);
-    }
-
-    test_request.await
-}
-
 /// Convert an `AxumTestResponse` into a reusable [`ResponseSnapshot`].
-///
-/// # Errors
-///
-/// Returns [`SnapshotError`] when a header value is not text or the body cannot be decoded.
-pub async fn snapshot_response(response: AxumTestResponse) -> Result<ResponseSnapshot, SnapshotError> {
+pub(crate) async fn snapshot_response(response: AxumTestResponse) -> Result<ResponseSnapshot, SnapshotError> {
     let status = response.status_code().as_u16();
 
     let mut headers = HashMap::new();
@@ -299,9 +261,8 @@ pub struct WebSocketConnection {
     reason = "`const` on a public function is a promise to keep it"
 )]
 impl WebSocketConnection {
-    /// Create a new WebSocket connection from an axum-test `TestWebSocket`.
-    #[must_use]
-    pub fn new(inner: TestWebSocket) -> Self {
+    /// Wrap a WebSocket of the test server.
+    pub(crate) fn new(inner: TestWebSocket) -> Self {
         Self { inner }
     }
 
@@ -316,9 +277,9 @@ impl WebSocketConnection {
         self.inner.send_json(value).await;
     }
 
-    /// Send a raw WebSocket message.
-    pub async fn send_message(&mut self, msg: WsMessage) {
-        self.inner.send_message(msg).await;
+    /// Send a message of any kind over the WebSocket.
+    pub async fn send_message(&mut self, msg: WebSocketMessage) {
+        self.inner.send_message(msg.into_ws_message()).await;
     }
 
     /// Receive the next text message from the WebSocket.
@@ -359,16 +320,16 @@ impl WebSocketConnection {
     ///
     /// None at present: the transport of the test server panics when it cannot send the frame.
     pub async fn close_with(mut self, code: u16, reason: Option<String>) -> Result<(), TestingError> {
-        use axum_test::WsMessage;
-        use tungstenite::protocol::frame::CloseFrame;
-        use tungstenite::protocol::frame::coding::CloseCode;
-
-        let frame = CloseFrame {
-            code: CloseCode::from(code),
-            reason: reason.unwrap_or_default().into(),
-        };
+        let frame = close_frame(code, reason);
         self.inner.send_message(WsMessage::Close(Some(frame))).await;
         Ok(())
+    }
+}
+
+fn close_frame(code: u16, reason: Option<String>) -> CloseFrame {
+    CloseFrame {
+        code: CloseCode::from(code),
+        reason: reason.unwrap_or_default().into(),
     }
 }
 
@@ -422,6 +383,21 @@ impl WebSocketMessage {
             },
             WsMessage::Ping(data) => Self::Ping(data.to_vec()),
             WsMessage::Pong(data) => Self::Pong(data.to_vec()),
+        }
+    }
+
+    fn into_ws_message(self) -> WsMessage {
+        match self {
+            Self::Text(text) => WsMessage::Text(text.into()),
+            Self::Binary(data) => WsMessage::Binary(data.into()),
+            // 1005 stands for a close frame without a status code, and RFC 6455 forbids sending it. ~keep
+            Self::Close {
+                code: 1005,
+                reason: None,
+            } => WsMessage::Close(None),
+            Self::Close { code, reason } => WsMessage::Close(Some(close_frame(code, reason))),
+            Self::Ping(data) => WsMessage::Ping(data.into()),
+            Self::Pong(data) => WsMessage::Pong(data.into()),
         }
     }
 
@@ -479,12 +455,6 @@ impl WebSocketMessage {
             _ => None,
         }
     }
-}
-
-/// Connect to a WebSocket endpoint on the test server.
-pub async fn connect_websocket(server: &TestServer, path: &str) -> WebSocketConnection {
-    let ws = server.get_websocket(path).await.into_websocket().await;
-    WebSocketConnection::new(ws)
 }
 
 /// Server-Sent Events (SSE) stream for testing.

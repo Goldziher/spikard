@@ -3,7 +3,7 @@ use axum::{Router, response::IntoResponse, routing::get};
 use brotli::CompressorWriter;
 use flate2::Compression;
 use flate2::write::GzEncoder;
-use spikard_http::testing::{MultipartFilePart, build_multipart_body, encode_urlencoded_body, snapshot_response};
+use spikard_http::testing::{MultipartFilePart, TestClient, build_multipart_body, encode_urlencoded_body};
 use std::io::Write;
 
 #[test]
@@ -42,7 +42,7 @@ fn multipart_body_contains_fields_and_files() {
 }
 
 #[tokio::test]
-async fn snapshot_response_decodes_gzip_body() {
+async fn response_snapshot_decodes_gzip_body() {
     let app = Router::new().route(
         "/gzip",
         get(|| async move {
@@ -55,16 +55,14 @@ async fn snapshot_response_decodes_gzip_body() {
         }),
     );
 
-    let server = axum_test::TestServer::new(app);
-    let response = server.get("/gzip").await;
-
-    let snapshot = snapshot_response(response).await.expect("snapshot failed");
+    let client = TestClient::from_router(app).expect("client");
+    let snapshot = client.get("/gzip", None, None).await.expect("snapshot failed");
     assert_eq!(snapshot.status, 200);
     assert_eq!(snapshot.text().unwrap(), "hello gzip");
 }
 
 #[tokio::test]
-async fn snapshot_response_decodes_brotli_body() {
+async fn response_snapshot_decodes_brotli_body() {
     let app = Router::new().route(
         "/br",
         get(|| async move {
@@ -78,10 +76,8 @@ async fn snapshot_response_decodes_brotli_body() {
         }),
     );
 
-    let server = axum_test::TestServer::new(app);
-    let response = server.get("/br").await;
-
-    let snapshot = snapshot_response(response).await.expect("snapshot failed");
+    let client = TestClient::from_router(app).expect("client");
+    let snapshot = client.get("/br", None, None).await.expect("snapshot failed");
     assert_eq!(snapshot.status, 200);
     assert_eq!(snapshot.text().unwrap(), "hello br");
 }

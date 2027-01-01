@@ -4,6 +4,8 @@
 //! WebSocket connections, and Server-Sent Events in Spikard applications
 //! without a real network connection.
 //!
+//! The module needs the Cargo feature `testing`.
+//!
 //! # Example
 //!
 //! ```rust,no_run
@@ -20,7 +22,6 @@
 //! ```
 
 use super::{App, AppError};
-use axum_test::{TestServer as AxumTestServer, TestServerConfig, Transport};
 
 pub use spikard_http::TestingError;
 pub use spikard_http::testing::SseEvent as TestSseEvent;
@@ -46,14 +47,13 @@ pub fn test_client_from_app(app: App) -> Result<TestClient, SnapshotError> {
     TestClient::from_router(router).map_err(|e| SnapshotError::Decompression(e.to_string()))
 }
 
-/// Spikard-native test server wrapper that hides the Axum test harness.
+/// A test server that takes requests of the `http` crate.
 ///
 /// Tests can build an `App`, convert it into a `TestServer`, and then issue
-/// HTTP/SSE/WebSocket requests without touching `axum-test` directly.
+/// HTTP and WebSocket requests against it.
 #[non_exhaustive]
 pub struct TestServer {
-    mock_server: AxumTestServer,
-    http_server: AxumTestServer,
+    client: TestClient,
 }
 
 impl TestServer {
@@ -73,34 +73,35 @@ impl TestServer {
     ///
     /// Returns an error if test server construction fails.
     pub fn from_router(router: axum::Router) -> Result<Self, AppError> {
-        let mock_server = AxumTestServer::try_new(router.clone()).map_err(|err| AppError::Server(err.to_string()))?;
-        let config = TestServerConfig {
-            transport: Some(Transport::HttpRandomPort),
-            ..Default::default()
-        };
-        let http_server =
-            AxumTestServer::try_new_with_config(router, config).map_err(|err| AppError::Server(err.to_string()))?;
-        Ok(Self {
-            mock_server,
-            http_server,
-        })
+        let client = TestClient::from_router(router).map_err(|err| AppError::Server(err.to_string()))?;
+        Ok(Self { client })
     }
 
     /// Execute an HTTP request and return a snapshot of the response.
     ///
     /// # Errors
     ///
-    /// Returns an error if the request execution or response snapshot fails.
+    /// Returns an error if the request body cannot be read or the response snapshot fails.
     pub async fn call(
         &self,
         request: axum::http::Request<axum::body::Body>,
     ) -> Result<ResponseSnapshot, SnapshotError> {
-        let response = spikard_http::testing::call_test_server(&self.mock_server, request).await;
-        spikard_http::testing::snapshot_response(response).await
+        let (parts, body) = request.into_parts();
+        let body = axum::body::to_bytes(body, usize::MAX)
+            .await
+            .map_err(|e| SnapshotError::Decompression(format!("Failed to read the request body: {e}")))?;
+        self.client.send(axum::http::Request::from_parts(parts, body)).await
     }
 
     /// Open a WebSocket connection for the provided path.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the WebSocket transport cannot be started or the server refuses the upgrade.
     pub async fn connect_websocket(&self, path: &str) -> WebSocketConnection {
-        spikard_http::testing::connect_websocket(&self.http_server, path).await
+        self.client
+            .connect_websocket(path)
+            .await
+            .expect("failed to start the WebSocket test transport")
     }
 }
