@@ -140,7 +140,8 @@ The MCP server of the CLI, `spikard mcp`, answers a client as follows:
 | A newer revision in the `_meta` of a request | Error `-32022`. Its `data.supported` lists the revisions of the server. |
 | A newer revision in `initialize` | The server answers with `2025-11-25`, the newest revision that has this handshake. |
 
-Adopting a newer revision does not remove an earlier one from `spikard mcp`. Removing one is a breaking change.
+The policy covers the newest supported revision only. `spikard mcp` also answers the earlier revisions in the table
+today, without a guarantee: a release that adopts a newer revision can remove them, and that is not a breaking change.
 
 Applications cannot serve MCP yet ([#322](https://github.com/Goldziher/spikard/issues/322) tracks it). Whether their
 endpoint also answers the handshake of the previous revision is decided when it is implemented, and recorded in an

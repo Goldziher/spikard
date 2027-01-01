@@ -41,7 +41,8 @@ published binaries use the default features, so they include both transports aft
 
 ### Protocol revision
 
-The server supports MCP revision `2026-07-28` and the earlier revisions with an `initialize` handshake. See
+The server supports MCP revision `2026-07-28`. It also answers the earlier revisions with an `initialize`
+handshake, which a later release can remove. See
 [MCP protocol revision](concepts/versioning.md#mcp-protocol-revision) in the stability policy.
 
 ### Project root
