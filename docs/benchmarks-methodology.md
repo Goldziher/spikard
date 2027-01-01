@@ -11,21 +11,20 @@ they have the same routes, schemas and answers, and each handler is written as a
 it. Every app is one server process with the default runtime settings of its binding.
 
 The Rust code of all four apps is built with the same compiler optimizations, those of `[profile.release]` in the
-root `Cargo.toml`: fat LTO, one codegen unit and stripped symbols. The Python and TypeScript packages are published
-with that profile too. The Ruby gem is not, so it can be slower or larger than the results show. The size of the
-difference has not been measured. The Ruby binding also has its own lock file, so the versions of its Rust
-dependencies can differ from those of the other apps.
+root `Cargo.toml`: fat LTO, one codegen unit and stripped symbols. The Python, TypeScript and Ruby packages are
+published with that profile too. The Ruby binding has its own lock file, so the versions of its Rust dependencies can
+differ from those of the other apps.
 
 ## Release profile of the published packages
 
 The native crates of the Ruby, PHP, Elixir and Dart packages are outside the Cargo workspace. The Ruby crate, for
 one, is also built where the workspace does not exist, on the machine that installs the source gem; the PHP crate is
 left out so that a build of the whole workspace does not need `libphp`. Cargo reads profiles from the workspace root
-only, so these four crates are published with the default release profile of Cargo: no fat LTO, more than one codegen
-unit and symbols that are not stripped.
+only, so the manifest of each of these four crates holds a copy of the release profile. alef writes the copies, and a
+test fails when one differs from the root `Cargo.toml`.
 
-The difference remains because alef generates the four manifests and has no setting for a Cargo profile, and it
-overwrites an edit made by hand.
+A build from source on your machine, such as that of the source gem, uses this profile too. It takes longer and more
+memory than a build with the default release profile of Cargo.
 
 ## Workloads
 
