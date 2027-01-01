@@ -1,8 +1,8 @@
 //! Every route family is behind authentication, the rate limit, the timeout and the body limit (ADR 0028).
 
 use super::route_table::RouteFamily;
-#[cfg(feature = "unstable-grpc")]
 use crate::__private::RouterBuilder;
+#[cfg(feature = "unstable-grpc")]
 use crate::grpc::{
     GrpcConfig, GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, GrpcService, RpcMode,
 };
