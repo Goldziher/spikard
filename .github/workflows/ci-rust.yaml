@@ -282,6 +282,11 @@ jobs:
         if: ${{ !cancelled() }}
         uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
+      # ~keep "Free disk space" removes libargon2 on ubuntu-26.04, and the PHP that setup-php installs links to it.
+      - name: Restore the libraries PHP needs
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libargon2-1
+
       - name: Setup PHP
         if: ${{ !cancelled() }}
         uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
