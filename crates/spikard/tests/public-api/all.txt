@@ -303,6 +303,8 @@ impl<F, Fut> spikard::IntoHandler for F where F: core::marker::Send + core::mark
 pub fn F::into_handler(self) -> alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>
 pub fn spikard::delete(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
 pub fn spikard::get(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
+pub fn spikard::head(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
+pub fn spikard::options(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
 pub fn spikard::patch(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
 pub fn spikard::post(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
 pub fn spikard::put(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder

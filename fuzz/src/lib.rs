@@ -1,16 +1,17 @@
 //! Shared harness for the fuzz targets.
 //!
 //! The HTTP parsers are private to `spikard-http`, so the targets drive them the way a client does:
-//! through a router built by `Server::with_handlers`. The handler keeps the `RequestData` it gets.
+//! through a router built by `build_router_with_handlers_and_config`. The handler keeps the `RequestData` it gets.
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderValue, Request, StatusCode, header};
 use bytes::Bytes;
 use serde_json::{Value, json};
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, Method, ParameterValidator, RequestData,
-    Route, SchemaValidator, Server, ServerConfig,
+    Route, SchemaValidator, ServerConfig,
 };
 use std::future::Future;
 use std::path::Path;
@@ -133,7 +134,7 @@ impl App {
             ..Default::default()
         };
         Self {
-            router: Server::with_handlers(config, handlers).expect("the router builds"),
+            router: build_router_with_handlers_and_config(handlers, config, Vec::new()).expect("the router builds"),
             runtime: tokio::runtime::Builder::new_current_thread()
                 .enable_time()
                 .build()

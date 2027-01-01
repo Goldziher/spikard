@@ -985,8 +985,6 @@ impl spikard_http::server::Server
 pub async fn spikard_http::server::Server::run(spikard_http::AppService) -> core::result::Result<(), spikard_http::error::ServerError>
 pub async fn spikard_http::server::Server::run_with_config(axum::routing::Router, spikard_http::config::ServerConfig) -> core::result::Result<(), spikard_http::error::ServerError>
 pub async fn spikard_http::server::Server::start(spikard_http::AppService) -> core::result::Result<spikard_http::ServerHandle, spikard_http::error::ServerError>
-pub fn spikard_http::server::Server::with_handlers(spikard_http::config::ServerConfig, alloc::vec::Vec<(spikard_core::router::Route, alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>)>) -> core::result::Result<axum::routing::Router, alloc::string::String>
-pub fn spikard_http::server::Server::with_handlers_and_metadata(spikard_http::config::ServerConfig, alloc::vec::Vec<(spikard_core::router::Route, alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>)>, alloc::vec::Vec<spikard_core::http::RouteMetadata>) -> core::result::Result<axum::routing::Router, alloc::string::String>
 pub struct spikard_http::server::ServerHandle
 impl spikard_http::ServerHandle
 pub const fn spikard_http::ServerHandle::local_addr(&self) -> core::net::socket_addr::SocketAddr
@@ -2230,8 +2228,6 @@ impl spikard_http::server::Server
 pub async fn spikard_http::server::Server::run(spikard_http::AppService) -> core::result::Result<(), spikard_http::error::ServerError>
 pub async fn spikard_http::server::Server::run_with_config(axum::routing::Router, spikard_http::config::ServerConfig) -> core::result::Result<(), spikard_http::error::ServerError>
 pub async fn spikard_http::server::Server::start(spikard_http::AppService) -> core::result::Result<spikard_http::ServerHandle, spikard_http::error::ServerError>
-pub fn spikard_http::server::Server::with_handlers(spikard_http::config::ServerConfig, alloc::vec::Vec<(spikard_core::router::Route, alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>)>) -> core::result::Result<axum::routing::Router, alloc::string::String>
-pub fn spikard_http::server::Server::with_handlers_and_metadata(spikard_http::config::ServerConfig, alloc::vec::Vec<(spikard_core::router::Route, alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>)>, alloc::vec::Vec<spikard_core::http::RouteMetadata>) -> core::result::Result<axum::routing::Router, alloc::string::String>
 pub struct spikard_http::ServerConfig
 pub spikard_http::ServerConfig::api_key_auth: core::option::Option<spikard_core::security::ApiKeyConfig>
 pub spikard_http::ServerConfig::asyncapi: core::option::Option<spikard_http::asyncapi::AsyncApiConfig>
