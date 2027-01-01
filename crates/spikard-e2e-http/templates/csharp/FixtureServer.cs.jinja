@@ -27,7 +27,7 @@ public sealed class FixtureServer : IAsyncLifetime
 
     private readonly App _app = new();
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "server", "harness_routes.json");
         using var routes = JsonDocument.Parse(await File.ReadAllBytesAsync(path));
@@ -55,7 +55,7 @@ public sealed class FixtureServer : IAsyncLifetime
         Environment.SetEnvironmentVariable("SUT_URL", $"http://{_app.LocalEndPoint}");
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _app.StopAsync().WaitAsync(ShutdownLimit);
         await _app.DisposeAsync();
