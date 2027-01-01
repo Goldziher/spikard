@@ -321,27 +321,9 @@ impl Handler for StaticResponseHandler {
     }
 }
 
-/// Validated parameters from request (path, query, headers, cookies)
-#[derive(Debug, Clone)]
-pub struct ValidatedParams {
-    pub params: HashMap<String, Value>,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_validated_params_basic_creation() {
-        let mut params = HashMap::new();
-        params.insert("id".to_string(), Value::String("123".to_string()));
-        params.insert("active".to_string(), Value::Bool(true));
-
-        let validated = ValidatedParams { params };
-
-        assert_eq!(validated.params.get("id").unwrap(), &Value::String("123".to_string()));
-        assert_eq!(validated.params.get("active").unwrap(), &Value::Bool(true));
-    }
 
     #[test]
     fn test_static_response_handler_new() {

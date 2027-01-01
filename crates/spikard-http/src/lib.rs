@@ -80,7 +80,7 @@ pub use error::ServerError;
 pub use error::{BuildError, ConfigError, Error, OpenApiError, TestingError};
 pub use handler_trait::{
     Handler, HandlerCapabilities, HandlerCapabilitiesBuilder, HandlerResult, RequestData, StaticResponse,
-    StaticResponseHandler, ValidatedParams,
+    StaticResponseHandler,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use health::{HealthConfig, ReadinessCheck};
