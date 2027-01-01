@@ -402,6 +402,7 @@ class TestWebSocket:
             # Any other error, and any without a close of either side, is one of the connection. ~keep
             if self._closed is None or str(error) != _CONNECTION_CLOSED:
                 raise
+            self.close_code, self.close_reason = self._closed
             raise WebSocketDisconnect(*self._closed) from error
         if message is None:
             self.close_code, self.close_reason = self._closed = code, reason

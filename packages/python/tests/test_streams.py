@@ -122,6 +122,7 @@ def test_a_refused_close_code_is_not_remembered() -> None:
         socket.receive()
 
     assert (raised.value.code, raised.value.reason) == (4001, "enough")
+    assert (socket.close_code, socket.close_reason) == (4001, "enough")
 
 
 def test_a_connection_error_during_a_close_is_not_a_disconnect() -> None:
