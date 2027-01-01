@@ -93,7 +93,7 @@ impl<'de> Deserialize<'de> for SecretString {
 
 /// Read the text of a secret. The error for another type does not quote the value.
 // ~keep serde puts the received value in a type error: `invalid type: integer 1234, expected a string`.
-pub(crate) fn deserialize_plain<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+fn deserialize_plain<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     String::deserialize(deserializer).map_err(|_| D::Error::custom("invalid secret, expected a string"))
 }
 

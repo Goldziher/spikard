@@ -181,7 +181,8 @@ impl Extension for HttpExtension {
     /// [`emit::rustler::transform`].
     ///
     /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo, and add the server
-    /// functions `App.php` calls; see [`emit::php::transform`].
+    /// functions `App.php` calls; see [`emit::php::transform`]. Convert the JWT secret at the core
+    /// boundary; see [`emit::php::convert_jwt_secret`].
     ///
     /// For Elixir, add the server NIFs that `Spikard.Server` uses; see [`emit::rustler::transform`].
     ///
@@ -274,6 +275,7 @@ impl Extension for HttpExtension {
             }
             Language::Php => {
                 emit::php::transform(files)?;
+                emit::php::convert_jwt_secret(files)?;
                 emit::panics::remove_from_php(files)?;
             }
             Language::Elixir => {
