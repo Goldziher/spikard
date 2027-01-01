@@ -1,0 +1,1100 @@
+[
+  {
+    "id": "di_async_factory_dependency_success",
+    "category": "di",
+    "description": "Tests async factory that creates database pool asynchronously",
+    "pending": "fixtures/di.json has the active version, `async_factory_dependency_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "pool_status",
+        "max_size"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/db-status",
+        "method": "GET",
+        "dependencies": {
+          "db_pool": {
+            "type": "async_factory",
+            "factory": "create_db_pool",
+            "depends_on": [],
+            "singleton": false,
+            "cacheable": true
+          }
+        },
+        "handler_dependencies": [
+          "db_pool"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/db-status"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "pool_status": "connected",
+          "max_size": 10
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "factory",
+      "async",
+      "cacheable"
+    ],
+    "notes": "Async factory creates a database pool. Cacheable=true means the same pool is reused within the request."
+  },
+  {
+    "id": "di_circular_dependency_detection_error",
+    "category": "di",
+    "description": "Tests that circular dependencies (A depends on B, B depends on A) are detected and rejected at registration time",
+    "pending": "fixtures/di.json has the active version, `circular_dependency_detection_error`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "service_a"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/circular",
+        "method": "GET",
+        "dependencies": {
+          "service_a": {
+            "type": "factory",
+            "factory": "create_service_a",
+            "depends_on": [
+              "service_b"
+            ],
+            "singleton": false,
+            "cacheable": false
+          },
+          "service_b": {
+            "type": "factory",
+            "factory": "create_service_b",
+            "depends_on": [
+              "service_a"
+            ],
+            "singleton": false,
+            "cacheable": false
+          }
+        },
+        "handler_dependencies": [
+          "service_a"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/circular"
+      },
+      "expected_response": {
+        "status_code": 500,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/dependency-error",
+          "title": "Dependency Resolution Failed",
+          "status": 500,
+          "detail": "A dependency of the route could not be resolved",
+          "code": "dependency_error"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "error",
+      "circular",
+      "validation"
+    ],
+    "notes": "Circular dependencies should be detected at registration time (during app setup) and result in an error response. The cycle field shows the circular path."
+  },
+  {
+    "id": "di_dependency_injection_in_lifecycle_hooks_success",
+    "category": "di",
+    "description": "Tests accessing dependencies in lifecycle hooks (onRequest, preHandler) for auth, logging, etc.",
+    "pending": "fixtures/di.json has the active version, `dependency_injection_in_lifecycle_hooks_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "authenticated",
+        "logged"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/hook-di-test",
+        "method": "GET",
+        "dependencies": {
+          "auth_service": {
+            "type": "value",
+            "value": {
+              "enabled": true,
+              "strict_mode": true
+            },
+            "value_type": "object"
+          },
+          "logger": {
+            "type": "value",
+            "value": {
+              "level": "debug"
+            },
+            "value_type": "object"
+          }
+        },
+        "handler_dependencies": [],
+        "middleware": {
+          "lifecycle_hooks": {
+            "on_request": [
+              {
+                "name": "log_request",
+                "handler": "log_incoming_request",
+                "dependencies": [
+                  "logger"
+                ]
+              }
+            ],
+            "pre_handler": [
+              {
+                "name": "auth_check",
+                "handler": "check_authentication",
+                "dependencies": [
+                  "auth_service"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/hook-di-test",
+        "headers": {
+          "authorization": "Bearer valid_token"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "authenticated": true,
+          "logged": true
+        },
+        "headers": {
+          "X-Log-Level": "debug",
+          "X-Auth-Mode": "strict"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "lifecycle_hooks",
+      "integration",
+      "advanced"
+    ],
+    "notes": "Lifecycle hooks can access dependencies. onRequest hook uses logger, preHandler uses auth_service. Dependencies are resolved before hooks execute."
+  },
+  {
+    "id": "di_factory_dependency_success",
+    "category": "di",
+    "description": "Tests factory dependency that creates instances on-demand",
+    "pending": "fixtures/di.json has the active version, `factory_dependency_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "timestamp"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/timestamp",
+        "method": "GET",
+        "dependencies": {
+          "timestamp_generator": {
+            "type": "factory",
+            "factory": "create_timestamp",
+            "depends_on": [],
+            "singleton": false,
+            "cacheable": false
+          }
+        },
+        "handler_dependencies": [
+          "timestamp_generator"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/timestamp"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "timestamp": "<<present>>"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "factory",
+      "sync"
+    ],
+    "notes": "Factory creates a new timestamp on each request. Response body should contain a timestamp field with any valid ISO-8601 datetime value."
+  },
+  {
+    "id": "di_missing_dependency_error",
+    "category": "di",
+    "description": "Tests error when handler requires a dependency that was never registered",
+    "pending": "fixtures/di.json has the active version, `missing_dependency_error`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "non_existent_service"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/missing-dep",
+        "method": "GET",
+        "dependencies": {},
+        "handler_dependencies": [
+          "non_existent_service"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/missing-dep"
+      },
+      "expected_response": {
+        "status_code": 500,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/dependency-error",
+          "title": "Dependency Resolution Failed",
+          "status": 500,
+          "detail": "A dependency of the route could not be resolved",
+          "code": "dependency_error"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "error",
+      "missing"
+    ],
+    "notes": "Handler requires 'non_existent_service' but it's not in the registered dependencies map."
+  },
+  {
+    "id": "di_mixed_singleton_and_per_request_caching_success",
+    "category": "di",
+    "description": "Tests mixing singleton dependencies (shared across requests) with per-request dependencies (cached within request)",
+    "pending": "fixtures/di.json has the active version, `mixed_singleton_and_per_request_caching_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "app_name",
+        "pool_id",
+        "context_id"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/mixed-caching",
+        "method": "GET",
+        "dependencies": {
+          "app_config": {
+            "type": "value",
+            "value": {
+              "app_name": "MyApp",
+              "version": "2.0"
+            },
+            "value_type": "object",
+            "singleton": true
+          },
+          "db_pool": {
+            "type": "factory",
+            "factory": "create_db_pool",
+            "depends_on": [
+              "app_config"
+            ],
+            "singleton": true,
+            "cacheable": false
+          },
+          "request_context": {
+            "type": "factory",
+            "factory": "create_request_context",
+            "depends_on": [
+              "db_pool"
+            ],
+            "singleton": false,
+            "cacheable": true
+          }
+        },
+        "handler_dependencies": [
+          "app_config",
+          "db_pool",
+          "request_context"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/mixed-caching"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "app_name": "MyApp",
+          "pool_id": "<<uuid>>",
+          "context_id": "<<uuid>>"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "singleton",
+      "per-request",
+      "mixed",
+      "advanced"
+    ],
+    "notes": "app_config and db_pool are singletons (same across requests). request_context is per-request (new for each request). Multiple requests should show same pool_id but different context_id."
+  },
+  {
+    "id": "di_multiple_dependencies_with_cleanup_success",
+    "category": "di",
+    "description": "Tests cleanup for multiple dependencies with generator pattern, ensuring all are cleaned up in reverse resolution order",
+    "pending": "fixtures/di.json has the active version, `multiple_dependencies_with_cleanup_success`, which lacks or contradicts what this case states in: background, handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "session_active"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/multi-cleanup-test",
+        "method": "GET",
+        "dependencies": {
+          "db_connection": {
+            "type": "async_factory",
+            "factory": "create_db_connection_with_cleanup",
+            "depends_on": [],
+            "singleton": false,
+            "cacheable": true,
+            "cleanup": true
+          },
+          "cache_connection": {
+            "type": "async_factory",
+            "factory": "create_cache_connection_with_cleanup",
+            "depends_on": [],
+            "singleton": false,
+            "cacheable": true,
+            "cleanup": true
+          },
+          "session": {
+            "type": "factory",
+            "factory": "create_session_with_cleanup",
+            "depends_on": [
+              "db_connection",
+              "cache_connection"
+            ],
+            "singleton": false,
+            "cacheable": true,
+            "cleanup": true
+          }
+        },
+        "handler_dependencies": [
+          "session"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/multi-cleanup-test"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "session_active": true
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "cleanup",
+      "multiple",
+      "ordering"
+    ],
+    "notes": "Multiple dependencies with cleanup. Cleanup should occur in reverse resolution order (session first, then cache, then db). Background state verifies cleanup order.",
+    "background": {
+      "state_path": "/api/multi-cleanup-state",
+      "state_key": "cleanup_order",
+      "value_field": "event",
+      "expected_state": [
+        "db_opened",
+        "cache_opened",
+        "session_opened",
+        "session_closed",
+        "cache_closed",
+        "db_closed"
+      ]
+    }
+  },
+  {
+    "id": "di_nested_dependencies_3_levels_success",
+    "category": "di",
+    "description": "Tests dependency resolution where auth depends on cache and db, which both depend on config",
+    "pending": "fixtures/di.json has the active version, `nested_dependencies_3_levels_success`, which lacks or contradicts what this case states in: expected_response.dependency_resolution_order, handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "auth_enabled",
+        "has_db",
+        "has_cache"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/auth-status",
+        "method": "GET",
+        "dependencies": {
+          "config": {
+            "type": "value",
+            "value": {
+              "db_url": "postgresql://localhost/mydb",
+              "cache_ttl": 300
+            },
+            "value_type": "object"
+          },
+          "db_pool": {
+            "type": "async_factory",
+            "factory": "create_db_pool_from_config",
+            "depends_on": [
+              "config"
+            ],
+            "singleton": false,
+            "cacheable": true
+          },
+          "cache": {
+            "type": "async_factory",
+            "factory": "create_cache_from_config",
+            "depends_on": [
+              "config"
+            ],
+            "singleton": false,
+            "cacheable": true
+          },
+          "auth_service": {
+            "type": "factory",
+            "factory": "create_auth_service",
+            "depends_on": [
+              "db_pool",
+              "cache"
+            ],
+            "singleton": false,
+            "cacheable": true
+          }
+        },
+        "handler_dependencies": [
+          "auth_service"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/auth-status"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "auth_enabled": true,
+          "has_db": true,
+          "has_cache": true
+        },
+        "dependency_resolution_order": [
+          [
+            "config"
+          ],
+          [
+            "db_pool",
+            "cache"
+          ],
+          [
+            "auth_service"
+          ]
+        ]
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "nested",
+      "batching",
+      "complex"
+    ],
+    "notes": "Demonstrates batched parallel resolution: Batch 1: config; Batch 2: db_pool + cache (parallel); Batch 3: auth_service"
+  },
+  {
+    "id": "di_node_js_object_destructuring_injection_success",
+    "category": "di",
+    "description": "Tests Node.js/TypeScript-specific object destructuring pattern for dependency injection",
+    "pending": "fixtures/di.json has the active version, `node_js_object_destructuring_injection_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies, handler.injection_strategy.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "db_name",
+        "log_level"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/node-destructure",
+        "method": "GET",
+        "dependencies": {
+          "db": {
+            "type": "value",
+            "value": {
+              "name": "PostgreSQL",
+              "connected": true
+            },
+            "value_type": "object"
+          },
+          "logger": {
+            "type": "value",
+            "value": {
+              "level": "info",
+              "enabled": true
+            },
+            "value_type": "object"
+          }
+        },
+        "handler_dependencies": [
+          "db",
+          "logger"
+        ],
+        "injection_strategy": "destructure"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/node-destructure"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "db_name": "PostgreSQL",
+          "log_level": "info"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "node",
+      "typescript",
+      "destructuring",
+      "language_specific"
+    ],
+    "notes": "TypeScript handler uses object destructuring: async (request, { db, logger }: { db: Database, logger: Logger }) => {...}"
+  },
+  {
+    "id": "di_per_request_dependency_caching_success",
+    "category": "di",
+    "description": "Tests per-request caching where dependency is created once per request but shared by multiple usages within that request",
+    "pending": "fixtures/di.json has the active version, `per_request_dependency_caching_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "first_id",
+        "second_id"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/request-id",
+        "method": "GET",
+        "dependencies": {
+          "request_id_generator": {
+            "type": "factory",
+            "factory": "create_request_id",
+            "depends_on": [],
+            "singleton": false,
+            "cacheable": true
+          }
+        },
+        "handler_dependencies": [
+          "request_id_generator",
+          "request_id_generator"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/request-id"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "first_id": "<<uuid>>",
+          "second_id": "<<same_as:first_id>>"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "per-request",
+      "caching"
+    ],
+    "notes": "Cacheable=true with singleton=false means the dependency is created once per request. Handler uses the dependency twice; both should return the same instance (same UUID)."
+  },
+  {
+    "id": "di_python_parameter_name_based_injection_success",
+    "category": "di",
+    "description": "Tests Python-specific parameter name-based dependency injection where dependencies are matched by parameter names",
+    "pending": "fixtures/di.json has the active version, `python_parameter_name_based_injection_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies, handler.injection_strategy.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "db_status",
+        "cache_status"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/python-name-inject",
+        "method": "GET",
+        "dependencies": {
+          "db_pool": {
+            "type": "value",
+            "value": {
+              "status": "connected"
+            },
+            "value_type": "object"
+          },
+          "cache": {
+            "type": "value",
+            "value": {
+              "status": "ready"
+            },
+            "value_type": "object"
+          }
+        },
+        "handler_dependencies": [
+          "db_pool",
+          "cache"
+        ],
+        "injection_strategy": "name"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/python-name-inject"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "db_status": "connected",
+          "cache_status": "ready"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "python",
+      "name_based",
+      "language_specific"
+    ],
+    "notes": "Python handler parameters (def handler(db_pool, cache)) are matched to dependency keys by name. No type hints required."
+  },
+  {
+    "id": "di_python_type_annotation_based_injection_success",
+    "category": "di",
+    "description": "Tests Python-specific type annotation-based dependency injection where dependencies are matched by type hints",
+    "pending": "fixtures/di.json has the active version, `python_type_annotation_based_injection_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies, handler.injection_strategy.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "pool_type",
+        "cache_type"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/python-type-inject",
+        "method": "GET",
+        "dependencies": {
+          "database_pool": {
+            "type": "value",
+            "value": {
+              "pool_type": "PostgreSQL",
+              "max_connections": 20
+            },
+            "value_type": "object",
+            "python_type": "DatabasePool"
+          },
+          "cache_client": {
+            "type": "value",
+            "value": {
+              "cache_type": "Redis",
+              "ttl": 300
+            },
+            "value_type": "object",
+            "python_type": "CacheClient"
+          }
+        },
+        "handler_dependencies": [
+          "database_pool",
+          "cache_client"
+        ],
+        "injection_strategy": "type"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/python-type-inject"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "pool_type": "PostgreSQL",
+          "cache_type": "Redis"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "python",
+      "type_hints",
+      "language_specific"
+    ],
+    "notes": "Python handler uses type hints (def handler(db: DatabasePool, cache: CacheClient)) to automatically inject dependencies by matching types."
+  },
+  {
+    "id": "di_resource_cleanup_after_request_success",
+    "category": "di",
+    "description": "Tests generator pattern cleanup where dependency resources are cleaned up after handler completes",
+    "pending": "fixtures/di.json has the active version, `resource_cleanup_after_request_success`, which lacks or contradicts what this case states in: background, handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "session_id",
+        "status"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/cleanup-test",
+        "method": "GET",
+        "dependencies": {
+          "db_session": {
+            "type": "async_factory",
+            "factory": "create_db_session_with_cleanup",
+            "depends_on": [],
+            "singleton": false,
+            "cacheable": true,
+            "cleanup": true
+          }
+        },
+        "handler_dependencies": [
+          "db_session"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/cleanup-test"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "session_id": "<<uuid>>",
+          "status": "completed"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "cleanup",
+      "generator",
+      "async"
+    ],
+    "notes": "Factory uses generator pattern (yield) for cleanup. After handler completes, cleanup code runs (closes session). Background state endpoint verifies cleanup was called.",
+    "background": {
+      "state_path": "/api/cleanup-state",
+      "state_key": "cleanup_events",
+      "value_field": "session_id",
+      "expected_state": [
+        "session_opened",
+        "session_closed"
+      ]
+    }
+  },
+  {
+    "id": "di_route_level_dependency_override_success",
+    "category": "di",
+    "description": "Tests route-level dependency override of app-level dependency for testing or special cases",
+    "pending": "fixtures/di.json has the active version, `route_level_dependency_override_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies, handler.route_overrides.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "mode",
+        "strict"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/override-test",
+        "method": "GET",
+        "dependencies": {
+          "api_key_validator": {
+            "type": "value",
+            "value": {
+              "mode": "production",
+              "strict": true
+            },
+            "value_type": "object",
+            "scope": "app"
+          }
+        },
+        "route_overrides": {
+          "api_key_validator": {
+            "type": "value",
+            "value": {
+              "mode": "test",
+              "strict": false
+            },
+            "value_type": "object",
+            "scope": "route"
+          }
+        },
+        "handler_dependencies": [
+          "api_key_validator"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/override-test"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "mode": "test",
+          "strict": false
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "override",
+      "testing",
+      "advanced"
+    ],
+    "notes": "App-level dependency has mode='production', but route-level override sets mode='test'. Handler should receive the route-level override."
+  },
+  {
+    "id": "di_ruby_keyword_argument_injection_success",
+    "category": "di",
+    "description": "Tests Ruby-specific keyword argument pattern for dependency injection",
+    "pending": "fixtures/di.json has the active version, `ruby_keyword_argument_injection_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies, handler.injection_strategy.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "adapter",
+        "user_id"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/ruby-kwargs",
+        "method": "GET",
+        "dependencies": {
+          "db_pool": {
+            "type": "value",
+            "value": {
+              "adapter": "postgresql",
+              "pool_size": 5
+            },
+            "value_type": "object"
+          },
+          "session": {
+            "type": "value",
+            "value": {
+              "session_id": "abc123",
+              "user_id": 42
+            },
+            "value_type": "object"
+          }
+        },
+        "handler_dependencies": [
+          "db_pool",
+          "session"
+        ],
+        "injection_strategy": "keyword_args"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/ruby-kwargs"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "adapter": "postgresql",
+          "user_id": 42
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "ruby",
+      "keyword_args",
+      "language_specific"
+    ],
+    "notes": "Ruby handler uses keyword arguments: def handler(request, db_pool:, session:) ... end. Dependencies injected as keyword arguments."
+  },
+  {
+    "id": "di_singleton_dependency_caching_success",
+    "category": "di",
+    "description": "Tests singleton dependency that is created once and shared across all requests",
+    "pending": "fixtures/di.json has the active version, `singleton_dependency_caching_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "counter_id",
+        "count"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/app-counter",
+        "method": "GET",
+        "dependencies": {
+          "app_counter": {
+            "type": "factory",
+            "factory": "create_app_counter",
+            "depends_on": [],
+            "singleton": true,
+            "cacheable": false
+          }
+        },
+        "handler_dependencies": [
+          "app_counter"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/app-counter"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "counter_id": "<<uuid>>",
+          "count": 1
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "singleton",
+      "caching"
+    ],
+    "notes": "Singleton=true means the same counter instance is used across all requests. The counter_id (UUID) will be the same for subsequent requests, and count will increment. Test should make multiple requests to verify singleton behavior."
+  },
+  {
+    "id": "di_type_mismatch_in_dependency_resolution_error",
+    "category": "di",
+    "description": "Tests error when handler expects a different type than what the dependency provides",
+    "pending": "fixtures/di.json has the active version, `type_mismatch_in_dependency_resolution_error`, which lacks or contradicts what this case states in: handler.dependencies, handler.expected_types, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "config"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/type-mismatch",
+        "method": "GET",
+        "dependencies": {
+          "config": {
+            "type": "value",
+            "value": "string_config",
+            "value_type": "string"
+          }
+        },
+        "handler_dependencies": [
+          "config"
+        ],
+        "expected_types": {
+          "config": "object"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/type-mismatch"
+      },
+      "expected_response": {
+        "status_code": 500,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/dependency-error",
+          "title": "Dependency Resolution Failed",
+          "status": 500,
+          "detail": "A dependency of the route could not be resolved",
+          "code": "dependency_error"
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "error",
+      "type_mismatch"
+    ],
+    "notes": "Handler expects config to be an object but it's registered as a string. Type checking happens during resolution."
+  },
+  {
+    "id": "di_value_dependency_injection_success",
+    "category": "di",
+    "description": "Tests simple value injection (config, constants) into a handler",
+    "pending": "fixtures/di.json has the active version, `value_dependency_injection_success`, which lacks or contradicts what this case states in: handler.dependencies, handler.handler_dependencies.",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": [
+        "app_name",
+        "version",
+        "max_connections"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/config",
+        "method": "GET",
+        "dependencies": {
+          "app_name": {
+            "type": "value",
+            "value": "SpikardApp",
+            "value_type": "string"
+          },
+          "version": {
+            "type": "value",
+            "value": "1.0.0",
+            "value_type": "string"
+          },
+          "max_connections": {
+            "type": "value",
+            "value": 100,
+            "value_type": "integer"
+          }
+        },
+        "handler_dependencies": [
+          "app_name",
+          "version",
+          "max_connections"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/config"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "app_name": "SpikardApp",
+          "version": "1.0.0",
+          "max_connections": 100
+        }
+      }
+    },
+    "tags": [
+      "dependency_injection",
+      "value",
+      "simple"
+    ]
+  }
+]

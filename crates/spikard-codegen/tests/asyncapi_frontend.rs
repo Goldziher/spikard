@@ -78,9 +78,7 @@ fn names(stream: &Stream, action: StreamAction) -> Vec<&str> {
 }
 
 fn repository_file(path: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testing_data")
-        .join(path);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs").join(path);
     fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 

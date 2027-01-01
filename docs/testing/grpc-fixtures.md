@@ -50,17 +50,17 @@ A path that names no registered method gets `UNIMPLEMENTED` (12).
 
 ## Fixtures
 
-Two sets of files describe gRPC cases. Neither one drives a gRPC server today, so do not cite them as proof that gRPC
+Two files describe gRPC cases. Neither one drives a gRPC server today, so do not cite them as proof that gRPC
 works.
 
 | Files | Use |
 | --- | --- |
 | `fixtures/grpc.json` | alef generates suites under `e2e/<lang>/` from it. They do not call a gRPC method. |
-| `testing_data/protobuf/` | Reference data. No test reads the files. |
+| `fixtures/pending/_grpc.json` | Reference data. No test runs the cases. |
 
-The files in `testing_data/protobuf/streaming/` follow `schema.json` in the same directory: a Protocol Buffers
-definition, the service and the method, the messages of the request, and the expected messages or status. The
-directories `server`, `client`, `bidirectional` and `errors` hold the cases.
+Each case of `fixtures/pending/_grpc.json` has its content in `grpc`: a Protocol Buffers definition, the service and the
+method, the request, and the expected response or status. The `.proto` files that the code generator tests read are in
+`specs/protobuf/schemas/`.
 
 ## Add a test
 

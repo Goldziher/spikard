@@ -1,4 +1,4 @@
-//! Builds the representation of every WebSocket and SSE document in `testing_data/asyncapi_schemas`.
+//! Builds the representation of every WebSocket and SSE document in `specs/asyncapi_schemas`.
 //!
 //! The snapshots are in `tests/fixtures/ir/asyncapi`. After an intended change, rewrite them with
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test asyncapi_ir_snapshots` and review
@@ -14,7 +14,7 @@ use serde_json::Value;
 use spikard_codegen::frontend::{Parsed, asyncapi};
 use spikard_codegen::ir::{Api, ParameterLocation, Shape, StreamTransport};
 
-const SPECS: &str = "../../testing_data/asyncapi_schemas";
+const SPECS: &str = "../../specs/asyncapi_schemas";
 const SNAPSHOTS: &str = "tests/fixtures/ir/asyncapi";
 const WEBSOCKET: &str = "websocket_chat.json";
 const EVENTS: &str = "sse_events.yaml";

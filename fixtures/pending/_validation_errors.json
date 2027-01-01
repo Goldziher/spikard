@@ -1,0 +1,51 @@
+[
+  {
+    "id": "typed_body_mismatch_without_schema",
+    "category": "validation_errors",
+    "description": "A handler reads well-formed JSON of another shape than its type, on a route without a body schema",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "POST"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/items/",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "name": "Item"
+        }
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "type_error",
+              "loc": [
+                "body"
+              ],
+              "msg": "the request body does not match the expected type: missing field `price`"
+            }
+          ]
+        }
+      }
+    },
+    "notes": "Malformed JSON is 400; well-formed JSON of another shape is 422"
+  }
+]

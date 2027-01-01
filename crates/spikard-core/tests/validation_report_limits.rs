@@ -40,12 +40,14 @@ fn a_value_with_many_failures_gets_the_first_hundred() {
 
 #[test]
 fn the_fixture_with_many_failures_gets_the_first_hundred() {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../testing_data/validation_errors/21_more_than_one_hundred_failures.json"
-    );
-    let text = std::fs::read_to_string(path).expect("the fixture");
-    let fixture: Value = serde_json::from_str(&text).expect("a JSON fixture");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/validation_errors.json");
+    let text = std::fs::read_to_string(path).expect("the fixtures");
+    let fixtures: Vec<Value> = serde_json::from_str(&text).expect("a list of fixtures");
+    let fixture = fixtures
+        .iter()
+        .find(|fixture| fixture["id"] == "more_than_one_hundred_validation_errors")
+        .map(|fixture| &fixture["http"])
+        .expect("the fixture");
 
     let errors = validator(fixture["handler"]["body_schema"].clone())
         .validate(&fixture["request"]["body"])

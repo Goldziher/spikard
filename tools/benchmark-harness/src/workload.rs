@@ -12,8 +12,8 @@ pub use generate::{ExpectedBody, ExpectedHeader, ExpectedResponse, PreparedReque
 use crate::{Error, schema, template};
 
 const DOCUMENT: &str = "the workload file";
-const WORKLOADS: &str = include_str!("../../../testing_data/bench/workloads.json");
-const SCHEMA: &str = include_str!("../../../testing_data/bench/schema.json");
+const WORKLOADS: &str = include_str!("../../../specs/bench/workloads.json");
+const SCHEMA: &str = include_str!("../../../specs/bench/schema.json");
 
 /// The workload file: the routes an app serves and the workloads run against them.
 #[derive(Debug, Clone, Deserialize)]
@@ -151,7 +151,7 @@ impl Route {
 }
 
 impl WorkloadSuite {
-    /// The suite in `testing_data/bench/workloads.json`.
+    /// The suite in `specs/bench/workloads.json`.
     ///
     /// # Errors
     /// If the file is invalid.

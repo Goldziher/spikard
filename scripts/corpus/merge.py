@@ -16,7 +16,7 @@ What happens to a file of testing_data/:
 * An OpenAPI, AsyncAPI, OpenRPC, Protobuf or SQL document and the benchmark workloads move to
   specs/. They are inputs and not cases, and alef would refuse to load them as fixtures.
 * The per-category schemas, the scripts and the READMEs describe the old format and are deleted, and so is
-  the script that compared the two trees.
+  the script that compared the two trees. The README of the published benchmark results moves with them.
 
 References in tracked files follow: `testing_data/auth/01_jwt_valid_token.json` becomes
 `fixtures/auth.json#jwt_authentication_valid_token`, which `load_fixture` in the spikard-http tests
@@ -74,6 +74,8 @@ HTTP_DIRS = frozenset(
     }
 )
 SPEC_DIRS = ("asyncapi_schemas", "bench", "openapi_schemas", "openrpc_schemas", "schemas", "sql_handlers")
+# The .proto documents sit inside a directory whose other files are cases. ~keep
+PROTO_DIR = "protobuf/schemas"
 
 
 @dataclass(frozen=True)
@@ -312,8 +314,17 @@ def _legacy_cors(handler: dict[str, Any]) -> dict[str, Any]:
     return moved | {"middleware": {**middleware, "cors": handler["cors"]}}
 
 
+def _multipart_limits(handler: dict[str, Any]) -> dict[str, Any]:
+    """Move `handler.middleware.multipart` to `handler.multipart`. The harness has no middleware of that name."""
+    middleware = dict(handler.get("middleware") or {})
+    if "multipart" not in middleware:
+        return handler
+    moved = handler | {"multipart": middleware.pop("multipart"), "middleware": middleware}
+    return moved if middleware else {key: value for key, value in moved.items() if key != "middleware"}
+
+
 def _canonical_handler(handler: dict[str, Any], media_type: str | None) -> dict[str, Any]:
-    result = dict(_legacy_cors(handler))
+    result = dict(_multipart_limits(_legacy_cors(handler)))
     if result.get("content_type") == media_type:
         result.pop("content_type", None)
     limit = ((result.get("middleware") or {}).get("body_limit") or {}).get("max_bytes")
@@ -324,6 +335,18 @@ def _canonical_handler(handler: dict[str, Any], media_type: str | None) -> dict[
     return result
 
 
+def _chunk(chunk: dict[str, str]) -> str:
+    """Return the text of one chunk of an old stream."""
+    # The old format has a line feed as a backslash and an `n`. ~keep
+    if chunk["type"] != "bytes":
+        return chunk["value"].replace("\\n", "\n")
+    content = base64.b64decode(chunk["base64"])
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError:
+        return content.decode("latin-1")
+
+
 def _stream(case: dict[str, Any]) -> dict[str, Any]:
     """Return the content of a stream. How it is cut into chunks is not visible to a client."""
     if case.get("behaviour", {}).get("kind") == "stream":
@@ -331,13 +354,7 @@ def _stream(case: dict[str, Any]) -> dict[str, Any]:
         return {"stream": {"content_type": behaviour["content_type"], "content": "".join(behaviour["chunks"])}}
     if "streaming" not in case:
         return {}
-    # The old format has a line feed as a backslash and an `n`. ~keep
-    content = "".join(
-        base64.b64decode(chunk["base64"]).decode("latin-1")
-        if chunk["type"] == "bytes"
-        else chunk["value"].replace("\\n", "\n")
-        for chunk in case["streaming"]["chunks"]
-    )
+    content = "".join(map(_chunk, case["streaming"]["chunks"]))
     return {"stream": {"content_type": case["streaming"]["content_type"], "content": content}}
 
 
@@ -423,7 +440,7 @@ def convert_http(
         request = case["request"]
         handler = {"route": request["path"].partition("?")[0], "method": request["method"]}
         pending += " Its handler block was derived from the request."
-    handler = _legacy_cors(handler)
+    handler = _multipart_limits(_legacy_cors(handler))
     if twin:
         fields = sorted({".".join(line.partition(":")[0].split("/")[1:3]) for line in differing or []})
         pending = (
@@ -497,7 +514,9 @@ def plan(root: Path) -> Merge:
         directory = relative.partition("/")[0]
         if path.is_dir() or "__pycache__" in path.parts:
             continue
-        if directory in SPEC_DIRS and path.name != "README.md":
+        if (directory in SPEC_DIRS and (path.name != "README.md" or directory == "bench")) or relative.startswith(
+            f"{PROTO_DIR}/"
+        ):
             merge.specs.append(relative)
         elif RETIRED.search(relative):
             merge.retired.append(relative)
@@ -627,7 +646,7 @@ def _location(targets: list[tuple[str, str, bool]]) -> str:
 
 def rewrite(text: str, merge: Merge) -> str:
     """Point the references of a file at the merged tree."""
-    text = re.sub(rf"\b{OLD}/({'|'.join(SPEC_DIRS)})\b", r"specs/\1", text)
+    text = re.sub(rf"\b{OLD}/({'|'.join((*SPEC_DIRS, PROTO_DIR))})\b", r"specs/\1", text)
     # A helper that joins the directory of a document later. ~keep
     text = re.sub(rf"\.\./{OLD}(?=[\"'])", "../specs", text)
     return re.sub(

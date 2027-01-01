@@ -1,0 +1,425 @@
+[
+  {
+    "id": "websocket_chat_ack",
+    "category": "websocket",
+    "description": "Test fixture for chatAck message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "channel": null,
+      "examples": [
+        {
+          "messageId": "ack-123",
+          "status": "delivered",
+          "timestamp": "2024-01-15T10:31:00Z",
+          "type": "chatAck"
+        }
+      ],
+      "name": "chatAck",
+      "operations": [],
+      "protocol": "websocket",
+      "schema": {
+        "properties": {
+          "messageId": {
+            "description": "Server-side identifier of the published message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Delivery result",
+            "enum": [
+              "queued",
+              "delivered",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "Time when the message was processed",
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "const": "chatAck",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "messageId",
+          "status",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "id": "websocket_chat_message",
+    "category": "websocket",
+    "description": "Test fixture for chatMessage message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "channel": "/chat",
+      "examples": [
+        {
+          "text": "Hello, everyone!",
+          "timestamp": "2024-01-15T10:30:00Z",
+          "type": "message",
+          "user": "alice"
+        }
+      ],
+      "name": "chatMessage",
+      "operations": [
+        {
+          "action": "send",
+          "name": "sendMessage",
+          "replies": []
+        },
+        {
+          "action": "receive",
+          "name": "receiveMessage",
+          "replies": []
+        },
+        {
+          "action": "receive",
+          "name": "publishChat",
+          "replies": [
+            "chatAck"
+          ]
+        }
+      ],
+      "protocol": "websocket",
+      "schema": {
+        "properties": {
+          "text": {
+            "description": "Message content",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "ISO 8601 timestamp",
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "const": "message",
+            "description": "Message type identifier",
+            "type": "string"
+          },
+          "user": {
+            "description": "Username of the sender",
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "user",
+          "text",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "id": "websocket_status_update",
+    "category": "websocket",
+    "description": "Test fixture for statusUpdate message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "examples": [
+        {
+          "message": "example_message",
+          "metadata": {},
+          "service": "example_service",
+          "status": "example_status",
+          "timestamp": "2024-01-15T10:30:00Z",
+          "type": "status_update"
+        }
+      ],
+      "name": "statusUpdate",
+      "schema": {
+        "properties": {
+          "message": {
+            "description": "Status message or description",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "description": "Additional status metadata",
+            "type": "object"
+          },
+          "service": {
+            "description": "Service or component name",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "description": "Current service status",
+            "enum": [
+              "operational",
+              "degraded",
+              "outage",
+              "maintenance"
+            ],
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "ISO 8601 timestamp",
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "const": "status_update",
+            "description": "Message type identifier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "service",
+          "status",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "id": "websocket_system_alert",
+    "category": "websocket",
+    "description": "Test fixture for systemAlert message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "examples": [
+        {
+          "level": "example_level",
+          "message": "example_message",
+          "source": "example_source",
+          "timestamp": "2024-01-15T10:30:00Z",
+          "type": "system_alert"
+        }
+      ],
+      "name": "systemAlert",
+      "schema": {
+        "properties": {
+          "level": {
+            "description": "Alert severity level",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "Alert message content",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "source": {
+            "description": "Source system or component",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "ISO 8601 timestamp",
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "const": "system_alert",
+            "description": "Message type identifier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "level",
+          "message",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "id": "websocket_user_joined",
+    "category": "websocket",
+    "description": "Test fixture for userJoined message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "channel": "/chat",
+      "examples": [
+        {
+          "timestamp": "2024-01-15T10:29:55Z",
+          "type": "userJoined",
+          "user": "bob"
+        }
+      ],
+      "name": "userJoined",
+      "operations": [
+        {
+          "action": "receive",
+          "name": "receiveMessage",
+          "replies": []
+        },
+        {
+          "action": "send",
+          "name": "broadcastPresence",
+          "replies": []
+        }
+      ],
+      "protocol": "websocket",
+      "schema": {
+        "properties": {
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "const": "userJoined",
+            "type": "string"
+          },
+          "user": {
+            "description": "Username of the user who joined",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "user",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "id": "websocket_user_left",
+    "category": "websocket",
+    "description": "Test fixture for userLeft message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "channel": "/chat",
+      "examples": [
+        {
+          "timestamp": "2024-01-15T10:35:00Z",
+          "type": "userLeft",
+          "user": "charlie"
+        }
+      ],
+      "name": "userLeft",
+      "operations": [
+        {
+          "action": "receive",
+          "name": "receiveMessage",
+          "replies": []
+        },
+        {
+          "action": "send",
+          "name": "broadcastPresence",
+          "replies": []
+        }
+      ],
+      "protocol": "websocket",
+      "schema": {
+        "properties": {
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "const": "userLeft",
+            "type": "string"
+          },
+          "user": {
+            "description": "Username of the user who left",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "user",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "id": "websocket_user_notification",
+    "category": "websocket",
+    "description": "Test fixture for userNotification message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "examples": [
+        {
+          "body": "example_body",
+          "priority": "example_priority",
+          "timestamp": "2024-01-15T10:30:00Z",
+          "title": "example_title",
+          "type": "user_notification",
+          "userId": "example_userId"
+        }
+      ],
+      "name": "userNotification",
+      "schema": {
+        "properties": {
+          "body": {
+            "description": "Notification body text",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "priority": {
+            "default": "normal",
+            "description": "Notification priority",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ],
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "ISO 8601 timestamp",
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "description": "Notification title",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "const": "user_notification",
+            "description": "Message type identifier",
+            "type": "string"
+          },
+          "userId": {
+            "description": "Target user ID",
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "userId",
+          "title",
+          "body",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  }
+]

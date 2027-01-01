@@ -401,7 +401,7 @@ async fn check_fixture(name: &str, http: &Value) {
         path: handler["route"].as_str().expect("a route").to_string(),
         handler_name: "describe_body".to_string(),
         request_schema: handler.get("body_schema").cloned(),
-        multipart: handler.pointer("/middleware/multipart").map(|config| {
+        multipart: handler.get("multipart").map(|config| {
             serde_json::from_value(config.clone()).unwrap_or_else(|error| panic!("{name}: invalid config: {error}"))
         }),
         ..RouteMetadata::default()
@@ -437,14 +437,7 @@ async fn should_match_the_fixtures_for_the_limits() {
         "text_body_with_boundary_prefix",
         "json_body_with_boundary_prefix",
     ];
-    const TESTING_DATA: [&str; 6] = [
-        "23_multipart_too_many_parts",
-        "24_multipart_filename_too_long",
-        "25_multipart_part_too_large",
-        "26_multipart_field_too_large",
-        "27_text_body_with_boundary_prefix",
-        "28_json_body_with_boundary_prefix",
-    ];
+    const PENDING: [&str; 2] = ["multipart_part_too_large", "multipart_field_too_large"];
 
     let corpus = common::load_fixture("fixtures/multipart.json").expect("the fixtures load");
     for id in FIXTURES {
@@ -454,9 +447,9 @@ async fn should_match_the_fixtures_for_the_limits() {
             .unwrap_or_else(|| panic!("no fixture {id}"));
         check_fixture(id, &fixture["http"]).await;
     }
-    for name in TESTING_DATA {
-        let path = format!("testing_data/multipart/{name}.json");
-        let fixture = common::load_fixture(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
-        check_fixture(name, &fixture).await;
+    for id in PENDING {
+        let reference = format!("fixtures/pending/_multipart.json#{id}");
+        let fixture = common::load_fixture(&reference).unwrap_or_else(|error| panic!("{reference}: {error}"));
+        check_fixture(id, &fixture).await;
     }
 }

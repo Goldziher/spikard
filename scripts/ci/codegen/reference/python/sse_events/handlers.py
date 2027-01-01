@@ -1,4 +1,4 @@
-"""Handlers for testing_data/asyncapi_schemas/sse_events.yaml: every channel sends one event."""
+"""Handlers for specs/asyncapi_schemas/sse_events.yaml: every channel sends one event."""
 
 from __future__ import annotations
 

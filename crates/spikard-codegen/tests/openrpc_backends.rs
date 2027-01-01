@@ -66,7 +66,7 @@ fn package_file(path: &str) -> PathBuf {
 }
 
 fn spec(name: &str) -> String {
-    read(&format!("../../testing_data/openrpc_schemas/{name}"))
+    read(&format!("../../specs/openrpc_schemas/{name}"))
 }
 
 fn generate(target: Target, document: &str) -> Project {

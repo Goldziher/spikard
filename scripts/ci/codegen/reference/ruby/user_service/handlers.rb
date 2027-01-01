@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Handlers for `testing_data/openrpc_schemas/user_service.json`: a service with one user.
+# Handlers for `specs/openrpc_schemas/user_service.json`: a service with one user.
 
 require_relative 'routes'
 

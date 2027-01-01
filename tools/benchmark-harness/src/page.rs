@@ -17,7 +17,7 @@ use crate::statistics::{Ratio, Spread, Verdict};
 use crate::workload::Category;
 
 /// The directory of the published result files, one for each app of a single run.
-pub const RESULTS: &str = "testing_data/bench/published";
+pub const RESULTS: &str = "specs/bench/published";
 /// The rendered tables. The docs page includes this path, which git ignores.
 pub const OUTPUT: &str = "benchmark-results/page/results.md";
 

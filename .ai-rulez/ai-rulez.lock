@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.21.0'
 scope = 'all'
-tree = 'sha256:0bd340b16cdd078aca68faf6d2125ce684a3eb599449f4759a0cac4cfe94122b'
+tree = 'sha256:c0ff161a6e174b8b660513c17b101b5c0ab78d80d3f90ebf7cc9f45d515b25bc'
 
 [[include]]
 name = 'xberg-bindings'
@@ -257,7 +257,7 @@ digest = 'sha256:d701f287542d7a3b6a34ae244c7d65620f9ffd3146ec028b07b8814db925607
 name = 'release-workflow'
 source = '.ai-rulez/skills/release-workflow/SKILL.md'
 commit = ''
-digest = 'sha256:0e110568c7b1e42f0422171fba004118538806f627bd7e11615d31ba0aaadf50'
+digest = 'sha256:422e3f24dae2bd3e4911df35d1b8dce2a76943525ac3836576894134657903af'
 
 [[served]]
 name = 'review'
@@ -347,7 +347,7 @@ digest = 'sha256:19775f7d747ddd6a9385039def1cc91ba7a2827835137875498d3e5cb0c4d6c
 kind = 'agent'
 id = 'spikard-developer'
 path = 'agents/spikard-developer.md'
-digest = 'sha256:21e3a725e0ce55402d142c8e4f76aa08f6235ab7d412c08ed4755d4466514dea'
+digest = 'sha256:7eb44c88aa7d4a2540939a6f3d6fe73e5937c9ba857f938268266d3781a70489'
 
 [[item]]
 kind = 'command'
@@ -407,7 +407,7 @@ digest = 'sha256:dfa7660a0d9bbed9be2d43b83ab48e1f3918e04cc8e5ef7f96c7c178003a4c8
 kind = 'rule'
 id = 'fixture-driven-testing'
 path = 'rules/fixture-driven-testing.md'
-digest = 'sha256:8e7e18a041db16906037cacf33ce933a6c8bcc341436a6e4788c4bb0f3b2e96c'
+digest = 'sha256:3a9c92130fd79daa2120b4953e6a482bbc0a288ee82cb75e217ff4ff4a46a6d8'
 
 [[item]]
 kind = 'rule'
@@ -455,7 +455,7 @@ digest = 'sha256:39e91221f60b10964142066a761dd6fc7fe8d6e2d95a687248e7d96f720400a
 kind = 'rule'
 id = 'tower-middleware-and-lifecycle'
 path = 'rules/tower-middleware-and-lifecycle.md'
-digest = 'sha256:5d08af23dde8332252df76ae0f23932f23fd423966213f60dc6bfdeecce9fa4b'
+digest = 'sha256:e7450fe140e2a75e19430c9c593aff717580bb549fca53fc266ffff8dc9872a4'
 
 [[item]]
 kind = 'skill'
@@ -467,4 +467,4 @@ digest = 'sha256:376bc84681ba8cff082cc0e531a429c36fdaade92b5ce0d6a45ad3339292b4e
 kind = 'skill'
 id = 'release-workflow'
 path = 'skills/release-workflow'
-digest = 'sha256:2f9304c14bb1d30078dfd56fb5c26c03b34461e09b6c5919c92ba51f40a288bc'
+digest = 'sha256:4ab68b8b7f7513d47e97a7234f32c26cbd6ad2cf67c83b7740bea63967ae8e2e'

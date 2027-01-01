@@ -22,7 +22,7 @@ fn the_tests_of_a_rust_project_pass_once_its_handlers_are_written() {
     let dir = tempdir().expect("temp dir");
     let output = dir.path().join("api");
     CodegenEngine::execute(CodegenRequest {
-        schema_path: package.join("../../testing_data/openapi_schemas/user_crud.yaml"),
+        schema_path: package.join("../../specs/openapi_schemas/user_crud.yaml"),
         schema_kind: SchemaKind::OpenApi,
         target: CodegenTargetKind::Server {
             language: TargetLanguage::Rust,

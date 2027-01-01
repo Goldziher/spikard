@@ -12,7 +12,7 @@ require "tmpdir"
 require_relative "../../lib/spikard"
 
 # The project that `spikard generate openapi` writes is the snapshot for
-# testing_data/openapi_schemas/security_3_1.yaml.
+# specs/openapi_schemas/security_3_1.yaml.
 RSpec.describe Spikard::App do
   let(:command) do
     [RbConfig.ruby, "-I", File.expand_path("../../lib", __dir__), "-I", ".", "server.rb", port.to_s]

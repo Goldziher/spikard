@@ -1,0 +1,706 @@
+[
+  {
+    "id": "cors_06_cors_preflight_method_not_allowed",
+    "category": "cors",
+    "description": "CORS preflight request for non-allowed method should be rejected",
+    "pending": "fixtures/cors.json has the active version, `06_cors_preflight_method_not_allowed`, which lacks or contradicts what this case states in: handler.middleware.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/data",
+        "method": "GET",
+        "parameters": {
+          "headers": {
+            "Origin": {
+              "type": "string",
+              "optional": true
+            },
+            "Access-Control-Request-Method": {
+              "type": "string",
+              "optional": true
+            },
+            "Access-Control-Request-Headers": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": [
+              "https://example.com"
+            ],
+            "allowed_methods": [
+              "GET",
+              "POST"
+            ],
+            "allowed_headers": [
+              "Content-Type"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com",
+          "Access-Control-Request-Method": "DELETE",
+          "Access-Control-Request-Headers": "Content-Type"
+        }
+      },
+      "expected_response": {
+        "status_code": 403,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/forbidden",
+          "title": "Forbidden",
+          "status": 403,
+          "detail": "The requested method is not allowed",
+          "code": "forbidden"
+        }
+      }
+    },
+    "tags": [
+      "cors",
+      "preflight",
+      "method",
+      "validation",
+      "error"
+    ]
+  },
+  {
+    "id": "cors_09_cors_expose_headers",
+    "category": "cors",
+    "description": "CORS response should include Access-Control-Expose-Headers for custom headers",
+    "pending": "fixtures/cors.json has the active version, `09_cors_expose_headers`, which lacks or contradicts what this case states in: handler.cors.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "X-Total-Count": "42",
+        "X-Request-Id": "abc123"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/data",
+        "method": "GET",
+        "cors": {
+          "allowed_origins": [
+            "https://example.com"
+          ],
+          "allowed_methods": [
+            "GET"
+          ],
+          "expose_headers": [
+            "X-Total-Count",
+            "X-Request-Id"
+          ]
+        },
+        "parameters": {
+          "headers": {
+            "Origin": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": [
+              "https://example.com"
+            ],
+            "allowed_methods": [
+              "GET"
+            ],
+            "allowed_headers": [
+              "Content-Type"
+            ],
+            "expose_headers": [
+              "X-Total-Count",
+              "X-Request-Id"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "Access-Control-Expose-Headers": "X-Total-Count, X-Request-Id",
+          "X-Total-Count": "42",
+          "X-Request-Id": "abc123"
+        }
+      }
+    },
+    "tags": [
+      "cors",
+      "expose_headers",
+      "success"
+    ]
+  },
+  {
+    "id": "cors_10_cors_origin_null",
+    "category": "cors",
+    "description": "CORS request with 'null' origin should be handled according to policy",
+    "pending": "fixtures/cors.json has the active version, `10_cors_origin_null`, which lacks or contradicts what this case states in: handler.cors.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/data",
+        "method": "GET",
+        "cors": {
+          "allowed_origins": [
+            "https://example.com"
+          ],
+          "allowed_methods": [
+            "GET"
+          ]
+        },
+        "parameters": {
+          "headers": {
+            "Origin": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": [
+              "https://example.com"
+            ],
+            "allowed_methods": [
+              "GET"
+            ],
+            "allowed_headers": [
+              "Content-Type"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "null"
+        }
+      },
+      "expected_response": {
+        "status_code": 403,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/origin-not-allowed",
+          "title": "Origin Not Allowed",
+          "status": 403,
+          "detail": "CORS request from origin 'null' not allowed",
+          "code": "origin_not_allowed"
+        }
+      }
+    },
+    "tags": [
+      "cors",
+      "null_origin",
+      "security",
+      "error"
+    ]
+  },
+  {
+    "id": "cors_cors_request_blocked",
+    "category": "cors",
+    "description": "Tests CORS request from disallowed origin",
+    "pending": "fixtures/cors.json has the active version, `cors_request_blocked`, which lacks or contradicts what this case states in: handler.cors.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "GET",
+        "cors": {
+          "allowed_origins": [
+            "https://example.com"
+          ],
+          "allowed_methods": [
+            "GET",
+            "POST"
+          ],
+          "allowed_headers": [
+            "Content-Type"
+          ]
+        },
+        "parameters": {
+          "headers": {
+            "Origin": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": [
+              "https://example.com"
+            ],
+            "allowed_methods": [
+              "GET"
+            ],
+            "allowed_headers": [
+              "Content-Type"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/items/",
+        "headers": {
+          "Origin": "https://malicious-site.com"
+        }
+      },
+      "expected_response": {
+        "status_code": 403,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/origin-not-allowed",
+          "title": "Origin Not Allowed",
+          "status": 403,
+          "detail": "CORS request from origin 'https://malicious-site.com' not allowed",
+          "code": "origin_not_allowed"
+        }
+      }
+    },
+    "notes": "Server can block requests from disallowed origins"
+  },
+  {
+    "id": "cors_multiple_allowed_origins",
+    "category": "cors",
+    "description": "Tests CORS when multiple origins are allowed and request origin matches one",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/data",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://admin.example.com"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://admin.example.com",
+          "Vary": "Origin"
+        },
+        "body": {
+          "data": "resource data"
+        }
+      }
+    },
+    "notes": "When multiple origins are configured (https://app.example.com, https://admin.example.com, https://mobile.example.com), response should echo the matching request origin"
+  },
+  {
+    "id": "cors_origin_case_sensitivity",
+    "category": "cors",
+    "description": "Tests that CORS origin matching is case-sensitive for the domain part",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/data",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://EXAMPLE.COM"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Vary": "Origin"
+        }
+      }
+    },
+    "notes": "Origin https://EXAMPLE.COM should not match configured origin https://example.com due to case sensitivity in domain matching per RFC 6454"
+  },
+  {
+    "id": "cors_preflight_for_delete_method",
+    "category": "cors",
+    "description": "Tests OPTIONS preflight request for DELETE method",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/resource/456",
+        "method": "OPTIONS"
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/resource/456",
+        "headers": {
+          "Origin": "https://app.example.com",
+          "Access-Control-Request-Method": "DELETE"
+        }
+      },
+      "expected_response": {
+        "status_code": 204,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://app.example.com",
+          "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE",
+          "Access-Control-Max-Age": "3600",
+          "Vary": "Origin"
+        }
+      }
+    },
+    "notes": "DELETE is not a CORS-safelisted method and always requires preflight. Server must explicitly allow DELETE in Access-Control-Allow-Methods"
+  },
+  {
+    "id": "cors_preflight_for_put_method",
+    "category": "cors",
+    "description": "Tests OPTIONS preflight request for PUT method with custom headers",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/resource/123",
+        "method": "OPTIONS"
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/resource/123",
+        "headers": {
+          "Origin": "https://app.example.com",
+          "Access-Control-Request-Method": "PUT",
+          "Access-Control-Request-Headers": "Content-Type, X-Custom-Header"
+        }
+      },
+      "expected_response": {
+        "status_code": 204,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://app.example.com",
+          "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE",
+          "Access-Control-Allow-Headers": "Content-Type, X-Custom-Header",
+          "Access-Control-Max-Age": "3600",
+          "Vary": "Origin"
+        }
+      }
+    },
+    "notes": "PUT requests require preflight when custom headers are present. Server must explicitly allow PUT in Access-Control-Allow-Methods"
+  },
+  {
+    "id": "cors_preflight_request",
+    "category": "cors",
+    "description": "Tests OPTIONS preflight request for CORS",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "OPTIONS"
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/items/",
+        "headers": {
+          "Origin": "https://example.com",
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "Content-Type, X-Custom-Header"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type, X-Custom-Header",
+          "Access-Control-Max-Age": "600"
+        }
+      }
+    },
+    "notes": "Preflight checks if actual request is allowed before sending it"
+  },
+  {
+    "id": "cors_private_network_access",
+    "category": "cors",
+    "description": "Tests Private Network Access (RFC 1918) preflight with Access-Control-Request-Private-Network",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/local-resource",
+        "method": "OPTIONS"
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/local-resource",
+        "headers": {
+          "Origin": "https://public.example.com",
+          "Access-Control-Request-Method": "GET",
+          "Access-Control-Request-Private-Network": "true"
+        }
+      },
+      "expected_response": {
+        "status_code": 204,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://public.example.com",
+          "Access-Control-Allow-Methods": "GET, POST",
+          "Access-Control-Allow-Private-Network": "true",
+          "Vary": "Origin"
+        }
+      }
+    },
+    "notes": "Private Network Access requires explicit opt-in when public website accesses private network (192.168.x.x, 10.x.x.x, 127.x.x.x). Server must respond with Access-Control-Allow-Private-Network: true"
+  },
+  {
+    "id": "cors_regex_pattern_matching_for_origins",
+    "category": "cors",
+    "description": "Tests CORS with regex pattern matching for subdomain wildcards",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/data",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://subdomain.example.com"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://subdomain.example.com",
+          "Vary": "Origin"
+        },
+        "body": {
+          "data": "resource data"
+        }
+      }
+    },
+    "notes": "Regex pattern ^https://.*\\.example\\.com$ enables wildcard subdomain support for *.example.com"
+  },
+  {
+    "id": "cors_vary_header_for_proper_caching",
+    "category": "cors",
+    "description": "Tests that Vary: Origin header is present for correct cache behavior",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/cached-resource",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/cached-resource",
+        "headers": {
+          "Origin": "https://app.example.com",
+          "Cache-Control": "max-age=3600"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://app.example.com",
+          "Vary": "Origin",
+          "Cache-Control": "public, max-age=3600"
+        },
+        "body": {
+          "data": "cacheable resource"
+        }
+      }
+    },
+    "notes": "Vary: Origin header is critical for preventing cross-origin cache poisoning. Without it, browsers may serve cached responses with wrong Access-Control-Allow-Origin headers to different origins"
+  },
+  {
+    "id": "cors_wildcard_origin",
+    "category": "cors",
+    "description": "Tests CORS with wildcard allowing all origins",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/public/data",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/public/data",
+        "headers": {
+          "Origin": "https://random-site.com"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "*"
+        },
+        "body": {
+          "data": "public"
+        }
+      }
+    },
+    "notes": "Wildcard (*) allows any origin, cannot be used with credentials"
+  },
+  {
+    "id": "cors_with_credentials",
+    "category": "cors",
+    "description": "Tests CORS request with credentials (cookies, auth headers)",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/user/profile",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/user/profile",
+        "headers": {
+          "Origin": "https://app.example.com",
+          "Cookie": "session=abc123"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://app.example.com",
+          "Access-Control-Allow-Credentials": "true",
+          "Vary": "Origin"
+        },
+        "body": {
+          "username": "john"
+        }
+      }
+    },
+    "notes": "Credentials require specific origin (not wildcard) and Allow-Credentials: true"
+  },
+  {
+    "id": "simple_cors_request",
+    "category": "cors",
+    "description": "Tests simple CORS request with Origin header",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It does not state the CORS policy that it needs. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/items/",
+        "headers": {
+          "Origin": "https://example.com"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "Vary": "Origin"
+        },
+        "body": {
+          "items": []
+        }
+      }
+    },
+    "notes": "Simple CORS request returns Access-Control-Allow-Origin header"
+  }
+]

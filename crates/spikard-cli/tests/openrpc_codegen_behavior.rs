@@ -284,10 +284,8 @@ mod log_tests {
 }
 "#;
 
-fn testing_data(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testing_data")
-        .join(name)
+fn spec_file(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs").join(name)
 }
 
 fn write_project(language: TargetLanguage, schema_path: PathBuf, output: &Path) -> Vec<PathBuf> {
@@ -330,7 +328,7 @@ fn assert_project_passes(language: TargetLanguage) {
     ] {
         let dir = tempdir().expect("temp dir");
         let output = dir.path().join("rpc");
-        write_project(language, testing_data(schema), &output);
+        write_project(language, spec_file(schema), &output);
         QualityValidator::new(language)
             .check_project(&output)
             .unwrap_or_else(|error| panic!("{language:?} {schema}: {error}"));
@@ -409,7 +407,7 @@ fn the_engine_creates_the_output_directory() {
     let output = dir.path().join("nested").join("rpc");
     let files = write_project(
         TargetLanguage::Python,
-        testing_data("openrpc_schemas/calculator.json"),
+        spec_file("openrpc_schemas/calculator.json"),
         &output,
     );
     assert_eq!(

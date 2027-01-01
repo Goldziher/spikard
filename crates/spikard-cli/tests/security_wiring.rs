@@ -189,7 +189,7 @@ mod tests {
 "#;
 
 fn schema() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/openapi_schemas/security_3_1.yaml")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/openapi_schemas/security_3_1.yaml")
 }
 
 fn write_project(language: TargetLanguage, output: &Path) {

@@ -27,7 +27,7 @@ type User {
 
 fn repository_schema(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testing_data/schemas")
+        .join("../../specs/schemas")
         .join(name)
 }
 
@@ -247,7 +247,7 @@ fn protobuf_constructs_pass_the_typescript_quality_gates() {
         assert_generated_code_passes(
             language,
             SchemaKind::Protobuf,
-            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testing_data/protobuf/schemas/{schema}.proto")),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../specs/protobuf/schemas/{schema}.proto")),
             |output| CodegenTargetKind::Protobuf {
                 language,
                 output,

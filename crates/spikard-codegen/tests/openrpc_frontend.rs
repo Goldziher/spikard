@@ -1,6 +1,6 @@
 //! The representation of `OpenRPC` documents.
 //!
-//! The snapshots of `testing_data/openrpc_schemas` are in `tests/fixtures/ir/openrpc`. After an
+//! The snapshots of `specs/openrpc_schemas` are in `tests/fixtures/ir/openrpc`. After an
 //! intended change, rewrite them with
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openrpc_frontend` and review the
 //! diff.
@@ -20,7 +20,7 @@ use spikard_codegen::ir::{
     Type,
 };
 
-const SPECS: &str = "../../testing_data/openrpc_schemas";
+const SPECS: &str = "../../specs/openrpc_schemas";
 const SNAPSHOTS: &str = "tests/fixtures/ir/openrpc";
 const USER_SERVICE: &str = "user_service.json";
 

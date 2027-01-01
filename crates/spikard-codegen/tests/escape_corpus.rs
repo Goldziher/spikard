@@ -1,6 +1,6 @@
 //! Generated source contains the declarations of the spec and nothing else, whatever its strings say.
 //!
-//! Every document in `testing_data/openapi_schemas` is rendered in every language through the
+//! Every document in `specs/openapi_schemas` is rendered in every language through the
 //! templates in `tests/corpus`, which write names, wire names, defaults, examples and descriptions in
 //! every context a helper exists for. The language's own parser then reports what the file declares
 //! and what its string literals evaluate to. The `corpus_*` documents hold the unusual strings.
@@ -227,7 +227,7 @@ impl Report {
 }
 
 fn spec_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/openapi_schemas")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/openapi_schemas")
 }
 
 fn corpus_file(name: &str) -> PathBuf {

@@ -29,7 +29,7 @@ overwrites an edit made by hand.
 
 ## Workloads
 
-[`testing_data/bench/workloads.json`](https://github.com/Goldziher/spikard/blob/main/testing_data/bench/workloads.json)
+[`specs/bench/workloads.json`](https://github.com/Goldziher/spikard/blob/main/specs/bench/workloads.json)
 defines the requests and the expected responses: plain text, JSON of two sizes, path and query parameters, bodies
 that are checked against a schema, forms, uploads, a route with middleware, and handlers that wait.
 

@@ -199,7 +199,7 @@ Most of the files in this repository are generated. An edit to one is lost at th
 
 If the fix belongs in alef's own templates, change it in [alef](https://github.com/xberg-io/alef) first. Spikard adopts it with the next `alef_version`.
 
-Hand-written: the core crates (`spikard`, `spikard-core`, `spikard-http`, `spikard-graphql`, `spikard-codegen`, `spikard-cli`), the alef extension crates, `fixtures/`, `testing_data/`, `docs/` outside the generated reference, and tests such as `packages/python/tests/test_app.py`.
+Hand-written: the core crates (`spikard`, `spikard-core`, `spikard-http`, `spikard-graphql`, `spikard-codegen`, `spikard-cli`), the alef extension crates, `fixtures/`, `specs/`, `docs/` outside the generated reference, and tests such as `packages/python/tests/test_app.py`.
 
 ## Architecture
 
@@ -212,7 +212,7 @@ See the [Architecture Decision Records](docs/adr/) for the design rationale. ADR
 ## Adding a feature
 
 1. Implement it in the Rust core, with tests.
-2. Add a fixture under `fixtures/`, and under `testing_data/` when a Rust test reads it.
+2. Add a fixture under `fixtures/`, and run `mise run fixtures:validate`. The generated suites and the Rust tests read the same files.
 3. Expose it to the bindings through the public API of `crates/spikard` and `alef.toml`, then regenerate.
 4. Update the documentation.
 

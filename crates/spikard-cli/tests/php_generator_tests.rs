@@ -300,8 +300,7 @@ fn php_generator_promotes_inline_object_payloads_to_named_models() {
 
 #[test]
 fn php_generator_promotes_component_nested_objects_without_duplicate_parent_aliases() {
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/openapi_schemas/complex_nested.json");
+    let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/openapi_schemas/complex_nested.json");
     let spec: OpenAPI = serde_json::from_str(&fs::read_to_string(schema_path).expect("fixture")).expect("spec");
 
     let generator = PhpGenerator::new(spec, PhpDtoStyle::ReadonlyClass);
@@ -370,8 +369,7 @@ fn php_openapi_generated_code_validates() {
 
 #[test]
 fn php_openapi_auth_service_example_validates() {
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
+    let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/auth-service.openapi.yaml");
     let output = generate_from_openapi(&schema_path, TargetLanguage::Php, &DtoConfig::default())
         .expect("generate")
         .code;

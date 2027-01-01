@@ -1,4 +1,4 @@
-# Constructs that no document in `testing_data/openapi_schemas` has, so that the snapshots cover the text
+# Constructs that no document in `specs/openapi_schemas` has, so that the snapshots cover the text
 # that the templates write for them.
 openapi: 3.1.0
 info:

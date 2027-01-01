@@ -843,7 +843,7 @@ mod tests {
     use tempfile::{TempDir, tempdir};
 
     fn schemas() -> Workspace {
-        Workspace::at(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas")).expect("schemas")
+        Workspace::at(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas")).expect("schemas")
     }
 
     /// A project with a small GraphQL schema.

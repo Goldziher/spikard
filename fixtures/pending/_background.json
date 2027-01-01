@@ -1,0 +1,120 @@
+[
+  {
+    "id": "background_background_event_logging",
+    "category": "background",
+    "description": "Enqueues a background job that appends the posted event to shared state",
+    "pending": "fixtures/background.json has the active version, `background_event_logging`, which lacks or contradicts what this case states in: background.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/background/events",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/background/events",
+        "body": {
+          "event": "alpha"
+        }
+      },
+      "expected_response": {
+        "status_code": 202,
+        "headers": {
+          "content-type": "application/json"
+        }
+      }
+    },
+    "features": [
+      "background_tasks"
+    ],
+    "tags": [
+      "background",
+      "async"
+    ],
+    "background": {
+      "state_path": "/background/events",
+      "state_key": "events",
+      "value_field": "event",
+      "expected_state": [
+        "alpha"
+      ]
+    }
+  },
+  {
+    "id": "background_background_event_logging_second_payload",
+    "category": "background",
+    "description": "Ensures background jobs handle different payloads",
+    "pending": "fixtures/background.json has the active version, `background_event_logging_second_payload`, which lacks or contradicts what this case states in: background.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/background/events",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/background/events",
+        "body": {
+          "event": "beta"
+        }
+      },
+      "expected_response": {
+        "status_code": 202,
+        "headers": {
+          "content-type": "application/json"
+        }
+      }
+    },
+    "features": [
+      "background_tasks"
+    ],
+    "tags": [
+      "background",
+      "async"
+    ],
+    "background": {
+      "state_path": "/background/events",
+      "state_key": "events",
+      "value_field": "event",
+      "expected_state": [
+        "beta"
+      ]
+    }
+  }
+]

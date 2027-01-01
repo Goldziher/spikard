@@ -1,6 +1,6 @@
 /**
  * A project that `spikard generate openapi` writes refuses requests without credentials. The project
- * is the snapshot for `testing_data/openapi_schemas/security_3_1.yaml`. Needs the compiled binding.
+ * is the snapshot for `specs/openapi_schemas/security_3_1.yaml`. Needs the compiled binding.
  */
 
 import assert from "node:assert/strict";

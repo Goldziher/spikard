@@ -1,0 +1,119 @@
+[
+  {
+    "id": "json_bodies_47_maxproperties_validation_failure",
+    "category": "json_bodies",
+    "description": "Object with more properties than maxProperties should fail",
+    "pending": "fixtures/json_bodies.json has the active version, `47_maxproperties_validation_failure`, which lacks or contradicts what this case states in: expected_response.body.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/config",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "maxProperties": 3
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/config",
+        "body": {
+          "host": "localhost",
+          "port": 8080,
+          "ssl": true,
+          "debug": false
+        }
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "validation_error",
+              "loc": [
+                "body"
+              ],
+              "msg": "{\"host\":\"localhost\",\"port\":8080,\"ssl\":true,\"debug\":false} has more than 3 properties",
+              "input": {
+                "host": "localhost",
+                "port": 8080,
+                "ssl": true,
+                "debug": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    "tags": [
+      "json_bodies",
+      "maxProperties",
+      "validation",
+      "error"
+    ]
+  },
+  {
+    "id": "json_bodies_patch_partial_update",
+    "category": "json_bodies",
+    "description": "Tests PATCH request with partial object update",
+    "pending": "fixtures/json_bodies.json has the active version, `patch_partial_update_2`, which lacks or contradicts what this case states in: expected_response.body.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "http": {
+      "handler": {
+        "route": "/items/{id}",
+        "method": "PATCH",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "price": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "price"
+          ]
+        },
+        "parameters": {
+          "path": {
+            "id": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "PATCH",
+        "path": "/items/1",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "price": 45.0
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "name": "Original Item",
+          "price": 45.0,
+          "description": "Original description"
+        }
+      }
+    },
+    "notes": "PATCH updates only 'price' field, other fields unchanged"
+  }
+]

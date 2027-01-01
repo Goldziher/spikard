@@ -1,6 +1,6 @@
 # Benchmark harness
 
-Runs the HTTP workloads in `testing_data/bench/workloads.json` against the Spikard benchmark apps, and
+Runs the HTTP workloads in `specs/bench/workloads.json` against the Spikard benchmark apps, and
 compares the apps of the Tier 1 bindings with the Rust app. ADR 0035 describes what it is for. The crate is
 not published. It runs on Linux.
 
@@ -107,9 +107,9 @@ An entry of `apps.json` looks like this:
 
 ## Workloads
 
-`testing_data/bench/workloads.json` is the only definition of the workloads. It lists the routes an app
+`specs/bench/workloads.json` is the only definition of the workloads. It lists the routes an app
 serves, with what each handler does, and the workloads: the request, the expected response and the
-numbers of connections. `testing_data/bench/schema.json` describes the format and the placeholders.
+numbers of connections. `specs/bench/schema.json` describes the format and the placeholders.
 
 - Before any load, every app is checked with every workload. `verify` compares the responses to three
   requests with the expected ones, and sends the `checks` of the workload, such as a value the route must
@@ -224,7 +224,7 @@ runners after six.
 
 ## Results page
 
-`page` renders the tables of `docs/benchmarks.md` from the published result files in `testing_data/bench/published/` to
+`page` renders the tables of `docs/benchmarks.md` from the published result files in `specs/bench/published/` to
 `benchmark-results/page/results.md`, which the page includes. Without result files it renders a sentence that
 nothing is published. The README of that directory says what to do before you publish.
 

@@ -1,0 +1,5310 @@
+[
+  {
+    "id": "jsonrpc_edge_cases_batch_requests",
+    "category": "jsonrpc",
+    "description": "JSON-RPC 2.0 batch request handling with various combinations",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "batch_requests",
+      "method": "batch",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "array",
+        "description": "Array of JSON-RPC requests"
+      },
+      "result_schema": {
+        "type": "array",
+        "description": "Array of JSON-RPC responses"
+      },
+      "examples": [
+        {
+          "name": "simple_batch_three_requests",
+          "description": "Batch with 3 successful calls",
+          "request": [
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.getById",
+              "params": {
+                "id": "550e8400-e29b-41d4-a716-446655440000"
+              },
+              "id": 2
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 3
+            }
+          ],
+          "expected_response": [
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "name": "Alice Smith",
+                "email": "alice@example.com",
+                "role": "user",
+                "createdAt": "2024-01-10T10:00:00Z"
+              },
+              "id": 2
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 3
+            }
+          ]
+        },
+        {
+          "name": "batch_mixed_success_error",
+          "description": "Batch with mixed success and error responses",
+          "request": [
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.getById",
+              "params": {
+                "id": "invalid-uuid"
+              },
+              "id": 2
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 3
+            }
+          ],
+          "expected_response": [
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "error": {
+                "code": -32602,
+                "message": "Invalid params",
+                "data": {
+                  "field": "id",
+                  "reason": "Invalid UUID format"
+                }
+              },
+              "id": 2
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 3
+            }
+          ]
+        },
+        {
+          "name": "batch_with_notifications",
+          "description": "Batch containing notifications (no id field, no response expected)",
+          "request": [
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "audit.log",
+              "params": {
+                "event": "user_list_called"
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 2
+            }
+          ],
+          "expected_response": [
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 2
+            }
+          ]
+        },
+        {
+          "name": "large_batch_ten_requests",
+          "description": "Large batch with 10+ requests to test performance",
+          "request": [
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 2
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 3
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 4
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 5
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 6
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 7
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 8
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 9
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 10
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 11
+            }
+          ],
+          "expected_response": [
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 2
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 3
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 4
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 5
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 6
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 7
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 8
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 9
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 10
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 11
+            }
+          ]
+        },
+        {
+          "name": "batch_same_method",
+          "description": "Batch with all requests calling the same method",
+          "request": [
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 2
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 3
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 4
+            }
+          ],
+          "expected_response": [
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 2
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 3
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 4
+            }
+          ]
+        },
+        {
+          "name": "batch_duplicate_ids",
+          "description": "Batch with duplicate request IDs (edge case handling)",
+          "request": [
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 2
+            }
+          ],
+          "expected_response": [
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 2
+            }
+          ]
+        }
+      ]
+    },
+    "tags": [
+      "batch",
+      "protocol",
+      "edge-cases"
+    ]
+  },
+  {
+    "id": "jsonrpc_edge_cases_empty_batch",
+    "category": "jsonrpc",
+    "description": "Empty batch request handling - invalid according to JSON-RPC 2.0 spec",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "empty_batch",
+      "method": "batch",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "array",
+        "description": "Array of JSON-RPC requests (may be empty)"
+      },
+      "result_schema": {
+        "type": "object",
+        "description": "JSON-RPC error response for invalid batch"
+      },
+      "examples": [],
+      "error_cases": [
+        {
+          "name": "empty_array_batch",
+          "description": "Empty array as batch request - invalid per JSON-RPC 2.0",
+          "request": [],
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "data": {
+              "reason": "Batch request must contain at least one request object"
+            }
+          }
+        },
+        {
+          "name": "single_element_not_array",
+          "description": "Verify distinction: single request (object) vs array with one request",
+          "request": {
+            "jsonrpc": "2.0",
+            "method": "user.list",
+            "params": {},
+            "id": 1
+          },
+          "result": {
+            "users": []
+          }
+        }
+      ]
+    },
+    "tags": [
+      "batch",
+      "protocol",
+      "edge-cases",
+      "error-handling"
+    ]
+  },
+  {
+    "id": "jsonrpc_edge_cases_invalid_json",
+    "category": "jsonrpc",
+    "description": "Invalid JSON syntax handling - parse error cases",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_json",
+      "method": "parse_error",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "string",
+        "description": "Raw JSON string (may be invalid)"
+      },
+      "result_schema": {
+        "type": "object",
+        "description": "JSON-RPC error response"
+      },
+      "examples": [],
+      "error_cases": [
+        {
+          "name": "truncated_json",
+          "description": "Truncated JSON - missing closing brace",
+          "raw_request": "{\"jsonrpc\": \"2.0\", \"method\"",
+          "error": {
+            "code": -32700,
+            "message": "Parse error"
+          }
+        },
+        {
+          "name": "invalid_escape_sequence",
+          "description": "Invalid escape sequence in string",
+          "raw_request": "{\"jsonrpc\": \"2.0\", \"method\": \"test\\x\"}",
+          "error": {
+            "code": -32700,
+            "message": "Parse error"
+          }
+        },
+        {
+          "name": "unclosed_bracket",
+          "description": "Unclosed bracket in JSON object",
+          "raw_request": "{\"jsonrpc\": \"2.0\"",
+          "error": {
+            "code": -32700,
+            "message": "Parse error"
+          }
+        },
+        {
+          "name": "non_json_text",
+          "description": "Plain text instead of JSON",
+          "raw_request": "This is not JSON at all",
+          "error": {
+            "code": -32700,
+            "message": "Parse error"
+          }
+        },
+        {
+          "name": "empty_string",
+          "description": "Empty string input",
+          "raw_request": "",
+          "error": {
+            "code": -32700,
+            "message": "Parse error"
+          }
+        },
+        {
+          "name": "trailing_comma",
+          "description": "Trailing comma in array (invalid JSON)",
+          "raw_request": "{\"jsonrpc\": \"2.0\", \"method\": \"test\", \"params\": [1, 2, 3,]}",
+          "error": {
+            "code": -32700,
+            "message": "Parse error"
+          }
+        },
+        {
+          "name": "single_quotes",
+          "description": "Single quotes instead of double quotes (invalid JSON)",
+          "raw_request": "{'jsonrpc': '2.0', 'method': 'test'}",
+          "error": {
+            "code": -32700,
+            "message": "Parse error"
+          }
+        }
+      ]
+    },
+    "tags": [
+      "parse-error",
+      "protocol",
+      "edge-cases",
+      "error-handling"
+    ]
+  },
+  {
+    "id": "jsonrpc_edge_cases_invalid_params",
+    "category": "jsonrpc",
+    "description": "Invalid method parameters - validation error handling",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_params",
+      "method": "invalid_params",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "description": "Method parameters that may be invalid"
+      },
+      "result_schema": {
+        "type": "object",
+        "description": "JSON-RPC error response"
+      },
+      "examples": [],
+      "error_cases": [
+        {
+          "name": "missing_required_param_name",
+          "description": "Missing required 'name' parameter in user.create",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "email": "test@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 1
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userData.name",
+              "reason": "Required field is missing"
+            }
+          }
+        },
+        {
+          "name": "missing_required_param_email",
+          "description": "Missing required 'email' parameter in user.create",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "John Doe",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 2
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userData.email",
+              "reason": "Required field is missing"
+            }
+          }
+        },
+        {
+          "name": "wrong_param_type_string_instead_of_object",
+          "description": "Wrong parameter type - string instead of object",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": "not an object"
+            },
+            "id": 3
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userData",
+              "reason": "Expected object, got string"
+            }
+          }
+        },
+        {
+          "name": "wrong_param_type_integer",
+          "description": "Wrong parameter type - integer instead of string",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": 12345,
+                "email": "test@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 4
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userData.name",
+              "reason": "Expected string, got integer"
+            }
+          }
+        },
+        {
+          "name": "null_required_field",
+          "description": "Null value for required field",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": null,
+                "email": "test@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 5
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userData.name",
+              "reason": "Expected string, got null"
+            }
+          }
+        },
+        {
+          "name": "invalid_email_format",
+          "description": "Invalid email format",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "John Doe",
+                "email": "not-an-email",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 6
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userData.email",
+              "reason": "Invalid email format"
+            }
+          }
+        },
+        {
+          "name": "password_too_short",
+          "description": "Password below minimum length (8 chars)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "John Doe",
+                "email": "john@example.com",
+                "password": "short"
+              }
+            },
+            "id": 7
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userData.password",
+              "reason": "Password must be at least 8 characters"
+            }
+          }
+        },
+        {
+          "name": "name_exceeds_max_length",
+          "description": "Name exceeds maximum length (100 chars)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore mag",
+                "email": "test@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 8
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userData.name",
+              "reason": "Name must not exceed 100 characters"
+            }
+          }
+        }
+      ]
+    },
+    "tags": [
+      "invalid-params",
+      "validation",
+      "edge-cases",
+      "error-handling"
+    ]
+  },
+  {
+    "id": "jsonrpc_edge_cases_invalid_request",
+    "category": "jsonrpc",
+    "description": "Invalid JSON-RPC request structure - missing required fields",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_request",
+      "method": "invalid_request",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "description": "JSON-RPC request object (may be invalid)"
+      },
+      "result_schema": {
+        "type": "object",
+        "description": "JSON-RPC error response"
+      },
+      "examples": [],
+      "error_cases": [
+        {
+          "name": "missing_jsonrpc_field",
+          "description": "Missing required 'jsonrpc' field",
+          "params": {
+            "method": "user.list",
+            "params": {},
+            "id": 1
+          },
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request"
+          }
+        },
+        {
+          "name": "wrong_jsonrpc_version",
+          "description": "Wrong jsonrpc version (1.0 instead of 2.0)",
+          "params": {
+            "jsonrpc": "1.0",
+            "method": "user.list",
+            "params": {},
+            "id": 1
+          },
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "data": {
+              "reason": "jsonrpc must be '2.0'"
+            }
+          }
+        },
+        {
+          "name": "missing_method_field",
+          "description": "Missing required 'method' field",
+          "params": {
+            "jsonrpc": "2.0",
+            "params": {},
+            "id": 1
+          },
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request"
+          }
+        },
+        {
+          "name": "non_string_method",
+          "description": "Method field is not a string",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": 123,
+            "params": {},
+            "id": 1
+          },
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "data": {
+              "reason": "method must be a string"
+            }
+          }
+        },
+        {
+          "name": "invalid_params_type_string",
+          "description": "Params is a string instead of object or array",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.list",
+            "params": "invalid_string",
+            "id": 1
+          },
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "data": {
+              "reason": "params must be an object or array"
+            }
+          }
+        },
+        {
+          "name": "invalid_params_type_number",
+          "description": "Params is a number instead of object or array",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.list",
+            "params": 42,
+            "id": 1
+          },
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "data": {
+              "reason": "params must be an object or array"
+            }
+          }
+        },
+        {
+          "name": "invalid_id_type",
+          "description": "ID is an object (should be string, number, or null)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.list",
+            "params": {},
+            "id": {
+              "nested": "object"
+            }
+          },
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "data": {
+              "reason": "id must be a string, number, or null"
+            }
+          }
+        }
+      ]
+    },
+    "tags": [
+      "invalid-request",
+      "protocol",
+      "edge-cases",
+      "error-handling"
+    ]
+  },
+  {
+    "id": "jsonrpc_edge_cases_large_payloads",
+    "category": "jsonrpc",
+    "description": "Large payload handling - arrays, nested objects, and large strings",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "large_payloads",
+      "method": "large_payload",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "description": "Parameters for large payload tests"
+      },
+      "result_schema": {
+        "type": "object",
+        "description": "Response with large data"
+      },
+      "examples": [
+        {
+          "name": "large_array_in_params",
+          "description": "Request with large array of 1000 items in parameters",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "batch.process",
+            "params": {
+              "items": [
+                {
+                  "id": 1,
+                  "value": "item_1"
+                },
+                {
+                  "id": 2,
+                  "value": "item_2"
+                },
+                {
+                  "id": 3,
+                  "value": "item_3"
+                },
+                {
+                  "id": 4,
+                  "value": "item_4"
+                },
+                {
+                  "id": 5,
+                  "value": "item_5"
+                },
+                {
+                  "id": 6,
+                  "value": "item_6"
+                },
+                {
+                  "id": 7,
+                  "value": "item_7"
+                },
+                {
+                  "id": 8,
+                  "value": "item_8"
+                },
+                {
+                  "id": 9,
+                  "value": "item_9"
+                },
+                {
+                  "id": 10,
+                  "value": "item_10"
+                }
+              ]
+            },
+            "id": 1
+          },
+          "result": {
+            "processed": 10,
+            "status": "success"
+          }
+        },
+        {
+          "name": "large_response_array",
+          "description": "Response with array containing 1000+ user objects",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.listAll",
+            "params": {},
+            "id": 2
+          },
+          "result": {
+            "users": [
+              {
+                "id": "550e8400-e29b-41d4-a716-446655440001",
+                "name": "User 1",
+                "email": "user1@example.com",
+                "role": "user",
+                "createdAt": "2024-01-01T00:00:00Z"
+              },
+              {
+                "id": "550e8400-e29b-41d4-a716-446655440002",
+                "name": "User 2",
+                "email": "user2@example.com",
+                "role": "user",
+                "createdAt": "2024-01-01T00:00:00Z"
+              },
+              {
+                "id": "550e8400-e29b-41d4-a716-446655440003",
+                "name": "User 3",
+                "email": "user3@example.com",
+                "role": "user",
+                "createdAt": "2024-01-01T00:00:00Z"
+              }
+            ],
+            "total": 1000,
+            "count": 3
+          }
+        },
+        {
+          "name": "deeply_nested_object",
+          "description": "Deeply nested object structure (10+ levels)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "data.nested",
+            "params": {
+              "level1": {
+                "level2": {
+                  "level3": {
+                    "level4": {
+                      "level5": {
+                        "level6": {
+                          "level7": {
+                            "level8": {
+                              "level9": {
+                                "level10": {
+                                  "level11": {
+                                    "value": "deeply nested value",
+                                    "count": 42
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "id": 3
+          },
+          "result": {
+            "message": "Nested data processed successfully",
+            "depth": 11
+          }
+        },
+        {
+          "name": "large_string_field",
+          "description": "Large string field (50KB+ text)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "document.save",
+            "params": {
+              "title": "Large Document",
+              "content": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum."
+            },
+            "id": 4
+          },
+          "result": {
+            "documentId": "doc-550e8400-e29b-41d4-a716-446655440000",
+            "saved": true,
+            "size_bytes": 2487
+          }
+        },
+        {
+          "name": "multiple_large_arrays",
+          "description": "Request with multiple large nested arrays",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "analytics.batch",
+            "params": {
+              "events": [
+                {
+                  "id": 1,
+                  "type": "click",
+                  "timestamp": "2024-01-15T14:00:00Z"
+                },
+                {
+                  "id": 2,
+                  "type": "view",
+                  "timestamp": "2024-01-15T14:01:00Z"
+                },
+                {
+                  "id": 3,
+                  "type": "purchase",
+                  "timestamp": "2024-01-15T14:02:00Z"
+                }
+              ],
+              "metrics": [
+                {
+                  "name": "cpu",
+                  "value": 45.2
+                },
+                {
+                  "name": "memory",
+                  "value": 62.8
+                },
+                {
+                  "name": "disk",
+                  "value": 78.1
+                }
+              ],
+              "sessions": [
+                {
+                  "sessionId": "sess-1",
+                  "userId": "user-1",
+                  "duration": 3600
+                },
+                {
+                  "sessionId": "sess-2",
+                  "userId": "user-2",
+                  "duration": 1800
+                }
+              ]
+            },
+            "id": 5
+          },
+          "result": {
+            "processed": true,
+            "total_events": 3,
+            "total_metrics": 3,
+            "total_sessions": 2
+          }
+        }
+      ],
+      "error_cases": []
+    },
+    "tags": [
+      "large-payloads",
+      "performance",
+      "edge-cases"
+    ]
+  },
+  {
+    "id": "jsonrpc_edge_cases_method_not_found",
+    "category": "jsonrpc",
+    "description": "JSON-RPC method not found error handling",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "method_not_found",
+      "method": "method_not_found",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "description": "Parameters for method calls"
+      },
+      "result_schema": {
+        "type": "object",
+        "description": "JSON-RPC error response"
+      },
+      "examples": [],
+      "error_cases": [
+        {
+          "name": "unknown_method_name",
+          "description": "Call to completely unknown method",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "nonexistent.method",
+            "params": {},
+            "id": 1
+          },
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          }
+        },
+        {
+          "name": "typo_in_method_name",
+          "description": "Method name with typo (user.lsit instead of user.list)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.lsit",
+            "params": {},
+            "id": 2
+          },
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          }
+        },
+        {
+          "name": "case_sensitivity_uppercase",
+          "description": "Method name with wrong case (User.List instead of user.list)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "User.List",
+            "params": {},
+            "id": 3
+          },
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          }
+        },
+        {
+          "name": "empty_method_name",
+          "description": "Empty string as method name",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "",
+            "params": {},
+            "id": 4
+          },
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          }
+        },
+        {
+          "name": "method_with_special_characters",
+          "description": "Method name with special characters not in spec",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user@list!",
+            "params": {},
+            "id": 5
+          },
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          }
+        },
+        {
+          "name": "method_too_many_dots",
+          "description": "Method with extra dots in namespace",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.admin.list.all",
+            "params": {},
+            "id": 6
+          },
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          }
+        },
+        {
+          "name": "method_whitespace",
+          "description": "Method name with leading/trailing whitespace",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": " user.list ",
+            "params": {},
+            "id": 7
+          },
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          }
+        }
+      ]
+    },
+    "tags": [
+      "method-not-found",
+      "protocol",
+      "edge-cases",
+      "error-handling"
+    ]
+  },
+  {
+    "id": "jsonrpc_edge_cases_notifications",
+    "category": "jsonrpc",
+    "description": "JSON-RPC 2.0 notification handling (requests without id field)",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "notifications",
+      "method": "notification",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "description": "Notification parameters (no id field in request)"
+      },
+      "result_schema": {
+        "type": "object",
+        "description": "No response expected for notifications"
+      },
+      "examples": [
+        {
+          "name": "single_notification",
+          "description": "Single notification without id field (no response expected)",
+          "request": {
+            "jsonrpc": "2.0",
+            "method": "audit.log",
+            "params": {
+              "event": "user_login",
+              "userId": "550e8400-e29b-41d4-a716-446655440000",
+              "timestamp": "2024-01-15T14:30:00Z"
+            }
+          },
+          "expected_response": null
+        },
+        {
+          "name": "multiple_notifications_sequence",
+          "description": "Multiple notifications sent in sequence",
+          "request": [
+            {
+              "jsonrpc": "2.0",
+              "method": "audit.log",
+              "params": {
+                "event": "user_login",
+                "userId": "550e8400-e29b-41d4-a716-446655440000"
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "audit.log",
+              "params": {
+                "event": "user_accessed_dashboard",
+                "userId": "550e8400-e29b-41d4-a716-446655440000"
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "audit.log",
+              "params": {
+                "event": "user_logout",
+                "userId": "550e8400-e29b-41d4-a716-446655440000"
+              }
+            }
+          ],
+          "expected_response": null
+        },
+        {
+          "name": "notification_batch",
+          "description": "Batch containing only notifications",
+          "request": [
+            {
+              "jsonrpc": "2.0",
+              "method": "system.heartbeat",
+              "params": {
+                "status": "ok"
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "metrics.update",
+              "params": {
+                "cpu": 45.2,
+                "memory": 62.8
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "audit.log",
+              "params": {
+                "event": "metrics_recorded"
+              }
+            }
+          ],
+          "expected_response": null
+        },
+        {
+          "name": "mixed_notifications_and_requests",
+          "description": "Batch with both notifications (no id) and regular requests (with id)",
+          "request": [
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "audit.log",
+              "params": {
+                "event": "user_list_called"
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "user.list",
+              "params": {},
+              "id": 2
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "metrics.record",
+              "params": {
+                "operation": "list_users",
+                "duration_ms": 42
+              }
+            }
+          ],
+          "expected_response": [
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 1
+            },
+            {
+              "jsonrpc": "2.0",
+              "result": {
+                "users": []
+              },
+              "id": 2
+            }
+          ]
+        },
+        {
+          "name": "notification_with_null_params",
+          "description": "Notification with null params field",
+          "request": {
+            "jsonrpc": "2.0",
+            "method": "system.ping",
+            "params": null
+          },
+          "expected_response": null
+        },
+        {
+          "name": "notification_without_params",
+          "description": "Notification without params field entirely",
+          "request": {
+            "jsonrpc": "2.0",
+            "method": "system.ping"
+          },
+          "expected_response": null
+        }
+      ],
+      "error_cases": []
+    },
+    "tags": [
+      "notifications",
+      "protocol",
+      "edge-cases"
+    ]
+  },
+  {
+    "id": "jsonrpc_edge_cases_null_values",
+    "category": "jsonrpc",
+    "description": "Null value handling in JSON-RPC requests, responses, and data structures",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "null_values",
+      "method": "null_test",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "description": "Parameters that may contain null values"
+      },
+      "result_schema": {
+        "type": "object",
+        "description": "Response that may contain null values"
+      },
+      "examples": [
+        {
+          "name": "null_params_field",
+          "description": "Request with null params field (valid in JSON-RPC 2.0)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "system.ping",
+            "params": null,
+            "id": 1
+          },
+          "result": {
+            "status": "pong"
+          }
+        },
+        {
+          "name": "missing_params_field",
+          "description": "Request without params field at all (valid in JSON-RPC 2.0)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "system.ping",
+            "id": 2
+          },
+          "result": {
+            "status": "pong"
+          }
+        },
+        {
+          "name": "null_result_response",
+          "description": "Valid response with null result value",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.getById",
+            "params": {
+              "id": "nonexistent-id"
+            },
+            "id": 3
+          },
+          "result": null
+        },
+        {
+          "name": "null_in_array",
+          "description": "Array containing null values mixed with other elements",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "array.process",
+            "params": {
+              "items": [
+                1,
+                null,
+                3,
+                null,
+                5
+              ]
+            },
+            "id": 4
+          },
+          "result": {
+            "processed": [
+              1,
+              null,
+              3,
+              null,
+              5
+            ],
+            "null_count": 2
+          }
+        },
+        {
+          "name": "null_in_object_field",
+          "description": "Object with null value for a field",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "John Doe",
+                "email": "john@example.com",
+                "password": "SecurePass123!",
+                "phone": null,
+                "company": null
+              }
+            },
+            "id": 5
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "name": "John Doe",
+            "email": "john@example.com",
+            "phone": null,
+            "company": null,
+            "role": "user",
+            "createdAt": "2024-01-15T14:00:00Z"
+          }
+        },
+        {
+          "name": "nested_null_values",
+          "description": "Nested object structure with null values at various levels",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "data.nested",
+            "params": {
+              "user": {
+                "name": "Alice",
+                "profile": {
+                  "bio": null,
+                  "avatar": null,
+                  "preferences": {
+                    "theme": "dark",
+                    "notifications": null
+                  }
+                }
+              }
+            },
+            "id": 6
+          },
+          "result": {
+            "status": "processed",
+            "nullFields": [
+              "user.profile.bio",
+              "user.profile.avatar",
+              "user.profile.preferences.notifications"
+            ]
+          }
+        },
+        {
+          "name": "null_vs_empty_string",
+          "description": "Distinguishing between null and empty string",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "compare.nullVsEmpty",
+            "params": {
+              "null_value": null,
+              "empty_string": "",
+              "whitespace_string": " ",
+              "zero": 0,
+              "false_value": false
+            },
+            "id": 7
+          },
+          "result": {
+            "null_value": null,
+            "empty_string": "",
+            "whitespace_string": " ",
+            "zero": 0,
+            "false_value": false,
+            "all_different": true
+          }
+        },
+        {
+          "name": "null_id_field",
+          "description": "Request with null as the id value (valid in JSON-RPC 2.0)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "system.ping",
+            "params": {},
+            "id": null
+          },
+          "result": {
+            "status": "pong"
+          }
+        }
+      ],
+      "error_cases": []
+    },
+    "tags": [
+      "null-values",
+      "data-types",
+      "edge-cases"
+    ]
+  },
+  {
+    "id": "jsonrpc_edge_cases_unicode_edge_cases",
+    "category": "jsonrpc",
+    "description": "Unicode handling in method names, parameters, and responses",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "unicode_edge_cases",
+      "method": "unicode_test",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "description": "Parameters with various Unicode content"
+      },
+      "result_schema": {
+        "type": "object",
+        "description": "Response with Unicode data"
+      },
+      "examples": [
+        {
+          "name": "emoji_in_params",
+          "description": "Emoji characters in user name parameter",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "Alice 👋 Smith",
+                "email": "alice@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 1
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "name": "Alice 👋 Smith",
+            "email": "alice@example.com",
+            "role": "user",
+            "createdAt": "2024-01-15T14:00:00Z"
+          }
+        },
+        {
+          "name": "multi_language_text",
+          "description": "Multiple languages: Chinese, Arabic, Hebrew characters",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "用户名 مستخدم משתמש",
+                "email": "multilang@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 2
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440001",
+            "name": "用户名 مستخدم משתמש",
+            "email": "multilang@example.com",
+            "role": "user",
+            "createdAt": "2024-01-15T14:00:00Z"
+          }
+        },
+        {
+          "name": "accented_characters",
+          "description": "Accented characters: é, ñ, ü, ç",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "José María Müller François",
+                "email": "accents@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 3
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440002",
+            "name": "José María Müller François",
+            "email": "accents@example.com",
+            "role": "user",
+            "createdAt": "2024-01-15T14:00:00Z"
+          }
+        },
+        {
+          "name": "rtl_text_handling",
+          "description": "Right-to-left text (Arabic, Hebrew)",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "أحمد محمود",
+                "email": "rtl@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 4
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440003",
+            "name": "أحمد محمود",
+            "email": "rtl@example.com",
+            "role": "user",
+            "createdAt": "2024-01-15T14:00:00Z"
+          }
+        },
+        {
+          "name": "japanese_characters",
+          "description": "Japanese hiragana, katakana, and kanji",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "田中 太郎 たなか タナカ",
+                "email": "japanese@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 5
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440004",
+            "name": "田中 太郎 たなか タナカ",
+            "email": "japanese@example.com",
+            "role": "user",
+            "createdAt": "2024-01-15T14:00:00Z"
+          }
+        },
+        {
+          "name": "greek_and_cyrillic",
+          "description": "Greek and Cyrillic alphabet characters",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "Παναγιώτης Петров",
+                "email": "greek_cyrillic@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 6
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440005",
+            "name": "Παναγιώτης Петров",
+            "email": "greek_cyrillic@example.com",
+            "role": "user",
+            "createdAt": "2024-01-15T14:00:00Z"
+          }
+        },
+        {
+          "name": "emoji_diversity",
+          "description": "Various emoji types: 😀 🌍 ❤️ 🚀 ✨",
+          "params": {
+            "jsonrpc": "2.0",
+            "method": "user.create",
+            "params": {
+              "userData": {
+                "name": "Emoji User 😀🌍❤️🚀✨",
+                "email": "emoji@example.com",
+                "password": "SecurePass123!"
+              }
+            },
+            "id": 7
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440006",
+            "name": "Emoji User 😀🌍❤️🚀✨",
+            "email": "emoji@example.com",
+            "role": "user",
+            "createdAt": "2024-01-15T14:00:00Z"
+          }
+        }
+      ],
+      "error_cases": []
+    },
+    "tags": [
+      "unicode",
+      "internationalization",
+      "edge-cases"
+    ]
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_conflict_duplicate_email",
+    "category": "jsonrpc",
+    "description": "errors custom errors: conflict duplicate email",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "conflict_duplicate_email",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "email": "alice@example.com",
+          "name": "Alice Smith"
+        },
+        "id": 100
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 409,
+          "message": "User with email already exists",
+          "data": {
+            "email": "alice@example.com",
+            "field": "email",
+            "existing_user_id": "550e8400-e29b-41d4-a716-446655440001",
+            "suggestion": "Use a different email address"
+          }
+        },
+        "id": 100
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_conflict_duplicate_resource",
+    "category": "jsonrpc",
+    "description": "errors custom errors: conflict duplicate resource",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "conflict_duplicate_resource",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createProject",
+        "params": {
+          "name": "MyProject",
+          "workspace_id": "ws-123"
+        },
+        "id": 102
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 409,
+          "message": "Project with this name already exists in workspace",
+          "data": {
+            "resource": "project",
+            "workspace_id": "ws-123",
+            "conflicting_field": "name",
+            "conflicting_value": "MyProject",
+            "existing_id": "proj-456"
+          }
+        },
+        "id": 102
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_conflict_duplicate_username",
+    "category": "jsonrpc",
+    "description": "errors custom errors: conflict duplicate username",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "conflict_duplicate_username",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "username": "john_doe",
+          "email": "john@example.com"
+        },
+        "id": 101
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 409,
+          "message": "Username already exists",
+          "data": {
+            "username": "john_doe",
+            "field": "username",
+            "existing_user_id": "550e8400-e29b-41d4-a716-446655440002"
+          }
+        },
+        "id": 101
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_forbidden_insufficient_permissions",
+    "category": "jsonrpc",
+    "description": "errors custom errors: forbidden insufficient permissions",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "forbidden_insufficient_permissions",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "deleteUser",
+        "params": {
+          "id": "550e8400-e29b-41d4-a716-446655440003"
+        },
+        "id": 106
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 403,
+          "message": "Insufficient permissions",
+          "data": {
+            "required_role": "admin",
+            "user_role": "user",
+            "action": "deleteUser",
+            "resource": "user",
+            "suggestion": "Contact an administrator to perform this action"
+          }
+        },
+        "id": 106
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_forbidden_rate_limit",
+    "category": "jsonrpc",
+    "description": "errors custom errors: forbidden rate limit",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "forbidden_rate_limit",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "uploadFile",
+        "params": {
+          "filename": "largefile.bin",
+          "size_bytes": 1073741824
+        },
+        "id": 108
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 403,
+          "message": "Rate limit exceeded",
+          "data": {
+            "reason": "File upload limit exceeded",
+            "limit": 5,
+            "current_count": 5,
+            "reset_time": "2025-12-10T11:00:00Z",
+            "retry_after_seconds": 1800
+          }
+        },
+        "id": 108
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_forbidden_resource_access",
+    "category": "jsonrpc",
+    "description": "errors custom errors: forbidden resource access",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "forbidden_resource_access",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "updateProject",
+        "params": {
+          "id": "proj-789",
+          "name": "Updated Project"
+        },
+        "id": 107
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 403,
+          "message": "Access denied",
+          "data": {
+            "resource": "project",
+            "resource_id": "proj-789",
+            "action": "update",
+            "reason": "You do not have write permissions for this project",
+            "owner_id": "550e8400-e29b-41d4-a716-446655440005"
+          }
+        },
+        "id": 107
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_not_found_document",
+    "category": "jsonrpc",
+    "description": "errors custom errors: not found document",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "not_found_document",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "getDocument",
+        "params": {
+          "id": "doc-999",
+          "project_id": "proj-123"
+        },
+        "id": 105
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 404,
+          "message": "Document not found in project",
+          "data": {
+            "resource": "document",
+            "document_id": "doc-999",
+            "project_id": "proj-123",
+            "was_deleted": false
+          }
+        },
+        "id": 105
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_not_found_project",
+    "category": "jsonrpc",
+    "description": "errors custom errors: not found project",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "not_found_project",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "getProject",
+        "params": {
+          "id": "proj-unknown-123"
+        },
+        "id": 104
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 404,
+          "message": "Project not found",
+          "data": {
+            "id": "proj-unknown-123",
+            "resource": "project",
+            "searched_in": "all_workspaces"
+          }
+        },
+        "id": 104
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_not_found_user",
+    "category": "jsonrpc",
+    "description": "errors custom errors: not found user",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "not_found_user",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "getUser",
+        "params": {
+          "id": "550e8400-e29b-41d4-a716-000000000000"
+        },
+        "id": 103
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 404,
+          "message": "User not found",
+          "data": {
+            "id": "550e8400-e29b-41d4-a716-000000000000",
+            "resource": "user",
+            "suggestion": "Verify the user ID and try again"
+          }
+        },
+        "id": 103
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_unauthorized_expired_token",
+    "category": "jsonrpc",
+    "description": "errors custom errors: unauthorized expired token",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "unauthorized_expired_token",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "listProjects",
+        "params": {},
+        "id": 111,
+        "headers": {
+          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE3MDIxODAwMDB9.invalid"
+        }
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 401,
+          "message": "Token expired",
+          "data": {
+            "reason": "Authentication token has expired",
+            "expired_at": "2025-12-09T10:00:00Z",
+            "hint": "Refresh your token or log in again"
+          }
+        },
+        "id": 111
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_unauthorized_invalid_token",
+    "category": "jsonrpc",
+    "description": "errors custom errors: unauthorized invalid token",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "unauthorized_invalid_token",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "getProfile",
+        "params": {},
+        "id": 110,
+        "headers": {
+          "Authorization": "Bearer invalid.token.here"
+        }
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 401,
+          "message": "Invalid authentication token",
+          "data": {
+            "reason": "Token validation failed",
+            "error": "Signature verification failed",
+            "hint": "Ensure your token is not expired and was issued by the server"
+          }
+        },
+        "id": 110
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_unauthorized_missing_token",
+    "category": "jsonrpc",
+    "description": "errors custom errors: unauthorized missing token",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "unauthorized_missing_token",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "getProfile",
+        "params": {},
+        "id": 109
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 401,
+          "message": "Authentication required",
+          "data": {
+            "reason": "Missing or invalid authentication token",
+            "hint": "Provide valid API key or JWT token",
+            "auth_schemes": [
+              "Bearer",
+              "ApiKey"
+            ]
+          }
+        },
+        "id": 109
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_unprocessable_business_rule",
+    "category": "jsonrpc",
+    "description": "errors custom errors: unprocessable business rule",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "unprocessable_business_rule",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "transferMoney",
+        "params": {
+          "from_account": "acc-001",
+          "to_account": "acc-002",
+          "amount": 5000
+        },
+        "id": 113
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 422,
+          "message": "Insufficient funds",
+          "data": {
+            "reason": "Account balance is insufficient for this transfer",
+            "account": "acc-001",
+            "balance": 3500,
+            "requested_amount": 5000,
+            "deficit": 1500
+          }
+        },
+        "id": 113
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_custom_errors_unprocessable_validation_failed",
+    "category": "jsonrpc",
+    "description": "errors custom errors: unprocessable validation failed",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "unprocessable_validation_failed",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "email": "not-an-email",
+          "age": -10,
+          "phone": "invalid-phone"
+        },
+        "id": 112
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 422,
+          "message": "Validation failed",
+          "data": {
+            "errors": [
+              {
+                "field": "email",
+                "message": "Invalid email format",
+                "rule": "email"
+              },
+              {
+                "field": "age",
+                "message": "Must be between 0 and 150",
+                "rule": "range"
+              },
+              {
+                "field": "phone",
+                "message": "Invalid phone format",
+                "rule": "pattern"
+              }
+            ],
+            "total_errors": 3
+          }
+        },
+        "id": 112
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_error_data_data_complex_nested_errors",
+    "category": "jsonrpc",
+    "description": "Multiple levels of nested validation errors",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "data_complex_nested_errors",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createOrder",
+        "params": {
+          "user_id": "user-123",
+          "items": [
+            {
+              "product_id": "prod-001",
+              "quantity": -5
+            }
+          ],
+          "shipping": {
+            "address": {
+              "street": "123 Main",
+              "zip_code": "abc",
+              "country": ""
+            }
+          }
+        },
+        "id": 204
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32602,
+          "message": "Invalid params",
+          "data": {
+            "errors": {
+              "items": [
+                {
+                  "index": 0,
+                  "quantity": "Must be positive"
+                }
+              ],
+              "shipping": {
+                "address": {
+                  "zip_code": "Invalid format",
+                  "country": "Required field missing"
+                }
+              }
+            }
+          }
+        },
+        "id": 204
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_error_data_data_conflict_duplicate",
+    "category": "jsonrpc",
+    "description": "Conflict with duplicate resource details",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "data_conflict_duplicate",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "email": "bob@example.com"
+        },
+        "id": 202
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 409,
+          "message": "Duplicate resource",
+          "data": {
+            "conflicting_field": "email",
+            "conflicting_value": "bob@example.com",
+            "existing_id": "550e8400-e29b-41d4-a716-446655440010",
+            "resource_type": "user",
+            "suggested_action": "Use a different email or update the existing user"
+          }
+        },
+        "id": 202
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_error_data_data_context_information",
+    "category": "jsonrpc",
+    "description": "Contextual error data with hints and suggestions",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "data_context_information",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "listItems",
+        "params": {
+          "limit": 10000,
+          "offset": -50
+        },
+        "id": 206
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32602,
+          "message": "Invalid params",
+          "data": {
+            "errors": [
+              {
+                "field": "limit",
+                "message": "Value exceeds maximum",
+                "rule": "max_value",
+                "max_value": 1000,
+                "provided_value": 10000
+              },
+              {
+                "field": "offset",
+                "message": "Must be non-negative",
+                "rule": "min_value",
+                "min_value": 0,
+                "provided_value": -50
+              }
+            ],
+            "hint": "Use limit between 1 and 1000, offset >= 0",
+            "documentation": "https://api.example.com/docs/pagination"
+          }
+        },
+        "id": 206
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_error_data_data_field_level_errors_multiple",
+    "category": "jsonrpc",
+    "description": "Multiple field validation errors",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "data_field_level_errors_multiple",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "name": "John",
+          "email": "invalid",
+          "age": 200,
+          "phone": ""
+        },
+        "id": 201
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32602,
+          "message": "Invalid params",
+          "data": {
+            "errors": [
+              {
+                "field": "email",
+                "message": "Invalid email format"
+              },
+              {
+                "field": "age",
+                "message": "Must be less than 150"
+              },
+              {
+                "field": "phone",
+                "message": "Must not be empty"
+              }
+            ],
+            "total_errors": 3
+          }
+        },
+        "id": 201
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_error_data_data_field_level_errors_simple",
+    "category": "jsonrpc",
+    "description": "Single field validation error",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "data_field_level_errors_simple",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "email": "alice@example.com"
+        },
+        "id": 200
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32602,
+          "message": "Invalid params",
+          "data": {
+            "errors": [
+              {
+                "field": "name",
+                "message": "Required field missing"
+              }
+            ]
+          }
+        },
+        "id": 200
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_error_data_data_nested_validation_errors",
+    "category": "jsonrpc",
+    "description": "Deeply nested object validation errors",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "data_nested_validation_errors",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "name": "John Doe",
+          "address": {
+            "street": "123 Main St",
+            "city": "Springfield",
+            "zip_code": "123",
+            "country": "USA"
+          }
+        },
+        "id": 203
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32602,
+          "message": "Invalid params",
+          "data": {
+            "errors": {
+              "address": {
+                "zip_code": "Must be 5 digits",
+                "state": "Required field missing"
+              }
+            }
+          }
+        },
+        "id": 203
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_error_data_data_resource_state_error",
+    "category": "jsonrpc",
+    "description": "Error with resource state information",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "data_resource_state_error",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "publishDocument",
+        "params": {
+          "document_id": "doc-456"
+        },
+        "id": 207
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": 422,
+          "message": "Invalid operation for document state",
+          "data": {
+            "resource": "document",
+            "resource_id": "doc-456",
+            "current_state": "archived",
+            "requested_action": "publish",
+            "valid_actions_for_state": [
+              "restore",
+              "delete",
+              "view"
+            ],
+            "transition_help": "Restore the document first before publishing"
+          }
+        },
+        "id": 207
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_error_data_data_stack_trace_development",
+    "category": "jsonrpc",
+    "description": "Stack trace in error data (development environment)",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "data_stack_trace_development",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "processData",
+        "params": {
+          "file_id": "file-123"
+        },
+        "id": 205
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "Internal error",
+          "data": {
+            "exception": "DatabaseConnectionError",
+            "message": "Failed to connect to database",
+            "trace": [
+              "at processData (handler.rs:42)",
+              "at execute_query (db.rs:156)",
+              "at connect (connection.rs:89)",
+              "at create_pool (pool.rs:34)"
+            ],
+            "timestamp": "2025-12-10T10:35:20Z",
+            "request_id": "req-abc123def456"
+          }
+        },
+        "id": 205
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_internal_error_database",
+    "category": "jsonrpc",
+    "description": "errors standard errors: internal error database",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "internal_error_database",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "getUser",
+        "params": {
+          "id": "550e8400-e29b-41d4-a716-446655440000"
+        },
+        "id": 10
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "Internal error",
+          "data": {
+            "error": "Database connection failed",
+            "error_type": "DatabaseConnectionError",
+            "timestamp": "2025-12-10T10:30:45Z"
+          }
+        },
+        "id": 10
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_internal_error_timeout",
+    "category": "jsonrpc",
+    "description": "errors standard errors: internal error timeout",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "internal_error_timeout",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "processLargeDataset",
+        "params": {
+          "dataset_id": "ds-12345"
+        },
+        "id": 11
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "Internal error",
+          "data": {
+            "error": "Request timeout",
+            "error_type": "TimeoutError",
+            "timeout_seconds": 30,
+            "suggestion": "Try with smaller dataset or increase timeout"
+          }
+        },
+        "id": 11
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_internal_error_unhandled",
+    "category": "jsonrpc",
+    "description": "errors standard errors: internal error unhandled",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "internal_error_unhandled",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "complexCalculation",
+        "params": {
+          "value": 999
+        },
+        "id": 12
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "Internal error",
+          "data": {
+            "error": "Unhandled exception in handler",
+            "error_type": "RuntimeError",
+            "handler": "complexCalculation",
+            "request_id": "req-abc-123-def"
+          }
+        },
+        "id": 12
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_invalid_params_missing_required",
+    "category": "jsonrpc",
+    "description": "errors standard errors: invalid params missing required",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_params_missing_required",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "name": "John Doe"
+        },
+        "id": 7
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32602,
+          "message": "Invalid params",
+          "data": {
+            "errors": [
+              {
+                "field": "email",
+                "message": "Required field missing"
+              }
+            ]
+          }
+        },
+        "id": 7
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_invalid_params_multiple_errors",
+    "category": "jsonrpc",
+    "description": "errors standard errors: invalid params multiple errors",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_params_multiple_errors",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "email": "invalid-email",
+          "age": -5,
+          "name": ""
+        },
+        "id": 9
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32602,
+          "message": "Invalid params",
+          "data": {
+            "errors": [
+              {
+                "field": "email",
+                "message": "Invalid email format"
+              },
+              {
+                "field": "age",
+                "message": "Must be non-negative"
+              },
+              {
+                "field": "name",
+                "message": "Must not be empty"
+              }
+            ]
+          }
+        },
+        "id": 9
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_invalid_params_type_mismatch",
+    "category": "jsonrpc",
+    "description": "errors standard errors: invalid params type mismatch",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_params_type_mismatch",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUser",
+        "params": {
+          "email": "user@example.com",
+          "age": "thirty"
+        },
+        "id": 8
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32602,
+          "message": "Invalid params",
+          "data": {
+            "errors": [
+              {
+                "field": "age",
+                "message": "Expected integer, got string",
+                "expected_type": "integer",
+                "received_type": "string",
+                "received_value": "thirty"
+              }
+            ]
+          }
+        },
+        "id": 8
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_invalid_request_invalid_jsonrpc_type",
+    "category": "jsonrpc",
+    "description": "errors standard errors: invalid request invalid jsonrpc type",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_request_invalid_jsonrpc_type",
+      "request": {
+        "jsonrpc": 2.0,
+        "method": "createUser",
+        "params": {},
+        "id": 4
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request",
+          "data": {
+            "details": "Invalid jsonrpc type: must be string",
+            "invalid_field": "jsonrpc",
+            "received_type": "number",
+            "expected_type": "string"
+          }
+        },
+        "id": 4
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_invalid_request_missing_jsonrpc",
+    "category": "jsonrpc",
+    "description": "errors standard errors: invalid request missing jsonrpc",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_request_missing_jsonrpc",
+      "request": {
+        "method": "createUser",
+        "params": {
+          "email": "user@example.com"
+        },
+        "id": 1
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request",
+          "data": {
+            "details": "Missing required field: jsonrpc",
+            "missing_field": "jsonrpc"
+          }
+        },
+        "id": null
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_invalid_request_missing_method",
+    "category": "jsonrpc",
+    "description": "errors standard errors: invalid request missing method",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_request_missing_method",
+      "request": {
+        "jsonrpc": "2.0",
+        "params": {
+          "email": "user@example.com"
+        },
+        "id": 2
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request",
+          "data": {
+            "details": "Missing required field: method",
+            "missing_field": "method"
+          }
+        },
+        "id": 2
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_invalid_request_wrong_version",
+    "category": "jsonrpc",
+    "description": "errors standard errors: invalid request wrong version",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_request_wrong_version",
+      "request": {
+        "jsonrpc": "1.0",
+        "method": "createUser",
+        "params": {
+          "email": "user@example.com"
+        },
+        "id": 3
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request",
+          "data": {
+            "details": "Invalid jsonrpc version: expected 2.0, got 1.0",
+            "invalid_field": "jsonrpc",
+            "received": "1.0",
+            "expected": "2.0"
+          }
+        },
+        "id": 3
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_method_not_found_simple",
+    "category": "jsonrpc",
+    "description": "errors standard errors: method not found simple",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "method_not_found_simple",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "nonExistentMethod",
+        "params": {},
+        "id": 5
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32601,
+          "message": "Method not found",
+          "data": {
+            "method": "nonExistentMethod",
+            "available_methods": [
+              "createUser",
+              "getUser",
+              "updateUser",
+              "deleteUser"
+            ]
+          }
+        },
+        "id": 5
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_method_not_found_typo",
+    "category": "jsonrpc",
+    "description": "errors standard errors: method not found typo",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "method_not_found_typo",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "createUserr",
+        "params": {
+          "email": "user@example.com"
+        },
+        "id": 6
+      },
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32601,
+          "message": "Method not found",
+          "data": {
+            "method": "createUserr",
+            "suggestion": "Did you mean 'createUser'?",
+            "similar_methods": [
+              "createUser"
+            ]
+          }
+        },
+        "id": 6
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_parse_error_invalid_json",
+    "category": "jsonrpc",
+    "description": "errors standard errors: parse error invalid json",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "parse_error_invalid_json",
+      "request": "{ invalid json }",
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32700,
+          "message": "Parse error",
+          "data": {
+            "details": "Unexpected character '{' at position 2",
+            "position": 2,
+            "context": "{ invalid json }"
+          }
+        },
+        "id": null
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_parse_error_trailing_comma",
+    "category": "jsonrpc",
+    "description": "errors standard errors: parse error trailing comma",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "parse_error_trailing_comma",
+      "request": "{\"jsonrpc\": \"2.0\", \"method\": \"test\",}",
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32700,
+          "message": "Parse error",
+          "data": {
+            "details": "Trailing comma in object"
+          }
+        },
+        "id": null
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_errors_standard_errors_parse_error_unterminated_string",
+    "category": "jsonrpc",
+    "description": "errors standard errors: parse error unterminated string",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "parse_error_unterminated_string",
+      "request": "{\"jsonrpc\": \"2.0\", \"method\": \"test\", \"params\": \"unterminated",
+      "expected_response": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32700,
+          "message": "Parse error",
+          "data": {
+            "details": "Unterminated string at EOF",
+            "position": 63
+          }
+        },
+        "id": null
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_user_create",
+    "category": "jsonrpc",
+    "description": "Create a new user account",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "user_create",
+      "method": "user.create",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "userData": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              },
+              "password": {
+                "type": "string",
+                "minLength": 8
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "admin"
+                ],
+                "default": "user"
+              }
+            },
+            "required": [
+              "name",
+              "email",
+              "password"
+            ]
+          }
+        },
+        "required": [
+          "userData"
+        ]
+      },
+      "result_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "user",
+              "guest"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "createdAt"
+        ]
+      },
+      "examples": [
+        {
+          "params": {
+            "userData": {
+              "name": "Charlie Brown",
+              "email": "charlie@example.com",
+              "password": "SecurePass123!",
+              "role": "user"
+            }
+          },
+          "result": {
+            "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+            "name": "Charlie Brown",
+            "email": "charlie@example.com",
+            "role": "user",
+            "createdAt": "2024-01-15T14:00:00Z"
+          }
+        }
+      ],
+      "error_cases": [
+        {
+          "name": "email_already_exists",
+          "params": {
+            "userData": {
+              "name": "Duplicate User",
+              "email": "alice@example.com",
+              "password": "SecurePass123!"
+            }
+          },
+          "error": {
+            "code": 409,
+            "message": "User already exists"
+          }
+        },
+        {
+          "name": "invalid_email",
+          "params": {
+            "userData": {
+              "name": "Test User",
+              "email": "not-an-email",
+              "password": "SecurePass123!"
+            }
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "email",
+              "reason": "Invalid email format"
+            }
+          }
+        },
+        {
+          "name": "password_too_short",
+          "params": {
+            "userData": {
+              "name": "Test User",
+              "email": "test@example.com",
+              "password": "short"
+            }
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "password",
+              "reason": "Password must be at least 8 characters"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "jsonrpc_user_delete",
+    "category": "jsonrpc",
+    "description": "Delete a user account",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "user_delete",
+      "method": "user.delete",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID of user to delete"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "result_schema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "deletedId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "success",
+          "deletedId"
+        ]
+      },
+      "examples": [
+        {
+          "params": {
+            "userId": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+          },
+          "result": {
+            "success": true,
+            "deletedId": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+          }
+        }
+      ],
+      "error_cases": [
+        {
+          "name": "user_not_found",
+          "params": {
+            "userId": "00000000-0000-0000-0000-000000000000"
+          },
+          "error": {
+            "code": 404,
+            "message": "User not found"
+          }
+        },
+        {
+          "name": "invalid_uuid",
+          "params": {
+            "userId": "invalid-id"
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userId",
+              "reason": "Invalid UUID format"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "jsonrpc_user_get_by_id",
+    "category": "jsonrpc",
+    "description": "Get user details by unique identifier",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "user_getById",
+      "method": "user.getById",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unique identifier for the user"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "result_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "user",
+              "guest"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "createdAt",
+          "role"
+        ]
+      },
+      "examples": [
+        {
+          "params": {
+            "userId": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "name": "Alice Johnson",
+            "email": "alice@example.com",
+            "createdAt": "2024-01-15T10:30:00Z",
+            "role": "admin"
+          }
+        },
+        {
+          "params": {
+            "userId": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+          },
+          "result": {
+            "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "name": "Bob Smith",
+            "email": "bob@example.com",
+            "createdAt": "2024-01-15T11:00:00Z",
+            "role": "user"
+          }
+        }
+      ],
+      "error_cases": [
+        {
+          "name": "user_not_found",
+          "params": {
+            "userId": "00000000-0000-0000-0000-000000000000"
+          },
+          "error": {
+            "code": 404,
+            "message": "User not found"
+          }
+        },
+        {
+          "name": "invalid_uuid",
+          "params": {
+            "userId": "not-a-uuid"
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "userId",
+              "reason": "Invalid UUID format"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "jsonrpc_user_list",
+    "category": "jsonrpc",
+    "description": "List users with pagination and filtering",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "user_list",
+      "method": "user.list",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1
+              },
+              "perPage": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 20
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "user",
+                  "guest"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "result_schema": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "integer"
+              },
+              "perPage": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "totalPages": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "params": {
+            "options": {
+              "page": 1,
+              "perPage": 10
+            }
+          },
+          "result": {
+            "users": [
+              {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "name": "Alice Johnson",
+                "email": "alice@example.com",
+                "role": "admin"
+              },
+              {
+                "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "name": "Bob Smith",
+                "email": "bob@example.com",
+                "role": "user"
+              }
+            ],
+            "pagination": {
+              "page": 1,
+              "perPage": 10,
+              "total": 2,
+              "totalPages": 1
+            }
+          }
+        },
+        {
+          "params": {
+            "options": {
+              "page": 1,
+              "perPage": 5,
+              "role": "admin"
+            }
+          },
+          "result": {
+            "users": [
+              {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "name": "Alice Johnson",
+                "email": "alice@example.com",
+                "role": "admin"
+              }
+            ],
+            "pagination": {
+              "page": 1,
+              "perPage": 5,
+              "total": 1,
+              "totalPages": 1
+            }
+          }
+        }
+      ],
+      "error_cases": [
+        {
+          "name": "invalid_page",
+          "params": {
+            "options": {
+              "page": 0
+            }
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "page",
+              "reason": "Page must be at least 1"
+            }
+          }
+        },
+        {
+          "name": "perPage_too_large",
+          "params": {
+            "options": {
+              "perPage": 200
+            }
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "perPage",
+              "reason": "perPage must be at most 100"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "jsonrpc_user_update",
+    "category": "jsonrpc",
+    "description": "Update an existing user's information",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "user_update",
+      "method": "user.update",
+      "protocol": "jsonrpc",
+      "transport": "http",
+      "endpoint": "/rpc",
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID of user to update"
+          },
+          "updates": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "admin",
+                  "guest"
+                ]
+              }
+            },
+            "minProperties": 1
+          }
+        },
+        "required": [
+          "userId",
+          "updates"
+        ]
+      },
+      "result_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "examples": [
+        {
+          "params": {
+            "userId": "550e8400-e29b-41d4-a716-446655440000",
+            "updates": {
+              "role": "admin"
+            }
+          },
+          "result": {
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "name": "Alice Johnson",
+            "email": "alice@example.com",
+            "role": "admin",
+            "createdAt": "2024-01-15T10:30:00Z",
+            "updatedAt": "2024-01-15T15:00:00Z"
+          }
+        },
+        {
+          "params": {
+            "userId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "updates": {
+              "name": "Robert Smith",
+              "email": "robert@example.com"
+            }
+          },
+          "result": {
+            "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "name": "Robert Smith",
+            "email": "robert@example.com",
+            "role": "user",
+            "createdAt": "2024-01-15T11:00:00Z",
+            "updatedAt": "2024-01-15T15:30:00Z"
+          }
+        }
+      ],
+      "error_cases": [
+        {
+          "name": "user_not_found",
+          "params": {
+            "userId": "00000000-0000-0000-0000-000000000000",
+            "updates": {
+              "name": "New Name"
+            }
+          },
+          "error": {
+            "code": 404,
+            "message": "User not found"
+          }
+        },
+        {
+          "name": "invalid_role",
+          "params": {
+            "userId": "550e8400-e29b-41d4-a716-446655440000",
+            "updates": {
+              "role": "superuser"
+            }
+          },
+          "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+              "field": "role",
+              "reason": "Role must be one of: user, admin, guest"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_empty_params_missing_required",
+    "category": "jsonrpc",
+    "description": "validation extra fields: empty params missing required",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "empty_params_missing_required",
+      "method": "user.delete",
+      "params": {},
+      "expectedSuccess": false,
+      "schemaConfig": "additionalPropertiesFalse",
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "errors": [
+            {
+              "fieldPath": "name",
+              "constraint": "required",
+              "details": "Missing required field: name"
+            },
+            {
+              "fieldPath": "email",
+              "constraint": "required",
+              "details": "Missing required field: email"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_extra_nested_object_rejected",
+    "category": "jsonrpc",
+    "description": "validation extra fields: extra nested object rejected",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "extra_nested_object_rejected",
+      "method": "user.delete",
+      "params": {
+        "name": "Frank Martin",
+        "email": "frank@example.com",
+        "metadata": {
+          "created": "2024-01-01",
+          "updated": "2024-12-10"
+        }
+      },
+      "expectedSuccess": false,
+      "schemaConfig": "additionalPropertiesFalse",
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "metadata",
+          "constraint": "additionalProperties",
+          "value": {
+            "created": "2024-01-01",
+            "updated": "2024-12-10"
+          },
+          "details": "Additional property not allowed: metadata"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_multiple_extra_fields_rejected",
+    "category": "jsonrpc",
+    "description": "validation extra fields: multiple extra fields rejected",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "multiple_extra_fields_rejected",
+      "method": "user.delete",
+      "params": {
+        "name": "Diana Prince",
+        "email": "diana@example.com",
+        "age": 28,
+        "phone": "+1-555-0100",
+        "tags": [
+          "admin"
+        ]
+      },
+      "expectedSuccess": false,
+      "schemaConfig": "additionalPropertiesFalse",
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "errors": [
+            {
+              "fieldPath": "age",
+              "constraint": "additionalProperties",
+              "details": "Additional property not allowed: age"
+            },
+            {
+              "fieldPath": "phone",
+              "constraint": "additionalProperties",
+              "details": "Additional property not allowed: phone"
+            },
+            {
+              "fieldPath": "tags",
+              "constraint": "additionalProperties",
+              "details": "Additional property not allowed: tags"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_one_extra_field_rejected",
+    "category": "jsonrpc",
+    "description": "validation extra fields: one extra field rejected",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "one_extra_field_rejected",
+      "method": "user.delete",
+      "params": {
+        "name": "Charlie Brown",
+        "email": "charlie@example.com",
+        "age": 35
+      },
+      "expectedSuccess": false,
+      "schemaConfig": "additionalPropertiesFalse",
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "age",
+          "constraint": "additionalProperties",
+          "value": 35,
+          "details": "Additional property not allowed: age"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_schema_with_additional_properties_true",
+    "category": "jsonrpc",
+    "description": "validation extra fields: schema with additional properties true",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "schema_with_additional_properties_true",
+      "method": "user.delete",
+      "params": {
+        "name": "Grace Lee",
+        "email": "grace@example.com",
+        "extra1": "value1",
+        "extra2": 123,
+        "extra3": true
+      },
+      "expectedSuccess": true,
+      "schemaConfig": "additionalPropertiesTrue"
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_schema_without_additional_properties_specified",
+    "category": "jsonrpc",
+    "description": "validation extra fields: schema without additional properties specified",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "schema_without_additional_properties_specified",
+      "method": "user.delete",
+      "params": {
+        "name": "Henry Davis",
+        "email": "henry@example.com",
+        "extra": "field"
+      },
+      "expectedSuccess": true,
+      "schemaConfig": "additionalPropertiesDefault",
+      "note": "Default behavior allows additional properties when not explicitly set to false"
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_special_characters_in_extra_field_name",
+    "category": "jsonrpc",
+    "description": "validation extra fields: special characters in extra field name",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "special_characters_in_extra_field_name",
+      "method": "user.delete",
+      "params": {
+        "name": "Iris King",
+        "email": "iris@example.com",
+        "x-custom-header": "value"
+      },
+      "expectedSuccess": false,
+      "schemaConfig": "additionalPropertiesFalse",
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "x-custom-header",
+          "constraint": "additionalProperties",
+          "value": "value",
+          "details": "Additional property not allowed: x-custom-header"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_typo_missing_required_and_extra",
+    "category": "jsonrpc",
+    "description": "validation extra fields: typo missing required and extra",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "typo_missing_required_and_extra",
+      "method": "user.delete",
+      "params": {
+        "nam": "Eve Wilson",
+        "email": "eve@example.com"
+      },
+      "expectedSuccess": false,
+      "schemaConfig": "additionalPropertiesFalse",
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "errors": [
+            {
+              "fieldPath": "name",
+              "constraint": "required",
+              "details": "Missing required field: name"
+            },
+            {
+              "fieldPath": "nam",
+              "constraint": "additionalProperties",
+              "details": "Additional property not allowed: nam"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_valid_exact_fields",
+    "category": "jsonrpc",
+    "description": "validation extra fields: valid exact fields",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "valid_exact_fields",
+      "method": "user.delete",
+      "params": {
+        "name": "Alice Johnson",
+        "email": "alice@example.com"
+      },
+      "expectedSuccess": true,
+      "schemaConfig": "additionalPropertiesFalse"
+    }
+  },
+  {
+    "id": "jsonrpc_validation_extra_fields_valid_with_optional_field",
+    "category": "jsonrpc",
+    "description": "validation extra fields: valid with optional field",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "valid_with_optional_field",
+      "method": "user.delete",
+      "params": {
+        "name": "Bob Smith",
+        "email": "bob@example.com",
+        "confirmed": true
+      },
+      "expectedSuccess": true,
+      "schemaConfig": "additionalPropertiesTrue"
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_array_of_nested_objects_invalid_item",
+    "category": "jsonrpc",
+    "description": "validation nested objects: array of nested objects invalid item",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "array_of_nested_objects_invalid_item",
+      "method": "user.addresses.save",
+      "params": {
+        "addresses": [
+          {
+            "street": "123 Main Street",
+            "zip": "12345"
+          },
+          {
+            "street": "456 Oak Avenue",
+            "zip": "invalid"
+          }
+        ]
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "addresses[1].zip",
+          "constraint": "pattern",
+          "value": "invalid",
+          "details": "Value does not match pattern: ^[0-9]{5}$"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_array_of_nested_objects_valid",
+    "category": "jsonrpc",
+    "description": "validation nested objects: array of nested objects valid",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "array_of_nested_objects_valid",
+      "method": "user.addresses.save",
+      "params": {
+        "addresses": [
+          {
+            "street": "123 Main Street",
+            "zip": "12345"
+          },
+          {
+            "street": "456 Oak Avenue",
+            "zip": "67890"
+          }
+        ]
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_deep_nesting_invalid_at_level_four",
+    "category": "jsonrpc",
+    "description": "validation nested objects: deep nesting invalid at level four",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "deep_nesting_invalid_at_level_four",
+      "method": "user.deep.config.save",
+      "params": {
+        "user": {
+          "level1": {
+            "level2": {
+              "level3": {
+                "level4": "not_an_object"
+              }
+            }
+          }
+        }
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "user.level1.level2.level3.level4",
+          "constraint": "type",
+          "value": "not_an_object",
+          "details": "Expected type object, got string"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_deep_nesting_six_levels",
+    "category": "jsonrpc",
+    "description": "validation nested objects: deep nesting six levels",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "deep_nesting_six_levels",
+      "method": "user.deep.config.save",
+      "params": {
+        "user": {
+          "level1": {
+            "level2": {
+              "level3": {
+                "level4": {
+                  "level5": {
+                    "value": "deep"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_invalid_zip_pattern",
+    "category": "jsonrpc",
+    "description": "validation nested objects: invalid zip pattern",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_zip_pattern",
+      "method": "user.address.save",
+      "params": {
+        "user": {
+          "profile": {
+            "address": {
+              "street": "789 Pine Road",
+              "zip": "123"
+            }
+          }
+        }
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "user.profile.address.zip",
+          "constraint": "pattern",
+          "value": "123",
+          "details": "Value does not match pattern: ^[0-9]{5}$"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_invalid_zip_with_letters",
+    "category": "jsonrpc",
+    "description": "validation nested objects: invalid zip with letters",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_zip_with_letters",
+      "method": "user.address.save",
+      "params": {
+        "user": {
+          "profile": {
+            "address": {
+              "street": "321 Elm Street",
+              "zip": "123AB"
+            }
+          }
+        }
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "user.profile.address.zip",
+          "constraint": "pattern",
+          "value": "123AB",
+          "details": "Value does not match pattern: ^[0-9]{5}$"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_missing_intermediate_profile",
+    "category": "jsonrpc",
+    "description": "validation nested objects: missing intermediate profile",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "missing_intermediate_profile",
+      "method": "user.address.save",
+      "params": {
+        "user": {}
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "user.profile",
+          "constraint": "required",
+          "details": "Missing required field: profile"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_missing_nested_street",
+    "category": "jsonrpc",
+    "description": "validation nested objects: missing nested street",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "missing_nested_street",
+      "method": "user.address.save",
+      "params": {
+        "user": {
+          "profile": {
+            "address": {
+              "zip": "12345"
+            }
+          }
+        }
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "user.profile.address.street",
+          "constraint": "required",
+          "details": "Missing required field: street"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_missing_required_at_root_level",
+    "category": "jsonrpc",
+    "description": "validation nested objects: missing required at root level",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "missing_required_at_root_level",
+      "method": "user.address.save",
+      "params": {},
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "user",
+          "constraint": "required",
+          "details": "Missing required field: user"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_multiple_nested_validation_errors",
+    "category": "jsonrpc",
+    "description": "validation nested objects: multiple nested validation errors",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "multiple_nested_validation_errors",
+      "method": "user.address.save",
+      "params": {
+        "user": {
+          "profile": {
+            "address": {
+              "zip": "abc"
+            }
+          }
+        }
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "errors": [
+            {
+              "fieldPath": "user.profile.address.street",
+              "constraint": "required",
+              "details": "Missing required field: street"
+            },
+            {
+              "fieldPath": "user.profile.address.zip",
+              "constraint": "pattern",
+              "details": "Value does not match pattern: ^[0-9]{5}$"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_nested_array_invalid_items",
+    "category": "jsonrpc",
+    "description": "validation nested objects: nested array invalid items",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "nested_array_invalid_items",
+      "method": "user.profile.save",
+      "params": {
+        "user": {
+          "profile": {
+            "aliases": [
+              "John",
+              123,
+              "JD"
+            ]
+          }
+        }
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "user.profile.aliases[1]",
+          "constraint": "type",
+          "value": 123,
+          "details": "Expected type string, got integer"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_nested_array_with_item_validation",
+    "category": "jsonrpc",
+    "description": "validation nested objects: nested array with item validation",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "nested_array_with_item_validation",
+      "method": "user.profile.save",
+      "params": {
+        "user": {
+          "profile": {
+            "aliases": [
+              "John",
+              "Johnny",
+              "JD"
+            ]
+          }
+        }
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_null_for_nested_object",
+    "category": "jsonrpc",
+    "description": "validation nested objects: null for nested object",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "null_for_nested_object",
+      "method": "user.address.save",
+      "params": {
+        "user": {
+          "profile": null
+        }
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "user.profile",
+          "constraint": "type",
+          "value": null,
+          "details": "Expected type object, got null"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_valid_nested_structure",
+    "category": "jsonrpc",
+    "description": "validation nested objects: valid nested structure",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "valid_nested_structure",
+      "method": "user.address.save",
+      "params": {
+        "user": {
+          "profile": {
+            "address": {
+              "street": "123 Main Street",
+              "zip": "12345"
+            }
+          }
+        }
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_nested_objects_valid_nested_with_optional_fields",
+    "category": "jsonrpc",
+    "description": "validation nested objects: valid nested with optional fields",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "valid_nested_with_optional_fields",
+      "method": "user.address.save",
+      "params": {
+        "user": {
+          "profile": {
+            "address": {
+              "street": "456 Oak Avenue",
+              "zip": "67890",
+              "city": "Springfield",
+              "country": "USA"
+            }
+          }
+        }
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_all_required_fields_missing",
+    "category": "jsonrpc",
+    "description": "validation required fields: all required fields missing",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "all_required_fields_missing",
+      "method": "user.register",
+      "params": {
+        "phone": "+1-555-0200"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "errors": [
+            {
+              "fieldPath": "id",
+              "constraint": "required",
+              "details": "Missing required field: id"
+            },
+            {
+              "fieldPath": "name",
+              "constraint": "required",
+              "details": "Missing required field: name"
+            },
+            {
+              "fieldPath": "email",
+              "constraint": "required",
+              "details": "Missing required field: email"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_all_required_present",
+    "category": "jsonrpc",
+    "description": "validation required fields: all required present",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "all_required_present",
+      "method": "user.register",
+      "params": {
+        "id": "usr_12345",
+        "name": "Alice Johnson",
+        "email": "alice@example.com",
+        "phone": "+1-555-0100"
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_missing_email",
+    "category": "jsonrpc",
+    "description": "validation required fields: missing email",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "missing_email",
+      "method": "user.register",
+      "params": {
+        "id": "usr_22222",
+        "name": "Eve Wilson"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "email",
+          "constraint": "required",
+          "details": "Missing required field: email"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_missing_id",
+    "category": "jsonrpc",
+    "description": "validation required fields: missing id",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "missing_id",
+      "method": "user.register",
+      "params": {
+        "name": "Charlie Brown",
+        "email": "charlie@example.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "id",
+          "constraint": "required",
+          "details": "Missing required field: id"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_missing_name",
+    "category": "jsonrpc",
+    "description": "validation required fields: missing name",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "missing_name",
+      "method": "user.register",
+      "params": {
+        "id": "usr_11111",
+        "email": "diana@example.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "name",
+          "constraint": "required",
+          "details": "Missing required field: name"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_missing_two_required_fields",
+    "category": "jsonrpc",
+    "description": "validation required fields: missing two required fields",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "missing_two_required_fields",
+      "method": "user.register",
+      "params": {
+        "name": "Frank Martin"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "errors": [
+            {
+              "fieldPath": "id",
+              "constraint": "required",
+              "details": "Missing required field: id"
+            },
+            {
+              "fieldPath": "email",
+              "constraint": "required",
+              "details": "Missing required field: email"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_only_optional_field_present",
+    "category": "jsonrpc",
+    "description": "validation required fields: only optional field present",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "only_optional_field_present",
+      "method": "user.register",
+      "params": {
+        "phone": "+1-555-0300"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "errors": [
+            {
+              "fieldPath": "id",
+              "constraint": "required",
+              "details": "Missing required field: id"
+            },
+            {
+              "fieldPath": "name",
+              "constraint": "required",
+              "details": "Missing required field: name"
+            },
+            {
+              "fieldPath": "email",
+              "constraint": "required",
+              "details": "Missing required field: email"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_required_field_is_empty_string",
+    "category": "jsonrpc",
+    "description": "validation required fields: required field is empty string",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "required_field_is_empty_string",
+      "method": "user.register",
+      "params": {
+        "id": "",
+        "name": "Henry Davis",
+        "email": "henry@example.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "id",
+          "constraint": "minLength",
+          "value": "",
+          "details": "String length must be at least 1"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_required_field_is_null",
+    "category": "jsonrpc",
+    "description": "validation required fields: required field is null",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "required_field_is_null",
+      "method": "user.register",
+      "params": {
+        "id": null,
+        "name": "Grace Lee",
+        "email": "grace@example.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "id",
+          "constraint": "type",
+          "value": null,
+          "details": "Expected type string, got null"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_required_fields_required_only_present",
+    "category": "jsonrpc",
+    "description": "validation required fields: required only present",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "required_only_present",
+      "method": "user.register",
+      "params": {
+        "id": "usr_67890",
+        "name": "Bob Smith",
+        "email": "bob@example.com"
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_age_negative",
+    "category": "jsonrpc",
+    "description": "validation schema validation: age negative",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "age_negative",
+      "method": "user.create",
+      "params": {
+        "name": "Charlie Brown",
+        "age": -5,
+        "email": "charlie@example.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "age",
+          "constraint": "minimum",
+          "value": -5,
+          "details": "Value must be at least 0"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_age_over_maximum",
+    "category": "jsonrpc",
+    "description": "validation schema validation: age over maximum",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "age_over_maximum",
+      "method": "user.create",
+      "params": {
+        "name": "Diana Prince",
+        "age": 200,
+        "email": "diana@example.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "age",
+          "constraint": "maximum",
+          "value": 200,
+          "details": "Value must be at most 150"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_empty_tags_array",
+    "category": "jsonrpc",
+    "description": "validation schema validation: empty tags array",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "empty_tags_array",
+      "method": "user.create",
+      "params": {
+        "name": "Grace Lee",
+        "email": "grace@example.com",
+        "tags": []
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "tags",
+          "constraint": "minItems",
+          "value": [],
+          "details": "Array must contain at least 1 item"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_invalid_email_no_at",
+    "category": "jsonrpc",
+    "description": "validation schema validation: invalid email no at",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_email_no_at",
+      "method": "user.create",
+      "params": {
+        "name": "Eve Wilson",
+        "email": "eveexample.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "email",
+          "constraint": "format",
+          "value": "eveexample.com",
+          "details": "Invalid email format"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_invalid_email_no_domain",
+    "category": "jsonrpc",
+    "description": "validation schema validation: invalid email no domain",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "invalid_email_no_domain",
+      "method": "user.create",
+      "params": {
+        "name": "Frank Martin",
+        "email": "frank@"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "email",
+          "constraint": "format",
+          "value": "frank@",
+          "details": "Invalid email format"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_missing_required_email",
+    "category": "jsonrpc",
+    "description": "validation schema validation: missing required email",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "missing_required_email",
+      "method": "user.create",
+      "params": {
+        "name": "Jack Thompson"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "email",
+          "constraint": "required",
+          "details": "Missing required field: email"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_missing_required_name",
+    "category": "jsonrpc",
+    "description": "validation schema validation: missing required name",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "missing_required_name",
+      "method": "user.create",
+      "params": {
+        "email": "iris@example.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "name",
+          "constraint": "required",
+          "details": "Missing required field: name"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_multiple_validation_errors",
+    "category": "jsonrpc",
+    "description": "validation schema validation: multiple validation errors",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "multiple_validation_errors",
+      "method": "user.create",
+      "params": {
+        "name": "K",
+        "age": 200,
+        "email": "invalid-email",
+        "tags": []
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "errors": [
+            {
+              "fieldPath": "name",
+              "constraint": "minLength",
+              "details": "String length must be at least 2"
+            },
+            {
+              "fieldPath": "age",
+              "constraint": "maximum",
+              "details": "Value must be at most 150"
+            },
+            {
+              "fieldPath": "email",
+              "constraint": "format",
+              "details": "Invalid email format"
+            },
+            {
+              "fieldPath": "tags",
+              "constraint": "minItems",
+              "details": "Array must contain at least 1 item"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_name_too_long",
+    "category": "jsonrpc",
+    "description": "validation schema validation: name too long",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "name_too_long",
+      "method": "user.create",
+      "params": {
+        "name": "ThisIsAVeryLongNameThatExceedsTheFiftyCharacterLimit1234567890",
+        "email": "alice@example.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "name",
+          "constraint": "maxLength",
+          "value": "ThisIsAVeryLongNameThatExceedsTheFiftyCharacterLimit1234567890",
+          "details": "String length must be at most 50"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_name_too_short",
+    "category": "jsonrpc",
+    "description": "validation schema validation: name too short",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "name_too_short",
+      "method": "user.create",
+      "params": {
+        "name": "A",
+        "email": "alice@example.com"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "name",
+          "constraint": "minLength",
+          "value": "A",
+          "details": "String length must be at least 2"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_tags_with_non_string_items",
+    "category": "jsonrpc",
+    "description": "validation schema validation: tags with non string items",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "tags_with_non_string_items",
+      "method": "user.create",
+      "params": {
+        "name": "Henry Davis",
+        "email": "henry@example.com",
+        "tags": [
+          "rust",
+          42,
+          "golang"
+        ]
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "tags[1]",
+          "constraint": "type",
+          "value": 42,
+          "details": "Expected type string, got integer"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_valid_input_all_fields",
+    "category": "jsonrpc",
+    "description": "validation schema validation: valid input all fields",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "valid_input_all_fields",
+      "method": "user.create",
+      "params": {
+        "name": "Alice Johnson",
+        "age": 28,
+        "email": "alice@example.com",
+        "tags": [
+          "developer",
+          "python"
+        ]
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_schema_validation_valid_input_required_only",
+    "category": "jsonrpc",
+    "description": "validation schema validation: valid input required only",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "valid_input_required_only",
+      "method": "user.create",
+      "params": {
+        "name": "Bob Smith",
+        "email": "bob@example.com"
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_array_as_object_rejected",
+    "category": "jsonrpc",
+    "description": "validation type coercion: array as object rejected",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "array_as_object_rejected",
+      "method": "user.update",
+      "params": {
+        "name": "Diana Prince",
+        "age": 29,
+        "active": true,
+        "tags": {
+          "0": "tag1",
+          "1": "tag2"
+        }
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "tags",
+          "constraint": "type",
+          "value": {
+            "0": "tag1",
+            "1": "tag2"
+          },
+          "details": "Expected type array, got object"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_boolean_false_valid",
+    "category": "jsonrpc",
+    "description": "validation type coercion: boolean false valid",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "boolean_false_valid",
+      "method": "user.update",
+      "params": {
+        "name": "Henry Davis",
+        "age": 40,
+        "active": false
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_empty_string_validation",
+    "category": "jsonrpc",
+    "description": "validation type coercion: empty string validation",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "empty_string_validation",
+      "method": "user.update",
+      "params": {
+        "name": "",
+        "age": 28,
+        "active": true
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "name",
+          "constraint": "minLength",
+          "value": "",
+          "details": "String length must be at least 2"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_float_for_integer_rejected",
+    "category": "jsonrpc",
+    "description": "validation type coercion: float for integer rejected",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "float_for_integer_rejected",
+      "method": "user.update",
+      "params": {
+        "name": "Frank Martin",
+        "age": 25.5,
+        "active": true
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "age",
+          "constraint": "type",
+          "value": 25.5,
+          "details": "Expected type integer, got number"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_null_vs_missing_field",
+    "category": "jsonrpc",
+    "description": "validation type coercion: null vs missing field",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "null_vs_missing_field",
+      "method": "user.update",
+      "params": {
+        "name": "Eve Wilson",
+        "age": null,
+        "active": true
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "age",
+          "constraint": "type",
+          "value": null,
+          "details": "Expected type integer, got null"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_number_string_rejected",
+    "category": "jsonrpc",
+    "description": "validation type coercion: number string rejected",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "number_string_rejected",
+      "method": "user.update",
+      "params": {
+        "name": 123,
+        "age": 30,
+        "active": true
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "name",
+          "constraint": "type",
+          "value": 123,
+          "details": "Expected type string, got integer"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_number_zero_valid",
+    "category": "jsonrpc",
+    "description": "validation type coercion: number zero valid",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "number_zero_valid",
+      "method": "user.update",
+      "params": {
+        "name": "Grace Lee",
+        "age": 0,
+        "active": false
+      },
+      "expectedSuccess": true
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_object_as_array_rejected",
+    "category": "jsonrpc",
+    "description": "validation type coercion: object as array rejected",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "object_as_array_rejected",
+      "method": "user.metadata.save",
+      "params": {
+        "metadata": [
+          {
+            "key": "env",
+            "value": "prod"
+          }
+        ]
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "metadata",
+          "constraint": "type",
+          "value": [
+            {
+              "key": "env",
+              "value": "prod"
+            }
+          ],
+          "details": "Expected type object, got array"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_string_boolean_rejected",
+    "category": "jsonrpc",
+    "description": "validation type coercion: string boolean rejected",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "string_boolean_rejected",
+      "method": "user.update",
+      "params": {
+        "name": "Charlie Brown",
+        "age": 35,
+        "active": "true"
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "active",
+          "constraint": "type",
+          "value": "true",
+          "details": "Expected type boolean, got string"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_string_number_rejected",
+    "category": "jsonrpc",
+    "description": "validation type coercion: string number rejected",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "string_number_rejected",
+      "method": "user.update",
+      "params": {
+        "name": "Bob Smith",
+        "age": "25",
+        "active": true
+      },
+      "expectedSuccess": false,
+      "expectedError": {
+        "code": "-32602",
+        "message": "Invalid params",
+        "data": {
+          "fieldPath": "age",
+          "constraint": "type",
+          "value": "25",
+          "details": "Expected type integer, got string"
+        }
+      }
+    }
+  },
+  {
+    "id": "jsonrpc_validation_type_coercion_valid_types",
+    "category": "jsonrpc",
+    "description": "validation type coercion: valid types",
+    "pending": "The case describes a method and its schemas, and no server registers that method.",
+    "jsonrpc": {
+      "name": "valid_types",
+      "method": "user.update",
+      "params": {
+        "name": "Alice Johnson",
+        "age": 28,
+        "active": true
+      },
+      "expectedSuccess": true
+    }
+  }
+]

@@ -1,4 +1,4 @@
-"""Handlers for `testing_data/openrpc_schemas/user_service.json`: a service with one user."""
+"""Handlers for `specs/openrpc_schemas/user_service.json`: a service with one user."""
 
 # The methods have the signatures of the generated protocol, which documents them.
 # ruff: noqa: ARG002, D101, D102

@@ -1,0 +1,40 @@
+[
+  {
+    "id": "options_cors_preflight_request",
+    "category": "http_methods",
+    "description": "Tests OPTIONS method for CORS preflight",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "OPTIONS"
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/items/",
+        "headers": {
+          "Origin": "https://example.com",
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "Content-Type"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Max-Age": "86400"
+        }
+      }
+    },
+    "notes": "OPTIONS used for CORS preflight checks before actual request"
+  }
+]

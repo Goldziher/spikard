@@ -905,7 +905,7 @@ See [Generated code that does not run](#generated-code-that-does-not-run).
 ### Getting Help
 
 - **Documentation**: <https://goldziher.github.io/spikard/>
-- **Example schemas**: [`testing_data/schemas/`](https://github.com/Goldziher/spikard/tree/main/testing_data/schemas)
+- **Example schemas**: [`specs/schemas/`](https://github.com/Goldziher/spikard/tree/main/specs/schemas)
 - **Issues**: <https://github.com/Goldziher/spikard/issues>
 
 ## A project with generated code

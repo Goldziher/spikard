@@ -18,12 +18,12 @@ use tempfile::tempdir;
 
 const SKILL: &str = "plugin/.ai-rulez/skills/spikard";
 
-/// The schemas that the commands of the skill name, and the document in `testing_data/` that stands in for each.
+/// The schemas that the commands of the skill name, and the document in `specs/` that stands in for each.
 const SCHEMAS: [(&str, &str); 4] = [
-    ("api/openapi.yaml", "testing_data/schemas/todo-api.openapi.yaml"),
-    ("api/asyncapi.yaml", "testing_data/schemas/chat-service.asyncapi.yaml"),
-    ("api/openrpc.json", "testing_data/schemas/user-api.openrpc.json"),
-    ("proto/user.proto", "testing_data/schemas/user-service.proto"),
+    ("api/openapi.yaml", "specs/schemas/todo-api.openapi.yaml"),
+    ("api/asyncapi.yaml", "specs/schemas/chat-service.asyncapi.yaml"),
+    ("api/openrpc.json", "specs/schemas/user-api.openrpc.json"),
+    ("proto/user.proto", "specs/schemas/user-service.proto"),
 ];
 
 /// Fewer than this many commands or options means that the tests no longer find them.

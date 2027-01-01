@@ -68,7 +68,7 @@ gate, run `mise run test:all`. Validate the manifests with
 
 ### Benchmark results
 
-If the release publishes benchmark results, go through the checklist in `testing_data/bench/published/README.md` first.
+If the release publishes benchmark results, go through the checklist in `specs/bench/published/README.md` first.
 In particular, the commit of the run must contain "Pass request bodies as bytes and build host objects directly in
 bindings" and "Validate request bodies without cloning the instance". Then run:
 

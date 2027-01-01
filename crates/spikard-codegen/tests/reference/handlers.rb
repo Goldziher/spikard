@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The user's file of the project for testing_data/openapi_schemas/user_crud.yaml, with every operation
+# The user's file of the project for specs/openapi_schemas/user_crud.yaml, with every operation
 # implemented. The tests of the project have to pass with it.
 
 require_relative 'routes'

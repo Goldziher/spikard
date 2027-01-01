@@ -188,16 +188,16 @@ fn a_configuration_that_cannot_work_fails_the_router_build() {
 /// Send the request of each API key fixture to a router with the middleware of that fixture.
 #[tokio::test]
 async fn the_server_answers_the_api_key_fixtures() {
-    for (file, expected_status) in [
-        ("06_api_key_valid", StatusCode::OK),
-        ("07_api_key_invalid", StatusCode::UNAUTHORIZED),
-        ("08_api_key_missing", StatusCode::UNAUTHORIZED),
-        ("14_api_key_query_parameter", StatusCode::UNAUTHORIZED),
-        ("15_api_key_custom_header_name", StatusCode::OK),
-        ("16_api_key_rotation_old_key", StatusCode::OK),
-        ("19_api_key_query_parameter_opt_in", StatusCode::OK),
+    for (id, expected_status) in [
+        ("api_key_authentication_valid_key", StatusCode::OK),
+        ("api_key_authentication_invalid_key", StatusCode::UNAUTHORIZED),
+        ("api_key_authentication_missing_header", StatusCode::UNAUTHORIZED),
+        ("api_key_in_query_parameter", StatusCode::UNAUTHORIZED),
+        ("api_key_with_custom_header_name", StatusCode::OK),
+        ("api_key_rotation_old_key_still_valid", StatusCode::OK),
+        ("api_key_in_query_parameter_opt_in", StatusCode::OK),
     ] {
-        let fixture = load_fixture(&format!("testing_data/auth/{file}.json")).expect("fixture");
+        let fixture = load_fixture(&format!("fixtures/auth.json#{id}")).expect("fixture");
         let api_key: ApiKeyConfig =
             serde_json::from_value(fixture["handler"]["middleware"]["api_key_auth"].clone()).expect("api_key_auth");
         let route = Route {
@@ -220,11 +220,11 @@ async fn the_server_answers_the_api_key_fixtures() {
 
         let (status, _, body) = send(router, fixture["request"]["path"].as_str().expect("path"), &headers).await;
 
-        assert_eq!(status, expected_status, "{file}");
-        assert_eq!(expected["status_code"], expected_status.as_u16(), "{file}");
+        assert_eq!(status, expected_status, "{id}");
+        assert_eq!(expected["status_code"], expected_status.as_u16(), "{id}");
         if expected_status == StatusCode::UNAUTHORIZED {
             let body: Value = serde_json::from_str(&body).expect("a JSON body");
-            assert_eq!(body, expected["body"], "{file}");
+            assert_eq!(body, expected["body"], "{id}");
         }
     }
 }

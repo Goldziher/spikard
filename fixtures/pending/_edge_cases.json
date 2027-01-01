@@ -1,0 +1,216 @@
+[
+  {
+    "id": "20_null_byte_in_string",
+    "category": "edge_cases",
+    "description": "Null byte character in strings should be rejected for security",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/files",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "required": [
+            "filename"
+          ],
+          "properties": {
+            "filename": {
+              "type": "string",
+              "pattern": "^[^\\x00]+$"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/files",
+        "body": {
+          "filename": "file\u0000.txt"
+        }
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "string_pattern_mismatch",
+              "loc": [
+                "body",
+                "filename"
+              ],
+              "msg": "String should match pattern '^[^\\x00]+$'",
+              "input": "file\u0000.txt",
+              "ctx": {
+                "pattern": "^[^\\x00]+$"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "tags": [
+      "edge_cases",
+      "security",
+      "null_byte",
+      "validation",
+      "error"
+    ]
+  },
+  {
+    "id": "edge_cases_23_deeply_nested_json_limit",
+    "category": "edge_cases",
+    "description": "Extremely deeply nested JSON should be rejected to prevent DoS",
+    "pending": "fixtures/edge_cases.json has the active version, `23_deeply_nested_json_limit`, which lacks or contradicts what this case states in: handler.max_nesting_depth.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/data",
+        "method": "POST",
+        "body_schema": {
+          "type": "object"
+        },
+        "max_nesting_depth": 32
+      },
+      "request": {
+        "method": "POST",
+        "path": "/data",
+        "body": {
+          "nested": {
+            "nested": {
+              "nested": {
+                "nested": {
+                  "nested": {
+                    "nested": {
+                      "nested": {
+                        "nested": {
+                          "nested": {
+                            "nested": {
+                              "nested": {
+                                "nested": {
+                                  "nested": {
+                                    "nested": {
+                                      "nested": {
+                                        "nested": {
+                                          "nested": {
+                                            "nested": {
+                                              "nested": {
+                                                "nested": {
+                                                  "nested": {
+                                                    "nested": {
+                                                      "nested": {
+                                                        "nested": {
+                                                          "nested": {
+                                                            "nested": {
+                                                              "nested": {
+                                                                "nested": {
+                                                                  "nested": {
+                                                                    "nested": {
+                                                                      "nested": {
+                                                                        "nested": {
+                                                                          "nested": {
+                                                                            "nested": {
+                                                                              "nested": {
+                                                                                "nested": {
+                                                                                  "nested": {
+                                                                                    "nested": {
+                                                                                      "nested": {
+                                                                                        "nested": {
+                                                                                          "nested": {
+                                                                                            "nested": {
+                                                                                              "nested": {
+                                                                                                "nested": {
+                                                                                                  "nested": {
+                                                                                                    "nested": {
+                                                                                                      "nested": {
+                                                                                                        "nested": {
+                                                                                                          "nested": {
+                                                                                                            "value": "deep"
+                                                                                                          }
+                                                                                                        }
+                                                                                                      }
+                                                                                                    }
+                                                                                                  }
+                                                                                                }
+                                                                                              }
+                                                                                            }
+                                                                                          }
+                                                                                        }
+                                                                                      }
+                                                                                    }
+                                                                                  }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "expected_response": {
+        "status_code": 400,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/bad-request",
+          "title": "Bad Request",
+          "status": 400,
+          "detail": "Request body exceeds maximum nesting depth of 32",
+          "code": "bad_request"
+        }
+      }
+    },
+    "tags": [
+      "edge_cases",
+      "security",
+      "dos_prevention",
+      "nesting_depth",
+      "error"
+    ]
+  }
+]

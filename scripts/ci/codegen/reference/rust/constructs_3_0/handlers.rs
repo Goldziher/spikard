@@ -1,4 +1,4 @@
-//! Handlers for the Payments API of `testing_data/openapi_schemas`: every payment exists.
+//! Handlers for the Payments API of `specs/openapi_schemas`: every payment exists.
 
 use axum::http::StatusCode;
 use spikard::{App, AppError, HandlerError, HandlerResult, HttpResponse, RequestContext};

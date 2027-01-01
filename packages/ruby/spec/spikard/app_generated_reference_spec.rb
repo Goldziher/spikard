@@ -9,7 +9,7 @@ require "tmpdir"
 require_relative "../../lib/spikard"
 
 # The project that `spikard generate openapi` writes is the snapshot for
-# testing_data/openapi_schemas/user_crud.yaml. Its tests call the generated server through the
+# specs/openapi_schemas/user_crud.yaml. Its tests call the generated server through the
 # generated client.
 RSpec.describe Spikard::App do
   let(:directory) { Dir.mktmpdir }

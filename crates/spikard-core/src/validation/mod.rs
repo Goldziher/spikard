@@ -701,20 +701,30 @@ mod tests {
 
     #[test]
     fn errors_of_the_validation_fixtures_are_unchanged() {
-        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/validation_errors");
-        let mut rejected = 0;
-        for entry in std::fs::read_dir(directory).unwrap() {
-            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
-            let fixture: Value = serde_json::from_str(&text).unwrap();
-            let schema = &fixture["handler"]["body_schema"];
-            // The fixture with a malformed body has it as text; it fails before validation. ~keep
-            let body = &fixture["request"]["body"];
-            if schema.is_object() && body.is_object() {
-                assert_ne!(assert_same_errors(schema, body), 0, "accepted {}", fixture["name"]);
-                rejected += 1;
-            }
+        const REJECTED_BODIES: [&str; 11] = [
+            "body_field_type_error_string_for_float",
+            "missing_required_body_field",
+            "09_multiple_validation_errors",
+            "10_nested_error_path",
+            "invalid_datetime_format",
+            "multiple_validation_errors_2",
+            "nested_object_validation_error",
+            "array_min_items_constraint_violation",
+            "array_max_items_constraint_violation",
+            "array_item_validation_error",
+            "more_than_one_hundred_validation_errors",
+        ];
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/validation_errors.json");
+        let text = std::fs::read_to_string(path).unwrap();
+        let fixtures: Vec<Value> = serde_json::from_str(&text).unwrap();
+        for id in REJECTED_BODIES {
+            let fixture = fixtures.iter().find(|fixture| fixture["id"] == id);
+            let http = &fixture.unwrap_or_else(|| panic!("no fixture {id}"))["http"];
+            let schema = &http["handler"]["body_schema"];
+            let body = &http["request"]["body"];
+            assert!(schema.is_object() && body.is_object(), "{id} has no body to validate");
+            assert_ne!(assert_same_errors(schema, body), 0, "accepted {id}");
         }
-        assert_eq!(rejected, 11, "body fixtures in testing_data/validation_errors");
     }
 
     #[test]

@@ -71,7 +71,7 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-bench.yaml"
             apps:
-              - "testing_data/bench/**"
+              - "specs/bench/**"
               - "tools/benchmark-harness/**"
               - "e2e/bench/**"
               - "crates/**"

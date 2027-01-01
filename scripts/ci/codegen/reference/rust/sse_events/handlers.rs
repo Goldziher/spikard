@@ -1,4 +1,4 @@
-//! Handlers for `testing_data/asyncapi_schemas/sse_events.yaml`: every channel repeats one event.
+//! Handlers for `specs/asyncapi_schemas/sse_events.yaml`: every channel repeats one event.
 
 use serde_json::json;
 use spikard::{App, AppError, HandlerError, SseContext};

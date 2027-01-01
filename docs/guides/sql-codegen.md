@@ -180,7 +180,7 @@ Run the CLI:
 spikard generate sql users.sql --schema schema.sql --out ./out --lang python
 ```
 
-The files `expected_handlers.json`, `expected_openapi.json` and `expected_sidecar.json` in `testing_data/sql_handlers/` show the output for these queries. The sidecar that you generate also starts with the members `x-generated-by`, `x-generated-from` and `x-generated-files`.
+The files `expected_handlers.json`, `expected_openapi.json` and `expected_sidecar.json` in `specs/sql_handlers/` show the output for these queries. The sidecar that you generate also starts with the members `x-generated-by`, `x-generated-from` and `x-generated-files`.
 
 ## What the sidecar carries
 
@@ -247,4 +247,4 @@ The other subcommands of `spikard generate` write source code from a schema. `sq
 
 - [Code Generation guide](code-generation.md) — the other generators, and what happens to existing files.
 - [scythe documentation](https://github.com/Goldziher/scythe) — annotation reference for native scythe annotations (`@name`, `@returns`, `@param`, `@nullable`, etc.) and the type system.
-- `testing_data/sql_handlers/` in the Spikard repository — a schema and reference outputs.
+- `specs/sql_handlers/` in the Spikard repository — a schema and reference outputs.

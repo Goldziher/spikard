@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::app;
 
-const WORKLOADS: &str = include_str!("../../../../testing_data/bench/workloads.json");
+const WORKLOADS: &str = include_str!("../../../../specs/bench/workloads.json");
 const WORKLOAD_COUNT: usize = 19;
 /// More than the 256 bodies the server's form cache holds.
 const REQUESTS: u64 = 300;
