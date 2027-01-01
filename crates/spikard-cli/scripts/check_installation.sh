@@ -28,10 +28,11 @@ if [ "$reported" != "spikard $version" ]; then
 fi
 
 requests() {
-  printf '%s\n' \
-    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check-installation","version":"1"}}}' \
-    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-    '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+  # Each request names its MCP revision; there is no handshake.
+  meta='{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
+  printf '{"jsonrpc":"2.0","id":%s,"method":"%s","params":{"_meta":%s}}\n' \
+    1 server/discover "$meta" \
+    2 tools/list "$meta"
   # The server ends with its input, so the input stays open until the answer is there.
   waited=0
   while [ "$waited" -lt "$wait_seconds" ] && ! grep -q '"id":2' "$work/answers" 2>/dev/null; do

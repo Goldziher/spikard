@@ -72,6 +72,8 @@ tracing-subscriber.workspace = true
 assert_cmd = "2.2"
 predicates = "3.1"
 spikard-core.workspace = true
+# ~keep For its MCP revision only. Without a version, publishing leaves it out.
+spikard-http = { path = "../spikard-http" }
 
 [lints]
 workspace = true

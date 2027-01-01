@@ -63,3 +63,4 @@ Records 0025 to 0039 are the v1.0.0 design; start with [0025](adr/0025-define-th
 | [0046](adr/0046-count-the-c-smoke-test-with-the-go-and-csharp-suites-for-the-c-abi.md) | Count the C smoke test with the Go and C# suites for the C ABI | proposed | 2026-12-31 |
 | [0047](adr/0047-link-the-go-native-library-dynamically-only.md) | Link the Go native library dynamically only | accepted | 2026-12-31 |
 | [0048](adr/0048-restate-the-code-references-of-the-pre-1-0-decisions.md) | Restate the code references of the pre-1.0 decisions | accepted | 2026-12-31 |
+| [0049](adr/0049-serve-only-the-newest-mcp-protocol-revision.md) | Serve only the newest MCP protocol revision | accepted | 2027-01-01 |

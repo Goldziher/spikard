@@ -1,3 +1,5 @@
+//! Bodies of `application/x-www-form-urlencoded` for tests.
+
 use crate::TestingError;
 use serde_json::Value;
 
@@ -7,6 +9,9 @@ use serde_json::Value;
 // following; its `serde_json::Value` parameter has no ffi/swift bridge mapping. It was not
 // in the binding surface before the alef jump. `doc(hidden)` keeps it out of the bindings
 // while remaining callable from Rust tests. ~keep
+/// # Errors
+///
+/// Returns [`TestingError::FormEncoding`] when the object or the array cannot be encoded.
 #[doc(hidden)]
 pub fn encode_urlencoded_body(value: &Value) -> Result<Vec<u8>, TestingError> {
     match value {
@@ -16,7 +21,7 @@ pub fn encode_urlencoded_body(value: &Value) -> Result<Vec<u8>, TestingError> {
         Value::Number(num) => Ok(num.to_string().into_bytes()),
         Value::Object(_) | Value::Array(_) => {
             serde_qs::to_string(value)
-                .map(|encoded| encoded.into_bytes())
+                .map(String::into_bytes)
                 .map_err(|err| TestingError::FormEncoding {
                     reason: err.to_string(),
                 })

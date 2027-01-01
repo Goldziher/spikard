@@ -26,7 +26,7 @@ macro_rules! route_families {
             not(test),
             allow(dead_code, reason = "only a test names the families that have no entry in the table")
         )]
-        pub(crate) enum RouteFamily {
+        pub enum RouteFamily {
             $($(#[$doc])* $family,)+
         }
 
@@ -45,7 +45,7 @@ route_families! {
     StaticResponse,
     /// The JSON-RPC endpoint
     JsonRpc,
-    /// An OpenAPI, AsyncAPI or OpenRPC document, or a page that shows one
+    /// An `OpenAPI`, `AsyncAPI` or `OpenRPC` document, or a page that shows one
     Documentation,
     /// The liveness or the readiness endpoint, which every client reaches without credentials
     Health,
@@ -65,10 +65,10 @@ route_families! {
 
 /// The position of a route in its [`RouteTable`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct RouteId(usize);
+pub struct RouteId(usize);
 
 /// What answers the requests of a route, inside steps 1 to 8 of the pipeline.
-pub(crate) enum Endpoint {
+pub enum Endpoint {
     /// Steps 9 to 13 around a [`Handler`](crate::Handler)
     Handler(Arc<RouteRuntime>),
     /// A handshake that takes over the connection. Step 9 does not apply to it.
@@ -78,7 +78,7 @@ pub(crate) enum Endpoint {
 }
 
 /// One method of one path.
-pub(crate) struct RouteEntry {
+pub struct RouteEntry {
     #[cfg(test)]
     pub(crate) id: RouteId,
     pub(crate) family: RouteFamily,
@@ -91,7 +91,7 @@ pub(crate) struct RouteEntry {
 }
 
 /// A route that [`RouteTable::insert`] adds.
-pub(crate) struct NewRoute {
+pub struct NewRoute {
     pub(crate) family: RouteFamily,
     pub(crate) method: Option<Method>,
     pub(crate) template: String,
@@ -101,7 +101,7 @@ pub(crate) struct NewRoute {
 
 /// Every route of a server.
 #[derive(Default)]
-pub(crate) struct RouteTable {
+pub struct RouteTable {
     entries: Vec<RouteEntry>,
     attached: Vec<AxumRouter>,
     by_template: HashMap<Arc<str>, Vec<RouteId>>,
@@ -278,10 +278,9 @@ impl RouteTable {
 fn placeholder(template: &str, method: Option<&Method>, endpoint: &Endpoint) -> AxumRouter {
     let service = match endpoint {
         Endpoint::Upgrade(service) | Endpoint::Service(service) => service.clone(),
-        Endpoint::Handler(_) => match method.and_then(|method| MethodFilter::try_from(method.clone()).ok()) {
-            Some(filter) => on(filter, || async {}),
-            None => any(|| async {}),
-        },
+        Endpoint::Handler(_) => method
+            .and_then(|method| MethodFilter::try_from(method.clone()).ok())
+            .map_or_else(|| any(|| async {}), |filter| on(filter, || async {})),
     };
     AxumRouter::new().route(template, service)
 }
@@ -298,7 +297,7 @@ fn merge(router: AxumRouter, other: AxumRouter) -> Result<AxumRouter, String> {
 }
 
 /// The template of a path that the application registered: without type hints and with a leading `/`.
-pub(crate) fn template_of(path: &str) -> String {
+pub fn template_of(path: &str) -> String {
     let template = strip_type_hints(path);
     if template.starts_with('/') {
         template
@@ -308,12 +307,12 @@ pub(crate) fn template_of(path: &str) -> String {
 }
 
 /// The name of a method in an error message; `*` is any method.
-pub(crate) fn method_label(method: Option<&Method>) -> String {
+pub fn method_label(method: Option<&Method>) -> String {
     method.map_or("*", Method::as_str).to_string()
 }
 
 /// Why `template` cannot be a path, or `Ok`.
-pub(crate) fn check_template(template: &str) -> Result<(), String> {
+pub fn check_template(template: &str) -> Result<(), String> {
     TemplateShape::parse(template).map(drop)
 }
 
@@ -393,6 +392,7 @@ impl TemplateShape {
 
 #[cfg(test)]
 mod tests {
+    use super::super::layers::StepProbe;
     use super::super::policy::PolicyResolver;
     use super::*;
     use crate::ServerConfig;
@@ -431,7 +431,7 @@ mod tests {
             Arc::clone(&policy),
             None,
             &crate::MultipartConfig::default(),
-            Default::default(),
+            StepProbe::default(),
         );
         NewRoute {
             family: RouteFamily::User,
@@ -645,6 +645,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
     fn a_registered_path_loses_its_type_hints() {
         assert_eq!(template_of("/orders/{id:int}"), "/orders/{id}");
         assert_eq!(template_of("orders"), "/orders");

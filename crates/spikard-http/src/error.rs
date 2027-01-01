@@ -191,6 +191,7 @@ impl Error {
     /// assert!(!error.to_problem().to_json()?.contains("orders.db"));
     /// # Ok::<(), serde_json::Error>(())
     /// ```
+    #[must_use]
     pub fn internal(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Self {
         let source = error.into();
         Self::Internal {
@@ -238,6 +239,7 @@ impl Error {
     ///
     /// For a [`Problem`](Self::Problem), [`HandlerStatus`](Self::HandlerStatus) or
     /// [`CallFailed`](Self::CallFailed) that the registry does not have, this is the code that is closest to the status.
+    #[must_use]
     pub fn code(&self) -> ProblemCode {
         match self {
             Self::BadRequest { .. } | Self::MalformedBody { .. } => ProblemCode::BadRequest,
@@ -263,6 +265,7 @@ impl Error {
     }
 
     /// The HTTP status of the response.
+    #[must_use]
     pub fn status(&self) -> StatusCode {
         match self {
             Self::Problem(problem) => problem.status_code(),
@@ -274,6 +277,7 @@ impl Error {
     /// The document that the client receives.
     ///
     /// The detail of a failure on the server is a fixed text. The cause is only in the error itself.
+    #[must_use]
     pub fn to_problem(&self) -> ProblemDetails {
         let detail = match self {
             Self::Problem(problem) => return problem.as_ref().clone(),
@@ -541,10 +545,12 @@ fn general_code(status: StatusCode) -> Option<ProblemCode> {
 }
 
 fn closest_code(status: StatusCode) -> ProblemCode {
-    general_code(status).unwrap_or(if status.is_client_error() {
-        ProblemCode::BadRequest
-    } else {
-        ProblemCode::InternalServerError
+    general_code(status).unwrap_or_else(|| {
+        if status.is_client_error() {
+            ProblemCode::BadRequest
+        } else {
+            ProblemCode::InternalServerError
+        }
     })
 }
 

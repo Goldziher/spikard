@@ -31,7 +31,7 @@ static ORIGIN: Metadata<'static> = Metadata::new("spikard_http", Level::INFO, No
 ///
 /// It is empty if the router was built before the application installed a recorder.
 #[derive(Debug)]
-pub(crate) struct HttpMetrics(Option<Series>);
+pub struct HttpMetrics(Option<Series>);
 
 impl HttpMetrics {
     /// The rejections of each route in `routes` that has a rate limit start at zero.
@@ -85,7 +85,7 @@ impl HttpMetrics {
 
 /// Raises a gauge by one for as long as it lives.
 #[derive(Debug)]
-pub(crate) struct ActiveGauge(Option<Gauge>);
+pub struct ActiveGauge(Option<Gauge>);
 
 impl ActiveGauge {
     fn raise(gauge: Option<Gauge>) -> Self {
@@ -106,7 +106,7 @@ impl Drop for ActiveGauge {
 
 /// The metrics of one request, with its labels. Clones describe the same request.
 #[derive(Debug, Clone)]
-pub(crate) struct RequestMetrics(Option<Arc<Exchange>>);
+pub struct RequestMetrics(Option<Arc<Exchange>>);
 
 impl RequestMetrics {
     /// Count the bytes of the request body as the later steps read them.
@@ -153,7 +153,8 @@ impl RequestMetrics {
 struct KnownLength;
 
 /// Mark a response with a known length before it is compressed, because a compressed body has none.
-pub(crate) fn mark_known_length(mut response: Response) -> Response {
+#[must_use]
+pub fn mark_known_length(mut response: Response) -> Response {
     if has_known_length(&response) {
         response.extensions_mut().insert(KnownLength);
     }
@@ -168,7 +169,7 @@ fn has_known_length(response: &Response) -> bool {
 
 /// What kind of stream an [`ActiveStream`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum StreamKind {
+pub enum StreamKind {
     /// Server-sent events
     Sse,
     /// A WebSocket connection
@@ -203,7 +204,7 @@ impl StreamKind {
 
 /// Counts one stream as open for as long as it lives. The task of the stream owns it.
 #[derive(Debug)]
-pub(crate) struct ActiveStream {
+pub struct ActiveStream {
     _gauge: ActiveGauge,
 }
 

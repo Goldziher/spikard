@@ -9,7 +9,7 @@ use crate::{BackgroundTaskConfig, HealthConfig, SecurityHeadersConfig, SseConfig
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, FactoryDependency, ValueDependency};
 use std::time::Duration;
 
-/// Builder for ServerConfig
+/// Builder for `ServerConfig`
 ///
 /// Provides a fluent API for configuring a Spikard server with dependency injection support.
 ///
@@ -17,26 +17,27 @@ use std::time::Duration;
 ///
 /// The builder provides methods to register dependencies that will be injected into handlers:
 ///
-/// ```ignorerust
+/// ```
 /// use spikard_http::ServerConfig;
-/// use std::sync::Arc;
 ///
 /// let config = ServerConfig::builder()
 ///     .port(3000)
 ///     .provide_value("app_name", "MyApp".to_string())
 ///     .provide_value("max_connections", 100)
 ///     .build()?;
+/// # Ok::<(), spikard_http::ConfigError>(())
 /// ```
 ///
 /// For factory dependencies that create values on-demand:
 ///
-/// ```ignorerust
+/// ```
 /// use spikard_http::ServerConfig;
 ///
 /// let config = ServerConfig::builder()
 ///     .port(3000)
 ///     .provide_value("db_url", "postgresql://localhost/mydb".to_string())
 ///     .build()?;
+/// # Ok::<(), spikard_http::ConfigError>(())
 /// ```
 ///
 /// The `provide*` methods do not fail. The builder keeps the first registration error, such as a
@@ -51,26 +52,42 @@ pub struct ServerConfigBuilder {
     dependency_error: Option<DependencyError>,
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl ServerConfigBuilder {
     /// Set the host address to bind to
+    #[must_use]
     pub fn host(mut self, host: impl Into<String>) -> Self {
         self.config.host = host.into();
         self
     }
 
     /// Set the port to bind to
+    #[must_use]
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
     pub fn port(mut self, port: u16) -> Self {
         self.config.port = port;
         self
     }
 
     /// Set the number of Tokio runtime worker threads
+    #[must_use]
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
     pub fn workers(mut self, workers: usize) -> Self {
         self.config.workers = workers;
         self
     }
 
     /// Enable or disable request ID generation and propagation
+    #[must_use]
     pub fn enable_request_id(mut self, enable: bool) -> Self {
         self.config.enable_request_id = enable;
         self
@@ -78,6 +95,7 @@ impl ServerConfigBuilder {
 
     /// Set the liveness and readiness endpoints; `None` turns them off
     #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
     pub fn health(mut self, health: Option<HealthConfig>) -> Self {
         self.config.health = health;
         self
@@ -85,6 +103,7 @@ impl ServerConfigBuilder {
 
     /// Set the request headers that the span of a request shows; see [`ServerConfig::recorded_headers`]
     #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
     pub fn recorded_headers(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.config.recorded_headers = names.into_iter().map(Into::into).collect();
         self
@@ -95,6 +114,7 @@ impl ServerConfigBuilder {
     /// The router builder rejects a value that cannot be sent, such as a `frame_ancestors` source
     /// with a space.
     #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
     pub fn security_headers(mut self, security_headers: SecurityHeadersConfig) -> Self {
         self.config.security_headers = security_headers;
         self
@@ -102,6 +122,7 @@ impl ServerConfigBuilder {
 
     /// Set the settings of the WebSocket routes that have none of their own
     #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
     pub fn websocket(mut self, websocket: WebSocketConfig) -> Self {
         self.config.websocket = websocket;
         self
@@ -109,132 +130,158 @@ impl ServerConfigBuilder {
 
     /// Set the settings of the routes that send server-sent events and have none of their own
     #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
     pub fn sse(mut self, sse: SseConfig) -> Self {
         self.config.sse = sse;
         self
     }
 
     /// Set the maximum request body size in bytes. `None` is the default of 1 MiB, `Some(0)` turns the limit off
+    #[must_use]
     pub fn max_body_size(mut self, size: Option<usize>) -> Self {
         self.config.max_body_size = size;
         self
     }
 
     /// Set the limits for `multipart/form-data` bodies
+    #[must_use]
     pub fn multipart(mut self, multipart: MultipartConfig) -> Self {
         self.config.multipart = multipart;
         self
     }
 
     /// Set the time a client has to send the head of a request
+    #[must_use]
     pub fn header_read_timeout(mut self, timeout: Duration) -> Self {
         self.config.header_read_timeout_ms = Some(limit_in_millis(timeout));
         self
     }
 
     /// Let a client take any time to send the head of a request
+    #[must_use]
     pub fn no_header_read_timeout(mut self) -> Self {
         self.config.header_read_timeout_ms = Some(0);
         self
     }
 
     /// Set the time from the request to the head of the response
+    #[must_use]
     pub fn response_headers_timeout(mut self, timeout: Duration) -> Self {
         self.config.response_headers_timeout_ms = Some(limit_in_millis(timeout));
         self
     }
 
     /// Let a handler take any time
+    #[must_use]
     pub fn no_response_headers_timeout(mut self) -> Self {
         self.config.response_headers_timeout_ms = Some(0);
         self
     }
 
     /// Set the time that a stream or a WebSocket connection may stay silent
+    #[must_use]
     pub fn stream_idle_timeout(mut self, timeout: Duration) -> Self {
         self.config.stream_idle_timeout_ms = Some(limit_in_millis(timeout));
         self
     }
 
     /// Let a stream or a WebSocket connection stay silent for any time
+    #[must_use]
     pub fn no_stream_idle_timeout(mut self) -> Self {
         self.config.stream_idle_timeout_ms = Some(0);
         self
     }
 
     /// Set the maximum number of open connections (default: 20000); 0 is no limit
+    #[must_use]
     pub fn max_connections(mut self, connections: u32) -> Self {
         self.config.max_connections = Some(connections);
         self
     }
 
     /// Set compression configuration
+    #[must_use]
     pub fn compression(mut self, compression: Option<CompressionConfig>) -> Self {
         self.config.compression = compression;
         self
     }
 
     /// Set rate limiting configuration
+    #[must_use]
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
     pub fn rate_limit(mut self, rate_limit: Option<RateLimitConfig>) -> Self {
         self.config.rate_limit = rate_limit;
         self
     }
 
     /// Set the reverse proxies whose `X-Forwarded-For` header is trusted: IP addresses or CIDR blocks
+    #[must_use]
     pub fn trusted_proxies(mut self, proxies: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.config.trusted_proxies = proxies.into_iter().map(Into::into).collect();
         self
     }
 
     /// Set JWT authentication configuration
+    #[must_use]
     pub fn jwt_auth(mut self, jwt_auth: Option<JwtConfig>) -> Self {
         self.config.jwt_auth = jwt_auth;
         self
     }
 
     /// Set API key authentication configuration
+    #[must_use]
     pub fn api_key_auth(mut self, api_key_auth: Option<ApiKeyConfig>) -> Self {
         self.config.api_key_auth = api_key_auth;
         self
     }
 
     /// Set the paths that need no credentials of the server; see [`ServerConfig::public_routes`]
+    #[must_use]
     pub fn public_routes(mut self, paths: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.config.public_routes = paths.into_iter().map(Into::into).collect();
         self
     }
 
     /// Add static file serving configuration
+    #[must_use]
     pub fn static_files(mut self, static_files: Vec<StaticFilesConfig>) -> Self {
         self.config.static_files = static_files;
         self
     }
 
     /// Add a single static file serving configuration
+    #[must_use]
     pub fn add_static_files(mut self, static_file: StaticFilesConfig) -> Self {
         self.config.static_files.push(static_file);
         self
     }
 
     /// Set the time from the stop of the server to its end
+    #[must_use]
     pub fn shutdown_timeout(mut self, timeout: Duration) -> Self {
         self.config.shutdown_timeout_ms = Some(limit_in_millis(timeout));
         self
     }
 
     /// Wait for the last connection and the last background task, whatever time they take
+    #[must_use]
     pub fn no_shutdown_timeout(mut self) -> Self {
         self.config.shutdown_timeout_ms = Some(0);
         self
     }
 
     /// Set the time for which the server still accepts connections after it was stopped
+    #[must_use]
     pub fn stop_accept_window(mut self, window: Duration) -> Self {
         self.config.stop_accept_window_ms = Some(millis(window));
         self
     }
 
     /// Choose whether SIGINT and SIGTERM stop the server
+    #[must_use]
     pub fn handle_signals(mut self, enable: bool) -> Self {
         self.config.handle_signals = enable;
         self
@@ -242,24 +289,32 @@ impl ServerConfigBuilder {
 
     /// Choose whether the client receives the cause of a failure of the server; see
     /// [`ServerConfig::expose_error_details`]
+    #[must_use]
     pub fn expose_error_details(mut self, enable: bool) -> Self {
         self.config.expose_error_details = enable;
         self
     }
 
     /// Choose what happens to a response that does not match its schema
+    #[must_use]
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
     pub fn response_validation(mut self, mode: ResponseValidationMode) -> Self {
         self.config.response_validation = mode;
         self
     }
 
-    /// Set AsyncAPI HTTP endpoint configuration
+    /// Set `AsyncAPI` HTTP endpoint configuration
+    #[must_use]
     pub fn asyncapi(mut self, asyncapi: Option<crate::asyncapi::AsyncApiConfig>) -> Self {
         self.config.asyncapi = asyncapi;
         self
     }
 
-    /// Register an AsyncAPI spec and enable the /asyncapi.json endpoint
+    /// Register an `AsyncAPI` spec and enable the /asyncapi.json endpoint
+    #[must_use]
     pub fn with_asyncapi_spec(mut self, spec: serde_json::Value) -> Self {
         let config = crate::asyncapi::AsyncApiConfig {
             enabled: true,
@@ -270,19 +325,22 @@ impl ServerConfigBuilder {
         self
     }
 
-    /// Set OpenAPI documentation configuration
+    /// Set `OpenAPI` documentation configuration
+    #[must_use]
     pub fn openapi(mut self, openapi: Option<crate::openapi::OpenApiConfig>) -> Self {
         self.config.openapi = openapi;
         self
     }
 
     /// Set JSON-RPC configuration
+    #[must_use]
     pub fn jsonrpc(mut self, jsonrpc: Option<crate::jsonrpc::JsonRpcConfig>) -> Self {
         self.config.jsonrpc = jsonrpc;
         self
     }
 
     /// Set lifecycle hooks for request/response processing
+    #[must_use]
     pub fn lifecycle_hooks(mut self, hooks: Option<std::sync::Arc<LifecycleHooks>>) -> Self {
         self.config.lifecycle_hooks = hooks;
         self
@@ -290,6 +348,7 @@ impl ServerConfigBuilder {
 
     /// Set background task executor configuration
     #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
     pub fn background_tasks(mut self, config: BackgroundTaskConfig) -> Self {
         self.config.background_tasks = config;
         self
@@ -302,7 +361,7 @@ impl ServerConfigBuilder {
     ///
     /// # Example
     ///
-    /// ```ignorerust
+    /// ```
     /// use spikard_http::ServerConfig;
     ///
     /// let config = ServerConfig::builder()
@@ -310,6 +369,7 @@ impl ServerConfigBuilder {
     ///     .provide_value("version", "1.0.0".to_string())
     ///     .provide_value("max_connections", 100)
     ///     .build()?;
+    /// # Ok::<(), spikard_http::ConfigError>(())
     /// ```
     #[must_use]
     pub fn provide_value<T: Clone + Send + Sync + 'static>(self, key: impl Into<String>, value: T) -> Self {
@@ -336,20 +396,24 @@ impl ServerConfigBuilder {
     ///
     /// # Example
     ///
-    /// ```ignorerust
+    /// ```
     /// use spikard_http::{DependencyError, ServerConfig};
-    /// use std::sync::Arc;
     ///
     /// let config = ServerConfig::builder()
     ///     .provide_value("db_url", "postgresql://localhost/mydb".to_string())
-    ///     .provide_factory("db_pool", |resolved| async move {
-    ///         let url: Arc<String> = resolved.get("db_url").ok_or_else(|| DependencyError::NotFound {
-    ///             key: "db_url".to_string(),
-    ///         })?;
-    ///         // Create database pool...
-    ///         Ok(format!("Pool: {}", url))
+    ///     .provide_factory("db_pool", |resolved| {
+    ///         // Take what the future needs before it: the future cannot borrow `resolved`
+    ///         let url = resolved.get::<String>("db_url");
+    ///         async move {
+    ///             let url = url.ok_or_else(|| DependencyError::NotFound {
+    ///                 key: "db_url".to_string(),
+    ///             })?;
+    ///             // Create database pool...
+    ///             Ok::<_, DependencyError>(format!("Pool: {url}"))
+    ///         }
     ///     })
     ///     .build()?;
+    /// # Ok::<(), spikard_http::ConfigError>(())
     /// ```
     #[must_use]
     pub fn provide_factory<F, Fut, T>(mut self, key: impl Into<String>, factory: F) -> Self
@@ -393,9 +457,9 @@ impl ServerConfigBuilder {
     ///
     /// # Example
     ///
-    /// ```ignorerust
-    /// use spikard_http::ServerConfig;
+    /// ```
     /// use spikard_core::di::ValueDependency;
+    /// use spikard_http::ServerConfig;
     /// use std::sync::Arc;
     ///
     /// let dep = ValueDependency::new("custom", "value".to_string());
@@ -403,6 +467,7 @@ impl ServerConfigBuilder {
     /// let config = ServerConfig::builder()
     ///     .provide(Arc::new(dep))
     ///     .build()?;
+    /// # Ok::<(), spikard_http::ConfigError>(())
     /// ```
     #[must_use]
     pub fn provide(self, dependency: std::sync::Arc<dyn Dependency>) -> Self {
@@ -423,7 +488,7 @@ impl ServerConfigBuilder {
         }
     }
 
-    /// Build the ServerConfig
+    /// Build the `ServerConfig`
     ///
     /// # Errors
     ///

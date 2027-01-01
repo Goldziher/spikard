@@ -118,14 +118,19 @@ client names the one it speaks. The supported revision is `2026-07-28`. It is th
 `spikard_http::mcp::PROTOCOL_REVISION`, pinned by
 [ADR 0031](../adr/0031-expose-every-spikard-app-to-agents-through-mcp-and-tool-schemas.md).
 
-| Spikard | Newest supported revision |
+| Spikard | Supported revision |
 | --- | --- |
 | 1.0 | `2026-07-28` |
 
+Only one revision is served: the newest that Spikard supports. There is no support for earlier revisions, and none
+for their `initialize` handshake.
+
 ### Upgrades
 
-- A newer revision is adopted in a minor or major release, never in a patch release. The table above gets a row, and
-  the [changelog](../changelog.md) an entry.
+- A newer revision is adopted in a minor or major release, never in a patch release. It replaces the one before: a
+  client that speaks only the old revision is no longer served. The table above gets a row, and the
+  [changelog](../changelog.md) an entry. This removal is not a breaking change in the sense of the
+  [covered surfaces](#covered-surfaces).
 - If the new revision changes the input or output schema of a tool, that entry says so. A change that breaks a client
   of a tool needs a major release, like every break of a [covered surface](#covered-surfaces).
 
@@ -135,17 +140,15 @@ The MCP server of the CLI, `spikard mcp`, answers a client as follows:
 
 | The client names | Outcome |
 | --- | --- |
-| `2024-11-05`, `2025-03-26`, `2025-06-18` or `2025-11-25` in `initialize` | The server answers with the same revision. |
-| `2026-07-28` in the `_meta` of a request | The server serves the request. Its discovery answer lists the revision. |
-| A newer revision in the `_meta` of a request | Error `-32022`. Its `data.supported` lists the revisions of the server. |
-| A newer revision in `initialize` | The server answers with `2025-11-25`, the newest revision that has this handshake. |
+| `2026-07-28` in the `_meta` of a request | The server serves the request. Its discovery answer lists only this revision. |
+| Another revision in the `_meta` of a request | Error `-32022`. Its `data.supported` is `["2026-07-28"]`. |
+| Any revision in `initialize` | The same error. Over stdio, the server then stops if the handshake was its first message. |
 
-The policy covers the newest supported revision only. `spikard mcp` also answers the earlier revisions in the table
-today, without a guarantee: a release that adopts a newer revision can remove them, and that is not a breaking change.
+Over HTTP, a request also names its revision in the `MCP-Protocol-Version` header, and there are no sessions.
 
-Applications cannot serve MCP yet ([#322](https://github.com/Goldziher/spikard/issues/322) tracks it). Whether their
-endpoint also answers the handshake of the previous revision is decided when it is implemented, and recorded in an
-amendment to ADR 0031.
+Applications cannot serve MCP yet ([#322](https://github.com/Goldziher/spikard/issues/322) tracks it). Their
+endpoint will serve only the same revision, as
+[ADR 0049](../adr/0049-serve-only-the-newest-mcp-protocol-revision.md) records.
 
 ## Deprecation
 

@@ -4,6 +4,9 @@
 //! smallest Spikard server, and every other benchmark changes one setting of that server. The request and the
 //! reply are the same in all of them. `mise run bench:micro` prints what each adds to the first two.
 //!
+//! `stack/no_middleware` is also the build without hooks: it sets no `lifecycle_hooks`, where
+//! `stack/hooks_not_registered` sets an empty set of them. The run says whether the two are within noise.
+//!
 //! Each `Case` checks that its middleware runs, and that no other one that marks the response does. The rate
 //! limiter is checked on a router that differs from the timed one only in its burst.
 

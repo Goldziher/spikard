@@ -31,26 +31,22 @@ use tonic::Status;
 ///
 /// # Example: Rate-limited streaming
 ///
-/// ```ignore
-/// use spikard_http::grpc::streaming::MessageStream;
+/// ```
 /// use bytes::Bytes;
-/// use std::pin::Pin;
+/// use futures_util::stream::{self, StreamExt};
+/// use spikard_http::grpc::MessageStream;
 /// use std::time::Duration;
 /// use tokio::time::sleep;
-/// use futures_util::stream::{self, StreamExt};
 ///
 /// // Handler that sends 1000 messages with rate limiting
 /// fn create_rate_limited_stream() -> MessageStream {
-///     let messages = (0..1000).map(|i| {
-///         Ok(Bytes::from(format!("message_{}", i)))
-///     });
+///     let messages = (0..1000).map(|i| Ok(Bytes::from(format!("message_{i}"))));
 ///
 ///     // Stream with delay between messages to avoid overwhelming the client
-///     let stream = stream::iter(messages)
-///         .then(|msg| async {
-///             sleep(Duration::from_millis(1)).await;  // 1ms between messages
-///             msg
-///         });
+///     let stream = stream::iter(messages).then(|message| async {
+///         sleep(Duration::from_millis(1)).await; // 1ms between messages
+///         message
+///     });
 ///
 ///     Box::pin(stream)
 /// }
@@ -83,15 +79,6 @@ pub struct StreamingRequest {
 /// Helper to create a single-message stream
 ///
 /// Useful for converting unary responses to streaming responses.
-///
-/// # Example
-///
-/// ```ignore
-/// use spikard_http::grpc::streaming::single_message_stream;
-/// use bytes::Bytes;
-///
-/// let stream = single_message_stream(Bytes::from("response"));
-/// ```
 pub fn single_message_stream(message: Bytes) -> MessageStream {
     Box::pin(futures_util::stream::once(async move { Ok(message) }))
 }
@@ -189,7 +176,7 @@ mod tests {
 
         let mut count = 0;
         while let Some(item) = limited.next().await {
-            assert!(item.is_ok(), "expected Ok but got error: {:?}", item);
+            assert!(item.is_ok(), "expected Ok but got error: {item:?}");
             count += 1;
         }
         assert_eq!(count, 4, "all four messages should pass through when limit is None");
@@ -202,7 +189,7 @@ mod tests {
 
         let mut count = 0;
         while let Some(item) = limited.next().await {
-            assert!(item.is_ok(), "expected Ok but got error: {:?}", item);
+            assert!(item.is_ok(), "expected Ok but got error: {item:?}");
             count += 1;
         }
         assert_eq!(count, 4, "all four messages should pass when limit == total size");

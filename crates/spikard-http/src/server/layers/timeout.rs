@@ -12,7 +12,7 @@ use axum::response::Response;
 /// Records [`Step::Timeout`]. The time covers the arrival of the request body, and does not
 /// cover the response body, so a stream is not cut off. `policy.stream_idle_timeout` limits the silence of the stream,
 /// and the time for which the client may take no data.
-pub(crate) async fn enforce(State(state): State<LayerState>, request: Request, next: Next) -> Response {
+pub async fn enforce(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::Timeout);
     let policy = state.policy_of(request.extensions());
     if let Some(limit) = request.extensions().get::<WriteLimit>() {

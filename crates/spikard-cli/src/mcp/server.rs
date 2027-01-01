@@ -1,7 +1,7 @@
 //! MCP adapter of the operations: every tool parses a request, runs one operation and returns its result.
 
 use super::contract::{Parameters, ToolError, output_schema};
-use super::roots;
+use super::roots::{self, ClientRoot};
 use crate::operations::{
     self, DoctorReport, DoctorRequest, ErrorExplanation, ExplainErrorRequest, FeatureSummary, FeaturesRequest,
     GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
@@ -10,19 +10,29 @@ use crate::operations::{
 };
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
-    handler::server::{router::tool::ToolRouter, wrapper::Json},
-    model::{
-        ErrorData, Implementation, InitializeResult, ProtocolVersion, ServerCapabilities, ServerConfig, ToolsCapability,
+    handler::server::{
+        router::tool::ToolRouter,
+        tool::{IntoCallToolResult, ToolCallContext},
+        wrapper::Json,
     },
-    service::NotificationContext,
+    model::{
+        CallToolRequestParams, CallToolResponse, ErrorData, Implementation, InitializeResult, ProtocolVersion,
+        ServerCapabilities, ServerConfig, ToolsCapability,
+    },
+    service::RequestContext,
     tool, tool_handler, tool_router,
     transport::stdio,
 };
 
-use crate::workspace::{Workspace, WorkspaceError};
+use crate::workspace::Workspace;
 use std::borrow::Cow;
 use std::sync::Arc;
-use tokio::sync::{Notify, watch};
+
+/// The only revision that the server answers: `spikard_http::mcp::PROTOCOL_REVISION`, which a test holds equal.
+const SUPPORTED_REVISIONS: &[ProtocolVersion] = &[ProtocolVersion::V_2026_07_28];
+
+/// Tools that neither read nor write the project, so a call of one needs no project root.
+const TOOLS_WITHOUT_ROOT: [&str; 2] = ["explain_error", "get_features"];
 
 /// Tools that change the disk although their annotation says they are not destructive, with the reason.
 #[cfg(test)]
@@ -34,10 +44,6 @@ const NOT_DESTRUCTIVE: [(&str, &str); 1] = [(
 /// Why the MCP server could not start or stopped.
 #[derive(Debug, thiserror::Error)]
 pub enum McpServerError {
-    /// Neither the caller nor the client names a project root
-    #[error(transparent)]
-    Workspace(#[from] WorkspaceError),
-
     /// The transport failed
     #[error(transparent)]
     Transport(Box<dyn std::error::Error + Send + Sync>),
@@ -51,27 +57,28 @@ impl McpServerError {
 
 /// MCP server for Spikard's codegen-first workflows.
 ///
-/// Every path of a tool call is resolved below one project root. The caller sets it, or the client does
-/// after the handshake. Until then, tool calls that need it wait.
+/// It serves one protocol revision, 2026-07-28. An `initialize` request, which only earlier revisions have, is
+/// answered with the error for an unsupported version.
+///
+/// Every path of a tool call is resolved below one project root. The caller sets it. Without one, the server asks
+/// the client for its roots on every tool call that needs it.
 #[derive(Clone)]
 pub struct SpikardMcp {
     tool_router: ToolRouter<Self>,
-    workspace: watch::Receiver<Option<Arc<Workspace>>>,
-    initialized: Arc<Notify>,
+    workspace: Option<Arc<Workspace>>,
 }
 
 impl SpikardMcp {
     /// Create a server for the project in `workspace`.
     #[must_use]
     pub fn new(workspace: Workspace) -> Self {
-        Self::reading(watch::channel(Some(Arc::new(workspace))).1)
+        Self::with(Some(Arc::new(workspace)))
     }
 
-    fn reading(workspace: watch::Receiver<Option<Arc<Workspace>>>) -> Self {
+    fn with(workspace: Option<Arc<Workspace>>) -> Self {
         Self {
             tool_router: Self::tool_router(),
             workspace,
-            initialized: Arc::new(Notify::new()),
         }
     }
 
@@ -85,11 +92,7 @@ impl SpikardMcp {
         let workspace = self
             .workspace
             .clone()
-            .wait_for(Option::is_some)
-            .await
-            .ok()
-            .and_then(|workspace| workspace.clone())
-            .ok_or_else(|| server_fault("the server stopped before it had a project root"))?;
+            .ok_or_else(|| server_fault("the tool ran without a project root"))?;
         tokio::task::spawn_blocking(move || operation(&workspace))
             .await
             .map_err(|error| {
@@ -343,14 +346,33 @@ impl SpikardMcp {
 
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for SpikardMcp {
-    async fn on_initialized(&self, _context: NotificationContext<RoleServer>) {
-        tracing::info!("client initialized");
-        self.initialized.notify_one();
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let name = request.name.as_ref();
+        if self.workspace.is_some() || TOOLS_WITHOUT_ROOT.contains(&name) || !self.tool_router.has_route(name) {
+            let call = ToolCallContext::new(self, request, context);
+            return self.tool_router.call(call).await;
+        }
+        let capabilities = context.client_capabilities();
+        let root = roots::workspace_of_client(request.input_responses.as_ref(), capabilities.as_ref());
+        match root {
+            Ok(ClientRoot::Named(workspace)) => {
+                let server = Self::with(Some(Arc::new(workspace)));
+                let call = ToolCallContext::new(&server, request, context);
+                server.tool_router.call(call).await
+            }
+            Ok(ClientRoot::Ask(input_required)) => Ok(input_required.into()),
+            Err(error) => error.into_call_tool_result(),
+        }
     }
 
-    /// Stops at the pinned revision, so that an update of rmcp cannot add a newer one.
+    /// Only the pinned revision. rmcp refuses every other one, and `initialize` with it, with the error for an
+    /// unsupported version, which names this list.
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
-        Cow::Borrowed(ProtocolVersion::known_up_to(&ProtocolVersion::V_2026_07_28))
+        Cow::Borrowed(SUPPORTED_REVISIONS)
     }
 
     fn get_info(&self) -> ServerConfig {
@@ -378,19 +400,11 @@ impl ServerHandler for SpikardMcp {
 ///
 /// # Errors
 ///
-/// Returns an error if there is no project root, or if the transport cannot start or fails while serving.
+/// Returns an error if the transport cannot start or fails while serving.
 #[allow(clippy::significant_drop_tightening, reason = "`waiting` consumes the service")]
 pub async fn start_mcp_server(workspace: Option<Workspace>) -> Result<(), McpServerError> {
-    let (sender, receiver) = watch::channel(workspace.map(Arc::new));
-    let server = SpikardMcp::reading(receiver);
-    let initialized = Arc::clone(&server.initialized);
+    let server = SpikardMcp::with(workspace.map(Arc::new));
     let service = server.serve(stdio()).await.map_err(McpServerError::transport)?;
-
-    if sender.borrow().is_none() {
-        let workspace = roots::workspace_of_client(service.peer(), &initialized).await?;
-        tracing::info!(root = %workspace.root().display(), "using the project root of the client");
-        sender.send_replace(Some(Arc::new(workspace)));
-    }
     service.waiting().await.map_err(McpServerError::transport)?;
     Ok(())
 }
@@ -414,6 +428,25 @@ mod tests {
 
         assert_eq!(names, operations);
         assert_eq!(tools.len(), operations::OPERATIONS.len());
+    }
+
+    #[test]
+    fn only_the_pinned_revision_is_supported() {
+        let supported: Vec<String> = server()
+            .supported_protocol_versions()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+
+        assert_eq!(supported, [spikard_http::mcp::PROTOCOL_REVISION]);
+    }
+
+    #[test]
+    fn tools_without_a_root_are_tools() {
+        let router = SpikardMcp::tool_router();
+        for tool in TOOLS_WITHOUT_ROOT {
+            assert!(router.has_route(tool), "{tool}");
+        }
     }
 
     #[test]

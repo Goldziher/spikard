@@ -35,7 +35,7 @@ use tracing::{Instrument, Span, info_span};
 const MAX_CONCURRENT_CALLS: usize = 8;
 
 /// Finds the route of each JSON-RPC method and calls it.
-pub(crate) struct JsonRpcDispatcher {
+pub struct JsonRpcDispatcher {
     /// The routes of the table that have a method, by its name. The request schema of each is the one for `params`.
     methods: BTreeMap<String, Arc<RouteRuntime>>,
     enable_batch: bool,
