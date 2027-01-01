@@ -67,6 +67,17 @@ class HttpRequestTest {
     }
 
     @Test
+    fun `exposes the validated parameters with their types`() {
+        val validated =
+            HttpRequest.parse("""{"validated_params": {"limit": 10, "active": true, "tags": ["x"], "note": null}}""")
+        assertEquals(
+            mapOf("limit" to 10, "active" to true, "tags" to listOf("x"), "note" to null),
+            validated.validatedParams,
+        )
+        assertEquals(emptyMap(), request.validatedParams)
+    }
+
+    @Test
     fun `reports a missing body`() {
         val empty = HttpRequest.parse("""{"body": null}""")
         assertEquals("request body", assertThrows<RequestValueException> { empty.body<User>() }.location)
