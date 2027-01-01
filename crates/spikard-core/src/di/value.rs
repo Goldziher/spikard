@@ -25,18 +25,18 @@ use std::sync::Arc;
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use spikard_core::di::{Dependency, ValueDependency};
+/// ```
 /// use spikard_core::RequestData;
+/// use spikard_core::di::{Dependency, ResolvedDependencies, ValueDependency};
 /// use std::sync::Arc;
 ///
 /// # tokio_test::block_on(async {
 /// // Create a value dependency with a configuration string
-/// let config = ValueDependency::new("database_url", "postgresql://localhost/mydb");
+/// let config = ValueDependency::new("database_url", "postgresql://localhost/mydb".to_string());
 ///
 /// // Resolve it (returns the same value every time)
 /// let request = RequestData::default();
-/// let resolved = spikard_core::di::ResolvedDependencies::new();
+/// let resolved = ResolvedDependencies::new();
 ///
 /// let result = config.resolve(&request, &resolved).await.unwrap();
 /// let value: Arc<String> = result.downcast().unwrap();
@@ -59,7 +59,7 @@ impl<T: Clone + Send + Sync + 'static> ValueDependency<T> {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::ValueDependency;
     ///
     /// // Simple value

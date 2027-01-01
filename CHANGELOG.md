@@ -7,6 +7,10 @@ before you upgrade: each entry links its section of a
 [migration guide](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/). Internal holds what changes nothing for
 users, such as build, test and generator work. Older releases keep the form they were published in.
 
+A release that changes the [MCP protocol revision](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision)
+has a line for it, under Changed, or under Breaking if a client can break:
+`MCP protocol revision: <old> to <new>. Tool schemas: unchanged, or what changed.`
+
 Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -14,6 +18,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Breaking
 
+- MCP protocol revision: every revision that `rmcp` knows (`2024-11-05` to `2025-11-25`) to `2026-07-28` only. Tool schemas: unchanged. `spikard mcp` refuses an `initialize` handshake and every earlier revision with error `-32022`, over stdio and HTTP, and HTTP has no sessions. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-protocol-revision))
+- `spikard mcp` over stdio without a project root starts for every client. It asks a client with MCP roots for them during a tool call, and a call from a client without them fails with `no_project_root`; before, such a server did not start. `McpServerError::Workspace` is gone. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-project-root))
 - Rust: no public function of `spikard`, `spikard-core` or `spikard-http` returns a `String` as its error. `Method::from_str`, route building, schema compilation, the OpenAPI, AsyncAPI and testing helpers, `RouterBuilder`, `validate_jsonrpc_method_name` and the closure of `provide_factory` have typed errors. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-types))
 - `spikard generate graphql` names its file after `--target`: `types`, `resolvers` or `schema`. Only `all` and `rbs` still write `graphql_schema`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-file-names))
 - `spikard generate jsonrpc` writes an RFC 9457 problem document with a registered `code` as the `data` of every error that the dispatcher makes, and the `-32602` document lists what failed in `errors`. The generated Rust code needs `tracing` among the dependencies of your crate, and logs a result that cannot be serialized. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#json-rpc-error-data))
@@ -183,6 +189,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 ### Added
 
 - Kotlin: `HttpRequest.validatedParams` holds the parameters that the parameter schema of a route declares, converted to their declared types.
+- MCP protocol revision 2026-07-28 is pinned: `spikard_http::mcp::PROTOCOL_REVISION` names it. The [stability policy](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision) states how it changes ([#371](https://github.com/Goldziher/spikard/issues/371)).
 - `spikard init --lang ruby` now writes a `Steepfile` that loads the gem's RBS signatures.
 - Rust: `spikard::head` and `spikard::options` build HEAD and OPTIONS routes, like `spikard::get`.
 - C#: `Request` has a public constructor that takes a method, a path and optionally a route, a query, headers, path parameters and a body, so a unit test can call a handler without a server. A constructed request does not parse a form or multipart body ([#462](https://github.com/Goldziher/spikard/issues/462)).
@@ -280,7 +287,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `spikard init` writes current tool versions for Python, TypeScript, Ruby and PHP.
 - Schema validation no longer copies a request body, unless the schema has a binary field and the body holds an uploaded file. Errors are the same as before.
 - Upgraded the Rust dependencies, including `cookie` 0.18.4.
-- The C ABI starts a server in the background: `spikard_app_start`, `spikard_server_stop`, `spikard_server_wait`, `spikard_server_local_addr` and `spikard_server_free` ([#250](https://github.com/Goldziher/spikard/issues/250)).
+- The C ABI starts a server in the background: `spikard_app_start`, `spikard_server_stop`, `spikard_server_wait`, `spikard_server_local_addr` and `spikard_server_free` ([#250](https://github.com/Goldziher/spikard/issues/250)). `spikard_server_stop` and `spikard_server_wait` report `SpikardErrorCodeDrainTimeout` and `SpikardErrorCodeAlreadyStopped` ([#254](https://github.com/Goldziher/spikard/issues/254)).
 - The new Go server API needs handler functions that the C ABI does not have yet ([#253](https://github.com/Goldziher/spikard/issues/253)). Until then the Go files are behind the build tag `spikard_server_abi`, so the default build has no `App`.
 - The C# `App` calls the JSON handler functions of the C ABI. Its token is cancelled only once the server has stopped, and `Request` has no `QueryString` and no `Route` for a `RouteBuilder`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#c-application-class))
 - Every package README states its support tier from ADR 0026, and the Swift, Dart, Zig, WebAssembly and Kotlin-Android packages call themselves experimental. The READMEs of WebAssembly and Kotlin-Android say that they have no server. No binding README generated from the shared template lists lifecycle hooks, WebSocket or SSE, and only the output languages of `spikard generate` list code generation.
@@ -424,6 +431,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Internal
 
+- `spikard-core`, `spikard-http` and `spikard` warn on a public item without documentation, and the Rust doc examples of `spikard-core` and `spikard-http` that were fenced `ignore` are now compiled. Examples of items that no other crate can reach are removed. ([#178](https://github.com/Goldziher/spikard/issues/178))
+- The C# e2e fixture server implements the `IAsyncLifetime` of xUnit v3, which returns `ValueTask`. The suite did not compile.
 - A pull request fails when a registry has no package with the name that `spikard init` writes as a dependency. The exact version is checked after a release. ([#469](https://github.com/Goldziher/spikard/issues/469))
 - The Kotlin e2e suite starts a server through the `spikard-kotlin` package and no longer uses the mock server.
 - The tier check counts the C smoke test, together with the Go and C# suites, for the C ABI.

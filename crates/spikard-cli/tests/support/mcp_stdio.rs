@@ -4,6 +4,7 @@
 //! not JSON-RPC.
 
 use serde_json::{Value, json};
+use spikard_http::mcp::PROTOCOL_REVISION;
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -19,16 +20,18 @@ pub struct StdioServer {
     stdin: Option<ChildStdin>,
     lines: Receiver<String>,
     next_id: u64,
-    /// Answer to `roots/list`
+    /// Capabilities that every request declares
+    capabilities: Value,
+    /// Answer to a request for the roots
     roots: Vec<String>,
 }
 
 #[allow(dead_code, reason = "each test binary uses a part of this module")]
 impl StdioServer {
-    /// Start the server for the project in `workdir`, without any tool on `PATH`, and complete the handshake.
+    /// Start the server for the project in `workdir`, without any tool on `PATH`, and discover it.
     pub fn start(workdir: &Path) -> Self {
         let root = workdir.to_str().expect("UTF-8 path");
-        Self::spawn(workdir, &["--root", root], &json!({}), Vec::new())
+        Self::spawn(workdir, &["--root", root], json!({}), Vec::new())
     }
 
     /// Start the server that the client configuration `.mcp.json` in `workdir` describes.
@@ -50,15 +53,20 @@ impl StdioServer {
             .map(|arg| arg.as_str().expect("a string"))
             .collect();
         assert_eq!(args.first(), Some(&"mcp"));
-        Self::spawn(workdir, &args[1..], &json!({}), Vec::new())
+        Self::spawn(workdir, &args[1..], json!({}), Vec::new())
     }
 
     /// Start the server in `workdir` without a project root, for a client that names `roots`.
     pub fn start_with_client_roots(workdir: &Path, roots: Vec<String>) -> Self {
-        Self::spawn(workdir, &[], &json!({ "roots": {} }), roots)
+        Self::spawn(workdir, &[], json!({ "roots": {} }), roots)
     }
 
-    fn spawn(workdir: &Path, args: &[&str], capabilities: &Value, roots: Vec<String>) -> Self {
+    /// Start the server in `workdir` without a project root, for a client that cannot name one.
+    pub fn start_without_root(workdir: &Path) -> Self {
+        Self::spawn(workdir, &[], json!({}), Vec::new())
+    }
+
+    fn spawn(workdir: &Path, args: &[&str], capabilities: Value, roots: Vec<String>) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_spikard"))
             .arg("mcp")
             .args(args)
@@ -85,17 +93,15 @@ impl StdioServer {
             stdin,
             lines,
             next_id: 1,
+            capabilities,
             roots,
         };
-        server.request(
-            "initialize",
-            &json!({
-                "protocolVersion": "2025-06-18",
-                "capabilities": capabilities,
-                "clientInfo": { "name": "stdio-test", "version": "0.0.0" }
-            }),
+        let discovered = server.request("server/discover", &json!({}));
+        assert_eq!(
+            discovered["supportedVersions"],
+            json!([PROTOCOL_REVISION]),
+            "{discovered}"
         );
-        server.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
         server
     }
 
@@ -167,10 +173,38 @@ impl StdioServer {
         message["result"].clone()
     }
 
-    /// Send a request and return the response. Every line read on the way must be JSON-RPC.
+    /// Send a request and return the response, after giving the server the roots if it asks for them.
     fn exchange(&mut self, method: &str, params: &Value) -> Value {
+        let message = self.exchange_once(method, params);
+        if message["result"]["resultType"] != "input_required" {
+            return message;
+        }
+        let requests = message["result"]["inputRequests"]
+            .as_object()
+            .expect("a map of input requests");
+        let roots: Vec<Value> = self.roots.iter().map(|uri| json!({ "uri": uri })).collect();
+        let responses: serde_json::Map<String, Value> = requests
+            .iter()
+            .map(|(key, request)| {
+                assert_eq!(request["method"], "roots/list", "{message}");
+                (key.clone(), json!({ "roots": roots }))
+            })
+            .collect();
+        let mut retry = params.clone();
+        retry["inputResponses"] = Value::Object(responses);
+        self.exchange_once(method, &retry)
+    }
+
+    /// Send a request and return the response. Every line read on the way must be JSON-RPC.
+    fn exchange_once(&mut self, method: &str, params: &Value) -> Value {
         let id = self.next_id;
         self.next_id += 1;
+        let mut params = params.clone();
+        params["_meta"] = json!({
+            "io.modelcontextprotocol/protocolVersion": PROTOCOL_REVISION,
+            "io.modelcontextprotocol/clientInfo": { "name": "stdio-test", "version": "0.0.0" },
+            "io.modelcontextprotocol/clientCapabilities": self.capabilities,
+        });
         self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
         loop {
             let line = self
@@ -178,11 +212,9 @@ impl StdioServer {
                 .recv_timeout(RESPONSE_TIMEOUT)
                 .unwrap_or_else(|error| panic!("no response to {method} {params}: {error}"));
             let message = parse_json_rpc(&line);
-            // The server numbers its own requests, so an ID alone does not tell a response.
-            if message["method"] == "roots/list" {
-                let roots: Vec<Value> = self.roots.iter().map(|uri| json!({ "uri": uri })).collect();
-                self.send(&json!({ "jsonrpc": "2.0", "id": message["id"], "result": { "roots": roots } }));
-            } else if message.get("method").is_none() && message.get("id") == Some(&json!(id)) {
+            if message.get("method").is_some() {
+                assert!(message.get("id").is_none(), "the server sent a request: {message}");
+            } else if message.get("id") == Some(&json!(id)) {
                 return message;
             }
         }

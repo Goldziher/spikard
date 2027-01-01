@@ -57,9 +57,9 @@ jobs:
       - name: Verify actual Hermes skill discovery
         env:
           PYTHONPATH: ${{ github.workspace }}/.native/hermes
-        run: uv run --no-project --python 3.11 --with PyYAML==6.0.3 --with mcp==1.28.1 python scripts/tests/test_hermes_skills.py
+        run: uv run --no-project --python 3.11 --with PyYAML==6.0.3 --with mcp==2.3.0 python scripts/tests/test_hermes_skills.py
       - name: Verify real MCP bridge requests and handler result contracts
-        run: uv run --no-project --python 3.11 --with mcp==1.28.1 --with PyYAML==6.0.3 python scripts/tests/test_hermes_plugin.py
+        run: uv run --no-project --python 3.11 --with mcp==2.3.0 --with PyYAML==6.0.3 python scripts/tests/test_hermes_plugin.py
       - name: Set up Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
@@ -70,7 +70,7 @@ jobs:
       - name: Verify real product MCP requests
         env:
           SPIKARD_TEST_BIN: ${{ github.workspace }}/target/debug/spikard
-        run: uv run --no-project --python 3.11 --with mcp==1.28.1 --with PyYAML==6.0.3 python scripts/tests/test_native_mcp.py
+        run: uv run --no-project --python 3.11 --with mcp==2.3.0 --with PyYAML==6.0.3 python scripts/tests/test_native_mcp.py
       # ~keep The release of a new version does not exist until after its pull request merges.
       - name: Verify the published CLI digest and its MCP requests
         if: github.event_name == 'workflow_dispatch'
@@ -79,4 +79,4 @@ jobs:
         run: |
           binary="$(python3 scripts/install_plugin_cli_fixture.py .native/cli)"
           test -n "$binary"
-          SPIKARD_TEST_PUBLISHED=1 SPIKARD_TEST_BIN="$binary" uv run --no-project --python 3.11 --with mcp==1.28.1 --with PyYAML==6.0.3 python scripts/tests/test_native_mcp.py
+          SPIKARD_TEST_PUBLISHED=1 SPIKARD_TEST_BIN="$binary" uv run --no-project --python 3.11 --with mcp==2.3.0 --with PyYAML==6.0.3 python scripts/tests/test_native_mcp.py

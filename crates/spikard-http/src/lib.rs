@@ -16,6 +16,8 @@
 //! The server, health, telemetry, SSE, WebSocket, background task and testing modules are left out only when the
 //! target is `wasm32`.
 
+#![warn(missing_docs)]
+
 pub mod asyncapi;
 pub mod auth;
 #[cfg(not(target_arch = "wasm32"))]
@@ -33,6 +35,7 @@ pub mod handler_trait;
 pub mod health;
 pub mod jsonrpc;
 pub mod lifecycle;
+pub mod mcp;
 pub(crate) mod middleware;
 pub mod openapi;
 pub(crate) mod query_parser;

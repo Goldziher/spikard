@@ -10,7 +10,7 @@ pub unsafe extern "C" fn spikard_alloc_string(data: *const u8, len: usize) -> *m
         let bytes: &[u8] = if len == 0 {
             &[]
         } else if data.is_null() {
-            set_last_error(1, "Null pointer passed for parameter 'data'");
+            set_last_error(ALEF_FFI_INVALID_ARGUMENT_ERROR, "Null pointer passed for parameter 'data'");
             return std::ptr::null_mut();
         } else {
             // SAFETY: data is not null, and the caller guarantees that it points to len readable bytes.
@@ -19,7 +19,7 @@ pub unsafe extern "C" fn spikard_alloc_string(data: *const u8, len: usize) -> *m
         match CString::new(bytes) {
             Ok(string) => string.into_raw(),
             Err(error) => {
-                set_last_error(1, &error.to_string());
+                set_last_error(ALEF_FFI_CONVERSION_ERROR, &error.to_string());
                 std::ptr::null_mut()
             }
         }

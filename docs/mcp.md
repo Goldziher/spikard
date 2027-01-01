@@ -39,16 +39,25 @@ There are binaries for Linux with glibc 2.28 or later (x86-64 and arm64), macOS 
 published binaries use the default features, so they include both transports after 0.17. A build with
 `--no-default-features --features mcp` serves stdio only.
 
+### Protocol revision
+
+The server supports MCP revision `2026-07-28` and no other. A client names the revision in the `_meta` of every
+request, and asks with `server/discover` what the server offers. There is no `initialize` handshake: a client that
+sends one gets error `-32022`, whose `data.supported` names the revision. Your client needs to support
+`2026-07-28`. See
+[MCP protocol revision](concepts/versioning.md#mcp-protocol-revision) in the stability policy.
+
 ### Project root
 
 The server reads and writes files below one directory, the project root. It uses the first of these:
 
 1. `--root <directory>`.
 2. The closest directory with a `spikard.toml`, from the working directory upwards. An empty file is enough.
-3. With stdio, the first root that the client names through MCP roots and that exists on this machine.
+3. With stdio, the first root that the client names through MCP roots and that exists on this machine. The
+   server asks for the roots during each tool call that needs one, with an `input_required` result.
 
-The server stops with the error code `no_project_root` when none of them applies. It never falls back to
-the working directory, which belongs to whatever started the server.
+Without any of them, a call that needs the project root fails with the error code `no_project_root`. Over HTTP,
+the server does not start. It never falls back to the working directory, which belongs to whatever started it.
 
 Relative paths in a tool call start at the root. A path that leaves the root, also through `..`, a
 symbolic link or an import in a schema, fails with `path_outside_root`.

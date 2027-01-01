@@ -29,36 +29,35 @@
 //!
 //! ## Basic Usage
 //!
-//! ```ignore
-//! use spikard_core::di::{DependencyContainer, ValueDependency, FactoryDependency};
+//! ```
+//! use spikard_core::RequestData;
+//! use spikard_core::di::{DependencyContainer, FactoryDependency, ValueDependency};
 //! use std::sync::Arc;
 //!
 //! # tokio_test::block_on(async {
 //! let mut container = DependencyContainer::new();
 //!
 //! // Register a simple value dependency
-//! let config = ValueDependency::new("database_url", "postgresql://localhost/mydb");
+//! let config = ValueDependency::new("database_url", "postgresql://localhost/mydb".to_string());
 //! container.register("database_url".to_string(), Arc::new(config)).unwrap();
 //!
 //! // Register a factory dependency that depends on the config
 //! let pool = FactoryDependency::builder("db_pool")
 //!     .depends_on(vec!["database_url".to_string()])
 //!     .factory(|_request, resolved| {
+//!         let url: Arc<String> = resolved.get("database_url").unwrap();
 //!         Box::pin(async move {
-//!             let url: Arc<String> = resolved.get("database_url").unwrap();
 //!             let pool = format!("Pool connected to {}", *url);
 //!             Ok(Arc::new(pool) as Arc<dyn std::any::Any + Send + Sync>)
 //!         })
 //!     })
-//!     .singleton(true)  // Share across all requests
-//!     .build().unwrap();
+//!     .singleton(true) // Share across all requests
+//!     .build()
+//!     .unwrap();
 //! container.register("db_pool".to_string(), Arc::new(pool)).unwrap();
 //!
 //! // Resolve for a handler
-//! use spikard_core::RequestData;
-//!
 //! let request = RequestData::default();
-//!
 //! let resolved = container
 //!     .resolve_for_handler(&["db_pool".to_string()], &request)
 //!     .await
@@ -71,11 +70,10 @@
 //!
 //! ## Request-Scoped Dependencies
 //!
-//! ```ignore
+//! ```
 //! use spikard_core::di::{DependencyContainer, FactoryDependency};
 //! use std::sync::Arc;
 //!
-//! # tokio_test::block_on(async {
 //! let mut container = DependencyContainer::new();
 //!
 //! // Create a request-scoped dependency (e.g., request ID)
@@ -86,20 +84,19 @@
 //!             Ok(Arc::new(id) as Arc<dyn std::any::Any + Send + Sync>)
 //!         })
 //!     })
-//!     .cacheable(true)  // Same ID throughout the request
-//!     .build().unwrap();
+//!     .cacheable(true) // Same ID throughout the request
+//!     .build()
+//!     .unwrap();
 //!
 //! container.register("request_id".to_string(), Arc::new(request_id)).unwrap();
-//! # });
 //! ```
 //!
 //! ## Accessing Request Data
 //!
-//! ```ignore
+//! ```
 //! use spikard_core::di::{DependencyContainer, FactoryDependency};
 //! use std::sync::Arc;
 //!
-//! # tokio_test::block_on(async {
 //! let mut container = DependencyContainer::new();
 //!
 //! // Access headers, query params, etc.
@@ -111,19 +108,17 @@
 //!             .unwrap_or("unknown")
 //!             .to_string();
 //!
-//!         Box::pin(async move {
-//!             Ok(Arc::new(ua) as Arc<dyn std::any::Any + Send + Sync>)
-//!         })
+//!         Box::pin(async move { Ok(Arc::new(ua) as Arc<dyn std::any::Any + Send + Sync>) })
 //!     })
-//!     .build().unwrap();
+//!     .build()
+//!     .unwrap();
 //!
 //! container.register("user_agent".to_string(), Arc::new(user_agent)).unwrap();
-//! # });
 //! ```
 //!
 //! ## Cleanup Tasks
 //!
-//! ```ignore
+//! ```
 //! use spikard_core::di::ResolvedDependencies;
 //! use std::sync::Arc;
 //!
