@@ -270,15 +270,25 @@ impl Route {
     /// # Examples
     ///
     /// ```
-    /// let route = Route::from_metadata(metadata, &registry)?
-    ///     .with_jsonrpc_method(JsonRpcMethodInfo {
-    ///         method_name: "user.create".to_string(),
-    ///         description: Some("Creates a new user".to_string()),
-    ///         params_schema: Some(request_schema),
-    ///         result_schema: Some(response_schema),
-    ///         deprecated: false,
-    ///         tags: vec!["users".to_string()],
-    ///     });
+    /// use spikard_core::{JsonRpcMethodInfo, Route, RouteMetadata, SchemaRegistry};
+    /// use serde_json::json;
+    ///
+    /// let metadata: RouteMetadata = serde_json::from_value(json!({
+    ///     "method": "POST",
+    ///     "path": "/users",
+    ///     "handler_name": "create_user",
+    ///     "is_async": true,
+    /// }))?;
+    /// let route = Route::from_metadata(metadata, &SchemaRegistry::new())?.with_jsonrpc_method(JsonRpcMethodInfo {
+    ///     method_name: "user.create".to_string(),
+    ///     description: Some("Creates a new user".to_string()),
+    ///     params_schema: None,
+    ///     result_schema: None,
+    ///     deprecated: false,
+    ///     tags: vec!["users".to_string()],
+    /// });
+    /// assert_eq!(route.jsonrpc_method_name(), Some("user.create"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
     pub fn with_jsonrpc_method(mut self, info: JsonRpcMethodInfo) -> Self {
