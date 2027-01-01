@@ -10,7 +10,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use rmcp::transport::streamable_http_server::{
-    StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
+    StreamableHttpServerConfig, StreamableHttpService, session::never::NeverSessionManager,
 };
 use std::fmt::{self, Write};
 use std::net::{IpAddr, SocketAddr};
@@ -157,7 +157,11 @@ fn own_hosts(bound: IpAddr) -> [String; 4] {
 }
 
 fn transport_config(address: SocketAddr) -> StreamableHttpServerConfig {
+    // The sessions of rmcp belong to the revisions with an `initialize` handshake. Every request has to name its
+    // revision in a header and in its `_meta`, else rmcp would take it for one of an earlier revision.
     let config = StreamableHttpServerConfig::default()
+        .with_legacy_session_mode(false)
+        .with_stateless_protocol_metadata_required(true)
         .with_allowed_origins(own_origins(address))
         .enforce_origin_validation();
     if is_loopback(address.ip()) {
@@ -186,7 +190,7 @@ pub async fn start_mcp_server_http(
 
     let service = StreamableHttpService::new(
         move || Ok(SpikardMcp::new(workspace.clone())),
-        LocalSessionManager::default().into(),
+        NeverSessionManager::default().into(),
         transport_config(address),
     );
     let router = Router::new()

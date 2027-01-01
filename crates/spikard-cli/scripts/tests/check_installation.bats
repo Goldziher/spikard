@@ -6,13 +6,13 @@ setup() {
   export SPIKARD_CHECK_SECONDS=2
 }
 
-# A stand-in for the CLI that reports a version and answers the third line of its input.
+# A stand-in for the CLI that reports a version and answers the second line of its input.
 stub_cli() {
   cat >"$STUB" <<STUB
 #!/bin/sh
 if [ "\$1" = --version ]; then echo "spikard $1"; exit; fi
 echo "\$PWD \$*" >"$BATS_TEST_TMPDIR/call"
-read -r _; read -r _; read -r _
+read -r _; read -r _
 echo '$2'
 cat >/dev/null
 STUB

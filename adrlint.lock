@@ -165,3 +165,8 @@ blake3 = "687a2c285555c9b9e6b03ec1d1d7d11d699b45c02f501cb7b5e5cba3e5e2e6a3"
 number = 48
 status = "accepted"
 blake3 = "393db714080147d27b7f333fe39ae61cfd5fcfde86275e86adc665d863d35cdc"
+
+[adrs."docs/adr/0049-serve-only-the-newest-mcp-protocol-revision.md"]
+number = 49
+status = "accepted"
+blake3 = "3ee4493047cdb28d603c5ff263ce6edfc41c0b14ee4d8a2e5037abf7aacbadf5"
