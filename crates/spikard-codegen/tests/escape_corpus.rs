@@ -575,7 +575,7 @@ mod rust {
     /// The kind of every item and the number of its members.
     pub fn skeleton(items: &[Item], found: &mut Vec<String>) {
         for item in items {
-            found.push(match item {
+            let entry = match item {
                 Item::Struct(item) => format!("struct of {}", item.fields.len()),
                 Item::Enum(item) => format!("enum of {}", item.variants.len()),
                 Item::Impl(item) => format!("impl of {}", item.items.len()),
@@ -593,7 +593,8 @@ mod rust {
                 Item::Type(_) => "type".to_owned(),
                 Item::Macro(_) => "macro".to_owned(),
                 _ => "other item".to_owned(),
-            });
+            };
+            found.push(entry);
         }
     }
 
