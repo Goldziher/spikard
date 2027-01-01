@@ -22,6 +22,7 @@
 use super::{App, AppError};
 use axum_test::{TestServer as AxumTestServer, TestServerConfig, Transport};
 
+pub use spikard_http::TestingError;
 pub use spikard_http::testing::SseEvent as TestSseEvent;
 pub use spikard_http::testing::{
     GraphQLSubscriptionSnapshot, MultipartFilePart, ResponseSnapshot, SnapshotError, SseStream, TestClient,
@@ -42,7 +43,7 @@ pub fn test_client_from_app(app: App) -> Result<TestClient, SnapshotError> {
     let router = app
         .into_router()
         .map_err(|e| SnapshotError::Decompression(format!("Failed to build app router: {e}")))?;
-    TestClient::from_router(router).map_err(SnapshotError::Decompression)
+    TestClient::from_router(router).map_err(|e| SnapshotError::Decompression(e.to_string()))
 }
 
 /// Spikard-native test server wrapper that hides the Axum test harness.

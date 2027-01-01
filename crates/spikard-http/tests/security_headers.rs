@@ -243,7 +243,10 @@ fn invalid_security_headers_stop_the_router_from_being_built() {
 
     let error = build_router_with_handlers_and_config(routes(), config, Vec::new()).expect_err("invalid source");
 
-    assert!(error.contains("security_headers.frame_ancestors"), "{error}");
+    assert!(
+        error.to_string().contains("security_headers.frame_ancestors"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

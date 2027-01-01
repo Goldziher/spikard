@@ -547,6 +547,27 @@ async fn a_port_that_is_in_use_is_an_error() {
 }
 
 #[tokio::test]
+async fn run_with_config_reports_a_bind_failure_as_a_typed_error() {
+    fn assert_thread_safe<T: std::error::Error + Send + Sync + 'static>(_: &T) {}
+
+    let first = start(with_handler(on_a_free_port(), Arc::new(Ready))).await;
+    let config = ServerConfig {
+        port: first.local_addr().port(),
+        ..on_a_free_port()
+    };
+
+    let error = Server::run_with_config(axum::Router::new(), config)
+        .await
+        .expect_err("the port is in use");
+
+    assert_thread_safe(&error);
+    assert!(
+        matches!(&error, ServerError::Bind { address, .. } if *address == first.local_addr()),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
 async fn every_clone_of_the_handle_controls_the_server() {
     let server = start(with_handler(on_a_free_port(), Arc::new(Ready))).await;
     let other = server.clone();

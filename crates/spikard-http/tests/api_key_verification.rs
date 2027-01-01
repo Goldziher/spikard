@@ -70,7 +70,7 @@ fn try_router(
     header_name: &str,
     query_parameter: Option<&str>,
     handler: Arc<dyn Handler>,
-) -> Result<Router, String> {
+) -> Result<Router, spikard_http::BuildError> {
     let api_key = ApiKeyConfig {
         header_name: Some(header_name.to_string()),
         query_parameter: query_parameter.map(str::to_string),
@@ -180,8 +180,8 @@ fn a_configuration_that_cannot_work_fails_the_router_build() {
         assert!(build(&[], "X-API-Key").is_err(), "{scope:?} no key");
         assert!(build(&[""], "X-API-Key").is_err(), "{scope:?} empty key");
         let error = build(&[KEY], "not a header").expect_err("an invalid header name");
-        assert!(error.contains("header_name"), "{scope:?}: {error}");
-        assert!(!error.contains(KEY), "{scope:?}: {error}");
+        assert!(error.to_string().contains("header_name"), "{scope:?}: {error}");
+        assert!(!error.to_string().contains(KEY), "{scope:?}: {error}");
     }
 }
 

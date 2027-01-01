@@ -17,6 +17,17 @@ pub(super) enum SchemaCompileError {
     Invalid(#[source] Box<jsonschema::ValidationError<'static>>),
 }
 
+impl From<SchemaCompileError> for crate::Error {
+    fn from(error: SchemaCompileError) -> Self {
+        match error {
+            SchemaCompileError::TooLarge { limit } => Self::SchemaTooLarge { limit },
+            SchemaCompileError::Invalid(error) => Self::InvalidSchema {
+                reason: error.to_string(),
+            },
+        }
+    }
+}
+
 pub(super) fn compile(schema: &Value, max_bytes: usize) -> Result<Validator, SchemaCompileError> {
     if json_len_within(schema, max_bytes).is_none() {
         return Err(SchemaCompileError::TooLarge { limit: max_bytes });

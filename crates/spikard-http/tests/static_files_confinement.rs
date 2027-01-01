@@ -26,7 +26,7 @@ fn config(directory: &Path) -> StaticFilesConfig {
     }
 }
 
-fn try_router(static_files: StaticFilesConfig) -> Result<Router, String> {
+fn try_router(static_files: StaticFilesConfig) -> Result<Router, spikard_http::BuildError> {
     let config = ServerConfig {
         static_files: vec![static_files],
         ..Default::default()
@@ -272,7 +272,7 @@ fn a_directory_that_cannot_be_served_is_rejected_at_startup() {
     for name in ["missing", "file.txt"] {
         let path = directory.path().join(name);
         let error = try_router(config(&path)).expect_err("the path is not a directory");
-        assert!(error.contains(&*path.to_string_lossy()), "{error}");
+        assert!(error.to_string().contains(&*path.to_string_lossy()), "{error}");
     }
 }
 
@@ -286,7 +286,7 @@ fn a_prefix_that_axum_would_panic_on_is_rejected_at_startup() {
             ..config(directory.path())
         })
         .expect_err("the prefix is not valid");
-        assert!(error.contains("static_files.route_prefix"), "{error}");
+        assert!(error.to_string().contains("static_files.route_prefix"), "{error}");
     }
 }
 
@@ -294,7 +294,7 @@ fn a_prefix_that_axum_would_panic_on_is_rejected_at_startup() {
 #[test]
 fn a_missing_prefix_or_directory_is_rejected_at_startup() {
     let error = try_router(StaticFilesConfig::default()).expect_err("there is no prefix");
-    assert!(error.contains("static_files.route_prefix"), "{error}");
+    assert!(error.to_string().contains("static_files.route_prefix"), "{error}");
 
     try_router(config(Path::new(""))).expect_err("there is no directory");
 }

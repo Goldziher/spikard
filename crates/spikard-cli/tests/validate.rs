@@ -218,11 +218,8 @@ fn a_valid_schema_of_every_kind_is_accepted() {
         assert_eq!(result["valid"], true, "{result}");
         assert_eq!(result["kind"], kind.id());
         assert_eq!(result["spec_version"].as_str(), version, "{spec}");
-        // Some bindings lack the channels of an AsyncAPI document, and the JSON-RPC previews have no types. ~keep
+        // The JSON-RPC previews of some languages have no types. ~keep
         let warned: Vec<(Value, &str)> = match kind {
-            SpecInput::Asyncapi => ["python", "typescript", "ruby"]
-                .map(|language| (json!([language]), "/channels"))
-                .into(),
             SpecInput::Openrpc => vec![(json!(["php", "elixir"]), "")],
             _ => Vec::new(),
         };

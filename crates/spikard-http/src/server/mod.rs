@@ -133,27 +133,14 @@ pub fn build_router_with_handlers_and_config(
     routes: Vec<RouteHandlerPair>,
     config: ServerConfig,
     route_metadata: Vec<crate::RouteMetadata>,
-) -> Result<AxumRouter, String> {
+) -> Result<AxumRouter, BuildError> {
     let mut builder = RouterBuilder::new(config);
     let mut route_metadata = route_metadata.into_iter();
     for (route, handler) in routes {
         let metadata = route_metadata.next().unwrap_or_else(|| route_to_metadata(&route));
-        builder
-            .route(route, metadata, handler)
-            .map_err(|error| describe(&error))?;
+        builder.route(route, metadata, handler)?;
     }
-    builder
-        .build()
-        .map(AppService::into_router)
-        .map_err(|error| describe(&error))
-}
-
-/// The message of an error with the one of its cause.
-fn describe(error: &BuildError) -> String {
-    match std::error::Error::source(error) {
-        Some(source) => format!("{error}: {source}"),
-        None => error.to_string(),
-    }
+    builder.build().map(AppService::into_router)
 }
 
 /// HTTP Server

@@ -122,7 +122,7 @@ async fn route_naming_an_unregistered_hook_fails_router_build_loudly() {
 
     let err = result.expect_err("a route naming an unregistered lifecycle hook must fail to build, not silently skip");
     assert!(
-        err.contains("does-not-exist"),
+        err.to_string().contains("does-not-exist"),
         "build error should name the unresolved hook, got: {err}"
     );
 }

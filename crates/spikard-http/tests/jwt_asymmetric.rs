@@ -50,7 +50,7 @@ enum Scope {
 
 const SCOPES: [Scope; 2] = [Scope::Server, Scope::Route];
 
-fn build(scope: Scope, algorithm: JwtAlgorithm, key: JwtKeySource) -> Result<axum::Router, String> {
+fn build(scope: Scope, algorithm: JwtAlgorithm, key: JwtKeySource) -> Result<axum::Router, spikard_http::BuildError> {
     let mut route = Route {
         method: Method::Get,
         path: "/protected".to_string(),
@@ -210,7 +210,7 @@ fn a_key_source_that_cannot_verify_the_algorithm_is_a_startup_error() {
             let error = build(scope, *algorithm, key.clone()).expect_err(algorithm.as_str());
 
             let expected = format!("{field}: algorithm {} has no usable key; ", algorithm.as_str());
-            assert!(error.starts_with(&expected), "{error}");
+            assert!(error.to_string().starts_with(&expected), "{error}");
         }
     }
 }

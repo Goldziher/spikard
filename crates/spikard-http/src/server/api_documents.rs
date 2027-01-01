@@ -51,8 +51,11 @@ pub(crate) fn openapi(
     routes: &[RouteMetadata],
     config: &ServerConfig,
 ) -> Result<Vec<DocumentEndpoint>, BuildError> {
-    let document = generate_openapi_spec(routes, openapi, &SchemaRegistry::new(), Some(config))
-        .map_err(|reason| BuildError::Documentation { reason })?;
+    let document = generate_openapi_spec(routes, openapi, &SchemaRegistry::new(), Some(config)).map_err(|error| {
+        BuildError::Documentation {
+            reason: error.to_string(),
+        }
+    })?;
     let document = serde_json::to_vec(&document).map_err(|error| BuildError::Documentation {
         reason: format!("the OpenAPI document cannot be serialized: {error}"),
     })?;

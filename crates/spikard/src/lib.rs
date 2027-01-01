@@ -74,6 +74,7 @@ pub use spikard_http::{
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
     SameSite, SetCookie, StreamError, TraceContext, TrySendError,
 };
+pub use spikard_http::{CoreError, DependencyError};
 pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spikard_http::{HealthConfig, ReadinessCheck, ServerHandle, ServerState};
@@ -234,7 +235,8 @@ impl App {
         H: IntoHandler + 'static,
     {
         let mut metadata = builder.into_metadata()?;
-        let route = Route::from_metadata(metadata.clone(), &self.registry).map_err(AppError::Route)?;
+        let route = Route::from_metadata(metadata.clone(), &self.registry)
+            .map_err(|error| AppError::Route(error.to_string()))?;
         check_tool(&route)?;
         // ~keep The OpenAPI document shows what the route validates, which includes the placeholders of its path.
         metadata.parameter_schema = route

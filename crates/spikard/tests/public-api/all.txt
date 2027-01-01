@@ -19,7 +19,9 @@ pub use spikard::CompressionConfig = spikard_core::http::CompressionConfig
 pub use spikard::ConfigError = spikard_http::error::ConfigError
 pub use spikard::ConnectionClosed = spikard_core::response::stream::ConnectionClosed
 pub use spikard::ConnectionId = spikard_http::connection::ConnectionId
+pub use spikard::CoreError = spikard_core::error::Error
 pub use spikard::CorsConfig = spikard_core::http::CorsConfig
+pub use spikard::DependencyError = spikard_core::di::error::DependencyError
 pub use spikard::ErrorContext = spikard_core::lifecycle::ErrorContext
 pub use spikard::ErrorHook = spikard_core::lifecycle::ErrorHook
 pub use spikard::EventSender = spikard_core::response::stream::EventSender
@@ -126,6 +128,7 @@ pub use spikard::testing::SnapshotError = spikard_http::testing::SnapshotError
 pub use spikard::testing::SseStream = spikard_http::testing::SseStream
 pub use spikard::testing::TestClient = spikard_http::testing::test_client::TestClient
 pub use spikard::testing::TestSseEvent = spikard_http::testing::SseEvent
+pub use spikard::testing::TestingError = spikard_http::error::TestingError
 pub use spikard::testing::WebSocketConnection = spikard_http::testing::WebSocketConnection
 pub use spikard::testing::WebSocketMessage = spikard_http::testing::WebSocketMessage
 pub struct spikard::testing::TestServer
@@ -160,7 +163,29 @@ pub fn spikard::upload::UploadFile::serialize<__S>(&self, __S) -> core::result::
 impl<'de> serde_core::de::Deserialize<'de> for spikard::upload::UploadFile
 pub fn spikard::upload::UploadFile::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub mod spikard::validation
-pub fn spikard::validation::validate_jsonrpc_method_name(&str) -> core::result::Result<(), alloc::string::String>
+#[non_exhaustive] pub enum spikard::validation::MethodNameError
+pub spikard::validation::MethodNameError::ConsecutiveDots
+pub spikard::validation::MethodNameError::ConsecutiveDots::name: alloc::string::String
+pub spikard::validation::MethodNameError::Empty
+pub spikard::validation::MethodNameError::InvalidCharacter
+pub spikard::validation::MethodNameError::InvalidCharacter::name: alloc::string::String
+pub spikard::validation::MethodNameError::LeadingPunctuation
+pub spikard::validation::MethodNameError::LeadingPunctuation::name: alloc::string::String
+pub spikard::validation::MethodNameError::ReservedPrefix
+pub spikard::validation::MethodNameError::TrailingDot
+pub spikard::validation::MethodNameError::TrailingDot::name: alloc::string::String
+impl core::clone::Clone for spikard::validation::MethodNameError
+pub fn spikard::validation::MethodNameError::clone(&self) -> Self
+impl core::cmp::Eq for spikard::validation::MethodNameError
+impl core::cmp::PartialEq for spikard::validation::MethodNameError
+pub fn spikard::validation::MethodNameError::eq(&self, &Self) -> bool
+impl core::error::Error for spikard::validation::MethodNameError
+impl core::fmt::Debug for spikard::validation::MethodNameError
+pub fn spikard::validation::MethodNameError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for spikard::validation::MethodNameError
+pub fn spikard::validation::MethodNameError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for spikard::validation::MethodNameError
+pub fn spikard::validation::validate_jsonrpc_method_name(&str) -> core::result::Result<(), spikard::validation::MethodNameError>
 pub enum spikard::AppError
 pub spikard::AppError::Decode(spikard::DecodeError)
 pub spikard::AppError::Route(alloc::string::String)

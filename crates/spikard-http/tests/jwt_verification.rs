@@ -58,7 +58,7 @@ fn with_secret(secret: &str) -> JwtConfig {
         .with_issuer(ISSUER)
 }
 
-fn build(scope: Scope, jwt: JwtConfig) -> Result<axum::Router, String> {
+fn build(scope: Scope, jwt: JwtConfig) -> Result<axum::Router, spikard_http::BuildError> {
     LazyLock::force(&LOGS);
     let mut route = Route {
         method: Method::Get,
@@ -183,7 +183,7 @@ fn a_secret_below_32_bytes_is_a_startup_error() {
             let error = build(scope, with_secret(&"k".repeat(length))).expect_err("a weak secret");
 
             assert_eq!(
-                error,
+                error.to_string(),
                 format!("{field}: the HMAC secret has {length} bytes; use at least 32 bytes")
             );
         }
@@ -200,7 +200,7 @@ fn an_algorithm_without_a_usable_key_is_a_startup_error() {
         let error = build(scope, config().with_algorithm(JwtAlgorithm::Rs256)).expect_err("a shared secret for RS256");
 
         let expected = format!("{field}: algorithm RS256 has no usable key; ");
-        assert!(error.starts_with(&expected), "{error}");
+        assert!(error.to_string().starts_with(&expected), "{error}");
     }
 }
 
