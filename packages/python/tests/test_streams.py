@@ -104,6 +104,26 @@ def test_the_handler_closes_with_its_own_code() -> None:
         assert (socket.close_code, socket.close_reason) == (4001, "done")
 
 
+def test_a_refused_close_code_is_not_remembered() -> None:
+    class Refusing:
+        def receive(self) -> None:
+            raise RuntimeError("the connection is closed")
+
+        def close(self, code: int, _reason: str) -> None:
+            if code < 0:
+                raise OverflowError("the code does not fit")
+
+    socket = TestWebSocket(Refusing())
+    with pytest.raises(OverflowError):
+        socket.close(-1, "invalid")
+    socket.close(4001, "enough")
+
+    with pytest.raises(WebSocketDisconnect) as raised:
+        socket.receive()
+
+    assert (raised.value.code, raised.value.reason) == (4001, "enough")
+
+
 def test_a_connection_error_during_a_close_is_not_a_disconnect() -> None:
     class Failing:
         def receive(self) -> None:
@@ -201,11 +221,16 @@ def test_a_close_returns_when_the_native_runtime_is_gone() -> None:
         while not server_stopped.is_set():
             with contextlib.suppress(asyncio.CancelledError):
                 await asyncio.sleep(0.01)
+        task = asyncio.current_task()
+        assert task is not None
+        cancellations = task.cancelling()
         try:
             # Raises when the runtime is gone. The point is that it does not wait forever.
             await retained[0].close()
         finally:
-            closed.set()
+            # A cancellation of this task would end the wait too, and proves nothing.
+            if task.cancelling() == cancellations:
+                closed.set()
 
     @app.websocket("/keep")
     async def keep(socket: WebSocket) -> None:

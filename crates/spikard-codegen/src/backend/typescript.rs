@@ -73,7 +73,6 @@ pub(super) const PROFILE: Profile = Profile {
         ],
         reserved_types: &[],
         reserved_functions: &[],
-        is_available: false,
         has_request: true,
         has_push: true,
     },

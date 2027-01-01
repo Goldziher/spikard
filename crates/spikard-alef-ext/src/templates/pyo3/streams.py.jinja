@@ -431,10 +431,17 @@ class TestWebSocket:
 
         A ``receive`` that waits in another thread, and every later one, raises :class:`WebSocketDisconnect`.
         """
-        if self._closed is None:
+        first = self._closed is None
+        if first:
             # Before the native close, which wakes the other thread. ~keep
             self._closed = (code, reason)
-        self._native.close(code, reason)
+        try:
+            self._native.close(code, reason)
+        except BaseException:
+            # A refused code, such as a negative one, closed nothing.
+            if first:
+                self._closed = None
+            raise
 
     def __enter__(self) -> TestWebSocket:
         """Return the socket."""
