@@ -97,7 +97,9 @@ export function createApp(handlers: Handlers, security: Security): App {
     "/users",
     {
       query: ListUsersQuerySchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.listUsers(request),
   );
@@ -105,7 +107,9 @@ export function createApp(handlers: Handlers, security: Security): App {
     "/users",
     {
       body: models.CreateUserInputSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.createUser(request),
   );
@@ -113,7 +117,9 @@ export function createApp(handlers: Handlers, security: Security): App {
     "/users/{userId}",
     {
       params: GetUserByIdParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.getUserById(request),
   );
@@ -122,7 +128,9 @@ export function createApp(handlers: Handlers, security: Security): App {
     {
       body: models.UpdateUserInputSchema,
       params: UpdateUserParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.updateUser(request),
   );
@@ -130,7 +138,9 @@ export function createApp(handlers: Handlers, security: Security): App {
     "/users/{userId}",
     {
       params: DeleteUserParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.deleteUser(request),
   );
@@ -138,7 +148,9 @@ export function createApp(handlers: Handlers, security: Security): App {
     "/users/{userId}/profile",
     {
       params: GetUserProfileParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.getUserProfile(request),
   );
@@ -147,7 +159,9 @@ export function createApp(handlers: Handlers, security: Security): App {
     {
       body: models.UpdateProfileInputSchema,
       params: UpdateUserProfileParamsSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.updateUserProfile(request),
   );
@@ -161,7 +175,9 @@ export function createApp(handlers: Handlers, security: Security): App {
   app.post(
     "/auth/logout",
     {
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.logout(request),
   );
