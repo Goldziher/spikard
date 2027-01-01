@@ -231,8 +231,20 @@ async fn the_timeout_and_the_body_limit_apply_to_an_attached_router() {
 
     let small = send(&router, request(("POST", "/attached/echo", "1234"), None)).await;
     assert_eq!(small.status(), StatusCode::OK);
-    let large = send(&router, request(("POST", "/attached/echo", "12345"), None)).await;
-    assert_eq!(large.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let mut declared = request(("POST", "/attached/echo", "12345"), None);
+    declared
+        .headers_mut()
+        .insert(axum::http::header::CONTENT_LENGTH, 5.into());
+    let refused = send(&router, declared).await;
+    assert_eq!(refused.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    // Without a declared length, the extractor of the attached router finds the limit and writes the response itself,
+    // so the contract of Spikard's problem responses does not apply to it. ~keep
+    let streamed = router
+        .clone()
+        .oneshot(request(("POST", "/attached/echo", "12345"), None))
+        .await
+        .expect("response");
+    assert_eq!(streamed.status(), StatusCode::PAYLOAD_TOO_LARGE);
 }
 
 fn precomputed(route: Route) -> axum::Router {
