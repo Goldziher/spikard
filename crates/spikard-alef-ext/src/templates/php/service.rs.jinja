@@ -189,7 +189,7 @@ fn describe_config_error(json: &str, error: &serde_json::Error) -> String {
 
 /// The dotted name of the first negative number in the fields of a configuration.
 ///
-/// The core configuration has no negative values, and the conversion to it panics on one.
+/// The core configuration has no negative values. This names the field, which the conversion to it does not.
 fn negative_field(fields: &Map<String, Value>) -> Option<String> {
     fields.iter().find_map(|(name, value)| match value {
         Value::Number(number) => number.as_i64().is_some_and(i64::is_negative).then(|| name.clone()),
@@ -340,7 +340,8 @@ pub fn app_into_router(registrations: &ZendHashTable, config_json: Option<String
 /// Encode a server configuration for `app_run()`. An unset option is left out.
 #[php_function]
 pub fn app_config_json(config: &ServerConfig) -> PhpResult<String> {
-    server_config_json(config).map_err(PhpException::from_message)
+    // The guard also throws for an integer that the core type cannot hold.
+    crate::__alef_catch_panic(|| server_config_json(config).map_err(PhpException::from_message))
 }
 
 /// Add the functions of this module to the extension.
