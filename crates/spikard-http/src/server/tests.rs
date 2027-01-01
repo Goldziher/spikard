@@ -121,7 +121,7 @@ fn should_round_trip_new_per_route_middleware_fields_through_route_to_metadata()
     // The auth types do not implement `PartialEq`, because `==` on a secret is not constant-time.
     let assert_auth_matches = |jwt: &Option<JwtConfig>, api_key: &Option<ApiKeyConfig>| {
         let jwt = jwt.as_ref().expect("jwt_auth survives the round trip");
-        assert!(matches!(&jwt.key, Some(JwtKeySource::Secret { secret }) if secret == "s3cr3t"));
+        assert!(matches!(&jwt.key, Some(JwtKeySource::Secret { secret }) if secret.expose_secret() == "s3cr3t"));
         assert_eq!(jwt.issuer.as_deref(), Some("issuer"));
         let api_key = api_key.as_ref().expect("api_key_auth survives the round trip");
         let keys: Vec<&str> = api_key.keys.iter().map(crate::SecretString::expose_secret).collect();

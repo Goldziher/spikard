@@ -188,7 +188,9 @@ async fn a_token_with_another_algorithm_is_rejected() {
 
 #[test]
 fn a_key_source_that_cannot_verify_the_algorithm_is_a_startup_error() {
-    let secret = || JwtKeySource::Secret { secret: "k".repeat(64) };
+    let secret = || JwtKeySource::Secret {
+        secret: "k".repeat(64).into(),
+    };
     let cases = [
         (JwtAlgorithm::Rs256, secret()),
         (JwtAlgorithm::Ps256, secret()),

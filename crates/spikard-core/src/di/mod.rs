@@ -131,7 +131,7 @@
 //! // Register cleanup task
 //! resolved.add_cleanup_task(Box::new(|| {
 //!     Box::pin(async {
-//!         println!("Closing database connection");
+//!         // Close the connection here.
 //!     })
 //! }));
 //!

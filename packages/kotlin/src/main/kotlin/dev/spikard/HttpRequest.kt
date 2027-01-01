@@ -40,6 +40,16 @@ public class HttpRequest private constructor(
         json.path("raw_query_params").properties().associate { (name, values) -> name to values.map { it.asText() } }
     }
 
+    /**
+     * The parameters that the parameter schema of the route declares, by name, as the server validated and
+     * converted them. Empty for a route without a parameter schema.
+     */
+    public val validatedParams: Map<String, Any?> by lazy {
+        json.path("validated_params").properties().associate { (name, value) ->
+            name to Json.mapper.treeToValue(value, Any::class.java)
+        }
+    }
+
     /** The headers by lower-case name. */
     public val headers: Map<String, String> by lazy { strings("headers") }
 
