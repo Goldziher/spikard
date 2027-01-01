@@ -1,9 +1,27 @@
 module Spikard
   # A private constant. RBS cannot state that.
   module Native
-    def self.app_run: (Array[RouteBuilder] builders, App::server_config config, CallQueue calls) -> nil
+    def self.app_run: (
+      Array[RouteBuilder] builders,
+      App::server_config config,
+      CallQueue calls,
+      Array[[ String, String ]] routes,
+      ConnectionQueue connections
+    ) -> nil
 
-    def self.app_into_router: (Array[RouteBuilder] builders, ?App::server_config config) -> untyped
+    def self.test_server_start: (
+      Array[RouteBuilder] builders,
+      App::server_config config,
+      CallQueue calls,
+      Array[[ String, String ]] routes,
+      ConnectionQueue connections
+    ) -> untyped
+
+    def self.app_into_router: (
+      Array[RouteBuilder] builders,
+      ?App::server_config config,
+      ?Array[[String, String]] routes
+    ) -> untyped
 
     class CallQueue
       def initialize: (Integer capacity) -> void
@@ -13,6 +31,14 @@ module Spikard
       def close: () -> nil
 
       def closed?: () -> bool
+    end
+
+    class ConnectionQueue
+      def initialize: (Integer capacity) -> void
+
+      def pop: () -> untyped
+
+      def close: () -> nil
     end
 
     class Call
@@ -53,6 +79,7 @@ module Spikard
     DEFAULT_WORKERS: Integer
 
     @registrations: Array[registration]
+    @stream_routes: Array[StreamRoute]
     @config: server_config
     @workers: Integer
 
@@ -60,31 +87,41 @@ module Spikard
 
     def config: (server_config config) -> self
 
-    def add_route: (String method, String path, handler handler, ?body_type: untyped, ?middleware: middleware?) -> handler
+    def add_route: (String method, String path, handler handler, ?body_type: untyped, ?middleware: middleware?, ?params: Introspection::params?) -> handler
 
-    def get: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def get: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def post: (String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def post: (String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def put: (String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def put: (String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def patch: (String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def patch: (String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def delete: (String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def delete: (String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def head: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def head: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def options: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def options: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def trace: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def trace: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def connect: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def connect: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def route: (String method, String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def route: (String method, String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
+
+    def websocket: (String path) { (WebSocket socket) -> void } -> self
+
+    def sse: (String path, ?on_disconnect: untyped) { (SseContext stream) -> untyped } -> self
 
     def run: () -> void
 
     private
+
+    def with_handler_threads: () { (Native::CallQueue, Native::ConnectionQueue) -> untyped } -> untyped
+
+    def native_stream_routes: () -> Array[[ String, String ]]
+
+    def start_test_server: (Native::CallQueue calls, Native::ConnectionQueue connections) -> untyped
 
     def register_route: (RouteBuilder builder, untyped handler) -> self
 
@@ -123,7 +160,5 @@ module Spikard
     def build_params_schema: (Array[Introspection::Binding] bindings) -> Hash[String, untyped]?
 
     def required_binding?: (Introspection::Binding binding) -> bool
-
-    def type_to_json_schema_type: (untyped type) -> String
   end
 end

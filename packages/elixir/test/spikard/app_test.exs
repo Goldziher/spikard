@@ -12,11 +12,12 @@ defmodule Spikard.AppTest do
     JwtKeySource,
     RateLimitConfig,
     Request,
+    ResponseHeaders,
     ServerConfig
   }
 
   # Functions with `@doc false`: other modules of the package call them, applications do not.
-  @internal %{App => [], Request => [from_native: 1]}
+  @internal %{App => [], Request => [from_native: 1], ResponseHeaders => []}
 
   @verbs [:get, :post, :put, :patch, :delete, :head, :options, :connect, :trace]
   @verbs_with_body [:post, :put, :patch, :delete]
@@ -67,7 +68,7 @@ defmodule Spikard.AppTest do
     assert apps == [App]
   end
 
-  for module <- [App, Request] do
+  for module <- [App, Request, ResponseHeaders] do
     test "every public function of #{inspect(module)} has a spec and a doc" do
       definitions = definitions(unquote(module))
       {:ok, specs} = Code.Typespec.fetch_specs(unquote(module))
@@ -194,7 +195,13 @@ defmodule Spikard.AppTest do
   test "an invalid option raises an error that names it" do
     app = App.config(App.new(), %ServerConfig{port: "eighty"})
 
-    assert_raise ErlangError, ~r/port/, fn -> App.into_router(app) end
+    assert_raise ArgumentError, ~r/port/, fn -> App.into_router(app) end
+  end
+
+  test "an unknown key of the server configuration raises before the server listens" do
+    app = App.config(App.new(), %{compression: %{gzipp: true}})
+
+    assert_raise ArgumentError, ~r/compression.*unknown field `gzipp`/, fn -> App.run(app) end
   end
 
   defp package_modules do

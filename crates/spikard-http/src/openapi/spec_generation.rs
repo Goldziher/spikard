@@ -1,12 +1,12 @@
-//! OpenAPI specification generation and assembly
+//! `OpenAPI` specification generation and assembly
 
-use crate::RouteMetadata;
+use crate::{OpenApiError, RouteMetadata};
 use utoipa::openapi::HttpMethod;
 use utoipa::openapi::security::SecurityScheme;
 use utoipa::openapi::{Components, Info, OpenApi, OpenApiBuilder, PathItem, Paths, RefOr, Response, Responses};
 
-/// Convert route to OpenAPI PathItem
-fn route_to_path_item(route: &RouteMetadata) -> Result<PathItem, String> {
+/// Convert route to `OpenAPI` `PathItem`
+fn route_to_path_item(route: &RouteMetadata) -> Result<PathItem, OpenApiError> {
     let operation = route_to_operation(route)?;
 
     let http_method = match route.method.to_uppercase().as_str() {
@@ -17,7 +17,11 @@ fn route_to_path_item(route: &RouteMetadata) -> Result<PathItem, String> {
         "PATCH" => HttpMethod::Patch,
         "HEAD" => HttpMethod::Head,
         "OPTIONS" => HttpMethod::Options,
-        _ => return Err(format!("Unsupported HTTP method: {}", route.method)),
+        _ => {
+            return Err(OpenApiError::UnsupportedMethod {
+                method: route.method.clone(),
+            });
+        }
     };
 
     let path_item = PathItem::new(http_method, operation);
@@ -25,8 +29,8 @@ fn route_to_path_item(route: &RouteMetadata) -> Result<PathItem, String> {
     Ok(path_item)
 }
 
-/// Convert route to OpenAPI Operation
-fn route_to_operation(route: &RouteMetadata) -> Result<utoipa::openapi::path::Operation, String> {
+/// Convert route to `OpenAPI` Operation
+fn route_to_operation(route: &RouteMetadata) -> Result<utoipa::openapi::path::Operation, OpenApiError> {
     let mut operation = utoipa::openapi::path::Operation::new();
 
     if let Some(param_schema) = &route.parameter_schema {
@@ -58,12 +62,16 @@ fn route_to_operation(route: &RouteMetadata) -> Result<utoipa::openapi::path::Op
     Ok(operation)
 }
 
-/// Assemble OpenAPI specification from routes with auto-detection of security schemes
+/// Assemble `OpenAPI` specification from routes with auto-detection of security schemes
+///
+/// # Errors
+///
+/// Returns [`OpenApiError`] for a route that has a method or a schema that the document cannot describe.
 pub fn assemble_openapi_spec(
     routes: &[RouteMetadata],
     config: &super::OpenApiConfig,
     server_config: Option<&crate::ServerConfig>,
-) -> Result<OpenApi, String> {
+) -> Result<OpenApi, OpenApiError> {
     let mut info = Info::new(&config.title, &config.version);
     if let Some(desc) = &config.description {
         info.description = Some(desc.clone());
@@ -283,10 +291,7 @@ mod tests {
     fn test_route_to_path_item_unsupported_method() {
         let route = make_route("CONNECT", "/users");
         let result = route_to_path_item(&route);
-        assert!(result.is_err());
-        if let Err(err) = result {
-            assert!(err.contains("Unsupported HTTP method"));
-        }
+        assert!(matches!(result, Err(OpenApiError::UnsupportedMethod { method }) if method == "CONNECT"));
     }
 
     #[test]
@@ -412,7 +417,7 @@ mod tests {
 
         assert!(spec.components.is_some());
         let components = spec.components.unwrap();
-        assert!(components.security_schemes.get("bearerAuth").is_some());
+        assert!(components.security_schemes.contains_key("bearerAuth"));
 
         assert!(spec.security.is_some());
         let security_reqs = spec.security.unwrap();
@@ -436,7 +441,7 @@ mod tests {
 
         assert!(spec.components.is_some());
         let components = spec.components.unwrap();
-        assert!(components.security_schemes.get("apiKeyAuth").is_some());
+        assert!(components.security_schemes.contains_key("apiKeyAuth"));
 
         assert!(spec.security.is_some());
         let security_reqs = spec.security.unwrap();
@@ -462,8 +467,8 @@ mod tests {
 
         assert!(spec.components.is_some());
         let components = spec.components.unwrap();
-        assert!(components.security_schemes.get("bearerAuth").is_some());
-        assert!(components.security_schemes.get("apiKeyAuth").is_some());
+        assert!(components.security_schemes.contains_key("bearerAuth"));
+        assert!(components.security_schemes.contains_key("apiKeyAuth"));
     }
 
     #[test]
@@ -493,7 +498,7 @@ mod tests {
 
         assert!(spec.components.is_some());
         let components = spec.components.unwrap();
-        assert!(components.security_schemes.get("oauth2").is_some());
+        assert!(components.security_schemes.contains_key("oauth2"));
     }
 
     #[test]

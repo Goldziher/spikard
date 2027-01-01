@@ -2,6 +2,9 @@
 //!
 //! The tests share one global subscriber, so each request has a path of its own.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, USER_AGENT};
@@ -171,7 +174,10 @@ fn router(config: ServerConfig, path: &str, answer: Answer) -> Router {
 
 /// The status and the text of the response.
 async fn send(router: Router, request: Request<Body>) -> (StatusCode, String) {
-    let response = router.oneshot(request).await.expect("the router cannot fail");
+    let response = problems::checked(router)
+        .oneshot(request)
+        .await
+        .expect("the router cannot fail");
     let status = response.status();
     let body = to_bytes(response.into_body(), usize::MAX)
         .await

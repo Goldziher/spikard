@@ -1,0 +1,163 @@
+module Spikard
+  class SseEvent < Data
+    attr_reader data: untyped
+    attr_reader event: String?
+    attr_reader id: String?
+    attr_reader retry: Integer?
+
+    def self.new: (data: untyped, ?event: String?, ?id: String?, ?retry: Integer?) -> instance
+
+    def initialize: (data: untyped, **untyped options) -> void
+  end
+
+  class SseContext
+    attr_reader connection_id: String
+    attr_reader request: Hash[String, untyped]
+    attr_reader path_params: Hash[String, untyped]
+    attr_reader query_params: untyped
+    attr_reader headers: Hash[String, String]
+    attr_reader cookies: Hash[String, String]
+    attr_reader claims: untyped
+    attr_reader last_event_id: String?
+
+    def initialize: (Hash[String, untyped] meta) -> void
+  end
+
+  module WebSocketMessages
+    include Enumerable[String]
+
+    def each: () { (String message) -> void } -> self
+            | () -> Enumerator[String, self]
+
+    def receive_text: () -> String
+
+    def receive_bytes: () -> String
+
+    def receive_json: () -> untyped
+
+    def write: (String message) -> self
+
+    def send_text: (String text) -> self
+
+    def send_binary: (String data) -> self
+
+    def send_json: (untyped value) -> self
+
+    def close_code: () -> Integer?
+
+    def close_reason: () -> String?
+
+    # The class that includes this module defines these.
+    def receive: () -> String?
+
+    private
+
+    def close_status: () -> [ Integer, String ]?
+
+    def transmit: (String message, bool binary) -> self
+  end
+
+  class WebSocket < SseContext
+    include WebSocketMessages
+
+    attr_reader protocol: String?
+
+    def initialize: (untyped connection, Hash[String, untyped] meta) -> void
+
+    def receive: () -> String?
+
+    def close: (?Integer code, ?String reason) -> void
+
+    private
+
+    def close_status: () -> [ Integer, String ]?
+
+    def transmit: (String message, bool binary) -> self
+  end
+
+  class StreamRoute < Data
+    attr_reader kind: String
+    attr_reader path: String
+    attr_reader handler: untyped
+    attr_reader on_disconnect: untyped
+
+    def self.new: (kind: String, path: String, handler: untyped, on_disconnect: untyped) -> instance
+  end
+
+  class StreamThreads
+    CLOSE_GRACE: Integer
+
+    @connections: untyped
+    @threads: Array[Thread]
+    @lock: Thread::Mutex
+    @acceptor: Thread
+
+    def initialize: (untyped connections, Array[StreamRoute] routes) -> void
+
+    def stop: () -> void
+
+    private
+
+    def accept: (untyped connections, Array[StreamRoute] routes) -> void
+
+    def supervise: (untyped connection, StreamRoute route) -> Thread
+
+    def serve: (untyped connection, StreamRoute route, untyped context) -> void
+
+    def disconnected: (StreamRoute route, untyped context) -> void
+
+    def to_wire: (untyped event) -> String
+
+    def plain: (untyped value) -> untyped
+  end
+
+  class TestClient
+    def self.from_app: [T] (App app) { (LiveTestClient) -> T } -> T
+  end
+
+  class LiveTestClient
+    class Socket
+      include WebSocketMessages
+
+      @socket: untyped
+
+      def initialize: (untyped socket) -> void
+
+      def receive: () -> String?
+
+      def close: (?Integer code, ?String reason) -> void
+
+      private
+
+      def close_status: () -> [ Integer, String ]?
+
+      def transmit: (String message, bool binary) -> self
+    end
+
+    class Events
+      include Enumerable[SseEvent]
+
+      @server: untyped
+      @path: String
+      @headers: Array[[ String, String ]]
+
+      def initialize: (untyped server, String path, Array[[ String, String ]] headers) -> void
+
+      def each: () { (SseEvent event) -> void } -> self
+              | () -> Enumerator[SseEvent, self]
+    end
+
+    @server: untyped
+    @sockets: Array[Socket]
+
+    def initialize: (untyped server) -> void
+
+    def base_url: () -> String
+
+    def websocket: (String path, ?Hash[String, String] headers) -> Socket
+
+    def sse: (String path, ?Hash[String, String] headers) -> Events
+
+    def close: () -> void
+  end
+end

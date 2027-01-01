@@ -131,6 +131,31 @@ fn the_documented_commands_write_the_committed_projects() {
 }
 
 #[test]
+fn the_documented_asyncapi_command_writes_the_committed_project() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rust/asyncapi");
+    let readme = read(&directory.join("README.md"));
+    let command = readme
+        .lines()
+        .find(|line| line.starts_with("spikard generate asyncapi "))
+        .expect("the command in the README");
+    let workdir = tempdir().expect("temp dir");
+    std::fs::copy(directory.join("asyncapi.yaml"), workdir.path().join("asyncapi.yaml")).expect("copy the document");
+    let arguments: Vec<&str> = command.split_whitespace().skip(1).collect();
+    let output = run_cli(workdir.path(), &arguments);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+
+    let generated = read_tree(&workdir.path().join("api"));
+    assert_eq!(generated.len(), 5, "{:?}", generated.keys());
+    for (path, content) in generated {
+        // The file that belongs to the user.
+        if path != Path::new("handlers.rs") {
+            let committed = read(&directory.join("api").join(&path));
+            assert_eq!(committed.as_bytes(), content, "{} is out of date", path.display());
+        }
+    }
+}
+
+#[test]
 fn the_first_readme_example_shows_the_handlers_as_generated() {
     let shown = without_markers(&read(&PYTHON.path("skeleton/handlers.py")));
 

@@ -569,7 +569,7 @@ end
 
 ---
 
-### Problem 12: PHP - PHPStan Level Max Error
+### Problem 12: PHP - Mago Analysis Error
 
 **Error Message:**
 
@@ -578,7 +578,7 @@ Property App\Models\User::$email has no type specified.
 ```
 
 **Root Cause:**
-Generated PHP code lacks proper type hints, failing PHPStan's strict analysis.
+Generated PHP code lacks proper type hints, failing Mago's analysis.
 
 **Solution:**
 
@@ -619,7 +619,7 @@ class User
 
 - Use a PHP version that the [support matrix](reference/support-matrix.md) lists
 - Specify formats in OpenAPI schema
-- Run PHPStan with `--level=max` locally
+- Run `mago analyze` locally, with `check-missing-type-hints = true` under `[analyzer]` in `mago.toml`
 - Keep generated code in separate namespace
 
 ---
@@ -955,7 +955,7 @@ not match the schemas of the `SseRoute` is not sent, and the server logs its fai
 **Solution:**
 
 Return `None` only when the stream is over, and make each event match the schema. If the events are further apart than 60
-seconds, raise `stream_idle_timeout_ms` in `ServerConfig`. Server-Sent Events are available in Rust only; see [Streaming](concepts/streaming.md).
+seconds, raise `stream_idle_timeout_ms` in `ServerConfig`. Rust, Python, TypeScript and Ruby register Server-Sent Events; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 
@@ -983,7 +983,7 @@ default, and answers `503` above that.
 - Keep the state of a client in its handler, which is dropped with the connection, and stop your own tasks with
   `WebSocketContext::cancellation`
 
-WebSocket is available in Rust only; see [Streaming](concepts/streaming.md).
+WebSocket routes are available in Rust, Python, TypeScript and Ruby; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 
@@ -1340,7 +1340,7 @@ tsc --noEmit
 steep check
 
 # PHP
-phpstan analyse --level=max
+mago analyze
 
 # Rust
 cargo clippy -- -D warnings

@@ -65,9 +65,6 @@ The generators below import names that the published packages do not export, so 
 
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Python     | AsyncAPI                  | `WebSocket` and `SseContext`, `App.websocket` and `App.sse`, and `from_app`, `websocket` and `sse` of `TestClient` |
-| TypeScript | AsyncAPI                  | `WebSocketConnection` and `SseContext`, `App.websocket` and `App.sse`, and `fromApp`, `websocket` and `sse` of `TestClient` |
-| Ruby       | AsyncAPI                  | `App#websocket` and `App#sse`, and `from_app`, `websocket` and `sse` of `TestClient`                            |
 | Elixir     | OpenAPI, GraphQL          | `Spikard.Router`                                                                                                |
 | Elixir     | Protobuf                  | `Spikard.Grpc`                                                                                                  |
 
@@ -309,10 +306,6 @@ the application sends one, it fails until you implement the handler of its chann
 The protocol of a server decides how its channels are served: `ws` and `wss` are WebSocket, `http` and `https` are SSE.
 Any other protocol fails with an error that names the channel.
 
-Only the Rust output runs today. The Python, TypeScript and Ruby packages have no WebSocket or SSE routes, so
-`spikard generate` warns about their output. See
-[Generated code that does not run](#generated-code-that-does-not-run).
-
 ### WebSocket Example
 
 ```bash
@@ -364,16 +357,20 @@ channels:
               format: date-time
 ```
 
-A channel without operations carries its messages in both directions. The generated `Handlers` trait has one method for
-the channel, which gets a message of a client and returns the answer:
+A channel without operations carries its messages in both directions. The generated `Handlers` trait creates one
+handler for each connection of the channel. This is `handlers.rs` of the
+[example project](https://github.com/Goldziher/spikard/tree/main/examples/rust/asyncapi), with the handler written:
 
-```rust
-fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Send;
-```
+--8<-- "snippets/rust/asyncapi/chat-handlers.md"
 
-The runtime checks messages in both directions against the schemas. A Rust handler sees neither the parameters of the
-address nor the request, so no code is generated for a channel that has security requirements, or for a WebSocket
-channel on which the application only sends. A warning says so.
+`context.request()` has the path parameters, the query, the headers, the cookies and the claims of the request. An error
+refuses the client with that response. The handler is a value of its own, so its fields are the state of the connection.
+`ChatHandler` gets each message of the client and returns the answer. Its `WebSocketSender` sends at any time, also from
+`on_open` before the client sends something, or from a task that holds a clone.
+
+The runtime checks messages in both directions against the schemas. The parameters of the address are not checked. No
+code is generated for a channel that has security requirements, or for a WebSocket channel on which the application only
+sends. A warning says so.
 
 ### Channels That Share an Address
 
@@ -401,9 +398,10 @@ other one. The other channels with the same address as the refused one get no co
 spikard generate asyncapi events-stream.asyncapi.yaml --lang rust --out ./src/events
 ```
 
-Each method of `Handlers` returns the next event of its channel, or `None` to end the stream. All clients of a channel
-share the source, so a client gets the events that no other client got. See the
-[Rust SSE API](../playbooks/streaming.md).
+For a channel of server-sent events, `Handlers` creates a handler for each client from an `SseContext`, so every client
+gets all events of its own handler. `next_event` returns the next event, or `None` to end the stream. A browser then
+connects again and sends the ID of its last event, which `context.last_event_id()` returns. Implement `event_id` to give
+your events IDs. See the [Rust SSE API](../playbooks/streaming.md).
 
 ## GraphQL Code Generation
 
@@ -467,15 +465,15 @@ input UpdateUserInput {
 
 For Python, `types` writes a `msgspec` struct for each object and input type, an enum for each GraphQL enum, and a type alias for each scalar, union and interface. The alias of an interface is the union of the object types that implement it; an interface that no object type implements is a struct. `resolvers` writes one `resolve_<field>` function for each query and mutation field, and each raises `NotImplementedError` until you implement it. A field name that more than one root type has gets the operation in the function name, for example `resolve_query_user` and `resolve_mutation_user`. `schema` writes the schema text and an executable schema for `ariadne`, which you install yourself.
 
-For Ruby, the output needs the `graphql` gem, which you install yourself. `types` writes the module `Types`, `resolvers` writes `QueryType`, `MutationType` and `SubscriptionType` with their fields and one method for each field, and `schema` writes `AppSchema`. Load the files in that order. A field that has the name of a built-in method gets an underscore in the name of its method, for example `hash_`. If a field returns a union or an interface, define `AppSchema.resolve_type` yourself. A schema with subscriptions also needs a subscription backend, which you add yourself with `AppSchema.use(...)`.
+For Ruby, the output needs the `graphql` gem, which you install yourself. `types` writes the module `Types`, `resolvers` writes `QueryType`, `MutationType` and `SubscriptionType` with their fields and one method for each field, and `schema` writes `AppSchema`. Load the files in that order. A field that has the name of a built-in method gets an underscore in the name of its method, for example `hash_`. For a schema with a union or an interface, `schema` writes `AppSchema.resolve_type`, which raises `NotImplementedError` until you define it again in a file that you load after the schema. A schema with subscriptions also needs a subscription backend, which you add yourself with `AppSchema.use(...)`.
 
 The Elixir router runs one root field per request and takes its arguments from variables. It answers with an error for more than one root field, a fragment or a directive at the root, an argument that is not a variable, and a default value for a variable. It returns the whole result of the resolver, without applying the selection.
 
 With the target `all`, everything is in one file. With the other targets, some files [import from each other](#other-protocols).
 
 ```bash
-spikard generate graphql schema.graphql --lang python --target types --stdout > ./generated/types.py
-spikard generate graphql schema.graphql --lang python --target resolvers --stdout > ./generated/resolvers.py
+spikard generate graphql schema.graphql --lang python --target types --out ./generated
+spikard generate graphql schema.graphql --lang python --target resolvers --out ./generated
 ```
 
 ### Scalars and defaults
@@ -485,6 +483,8 @@ The schema text that the generator writes declares every scalar that your schema
 For Rust, the generated schema has the default values of arguments and input fields. A default of an input object or of a custom scalar is left out, and a comment in the code names it.
 
 For Rust, each query, mutation and subscription resolver returns an `async_graphql::Error` with the message `not implemented` until you implement it. The client gets a GraphQL error response.
+
+In Python, an argument whose name Python or the resolver already uses, such as `class` or `info`, has another parameter name, such as `class_` or `info2`. The schema module passes the argument to it. In Rust, two names that become one identifier, such as `userName` and `user_name` in one type, are an error that names both.
 
 ### Integration
 
@@ -551,11 +551,13 @@ Spikard replaces the models and the dispatcher on every run. It creates the hand
 | PHP        | `Routes.php`                            | `Handlers.php` |
 | Elixir     | `routes.ex`                             | `handlers.ex`  |
 
-The handler file has one function for every method. Until you implement it, the caller gets the error `-32601` with the message `Method not implemented` and the name of the method. To answer with an error of your own, raise or return a `JsonRpcError` with a code, a message and optional data. In Elixir, return `{:error, code, message, data}`. The caller sees any other exception as `-32603`, without its message.
+The handler file has one function for every method. Until you implement it, the caller gets the error `-32601` with the message `Method not implemented` and the name of the method, and a problem document with the code `jsonrpc_method_not_found` as its data. To answer with an error of your own, raise or return a `JsonRpcError` with a code, a message and optional data. In Elixir, return `{:error, code, message, data}`. The caller sees any other exception as `-32603`, without its message.
 
 For Python, TypeScript, Ruby and Rust, the routes file builds an application that answers `POST /rpc`. It handles batches and notifications, takes params by name or by position as the specification allows, and refuses params that do not fit their model with `-32602`. In Rust, serde checks the types and required params, but not limits such as `minLength`; Spikard warns about this when it generates the code.
 
-The data of a `-32602` error is an RFC 9457 problem document with `type`, `title`, `status`, `detail` and the `code` `validation_error`, in every language. When the params fail the schema, `detail` has the message of the validation library, so the wording depends on the language. PHP and Elixir name the missing param. It has no `errors` array, unlike the problem document for an HTTP request that fails validation. Your own errors carry the data that you give them, and the other errors carry none.
+The data of every error that the dispatcher makes is an RFC 9457 problem document with `type`, `title`, `status`, `detail` and a `code`, in every language: `jsonrpc_invalid_request` for `-32600`, `jsonrpc_method_not_found` for `-32601`, `validation_error` for `-32602` and `internal_server_error` for `-32603`, which never holds the text of the failure. The `-32602` document has an `errors` array. Each entry has `type`, `loc` and `msg`, and `loc` is `body` followed by the names that lead to the value that failed, or `body` alone when the params have the wrong structure. The wording of `msg` comes from the validation library, so it depends on the language. Your own errors carry the data that you give them.
+
+The generated Rust code logs a result that cannot be serialized with `tracing`, and finds the param that failed with `serde_path_to_error`, so add both to the dependencies of your crate.
 
 Malformed JSON departs from JSON-RPC 2.0. For a body sent as `application/json`, the Spikard server answers with HTTP 400 and a problem document before the dispatcher runs, not with the error `-32700`. Only the Rust application answers with `-32700`, and only for a body without a JSON content type.
 
@@ -733,14 +735,9 @@ The files have the same owners. [AsyncAPI](#asyncapi-code-generation) gets the m
 
 ### Other protocols
 
-`graphql` writes `graphql_schema.<extension>` and `protobuf` writes `protobuf_services.<extension>`. `graphql` with `--lang ruby` also writes an `.rbs` file beside it for the targets `all`, `types` and `schema`. `sql` writes three JSON files. The extensions are `py`, `ts`, `rs`, `rb`, `php` and `ex`.
+`graphql` names its file after `--target`: `types.<extension>`, `resolvers.<extension>` or `schema.<extension>`, and `graphql_schema.<extension>` for `all`. `protobuf` writes `protobuf_services.<extension>`. `graphql` with `--lang ruby` also writes an `.rbs` file with the same name beside it for the targets `all`, `types` and `schema`; the target `rbs` alone writes `graphql_schema.rbs`. `sql` writes three JSON files. The extensions are `py`, `ts`, `rs`, `rb`, `php` and `ex`.
 
-To choose the file names of `graphql` and `protobuf`, or to split their output, print each part:
-
-```bash
-spikard generate graphql schema.graphql --lang python --target types --stdout > ./generated/types.py
-spikard generate graphql schema.graphql --lang python --target resolvers --stdout > ./generated/resolvers.py
-```
+To choose the file names of `protobuf`, or to split its output, print each part with `--stdout`.
 
 Some outputs import from the others, so the files need these names:
 
@@ -793,7 +790,7 @@ spikard doctor --dir . --lang python
 | TypeScript | `tsc --noEmit`, if there is a `tsconfig.json`                                            |
 | Rust       | `cargo check --all-targets`, `cargo clippy --all-targets -- -D warnings`                 |
 | Ruby       | `bundle exec steep check`, if there is a `Steepfile`; `bundle exec rubocop`, if there is a `.rubocop.yml` |
-| PHP        | `composer validate`; `phpstan analyse`, if there is a `phpstan.neon`                     |
+| PHP        | `composer validate`; `mago analyze`, if there is a `mago.toml`                           |
 | Elixir     | `mix compile --warnings-as-errors`, `mix format --check-formatted`                       |
 
 A check whose tool or configuration is missing is reported as not run. The command exits with code 6 if a check fails or if none ran.

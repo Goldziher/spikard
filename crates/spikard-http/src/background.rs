@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 /// Configuration for in-process background task execution.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct BackgroundTaskConfig {
     /// Whether the server starts a background task executor at router-construction time.
     ///
@@ -101,7 +101,7 @@ pub enum BackgroundSpawnError {
 impl std::fmt::Display for BackgroundSpawnError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            BackgroundSpawnError::QueueFull => write!(f, "background task queue is full"),
+            Self::QueueFull => write!(f, "background task queue is full"),
         }
     }
 }
@@ -149,6 +149,11 @@ pub struct BackgroundHandle {
 }
 
 impl BackgroundHandle {
+    /// Queue the future that `f` returns.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BackgroundSpawnError::QueueFull`] when the queue does not take the job.
     pub fn spawn<F, Fut>(&self, f: F) -> Result<(), BackgroundSpawnError>
     where
         F: FnOnce() -> Fut,
@@ -158,6 +163,11 @@ impl BackgroundHandle {
         self.spawn_with_metadata(future, BackgroundJobMetadata::default())
     }
 
+    /// Queue a future as a background job.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BackgroundSpawnError::QueueFull`] when the queue does not take the job.
     pub fn spawn_with_metadata<Fut>(
         &self,
         future: Fut,
@@ -185,6 +195,10 @@ pub struct BackgroundRuntime {
 }
 
 impl BackgroundRuntime {
+    #[allow(
+        clippy::unused_async,
+        reason = "public `async fn`: the caller has to be inside a Tokio runtime"
+    )]
     pub async fn start(config: BackgroundTaskConfig) -> Self {
         Self::start_on(&tokio::runtime::Handle::current(), config)
     }
@@ -199,11 +213,13 @@ impl BackgroundRuntime {
     /// # Panics
     ///
     /// Panics when `max_queue_size` is 0 or more than a tokio channel can hold. `ServerConfig::validate` refuses both.
+    #[must_use]
+    #[allow(clippy::needless_pass_by_value, reason = "public signature, the same as `start`")]
     pub fn start_on(runtime: &tokio::runtime::Handle, config: BackgroundTaskConfig) -> Self {
         let (tx, rx) = mpsc::channel(config.max_queue_size);
         let metrics = Arc::new(BackgroundMetrics::default());
         let handle = BackgroundHandle {
-            sender: tx.clone(),
+            sender: tx,
             metrics: metrics.clone(),
         };
         let shutdown_token = CancellationToken::new();
@@ -226,6 +242,7 @@ impl BackgroundRuntime {
         }
     }
 
+    #[must_use]
     pub fn handle(&self) -> BackgroundHandle {
         self.handle.clone()
     }
@@ -246,11 +263,17 @@ impl BackgroundRuntime {
         self.join_handle.abort();
     }
 
+    /// Stop the executor and wait for its tasks.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BackgroundShutdownError`] when the executor does not end within the drain timeout, or ends
+    /// abnormally.
     pub async fn shutdown(self) -> Result<(), BackgroundShutdownError> {
         self.shutdown_token.cancel();
         drop(self.handle);
         match timeout(self.drain_timeout, self.join_handle).await {
-            Ok(Ok(_)) => Ok(()),
+            Ok(Ok(())) => Ok(()),
             _ => Err(BackgroundShutdownError),
         }
     }
@@ -407,9 +430,10 @@ mod tests {
         runtime
             .handle()
             .spawn(move || async move {
-                let _owned = owned;
                 start.notify_one();
-                std::future::pending().await
+                std::future::pending::<()>().await;
+                drop(owned);
+                Ok(())
             })
             .expect("the queue has room");
         started.notified().await;
@@ -435,7 +459,7 @@ mod tests {
 
         handle
             .spawn(move || {
-                let c = counter_clone.clone();
+                let c = counter_clone;
                 async move {
                     c.fetch_add(1, Ordering::SeqCst);
                     Ok(())
@@ -460,7 +484,7 @@ mod tests {
             let counter_clone = counter.clone();
             handle
                 .spawn(move || {
-                    let c = counter_clone.clone();
+                    let c = counter_clone;
                     async move {
                         c.fetch_add(1, Ordering::SeqCst);
                         Ok(())
@@ -519,7 +543,7 @@ mod tests {
             let barrier = blocking_barrier.clone();
             handle
                 .spawn(move || {
-                    let b = barrier.clone();
+                    let b = barrier;
                     async move {
                         b.wait().await;
                         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -548,7 +572,7 @@ mod tests {
 
         handle
             .spawn(move || {
-                let s = success_count_clone.clone();
+                let s = success_count_clone;
                 async move {
                     s.fetch_add(1, Ordering::SeqCst);
                     Err(BackgroundJobError::from("test error"))
@@ -584,7 +608,7 @@ mod tests {
             handle
                 .spawn(move || {
                     let r = running.clone();
-                    let m = max.clone();
+                    let m = max;
                     async move {
                         r.fetch_add(1, Ordering::SeqCst);
                         let current_running = r.load(Ordering::SeqCst);
@@ -606,8 +630,7 @@ mod tests {
         let max_concurrent_observed = max_concurrent.load(Ordering::SeqCst);
         assert!(
             max_concurrent_observed <= 2,
-            "Max concurrent should be <= 2, but was {}",
-            max_concurrent_observed
+            "Max concurrent should be <= 2, but was {max_concurrent_observed}"
         );
 
         runtime.shutdown().await.expect("shutdown failed");
@@ -630,7 +653,7 @@ mod tests {
 
         handle
             .spawn(move || {
-                let c = counter_clone.clone();
+                let c = counter_clone;
                 async move {
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     c.fetch_add(1, Ordering::SeqCst);
@@ -682,7 +705,7 @@ mod tests {
         for _ in 0..2 {
             let b = barrier.clone();
             let _ = handle.spawn(move || {
-                let barrier = b.clone();
+                let barrier = b;
                 async move {
                     barrier.wait().await;
                     Ok(())
@@ -714,7 +737,7 @@ mod tests {
 
         handle
             .spawn(move || {
-                let s = started.clone();
+                let s = started;
                 async move {
                     s.fetch_add(1, Ordering::SeqCst);
                     tokio::time::sleep(Duration::from_secs(10)).await;
@@ -752,7 +775,7 @@ mod tests {
             let b = blocking_barrier.clone();
             handle
                 .spawn(move || {
-                    let barrier = b.clone();
+                    let barrier = b;
                     async move {
                         barrier.wait().await;
                         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -801,6 +824,7 @@ mod tests {
         for i in 0..5 {
             assert!(order.contains(&i));
         }
+        drop(order);
 
         runtime.shutdown().await.expect("shutdown failed");
     }
@@ -900,7 +924,7 @@ mod tests {
         handle
             .spawn(move || {
                 let s = started.clone();
-                let c = completed.clone();
+                let c = completed;
                 async move {
                     s.store(true, std::sync::atomic::Ordering::SeqCst);
                     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -937,7 +961,7 @@ mod tests {
             let count = execution_count.clone();
             handle
                 .spawn(move || {
-                    let c = count.clone();
+                    let c = count;
                     async move {
                         c.fetch_add(1, Ordering::SeqCst);
                         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -972,7 +996,7 @@ mod tests {
 
         handle
             .spawn(move || {
-                let c = completed_clone.clone();
+                let c = completed_clone;
                 async move {
                     tokio::time::sleep(Duration::from_secs(10)).await;
                     c.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -1044,7 +1068,7 @@ mod tests {
                 .spawn(move || {
                     let barrier = b.clone();
                     let r = running.clone();
-                    let p = peak.clone();
+                    let p = peak;
                     async move {
                         let current = r.fetch_add(1, Ordering::SeqCst) + 1;
                         let mut peak_val = p.load(Ordering::SeqCst);
@@ -1072,8 +1096,7 @@ mod tests {
         let peak = peak_concurrent.load(Ordering::SeqCst);
         assert!(
             peak <= 3,
-            "concurrent execution should not exceed semaphore limit of 3, got {}",
-            peak
+            "concurrent execution should not exceed semaphore limit of 3, got {peak}"
         );
 
         runtime.shutdown().await.unwrap();
@@ -1093,7 +1116,7 @@ mod tests {
         let panic_flag = panic_task_executed.clone();
         handle
             .spawn(move || {
-                let p = panic_flag.clone();
+                let p = panic_flag;
                 async move {
                     p.store(true, std::sync::atomic::Ordering::SeqCst);
                     Err(BackgroundJobError::from("simulated task failure"))
@@ -1105,7 +1128,7 @@ mod tests {
         let after_flag = after_panic_executed.clone();
         handle
             .spawn(move || {
-                let a = after_flag.clone();
+                let a = after_flag;
                 async move {
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     a.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -1141,7 +1164,7 @@ mod tests {
             let b = barrier.clone();
             handle
                 .spawn(move || {
-                    let barrier = b.clone();
+                    let barrier = b;
                     async move {
                         barrier.wait().await;
                         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -1175,7 +1198,7 @@ mod tests {
             let c = completed.clone();
             handle
                 .spawn(move || {
-                    let count = c.clone();
+                    let count = c;
                     async move {
                         tokio::time::sleep(Duration::from_millis(50)).await;
                         count.fetch_add(1, Ordering::SeqCst);
@@ -1202,13 +1225,13 @@ mod tests {
 
         let completed_count: Arc<AtomicU64> = Arc::new(AtomicU64::new(0));
 
-        for i in 0..5 {
+        for i in 0..5_u64 {
             let count = completed_count.clone();
             handle
                 .spawn(move || {
                     let c = count.clone();
                     async move {
-                        let sleep_ms = 100 + (i as u64 * 50);
+                        let sleep_ms = 100 + (i * 50);
                         tokio::time::sleep(Duration::from_millis(sleep_ms)).await;
                         c.fetch_add(1, Ordering::SeqCst);
                         Ok(())
@@ -1242,8 +1265,7 @@ mod tests {
                     let o = order.clone();
                     async move {
                         tokio::time::sleep(Duration::from_millis(5)).await;
-                        let mut guard = o.lock().await;
-                        guard.push(i);
+                        o.lock().await.push(i);
                         Ok(())
                     }
                 })
@@ -1277,7 +1299,7 @@ mod tests {
         handle
             .spawn(move || {
                 let s = start_flag.clone();
-                let e = end_flag.clone();
+                let e = end_flag;
                 async move {
                     s.store(true, std::sync::atomic::Ordering::SeqCst);
                     tokio::time::sleep(Duration::from_secs(10)).await;
@@ -1314,7 +1336,7 @@ mod tests {
         for _ in 0..100 {
             let c = count.clone();
             let _ = handle.spawn(move || {
-                let counter = c.clone();
+                let counter = c;
                 async move {
                     counter.fetch_add(1, Ordering::SeqCst);
                     Ok(())
@@ -1344,7 +1366,7 @@ mod tests {
                 let s = success_count.clone();
                 handle
                     .spawn(move || {
-                        let counter = s.clone();
+                        let counter = s;
                         async move {
                             counter.fetch_add(1, Ordering::SeqCst);
                             Ok(())
@@ -1355,7 +1377,7 @@ mod tests {
                 let f = failure_count.clone();
                 handle
                     .spawn(move || {
-                        let counter = f.clone();
+                        let counter = f;
                         async move {
                             counter.fetch_add(1, Ordering::SeqCst);
                             Err(BackgroundJobError::from("intentional failure"))
@@ -1391,7 +1413,7 @@ mod tests {
                 for _ in 0..5 {
                     let counter = c.clone();
                     let _ = h.spawn(move || {
-                        let cnt = counter.clone();
+                        let cnt = counter;
                         async move {
                             cnt.fetch_add(1, Ordering::SeqCst);
                             Ok(())
@@ -1430,7 +1452,7 @@ mod tests {
             let b = barrier.clone();
             handle
                 .spawn(move || {
-                    let barrier = b.clone();
+                    let barrier = b;
                     async move {
                         barrier.wait().await;
                         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -1461,7 +1483,7 @@ mod tests {
             let c = count.clone();
             handle
                 .spawn(move || {
-                    let counter = c.clone();
+                    let counter = c;
                     async move {
                         counter.fetch_add(1, Ordering::SeqCst);
                         Ok(())
@@ -1493,7 +1515,7 @@ mod tests {
             let c = completion_count.clone();
             handle
                 .spawn(move || {
-                    let counter = c.clone();
+                    let counter = c;
                     async move {
                         tokio::time::sleep(Duration::from_millis(20)).await;
                         counter.fetch_add(1, Ordering::SeqCst);
@@ -1575,7 +1597,7 @@ mod tests {
             let c = count.clone();
             handle
                 .spawn(move || {
-                    let counter = c.clone();
+                    let counter = c;
                     async move {
                         tokio::time::sleep(Duration::from_millis(1)).await;
                         counter.fetch_add(1, Ordering::SeqCst);
@@ -1607,7 +1629,7 @@ mod tests {
             let b = barrier.clone();
             handle
                 .spawn(move || {
-                    let barrier = b.clone();
+                    let barrier = b;
                     async move {
                         barrier.wait().await;
                         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -1656,7 +1678,7 @@ mod tests {
 
         handle
             .spawn(move || {
-                let b = barrier_clone.clone();
+                let b = barrier_clone;
                 async move {
                     b.wait().await;
                     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -1671,7 +1693,7 @@ mod tests {
             let exec_clone = execution_count.clone();
             handle
                 .spawn(move || {
-                    let e = exec_clone.clone();
+                    let e = exec_clone;
                     async move {
                         e.fetch_add(1, Ordering::SeqCst);
                         Ok(())
@@ -1701,7 +1723,7 @@ mod tests {
         let handle = runtime.handle();
 
         let completion_counter = Arc::new(AtomicU64::new(0));
-        let task_count = 50;
+        let task_count = 50_u64;
 
         for i in 0..task_count {
             let counter = completion_counter.clone();
@@ -1709,7 +1731,7 @@ mod tests {
                 .spawn(move || {
                     let c = counter.clone();
                     async move {
-                        let sleep_ms = (i as u64 * 11) % 100;
+                        let sleep_ms = (i * 11) % 100;
                         tokio::time::sleep(Duration::from_millis(sleep_ms)).await;
                         c.fetch_add(1, Ordering::SeqCst);
                         Ok(())
@@ -1746,7 +1768,7 @@ mod tests {
                 let fail_clone = failure_count.clone();
                 handle
                     .spawn(move || {
-                        let f = fail_clone.clone();
+                        let f = fail_clone;
                         async move {
                             f.fetch_add(1, Ordering::SeqCst);
                             Err(BackgroundJobError::from("intentional failure"))
@@ -1757,7 +1779,7 @@ mod tests {
                 let succ_clone = success_count.clone();
                 handle
                     .spawn(move || {
-                        let s = succ_clone.clone();
+                        let s = succ_clone;
                         async move {
                             s.fetch_add(1, Ordering::SeqCst);
                             Ok(())
@@ -1793,17 +1815,17 @@ mod tests {
 
         let mut join_handles = vec![];
 
-        for worker_id in 0..5 {
+        for (worker_id, counter) in (0_u64..).zip(&completion_counters) {
             let h = handle.clone();
-            let counter = completion_counters[worker_id].clone();
+            let counter = counter.clone();
 
             let jh = tokio::spawn(async move {
-                for task_id in 0..10 {
+                for task_id in 0..10_u64 {
                     let c = counter.clone();
                     let _ = h.spawn(move || {
                         let cnt = c.clone();
                         async move {
-                            let delay = (worker_id as u64 * 10 + task_id as u64) % 50;
+                            let delay = (worker_id * 10 + task_id) % 50;
                             tokio::time::sleep(Duration::from_millis(delay)).await;
                             cnt.fetch_add(1, Ordering::SeqCst);
                             Ok(())
@@ -1824,8 +1846,7 @@ mod tests {
             assert_eq!(
                 counter.load(Ordering::SeqCst),
                 10,
-                "worker {} should have exactly 10 task completions",
-                i
+                "worker {i} should have exactly 10 task completions"
             );
         }
     }
@@ -1845,7 +1866,7 @@ mod tests {
     #[tokio::test]
     async fn test_spawn_error_display_formatting() {
         let error = BackgroundSpawnError::QueueFull;
-        let formatted = format!("{}", error);
+        let formatted = format!("{error}");
         assert_eq!(formatted, "background task queue is full");
 
         let result: Result<(), BackgroundSpawnError> = Err(error);
@@ -1898,7 +1919,7 @@ mod tests {
             let e = executed.clone();
             handle
                 .spawn(move || {
-                    let ex = e.clone();
+                    let ex = e;
                     async move {
                         tokio::time::sleep(Duration::from_millis(10)).await;
                         ex.fetch_add(1, Ordering::SeqCst);
@@ -1940,8 +1961,7 @@ mod tests {
 
                         tokio::time::sleep(Duration::from_millis(50)).await;
 
-                        let mut transitions = s.lock().await;
-                        transitions.push(("completed", i));
+                        s.lock().await.push(("completed", i));
                         Ok(())
                     }
                 })
@@ -1958,6 +1978,7 @@ mod tests {
             .filter(|(action, _)| *action == "completed")
             .count();
 
+        drop(final_transitions);
         assert_eq!(completed_count, 10, "all tasks should complete");
     }
 
@@ -1980,7 +2001,7 @@ mod tests {
             let s = slow_executed.clone();
             handle
                 .spawn(move || {
-                    let slow = s.clone();
+                    let slow = s;
                     async move {
                         tokio::time::sleep(Duration::from_millis(100)).await;
                         slow.fetch_add(1, Ordering::SeqCst);
@@ -1996,7 +2017,7 @@ mod tests {
             let f = fast_executed.clone();
             handle
                 .spawn(move || {
-                    let fast = f.clone();
+                    let fast = f;
                     async move {
                         tokio::time::sleep(Duration::from_millis(10)).await;
                         fast.fetch_add(1, Ordering::SeqCst);

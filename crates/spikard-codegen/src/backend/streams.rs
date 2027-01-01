@@ -24,9 +24,7 @@ pub(super) struct Streams {
     pub(super) reserved_types: &'static [&'static str],
     /// Functions and variables that the template declares or imports.
     pub(super) reserved_functions: &'static [&'static str],
-    /// Whether the released package has the interface that the template uses.
-    pub(super) is_available: bool,
-    /// Whether a handler sees the request that opened the channel.
+    /// Whether a channel with security requirements has code, whose handler has to check them.
     pub(super) has_request: bool,
     /// Whether a WebSocket handler can send a message that answers none.
     pub(super) has_push: bool,
@@ -41,6 +39,10 @@ pub(super) struct StreamView {
     message_name: Escaped,
     /// The type that connects the handler to the runtime.
     channel_name: Escaped,
+    /// The interface of the handler of one connection.
+    handler_name: Escaped,
+    /// The type of the handler of one connection.
+    connection_name: Escaped,
     /// `websocket` or `sse`.
     kind: &'static str,
     address: String,
@@ -94,16 +96,6 @@ pub(super) fn views(
     let mut functions = Scope::new(profile.language);
     for name in streams.reserved_functions {
         functions.reserve(name);
-    }
-    if !streams.is_available && !api.streams.is_empty() {
-        diagnostics.push(
-            DiagnosticKind::Unsupported,
-            "/channels",
-            format!(
-                "the {} package has no `app.websocket` and no `app.sse` yet, so the generated application does not start",
-                profile.language.as_str()
-            ),
-        );
     }
     let mut builder = Builder {
         api,
@@ -163,6 +155,8 @@ impl Builder<'_, '_> {
             name: functions.claim(&stream.id, IdentifierKind::Function),
             message_name: types.claim(&format!("{} message", stream.id), IdentifierKind::Type),
             channel_name: types.claim(&format!("{} channel", stream.id), IdentifierKind::Type),
+            handler_name: types.claim(&format!("{} handler", stream.id), IdentifierKind::Type),
+            connection_name: types.claim(&format!("{} connection", stream.id), IdentifierKind::Type),
             kind: match stream.transport {
                 StreamTransport::WebSocket => "websocket",
                 StreamTransport::ServerSentEvents => "sse",
@@ -195,23 +189,15 @@ impl Builder<'_, '_> {
 
     /// Report what the document says about the request that opens the channel.
     fn report_request(&mut self, stream: &Stream) {
-        if self.profile.streams.has_request {
-            if addresses::is_secured(stream) {
-                self.unsupported(
-                    stream,
-                    "the security requirements of this channel are not checked; its handler has to do it",
-                );
-            }
-            if !stream.parameters.is_empty() {
-                self.unsupported(stream, "the parameters of this channel are not validated");
-            }
-            return;
-        }
-        for parameter in &stream.parameters {
+        // Without `has_request`, a channel with security requirements has no code at all.
+        if self.profile.streams.has_request && addresses::is_secured(stream) {
             self.unsupported(
                 stream,
-                format!("the parameter `{}` is not available to the handler", parameter.name),
+                "the security requirements of this channel are not checked; its handler has to do it",
             );
+        }
+        if !stream.parameters.is_empty() {
+            self.unsupported(stream, "the parameters of this channel are not validated");
         }
     }
 

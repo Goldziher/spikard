@@ -1,7 +1,7 @@
-//! OpenAPI 3.1.0 specification generation
+//! `OpenAPI` 3.1.0 specification generation
 //!
-//! Generates OpenAPI specs from route definitions using existing JSON Schema infrastructure.
-//! OpenAPI 3.1.0 is fully compatible with JSON Schema Draft 2020-12.
+//! Generates `OpenAPI` specs from route definitions using existing JSON Schema infrastructure.
+//! `OpenAPI` 3.1.0 is fully compatible with JSON Schema Draft 2020-12.
 
 pub mod parameter_extraction;
 pub mod schema_conversion;
@@ -12,10 +12,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use utoipa::openapi::security::SecurityScheme;
 
-/// OpenAPI configuration
+/// `OpenAPI` configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OpenApiConfig {
-    /// Enable OpenAPI generation (default: false for zero overhead)
+    /// Enable `OpenAPI` generation (default: false for zero overhead)
     pub enabled: bool,
 
     /// API title
@@ -36,7 +37,7 @@ pub struct OpenApiConfig {
     #[serde(default = "default_redoc_path")]
     pub redoc_path: String,
 
-    /// Path to serve OpenAPI JSON spec (default: "/openapi.json")
+    /// Path to serve `OpenAPI` JSON spec (default: "/openapi.json")
     #[serde(default = "default_openapi_json_path")]
     pub openapi_json_path: String,
 
@@ -89,6 +90,7 @@ fn default_openapi_json_path() -> String {
 
 /// Contact information
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ContactInfo {
     /// Name of the contact person or organisation.
     pub name: Option<String>,
@@ -100,6 +102,7 @@ pub struct ContactInfo {
 
 /// License information
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LicenseInfo {
     /// SPDX license identifier or display name (e.g. `"MIT"`).
     pub name: String,
@@ -109,6 +112,7 @@ pub struct LicenseInfo {
 
 /// Server information
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ServerInfo {
     /// Base URL of the server (e.g. `"https://api.example.com/v1"`).
     pub url: String,
@@ -118,7 +122,7 @@ pub struct ServerInfo {
 
 /// Security scheme types
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum SecuritySchemeInfo {
     #[serde(rename = "http")]
     Http {
@@ -143,7 +147,8 @@ impl Default for SecuritySchemeInfo {
     }
 }
 
-/// Convert SecuritySchemeInfo to OpenAPI SecurityScheme
+/// Convert `SecuritySchemeInfo` to `OpenAPI` `SecurityScheme`
+#[must_use]
 pub fn security_scheme_info_to_openapi(info: &SecuritySchemeInfo) -> SecurityScheme {
     match info {
         SecuritySchemeInfo::Http { scheme, bearer_format } => {
@@ -162,7 +167,6 @@ pub fn security_scheme_info_to_openapi(info: &SecuritySchemeInfo) -> SecuritySch
             use utoipa::openapi::security::ApiKey;
 
             let api_key = match location.as_str() {
-                "header" => ApiKey::Header(utoipa::openapi::security::ApiKeyValue::new(name)),
                 "query" => ApiKey::Query(utoipa::openapi::security::ApiKeyValue::new(name)),
                 "cookie" => ApiKey::Cookie(utoipa::openapi::security::ApiKeyValue::new(name)),
                 _ => ApiKey::Header(utoipa::openapi::security::ApiKeyValue::new(name)),
@@ -172,13 +176,17 @@ pub fn security_scheme_info_to_openapi(info: &SecuritySchemeInfo) -> SecuritySch
     }
 }
 
-/// Generate OpenAPI specification from routes with auto-detection of security schemes
+/// Generate `OpenAPI` specification from routes with auto-detection of security schemes
+///
+/// # Errors
+///
+/// Returns the errors of [`spec_generation::assemble_openapi_spec`].
 pub fn generate_openapi_spec(
     routes: &[crate::RouteMetadata],
     config: &OpenApiConfig,
     _schema_registry: &SchemaRegistry,
     server_config: Option<&crate::ServerConfig>,
-) -> Result<utoipa::openapi::OpenApi, String> {
+) -> Result<utoipa::openapi::OpenApi, crate::OpenApiError> {
     spec_generation::assemble_openapi_spec(routes, config, server_config)
 }
 

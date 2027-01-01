@@ -7,20 +7,20 @@ use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// The maximum for one route when the configuration does not set one.
-pub(crate) const DEFAULT_MAX_CONNECTIONS: u32 = 10_000;
+pub const DEFAULT_MAX_CONNECTIONS: u32 = 10_000;
 
 /// `Retry-After` of a refused connection. The server cannot know when a connection ends.
 const RETRY_AFTER: Duration = Duration::from_secs(5);
 
 /// Counts open connections. Clones share the count.
 #[derive(Debug, Clone)]
-pub(crate) struct ConnectionLimit(Option<Arc<Semaphore>>);
+pub struct ConnectionLimit(Option<Arc<Semaphore>>);
 
 /// The place of one open connection. Dropping it makes the place free, so the task or the stream that
 /// serves the connection has to own it.
 #[derive(Debug)]
 #[must_use = "the connection stops counting when the permit is dropped"]
-pub(crate) struct ConnectionPermit {
+pub struct ConnectionPermit {
     _permit: Option<OwnedSemaphorePermit>,
 }
 

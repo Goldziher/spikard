@@ -19,7 +19,8 @@ const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
 const LANGUAGES: [&str; 6] = ["python", "typescript", "rust", "ruby", "php", "elixir"];
 
 /// Specifications of the repository whose maps have several entries.
-const SPECIFICATIONS: [&str; 6] = [
+const SPECIFICATIONS: [&str; 7] = [
+    "openapi_schemas/constructs_3_0.yaml",
     "openapi_schemas/reference_3_1.yaml",
     "schemas/todo-api.openapi.yaml",
     "schemas/chat-service.asyncapi.yaml",
@@ -116,6 +117,10 @@ fn runs() -> Vec<Vec<String>> {
             "generate openapi reference_3_1.yaml"
         };
         if !matches!(language, "php" | "elixir") {
+            // The guaranteed matrix has OpenAPI 3.0 besides 3.1.
+            runs.push(words(&format!(
+                "generate openapi constructs_3_0.yaml --lang {language} --out openapi-3.0/{language}"
+            )));
             for specification in ["chat-service", "events-stream"] {
                 runs.push(words(&format!(
                     "generate asyncapi {specification}.asyncapi.yaml --lang {language} \

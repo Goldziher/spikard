@@ -65,13 +65,36 @@ A registered code always has the same status, title and type. Some codes are reg
 | [`headers_too_large`](errors/headers-too-large.md) | 431 | The request headers are larger than the limit. |
 | [`internal_server_error`](errors/internal-server-error.md) | 500 | The server failed to process the request. |
 | [`dependency_error`](errors/dependency-error.md) | 500 | A dependency of the route could not be resolved. |
-| [`configuration_error`](errors/configuration-error.md) | 500 | The server configuration does not allow the request to be processed. |
 | [`response_validation_failed`](errors/response-validation-failed.md) | 500 | The response of the handler does not match its schema. |
 | [`service_unavailable`](errors/service-unavailable.md) | 503 | The server is not ready to process requests. |
 | [`too_many_connections`](errors/too-many-connections.md) | 503 | The server has reached its limit of open connections. |
 | [`gateway_timeout`](errors/gateway-timeout.md) | 504 | An upstream service did not answer in time; Spikard itself never sends this code. |
 
 <!-- END GENERATED PROBLEM CODES -->
+
+## Use the codes in your language
+
+The Python, TypeScript and Ruby packages export every code of this list, so you do not type the strings by hand.
+
+| Language | Code | Status and type URI |
+| --- | --- | --- |
+| Python | `ProblemCode.VALIDATION_ERROR`, a string enum | `ProblemCode.VALIDATION_ERROR.status` and `.type_uri` |
+| TypeScript | `ProblemCode.ValidationError`, a constant object and a string union | `problemCodeDetails[code].status` and `.typeUri` |
+| Ruby | `Spikard::ProblemCode::VALIDATION_ERROR` | `Spikard::ProblemCode::STATUS` and `TYPE_URI` |
+
+=== "Python"
+
+    --8<-- "snippets/python/validation/problem-codes.md"
+
+=== "TypeScript"
+
+    --8<-- "snippets/typescript/validation/problem-codes.md"
+
+=== "Ruby"
+
+    --8<-- "snippets/ruby/validation/problem-codes.md"
+
+A later release can add codes, so keep a branch for a code that your program does not know.
 
 ## GraphQL errors
 

@@ -133,56 +133,20 @@ pub fn build_router_with_handlers_and_config(
     routes: Vec<RouteHandlerPair>,
     config: ServerConfig,
     route_metadata: Vec<crate::RouteMetadata>,
-) -> Result<AxumRouter, String> {
+) -> Result<AxumRouter, BuildError> {
     let mut builder = RouterBuilder::new(config);
     let mut route_metadata = route_metadata.into_iter();
     for (route, handler) in routes {
         let metadata = route_metadata.next().unwrap_or_else(|| route_to_metadata(&route));
-        builder
-            .route(route, metadata, handler)
-            .map_err(|error| describe(&error))?;
+        builder.route(route, metadata, handler)?;
     }
-    builder
-        .build()
-        .map(AppService::into_router)
-        .map_err(|error| describe(&error))
-}
-
-/// The message of an error with the one of its cause.
-fn describe(error: &BuildError) -> String {
-    match std::error::Error::source(error) {
-        Some(source) => format!("{error}: {source}"),
-        None => error.to_string(),
-    }
+    builder.build().map(AppService::into_router)
 }
 
 /// HTTP Server
 pub struct Server;
 
 impl Server {
-    /// Build a server router with runtime handlers.
-    ///
-    /// Build router with trait-based handlers
-    /// Routes are grouped by path before registration to support multiple HTTP methods
-    /// for the same path (e.g., GET /data and POST /data). Axum requires that all methods
-    /// for a path be merged into a single MethodRouter before calling `.route()`.
-    pub fn with_handlers(
-        config: ServerConfig,
-        routes: Vec<(crate::Route, Arc<dyn Handler>)>,
-    ) -> Result<AxumRouter, String> {
-        let metadata: Vec<crate::RouteMetadata> = routes.iter().map(|(route, _)| route_to_metadata(route)).collect();
-        build_router_with_handlers_and_config(routes, config, metadata)
-    }
-
-    /// Build a server router with runtime handlers and explicit metadata for OpenAPI.
-    pub fn with_handlers_and_metadata(
-        config: ServerConfig,
-        routes: Vec<(crate::Route, Arc<dyn Handler>)>,
-        metadata: Vec<crate::RouteMetadata>,
-    ) -> Result<AxumRouter, String> {
-        build_router_with_handlers_and_config(routes, config, metadata)
-    }
-
     /// Start the server and return its handle once it listens.
     ///
     /// Emits one `info` event, `server started`, with the fields `server.address`, `server.port` and `route_count`. The

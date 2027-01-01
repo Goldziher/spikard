@@ -1,4 +1,5 @@
 use serde_json::json;
+use spikard_core::Error;
 use spikard_core::parameters::ParameterValidator;
 use std::collections::HashMap;
 
@@ -12,7 +13,7 @@ fn parameter_validator_rejects_missing_source() {
     });
 
     let err = ParameterValidator::new(schema).expect_err("missing source should fail");
-    assert!(err.contains("missing required 'source' field"), "err: {err}");
+    assert!(matches!(err, Error::MissingParameterSource { .. }), "err: {err}");
 }
 
 #[test]
@@ -25,7 +26,7 @@ fn parameter_validator_rejects_invalid_source() {
     });
 
     let err = ParameterValidator::new(schema).expect_err("invalid source should fail");
-    assert!(err.contains("Invalid source"), "err: {err}");
+    assert!(matches!(err, Error::InvalidParameterSource { .. }), "err: {err}");
 }
 
 #[test]

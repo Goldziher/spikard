@@ -1,5 +1,7 @@
 //! Starts every example as its own process and checks its responses.
 
+#[path = "../asyncapi/test.rs"]
+mod asyncapi;
 #[path = "../auth/test.rs"]
 mod auth;
 #[path = "../dependency-injection/test.rs"]

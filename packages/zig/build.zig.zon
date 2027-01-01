@@ -1,4 +1,5 @@
 .{
+    // Spikard for Zig is experimental (Tier 3, ADR 0026): any release may break it.
     .name = .spikard,
     .version = "0.18.0",
     .fingerprint = 0x2d086215531c8edf,

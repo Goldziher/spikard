@@ -16,14 +16,34 @@ pub struct ChannelSchemas {
     outbound: Option<MessageValidators>,
 }
 
-/// Why an AsyncAPI document gives no schemas for a channel
+/// Why an `AsyncAPI` document gives no schemas for a channel
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 #[cfg_attr(alef, alef(skip))]
 pub enum AsyncApiError {
-    /// The document is not AsyncAPI 3, or a part that the channel needs is missing
+    /// The document is not `AsyncAPI` 3, or a part that the channel needs is missing
     #[error("not a valid AsyncAPI 3 document: {0}")]
     InvalidDocument(String),
+    /// The document does not say which version of `AsyncAPI` it has
+    #[error("missing required field: asyncapi")]
+    MissingVersion,
+    /// The version of the document is not the one that the parser reads
+    #[error("unsupported AsyncAPI version: {0}, expected 3.0.0")]
+    UnsupportedVersion(String),
+    /// The document does not have the structure of `AsyncAPI` 3.0.0
+    #[error("Failed to parse AsyncAPI spec: {0}")]
+    Parse(#[source] serde_json::Error),
+    /// The parsed document cannot be written as JSON
+    #[error("Failed to serialize AsyncAPI spec for $ref resolution: {0}")]
+    Serialize(#[source] serde_json::Error),
+    /// The channel has no message with this name
+    #[error("Message '{message}' not found on channel '{channel}'")]
+    UnknownMessage {
+        /// Name of the channel
+        channel: String,
+        /// Name of the message
+        message: String,
+    },
     /// The document has no such channel
     #[error("the document declares no channel named {0:?}")]
     UnknownChannel(String),
@@ -47,7 +67,7 @@ pub enum AsyncApiError {
 }
 
 impl ChannelSchemas {
-    /// The schemas that an AsyncAPI 3 document declares for `channel`, the name of the channel in the document.
+    /// The schemas that an `AsyncAPI` 3 document declares for `channel`, the name of the channel in the document.
     ///
     /// The document describes the application: a message with a `receive` operation is inbound, and one with a `send`
     /// operation is outbound. The reply of an operation goes in the other direction. A channel without operations uses all
@@ -59,7 +79,7 @@ impl ChannelSchemas {
     ///
     /// # Errors
     ///
-    /// Returns [`AsyncApiError`] when the document is not AsyncAPI 3 or has no such channel, when no message of the channel
+    /// Returns [`AsyncApiError`] when the document is not `AsyncAPI` 3 or has no such channel, when no message of the channel
     /// has a schema, or when a schema or a reference is not valid. A reference to another document does not resolve.
     pub fn from_asyncapi(spec: &Value, channel: &str) -> Result<Self, AsyncApiError> {
         let document = Document::new(spec);
@@ -138,9 +158,9 @@ impl MessageValidator {
     fn compile(name: Option<String>, label: &str, schema: &Value) -> Result<Self, AsyncApiError> {
         SchemaValidator::new(schema.clone())
             .map(|validator| Self { name, validator })
-            .map_err(|reason| AsyncApiError::InvalidSchema {
+            .map_err(|error| AsyncApiError::InvalidSchema {
                 message: label.to_string(),
-                reason,
+                reason: error.to_string(),
             })
     }
 }

@@ -45,12 +45,18 @@ them to a mock server that is written in Rust, so its result does not show that 
 ([ADR 0034](../adr/0034-count-only-suites-that-exercise-the-binding-as-e2e.md)). Only real binding suites count towards
 a tier.
 
+The C ABI has no generated suite, because Go and C# call the same exports. A category of the C ABI passes when the C
+smoke test passed and the category passes in the Go suite and in the C# suite of the same run
+([ADR 0046](../adr/0046-count-the-c-smoke-test-with-the-go-and-csharp-suites-for-the-c-abi.md)). Otherwise its cell names
+what is missing. The smoke test does not run the fixtures, and the [mutation check](#mutation-check) does not cover it.
+
 - **pass**: every test of the category passed. "pass (4 of 6)" means that the suite cannot run two of the fixtures.
 - **3 failed**: three tests of the category failed.
 - **not tested**: the suite can run none of the fixtures.
 - **passes without the feature**: the tests also pass when the feature is removed from the test harness, so they prove
   nothing. See [Mutation check](#mutation-check).
 - **no result**: the suite did not run, or did not run every fixture it should.
+- **smoke test failed**: the C smoke test ran and did not pass.
 - **no suite**: the binding has no generated suite.
 
 ### Tier 1 tests

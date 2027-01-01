@@ -93,6 +93,7 @@ impl WebSocketSender {
     /// # Errors
     ///
     /// Returns [`WebSocketSendError::Encode`] when the value cannot be JSON, and the errors of [`send`](Self::send).
+    #[allow(clippy::future_not_send, reason = "a `Sync` bound would narrow the public signature")]
     pub async fn send_json<T: Serialize + ?Sized>(&self, value: &T) -> Result<(), WebSocketSendError> {
         let text = serde_json::to_string(value).map_err(WebSocketSendError::Encode)?;
         self.send(WebSocketPayload::Text(text)).await
@@ -116,6 +117,12 @@ impl WebSocketSender {
     #[must_use]
     pub fn is_closed(&self) -> bool {
         self.closing.load(Ordering::Acquire) || self.queue.is_closed()
+    }
+
+    /// Whether a caller of [`close`](Self::close), or the server, ended the connection. A client that is gone does not
+    /// make this true.
+    pub(super) fn closed_on_purpose(&self) -> bool {
+        self.closing.load(Ordering::Acquire)
     }
 
     /// Take no more messages. Returns `false` when the connection was already closed.

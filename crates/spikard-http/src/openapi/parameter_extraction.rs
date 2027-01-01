@@ -1,28 +1,33 @@
-//! Parameter extraction from routes and schemas for OpenAPI generation
+//! Parameter extraction from routes and schemas for `OpenAPI` generation
 
+use crate::OpenApiError;
 use utoipa::openapi::RefOr;
 use utoipa::openapi::path::Parameter;
 use utoipa::openapi::path::{ParameterBuilder, ParameterIn};
 
-/// Extract parameters from JSON Schema parameter_schema
+/// Extract parameters from JSON Schema `parameter_schema`
+///
+/// # Errors
+///
+/// Returns [`OpenApiError::MissingProperties`] for a schema without `properties`, and
+/// [`OpenApiError::UnsupportedSchemaType`] for a parameter of an unknown type.
 pub fn extract_parameters_from_schema(
     param_schema: &serde_json::Value,
     route_path: &str,
-) -> Result<Vec<RefOr<Parameter>>, String> {
+) -> Result<Vec<RefOr<Parameter>>, OpenApiError> {
     let mut parameters = Vec::new();
 
     let path_params = extract_path_param_names(route_path);
 
     let properties = param_schema
         .get("properties")
-        .and_then(|p| p.as_object())
-        .ok_or_else(|| "Parameter schema missing 'properties' field".to_string())?;
+        .and_then(serde_json::Value::as_object)
+        .ok_or(OpenApiError::MissingProperties)?;
 
     let required = param_schema
         .get("required")
-        .and_then(|r| r.as_array())
-        .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
-        .unwrap_or_default();
+        .and_then(serde_json::Value::as_array)
+        .map_or_default(|arr| arr.iter().filter_map(serde_json::Value::as_str).collect::<Vec<_>>());
 
     for (name, schema) in properties {
         let is_required = required.contains(&name.as_str());
@@ -53,8 +58,9 @@ pub fn extract_parameters_from_schema(
     Ok(parameters)
 }
 
-/// Extract path parameter names from route pattern (e.g., "/users/{id}" -> ["id"]), without the type of `{id:int}` and
+/// Extract path parameter names from route pattern (e.g., `"/users/{id}"` -> `["id"]`), without the type of `{id:int}` and
 /// the `*` of a catch-all
+#[must_use]
 pub fn extract_path_param_names(route: &str) -> Vec<&str> {
     route
         .split('/')
@@ -72,6 +78,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    #[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
     fn test_extract_path_param_names() {
         let names = extract_path_param_names("/users/{id}/posts/{post_id}");
         assert_eq!(names, vec!["id", "post_id"]);
@@ -185,9 +192,7 @@ mod tests {
 
         let result = extract_parameters_from_schema(&param_schema, "/users");
         assert!(result.is_err());
-        if let Err(err) = result {
-            assert!(err.contains("properties"));
-        }
+        assert!(matches!(result, Err(OpenApiError::MissingProperties)));
     }
 
     #[test]
@@ -502,10 +507,10 @@ mod tests {
         assert_eq!(params.len(), 2);
 
         for param in params {
-            if let RefOr::T(p) = param {
-                if p.name == "id" {
-                    assert!(matches!(p.required, utoipa::openapi::Required::True));
-                }
+            if let RefOr::T(p) = param
+                && p.name == "id"
+            {
+                assert!(matches!(p.required, utoipa::openapi::Required::True));
             }
         }
     }

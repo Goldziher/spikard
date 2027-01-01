@@ -30,8 +30,8 @@ dependency injection, streams, SSE or WebSocket, which the table shows as "none"
 | Response | `Response(...)` | `new Response(...)` | `Spikard::Response.new(...)` | `new Response(...)` | `%Spikard.Response{}` | planned ([#233](https://github.com/Goldziher/spikard/issues/233)) |
 | Lifecycle hook | `@app.on_request` | `app.onRequest(hook)` | `app.on_request { }` | none | none | planned ([#235](https://github.com/Goldziher/spikard/issues/235)) |
 | Dependency | `app.provide(name, value)` | `app.provide(name, value)` | `app.provide(name, value)` | none | none | planned ([#236](https://github.com/Goldziher/spikard/issues/236)) |
-| SSE route | `@app.sse(path)` | `app.sse(path, handler)` | `app.sse(path) { }` | none | none | planned ([#237](https://github.com/Goldziher/spikard/issues/237)) |
-| WebSocket route | `@app.websocket(path)` | `app.websocket(path, handler)` | `app.websocket(path) { }` | none | none | planned ([#238](https://github.com/Goldziher/spikard/issues/238)) |
+| SSE route | `@app.sse(path)` | `app.sse(path, handler)` | `app.sse(path) { }` | none | none | available |
+| WebSocket route | `@app.websocket(path)` | `app.websocket(path, handler)` | `app.websocket(path) { }` | none | none | available |
 | Startup and shutdown | `@app.on_startup`, `@app.on_shutdown` | `app.onStartup(fn)`, `app.onShutdown(fn)` | `app.on_startup { }`, `app.on_shutdown { }` | `$app->onStartup($fn)`, `$app->onShutdown($fn)` | `App.on_startup(app, fun)`, `App.on_shutdown(app, fun)` | planned ([#240](https://github.com/Goldziher/spikard/issues/240)) |
 | Start without blocking | `app.start()` | `await app.start()` | `app.start` | `$app->start()` | `App.start_link(app: app)` | planned ([#240](https://github.com/Goldziher/spikard/issues/240)) |
 | Run until stopped | `app.run()` | `await app.run()` | `app.run` | `$app->run()` | `App.run(app)` | available |
@@ -44,7 +44,7 @@ option.
 
 | Concept | Python | Node | Ruby | PHP | Elixir | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| Declared parameters | handler parameters | `query: schema`, `params: schema` | keywords of the block | none | `params: schema` | available |
+| Declared parameters | handler parameters | `query: schema`, `params: schema` | keywords of the block, `params:` | none | `params: schema` | available |
 | Dependencies | handler parameters | `dependencies: [name]` | `dependencies: [name]` | none | none | planned ([#236](https://github.com/Goldziher/spikard/issues/236)) |
 | CORS | `cors` | `cors` | `cors` | `cors` | `cors` | available |
 | Compression | `compression` | `compression` | `compression` | `compression` | `compression` | available |
@@ -92,6 +92,11 @@ and in Elixir the fields of the struct and the options of its functions. The sta
 | Bytes | `Response.bytes(value)` | `Response.bytes(value)` | `Response.bytes(value)` | `Response::bytes($value)` | `Response.bytes(value)` | planned ([#233](https://github.com/Goldziher/spikard/issues/233)) |
 | Stream | `Response.stream(chunks)` | `Response.stream(chunks)` | `Response.stream(chunks)` | none | none | planned ([#233](https://github.com/Goldziher/spikard/issues/233)) |
 
+The C ABI passes the claims of a verified JSON Web Token in the `claims` member of the request JSON, which is null for a
+route without JWT authentication. The `App.Request` of Zig has them as `claims`, and `claimsAs` decodes them. The Go and
+C# requests have `Claims`, but their `App` needs functions that the C ABI does not have yet
+([#253](https://github.com/Goldziher/spikard/issues/253)).
+
 ## Names today
 
 The bindings use these names for the planned rows above that have a counterpart today.
@@ -102,7 +107,7 @@ The bindings use these names for the planned rows above that have a counterpart 
 | Server configuration | `App(config)` | `app.config(config)` | `App.new(config: config)` | `new App($config)` | `App.new(config: config)` |
 | Request object | none | the argument | a Hash, the last positional argument | an array, with `registerRoute($builder, $handler)` | the argument, a `Spikard.Request` |
 | Path and query | one parameter for each value | `params`, `query` | one keyword for each value | `path_params` and `query_params` of the array | `path_params`, `query_params` |
-| Headers and cookies | `Header()` and `Cookie()` parameters | `headers`, `cookies` | `headers` and `cookies` of the Hash | `headers` and `cookies` of the array | `headers`, `cookies` |
+| Headers and cookies | `Header()` and `Cookie()` parameters | `headers`, `cookies` | `Spikard::Header` and `Spikard::Cookie` in `params:`, or `headers` and `cookies` of the Hash | `headers` and `cookies` of the array | `headers`, `cookies` |
 | Parsed body | the parameter that declares it | `request.body` | the first positional argument | the argument, an object of the DTO class | `request.body` |
 | Raw body | none | none | `raw_body` of the Hash, a list of integers | none | `request.raw_body` |
 | Response | `Response(content, status_code, headers)` | `{ statusCode, content, headers }` | `{ status_code:, content:, headers: }` | array with `status_code`, `content` and `headers` | `%Spikard.Response{}` with JSON text as `content`, or a map |
@@ -110,6 +115,31 @@ The bindings use these names for the planned rows above that have a counterpart 
 In Python and Ruby, the parameters of the handler decide what it receives. Apart from the body and the marked header and
 cookie parameters, a parameter with the name of a path parameter gets that value, and any other one gets the query
 value of its name. A PHP handler that a verb method registers receives the declared body only.
+
+### Ruby parameter descriptions
+
+Ruby cannot read the default of a block keyword without calling the block, so a Ruby route marks a keyword in its `params:`
+option, a Hash of keyword name to description:
+
+| Description | The keyword receives | Arguments |
+| --- | --- | --- |
+| `Spikard::Query` | the query value of its name | `default`, `default_factory`, `schema` |
+| `Spikard::Path` | the path value of its name | `schema` |
+| `Spikard::Header` | the header of its name, with `-` for `_` | `default`, `default_factory`, `header_alias`, `schema` |
+| `Spikard::Cookie` | the cookie of its name | `default`, `default_factory`, `schema` |
+
+For example, `app.get("/items", params: { limit: Spikard::Query.new(default: 10) }) { |limit:| }`. The core validates
+each value against `schema`, a JSON Schema, and a request that does not match it, or that lacks a value without a
+default, gets a 422 response. The value is converted to the `type` of the schema. Without a `type`, the type of a
+static `default` applies (integer, number, boolean or array), and otherwise the value is a string. The values of an
+`enum` or a `const` give the type when they share one. A schema with `anyOf`, `oneOf`, `allOf` or `$ref` must state
+the `type` of a default that is not a string. A value converts to a string, an integer, a number or a boolean, so
+registration refuses an object, an `enum` of mixed types and a `type` list such as `["integer", "null"]`. The items
+of an array follow the same rules. Only a query value can be an array, and a parameter schema cannot use a local
+`$ref`. A `default_factory`
+runs for each request that has no value, and a default is not checked against the schema. The Ruby default of a keyword
+makes it optional. A header alias cannot contain `_`, two keywords cannot read values of one name, and the schema of a
+path parameter with a converter such as `{id:int}` must state its `type`. A body is declared with `body:`.
 
 In Python, a parameter named `request` or `req` receives nothing. A handler that requires one fails with a 500.
 

@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.21.0'
 scope = 'all'
-tree = 'sha256:d59a47d0fbdcd7d87fbd02ee6e680e316f8b14c091fd1c7369bd40b6110d87bf'
+tree = 'sha256:0bd340b16cdd078aca68faf6d2125ce684a3eb599449f4759a0cac4cfe94122b'
 
 [[include]]
 name = 'xberg-bindings'
@@ -101,7 +101,7 @@ digest = 'sha256:fbb459dca3be6c91a4fe1944e844728c53e8856b517c5b122b8b2aeac566f66
 name = 'common-task-commands'
 source = '.ai-rulez/skills/common-task-commands/SKILL.md'
 commit = ''
-digest = 'sha256:ab54e8596cdc52836ab99dd684ac59d14ca10823897ccdee7983a00f47e27f2a'
+digest = 'sha256:1f91e8b1ec6e0a256acd1067e74218ff4ae35dbb8e752535fa3c544fa5637989'
 
 [[served]]
 name = 'config-placement'
@@ -395,7 +395,7 @@ digest = 'sha256:7e338ef4b6fa877c1556848e2613fc81b2a91714146368e862736e30f748901
 kind = 'rule'
 id = 'codegen-and-serialization'
 path = 'rules/codegen-and-serialization.md'
-digest = 'sha256:5c6166e3e325d4042432946ce1888b1003e5e3f892c80479800af61021a4e0c0'
+digest = 'sha256:f4d6e247358cc4d298924fcdb8f992e012fdfac5fd67d285089edf9ffc7d5e81'
 
 [[item]]
 kind = 'rule'
@@ -461,7 +461,7 @@ digest = 'sha256:5d08af23dde8332252df76ae0f23932f23fd423966213f60dc6bfdeecce9fa4
 kind = 'skill'
 id = 'common-task-commands'
 path = 'skills/common-task-commands'
-digest = 'sha256:8f4e380c86bb585e7467b2bc04803a54a94aae2fc606079cfd46cc17367f31f7'
+digest = 'sha256:376bc84681ba8cff082cc0e531a429c36fdaade92b5ce0d6a45ad3339292b4ea'
 
 [[item]]
 kind = 'skill'

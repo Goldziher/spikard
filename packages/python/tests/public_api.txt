@@ -15,7 +15,9 @@ App.post(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> '
 App.put(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
 App.route(self, method: 'str', path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
 App.run(self) -> 'None'
+App.sse(self, path: 'str', *, on_disconnect: 'Callable[[SseContext], object] | None' = None) -> 'Callable[[Callable[[SseContext], AsyncIterator[Any]]], Callable[[SseContext], AsyncIterator[Any]]]'
 App.trace(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
+App.websocket(self, path: 'str') -> 'Callable[[Callable[[WebSocket], Awaitable[object]]], Callable[[WebSocket], Awaitable[object]]]'
 App.loop: 'asyncio.AbstractEventLoop'
 AppError
 AsyncApiConfig
@@ -79,6 +81,7 @@ Path
 Path.__init__(self, default: 'Any' = Ellipsis, *, default_factory: 'Callable[[], Any] | None' = None, schema: 'dict[str, Any] | None' = None) -> 'None'
 Path.get_default(self) -> 'Any'
 Path.has_default(self) -> 'bool'
+ProblemCode
 ProblemDetails
 ProblemFieldError
 Query
@@ -109,6 +112,8 @@ ServerError
 ServerInfo
 SnapshotError
 SseConfig
+SseContext
+SseEvent
 StaticFilesConfig
 TestClient
 TestingSseEvent
@@ -117,7 +122,9 @@ UploadFile
 ValidateRequest
 ValidationError
 ValidationResponse
+WebSocket
 WebSocketConfig
+WebSocketDisconnect
 WebSocketMessage
 graph_ql_error_info
 register_decoder(decoder: 'DecoderFunc') -> 'None'

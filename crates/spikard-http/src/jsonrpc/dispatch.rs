@@ -35,7 +35,7 @@ use tracing::{Instrument, Span, info_span};
 const MAX_CONCURRENT_CALLS: usize = 8;
 
 /// Finds the route of each JSON-RPC method and calls it.
-pub(crate) struct JsonRpcDispatcher {
+pub struct JsonRpcDispatcher {
     /// The routes of the table that have a method, by its name. The request schema of each is the one for `params`.
     methods: BTreeMap<String, Arc<RouteRuntime>>,
     enable_batch: bool,
@@ -384,7 +384,9 @@ fn check_method(name: &str, template: &str) -> Result<(), String> {
 fn runtime_for_calls(runtime: &RouteRuntime, info: &JsonRpcMethodInfo) -> Result<Arc<RouteRuntime>, String> {
     let mut runtime = runtime.without_parameters();
     if let Some(schema) = &info.params_schema {
-        runtime.route.request_validator = Some(Arc::new(SchemaValidator::new(schema.clone())?));
+        runtime.route.request_validator = Some(Arc::new(
+            SchemaValidator::new(schema.clone()).map_err(|error| error.to_string())?,
+        ));
     }
     Ok(Arc::new(runtime))
 }

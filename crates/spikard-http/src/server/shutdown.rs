@@ -76,12 +76,14 @@ impl ServerHandle {
     /// [`ServerError::Background`] when background tasks were still running.
     pub async fn wait(&self) -> Result<(), Arc<ServerError>> {
         let mut outcome = self.outcome.clone();
-        match outcome.wait_for(Option::is_some).await {
-            Ok(ended) => (*ended).clone().unwrap_or(Ok(())),
-            Err(_) => Err(Arc::new(ServerError::Serve(io::Error::other(
-                "the task of the server ended before the server did",
-            )))),
-        }
+        outcome.wait_for(Option::is_some).await.map_or_else(
+            |_| {
+                Err(Arc::new(ServerError::Serve(io::Error::other(
+                    "the task of the server ended before the server did",
+                ))))
+            },
+            |ended| (*ended).clone().unwrap_or(Ok(())),
+        )
     }
 
     /// [`stop`](Self::stop) the server and [`wait`](Self::wait) until it has ended.
@@ -129,14 +131,10 @@ impl Shutdown {
         }
     }
 
+    /// Ask the server to end its open connections. The server cancels them itself, see [`expired`](Self::expired).
     pub(super) fn abort(&self) {
         self.stop();
         self.abort.cancel();
-    }
-
-    /// Cancelled when the open connections must end at once.
-    pub(super) const fn aborted(&self) -> &CancellationToken {
-        &self.abort
     }
 
     /// Ends `window` after the server was told to stop.
@@ -165,7 +163,7 @@ impl Shutdown {
 ///
 /// It is in the extensions of each request.
 #[derive(Debug, Clone)]
-pub(crate) struct ServerDrain {
+pub struct ServerDrain {
     /// Cancelled when the server aborts its connections
     pub(crate) abort: CancellationToken,
     /// The server waits for these tasks after the sockets are closed, for a limited time
@@ -174,7 +172,7 @@ pub(crate) struct ServerDrain {
 
 /// The state of the server that a request came through. It is in the extensions of the request.
 #[derive(Debug, Clone)]
-pub(crate) struct ServingState(watch::Receiver<ServerState>);
+pub struct ServingState(watch::Receiver<ServerState>);
 
 impl ServingState {
     pub(super) fn new(resources: &AppResources) -> Self {

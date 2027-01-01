@@ -2,6 +2,9 @@
 //!
 //! The tests over a real connection have short limits. The tests of the defaults pause the clock and call the router.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
@@ -272,7 +275,7 @@ async fn the_default_time_to_the_response_headers_is_30_seconds() {
     let start = Instant::now();
     let request = Request::get("/items").body(Body::empty()).expect("a valid request");
 
-    let response = router(items(config(), Answer::Hangs, None))
+    let response = problems::checked(router(items(config(), Answer::Hangs, None)))
         .oneshot(request)
         .await
         .expect("the router is infallible");
@@ -489,5 +492,25 @@ async fn a_connection_over_the_maximum_waits_for_a_free_place() {
     drop(first);
 
     let received = read_to_close(second).await;
+    assert!(received.starts_with("HTTP/1.1 200 "), "{received}");
+}
+
+#[tokio::test]
+async fn a_maximum_of_zero_serves_any_number_of_connections() {
+    let server = start(items(
+        ServerConfig {
+            max_connections: Some(0),
+            ..config()
+        },
+        Answer::Text,
+        None,
+    ))
+    .await;
+    let mut first = send(&server, GET).await;
+    let mut byte = [0];
+    first.read_exact(&mut byte).await.expect("the first client is served");
+
+    let received = read_to_close(send(&server, GET_AND_CLOSE).await).await;
+
     assert!(received.starts_with("HTTP/1.1 200 "), "{received}");
 }

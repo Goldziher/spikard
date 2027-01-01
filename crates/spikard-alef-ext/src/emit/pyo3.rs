@@ -12,7 +12,8 @@
 //! `ApiSurface`.
 
 use crate::config::HttpExtensionConfig;
-use crate::emit::service_api;
+use crate::emit::rewrite::replace_exactly;
+use crate::emit::{problem_codes, service_api};
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
@@ -27,6 +28,7 @@ const PACKAGE_DIR: &str = "packages/python/spikard";
 /// output path drops the `.jinja` so the file lands as ordinary `.py` in the package.
 const STATIC_FILES: &[(&str, &str)] = &[
     ("app.py", include_str!("../templates/pyo3/app.py.jinja")),
+    ("streams.py", include_str!("../templates/pyo3/streams.py.jinja")),
     ("params.py", include_str!("../templates/pyo3/params.py.jinja")),
     (
         "datastructures.py",
@@ -82,6 +84,13 @@ const STATIC_FILES: &[(&str, &str)] = &[
 /// Where alef writes its own service glue. Nothing compiles that file.
 const ALEF_SERVICE_GLUE: &str = "crates/spikard-py/src/service.rs";
 
+/// The last function `lib.rs` registers from the `service` module.
+const REGISTRATION: &str = "m.add_function(wrap_pyfunction!(service::app_into_router, m)?)?;";
+
+/// [`REGISTRATION`] and the function of `spikard.TestClient`, which alef does not know about.
+const REGISTRATIONS: &str = "m.add_function(wrap_pyfunction!(service::app_into_router, m)?)?;\n    \
+    m.add_function(wrap_pyfunction!(service::test_server_start, m)?)?;";
+
 /// Rewrite the Python bindings.
 ///
 /// Adds the service glue of this extension beside the one alef writes and makes `lib.rs` compile it;
@@ -90,7 +99,8 @@ const ALEF_SERVICE_GLUE: &str = "crates/spikard-py/src/service.rs";
 ///
 /// # Errors
 ///
-/// Returns an error if `lib.rs` does not declare the `service` module exactly once.
+/// Returns an error if `lib.rs` does not declare the `service` module or register `app_into_router`
+/// exactly once.
 pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()> {
     if api.services.is_empty() {
         return Ok(());
@@ -100,14 +110,16 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
         content: include_str!("../templates/pyo3/service.rs.jinja").to_owned(),
         generated_header: true,
     };
-    service_api::install(glue, files)
+    let lib = glue.path.with_file_name("lib.rs");
+    service_api::install(glue, files)?;
+    replace_exactly(files, &lib, REGISTRATION, REGISTRATIONS, 1)
 }
 
 /// Emit the Python HTTP extension files.
 ///
 /// # Errors
 ///
-/// Never fails; always returns `Ok(...)`.
+/// Returns an error if the problem code template does not render.
 pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
     if !cfg.lifecycle_hooks.is_empty() {
         tracing::debug!(
@@ -122,7 +134,7 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
         );
     }
 
-    let files = STATIC_FILES
+    let mut files: Vec<GeneratedFile> = STATIC_FILES
         .iter()
         .map(|(rel, content)| GeneratedFile {
             path: PathBuf::from(PACKAGE_DIR).join(rel),
@@ -130,6 +142,7 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
             generated_header: true,
         })
         .collect();
+    files.extend(problem_codes::python()?);
 
     Ok(files)
 }
@@ -176,11 +189,14 @@ mod tests {
     }
 
     fn glue() -> String {
-        let mut files = vec![lib_rs("pub mod service;\n")];
+        let mut files = vec![lib_rs(&format!("pub mod service;\n    {}\n", super::REGISTRATION))];
         transform(&surface_with_app(), &mut files).unwrap();
         assert_eq!(
             files[0].content,
-            "#[path = \"service_configured.rs\"]\npub mod service;\n"
+            format!(
+                "#[path = \"service_configured.rs\"]\npub mod service;\n    {}\n",
+                super::REGISTRATIONS
+            )
         );
         assert_eq!(files.len(), 2);
         assert_eq!(
@@ -197,7 +213,7 @@ mod tests {
             .skip(1)
             .filter_map(|rest| rest.split(',').next())
             .collect();
-        assert_eq!(registered, ["app_run", "app_into_router"]);
+        assert_eq!(registered, ["app_run", "app_into_router", "test_server_start"]);
         let glue = glue();
         for name in registered {
             assert_eq!(glue.matches(&format!("pub fn {name}(")).count(), 1, "{name}");

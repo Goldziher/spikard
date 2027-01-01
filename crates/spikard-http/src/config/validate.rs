@@ -172,11 +172,11 @@ mod tests {
         }
     }
 
-    fn with_background_tasks(config: BackgroundTaskConfig) -> ServerConfig {
+    fn with_background_tasks(config: &BackgroundTaskConfig) -> ServerConfig {
         ServerConfig {
             background_tasks: BackgroundTaskConfig {
                 enabled: true,
-                ..config
+                ..config.clone()
             },
             ..ServerConfig::default()
         }
@@ -194,7 +194,7 @@ mod tests {
                 ..BackgroundTaskConfig::default()
             };
             for (name, config) in [("max_queue_size", queue), ("max_concurrent_tasks", concurrency)] {
-                let error = with_background_tasks(config).validate().expect_err(name);
+                let error = with_background_tasks(&config).validate().expect_err(name);
 
                 assert!(
                     matches!(&error, ConfigError::InvalidValue { field, .. } if *field == format!("background_tasks.{name}")),
@@ -218,7 +218,7 @@ mod tests {
 
         assert!(config.validate().is_ok());
         assert!(
-            with_background_tasks(BackgroundTaskConfig::default())
+            with_background_tasks(&BackgroundTaskConfig::default())
                 .validate()
                 .is_ok()
         );

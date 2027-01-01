@@ -1,10 +1,10 @@
-//! AsyncAPI v3 HTTP endpoints and spec parsing
+//! `AsyncAPI` v3 HTTP endpoints and spec parsing
 //!
-//! `GET /asyncapi.json` returns the registered AsyncAPI spec from app state.
+//! `GET /asyncapi.json` returns the registered `AsyncAPI` spec from app state.
 //!
 //! Two development tools work on a spec in the request body, so they have a switch of their own,
 //! [`AsyncApiConfig::enable_dev_endpoints`]:
-//! - `POST /asyncapi/parse` — parse a raw AsyncAPI 3.0 spec JSON and return structured data
+//! - `POST /asyncapi/parse` — parse a raw `AsyncAPI` 3.0 spec JSON and return structured data
 //! - `POST /asyncapi/validate` — validate a message payload against a channel's message schema
 //!
 //! All business logic lives here. Language bindings only wire config and convert types.
@@ -24,12 +24,13 @@ use spikard_core::SchemaValidator;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// AsyncAPI HTTP endpoint configuration
+/// `AsyncAPI` HTTP endpoint configuration
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct AsyncApiConfig {
     /// Serve GET /asyncapi.json (default: false)
     pub enabled: bool,
-    /// Pre-registered AsyncAPI spec to serve from GET /asyncapi.json
+    /// Pre-registered `AsyncAPI` spec to serve from GET /asyncapi.json
     pub spec: Option<serde_json::Value>,
     /// Also serve POST /asyncapi/parse and POST /asyncapi/validate (default: false)
     ///
@@ -39,15 +40,19 @@ pub struct AsyncApiConfig {
     pub enable_dev_endpoints: bool,
 }
 
-/// State shared across AsyncAPI HTTP handlers
+/// State shared across `AsyncAPI` HTTP handlers
 #[derive(Clone)]
 pub(crate) struct AsyncApiState {
     /// Optionally pre-registered spec for GET /asyncapi.json
     pub registered_spec: Option<Arc<Value>>,
 }
 
-/// A single channel extracted from an AsyncAPI spec
+/// A single channel extracted from an `AsyncAPI` spec
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct ParsedChannel {
     /// Channel key from the spec (e.g. "chat/messages")
     pub name: String,
@@ -59,8 +64,12 @@ pub struct ParsedChannel {
     pub bindings: Option<serde_json::Value>,
 }
 
-/// A single operation extracted from an AsyncAPI spec
+/// A single operation extracted from an `AsyncAPI` spec
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct ParsedOperation {
     /// Operation name
     pub name: String,
@@ -72,6 +81,10 @@ pub struct ParsedOperation {
 
 /// A resolved message (name + JSON Schema)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct ParsedMessage {
     /// Message name
     pub name: String,
@@ -92,7 +105,7 @@ pub struct ParseResult {
 
 /// The document without the examples of its messages, which nothing here reads.
 ///
-/// `asyncapiv3` rejects a document with an example payload that is not an object, but AsyncAPI
+/// `asyncapiv3` rejects a document with an example payload that is not an object, but `AsyncAPI`
 /// allows any JSON value.
 fn without_message_examples(spec: &Value) -> Value {
     let mut document = spec.clone();
@@ -124,24 +137,24 @@ fn messages_mut<'a>(holder: &'a mut Value, messages: &mut Vec<&'a mut Value>) {
     }
 }
 
-/// Parse an AsyncAPI 3.0 spec from a JSON [`Value`] and return structured data.
+/// Parse an `AsyncAPI` 3.0 spec from a JSON [`Value`] and return structured data.
 ///
 /// # Errors
 ///
-/// Returns an error string if the spec is not a valid AsyncAPI 3.0.0 document.
-pub fn parse_asyncapi_value(spec: &Value) -> Result<ParseResult, String> {
+/// Returns [`AsyncApiError::MissingVersion`], [`AsyncApiError::UnsupportedVersion`] or [`AsyncApiError::Parse`] if the
+/// spec is not a valid `AsyncAPI` 3.0.0 document.
+pub fn parse_asyncapi_value(spec: &Value) -> Result<ParseResult, AsyncApiError> {
     use asyncapiv3::spec::AsyncApiSpec;
 
     if let Some(version) = spec.get("asyncapi").and_then(Value::as_str) {
         if version != "3.0.0" {
-            return Err(format!("unsupported AsyncAPI version: {version}, expected 3.0.0"));
+            return Err(AsyncApiError::UnsupportedVersion(version.to_string()));
         }
     } else if spec.get("asyncapi").is_none() {
-        return Err("missing required field: asyncapi".to_string());
+        return Err(AsyncApiError::MissingVersion);
     }
 
-    let raw: AsyncApiSpec = serde_json::from_value(without_message_examples(spec))
-        .map_err(|e| format!("Failed to parse AsyncAPI spec: {e}"))?;
+    let raw: AsyncApiSpec = serde_json::from_value(without_message_examples(spec)).map_err(AsyncApiError::Parse)?;
 
     let AsyncApiSpec::V3_0_0(v3) = raw;
 
@@ -150,12 +163,11 @@ pub fn parse_asyncapi_value(spec: &Value) -> Result<ParseResult, String> {
     let title = v3.info.title.clone();
     let api_version = v3.info.version.clone();
 
-    let spec_doc =
-        serde_json::to_value(&v3).map_err(|e| format!("Failed to serialize AsyncAPI spec for $ref resolution: {e}"))?;
+    let spec_doc = serde_json::to_value(&v3).map_err(AsyncApiError::Serialize)?;
 
-    let channels = extract_channels(&v3, &spec_doc)?;
-    let operations = extract_operations(&v3)?;
-    let messages = extract_messages(&v3, &spec_doc)?;
+    let channels = extract_channels(&v3, &spec_doc);
+    let operations = extract_operations(&v3);
+    let messages = extract_messages(&v3, &spec_doc);
 
     Ok(ParseResult {
         spec_version,
@@ -167,7 +179,7 @@ pub fn parse_asyncapi_value(spec: &Value) -> Result<ParseResult, String> {
     })
 }
 
-fn extract_channels(v3: &asyncapiv3::spec::AsyncApiV3Spec, spec_doc: &Value) -> Result<Vec<ParsedChannel>, String> {
+fn extract_channels(v3: &asyncapiv3::spec::AsyncApiV3Spec, spec_doc: &Value) -> Vec<ParsedChannel> {
     use asyncapiv3::spec::common::Either;
 
     let mut channels = Vec::new();
@@ -193,10 +205,10 @@ fn extract_channels(v3: &asyncapiv3::spec::AsyncApiV3Spec, spec_doc: &Value) -> 
     }
 
     channels.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(channels)
+    channels
 }
 
-fn extract_operations(v3: &asyncapiv3::spec::AsyncApiV3Spec) -> Result<Vec<ParsedOperation>, String> {
+fn extract_operations(v3: &asyncapiv3::spec::AsyncApiV3Spec) -> Vec<ParsedOperation> {
     use asyncapiv3::spec::common::Either;
 
     let mut operations = Vec::new();
@@ -214,8 +226,7 @@ fn extract_operations(v3: &asyncapiv3::spec::AsyncApiV3Spec) -> Result<Vec<Parse
                 let channel_ref = &op.channel.reference;
                 let channel = channel_ref
                     .strip_prefix("#/channels/")
-                    .map(|s| s.split('/').next().unwrap_or(s).to_string())
-                    .unwrap_or_else(|| channel_ref.clone());
+                    .map_or_else(|| channel_ref.clone(), |s| s.split('/').next().unwrap_or(s).to_string());
 
                 operations.push(ParsedOperation {
                     name: name.clone(),
@@ -228,10 +239,10 @@ fn extract_operations(v3: &asyncapiv3::spec::AsyncApiV3Spec) -> Result<Vec<Parse
     }
 
     operations.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(operations)
+    operations
 }
 
-fn extract_messages(v3: &asyncapiv3::spec::AsyncApiV3Spec, spec_doc: &Value) -> Result<Vec<ParsedMessage>, String> {
+fn extract_messages(v3: &asyncapiv3::spec::AsyncApiV3Spec, spec_doc: &Value) -> Vec<ParsedMessage> {
     use asyncapiv3::spec::common::Either;
     use asyncapiv3::spec::message::Message;
 
@@ -276,7 +287,7 @@ fn extract_messages(v3: &asyncapiv3::spec::AsyncApiV3Spec, spec_doc: &Value) -> 
         .map(|(name, schema)| ParsedMessage { name, schema })
         .collect();
     result.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(result)
+    result
 }
 
 fn extract_schema_from_message(message: &asyncapiv3::spec::message::Message, spec_doc: &Value) -> Option<Value> {
@@ -298,34 +309,40 @@ fn extract_schema_from_message(message: &asyncapiv3::spec::message::Message, spe
 ///
 /// # Errors
 ///
-/// Returns an error string if the spec cannot be parsed, has no such channel or message, holds a reference
+/// Returns [`AsyncApiError`] if the spec cannot be parsed, has no such channel or message, holds a reference
 /// that points to nothing, or holds a message schema that [`SchemaValidator::new`] refuses.
 pub fn validate_message(
     spec: &Value,
     channel_name: &str,
     message_name: &str,
     payload: &Value,
-) -> Result<(bool, Vec<String>), String> {
+) -> Result<(bool, Vec<String>), AsyncApiError> {
     use asyncapiv3::spec::AsyncApiSpec;
 
     // The document has to be AsyncAPI 3.0.0, as for `parse_asyncapi_value`. ~keep
-    let _: AsyncApiSpec = serde_json::from_value(without_message_examples(spec))
-        .map_err(|e| format!("Failed to parse AsyncAPI spec: {e}"))?;
+    let _: AsyncApiSpec = serde_json::from_value(without_message_examples(spec)).map_err(AsyncApiError::Parse)?;
 
     let document = Document::new(spec);
     let message = document
-        .channel(channel_name)
-        .map_err(|error| error.to_string())?
+        .channel(channel_name)?
         .messages()
         .into_iter()
         .find(|message| message.key() == message_name)
-        .ok_or_else(|| format!("Message '{message_name}' not found on channel '{channel_name}'"))?;
-    let message = document.message(message).map_err(|error| error.to_string())?;
+        .ok_or_else(|| AsyncApiError::UnknownMessage {
+            channel: channel_name.to_string(),
+            message: message_name.to_string(),
+        })?;
+    let message = document.message(message)?;
 
     let Some(schema) = message.schema else {
         return Ok((true, Vec::new()));
     };
-    let errors = SchemaValidator::new(schema)?.violations(payload);
+    let errors = SchemaValidator::new(schema)
+        .map_err(|error| AsyncApiError::InvalidSchema {
+            message: message.name,
+            reason: error.to_string(),
+        })?
+        .violations(payload);
 
     Ok((errors.is_empty(), errors))
 }
@@ -381,7 +398,7 @@ pub struct ValidateRequest {
 
 /// `POST /asyncapi/parse`
 ///
-/// Accepts a raw AsyncAPI 3.0 spec JSON body, returns structured parse result.
+/// Accepts a raw `AsyncAPI` 3.0 spec JSON body, returns structured parse result.
 pub(crate) async fn handle_asyncapi_parse(
     body: Result<axum::extract::Json<Value>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
@@ -391,7 +408,7 @@ pub(crate) async fn handle_asyncapi_parse(
     };
     match parse_asyncapi_value(&body) {
         Ok(result) => (StatusCode::OK, axum::Json(result)).into_response(),
-        Err(error) => problem_response(StatusCode::BAD_REQUEST, &error),
+        Err(error) => problem_response(StatusCode::BAD_REQUEST, &error.to_string()),
     }
 }
 
@@ -407,22 +424,24 @@ pub(crate) async fn handle_asyncapi_validate(
     };
     match validate_message(&body.spec, &body.channel, &body.message, &body.payload) {
         Ok((valid, errors)) => (StatusCode::OK, axum::Json(ValidationResponse { valid, errors })).into_response(),
-        Err(error) => problem_response(StatusCode::BAD_REQUEST, &error),
+        Err(error) => problem_response(StatusCode::BAD_REQUEST, &error.to_string()),
     }
 }
 
 /// `GET /asyncapi.json`
 ///
 /// Returns the spec registered via [`AsyncApiConfig::spec`].
-/// Returns 404 ProblemDetails if no spec is registered.
+/// Returns 404 `ProblemDetails` if no spec is registered.
 pub(crate) async fn handle_asyncapi_json(State(state): State<AsyncApiState>) -> Response {
-    match &state.registered_spec {
-        Some(spec) => (StatusCode::OK, axum::Json((**spec).clone())).into_response(),
-        None => problem_response(
-            StatusCode::NOT_FOUND,
-            "No AsyncAPI spec registered. Configure ServerConfig::asyncapi.spec to register one.",
-        ),
-    }
+    state.registered_spec.as_ref().map_or_else(
+        || {
+            problem_response(
+                StatusCode::NOT_FOUND,
+                "No AsyncAPI spec registered. Configure ServerConfig::asyncapi.spec to register one.",
+            )
+        },
+        |spec| (StatusCode::OK, axum::Json((**spec).clone())).into_response(),
+    )
 }
 
 /// Render a body that the JSON extractor rejects; the detail is the text of axum, for example the parse error.
@@ -501,7 +520,7 @@ mod tests {
         });
         let err = parse_asyncapi_value(&spec).expect_err("should fail for 2.0.0");
         assert!(
-            err.contains("unsupported AsyncAPI version") || err.contains("2.0.0"),
+            matches!(&err, AsyncApiError::UnsupportedVersion(version) if version == "2.0.0"),
             "Unexpected error: {err}"
         );
     }
@@ -513,7 +532,10 @@ mod tests {
             "channels": {}
         });
         let result = parse_asyncapi_value(&spec);
-        assert!(result.is_err(), "should fail when asyncapi field is missing");
+        assert!(
+            matches!(result, Err(AsyncApiError::MissingVersion)),
+            "should fail when asyncapi field is missing"
+        );
     }
 
     #[test]
@@ -589,7 +611,10 @@ mod tests {
         let spec = chat_api_spec();
         let payload = serde_json::json!({ "text": "hello", "user_id": "u1" });
         let result = validate_message(&spec, "nonexistent_channel", "ChatMessage", &payload);
-        assert!(result.is_err(), "Should error for unknown channel");
+        assert!(
+            matches!(result, Err(AsyncApiError::UnknownChannel(name)) if name == "nonexistent_channel"),
+            "Should error for unknown channel"
+        );
     }
 
     #[test]
@@ -727,11 +752,13 @@ mod tests {
         spec["components"] = serde_json::json!({ "schemas": { "UserId": { "type": "integer" } } });
         let validate = |user_id: Value| {
             let payload = serde_json::json!({ "text": "hello", "user_id": user_id });
-            validate_message(&spec, "chat", "ChatMessage", &payload).map(|(valid, _)| valid)
+            validate_message(&spec, "chat", "ChatMessage", &payload)
+                .expect("the schema resolves")
+                .0
         };
 
-        assert_eq!(validate(7.into()), Ok(true));
-        assert_eq!(validate("seven".into()), Ok(false));
+        assert!(validate(7.into()));
+        assert!(!validate("seven".into()));
     }
 
     #[test]
@@ -742,7 +769,10 @@ mod tests {
 
         let error = validate_message(&spec, "chat", "ChatMessage", &Value::Null).expect_err("nothing to check with");
 
-        assert!(error.contains("#/components/messages/Missing"), "{error}");
+        assert!(
+            matches!(&error, AsyncApiError::UnresolvedReference(reference) if reference == "#/components/messages/Missing"),
+            "{error}"
+        );
     }
 
     #[test]

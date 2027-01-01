@@ -14,6 +14,11 @@ documentation = "https://docs.rs/spikard-http"
 readme = "README.md"
 include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*", "!/src/handler_trait_tests.rs"]
 
+# getrandom: no source names it. The wasm32 dependency turns on its "wasm_js" feature for the crates that use
+# getrandom 0.4, such as jsonwebtoken, ahash and uuid.
+[package.metadata.cargo-machete]
+ignored = ["getrandom"]
+
 [features]
 default = []
 # Fetch the public keys of a JWT issuer from a JWKS URL. It has no effect on wasm32.
@@ -28,10 +33,12 @@ axum = { workspace = true, features = ["ws"] }
 axum-test = { version = "21", features = ["ws"] }
 dashmap = "6.2"
 governor = { version = "0.10", default-features = false, features = ["std"] }
-hyper = { version = "1", features = ["http1", "server"] }
+hyper = { version = "1", features = ["http1", "client", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
 metrics = "0.25"
 tokio = { workspace = true, features = ["full"] }
+# The client of `testing::live`. The version is the one that axum uses.
+tokio-tungstenite = "0.30"
 tokio-util = { version = "0.7", features = ["rt"] }
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"], optional = true }
 tower-http = { workspace = true }

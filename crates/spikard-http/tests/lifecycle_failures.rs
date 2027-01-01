@@ -202,6 +202,8 @@ async fn on_error_fires_for() {
             ..case.config
         };
 
+        // ~keep A handler may answer with any body, so only what the server makes has to be a problem.
+        let from_server = case.status >= 400 && !matches!(case.handler, Answer::Status(_));
         let response = app(config, case.route, case.handler)
             .oneshot(order(case.uri))
             .await
@@ -211,6 +213,9 @@ async fn on_error_fires_for() {
         let calls = calls.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let expected: Vec<_> = case.reported.into_iter().map(|code| (code, case.status)).collect();
         assert_eq!(calls, expected, "{}", case.name);
+        if from_server {
+            read_problem(response).await;
+        }
     }
 }
 
@@ -226,7 +231,7 @@ async fn on_error_does_not_fire_for_the_rate_limit() {
         lifecycle_hooks: Some(Arc::new(LifecycleHooks::builder().on_error(hook).build())),
         ..ServerConfig::default()
     };
-    let router = app(config, Route::default(), Answer::Tenant);
+    let router = problems::checked(app(config, Route::default(), Answer::Tenant));
 
     let mut statuses = Vec::new();
     for _ in 0..2 {

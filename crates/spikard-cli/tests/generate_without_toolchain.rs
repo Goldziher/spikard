@@ -68,7 +68,7 @@ fn generate_starts_no_process() {
     use std::os::unix::fs::PermissionsExt;
 
     const TOOLS: [&str; 14] = [
-        "bundle", "cargo", "composer", "elixir", "mix", "node", "php", "phpstan", "pnpm", "poly", "python3", "ruby",
+        "bundle", "cargo", "composer", "elixir", "mix", "node", "php", "mago", "pnpm", "poly", "python3", "ruby",
         "tsc", "uv",
     ];
 

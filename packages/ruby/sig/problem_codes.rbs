@@ -1,0 +1,34 @@
+module Spikard
+  module ProblemCode
+    BAD_REQUEST: String
+    CONTENT_LENGTH_MISMATCH: String
+    MULTIPART_FILENAME_TOO_LONG: String
+    JSONRPC_INVALID_REQUEST: String
+    UNAUTHORIZED: String
+    FORBIDDEN: String
+    ORIGIN_NOT_ALLOWED: String
+    NOT_FOUND: String
+    JSONRPC_METHOD_NOT_FOUND: String
+    METHOD_NOT_ALLOWED: String
+    REQUEST_TIMEOUT: String
+    CONFLICT: String
+    PAYLOAD_TOO_LARGE: String
+    MULTIPART_TOO_MANY_PARTS: String
+    MULTIPART_PART_TOO_LARGE: String
+    MULTIPART_FIELD_TOO_LARGE: String
+    UNSUPPORTED_MEDIA_TYPE: String
+    UNSUPPORTED_CHARSET: String
+    VALIDATION_ERROR: String
+    RATE_LIMITED: String
+    HEADERS_TOO_LARGE: String
+    INTERNAL_SERVER_ERROR: String
+    DEPENDENCY_ERROR: String
+    RESPONSE_VALIDATION_FAILED: String
+    SERVICE_UNAVAILABLE: String
+    TOO_MANY_CONNECTIONS: String
+    GATEWAY_TIMEOUT: String
+    ALL: Array[String]
+    STATUS: Hash[String, Integer]
+    TYPE_URI: Hash[String, String]
+  end
+end

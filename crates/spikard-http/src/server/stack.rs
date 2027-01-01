@@ -27,7 +27,7 @@ use tower::util::MapResponseLayer;
 use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
 
 /// What the stack needs besides the routes.
-pub(crate) struct Stack {
+pub struct Stack {
     pub(crate) state: LayerState,
     /// From [`credential_headers`](crate::auth::credential_headers); marked as sensitive before anything logs them
     pub(crate) credential_headers: Vec<HeaderName>,
@@ -92,7 +92,7 @@ impl Stack {
 }
 
 /// Add the headers to every response of the routes that `router` has now, its fallback included.
-pub(crate) fn add_security_headers(router: AxumRouter, headers: SecurityHeaders) -> AxumRouter {
+pub fn add_security_headers(router: AxumRouter, headers: SecurityHeaders) -> AxumRouter {
     let headers = Arc::new(headers);
     router.layer(MapResponseLayer::new(move |mut response: Response| {
         headers.apply(response.headers_mut());

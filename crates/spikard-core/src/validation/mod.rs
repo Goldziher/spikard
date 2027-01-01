@@ -12,7 +12,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use self::error_mapper::{ErrorCondition, ErrorMapper};
-use self::report::{CUT_MARK, MAX_FAILURES, MAX_NAME_BYTES, MAX_PATH_BYTES, ReportBudget, shortened};
+use self::report::{CUT_MARK, MAX_FAILURES, MAX_NAME_BYTES, MAX_PATH_BYTES, Rejected, ReportBudget, shortened};
 use crate::problem::ProblemFieldError;
 
 /// The parts of a schema that lead to a `{"type": "string", "format": "binary"}` field.
@@ -121,9 +121,10 @@ impl SchemaValidator {
     /// The schema is read as JSON Schema 2020-12, whatever its `$schema` says, and `format` is checked.
     ///
     /// # Errors
-    /// Returns an error if the schema is invalid or breaks one of the limits.
-    pub fn new(schema: Value) -> Result<Self, String> {
-        let compiled = compile::compile(&schema, Self::MAX_SCHEMA_BYTES).map_err(|error| error.to_string())?;
+    /// Returns [`crate::Error::SchemaTooLarge`] for a schema over [`Self::MAX_SCHEMA_BYTES`], and
+    /// [`crate::Error::InvalidSchema`] for one that cannot be compiled.
+    pub fn new(schema: Value) -> Result<Self, crate::Error> {
+        let compiled = compile::compile(&schema, Self::MAX_SCHEMA_BYTES)?;
 
         Ok(Self {
             compiled: Arc::new(compiled),
@@ -187,13 +188,13 @@ impl SchemaValidator {
             }];
         }
         let failures = self.compiled.iter_errors(processed_data);
-        report::bounded(failures.map(|error| (self.describe(&error), error)), |error, budget| {
-            let rejected: &Value = if error.schema_path().as_str() == "/required" {
-                data
-            } else {
-                error.instance()
-            };
-            budget.copy(rejected)
+        let entries = failures.map(|error| {
+            // A missing property of the whole body is reported with the data as it was before preprocessing. ~keep
+            let whole = (error.schema_path().as_str() == "/required").then_some(data);
+            (self.describe(&error), (whole, error))
+        });
+        report::bounded(entries, |(whole, error)| {
+            Rejected::Json(whole.unwrap_or_else(|| error.instance()))
         })
     }
 
@@ -363,11 +364,18 @@ impl SchemaValidator {
     /// about.
     #[must_use]
     pub fn failures(&self, data: &Value) -> Vec<ProblemFieldError> {
-        let data = self.preprocess_binary_fields(data);
-        if self.compiled.is_valid(&data) {
+        self.failures_as_written(&self.preprocess_binary_fields(data))
+    }
+
+    /// [`Self::failures`] for a document that is not a request
+    ///
+    /// A file object in `data` stays an object, even where the schema asks for a binary string.
+    #[must_use]
+    pub fn failures_as_written(&self, data: &Value) -> Vec<ProblemFieldError> {
+        if self.compiled.is_valid(data) {
             return Vec::new();
         }
-        if !report::can_be_described(&data) {
+        if !report::can_be_described(data) {
             return vec![ProblemFieldError {
                 error_type: ErrorCondition::ValidationError.error_type().to_string(),
                 loc: vec!["body".to_string()],
@@ -378,7 +386,7 @@ impl SchemaValidator {
         }
         let mut budget = ReportBudget::new();
         self.compiled
-            .iter_errors(&data)
+            .iter_errors(data)
             .flat_map(|error| failures::describe(&error, MAX_FAILURES))
             .take(MAX_FAILURES)
             .take_while(|entry| budget.admits(entry))
@@ -405,7 +413,9 @@ fn location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
 /// The path to the value that `error` rejects, starting with `body`. Long names and a long path are cut.
 fn instance_location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
     let mut remaining = MAX_PATH_BYTES;
-    let mut loc = vec!["body".to_string()];
+    // Room for a path of three names, so that the first push does not reallocate. ~keep
+    let mut loc = Vec::with_capacity(4);
+    loc.push("body".to_string());
     for segment in error.instance_path().as_str().split('/').skip(1) {
         let name = shortened(segment, MAX_NAME_BYTES).replace("~1", "/").replace("~0", "~");
         let Some(rest) = remaining.checked_sub(name.len()) else {

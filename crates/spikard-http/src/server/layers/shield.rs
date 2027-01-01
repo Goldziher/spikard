@@ -27,7 +27,7 @@ pub(super) struct RequestSpanCell(pub(super) Arc<OnceLock<RequestSpan>>);
 /// an empty [`FailureReport`](super::FailureReport) and an empty [`RequestSpanCell`], and runs `next` inside
 /// `tower_http::catch_panic::CatchPanic`, whose responder holds a clone of each. The body of the response has no text of
 /// the panic, unless `ServerConfig::expose_error_details` is on. The log has it, in the span of the request.
-pub(crate) async fn catch_panic(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
+pub async fn catch_panic(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
     state.probe.record(Step::PanicShield);
 
     let id = RequestIdCell::default();
@@ -122,7 +122,7 @@ fn panic_response(
 /// Run a part of a stream connection, which outlives the request and so is not covered by [`catch_panic`].
 ///
 /// A panic is logged and gives `None`; the caller then ends its connection.
-pub(crate) async fn shield_task<T: Send>(task: impl Future<Output = T> + Send) -> Option<T> {
+pub async fn shield_task<T: Send>(task: impl Future<Output = T> + Send) -> Option<T> {
     match AssertUnwindSafe(task).catch_unwind().await {
         Ok(output) => Some(output),
         Err(payload) => {

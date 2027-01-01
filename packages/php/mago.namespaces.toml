@@ -1,0 +1,20 @@
+# The namespace rule alone, so it can cover the stubs and tests that mago.toml does not analyse.
+# A class, interface, trait or enum in the global namespace can collide with application code, and PSR-4
+# cannot autoload it from this package.
+version = "1"
+php-version = "8.3"
+
+[source]
+paths = ["src", "tests", "stubs", "../../crates/spikard-php/src", "../../crates/spikard-php/stubs"]
+
+# `*` then matches one name segment, so only the symbols of the global namespace match it.
+[source.glob]
+literal-separator = true
+
+[guard]
+mode = "structural"
+
+[[guard.structural.rules]]
+on = "*"
+must-be = ["function", "constant"]
+reason = "Declare classes, interfaces, traits and enums in a namespace."

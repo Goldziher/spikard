@@ -7,9 +7,12 @@
 //! and emitted into `crates/spikard-node/`. The ergonomic layer
 //! wraps the low-level service App and provides type-safe request/response handling.
 //!
-//! The package root is `entry.cjs`, `entry.mjs` and `entry.d.ts`, which export this one `App`.
+//! The package root is `entry.cjs`, `entry.mjs` and `entry.d.ts`, which export this one `App` and the
+//! problem codes of [`problem_codes`].
 
+use super::problem_codes;
 use super::rewrite::replace_exactly;
+use super::service_api::SERVICE_FILE;
 use crate::config::HttpExtensionConfig;
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
@@ -67,7 +70,6 @@ const VALUE_EXPORTS: &[&str] = &[
     "RateLimitKey",
     "ReferrerPolicy",
     "ResponseValidationMode",
-    "TestClient",
     "authorizationConfigDefault",
     "backgroundJobMetadataDefault",
     "backgroundTaskConfigDefault",
@@ -181,7 +183,7 @@ const PACKAGE_JSON_EDITS: &[(&str, &str)] = &[
     ),
     (
         "  \"files\": [\n    \"index.js\",\n    \"binding.cjs\",\n    \"index.mjs\",\n    \"index-wrapper.cjs\",\n    \"index.d.ts\",\n    \"service.cjs\",\n",
-        "  \"files\": [\n    \"app.cjs\",\n    \"app.d.ts\",\n    \"entry.cjs\",\n    \"entry.d.ts\",\n    \"entry.mjs\",\n    \"index.js\",\n    \"binding.cjs\",\n    \"index.d.ts\",\n    \"service.cjs\",\n    \"service.d.cts\",\n    \"service.mjs\",\n",
+        "  \"files\": [\n    \"app.cjs\",\n    \"app.d.ts\",\n    \"entry.cjs\",\n    \"entry.d.ts\",\n    \"entry.mjs\",\n    \"problem-code.cjs\",\n    \"problem-code.d.ts\",\n    \"index.js\",\n    \"binding.cjs\",\n    \"index.d.ts\",\n    \"service.cjs\",\n    \"service.d.cts\",\n    \"service.mjs\",\n",
     ),
     (
         "  \"optionalDependencies\": {\n",
@@ -197,11 +199,25 @@ const PACKAGE_JSON_EDITS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Append the glue of the WebSocket and SSE routes to the service glue of [`take_over`].
+///
+/// [`take_over`]: crate::emit::service_api::take_over
+pub fn add_stream_glue(api: &ApiSurface, files: &mut [GeneratedFile]) {
+    let path = PathBuf::from(PACKAGE_DIR).join("src").join(SERVICE_FILE);
+    if api.services.is_empty() {
+        return;
+    }
+    for file in files.iter_mut().filter(|file| file.path == path) {
+        file.content
+            .push_str(include_str!("../templates/napi/streams.rs.jinja"));
+    }
+}
+
 /// Emit the ergonomic TypeScript App layer and the package entry.
 ///
 /// # Errors
 ///
-/// Returns an error if an entry template does not render.
+/// Returns an error if a template does not render.
 pub fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
     let mut env = Environment::new();
     env.set_syntax(
@@ -227,6 +243,7 @@ pub fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<Generat
         )?;
         files.push(file(name, content));
     }
+    files.extend(problem_codes::node()?);
     Ok(files)
 }
 
@@ -293,6 +310,7 @@ mod tests {
 
     /// What alef declares and the package root does not export.
     ///
+    /// The root exports the `TestClient` of `app.cjs` instead of the native one, which nothing can construct.
     /// `App`, `Method`, `RouteBuilder`, `appIntoRouter` and `appRun` are the low-level service API. The
     /// others belong to it or are never returned to a caller; the native module does not even use the
     /// name `GraphQLErrorInfo` for that class.
@@ -303,6 +321,7 @@ mod tests {
         "Method",
         "RequestData",
         "RouteBuilder",
+        "TestClient",
         "appIntoRouter",
         "appRun",
     ];
@@ -408,11 +427,30 @@ mod tests {
         }
         assert_eq!(
             files["entry.mjs"].matches("export const ").count(),
-            VALUE_EXPORTS.len() + 1
+            // `App`, `TestClient`, `ProblemCode` and `problemCodeDetails` besides the native names.
+            VALUE_EXPORTS.len() + 4
+        );
+        for name in ["ProblemCode", "problemCodeDetails"] {
+            assert!(
+                files["entry.mjs"].contains(&format!("\nexport const {name} = entry.{name};\n")),
+                "{name}"
+            );
+        }
+        assert_eq!(files["entry.cjs"].matches("\n  ProblemCode,\n").count(), 1);
+        assert_eq!(
+            files["entry.d.ts"]
+                .matches("export { ProblemCode, problemCodeDetails } from \"./problem-code\";")
+                .count(),
+            1
         );
         assert_eq!(files["entry.cjs"].matches("\n  App,\n").count(), 1);
         assert!(files["entry.cjs"].contains("require(\"./binding.cjs\")(require(\"./index.js\"))"));
-        assert_eq!(files["entry.d.ts"].matches("export { App } from \"./app\";").count(), 1);
+        assert_eq!(
+            files["entry.d.ts"]
+                .matches("export { App, TestClient } from \"./app\";")
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -420,7 +458,7 @@ mod tests {
         let files = emitted();
         let names = declarations(&files["app.d.ts"]);
         assert!(names.contains_key("RouteOptions"));
-        for name in names.keys().filter(|name| **name != "App") {
+        for name in names.keys().filter(|name| !matches!(**name, "App" | "TestClient")) {
             assert!(files["entry.d.ts"].contains(&format!("\n  {name},\n")), "{name}");
         }
     }

@@ -3551,7 +3551,6 @@ dependencies = [
 name = "spikard-core"
 version = "0.18.0"
 dependencies = [
- "anyhow",
  "bytes",
  "futures-core",
  "http",
@@ -3646,6 +3645,7 @@ dependencies = [
  "subtle",
  "thiserror 2.0.24",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "tokio-util",
  "tonic",
  "tower",

@@ -224,6 +224,8 @@ impl GraphQLGenerator for PythonGenerator {
 
         let signature = |name: &Escaped, parent: &str, field: &GraphQLField, return_type: &str| {
             let mut line = format!("async def {name}({parent}, info: GraphQLResolveInfo");
+            let first = parent.split_once(':').map_or(parent, |(first, _)| first);
+            let parameters = parameter_names(&field.arguments, first);
             for argument in keyword_order(&field.arguments) {
                 let argument_type = mapper.map_type_with_list_nullability(
                     &argument.type_name,
@@ -232,10 +234,10 @@ impl GraphQLGenerator for PythonGenerator {
                     argument.list_item_nullable,
                 );
                 let default = if argument.is_nullable { " = None" } else { "" };
-                line.push_str(&format!(
-                    ", {}: {argument_type}{default}",
-                    member_identifier(Language::Python, &argument.name)
-                ));
+                let parameter = parameters
+                    .get(argument.name.as_str())
+                    .map_or(argument.name.as_str(), String::as_str);
+                line.push_str(&format!(", {parameter}: {argument_type}{default}"));
             }
             line.push_str(&format!(") -> {return_type}:"));
             if field.arguments.iter().any(|arg| is_python_builtin_name(&arg.name)) {
@@ -333,6 +335,22 @@ impl GraphQLGenerator for PythonGenerator {
         if !schema.subscriptions.is_empty() {
             ariadne_imports.push("SubscriptionType");
         }
+        let roots = schema
+            .queries
+            .iter()
+            .chain(&schema.mutations)
+            .chain(&schema.subscriptions);
+        let subscription_values = schema
+            .subscriptions
+            .iter()
+            .any(|field| !renamed_arguments(field, "value").is_empty());
+        let renames = subscription_values
+            || roots
+                .into_iter()
+                .any(|field| !renamed_arguments(field, "parent").is_empty());
+        if renames {
+            code.push_str("from typing import Any\n");
+        }
         code.push_str(&format!("from ariadne import {}\n\n", ariadne_imports.join(", ")));
 
         let names = ResolverNames::new(schema);
@@ -355,6 +373,10 @@ impl GraphQLGenerator for PythonGenerator {
 
         code.push_str("\"\"\"\n\n");
 
+        if renames {
+            code.push_str(BY_SCHEMA_NAME);
+        }
+
         code.push_str("# Query resolvers\n");
         code.push_str("query = QueryType()\n\n");
         code.push_str("def _register_query_resolvers() -> None:\n");
@@ -364,7 +386,11 @@ impl GraphQLGenerator for PythonGenerator {
             for (field, resolver_name) in schema.queries.iter().zip(&names.queries) {
                 code.push_str(&format!("    resolver = globals().get(\"{resolver_name}\")\n"));
                 code.push_str("    if resolver is not None:\n");
-                code.push_str(&format!("        query.set_field(\"{}\", resolver)\n", field.name));
+                code.push_str(&format!(
+                    "        query.set_field(\"{}\", {})\n",
+                    field.name,
+                    registered("resolver", field, "parent")
+                ));
             }
             code.push('\n');
         }
@@ -377,7 +403,11 @@ impl GraphQLGenerator for PythonGenerator {
             for (field, resolver_name) in schema.mutations.iter().zip(&names.mutations) {
                 code.push_str(&format!("    resolver = globals().get(\"{resolver_name}\")\n"));
                 code.push_str("    if resolver is not None:\n");
-                code.push_str(&format!("        mutation.set_field(\"{}\", resolver)\n", field.name));
+                code.push_str(&format!(
+                    "        mutation.set_field(\"{}\", {})\n",
+                    field.name,
+                    registered("resolver", field, "parent")
+                ));
             }
             code.push('\n');
             code.push_str("_register_mutation_resolvers()\n\n");
@@ -391,14 +421,16 @@ impl GraphQLGenerator for PythonGenerator {
                 code.push_str(&format!("    source = globals().get(\"{source_name}\")\n"));
                 code.push_str("    if source is not None:\n");
                 code.push_str(&format!(
-                    "        subscription.set_source(\"{}\", source)\n",
-                    field.name
+                    "        subscription.set_source(\"{}\", {})\n",
+                    field.name,
+                    registered("source", field, "parent")
                 ));
                 code.push_str(&format!("    resolver = globals().get(\"{resolver_name}\")\n"));
                 code.push_str("    if resolver is not None:\n");
                 code.push_str(&format!(
-                    "        subscription.set_field(\"{}\", resolver)\n",
-                    field.name
+                    "        subscription.set_field(\"{}\", {})\n",
+                    field.name,
+                    registered("resolver", field, "value")
                 ));
             }
             code.push('\n');
@@ -585,6 +617,69 @@ impl GraphQLGenerator for PythonGenerator {
 
         Ok(result)
     }
+}
+
+/// Registers a resolver that has other parameter names than its field has argument names.
+const BY_SCHEMA_NAME: &str = r#"def _by_schema_name(resolver: Any, parameters: dict[str, str]) -> Any:
+    """Pass each argument of the schema to the parameter that stands for it."""
+
+    def resolve(*args: Any, **kwargs: Any) -> Any:
+        return resolver(*args, **{parameters.get(name, name): value for name, value in kwargs.items()})
+
+    return resolve
+
+"#;
+
+/// The parameter of each argument of a resolver, by the name of the argument.
+///
+/// Python reserves some names, and a resolver has `info` and the parameter `first` of its own. An
+/// argument with such a name gets another one.
+fn parameter_names<'a>(arguments: &'a [GraphQLArgument], first: &str) -> BTreeMap<&'a str, String> {
+    let mut scope = Scope::new(Language::Python);
+    scope.reserve(first);
+    scope.reserve("info");
+    // The names that can stay are claimed first, so that no other argument takes one of them.
+    let kept: Vec<Option<Escaped>> = arguments
+        .iter()
+        .map(|argument| scope.claim_exact(&argument.name, IdentifierKind::Variable))
+        .collect();
+    arguments
+        .iter()
+        .zip(kept)
+        .map(|(argument, kept)| {
+            let parameter = kept.unwrap_or_else(|| scope.claim(&argument.name, IdentifierKind::Variable));
+            (argument.name.as_str(), parameter.to_string())
+        })
+        .collect()
+}
+
+/// The arguments whose parameter has another name, with that name.
+fn renamed_arguments(field: &GraphQLField, first: &str) -> Vec<(String, String)> {
+    parameter_names(&field.arguments, first)
+        .into_iter()
+        .filter(|(argument, parameter)| argument != parameter)
+        .map(|(argument, parameter)| (argument.to_string(), parameter))
+        .collect()
+}
+
+/// The expression that registers the function in the variable `function`.
+fn registered(function: &str, field: &GraphQLField, first: &str) -> String {
+    let renamed = renamed_arguments(field, first);
+    if renamed.is_empty() {
+        return function.to_string();
+    }
+    let entries = renamed
+        .iter()
+        .map(|(argument, parameter)| {
+            format!(
+                "{}: {}",
+                python::string_literal(argument),
+                python::string_literal(parameter)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("_by_schema_name({function}, {{{entries}}})")
 }
 
 /// The names of the resolver functions, in the order of the fields.
@@ -831,6 +926,22 @@ mod tests {
                  room: str | None = None) -> AsyncIterator[str]:  # noqa: A002",
                 "async def resolve_joined(value: str, info: GraphQLResolveInfo, id: str, \
                  room: str | None = None) -> str:  # noqa: A002",
+            ],
+        );
+    }
+
+    #[test]
+    fn a_reserved_argument_name_is_mapped_back() {
+        let schema =
+            parse_graphql_sdl_string("type Query { items(class: String!, info: Int, limit: Int): String }").unwrap();
+
+        let code = PythonGenerator.generate_complete(&schema).unwrap();
+        assert_lines(
+            &code,
+            &[
+                "async def resolve_items(parent: dict[str, object], info: GraphQLResolveInfo, class_: str, \
+                 info2: int | None = None, limit: int | None = None) -> str | None:",
+                r#"query.set_field("items", _by_schema_name(resolver, {"class": "class_", "info": "info2"}))"#,
             ],
         );
     }

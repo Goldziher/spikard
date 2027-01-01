@@ -2,30 +2,63 @@ module Spikard
   module Introspection
     BODYLESS_METHODS: Set[String]
     SPECIAL_PARAM_NAMES: Set[String]
+    COMPOSING_KEYWORDS: Array[String]
+    TEXT_TYPES: Array[String]
+    SCALAR_TYPES: Array[String]
+    SUBSCHEMA_KEYWORDS: Array[String]
+    NAMED_SCHEMA_KEYWORDS: Array[String]
+
+    # Descriptions of keywords, by name.
+    type params = Hash[Symbol | String, untyped]
 
     def self.dry_struct?: (untyped type) -> bool
 
     def self.derive_json_schema: (untyped body_type) -> Hash[String, untyped]?
 
+    def self.struct_schema: (untyped struct) -> Hash[String, untyped]
+
     def self.attribute_schema: (untyped dry_type) -> Hash[String, untyped]
 
     def self.json_schema_type_for: (untyped dry_type) -> String
 
-    def self.introspect: (App::handler handler, String method, String path, untyped body_type) -> RouteSpec
+    def self.introspect: (App::handler handler, String method, String path, untyped body_type, ?params? params) -> RouteSpec
+
+    def self.described_params: (params? params, Array[String] keywords) -> Hash[String, untyped]
+
+    def self.described_binding: (String name, untyped param, Set[String] path_names, typed: boolish, optional: bool) -> Binding
+
+    def self.header_key: (String name, Header param) -> String
+
+    def self.property_schema: (String name, untyped param, boolish typed) -> Hash[String, untyped]?
+
+    def self.with_listed_type: (Hash[String, untyped] schema) -> Hash[String, untyped]
+
+    def self.reject_unbindable_schema: (String name, String source, Hash[String, untyped]? schema) -> void
+
+    def self.needs_unsupported_conversion?: (untyped schema, ?item: bool) -> bool
+    def self.unsupported_type?: (String type, untyped items, item: bool) -> bool
+    def self.local_reference?: (untyped node) -> bool
+    def self.text_only?: (Hash[String, untyped] schema) -> bool
+    def self.type_names: (untyped type) -> Array[String]
+    def self.schema_members: (untyped members) -> Array[Hash[String, untyped]]
+    def self.composed_schema: (String name, ParamBase param, Hash[String, untyped] schema) -> Hash[String, untyped]
+
+    def self.default_type: (untyped default) -> String
+
+    def self.reject_shared_keys: (Array[Binding] bindings) -> void
 
     def self.path_param_names: (String path) -> Set[String]
 
     class Binding
       attr_reader name: String
       attr_reader source: String
-      attr_reader target_type: untyped
-      attr_reader param_default: untyped
+      attr_reader key: String
+      attr_reader schema: Hash[String, untyped]?
+      attr_reader param: untyped
 
-      def initialize: (String name, String source, untyped target_type, untyped param_default, ?optional: bool) -> void
+      def initialize: (String name, String source, Hash[String, untyped]? schema, ?param: untyped, ?key: String, ?optional: bool) -> void
 
       def optional?: () -> bool
-
-      def has_plain_default?: () -> boolish
     end
 
     class RouteSpec

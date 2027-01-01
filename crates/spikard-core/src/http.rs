@@ -76,7 +76,7 @@ impl From<&Method> for http::method::Method {
 }
 
 impl std::str::FromStr for Method {
-    type Err = String;
+    type Err = crate::Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_uppercase().as_str() {
@@ -89,13 +89,14 @@ impl std::str::FromStr for Method {
             "OPTIONS" => Ok(Self::Options),
             "CONNECT" => Ok(Self::Connect),
             "TRACE" => Ok(Self::Trace),
-            _ => Err(format!("Unknown HTTP method: {s}")),
+            _ => Err(crate::Error::UnknownMethod { method: s.to_string() }),
         }
     }
 }
 
 /// CORS configuration for a route
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CorsConfig {
     pub allowed_origins: Vec<String>,
     pub allowed_methods: Vec<String>,
@@ -282,6 +283,7 @@ impl Default for RouteMetadata {
 
 /// Compression configuration shared across runtimes
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CompressionConfig {
     /// Enable gzip compression
     #[serde(default = "default_true")]
@@ -372,6 +374,10 @@ pub struct RateLimitConfig {
     /// address that does not fit. Addresses already in the table keep their own bucket, and an
     /// address leaves the table once it has been idle long enough for its bucket to be full again.
     pub max_keys: Option<u32>,
+    /// Length of the IPv6 prefix that counts as one client, from 1 to 128. When it is not set, it is
+    /// 64, the network that a client normally has. IPv4 addresses are not grouped, and an
+    /// IPv4-mapped IPv6 address counts as its IPv4 address.
+    pub ipv6_prefix_length: Option<u8>,
 }
 
 impl Default for RateLimitConfig {
@@ -382,6 +388,7 @@ impl Default for RateLimitConfig {
             burst: None,
             key: RateLimitKey::ClientAddress,
             max_keys: None,
+            ipv6_prefix_length: None,
         }
     }
 }
@@ -430,13 +437,21 @@ impl RateLimitConfig {
         self.max_keys = Some(max_keys);
         self
     }
+
+    /// Count the IPv6 addresses that share this many leading bits as one client.
+    #[must_use]
+    pub const fn with_ipv6_prefix_length(mut self, length: u8) -> Self {
+        self.ipv6_prefix_length = Some(length);
+        self
+    }
 }
 
 /// What a rate limit bucket belongs to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RateLimitKey {
-    /// One bucket per client address. The address is the peer of the connection. When the server's
+    /// One bucket per client. An IPv4 client is one address; IPv6 clients are grouped by
+    /// the IPv6 prefix length of the rate limit configuration. The address is the peer of the connection. When the server's
     /// `trusted_proxies` setting lists that peer, it is the client that the `X-Forwarded-For` header
     /// names. Requests without a peer address, such as in-process test requests, share one bucket.
     #[default]
@@ -732,14 +747,22 @@ mod tests {
     fn test_from_str_invalid_method() {
         let result = Method::from_str("INVALID");
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), "Unknown HTTP method: INVALID");
+        assert_eq!(
+            result.unwrap_err(),
+            crate::Error::UnknownMethod {
+                method: "INVALID".to_string()
+            }
+        );
     }
 
     #[test]
     fn test_from_str_empty_string() {
         let result = Method::from_str("");
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), "Unknown HTTP method: ");
+        assert_eq!(
+            result.unwrap_err(),
+            crate::Error::UnknownMethod { method: String::new() }
+        );
     }
 
     #[test]
@@ -774,6 +797,7 @@ mod tests {
         assert_eq!(config.burst, None);
         assert_eq!(config.key, RateLimitKey::ClientAddress);
         assert_eq!(config.max_keys, None);
+        assert_eq!(config.ipv6_prefix_length, None);
     }
 
     #[test]
@@ -808,7 +832,8 @@ mod tests {
         let config = RateLimitConfig::per_period(50, Duration::from_secs(60))
             .with_burst(10)
             .with_key(RateLimitKey::Global)
-            .with_max_keys(8);
+            .with_max_keys(8)
+            .with_ipv6_prefix_length(56);
         assert_eq!(
             config,
             RateLimitConfig {
@@ -817,6 +842,7 @@ mod tests {
                 burst: Some(10),
                 key: RateLimitKey::Global,
                 max_keys: Some(8),
+                ipv6_prefix_length: Some(56),
             }
         );
         assert_eq!(RateLimitConfig::per_second(5).period_ms, 1_000);

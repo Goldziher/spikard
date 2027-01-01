@@ -26,7 +26,7 @@ import eval_tasks  # noqa: E402
 KEY = "sk-ant-this-must-stay-secret"
 DOCS = "# Spikard\n\nCall app.run() to start.\n"
 WORKFLOW = ROOT / ".github/workflows/agent-eval.yaml"
-TOPICS = ("auth", "error-handling", "hello-world", "testing", "validation")
+TOPICS = ("auth", "error-handling", "hello-world", "streaming", "testing", "validation")
 EXCLUDED = ("openapi",)
 WORKS, BROKEN = "print('ok')\n", "print('broken')\n"
 
@@ -280,7 +280,7 @@ class RequestTests(EvalCase):
                 complete = json.dumps({"files": [{"path": "app.py", "content": WORKS}]})
                 status, output = self.evaluate(lambda _, reason=stop_reason, text=complete: message(text, reason))
                 assert status == agent_eval.EXIT_MISSED
-                assert f"10 tasks attempted, 0 passed (0%); 10 {outcome}" in output
+                assert f"12 tasks attempted, 0 passed (0%); 12 {outcome}" in output
 
     def test_another_model_than_the_requested_one_is_no_result(self):
         """Another model than the requested one is no result."""
@@ -319,11 +319,11 @@ class ResultTests(EvalCase):
 
         status, output = self.evaluate(reply)
         assert status == 0, output
-        assert "with llms-full.txt: 10 tasks attempted, 9 passed (90%)" in output
-        assert "with an empty context: 10 tasks attempted, 0 passed (0%)" in output
+        assert "with llms-full.txt: 12 tasks attempted, 11 passed (92%)" in output
+        assert "with an empty context: 12 tasks attempted, 0 passed (0%)" in output
         assert "| auth | 1 of 2 | 0 of 2 | no |" in output
         report = self.report()
-        assert report["arms"]["docs"]["usage"]["input_tokens"] == 100
+        assert report["arms"]["docs"]["usage"]["input_tokens"] == 120
         assert report["arms"]["docs"]["usage"]["cache_read_input_tokens"] == 0
         assert (report["model"], report["effort"]) == (eval_model.DEFAULT_MODEL, eval_model.EFFORT)
         assert (report["meets_threshold"], report["control_is_lower"], report["complete"]) == (True, True, True)
@@ -343,7 +343,7 @@ class ResultTests(EvalCase):
 
         status, output = self.evaluate(reply)
         assert status == agent_eval.EXIT_MISSED
-        assert "10 tasks attempted, 7 passed (70%)" in output
+        assert "12 tasks attempted, 7 passed (58%)" in output
         assert "The threshold of 80% is missed." in output
 
     def test_a_failed_request_is_no_attempt_and_leaves_no_result(self):
@@ -362,7 +362,7 @@ class ResultTests(EvalCase):
             with self.subTest(error=error):
                 status, output = self.evaluate(reply)
                 assert status == agent_eval.EXIT_NO_RESULT
-                assert "9 tasks attempted, 9 passed (no pass rate); 1 error" in output
+                assert "11 tasks attempted, 11 passed (no pass rate); 1 error" in output
                 assert self.report()["meets_threshold"] is False
                 assert self.evaluate(reply, command="generate")[0] == agent_eval.EXIT_NO_RESULT
 
@@ -376,7 +376,7 @@ class ResultTests(EvalCase):
             with self.subTest(name):
                 status, output = self.evaluate(reply)
                 assert status == agent_eval.EXIT_NO_RESULT
-                assert "9 tasks attempted, 9 passed (no pass rate); 1 error" in output
+                assert "11 tasks attempted, 11 passed (no pass rate); 1 error" in output
                 first = self.report()["attempts"][0]
                 assert (first["outcome"], first["reason"]) == ("error", eval_model.CUT_OFF)
 
@@ -436,7 +436,7 @@ class GradeTests(EvalCase):
         path.write_text(json.dumps({**saved, "samples": saved["samples"][1:]}), encoding="utf-8")
         status, output = self.evaluate(command="grade")
         assert status == agent_eval.EXIT_NO_RESULT
-        assert "expected 20 samples" in output
+        assert "expected 24 samples" in output
         path.write_text(json.dumps(saved), encoding="utf-8")
         self.write("llms-full.txt", f"{DOCS}More.")
         assert "made with another context file" in self.evaluate(command="grade")[1]

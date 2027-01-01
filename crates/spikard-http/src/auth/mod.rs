@@ -63,7 +63,10 @@ pub(crate) fn authorize(config: &crate::AuthorizationConfig, claims: Option<&Cla
 /// request, or when the authenticated caller does not satisfy the configured
 /// role/scope/permission requirement.
 #[cfg(not(tarpaulin_include))]
-#[allow(clippy::result_large_err)]
+#[allow(
+    clippy::result_large_err,
+    reason = "the error is the response that goes to the client"
+)]
 pub async fn authorization_middleware(
     config: crate::AuthorizationConfig,
     request: Request<Body>,

@@ -92,7 +92,28 @@ defmodule UserManagementRpcApiJsonRpc do
   @doc "The outcome of a method without an implementation."
   @spec not_implemented(String.t()) :: outcome()
   def not_implemented(method) do
-    {:error, @method_not_found, "Method not implemented: #{method}", nil}
+    message = "Method not implemented: #{method}"
+    {:error, @method_not_found, message, method_problem(message)}
+  end
+
+  defp method_problem(detail),
+    do: problem("jsonrpc_method_not_found", "JSON-RPC Method Not Found", 404, detail)
+
+  defp invalid_request do
+    detail = "The message is not a JSON-RPC 2.0 request"
+    data = problem("jsonrpc_invalid_request", "Invalid JSON-RPC Request", 400, detail)
+    {:error, @invalid_request, "Invalid Request", data}
+  end
+
+  # A problem document of RFC 9457, the data of every error that the dispatcher makes.
+  defp problem(code, title, status, detail) do
+    %{
+      "type" => "https://goldziher.github.io/spikard/errors/" <> String.replace(code, "_", "-"),
+      "title" => title,
+      "status" => status,
+      "detail" => detail,
+      "code" => code
+    }
   end
 
   defp answer(handlers, %{"jsonrpc" => "2.0", "method" => method} = message) when is_binary(method) do
@@ -100,7 +121,7 @@ defmodule UserManagementRpcApiJsonRpc do
 
     cond do
       not known?(id) ->
-        reply(nil, {:error, @invalid_request, "Invalid Request", nil})
+        reply(nil, invalid_request())
 
       Map.has_key?(message, "id") ->
         reply(id, outcome(handlers, method, Map.get(message, "params", %{})))
@@ -114,7 +135,7 @@ defmodule UserManagementRpcApiJsonRpc do
 
   defp answer(_handlers, message) do
     id = if is_map(message), do: Map.get(message, "id")
-    reply(if(known?(id), do: id), {:error, @invalid_request, "Invalid Request", nil})
+    reply(if(known?(id), do: id), invalid_request())
   end
 
   defp known?(id), do: is_nil(id) or is_binary(id) or is_number(id)
@@ -135,7 +156,9 @@ defmodule UserManagementRpcApiJsonRpc do
   rescue
     error ->
       Logger.error(Exception.format(:error, error, __STACKTRACE__))
-      {:error, @internal_error, "Internal error", nil}
+      detail = "The server failed to process the request"
+      data = problem("internal_server_error", "Internal Server Error", 500, detail)
+      {:error, @internal_error, "Internal error", data}
   end
 
   defp call(handlers, "users.list", params) do
@@ -218,8 +241,9 @@ defmodule UserManagementRpcApiJsonRpc do
     end
   end
 
-  defp call(_handlers, _method, _params) do
-    {:error, @method_not_found, "Method not found", nil}
+  defp call(_handlers, method, _params) do
+    data = method_problem("No method has the name '#{method}'")
+    {:error, @method_not_found, "Method not found", data}
   end
 
   defp named(params, _names, by_name, _by_position)
@@ -231,26 +255,25 @@ defmodule UserManagementRpcApiJsonRpc do
        do: {:ok, names |> Enum.zip(params) |> Map.new()}
 
   defp named(_params, _names, _by_name, _by_position) do
-    invalid_params("The method does not accept params of this structure")
+    msg = "The method does not accept params of this structure"
+    invalid_params([%{"type" => "type_error", "loc" => ["body"], "msg" => msg}])
   end
 
   defp complete(params, required) do
-    case Enum.find(required, &(not is_map_key(params, &1))) do
-      nil -> :ok
-      name -> invalid_params("Missing: #{name}")
+    case Enum.reject(required, &is_map_key(params, &1)) do
+      [] -> :ok
+      missing -> invalid_params(Enum.map(missing, &missing_param/1))
     end
   end
 
-  # The data is a problem document of RFC 9457.
-  defp invalid_params(detail) do
-    problem = %{
-      "type" => "https://goldziher.github.io/spikard/errors/validation-error",
-      "title" => "Request Validation Failed",
-      "status" => 422,
-      "detail" => detail,
-      "code" => "validation_error"
-    }
+  defp missing_param(name),
+    do: %{"type" => "missing", "loc" => ["body", name], "msg" => "Missing: #{name}"}
 
-    {:error, @invalid_params, "Invalid params", problem}
+  # The data lists what failed and where.
+  defp invalid_params(errors) do
+    count = if match?([_], errors), do: "1 validation error", else: "#{length(errors)} validation errors"
+    data = problem("validation_error", "Request Validation Failed", 422, "#{count} in request")
+
+    {:error, @invalid_params, "Invalid params", Map.put(data, "errors", errors)}
   end
 end

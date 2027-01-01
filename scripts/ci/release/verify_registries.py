@@ -131,11 +131,13 @@ def check_rubygems(get: Fetch, registry: platforms.Registry, version: str, matri
 
 
 def check_packagist(get: Fetch, registry: platforms.Registry, version: str, _: platforms.Matrix) -> list[Item]:
-    """The version, from the metadata Composer reads."""
-    package = registry.packages[0]
-    metadata = fetch_json(get, f"https://repo.packagist.org/p2/{package}.json") or {"packages": {package: []}}
-    versions = {entry.get("version", "").removeprefix("v") for entry in metadata["packages"][package]}
-    return [Item(f"{package} {version}", version in versions)]
+    """The version of every package, from the metadata Composer reads."""
+    items = []
+    for package in registry.packages:
+        metadata = fetch_json(get, f"https://repo.packagist.org/p2/{package}.json") or {"packages": {package: []}}
+        versions = {entry.get("version", "").removeprefix("v") for entry in metadata["packages"][package]}
+        items.append(Item(f"{package} {version}", version in versions))
+    return items
 
 
 def check_crates(get: Fetch, registry: platforms.Registry, version: str, _: platforms.Matrix) -> list[Item]:

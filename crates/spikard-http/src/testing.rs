@@ -7,9 +7,13 @@ pub use multipart::{MultipartFilePart, build_multipart_body};
 
 pub mod form;
 
+/// Incremental SSE and WebSocket clients for a listening server.
+#[cfg_attr(alef, alef(skip))]
+pub mod live;
 pub mod test_client;
 pub use test_client::{GraphQLSubscriptionSnapshot, TestClient};
 
+use crate::TestingError;
 use brotli::Decompressor;
 use flate2::read::GzDecoder;
 pub use form::encode_urlencoded_body;
@@ -31,24 +35,37 @@ pub struct ResponseSnapshot {
 
 impl ResponseSnapshot {
     /// Return response body as UTF-8 string.
+    ///
+    /// # Errors
+    ///
+    /// Returns the UTF-8 error when the body is not UTF-8.
     pub fn text(&self) -> Result<String, std::string::FromUtf8Error> {
         String::from_utf8(self.body.clone())
     }
 
     /// Parse response body as JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `serde_json` when the body is not JSON.
     pub fn json(&self) -> Result<Value, serde_json::Error> {
         serde_json::from_slice(&self.body)
     }
 
     /// Lookup header by case-insensitive name.
+    #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.get(&name.to_ascii_lowercase()).map(|s| s.as_str())
+        self.headers.get(&name.to_ascii_lowercase()).map(String::as_str)
     }
 
     /// Extract GraphQL data from response
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError::Decompression`] when the body is not JSON or has no `data` member.
     pub fn graphql_data(&self) -> Result<Value, SnapshotError> {
         let body: Value = serde_json::from_slice(&self.body)
-            .map_err(|e| SnapshotError::Decompression(format!("Failed to parse JSON: {}", e)))?;
+            .map_err(|e| SnapshotError::Decompression(format!("Failed to parse JSON: {e}")))?;
 
         body.get("data")
             .cloned()
@@ -56,13 +73,17 @@ impl ResponseSnapshot {
     }
 
     /// Extract GraphQL errors from response
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError::Decompression`] when the body is not JSON.
     pub fn graphql_errors(&self) -> Result<Vec<Value>, SnapshotError> {
         let body: Value = serde_json::from_slice(&self.body)
-            .map_err(|e| SnapshotError::Decompression(format!("Failed to parse JSON: {}", e)))?;
+            .map_err(|e| SnapshotError::Decompression(format!("Failed to parse JSON: {e}")))?;
 
         Ok(body
             .get("errors")
-            .and_then(|e| e.as_array())
+            .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default())
     }
@@ -80,8 +101,8 @@ pub enum SnapshotError {
 impl std::fmt::Display for SnapshotError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SnapshotError::InvalidHeader(msg) => write!(f, "Invalid header: {}", msg),
-            SnapshotError::Decompression(msg) => write!(f, "Failed to decode body: {}", msg),
+            Self::InvalidHeader(msg) => write!(f, "Invalid header: {msg}"),
+            Self::Decompression(msg) => write!(f, "Failed to decode body: {msg}"),
         }
     }
 }
@@ -96,6 +117,10 @@ impl Default for SnapshotError {
 
 /// Execute an HTTP request against an Axum [`TestServer`] by rehydrating it
 /// into the server's own [`axum_test::TestRequest`] builder.
+///
+/// # Panics
+///
+/// Panics when the body of `request` cannot be read.
 pub async fn call_test_server(server: &TestServer, request: AxumRequest<Body>) -> AxumTestResponse {
     let (parts, body) = request.into_parts();
 
@@ -109,7 +134,7 @@ pub async fn call_test_server(server: &TestServer, request: AxumRequest<Body>) -
 
     let mut test_request = server.method(parts.method.clone(), &path);
 
-    for (name, value) in parts.headers.iter() {
+    for (name, value) in &parts.headers {
         test_request = test_request.add_header(name.clone(), value.clone());
     }
 
@@ -126,6 +151,10 @@ pub async fn call_test_server(server: &TestServer, request: AxumRequest<Body>) -
 }
 
 /// Convert an `AxumTestResponse` into a reusable [`ResponseSnapshot`].
+///
+/// # Errors
+///
+/// Returns [`SnapshotError`] when a header value is not text or the body cannot be decoded.
 pub async fn snapshot_response(response: AxumTestResponse) -> Result<ResponseSnapshot, SnapshotError> {
     let status = response.status_code().as_u16();
 
@@ -148,6 +177,10 @@ pub async fn snapshot_response(response: AxumTestResponse) -> Result<ResponseSna
 }
 
 /// Convert an Axum response into a reusable [`ResponseSnapshot`].
+///
+/// # Errors
+///
+/// Returns [`SnapshotError`] when a header value is not text, or the body cannot be read or decoded.
 pub async fn snapshot_http_response(
     response: axum::response::Response<Body>,
 ) -> Result<ResponseSnapshot, SnapshotError> {
@@ -155,7 +188,7 @@ pub async fn snapshot_http_response(
     let status = parts.status.as_u16();
 
     let mut headers = HashMap::new();
-    for (name, value) in parts.headers.iter() {
+    for (name, value) in &parts.headers {
         let header_value = value
             .to_str()
             .map_err(|e| SnapshotError::InvalidHeader(e.to_string()))?;
@@ -181,6 +214,10 @@ pub async fn snapshot_http_response(
 /// This is useful for streaming responses where a producer might abort mid-stream (for example,
 /// a JavaScript async generator throwing). In those cases, collecting the whole body can fail
 /// with a "Stream error". This helper returns the bytes read up to the first stream error.
+///
+/// # Errors
+///
+/// Returns [`SnapshotError`] when a header value is not text or the body cannot be decoded.
 pub async fn snapshot_http_response_allow_body_errors(
     response: axum::response::Response<Body>,
 ) -> Result<ResponseSnapshot, SnapshotError> {
@@ -188,7 +225,7 @@ pub async fn snapshot_http_response_allow_body_errors(
     let status = parts.status.as_u16();
 
     let mut headers = HashMap::new();
-    for (name, value) in parts.headers.iter() {
+    for (name, value) in &parts.headers {
         let header_value = value
             .to_str()
             .map_err(|e| SnapshotError::InvalidHeader(e.to_string()))?;
@@ -254,8 +291,13 @@ pub struct WebSocketConnection {
     inner: TestWebSocket,
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl WebSocketConnection {
-    /// Create a new WebSocket connection from an axum-test TestWebSocket.
+    /// Create a new WebSocket connection from an axum-test `TestWebSocket`.
+    #[must_use]
     pub fn new(inner: TestWebSocket) -> Self {
         Self { inner }
     }
@@ -266,6 +308,7 @@ impl WebSocketConnection {
     }
 
     /// Send a JSON message over the WebSocket.
+    #[allow(clippy::future_not_send, reason = "a `Sync` bound would narrow the public signature")]
     pub async fn send_json<T: serde::Serialize>(&mut self, value: &T) {
         self.inner.send_json(value).await;
     }
@@ -297,14 +340,22 @@ impl WebSocketConnection {
     }
 
     /// Close the WebSocket connection with code 1000 (Normal Closure) and no reason.
-    pub async fn close(self) -> Result<(), String> {
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`close_with`](Self::close_with).
+    pub async fn close(self) -> Result<(), TestingError> {
         self.close_with(1000, None).await
     }
 
     /// Close the WebSocket connection with a specific RFC 6455 close code and optional reason.
     ///
     /// Common codes: 1000 Normal Closure, 1001 Going Away, 1002 Protocol Error.
-    pub async fn close_with(mut self, code: u16, reason: Option<String>) -> Result<(), String> {
+    ///
+    /// # Errors
+    ///
+    /// None at present: the transport of the test server panics when it cannot send the frame.
+    pub async fn close_with(mut self, code: u16, reason: Option<String>) -> Result<(), TestingError> {
         use axum_test::WsMessage;
         use tungstenite::protocol::frame::CloseFrame;
         use tungstenite::protocol::frame::coding::CloseCode;
@@ -347,69 +398,81 @@ impl Default for WebSocketMessage {
     }
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl WebSocketMessage {
     fn from_ws_message(msg: WsMessage) -> Self {
         match msg {
-            WsMessage::Text(text) => WebSocketMessage::Text(text.to_string()),
-            WsMessage::Binary(data) => WebSocketMessage::Binary(data.to_vec()),
+            WsMessage::Text(text) => Self::Text(text.to_string()),
+            WsMessage::Binary(data) => Self::Binary(data.to_vec()),
             WsMessage::Close(Some(frame)) => {
                 let code: u16 = frame.code.into();
                 let reason_str = frame.reason.to_string();
                 let reason = if reason_str.is_empty() { None } else { Some(reason_str) };
-                WebSocketMessage::Close { code, reason }
+                Self::Close { code, reason }
             }
-            WsMessage::Close(None) | WsMessage::Frame(_) => WebSocketMessage::Close {
+            WsMessage::Close(None) | WsMessage::Frame(_) => Self::Close {
                 code: 1005,
                 reason: None,
             },
-            WsMessage::Ping(data) => WebSocketMessage::Ping(data.to_vec()),
-            WsMessage::Pong(data) => WebSocketMessage::Pong(data.to_vec()),
+            WsMessage::Ping(data) => Self::Ping(data.to_vec()),
+            WsMessage::Pong(data) => Self::Pong(data.to_vec()),
         }
     }
 
     /// Get the message as text, if it's a text message.
+    #[must_use]
     pub fn as_text(&self) -> Option<&str> {
         match self {
-            WebSocketMessage::Text(text) => Some(text),
+            Self::Text(text) => Some(text),
             _ => None,
         }
     }
 
     /// Get the message as JSON, if it's a text message containing JSON.
-    pub fn as_json(&self) -> Result<Value, String> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestingError::NotText`] for another kind of message, and [`TestingError::InvalidJson`] for text that
+    /// is not JSON.
+    pub fn as_json(&self) -> Result<Value, TestingError> {
         match self {
-            WebSocketMessage::Text(text) => {
-                serde_json::from_str(text).map_err(|e| format!("Failed to parse JSON: {}", e))
-            }
-            _ => Err("Message is not text".to_string()),
+            Self::Text(text) => serde_json::from_str(text).map_err(TestingError::InvalidJson),
+            _ => Err(TestingError::NotText),
         }
     }
 
     /// Get the message as binary, if it's a binary message.
+    #[must_use]
     pub fn as_binary(&self) -> Option<&[u8]> {
         match self {
-            WebSocketMessage::Binary(data) => Some(data),
+            Self::Binary(data) => Some(data),
             _ => None,
         }
     }
 
     /// Check if this is a close message.
+    #[must_use]
     pub fn is_close(&self) -> bool {
-        matches!(self, WebSocketMessage::Close { .. })
+        matches!(self, Self::Close { .. })
     }
 
     /// Return the close code if this is a close message.
+    #[must_use]
     pub fn close_code(&self) -> Option<u16> {
         match self {
-            WebSocketMessage::Close { code, .. } => Some(*code),
+            Self::Close { code, .. } => Some(*code),
             _ => None,
         }
     }
 
     /// Return the close reason if this is a close message with a reason.
+    #[must_use]
     pub fn close_reason(&self) -> Option<&str> {
         match self {
-            WebSocketMessage::Close { reason, .. } => reason.as_deref(),
+            Self::Close { reason, .. } => reason.as_deref(),
             _ => None,
         }
     }
@@ -432,10 +495,12 @@ pub struct SseStream {
 
 impl SseStream {
     /// Create a new SSE stream from a response.
-    pub fn from_response(response: &ResponseSnapshot) -> Result<Self, String> {
-        let body = response
-            .text()
-            .map_err(|e| format!("Failed to read response body: {}", e))?;
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestingError::InvalidUtf8`] for a body that is not UTF-8.
+    pub fn from_response(response: &ResponseSnapshot) -> Result<Self, TestingError> {
+        let body = response.text().map_err(TestingError::InvalidUtf8)?;
 
         let events = Self::parse_events(&body);
 
@@ -464,21 +529,24 @@ impl SseStream {
     }
 
     /// Get all events from the stream.
+    #[must_use]
     pub fn events(&self) -> &[SseEvent] {
         &self.events
     }
 
     /// Get the raw body of the SSE response.
+    #[must_use]
     pub fn body(&self) -> &str {
         &self.body
     }
 
     /// Get events as JSON values.
-    pub fn events_as_json(&self) -> Result<Vec<Value>, String> {
-        self.events
-            .iter()
-            .map(|event| event.as_json())
-            .collect::<Result<Vec<_>, _>>()
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestingError::InvalidJson`] for the first event whose data is not JSON.
+    pub fn events_as_json(&self) -> Result<Vec<Value>, TestingError> {
+        self.events.iter().map(SseEvent::as_json).collect::<Result<Vec<_>, _>>()
     }
 }
 
@@ -491,8 +559,12 @@ pub struct SseEvent {
 
 impl SseEvent {
     /// Parse the event data as JSON.
-    pub fn as_json(&self) -> Result<Value, String> {
-        serde_json::from_str(&self.data).map_err(|e| format!("Failed to parse JSON: {}", e))
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestingError::InvalidJson`] for data that is not JSON.
+    pub fn as_json(&self) -> Result<Value, TestingError> {
+        serde_json::from_str(&self.data).map_err(TestingError::InvalidJson)
     }
 }
 
@@ -526,7 +598,7 @@ mod tests {
         let event = SseEvent {
             data: "not-json".to_string(),
         };
-        assert!(event.as_json().is_err());
+        assert!(matches!(event.as_json(), Err(TestingError::InvalidJson(_))));
     }
 
     #[test]

@@ -51,7 +51,7 @@ headers = 34
 health = 7
 http_methods = 13
 json_bodies = 51
-jsonrpc = 19
+jsonrpc = 20
 lifecycle_hooks = 16
 multipart = 27
 openapi = 11
@@ -284,6 +284,33 @@ how = "omitted"
 reason = "The fixture has a `probe`, which crates/spikard-http/tests/sse_connections.rs runs. alef generates no test for it."
 
 [[skip]]
+fixtures = ["jsonrpc_missing_content_type"]
+languages = ["rust"]
+how = "empty"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/jsonrpc_content_type.rs runs. alef generates no test for it."
+
+[[skip]]
+fixtures = ["jsonrpc_missing_content_type"]
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+  "wasm",
+]
+how = "omitted"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/jsonrpc_content_type.rs runs. alef generates no test for it."
+
+[[skip]]
 category = "trace_context"
 languages = ["rust"]
 how = "empty"
@@ -397,9 +424,15 @@ reason = "alef serves the files with a plain tower-http ServeDir instead of the 
 
 [[skip]]
 fixtures = ["static_file_server_hides_dotfile", "static_file_server_hides_well_known_by_default"]
-languages = ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"]
+languages = ["csharp", "dart", "elixir", "go", "java", "kotlin", "node", "php", "python", "ruby", "swift"]
 how = "omitted"
 reason = "The harness cannot serve static files (binding-gaps.json), and an unknown path answers the same 404, so the test would pass without the feature."
+
+[[skip]]
+fixtures = ["static_file_server_hides_dotfile", "static_file_server_hides_well_known_by_default"]
+languages = ["kotlin_android"]
+how = "skipped"
+reason = "alef applies the skip that the fixtures give `kotlin` to kotlin_android too. The mock server of this contract suite cannot test the dotfile rule."
 
 [[skip]]
 fixtures = ["20_content_length_mismatch"]

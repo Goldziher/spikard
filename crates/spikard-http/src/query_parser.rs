@@ -9,7 +9,6 @@ use regex::Regex;
 use rustc_hash::FxHashMap;
 use serde_json::{Value, from_str};
 use std::borrow::Cow;
-use std::convert::Infallible;
 use std::sync::LazyLock;
 
 static PARENTHESES_RE: LazyLock<Regex> =
@@ -26,10 +25,10 @@ fn url_decode_optimized(input: &[u8]) -> Cow<'_, str> {
     let has_encoded = input.iter().any(|&b| b == b'+' || b == b'%');
 
     if !has_encoded {
-        return match std::str::from_utf8(input) {
-            Ok(s) => Cow::Borrowed(s),
-            Err(_) => Cow::Owned(String::from_utf8_lossy(input).into_owned()),
-        };
+        return std::str::from_utf8(input).map_or_else(
+            |_| Cow::Owned(String::from_utf8_lossy(input).into_owned()),
+            Cow::Borrowed,
+        );
     }
 
     let mut result = Vec::with_capacity(input.len());
@@ -46,7 +45,9 @@ fn url_decode_optimized(input: &[u8]) -> Cow<'_, str> {
                     char::from(input[i + 1]).to_digit(16),
                     char::from(input[i + 2]).to_digit(16),
                 ) {
-                    result.push((hi * 16 + lo) as u8);
+                    #[expect(clippy::cast_possible_truncation, reason = "two hex digits are at most 255")]
+                    let byte = (hi * 16 + lo) as u8;
+                    result.push(byte);
                     i += 3;
                 } else {
                     result.push(input[i]);
@@ -124,18 +125,14 @@ pub fn parse_query_string(qs: &[u8], separator: char) -> Vec<(String, String)> {
 /// - JSON objects and arrays (if wrapped in brackets)
 /// - Booleans (true/false/1/0, case-insensitive)
 /// - Null
-/// - Numbers (if parse_numbers is true)
+/// - Numbers (if `parse_numbers` is true)
 /// - Strings (fallback)
 #[inline]
 fn decode_value(raw: &str, parse_numbers: bool) -> Value {
-    if PARENTHESES_RE.is_match(raw) {
-        let result: Value = match from_str(raw) {
-            Ok(value) => value,
-            Err(_) => match from_str(raw.replace('\'', "\"").as_str()) {
-                Ok(normalized) => normalized,
-                Err(_) => Value::Null,
-            },
-        };
+    // The first byte rules out almost every value without running the pattern. ~keep
+    if raw.starts_with(['[', '{']) && PARENTHESES_RE.is_match(raw) {
+        let result: Value =
+            from_str(raw).unwrap_or_else(|_| from_str(raw.replace('\'', "\"").as_str()).unwrap_or(Value::Null));
         return result;
     }
 
@@ -145,26 +142,22 @@ fn decode_value(raw: &str, parse_numbers: bool) -> Value {
         Cow::Borrowed(raw)
     };
 
-    let json_boolean = parse_boolean(&normalized);
-    let json_null = Ok::<_, Infallible>(normalized.as_ref() == "null");
-
     if parse_numbers {
-        let json_integer = normalized.as_ref().parse::<i64>();
-        let json_float = normalized.as_ref().parse::<f64>();
-        return match (json_integer, json_float, json_boolean, json_null) {
-            (Ok(json_integer), _, _, _) => Value::from(json_integer),
-            // JSON has no NaN or infinity, so `nan`, `inf` and `1e999` stay text.
-            (_, Ok(json_float), _, _) if json_float.is_finite() => Value::from(json_float),
-            (_, _, Ok(json_boolean), _) => Value::from(json_boolean),
-            (_, _, _, Ok(true)) => Value::Null,
-            _ => Value::from(normalized.as_ref()),
-        };
+        if let Ok(integer) = normalized.parse::<i64>() {
+            return Value::from(integer);
+        }
+        // JSON has no NaN or infinity, so `nan`, `inf` and `1e999` stay text.
+        if let Ok(float) = normalized.parse::<f64>()
+            && float.is_finite()
+        {
+            return Value::from(float);
+        }
     }
 
-    match (json_boolean, json_null) {
-        (Ok(json_boolean), _) => Value::from(json_boolean),
-        (_, Ok(true)) => Value::Null,
-        _ => Value::from(normalized.as_ref()),
+    match parse_boolean(&normalized) {
+        Ok(boolean) => Value::from(boolean),
+        Err(()) if normalized == "null" => Value::Null,
+        Err(()) => Value::from(normalized.as_ref()),
     }
 }
 
@@ -210,13 +203,16 @@ pub fn parse_query_pairs_to_json(pairs: &[(String, String)], parse_numbers: bool
     }
 
     array_map
-        .iter()
-        .map(|(key, value)| {
-            if value.len() == 1 {
-                (key, value[0].to_owned())
-            } else {
-                (key, Value::Array(value.to_owned()))
-            }
+        .into_iter()
+        .map(|(key, mut values)| {
+            let value = match values.pop() {
+                Some(only) if values.is_empty() => only,
+                last => {
+                    values.extend(last);
+                    Value::Array(values)
+                }
+            };
+            (key, value)
         })
         .collect::<Value>()
 }
@@ -225,13 +221,14 @@ pub fn parse_query_pairs_to_json(pairs: &[(String, String)], parse_numbers: bool
 mod tests {
     use super::*;
     use serde_json::{json, to_string};
+    use std::fmt::Write as _;
 
     fn parse_query_string_to_json(qs: &[u8], parse_numbers: bool) -> Value {
         parse_query_pairs_to_json(&parse_query_string(qs, '&'), parse_numbers)
     }
 
-    fn eq_str(value: Value, string: &str) {
-        assert_eq!(&to_string(&value).unwrap_or_default(), string)
+    fn eq_str(value: &Value, string: &str) {
+        assert_eq!(&to_string(value).unwrap_or_default(), string);
     }
 
     #[test]
@@ -259,8 +256,24 @@ mod tests {
     }
 
     #[test]
+    fn parse_query_string_to_json_converts_each_kind_of_value() {
+        let query = b"a=[1,2]&b=[open&c={\"k\":1}&d=-7&e=2.5&f=NaN&g=TRUE&h=null&i=1&j=x&j=2&j=false";
+        assert_eq!(
+            parse_query_string_to_json(query, true),
+            json!({
+                "a": [1, 2], "b": "[open", "c": {"k": 1}, "d": -7, "e": 2.5,
+                "f": "NaN", "g": true, "h": null, "i": 1, "j": ["x", 2, false]
+            })
+        );
+        assert_eq!(
+            parse_query_string_to_json(b"d=-7&i=1&j=x", false),
+            json!({"d": "-7", "i": true, "j": "x"})
+        );
+    }
+
+    #[test]
     fn parse_query_string_to_json_parses_simple_string() {
-        eq_str(parse_query_string_to_json(b"0=foo", true), r#"{"0":"foo"}"#);
+        eq_str(&parse_query_string_to_json(b"0=foo", true), r#"{"0":"foo"}"#);
     }
 
     #[test]
@@ -523,19 +536,19 @@ mod tests {
     #[test]
     fn test_key_without_value() {
         let result = parse_query_string(b"key=", '&');
-        assert_eq!(result, vec![(String::from("key"), String::from(""))]);
+        assert_eq!(result, vec![(String::from("key"), String::new())]);
     }
 
     #[test]
     fn test_key_without_equals() {
         let result = parse_query_string(b"key", '&');
-        assert_eq!(result, vec![(String::from("key"), String::from(""))]);
+        assert_eq!(result, vec![(String::from("key"), String::new())]);
     }
 
     #[test]
     fn test_value_without_key() {
         let result = parse_query_string(b"=value", '&');
-        assert_eq!(result, vec![(String::from(""), String::from("value"))]);
+        assert_eq!(result, vec![(String::new(), String::from("value"))]);
     }
 
     #[test]
@@ -758,7 +771,7 @@ mod tests {
             if i > 0 {
                 query.push('&');
             }
-            query.push_str(&format!("param{}=value{}", i, i));
+            let _ = write!(query, "param{i}=value{i}");
         }
         let result = parse_query_string(query.as_bytes(), '&');
         assert_eq!(result.len(), 100);

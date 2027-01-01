@@ -8,7 +8,7 @@ mod common;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
-use common::load_fixture;
+use common::{load_fixture, problems};
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{ServerConfig, StaticFilesConfig};
@@ -26,7 +26,7 @@ fn config(directory: &Path) -> StaticFilesConfig {
     }
 }
 
-fn try_router(static_files: StaticFilesConfig) -> Result<Router, String> {
+fn try_router(static_files: StaticFilesConfig) -> Result<Router, spikard_http::BuildError> {
     let config = ServerConfig {
         static_files: vec![static_files],
         ..Default::default()
@@ -35,7 +35,7 @@ fn try_router(static_files: StaticFilesConfig) -> Result<Router, String> {
 }
 
 fn router(static_files: StaticFilesConfig) -> Router {
-    try_router(static_files).expect("router")
+    problems::checked(try_router(static_files).expect("router"))
 }
 
 async fn send(router: &Router, method: Method, uri: &str) -> (StatusCode, HeaderMap, String) {
@@ -272,7 +272,7 @@ fn a_directory_that_cannot_be_served_is_rejected_at_startup() {
     for name in ["missing", "file.txt"] {
         let path = directory.path().join(name);
         let error = try_router(config(&path)).expect_err("the path is not a directory");
-        assert!(error.contains(&*path.to_string_lossy()), "{error}");
+        assert!(error.to_string().contains(&*path.to_string_lossy()), "{error}");
     }
 }
 
@@ -286,7 +286,7 @@ fn a_prefix_that_axum_would_panic_on_is_rejected_at_startup() {
             ..config(directory.path())
         })
         .expect_err("the prefix is not valid");
-        assert!(error.contains("static_files.route_prefix"), "{error}");
+        assert!(error.to_string().contains("static_files.route_prefix"), "{error}");
     }
 }
 
@@ -294,7 +294,7 @@ fn a_prefix_that_axum_would_panic_on_is_rejected_at_startup() {
 #[test]
 fn a_missing_prefix_or_directory_is_rejected_at_startup() {
     let error = try_router(StaticFilesConfig::default()).expect_err("there is no prefix");
-    assert!(error.contains("static_files.route_prefix"), "{error}");
+    assert!(error.to_string().contains("static_files.route_prefix"), "{error}");
 
     try_router(config(Path::new(""))).expect_err("there is no directory");
 }
@@ -336,6 +336,8 @@ async fn assert_fixture(fixture: &Value) {
     }
 
     let mut settings = settings.clone();
+    // `files` describes the directory of the fixture, and is not a setting. ~keep
+    settings.as_object_mut().expect("static files settings").remove("files");
     settings["directory"] = json!(directory.path());
     let router = router(serde_json::from_value(settings).expect("static files config"));
     let method: Method = http["request"]["method"]

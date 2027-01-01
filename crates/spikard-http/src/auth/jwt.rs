@@ -11,7 +11,7 @@ use crate::{ConfigError, Error, JwtConfig};
 
 /// Why a request has no verified token. The reason is for the log; the client does not receive it.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum JwtRejection {
+pub enum JwtRejection {
     /// The request has no `Authorization` header, or its value is not text.
     #[error("the request has no readable Authorization header")]
     MissingHeader,
@@ -76,7 +76,7 @@ impl From<&ErrorKind> for JwtRejection {
 
 /// The keys and the rules of one JWT configuration. Built once, with the router.
 #[derive(Debug)]
-pub(crate) struct JwtVerifier {
+pub struct JwtVerifier {
     validation: Validation,
     keys: KeyProvider,
 }

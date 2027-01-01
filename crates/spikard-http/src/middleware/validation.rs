@@ -29,8 +29,23 @@ fn token_before_semicolon(bytes: &[u8]) -> &[u8] {
     trim_ascii_whitespace(&bytes[..i])
 }
 
+/// Whether the token starts a gRPC or gRPC-Web content type. Such a body is framed messages, also with `+json`.
+#[inline]
+fn is_grpc_token(token: &[u8]) -> bool {
+    [&b"application/grpc+"[..], b"application/grpc-web"]
+        .iter()
+        .any(|prefix| {
+            token
+                .get(..prefix.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+        })
+}
+
 #[inline]
 fn is_json_like_token(token: &[u8]) -> bool {
+    if is_grpc_token(token) {
+        return false;
+    }
     if token.eq_ignore_ascii_case(b"application/json") {
         return true;
     }
@@ -38,12 +53,12 @@ fn is_json_like_token(token: &[u8]) -> bool {
 }
 
 #[inline]
-fn is_multipart_form_data_token(token: &[u8]) -> bool {
+const fn is_multipart_form_data_token(token: &[u8]) -> bool {
     token.eq_ignore_ascii_case(b"multipart/form-data")
 }
 
 #[inline]
-fn is_form_urlencoded_token(token: &[u8]) -> bool {
+const fn is_form_urlencoded_token(token: &[u8]) -> bool {
     token.eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
 }
 
@@ -64,8 +79,7 @@ fn is_valid_content_type_token(token: &[u8]) -> bool {
         }
     }
     match slash_pos {
-        None => false,
-        Some(0) => false,
+        None | Some(0) => false,
         Some(pos) if pos + 1 >= token.len() => false,
         Some(_) => true,
     }
@@ -83,7 +97,7 @@ fn ascii_contains_ignore_case(haystack: &[u8], needle: &[u8]) -> bool {
 
 /// Classify Content-Type header values after validation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ContentTypeKind {
+pub enum ContentTypeKind {
     Json,
     Multipart,
     FormUrlencoded,
@@ -123,6 +137,10 @@ fn json_charset_value(content_type: &HeaderValue) -> Option<&[u8]> {
 }
 
 /// Validate that a route which expects JSON gets JSON or a form.
+///
+/// # Errors
+///
+/// Returns [`Error::UnsupportedMediaType`] when the content type is neither JSON nor a form.
 pub fn validate_json_content_type(headers: &HeaderMap) -> Result<(), Error> {
     if let Some(content_type_header) = headers.get(axum::http::header::CONTENT_TYPE) {
         if content_type_header.to_str().is_err() {
@@ -143,6 +161,10 @@ pub fn validate_json_content_type(headers: &HeaderMap) -> Result<(), Error> {
 }
 
 /// Validate Content-Length header matches actual body size
+///
+/// # Errors
+///
+/// Returns [`Error::ContentLengthMismatch`] when the header declares another length than `actual_size`.
 pub fn validate_content_length(headers: &HeaderMap, actual_size: usize) -> Result<(), Error> {
     if let Some(content_length_header) = headers.get(axum::http::header::CONTENT_LENGTH) {
         let Some(declared_length) = parse_ascii_usize(content_length_header.as_bytes()) else {
@@ -164,12 +186,16 @@ fn parse_ascii_usize(bytes: &[u8]) -> Option<usize> {
         if !b.is_ascii_digit() {
             return None;
         }
-        value = value.saturating_mul(10).saturating_add((b - b'0') as usize);
+        value = value.saturating_mul(10).saturating_add(usize::from(b - b'0'));
     }
     Some(value)
 }
 
 /// Validate Content-Type and return its classification (if present).
+///
+/// # Errors
+///
+/// Returns an error when the `Content-Type` header is not valid.
 pub fn validate_content_type_headers_and_classify(headers: &HeaderMap) -> Result<Option<ContentTypeKind>, Error> {
     let Some(content_type) = headers.get(axum::http::header::CONTENT_TYPE) else {
         return Ok(None);
@@ -656,7 +682,14 @@ mod tests {
 
     #[test]
     fn test_validate_json_content_type_rejects_grpc() {
-        for content_type in ["application/grpc", "application/grpc+proto", "application/grpc-web"] {
+        for content_type in [
+            "application/grpc",
+            "application/grpc+proto",
+            "application/grpc+json",
+            "Application/GRPC+JSON; charset=utf-8",
+            "application/grpc-web",
+            "application/grpc-web+json",
+        ] {
             let mut headers = HeaderMap::new();
             headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(content_type));
 

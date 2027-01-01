@@ -48,9 +48,18 @@ use std::sync::Arc;
 
 /// Handles one connection.
 ///
-/// The server calls the methods one after the other. While one runs, it reads no further message of the client; work that
-/// takes long belongs in a task that holds a clone of the sender. An error or a panic of `on_open` or `on_message` closes
-/// the connection with code 1011, and only the log has the cause.
+/// The server calls the methods one after the other; work that takes long belongs in a task that holds a clone of the
+/// sender. An error or a panic of `on_open` or `on_message` closes the connection with code 1011, and only the log has
+/// the cause.
+///
+/// While `on_message` runs, the server reads ahead, so that it sees a client that leaves. It stops after 64 messages, or
+/// with the message that brings them to 256 KiB or more, so they can take more than that by one message. The [`Cancellation`](crate::Cancellation) of the connection fires then. The handler still
+/// gets the messages that the client had sent, and can no longer answer them: an error of a send to that client is
+/// ignored. A call that takes more than one second after the client left is dropped, with the messages that wait. The
+/// exception is a handler that closed the connection itself: the answer of the client is then expected, and the call
+/// runs to its end. A
+/// client that sent more than the server reads ahead is seen to be gone only when the handler catches up, or at the idle
+/// timeout.
 #[cfg_attr(alef, alef(skip))]
 pub trait WebSocketHandler: Send + 'static {
     /// Called once, before any message of the client.
@@ -119,6 +128,7 @@ struct RouteOptions {
 
 impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
     /// Describe a route. [`RouterBuilder::build`](crate::RouterBuilder::build) checks the path.
+    #[must_use]
     pub fn new(path: impl Into<String>, factory: F) -> Self {
         Self {
             path: path.into(),
@@ -130,6 +140,10 @@ impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
     /// Set what the server does with a message before the handler gets it. The schemas of [`schemas`](Self::schemas)
     /// need [`MessageFormat::Json`], so this has no effect on a route that has them.
     #[must_use]
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
     pub fn format(mut self, format: MessageFormat) -> Self {
         self.options.format = format;
         self
@@ -142,7 +156,8 @@ impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
         self
     }
 
-    /// Accept the pages that a CORS policy allows, when `WebSocketConfig::allowed_origins` is not set.
+    /// Accept the pages that a CORS policy lists, when `WebSocketConfig::allowed_origins` is not set. A policy with
+    /// `*` is not taken over: the route then accepts its own origin only.
     #[must_use]
     pub fn cors(mut self, cors: CorsConfig) -> Self {
         self.options.cors = Some(cors);
@@ -159,7 +174,7 @@ impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
         self
     }
 
-    /// Check the messages with the schemas that an AsyncAPI document declares for `channel`.
+    /// Check the messages with the schemas that an `AsyncAPI` document declares for `channel`.
     ///
     /// # Errors
     ///

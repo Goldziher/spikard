@@ -19,7 +19,7 @@ gradle = "9.9.4"
 ruby = "4.0.10"
 zig = "0.17.1"
 # Poly release attestations are issued by polylint/polylint. ~keep
-"github:polylint/polylint" = "0.40.0"
+"github:polylint/polylint" = "0.40.1"
 "github:Goldziher/adrlint" = "0.5.5"
 cargo-deny = "0.20.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
@@ -91,6 +91,7 @@ run = [
   { task = "lint" },
   { task = "docs:check" },
   { task = "docs:reference:check" },
+  { task = "docs:observability:check" },
   { task = "docs:tasks:check" },
   { task = "adr:check" },
   { task = "ci:workflows:check" },
@@ -133,10 +134,10 @@ description = "Run the HTTP server"
 run = "cargo run --package spikard-http"
 
 [tasks."scaffold:registry:check"]
-description = "Check that the registries serve the spikard dependency of every scaffolded project (needs network)"
+description = "Check that the registries have the spikard package of every scaffolded project (needs network)"
 run = [
   "cargo build --locked --package spikard-cli",
-  "python3 crates/spikard-cli/scripts/check_scaffold_registry.py target/debug/spikard",
+  "python3 crates/spikard-cli/scripts/check_scaffold_registry.py --names-only target/debug/spikard",
 ]
 
 [tasks."fixtures:parity"]
@@ -737,7 +738,7 @@ description = "Lint PHP binding with poly"
 run = "poly lint packages/php"
 
 [tasks."php:typecheck"]
-description = "Analyse the PHP package with PHPStan"
+description = "Analyse the PHP package with Mago"
 dir = "packages/php"
 run = "composer run analyse"
 
@@ -900,6 +901,10 @@ run = "python3 scripts/ci/python/docs_reference.py render"
 description = "Check that each API reference documents the App of its package and the navigation lists every ADR"
 run = ["python3 scripts/tests/test_docs_reference.py", "python3 scripts/ci/python/docs_reference.py check"]
 
+[tasks."docs:observability:check"]
+description = "Check that the observability page and the telemetry names of spikard-http agree"
+run = ["uv run --no-project --with pytest==9.2.0 python scripts/tests/test_docs_observability.py", "python3 scripts/ci/python/docs_observability.py"]
+
 [tasks."docs:support:check"]
 description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs"
 # Needs target/support-results.json, which `docs_support_matrix.py collect` writes from the e2e reports of CI. ~keep
@@ -1049,6 +1054,7 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project python scripts/tests/test_rust_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
+  "uv run --no-project python scripts/tests/test_php_library.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_published_suite.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_tier_versions.py",

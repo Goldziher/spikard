@@ -58,7 +58,7 @@ existing `README.md` or `.gitignore` stays as it is.
 | TypeScript | `pnpm`, `tsc`, `vitest`          | `src/server.ts`        |
 | Rust       | `cargo`                          | `src/main.rs`          |
 | Ruby       | `bundler`, `rspec`, `rbs`        | `bin/server`           |
-| PHP        | `composer`, `phpunit`, `phpstan` | `bin/server.php`       |
+| PHP        | `composer`, `phpunit`, `mago`    | `bin/server.php`       |
 | Elixir     | `mix`, `ExUnit`                  | `run.exs`              |
 
 Every project also gets:
@@ -159,7 +159,7 @@ Creates:
 ```text
 UserService/
 ├── composer.json
-├── phpstan.neon
+├── mago.toml
 ├── phpunit.xml
 ├── src/AppController.php
 ├── bin/server.php

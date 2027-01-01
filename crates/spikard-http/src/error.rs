@@ -1,8 +1,9 @@
 //! The error types of the server.
 //!
 //! Each enum has one job: [`Error`] ends a request, [`ConfigError`] reports an invalid setting,
-//! [`BuildError`] a route table that cannot be built, and `ServerError` a server that cannot bind,
-//! serve or drain.
+//! [`BuildError`] a route table that cannot be built, `ServerError` a server that cannot bind,
+//! serve or drain, [`OpenApiError`] routes that an `OpenAPI` document cannot describe, and
+//! [`TestingError`] a failure of the test client.
 
 use crate::telemetry::names;
 use axum::body::Body;
@@ -31,6 +32,9 @@ pub(crate) fn loggable_failures(failures: &[ProblemFieldError]) -> Vec<String> {
         .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
         .collect()
 }
+
+/// Longest message of an [`Error::type_mismatch`], in bytes.
+const MAX_MISMATCH_MESSAGE: usize = 1024;
 
 /// Body of a response whose problem document cannot be serialized.
 const FALLBACK_PROBLEM: &str = r#"{"type":"https://goldziher.github.io/spikard/errors/internal-server-error","title":"Internal Server Error","status":500,"code":"internal_server_error"}"#;
@@ -187,6 +191,7 @@ impl Error {
     /// assert!(!error.to_problem().to_json()?.contains("orders.db"));
     /// # Ok::<(), serde_json::Error>(())
     /// ```
+    #[must_use]
     pub fn internal(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Self {
         let source = error.into();
         Self::Internal {
@@ -194,6 +199,29 @@ impl Error {
                 .downcast_ref::<HostException>()
                 .map(|exception| exception.type_name.clone()),
             source,
+        }
+    }
+
+    /// A part of a well-formed request, such as `body` or `query`, that does not match the type that the handler
+    /// asked for: a 422 with one failure. A long message is cut, because it can quote a value of the request.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn type_mismatch(part: &str, mut message: String) -> Self {
+        if message.len() > MAX_MISMATCH_MESSAGE {
+            let mut end = MAX_MISMATCH_MESSAGE;
+            while !message.is_char_boundary(end) {
+                end -= 1;
+            }
+            message.truncate(end);
+            message.push_str("...");
+        }
+        Self::Validation {
+            errors: vec![ProblemFieldError {
+                error_type: "type_error".to_string(),
+                loc: vec![part.to_string()],
+                msg: message,
+                ..ProblemFieldError::default()
+            }],
         }
     }
 
@@ -211,6 +239,7 @@ impl Error {
     ///
     /// For a [`Problem`](Self::Problem), [`HandlerStatus`](Self::HandlerStatus) or
     /// [`CallFailed`](Self::CallFailed) that the registry does not have, this is the code that is closest to the status.
+    #[must_use]
     pub fn code(&self) -> ProblemCode {
         match self {
             Self::BadRequest { .. } | Self::MalformedBody { .. } => ProblemCode::BadRequest,
@@ -236,6 +265,7 @@ impl Error {
     }
 
     /// The HTTP status of the response.
+    #[must_use]
     pub fn status(&self) -> StatusCode {
         match self {
             Self::Problem(problem) => problem.status_code(),
@@ -247,6 +277,7 @@ impl Error {
     /// The document that the client receives.
     ///
     /// The detail of a failure on the server is a fixed text. The cause is only in the error itself.
+    #[must_use]
     pub fn to_problem(&self) -> ProblemDetails {
         let detail = match self {
             Self::Problem(problem) => return problem.as_ref().clone(),
@@ -312,7 +343,8 @@ impl Error {
     }
 
     /// Log the code of the problem and the cause that [`to_problem`](Self::to_problem) hides: at `error` level for a
-    /// failure of the server, and at `debug` level for a refused request.
+    /// failure of the server, at `warn` level for a connection over the limit, and at `debug` level for a refused
+    /// request.
     ///
     /// Every path that answers a request with an error calls it once; [`into_axum`](Self::into_axum) already does.
     pub(crate) fn log_failure(&self) {
@@ -322,6 +354,17 @@ impl Error {
                 error = self.internal_detail(),
                 "request refused"
             );
+            return;
+        }
+        // ~keep A 503, but the limit works as configured: it is not a fault of the server.
+        if matches!(
+            self,
+            Self::Rejected {
+                code: ProblemCode::TooManyConnections,
+                ..
+            }
+        ) {
+            tracing::warn!(code = self.problem_code(), "connection limit reached");
             return;
         }
         let failures = match self {
@@ -457,6 +500,7 @@ impl From<BodyError> for Error {
             // ~keep The server reads the body before the call, so this is not the fault of the client.
             BodyError::NotRead => Self::internal(error),
             BodyError::NotJson { content_type } => Self::UnsupportedMediaType { content_type },
+            BodyError::Deserialize { .. } => Self::type_mismatch("body", error.to_string()),
             error => Self::MalformedBody {
                 detail: error.to_string(),
             },
@@ -501,10 +545,12 @@ fn general_code(status: StatusCode) -> Option<ProblemCode> {
 }
 
 fn closest_code(status: StatusCode) -> ProblemCode {
-    general_code(status).unwrap_or(if status.is_client_error() {
-        ProblemCode::BadRequest
-    } else {
-        ProblemCode::InternalServerError
+    general_code(status).unwrap_or_else(|| {
+        if status.is_client_error() {
+            ProblemCode::BadRequest
+        } else {
+            ProblemCode::InternalServerError
+        }
     })
 }
 
@@ -674,6 +720,73 @@ pub enum BuildError {
     Config(#[from] ConfigError),
 }
 
+/// Routes or schemas that an `OpenAPI` document cannot describe.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum OpenApiError {
+    /// `OpenAPI` has no operation for the method of a route.
+    #[error("Unsupported HTTP method: {method}")]
+    UnsupportedMethod {
+        /// Method of the route
+        method: String,
+    },
+    /// A parameter schema has no `properties` object.
+    #[error("Parameter schema missing 'properties' field")]
+    MissingProperties,
+    /// A schema has a `type` that the conversion does not know.
+    #[error("Unsupported schema type: {schema_type}")]
+    UnsupportedSchemaType {
+        /// The `type` of the schema
+        schema_type: String,
+    },
+}
+
+/// A failure of the test client, its WebSocket connection or its server-sent events.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum TestingError {
+    /// The test server cannot be created.
+    #[error("Failed to create test server: {reason}")]
+    CreateServer {
+        /// Why it cannot be created
+        reason: String,
+    },
+    /// A value cannot be encoded as `application/x-www-form-urlencoded`.
+    #[error("{reason}")]
+    FormEncoding {
+        /// Why it cannot be encoded
+        reason: String,
+    },
+    /// A WebSocket message that has to be text is not.
+    #[error("Message is not text")]
+    NotText,
+    /// A message or an event is not valid JSON.
+    #[error("Failed to parse JSON: {0}")]
+    InvalidJson(#[source] serde_json::Error),
+    /// A response body is not valid UTF-8.
+    #[error("Failed to read response body: {0}")]
+    InvalidUtf8(#[source] std::string::FromUtf8Error),
+    /// The server did not accept the request for a stream or a WebSocket.
+    #[error("the server answered {status}{}", body.as_ref().map_or_else(String::new, |body| format!(": {body}")))]
+    Refused {
+        /// The status of the response
+        status: u16,
+        /// The body of the response, where the client reads it
+        body: Option<String>,
+    },
+    /// The connection is closed.
+    #[error("the connection is closed")]
+    Closed,
+    /// An event of a stream is larger than the client keeps.
+    #[error("an event is too large")]
+    EventTooLarge,
+    /// The connection fails, or the request cannot be built.
+    #[error("{0}")]
+    Connection(#[source] Box<dyn std::error::Error + Send + Sync>),
+}
+
 /// A server that cannot start, serve or stop.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, thiserror::Error)]
@@ -746,10 +859,21 @@ mod tests {
             (BodyError::NotRead, 500),
             (not_json, 415),
             (BodyError::InvalidJson { line: 1, column: 2 }, 400),
-            (mismatch, 400),
+            (mismatch, 422),
         ] {
             assert_eq!(Error::from(error.clone()).status().as_u16(), status, "{error}");
         }
+    }
+
+    #[test]
+    fn a_long_type_mismatch_message_is_cut_at_a_character() {
+        let error = Error::type_mismatch("body", "\u{e9}".repeat(MAX_MISMATCH_MESSAGE));
+
+        let problem = error.to_problem();
+        assert_eq!(problem.status, 422);
+        assert_eq!(problem.errors[0].loc, ["body"]);
+        assert!(problem.errors[0].msg.len() <= MAX_MISMATCH_MESSAGE + "...".len());
+        assert!(problem.errors[0].msg.ends_with("..."));
     }
 
     /// Every variant with the status and the code it must have.

@@ -43,7 +43,7 @@ use tracing::Instrument;
 ///
 /// A path parameter that is not valid UTF-8 gets 400 before any hook runs. The `on_error` hooks receive the request as
 /// the `on_request` hooks left it, without the body and the claims.
-pub(crate) async fn run(State(state): State<LayerState>, request: Request, next: Next) -> Response {
+pub async fn run(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::OnRequest);
     let policy = state.policy_of(request.extensions());
     let hooks = Arc::clone(&policy.hooks);
@@ -239,7 +239,7 @@ fn failure_of(response: &Response) -> Option<Arc<Error>> {
 
 /// Whether an error is a failure for the hooks. A 404 or 405 without a route, and a 4xx that the handler returned, are
 /// answers.
-pub(crate) fn is_failure(error: &Error) -> bool {
+pub fn is_failure(error: &Error) -> bool {
     match error {
         Error::RouteNotFound | Error::MethodNotAllowed { .. } => false,
         Error::HandlerStatus(status) => !status.is_client_error(),
@@ -293,8 +293,8 @@ mod tests {
     const SECRET: &str = "a-test-secret-that-has-32-bytes!";
 
     /// `endpoint` at [`TEMPLATE`], and a 404 elsewhere, inside the policy selection and steps 7 and 8.
-    fn app(config: ServerConfig, endpoint: MethodRouter) -> AxumRouter {
-        let mut resolver = PolicyResolver::new(&config).expect("a valid configuration");
+    fn app(config: &ServerConfig, endpoint: MethodRouter) -> AxumRouter {
+        let mut resolver = PolicyResolver::new(config).expect("a valid configuration");
         let route = Route {
             path: TEMPLATE.to_string(),
             ..Route::default()
@@ -408,7 +408,7 @@ mod tests {
             .headers_mut()
             .insert(COOKIE, HeaderValue::from_static("session=s-1"));
 
-        let seen = described(send(app(ServerConfig::default(), get(describe)), request).await).await;
+        let seen = described(send(app(&ServerConfig::default(), get(describe)), request).await).await;
 
         assert_eq!(seen["route"], TEMPLATE);
         assert_eq!(seen["path_params"], json!({"id": "a b"}));
@@ -428,7 +428,7 @@ mod tests {
         });
         let config = with_hooks(LifecycleHooks::builder().on_request(hook).build());
 
-        let seen = described(send(app(config, get(describe)), request("/orders/7")).await).await;
+        let seen = described(send(app(&config, get(describe)), request("/orders/7")).await).await;
 
         assert_eq!(seen["x-tenant"], json!(["acme", "acme"]));
         assert_eq!(seen["cookies"], json!({"session": "changed"}));
@@ -451,7 +451,7 @@ mod tests {
             body
         });
 
-        let response = send(app(config, echo), request("/orders/7")).await;
+        let response = send(app(&config, echo), request("/orders/7")).await;
 
         assert_eq!(body_of(response).await, r#"{"sku":"a-1"}"#);
     }
@@ -474,7 +474,7 @@ mod tests {
             .headers_mut()
             .insert(CONTENT_ENCODING, HeaderValue::from_static("gzip"));
 
-        let response = send(app(config, echo), request).await;
+        let response = send(app(&config, echo), request).await;
 
         assert_eq!(body_of(response).await, r#"{"sku":"clean"}"#);
     }
@@ -492,7 +492,7 @@ mod tests {
             format!("{} {}", kept(request.extensions()), kept(data.extensions()))
         });
 
-        let response = send(app(config, has_policy), request("/orders/7")).await;
+        let response = send(app(&config, has_policy), request("/orders/7")).await;
 
         assert_eq!(body_of(response).await, "true true");
     }
@@ -512,7 +512,7 @@ mod tests {
             HeaderValue::from_str(&format!("Bearer {token}")).expect("a header value"),
         );
 
-        let seen = described(send(app(config, get(describe)), request).await).await;
+        let seen = described(send(app(&config, get(describe)), request).await).await;
 
         assert_eq!(seen["claims"], "user-1");
         assert_eq!(seen["claims_extension"], "user-1");
@@ -532,7 +532,7 @@ mod tests {
         for (hook, status, detail) in cases {
             let config = with_hooks(LifecycleHooks::builder().on_request(hook).build());
 
-            let response = send(app(config, get(describe)), request("/orders/7")).await;
+            let response = send(app(&config, get(describe)), request("/orders/7")).await;
 
             assert_eq!(response.status().as_u16(), status);
             assert_eq!(
@@ -545,6 +545,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::type_complexity, reason = "a table of test cases")]
     async fn on_error_fires_for() {
         let cases: [(&str, fn() -> Response, Option<(ProblemCode, u16)>); 10] = [
             ("a success", || StatusCode::OK.into_response(), None),
@@ -591,7 +592,7 @@ mod tests {
             let (hook, calls) = reporter();
             let config = with_hooks(LifecycleHooks::builder().on_error(hook).build());
 
-            let response = send(app(config, get(move || async move { answer() })), request("/orders/7")).await;
+            let response = send(app(&config, get(move || async move { answer() })), request("/orders/7")).await;
 
             assert_eq!(take(&calls), Vec::from_iter(expected), "{name}");
             assert_eq!(
@@ -612,18 +613,18 @@ mod tests {
                 .on_error(hook.clone())
                 .build(),
         );
-        send(app(config, get(describe)), request("/orders/7")).await;
+        send(app(&config, get(describe)), request("/orders/7")).await;
         assert_eq!(take(&calls), [(ProblemCode::InternalServerError, 500)]);
 
         let config = ServerConfig {
             jwt_auth: Some(JwtConfig::from_secret(SECRET)),
             ..with_hooks(LifecycleHooks::builder().on_error(hook.clone()).build())
         };
-        send(app(config, get(describe)), request("/orders/7")).await;
+        send(app(&config, get(describe)), request("/orders/7")).await;
         assert_eq!(take(&calls), [(ProblemCode::Unauthorized, 401)]);
 
         let config = with_hooks(LifecycleHooks::builder().on_error(hook).build());
-        let response = send(app(config, get(describe)), request("/unknown")).await;
+        let response = send(app(&config, get(describe)), request("/unknown")).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert!(take(&calls).is_empty());
     }
@@ -641,7 +642,7 @@ mod tests {
         });
         let (hook, calls) = reporter();
         let config = with_hooks(LifecycleHooks::builder().on_request(broken).on_error(hook).build());
-        let router = app(config, get(panics));
+        let router = app(&config, get(panics));
 
         for path in ["/orders/hook", "/orders/7"] {
             let cell = RequestIdCell::default();
@@ -674,7 +675,7 @@ mod tests {
             format!("{:?} {:?}", data.request_id(), data.remote_addr())
         });
 
-        let response = send(app(ServerConfig::default(), echo), request).await;
+        let response = send(app(&ServerConfig::default(), echo), request).await;
 
         assert_eq!(body_of(response).await, r#"Some("req-1") Some(127.0.0.1:4000)"#);
     }
@@ -687,7 +688,7 @@ mod tests {
         });
         let config = with_hooks(LifecycleHooks::builder().on_request(never).on_error(hook).build());
 
-        let response = send(app(config, get(describe)), request("/orders/%FF")).await;
+        let response = send(app(&config, get(describe)), request("/orders/%FF")).await;
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(take(&calls), [(ProblemCode::BadRequest, 400)]);
@@ -713,7 +714,7 @@ mod tests {
                 .build();
             let endpoint = get(|| async { "the handler must not run" });
 
-            let response = send(app(with_hooks(hooks), endpoint), request("/orders/7")).await;
+            let response = send(app(&with_hooks(hooks), endpoint), request("/orders/7")).await;
 
             assert_eq!(response.status(), status);
             assert_eq!(response.headers()["x-signed"], "yes");
@@ -728,7 +729,7 @@ mod tests {
         let config = with_hooks(LifecycleHooks::builder().on_error(broken).build());
         let endpoint = get(|| async { (StatusCode::BAD_GATEWAY, [("x-upstream", "down")], "upstream is down") });
 
-        let response = send(app(config, endpoint), request("/orders/7")).await;
+        let response = send(app(&config, endpoint), request("/orders/7")).await;
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         assert_eq!(response.headers()["x-upstream"], "down");
@@ -748,7 +749,7 @@ mod tests {
             response
         });
 
-        let response = send(app(config, endpoint), request("/orders/7")).await;
+        let response = send(app(&config, endpoint), request("/orders/7")).await;
 
         assert!(response.extensions().get::<FailureInfo>().is_some());
         assert_eq!(response.headers()[CONTENT_LENGTH], "5");

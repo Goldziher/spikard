@@ -6,6 +6,7 @@
 //! - `OpenAPI` spec generation (access to all schemas)
 //! - Memory efficiency (one compiled validator per unique schema)
 
+use crate::Error;
 use crate::validation::SchemaValidator;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -42,12 +43,14 @@ impl SchemaRegistry {
     /// `Arc`-wrapped compiled validator that can be cheaply cloned
     ///
     /// # Errors
-    /// Returns an error if schema serialization or compilation fails.
+    /// Returns [`Error::SchemaSerialization`] or the errors of [`SchemaValidator::new`].
     ///
     /// # Panics
     /// Panics if the read or write lock is poisoned.
-    pub fn get_or_compile(&self, schema: &Value) -> Result<Arc<SchemaValidator>, String> {
-        let key = serde_json::to_string(schema).map_err(|e| format!("Failed to serialize schema: {e}"))?;
+    pub fn get_or_compile(&self, schema: &Value) -> Result<Arc<SchemaValidator>, Error> {
+        let key = serde_json::to_string(schema).map_err(|error| Error::SchemaSerialization {
+            reason: error.to_string(),
+        })?;
 
         {
             let schemas = self.schemas.read().unwrap();

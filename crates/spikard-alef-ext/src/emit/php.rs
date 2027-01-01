@@ -46,14 +46,44 @@ const CONFIG_M4_FIXED_HEAD: &str = r#"if test "$PHP_SPIKARD_PHP" != "no"; then
   PHP_ADD_BUILD_DIR([.])
 "#;
 
-/// The cargo command as alef renders it.
+/// The cargo build and the search for its library as alef renders them.
 ///
 /// The whole of `crates/spikard-php/src/lib.rs` is gated on the `extension-module` feature, which is not a default
-/// feature. Without it cargo builds a library that has no `get_module` symbol, and PHP cannot load it.
-const CONFIG_M4_STOCK_BUILD: &str = "cargo build --release)";
+/// feature. Without it cargo builds a library that has no `get_module` symbol, and PHP cannot load it. The search
+/// looks in the default target directory only, so it fails when `CARGO_TARGET_DIR` is set.
+const CONFIG_M4_STOCK_BUILD: &str = r#"      (cd crates/spikard-php && cargo build --release) || exit 1
+
+      dnl Detect output filename based on platform
+      if test -f "crates/spikard-php/target/release/libspikard_php.dylib"; then
+        cargo_lib="crates/spikard-php/target/release/libspikard_php.dylib"
+      elif test -f "crates/spikard-php/target/release/libspikard_php.so"; then
+        cargo_lib="crates/spikard-php/target/release/libspikard_php.so"
+      else
+        echo "ERROR: cargo build succeeded but .so/.dylib not found in crates/spikard-php/target/release" >&2
+        exit 1
+      fi
+"#;
 
 /// The working replacement for [`CONFIG_M4_STOCK_BUILD`].
-const CONFIG_M4_FIXED_BUILD: &str = "cargo build --release --features extension-module)";
+const CONFIG_M4_FIXED_BUILD: &str = r#"      dnl The crate is excluded from the root workspace, so its default target directory is its own.
+      dnl --target-dir also overrides a configured build.target-dir. A relative path is relative to the crate.
+      target_dir="${CARGO_TARGET_DIR:-target}"
+      (cd crates/spikard-php && cargo build --release --features extension-module --target-dir "$target_dir") || exit 1
+      case "$target_dir" in
+        /*) release_dir="$target_dir/release" ;;
+        *) release_dir="crates/spikard-php/$target_dir/release" ;;
+      esac
+
+      dnl Detect output filename based on platform
+      if test -f "$release_dir/libspikard_php.dylib"; then
+        cargo_lib="$release_dir/libspikard_php.dylib"
+      elif test -f "$release_dir/libspikard_php.so"; then
+        cargo_lib="$release_dir/libspikard_php.so"
+      else
+        echo "ERROR: cargo build succeeded but .so/.dylib not found in $release_dir" >&2
+        exit 1
+      fi
+"#;
 
 /// The root manifest, which PIE and Packagist read.
 const ROOT_MANIFEST: &str = "composer.json";
@@ -111,7 +141,7 @@ fn manifest_value<'a>(manifest: &'a str, key: &str) -> Result<&'a str> {
         .with_context(|| format!("{ROOT_MANIFEST}: no `{key}`; check whether an alef template changed"))
 }
 
-/// Repair the `config.m4` alef renders so a PIE source build runs cargo and keeps its library.
+/// Repair the `config.m4` alef renders so a PIE source build runs cargo, then finds and keeps its library.
 ///
 /// The committed `config.m4` carries no alef marker, so alef never overwrites it. This rewrite
 /// covers a file that is recreated; keep the two in step. Idempotent.
@@ -368,6 +398,24 @@ fi
         assert!(manifest.contains("\nextension-module = []\n"));
         assert!(library.contains("#![cfg(feature = \"extension-module\")]"));
         assert_eq!(COMMITTED_CONFIG_M4.matches(CONFIG_M4_FIXED_BUILD).count(), 1);
+    }
+
+    #[test]
+    fn config_m4_takes_the_library_from_the_directory_cargo_builds_in() {
+        let workspace = include_str!("../../../../Cargo.toml");
+        let (_, excluded) = workspace.split_once("\nexclude = [").unwrap();
+        assert!(excluded.split_once(']').unwrap().0.contains("\"crates/spikard-php\""));
+
+        let wired = wire("config.m4", STOCK_CONFIG_M4);
+        for line in [
+            r#"target_dir="${CARGO_TARGET_DIR:-target}""#,
+            r#"--target-dir "$target_dir")"#,
+            r#"/*) release_dir="$target_dir/release" ;;"#,
+            r#"*) release_dir="crates/spikard-php/$target_dir/release" ;;"#,
+        ] {
+            assert_eq!(wired.matches(line).count(), 1, "{line}");
+        }
+        assert!(!wired.contains("crates/spikard-php/target"));
     }
 
     #[test]

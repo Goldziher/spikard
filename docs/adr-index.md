@@ -57,3 +57,9 @@ Records 0025 to 0039 are the v1.0.0 design; start with [0025](adr/0025-define-th
 | [0040](adr/0040-gate-pull-requests-on-callgrind-instruction-counts.md) | Gate pull requests on callgrind instruction counts | proposed | 2026-12-25 |
 | [0041](adr/0041-keep-sql-to-http-as-schema-extraction.md) | Keep SQL to HTTP as schema extraction | accepted | 2026-12-25 |
 | [0042](adr/0042-require-java-25-without-preview-features.md) | Require Java 25 without preview features | proposed | 2026-12-25 |
+| [0043](adr/0043-limit-open-server-connections-by-default.md) | Limit open server connections by default | proposed | 2026-12-30 |
+| [0044](adr/0044-require-explicit-origins-for-cross-origin-websockets.md) | Require explicit origins for cross-origin WebSockets | proposed | 2026-12-30 |
+| [0045](adr/0045-publish-the-php-library-from-a-read-only-split-repository.md) | Publish the PHP library from a read-only split repository | accepted | 2026-12-31 |
+| [0046](adr/0046-count-the-c-smoke-test-with-the-go-and-csharp-suites-for-the-c-abi.md) | Count the C smoke test with the Go and C# suites for the C ABI | proposed | 2026-12-31 |
+| [0047](adr/0047-link-the-go-native-library-dynamically-only.md) | Link the Go native library dynamically only | accepted | 2026-12-31 |
+| [0048](adr/0048-restate-the-code-references-of-the-pre-1-0-decisions.md) | Restate the code references of the pre-1.0 decisions | accepted | 2026-12-31 |

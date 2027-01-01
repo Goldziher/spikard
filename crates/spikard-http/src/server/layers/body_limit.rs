@@ -12,7 +12,7 @@ use http_body_util::Limited;
 ///
 /// Records [`Step::BodyLimit`]. Reads and buffers nothing: whoever reads the body gets the
 /// error of [`Limited`]. Turns off the 2 MiB default of axum, so that `None` means no limit.
-pub(crate) async fn enforce(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
+pub async fn enforce(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
     state.probe.record(Step::BodyLimit);
     let limit = state.policy_of(request.extensions()).body_limit;
     if let Err(error) = check_declared_length(declared_length(request.headers()), limit) {

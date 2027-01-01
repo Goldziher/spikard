@@ -1,6 +1,7 @@
 # Number of tests that must pass in each example. `run_tests.py` fails on any other number.
 
 [rust]
+asyncapi = 2
 auth = 5
 dependency-injection = 1
 error-handling = 3
@@ -17,6 +18,7 @@ auth = 5
 error-handling = 3
 hello-world = 2
 openapi = 4
+streaming = 2
 testing = 2
 validation = 3
 
@@ -25,6 +27,7 @@ auth = 5
 error-handling = 3
 hello-world = 2
 openapi = 4
+streaming = 2
 testing = 2
 validation = 3
 
@@ -33,6 +36,7 @@ auth = 5
 error-handling = 3
 hello-world = 2
 openapi = 4
+streaming = 2
 testing = 2
 validation = 3
 
@@ -60,6 +64,7 @@ validation = 3
 error-handling = 4
 hello-world = 2
 testing = 2
+validation = 3
 
 [csharp]
 error-handling = 4

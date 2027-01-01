@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use spikard_core::schema_registry::SchemaRegistry;
-use spikard_core::{ParameterValidator, SchemaValidator};
+use spikard_core::{Error, ParameterValidator, SchemaValidator};
 use std::collections::HashMap;
 use std::sync::mpsc;
 use std::thread;
@@ -28,7 +28,9 @@ fn adversarial_text() -> String {
 }
 
 fn refusal(schema: Value) -> String {
-    SchemaValidator::new(schema).expect_err("the schema must be refused")
+    SchemaValidator::new(schema)
+        .expect_err("the schema must be refused")
+        .to_string()
 }
 
 #[test]
@@ -128,12 +130,14 @@ fn an_oversized_schema_is_refused_by_every_way_to_compile_one() {
     let expected = "Schema compilation failed: the schema is larger than 1048576 bytes";
 
     assert_eq!(refusal(json!({ "title": &title })), expected);
+    let error = SchemaValidator::new(json!({ "title": &title })).expect_err("the schema must be refused");
+    assert!(matches!(error, Error::SchemaTooLarge { limit: 1_048_576 }), "{error}");
 
     let registry = SchemaRegistry::new();
     let message = registry
         .get_or_compile(&json!({ "title": &title }))
         .expect_err("the schema must be refused");
-    assert_eq!(message, expected);
+    assert_eq!(message.to_string(), expected);
     assert_eq!(registry.schema_count(), 0);
 
     // The minimum keeps this schema off the shortcut for purely structural parameter schemas. ~keep
@@ -143,7 +147,7 @@ fn an_oversized_schema_is_refused_by_every_way_to_compile_one() {
         "properties": { "limit": { "type": "integer", "minimum": 1, "source": "query" } }
     }))
     .expect_err("the schema must be refused");
-    assert_eq!(message, expected);
+    assert_eq!(message.to_string(), expected);
 }
 
 #[test]

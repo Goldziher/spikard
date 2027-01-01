@@ -13,6 +13,7 @@ use spikard_e2e_http::capability::{Capability, Gaps, HARNESS_LANGUAGES, drives};
 use spikard_e2e_http::error::HarnessError;
 use spikard_e2e_http::harness::{Plan, plan, unknown_path_satisfies};
 use spikard_e2e_http::middleware::MIDDLEWARE;
+use spikard_http::SchemaValidator;
 
 const ABSENT: &str = "<<absent>>";
 const GO_MODULE: &str = "github.com/Goldziher/spikard/packages/go";
@@ -130,19 +131,16 @@ fn kinds(value: &Value) -> BTreeSet<String> {
 
 #[test]
 fn schema_accepts_the_corpus() {
-    let validator = jsonschema::validator_for(&schema()).expect("valid schema");
+    let validator = SchemaValidator::new(schema()).expect("valid schema");
     for (path, fixtures) in corpus_files() {
-        let errors: Vec<String> = validator
-            .iter_errors(&fixtures)
-            .map(|error| format!("{}: {error}", error.instance_path()))
-            .collect();
+        let errors = validator.failures(&fixtures);
         assert!(errors.is_empty(), "{}: {errors:#?}", path.display());
     }
 }
 
 #[test]
 fn schema_rejects_an_unknown_behaviour() {
-    let validator = jsonschema::validator_for(&schema()).expect("valid schema");
+    let validator = SchemaValidator::new(schema()).expect("valid schema");
     assert!(validator.is_valid(&json!([sample_fixture(&json!({ "kind": "fixed" }))])));
     assert!(!validator.is_valid(&json!([sample_fixture(&json!({ "kind": "improvise" }))])));
 }
@@ -389,6 +387,7 @@ fn every_harness_implements_the_behaviours_it_receives() {
             let spelled = [
                 format!("\"{kind}\":"),
                 format!("\"{kind}\" =>"),
+                format!("\"{kind}\" ->"),
                 format!("\"{kind}\"\n"),
                 format!("'{kind}':"),
                 format!("'{kind}' =>"),
@@ -648,6 +647,11 @@ fn harnesses_import_the_package_entry_point_only() {
             "import unconfigured.alef.*;\n",
             &["import static unconfigured.alef", "NativeLib", "java.lang.foreign"][..],
         ),
+        (
+            "kotlin",
+            "import unconfigured.alef.*\n",
+            &["NativeLib", "java.lang.foreign", "registerApp(", "Callable"][..],
+        ),
     ] {
         let code = harness_code(language);
         assert!(code.contains(import), "{language} harness lacks `{import}`");
@@ -809,77 +813,34 @@ fn schema_and_code_agree_on_the_middleware() {
 }
 
 #[test]
-fn python_leaves_out_parameters_its_app_cannot_declare() {
+fn python_declares_the_constraints_of_a_parameter() {
     let mut fixture = sample_fixture(&json!({ "kind": "echo", "from": "params" }));
     fixture["http"]["handler"]["parameters"] =
         json!({ "query": { "code": { "type": "string", "pattern": "^[a-z]+$" } } });
     let (groups, catalogue) = sample(&fixture);
     let gaps = Gaps::load().expect("gap list");
-    let error = plan("python", &groups, &catalogue, &gaps).expect_err("no constraint API");
-    assert!(
-        matches!(
-            error,
-            HarnessError::UndeclaredGap {
-                capability: Capability::ParamConstraints,
-                ..
-            }
-        ),
-        "{error}"
-    );
-    assert_eq!(
-        plan("ruby", &groups, &catalogue, &gaps)
-            .expect("ruby takes a schema")
-            .routes
-            .len(),
-        1
-    );
+    let plan = plan("python", &groups, &catalogue, &gaps).expect("python takes a schema");
+    assert_eq!(plan.routes.len(), 1);
+    assert!(harness_code("python").contains("marker(schema=constraints)"));
 }
 
 #[test]
-fn java_leaves_out_schemas_its_builder_cannot_take() {
+fn java_and_kotlin_take_the_schemas_of_a_route() {
     let gaps = Gaps::load().expect("gap list");
     let bare = sample_fixture(&json!({ "kind": "fixed" }));
-    let with = |key: &str, value: Value| {
+    for (key, value) in [
+        ("body_schema", json!({ "type": "object" })),
+        ("parameters", json!({ "query": { "q": { "type": "string" } } })),
+        ("parameters", json!({ "files": { "image": { "required": true } } })),
+    ] {
         let mut fixture = bare.clone();
         fixture["http"]["handler"][key] = value;
-        fixture
-    };
-    for (fixture, missing) in [
-        (
-            with("body_schema", json!({ "type": "object" })),
-            Capability::RequestSchema,
-        ),
-        (
-            with("parameters", json!({ "query": { "q": { "type": "string" } } })),
-            Capability::ParamsSchema,
-        ),
-        (
-            with("parameters", json!({ "files": { "image": { "required": true } } })),
-            Capability::FileParams,
-        ),
-    ] {
         let (groups, catalogue) = sample(&fixture);
-        let error = plan("java", &groups, &catalogue, &gaps).expect_err("the builder needs a native pointer");
-        assert!(
-            matches!(&error, HarnessError::UndeclaredGap { capability, .. } if *capability == missing),
-            "{error}"
-        );
-        assert_eq!(
-            plan("ruby", &groups, &catalogue, &gaps)
-                .expect("ruby takes it")
-                .routes
-                .len(),
-            1
-        );
+        for language in ["java", "kotlin"] {
+            let plan = plan(language, &groups, &catalogue, &gaps).expect("the builder takes JSON text");
+            assert_eq!(plan.routes.len(), 1, "{language}");
+        }
     }
-    let (groups, catalogue) = sample(&bare);
-    assert_eq!(
-        plan("java", &groups, &catalogue, &gaps)
-            .expect("nothing to marshal")
-            .routes
-            .len(),
-        1
-    );
 }
 
 #[test]
@@ -954,6 +915,7 @@ fn a_harness_exits_when_a_planned_route_is_not_registered() {
         ("elixir", "System.halt(1)"),
         ("go", "log.Fatalf(\"%d of %d routes are not registered\""),
         ("java", "System.exit(1);"),
+        ("kotlin", "exitProcess(1)"),
         ("node", "process.exit(1);"),
         ("php", "exit(1);"),
         ("python", "sys.exit("),
@@ -997,7 +959,7 @@ fn mock_server_suites_are_labelled_as_contract_suites() {
     let gaps = Gaps::load().expect("gap list");
     let config =
         std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../alef.toml")).expect("alef.toml");
-    for language in ["dart", "kotlin", "kotlin_android", "wasm", "zig"] {
+    for language in ["dart", "kotlin_android", "wasm", "zig"] {
         assert!(gaps.is_contract_suite(language), "{language}");
         let name = gaps.suite_name(language);
         assert_eq!(name, format!("contract-{}", language.replace('_', "-")));
@@ -1014,7 +976,7 @@ fn mock_server_suites_are_labelled_as_contract_suites() {
             "{language} e2e does not announce {name}"
         );
     }
-    for language in ["csharp", "php", "python"] {
+    for language in ["csharp", "kotlin", "php", "python"] {
         assert_eq!(gaps.suite_name(language), format!("e2e-{language}"));
     }
 }

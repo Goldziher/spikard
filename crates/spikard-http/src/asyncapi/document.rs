@@ -1,4 +1,4 @@
-//! Finds the messages of a channel in an AsyncAPI 3 document.
+//! Finds the messages of a channel in an `AsyncAPI` 3 document.
 //!
 //! It reads the JSON document itself, because the types of `asyncapiv3` drop fields that they do not know.
 
