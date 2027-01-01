@@ -6,6 +6,10 @@ and the fixtures its test suite passes.
 
 ## Install by binding
 
+From 1.0.0, the Tier 2 and Tier 3 bindings publish most of their packages as pre-releases, which package managers
+install only when you name the version. The commands below name it where that is needed. See
+[binding tiers](../concepts/versioning.md#binding-tiers).
+
 === "Python"
 
     ```bash
@@ -49,7 +53,7 @@ and the fixtures its test suite passes.
     Add to your `mix.exs` dependencies:
 
     ```elixir title="mix.exs"
-    {:{{ package.elixir }}, "~> {{ version_minor }}"}
+    {:{{ package.elixir }}, "{{ requirement.elixir }}"}
     ```
 
     A platform without a precompiled NIF builds it from source, which requires Rust.
@@ -57,7 +61,7 @@ and the fixtures its test suite passes.
 === "Go"
 
     ```bash
-    go get {{ package.go }}
+    go get {{ package.go }}@v{{ published.go }}
     ```
 
 === "Java"
@@ -68,14 +72,14 @@ and the fixtures its test suite passes.
     <dependency>
         <groupId>dev.spikard</groupId>
         <artifactId>spikard</artifactId>
-        <version>{{ version }}</version>
+        <version>{{ published.java }}</version>
     </dependency>
     ```
 
 === "C#"
 
     ```bash
-    dotnet add package {{ package.csharp }}
+    dotnet add package {{ package.csharp }} --version {{ published.csharp }}
     ```
 
 === "Kotlin"
