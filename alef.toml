@@ -249,6 +249,23 @@ path = "test_apps/swift_e2e/Tests/SpikardE2ETests/*Tests.swift"
 search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))'
 replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")'
 
+# The PHP and C# test apps send every request to SUT_URL. alef still writes code that starts its mock server to
+# bootstrap.php and TestSetup.cs, and no option turns that off. ~keep
+[[workspace.sync.text_replacements]]
+path = "test_apps/php/bootstrap.php"
+search = '(?s)// (?:Spawn the mock HTTP server binary.*|The tests send their requests to SUT_URL\.\n)\z'
+replace = '''
+// The tests send their requests to SUT_URL.
+'''
+
+# The project file leaves TestSetup.cs out of the build: server/ starts the binding's own server. ~keep
+[[workspace.sync.text_replacements]]
+path = "test_apps/csharp/TestSetup.cs"
+search = '(?s)(?:using System;\n.*|// The tests in server/ need no setup from this file\.\n)\z'
+replace = '''
+// The tests in server/ need no setup from this file.
+'''
+
 # alef writes handlers that return an `axum` response, which `App::route` does not take. ~keep
 [[workspace.sync.text_replacements]]
 path = "e2e/rust/tests/*_test.rs"
@@ -4378,7 +4395,7 @@ async = true
 method = "POST"
 # alef renders the tests of these languages against its mock server. crates/spikard-e2e-http emits them
 # instead, against the binding's own server. ~keep
-skip_languages = ["php"]
+skip_languages = ["php", "csharp"]
 
 [crates.e2e.packages.python]
 name = "spikard"

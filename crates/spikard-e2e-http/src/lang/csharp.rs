@@ -6,9 +6,9 @@
 //! - `FixtureTests.cs` has one test per fixture, grouped in one class per category.
 //! - `harness_routes.json` holds the routes, and `requests.json` the requests with what to expect.
 //!
-//! alef also writes `TestSetup.cs` and `tests/`, a suite against its mock server. Two generators must
-//! not write one path, so this module cannot replace those files. The hand-owned project file leaves
-//! them out of the build instead.
+//! alef writes `TestSetup.cs`, which starts its mock server, and would write `tests/`, a suite against it.
+//! `skip_languages` of `[crates.e2e.call]` in `alef.toml` stops the suite. Two generators must not write one
+//! path, so this module cannot replace `TestSetup.cs`. The hand-owned project file leaves it out of the build.
 
 use std::path::PathBuf;
 
