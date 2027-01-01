@@ -193,7 +193,7 @@ pub fn spikard_http::asyncapi::parse_asyncapi_value(&serde_json::value::Value) -
 pub fn spikard_http::asyncapi::validate_message(&serde_json::value::Value, &str, &str, &serde_json::value::Value) -> core::result::Result<(bool, alloc::vec::Vec<alloc::string::String>), spikard_http::AsyncApiError>
 pub mod spikard_http::auth
 pub use spikard_http::auth::Claims = spikard_core::claims::Claims
-pub struct spikard_http::auth::ApiKeyVerifier
+#[non_exhaustive] pub struct spikard_http::auth::ApiKeyVerifier
 impl spikard_http::ApiKeyVerifier
 pub fn spikard_http::ApiKeyVerifier::new(&str, &spikard_core::security::ApiKeyConfig) -> core::result::Result<Self, spikard_http::error::ConfigError>
 impl core::fmt::Debug for spikard_http::ApiKeyVerifier
@@ -201,7 +201,7 @@ pub fn spikard_http::ApiKeyVerifier::fmt(&self, &mut core::fmt::Formatter<'_>) -
 pub async fn spikard_http::auth::api_key_auth_middleware(axum::extract::state::State<alloc::rcs::arc::Arc<spikard_http::ApiKeyVerifier>>, axum_core::extract::Request<axum_core::body::Body>, axum::middleware::from_fn::Next) -> axum_core::response::Response
 pub async fn spikard_http::auth::authorization_middleware(spikard_core::http::AuthorizationConfig, axum_core::extract::Request<axum_core::body::Body>, axum::middleware::from_fn::Next) -> core::result::Result<axum_core::response::Response, axum_core::response::Response>
 pub mod spikard_http::background
-pub enum spikard_http::background::BackgroundSpawnError
+#[non_exhaustive] pub enum spikard_http::background::BackgroundSpawnError
 pub spikard_http::background::BackgroundSpawnError::QueueFull
 impl core::clone::Clone for spikard_http::background::BackgroundSpawnError
 pub fn spikard_http::background::BackgroundSpawnError::clone(&self) -> Self
@@ -210,7 +210,7 @@ impl core::fmt::Debug for spikard_http::background::BackgroundSpawnError
 pub fn spikard_http::background::BackgroundSpawnError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for spikard_http::background::BackgroundSpawnError
 pub fn spikard_http::background::BackgroundSpawnError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::background::BackgroundHandle
+#[non_exhaustive] pub struct spikard_http::background::BackgroundHandle
 impl spikard_http::background::BackgroundHandle
 pub fn spikard_http::background::BackgroundHandle::spawn<F, Fut>(&self, F) -> core::result::Result<(), spikard_http::background::BackgroundSpawnError> where F: core::ops::function::FnOnce() -> Fut, Fut: core::future::future::Future<Output = core::result::Result<(), spikard_http::background::BackgroundJobError>> + core::marker::Send + 'static
 pub fn spikard_http::background::BackgroundHandle::spawn_with_metadata<Fut>(&self, Fut, spikard_http::background::BackgroundJobMetadata) -> core::result::Result<(), spikard_http::background::BackgroundSpawnError> where Fut: core::future::future::Future<Output = core::result::Result<(), spikard_http::background::BackgroundJobError>> + core::marker::Send + 'static
@@ -218,7 +218,7 @@ impl core::clone::Clone for spikard_http::background::BackgroundHandle
 pub fn spikard_http::background::BackgroundHandle::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::background::BackgroundHandle
 pub fn spikard_http::background::BackgroundHandle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::background::BackgroundJobError
+#[non_exhaustive] pub struct spikard_http::background::BackgroundJobError
 pub spikard_http::background::BackgroundJobError::message: alloc::string::String
 impl core::clone::Clone for spikard_http::background::BackgroundJobError
 pub fn spikard_http::background::BackgroundJobError::clone(&self) -> Self
@@ -245,7 +245,7 @@ impl serde_core::ser::Serialize for spikard_http::background::BackgroundJobMetad
 pub fn spikard_http::background::BackgroundJobMetadata::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::background::BackgroundJobMetadata
 pub fn spikard_http::background::BackgroundJobMetadata::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::background::BackgroundRuntime
+#[non_exhaustive] pub struct spikard_http::background::BackgroundRuntime
 impl spikard_http::background::BackgroundRuntime
 pub fn spikard_http::background::BackgroundRuntime::handle(&self) -> spikard_http::background::BackgroundHandle
 pub async fn spikard_http::background::BackgroundRuntime::shutdown(self) -> core::result::Result<(), spikard_http::background::BackgroundShutdownError>
@@ -342,7 +342,7 @@ impl serde_core::ser::Serialize for spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::ServerConfig where spikard_http::config::ServerConfig: core::default::Default
 pub fn spikard_http::config::ServerConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::config::ServerConfigBuilder
+#[non_exhaustive] pub struct spikard_http::config::ServerConfigBuilder
 impl spikard_http::ServerConfigBuilder
 pub fn spikard_http::ServerConfigBuilder::add_static_files(self, spikard_http::config::StaticFilesConfig) -> Self
 pub fn spikard_http::ServerConfigBuilder::api_key_auth(self, core::option::Option<spikard_core::security::ApiKeyConfig>) -> Self
@@ -415,7 +415,7 @@ pub fn spikard_http::cors::add_cors_headers(&mut http::response::Response<axum_c
 pub fn spikard_http::cors::handle_preflight(&http::header::map::HeaderMap, &spikard_core::http::CorsConfig) -> core::result::Result<http::response::Response<axum_core::body::Body>, alloc::boxed::Box<http::response::Response<axum_core::body::Body>>>
 pub fn spikard_http::cors::validate_cors_request(&http::header::map::HeaderMap, &spikard_core::http::CorsConfig) -> core::result::Result<(), alloc::boxed::Box<http::response::Response<axum_core::body::Body>>>
 pub mod spikard_http::di_handler
-pub struct spikard_http::di_handler::DependencyInjectingHandler
+#[non_exhaustive] pub struct spikard_http::di_handler::DependencyInjectingHandler
 impl spikard_http::di_handler::DependencyInjectingHandler
 pub fn spikard_http::di_handler::DependencyInjectingHandler::new(alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>, alloc::rcs::arc::Arc<spikard_core::di::container::DependencyContainer>, alloc::vec::Vec<alloc::string::String>) -> Self
 pub fn spikard_http::di_handler::DependencyInjectingHandler::required_dependencies(&self) -> &[alloc::string::String]
@@ -633,7 +633,7 @@ impl core::default::Default for spikard_http::handler_trait::HandlerCapabilities
 pub fn spikard_http::handler_trait::HandlerCapabilities::default() -> Self
 impl core::fmt::Debug for spikard_http::handler_trait::HandlerCapabilities
 pub fn spikard_http::handler_trait::HandlerCapabilities::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::handler_trait::HandlerCapabilitiesBuilder
+#[non_exhaustive] pub struct spikard_http::handler_trait::HandlerCapabilitiesBuilder
 impl spikard_http::handler_trait::HandlerCapabilitiesBuilder
 pub fn spikard_http::handler_trait::HandlerCapabilitiesBuilder::build(self) -> spikard_http::handler_trait::HandlerCapabilities
 pub fn spikard_http::handler_trait::HandlerCapabilitiesBuilder::claims(self, bool) -> Self
@@ -662,7 +662,7 @@ impl core::default::Default for spikard_http::handler_trait::StaticResponse
 pub fn spikard_http::handler_trait::StaticResponse::default() -> Self
 impl core::fmt::Debug for spikard_http::handler_trait::StaticResponse
 pub fn spikard_http::handler_trait::StaticResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::handler_trait::StaticResponseHandler
+#[non_exhaustive] pub struct spikard_http::handler_trait::StaticResponseHandler
 impl spikard_http::handler_trait::StaticResponseHandler
 pub fn spikard_http::handler_trait::StaticResponseHandler::from_parts(u16, impl core::convert::Into<bytes::bytes::Bytes>, core::option::Option<&str>, alloc::vec::Vec<(http::header::name::HeaderName, http::header::value::HeaderValue)>) -> Self
 pub fn spikard_http::handler_trait::StaticResponseHandler::new(spikard_http::handler_trait::StaticResponse) -> Self
@@ -940,7 +940,7 @@ impl spikard_http::server::Server
 pub async fn spikard_http::server::Server::run(spikard_http::AppService) -> core::result::Result<(), spikard_http::error::ServerError>
 pub async fn spikard_http::server::Server::run_with_config(axum::routing::Router, spikard_http::config::ServerConfig) -> core::result::Result<(), spikard_http::error::ServerError>
 pub async fn spikard_http::server::Server::start(spikard_http::AppService) -> core::result::Result<spikard_http::ServerHandle, spikard_http::error::ServerError>
-pub struct spikard_http::server::ServerHandle
+#[non_exhaustive] pub struct spikard_http::server::ServerHandle
 impl spikard_http::ServerHandle
 pub const fn spikard_http::ServerHandle::local_addr(&self) -> core::net::socket_addr::SocketAddr
 pub async fn spikard_http::ServerHandle::shutdown(&self) -> core::result::Result<(), alloc::rcs::arc::Arc<spikard_http::error::ServerError>>
@@ -982,7 +982,7 @@ impl core::clone::Clone for spikard_http::SseContext
 pub fn spikard_http::SseContext::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::SseContext
 pub fn spikard_http::SseContext::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::sse::SseRoute<F>
+#[non_exhaustive] pub struct spikard_http::sse::SseRoute<F>
 impl<F: spikard_http::sse::SseProducerFactory> spikard_http::sse::SseRoute<F>
 pub fn spikard_http::sse::SseRoute<F>::config(self, spikard_http::SseConfig) -> Self
 pub fn spikard_http::sse::SseRoute<F>::from_asyncapi(self, &serde_json::value::Value, &str) -> core::result::Result<Self, spikard_http::AsyncApiError>
@@ -1187,7 +1187,7 @@ impl core::fmt::Debug for spikard_http::WebSocketSendError
 pub fn spikard_http::WebSocketSendError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for spikard_http::WebSocketSendError
 pub fn spikard_http::WebSocketSendError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::websocket::CloseFrame
+#[non_exhaustive] pub struct spikard_http::websocket::CloseFrame
 impl spikard_http::CloseFrame
 pub const spikard_http::CloseFrame::NORMAL: u16
 pub const fn spikard_http::CloseFrame::code(&self) -> u16
@@ -1233,7 +1233,7 @@ impl core::clone::Clone for spikard_http::WebSocketContext
 pub fn spikard_http::WebSocketContext::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::WebSocketContext
 pub fn spikard_http::WebSocketContext::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::websocket::WebSocketRoute<F>
+#[non_exhaustive] pub struct spikard_http::websocket::WebSocketRoute<F>
 impl<F: spikard_http::websocket::WebSocketHandlerFactory> spikard_http::websocket::WebSocketRoute<F>
 pub fn spikard_http::websocket::WebSocketRoute<F>::config(self, spikard_http::WebSocketConfig) -> Self
 pub fn spikard_http::websocket::WebSocketRoute<F>::cors(self, spikard_core::http::CorsConfig) -> Self
@@ -1243,7 +1243,7 @@ pub fn spikard_http::websocket::WebSocketRoute<F>::new(impl core::convert::Into<
 pub fn spikard_http::websocket::WebSocketRoute<F>::schemas(self, spikard_http::ChannelSchemas) -> Self
 impl<F> core::fmt::Debug for spikard_http::websocket::WebSocketRoute<F>
 pub fn spikard_http::websocket::WebSocketRoute<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::websocket::WebSocketSender
+#[non_exhaustive] pub struct spikard_http::websocket::WebSocketSender
 impl spikard_http::WebSocketSender
 pub async fn spikard_http::WebSocketSender::close(&self, spikard_http::CloseFrame) -> core::result::Result<(), spikard_core::response::stream::ConnectionClosed>
 pub fn spikard_http::WebSocketSender::is_closed(&self) -> bool
@@ -1641,12 +1641,12 @@ impl core::fmt::Debug for spikard_http::WebSocketSendError
 pub fn spikard_http::WebSocketSendError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for spikard_http::WebSocketSendError
 pub fn spikard_http::WebSocketSendError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::ApiKeyVerifier
+#[non_exhaustive] pub struct spikard_http::ApiKeyVerifier
 impl spikard_http::ApiKeyVerifier
 pub fn spikard_http::ApiKeyVerifier::new(&str, &spikard_core::security::ApiKeyConfig) -> core::result::Result<Self, spikard_http::error::ConfigError>
 impl core::fmt::Debug for spikard_http::ApiKeyVerifier
 pub fn spikard_http::ApiKeyVerifier::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::AppService
+#[non_exhaustive] pub struct spikard_http::AppService
 impl spikard_http::AppService
 pub fn spikard_http::AppService::into_router(self) -> axum::routing::Router
 impl core::clone::Clone for spikard_http::AppService
@@ -1665,7 +1665,7 @@ impl serde_core::ser::Serialize for spikard_http::asyncapi::AsyncApiConfig
 pub fn spikard_http::asyncapi::AsyncApiConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::asyncapi::AsyncApiConfig
 pub fn spikard_http::asyncapi::AsyncApiConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::BackgroundHandle
+#[non_exhaustive] pub struct spikard_http::BackgroundHandle
 impl spikard_http::background::BackgroundHandle
 pub fn spikard_http::background::BackgroundHandle::spawn<F, Fut>(&self, F) -> core::result::Result<(), spikard_http::background::BackgroundSpawnError> where F: core::ops::function::FnOnce() -> Fut, Fut: core::future::future::Future<Output = core::result::Result<(), spikard_http::background::BackgroundJobError>> + core::marker::Send + 'static
 pub fn spikard_http::background::BackgroundHandle::spawn_with_metadata<Fut>(&self, Fut, spikard_http::background::BackgroundJobMetadata) -> core::result::Result<(), spikard_http::background::BackgroundSpawnError> where Fut: core::future::future::Future<Output = core::result::Result<(), spikard_http::background::BackgroundJobError>> + core::marker::Send + 'static
@@ -1673,7 +1673,7 @@ impl core::clone::Clone for spikard_http::background::BackgroundHandle
 pub fn spikard_http::background::BackgroundHandle::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::background::BackgroundHandle
 pub fn spikard_http::background::BackgroundHandle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::BackgroundJobError
+#[non_exhaustive] pub struct spikard_http::BackgroundJobError
 pub spikard_http::BackgroundJobError::message: alloc::string::String
 impl core::clone::Clone for spikard_http::background::BackgroundJobError
 pub fn spikard_http::background::BackgroundJobError::clone(&self) -> Self
@@ -1715,7 +1715,7 @@ impl serde_core::ser::Serialize for spikard_http::background::BackgroundTaskConf
 pub fn spikard_http::background::BackgroundTaskConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::background::BackgroundTaskConfig where spikard_http::background::BackgroundTaskConfig: core::default::Default
 pub fn spikard_http::background::BackgroundTaskConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::Cancellation(_)
+#[non_exhaustive] pub struct spikard_http::Cancellation(_)
 impl spikard_http::Cancellation
 pub fn spikard_http::Cancellation::cancelled(&self) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<> + 'static
 pub fn spikard_http::Cancellation::is_cancelled(&self) -> bool
@@ -1731,7 +1731,7 @@ impl core::clone::Clone for spikard_http::ChannelSchemas
 pub fn spikard_http::ChannelSchemas::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::ChannelSchemas
 pub fn spikard_http::ChannelSchemas::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::CloseFrame
+#[non_exhaustive] pub struct spikard_http::CloseFrame
 impl spikard_http::CloseFrame
 pub const spikard_http::CloseFrame::NORMAL: u16
 pub const fn spikard_http::CloseFrame::code(&self) -> u16
@@ -1745,7 +1745,7 @@ pub fn spikard_http::CloseFrame::eq(&self, &Self) -> bool
 impl core::fmt::Debug for spikard_http::CloseFrame
 pub fn spikard_http::CloseFrame::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_http::CloseFrame
-pub struct spikard_http::ConnectionId(_)
+#[non_exhaustive] pub struct spikard_http::ConnectionId(_)
 impl core::clone::Clone for spikard_http::ConnectionId
 pub fn spikard_http::ConnectionId::clone(&self) -> Self
 impl core::cmp::Eq for spikard_http::ConnectionId
@@ -1771,7 +1771,7 @@ impl serde_core::ser::Serialize for spikard_http::openapi::ContactInfo
 pub fn spikard_http::openapi::ContactInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::ContactInfo
 pub fn spikard_http::openapi::ContactInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::DependencyInjectingHandler
+#[non_exhaustive] pub struct spikard_http::DependencyInjectingHandler
 impl spikard_http::di_handler::DependencyInjectingHandler
 pub fn spikard_http::di_handler::DependencyInjectingHandler::new(alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>, alloc::rcs::arc::Arc<spikard_core::di::container::DependencyContainer>, alloc::vec::Vec<alloc::string::String>) -> Self
 pub fn spikard_http::di_handler::DependencyInjectingHandler::required_dependencies(&self) -> &[alloc::string::String]
@@ -1793,7 +1793,7 @@ impl core::default::Default for spikard_http::handler_trait::HandlerCapabilities
 pub fn spikard_http::handler_trait::HandlerCapabilities::default() -> Self
 impl core::fmt::Debug for spikard_http::handler_trait::HandlerCapabilities
 pub fn spikard_http::handler_trait::HandlerCapabilities::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::HandlerCapabilitiesBuilder
+#[non_exhaustive] pub struct spikard_http::HandlerCapabilitiesBuilder
 impl spikard_http::handler_trait::HandlerCapabilitiesBuilder
 pub fn spikard_http::handler_trait::HandlerCapabilitiesBuilder::build(self) -> spikard_http::handler_trait::HandlerCapabilities
 pub fn spikard_http::handler_trait::HandlerCapabilitiesBuilder::claims(self, bool) -> Self
@@ -1971,7 +1971,7 @@ impl serde_core::ser::Serialize for spikard_http::response::Response
 pub fn spikard_http::response::Response::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::response::Response
 pub fn spikard_http::response::Response::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::RouterBuilder
+#[non_exhaustive] pub struct spikard_http::RouterBuilder
 impl spikard_http::RouterBuilder
 pub fn spikard_http::RouterBuilder::attach(&mut self, axum::routing::Router) -> &mut Self
 pub fn spikard_http::RouterBuilder::build(self) -> core::result::Result<spikard_http::AppService, spikard_http::error::BuildError>
@@ -2054,7 +2054,7 @@ impl serde_core::ser::Serialize for spikard_http::config::ServerConfig
 pub fn spikard_http::config::ServerConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::ServerConfig where spikard_http::config::ServerConfig: core::default::Default
 pub fn spikard_http::config::ServerConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::ServerConfigBuilder
+#[non_exhaustive] pub struct spikard_http::ServerConfigBuilder
 impl spikard_http::ServerConfigBuilder
 pub fn spikard_http::ServerConfigBuilder::add_static_files(self, spikard_http::config::StaticFilesConfig) -> Self
 pub fn spikard_http::ServerConfigBuilder::api_key_auth(self, core::option::Option<spikard_core::security::ApiKeyConfig>) -> Self
@@ -2104,7 +2104,7 @@ impl core::default::Default for spikard_http::ServerConfigBuilder
 pub fn spikard_http::ServerConfigBuilder::default() -> Self
 impl core::fmt::Debug for spikard_http::ServerConfigBuilder
 pub fn spikard_http::ServerConfigBuilder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::ServerHandle
+#[non_exhaustive] pub struct spikard_http::ServerHandle
 impl spikard_http::ServerHandle
 pub const fn spikard_http::ServerHandle::local_addr(&self) -> core::net::socket_addr::SocketAddr
 pub async fn spikard_http::ServerHandle::shutdown(&self) -> core::result::Result<(), alloc::rcs::arc::Arc<spikard_http::error::ServerError>>
@@ -2155,7 +2155,7 @@ impl core::clone::Clone for spikard_http::SseContext
 pub fn spikard_http::SseContext::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::SseContext
 pub fn spikard_http::SseContext::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::SseRoute<F>
+#[non_exhaustive] pub struct spikard_http::SseRoute<F>
 impl<F: spikard_http::sse::SseProducerFactory> spikard_http::sse::SseRoute<F>
 pub fn spikard_http::sse::SseRoute<F>::config(self, spikard_http::SseConfig) -> Self
 pub fn spikard_http::sse::SseRoute<F>::from_asyncapi(self, &serde_json::value::Value, &str) -> core::result::Result<Self, spikard_http::AsyncApiError>
@@ -2194,7 +2194,7 @@ impl core::default::Default for spikard_http::handler_trait::StaticResponse
 pub fn spikard_http::handler_trait::StaticResponse::default() -> Self
 impl core::fmt::Debug for spikard_http::handler_trait::StaticResponse
 pub fn spikard_http::handler_trait::StaticResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::StaticResponseHandler
+#[non_exhaustive] pub struct spikard_http::StaticResponseHandler
 impl spikard_http::handler_trait::StaticResponseHandler
 pub fn spikard_http::handler_trait::StaticResponseHandler::from_parts(u16, impl core::convert::Into<bytes::bytes::Bytes>, core::option::Option<&str>, alloc::vec::Vec<(http::header::name::HeaderName, http::header::value::HeaderValue)>) -> Self
 pub fn spikard_http::handler_trait::StaticResponseHandler::new(spikard_http::handler_trait::StaticResponse) -> Self
@@ -2255,7 +2255,7 @@ impl core::clone::Clone for spikard_http::WebSocketContext
 pub fn spikard_http::WebSocketContext::clone(&self) -> Self
 impl core::fmt::Debug for spikard_http::WebSocketContext
 pub fn spikard_http::WebSocketContext::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::WebSocketRoute<F>
+#[non_exhaustive] pub struct spikard_http::WebSocketRoute<F>
 impl<F: spikard_http::websocket::WebSocketHandlerFactory> spikard_http::websocket::WebSocketRoute<F>
 pub fn spikard_http::websocket::WebSocketRoute<F>::config(self, spikard_http::WebSocketConfig) -> Self
 pub fn spikard_http::websocket::WebSocketRoute<F>::cors(self, spikard_core::http::CorsConfig) -> Self
@@ -2265,7 +2265,7 @@ pub fn spikard_http::websocket::WebSocketRoute<F>::new(impl core::convert::Into<
 pub fn spikard_http::websocket::WebSocketRoute<F>::schemas(self, spikard_http::ChannelSchemas) -> Self
 impl<F> core::fmt::Debug for spikard_http::websocket::WebSocketRoute<F>
 pub fn spikard_http::websocket::WebSocketRoute<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::WebSocketSender
+#[non_exhaustive] pub struct spikard_http::WebSocketSender
 impl spikard_http::WebSocketSender
 pub async fn spikard_http::WebSocketSender::close(&self, spikard_http::CloseFrame) -> core::result::Result<(), spikard_core::response::stream::ConnectionClosed>
 pub fn spikard_http::WebSocketSender::is_closed(&self) -> bool

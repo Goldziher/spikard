@@ -54,6 +54,7 @@ pub struct GraphQLSubscriptionSnapshot {
 /// interface for making HTTP requests, sending WebSocket connections, and
 /// handling Server-Sent Events. Language bindings wrap this to provide
 /// native API surfaces.
+#[non_exhaustive]
 pub struct TestClient {
     mock_server: Arc<TestServer>,
     router: axum::Router,

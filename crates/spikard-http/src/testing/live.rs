@@ -37,6 +37,7 @@ fn connection_failed(error: impl std::error::Error + Send + Sync + 'static) -> T
 /// One event as the client received it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct LiveSseEvent {
     /// The event type
     pub event: Option<String>,
@@ -50,6 +51,7 @@ pub struct LiveSseEvent {
 
 /// A stream of server-sent events.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct LiveSse {
     reader: Mutex<SseReader>,
     closed: CancellationToken,
@@ -228,6 +230,7 @@ type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// A WebSocket connection.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct LiveSocket {
     sink: Mutex<SplitSink<Socket, Message>>,
     stream: Mutex<SplitStream<Socket>>,

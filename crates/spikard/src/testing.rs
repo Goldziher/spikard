@@ -51,6 +51,7 @@ pub fn test_client_from_app(app: App) -> Result<TestClient, SnapshotError> {
 ///
 /// Tests can build an `App`, convert it into a `TestServer`, and then issue
 /// HTTP and WebSocket requests against it.
+#[non_exhaustive]
 pub struct TestServer {
     client: TestClient,
 }
