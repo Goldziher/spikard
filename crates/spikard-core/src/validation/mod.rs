@@ -364,11 +364,18 @@ impl SchemaValidator {
     /// about.
     #[must_use]
     pub fn failures(&self, data: &Value) -> Vec<ProblemFieldError> {
-        let data = self.preprocess_binary_fields(data);
-        if self.compiled.is_valid(&data) {
+        self.failures_as_written(&self.preprocess_binary_fields(data))
+    }
+
+    /// [`Self::failures`] for a document that is not a request
+    ///
+    /// A file object in `data` stays an object, even where the schema asks for a binary string.
+    #[must_use]
+    pub fn failures_as_written(&self, data: &Value) -> Vec<ProblemFieldError> {
+        if self.compiled.is_valid(data) {
             return Vec::new();
         }
-        if !report::can_be_described(&data) {
+        if !report::can_be_described(data) {
             return vec![ProblemFieldError {
                 error_type: ErrorCondition::ValidationError.error_type().to_string(),
                 loc: vec!["body".to_string()],
@@ -379,7 +386,7 @@ impl SchemaValidator {
         }
         let mut budget = ReportBudget::new();
         self.compiled
-            .iter_errors(&data)
+            .iter_errors(data)
             .flat_map(|error| failures::describe(&error, MAX_FAILURES))
             .take(MAX_FAILURES)
             .take_while(|entry| budget.admits(entry))

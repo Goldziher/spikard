@@ -37,12 +37,12 @@ spikard-core = { workspace = true }
 spikard-graphql = { workspace = true }
 spikard-http = { workspace = true }
 thiserror.workspace = true
-tracing.workspace = true
 
 [dev-dependencies]
 async-graphql = "7"
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
+tracing.workspace = true
 # tests/{handler_errors,startup_logging}.rs include ../spikard-http/tests/common/log_capture.rs, which uses it. ~keep
 tracing-subscriber.workspace = true
 

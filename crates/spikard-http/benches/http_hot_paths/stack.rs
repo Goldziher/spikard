@@ -17,9 +17,10 @@ use bytes::Bytes;
 use criterion::{BenchmarkId, Criterion};
 use flate2::read::GzDecoder;
 use jsonwebtoken::{EncodingKey, Header, encode};
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     Claims, CompressionConfig, Handler, HandlerResult, HookOutcome, JwtConfig, LifecycleHooks, RateLimitConfig,
-    RateLimitKey, RequestData, Route, Server, ServerConfig, request_hook, response_hook,
+    RateLimitKey, RequestData, Route, ServerConfig, request_hook, response_hook,
 };
 use std::future::{Future, pending};
 use std::io::Read;
@@ -185,7 +186,7 @@ fn server(reply: &Bytes, config: ServerConfig) -> Router {
         (route(PATH), Arc::new(RecordingHandler::new(reply.clone()))),
         (route(STALLED_PATH), Arc::new(StalledHandler)),
     ];
-    Server::with_handlers(config, routes).expect("the benchmark server is valid")
+    build_router_with_handlers_and_config(routes, config, Vec::new()).expect("the benchmark server is valid")
 }
 
 fn rate_limited(reply: &Bytes, burst: u32) -> Router {

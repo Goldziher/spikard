@@ -146,6 +146,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The declared `Content-Type` alone decides how a body is parsed. A form field that occurs more than once is an array, and without a request schema every form value stays text. The body and the content type of a form reach the handler unchanged; its fields are in `RequestData::json`. A multipart body without a boundary answers 400. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#request-body-and-headers))
 - Two routes with the same method and path, and paths that conflict, are an error when the router is built, also with the routes of an attached router. An attached route at the path of a handler route with a trailing slash answers there. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#routes-that-cannot-be-served))
 - Rust: `RouterBuilder` replaces `server::build_router_with_handlers` and `server::build_router_with_attached_routers`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#building-a-router))
+- Rust: Removed `Server::with_handlers` and `Server::with_handlers_and_metadata`. Use `spikard::App`, or `RouterBuilder` with `spikard-http` alone. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#building-a-router))
 - `ServerConfig` has new limits. `None` is the default of a limit, and 0 turns it off. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
   - `header_read_timeout_ms` (10 seconds) closes a connection without a complete request head.
   - `response_headers_timeout_ms` (30 seconds) replaces `request_timeout`, which had no default.
@@ -181,6 +182,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- Rust: `spikard::head` and `spikard::options` build HEAD and OPTIONS routes, like `spikard::get`.
 - C#: `Request` has a public constructor that takes a method, a path and optionally a route, a query, headers, path parameters and a body, so a unit test can call a handler without a server. A constructed request does not parse a form or multipart body ([#462](https://github.com/Goldziher/spikard/issues/462)).
 - A handler over the C ABI gets the claims of the verified JSON Web Token. The request JSON that `callback` receives holds them in `claims`, which is null for a route without JWT authentication; the C header says so. A Zig handler reads them with `Request.claims` and `Request.claimsAs`. The Go and C# requests have `Claims`, which needs the request view of [#253](https://github.com/Goldziher/spikard/issues/253) like the rest of their server APIs. ([#463](https://github.com/Goldziher/spikard/issues/463))
 - The Python, TypeScript and Ruby packages export the problem codes with their status and type URI: the string enum `ProblemCode` in Python, the constant object and string union `ProblemCode` with `problemCodeDetails` in TypeScript, and the module `Spikard::ProblemCode` in Ruby. See [HTTP errors](https://goldziher.github.io/spikard/errors/#use-the-codes-in-your-language) (#460).
@@ -309,6 +311,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- Rust: `App::route` returns an error when a schema of `RouteBuilder::request_body`, `response_body` or `params` cannot be serialized to JSON. The route was registered with a `null` schema.
 - Java and Kotlin: a route can have a schema. `RouteBuilder.requestSchemaJson`, `responseSchemaJson`, `paramsSchemaJson`, `fileParamsJson` and `openrpcSpec` take JSON text or a value that Jackson serializes; every value threw a `SpikardRsException` before. Text that is not valid JSON throws one that names the parameter. ([#461](https://github.com/Goldziher/spikard/issues/461))
 - `application/grpc+json` and `application/grpc-web+json` are no longer read as a JSON document. A route with a request schema answers 415 for them, as for the other gRPC content types, where it answered 400 before.
 - Ruby: each platform gem holds an extension for every supported Ruby version, so `gem install spikard` compiles nothing on any of them. Before, it compiled the source gem with Rust on all but the newest one. ([#467](https://github.com/Goldziher/spikard/issues/467))

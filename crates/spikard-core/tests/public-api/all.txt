@@ -1207,6 +1207,7 @@ pub struct spikard_core::validation::SchemaValidator
 impl spikard_core::validation::SchemaValidator
 pub const spikard_core::validation::SchemaValidator::MAX_SCHEMA_BYTES: usize
 pub fn spikard_core::validation::SchemaValidator::failures(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
+pub fn spikard_core::validation::SchemaValidator::failures_as_written(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
 pub fn spikard_core::validation::SchemaValidator::is_valid(&self, &serde_json::value::Value) -> bool
 pub fn spikard_core::validation::SchemaValidator::new(serde_json::value::Value) -> core::result::Result<Self, spikard_core::Error>
 pub const fn spikard_core::validation::SchemaValidator::schema(&self) -> &serde_json::value::Value
@@ -2171,6 +2172,7 @@ pub struct spikard_core::SchemaValidator
 impl spikard_core::validation::SchemaValidator
 pub const spikard_core::validation::SchemaValidator::MAX_SCHEMA_BYTES: usize
 pub fn spikard_core::validation::SchemaValidator::failures(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
+pub fn spikard_core::validation::SchemaValidator::failures_as_written(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
 pub fn spikard_core::validation::SchemaValidator::is_valid(&self, &serde_json::value::Value) -> bool
 pub fn spikard_core::validation::SchemaValidator::new(serde_json::value::Value) -> core::result::Result<Self, spikard_core::Error>
 pub const fn spikard_core::validation::SchemaValidator::schema(&self) -> &serde_json::value::Value
