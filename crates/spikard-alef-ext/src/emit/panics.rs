@@ -152,7 +152,9 @@ impl UnrecognisedTag for spikard_http::SecuritySchemeInfo {
 /// The server refuses to start with an empty secret, so an unknown key source cannot turn off the check.
 impl UnrecognisedTag for spikard::JwtKeySource {
     fn from_tag(_tag: &str) -> Self {
-        Self::Secret { secret: String::new() }
+        Self::Secret {
+            secret: Default::default(),
+        }
     }
 }
 

@@ -751,7 +751,7 @@ mod tests {
         let route = Route::from_metadata(metadata, &registry).unwrap();
 
         let jwt_auth = route.jwt_auth.as_ref().unwrap();
-        assert!(matches!(&jwt_auth.key, Some(JwtKeySource::Secret { secret }) if secret == "top-secret"));
+        assert!(matches!(&jwt_auth.key, Some(JwtKeySource::Secret { secret }) if secret.expose_secret() == "top-secret"));
         assert_eq!(jwt_auth.algorithm, JwtAlgorithm::Hs512);
 
         let api_key_auth = route.api_key_auth.as_ref().unwrap();

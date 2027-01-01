@@ -166,6 +166,36 @@ fn wire_service(files: &mut Vec<GeneratedFile>) -> Result<()> {
     Ok(())
 }
 
+/// Where alef moves the JWT secret between the core type and the PHP class, each with its replacement.
+///
+/// The core field is a `SecretString`, and the PHP class holds a `String`.
+const JWT_SECRET_CONVERSIONS: [(&str, &str); 3] = [
+    (
+        "spikard::JwtKeySource::Secret { secret }.into()",
+        "spikard::JwtKeySource::Secret { secret: secret.into() }.into()",
+    ),
+    ("secret: Some(secret)", "secret: Some(secret.into_plain())"),
+    (
+        "secret: val.secret.unwrap_or_default()",
+        "secret: val.secret.unwrap_or_default().into()",
+    ),
+];
+
+/// Convert the JWT secret between `String` and `SecretString` in `lib.rs`.
+///
+/// alef converts a transparent string in the fields of an enum variant for its other bindings, but not
+/// in the factory and the two conversions of a PHP class for a tagged enum.
+///
+/// # Errors
+///
+/// Returns an error if `lib.rs` no longer moves the secret in that form.
+pub fn convert_jwt_secret(files: &mut [GeneratedFile]) -> Result<()> {
+    for (stock, converted) in JWT_SECRET_CONVERSIONS {
+        replace_exactly(files, Path::new(LIB_RS), stock, converted, 1)?;
+    }
+    Ok(())
+}
+
 /// Emit PHP HTTP extension files.
 ///
 /// # Errors
@@ -208,8 +238,8 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
 #[cfg(test)]
 mod tests {
     use super::{
-        CONFIG_M4_FIXED_BUILD, PACKAGE_MANIFEST, ROOT_MANIFEST, emit, transform, wire_composer_manifests,
-        wire_config_m4,
+        CONFIG_M4_FIXED_BUILD, PACKAGE_MANIFEST, ROOT_MANIFEST, convert_jwt_secret, emit, transform,
+        wire_composer_manifests, wire_config_m4,
     };
     use crate::config::HttpExtensionConfig;
     use alef::core::backend::GeneratedFile;
@@ -470,6 +500,24 @@ mod service;
         );
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].content, "fn other() {}\n");
+    }
+
+    #[test]
+    fn the_jwt_secret_is_converted_at_the_core_boundary() {
+        let mut files = library(
+            "spikard::JwtKeySource::Secret { secret }.into()\n\
+             secret: Some(secret),\n\
+             secret: val.secret.unwrap_or_default(),\n",
+        );
+        convert_jwt_secret(&mut files).unwrap();
+
+        assert_eq!(
+            files[0].content,
+            "spikard::JwtKeySource::Secret { secret: secret.into() }.into()\n\
+             secret: Some(secret.into_plain()),\n\
+             secret: val.secret.unwrap_or_default().into(),\n"
+        );
+        assert!(convert_jwt_secret(&mut library("fn other() {}\n")).is_err());
     }
 
     #[test]

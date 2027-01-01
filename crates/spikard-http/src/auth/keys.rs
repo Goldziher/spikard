@@ -38,7 +38,7 @@ impl KeyProvider {
                 "set `key` to a shared secret, a public key or a JWKS URL",
             )),
             Some(JwtKeySource::Secret { secret }) => {
-                hmac_key(field, algorithm, secret).map(|key| Self::Static(Arc::new(key)))
+                hmac_key(field, algorithm, secret.expose_secret()).map(|key| Self::Static(Arc::new(key)))
             }
             Some(JwtKeySource::PublicKeyPem { pem }) => {
                 public_key(field, algorithm, pem).map(|key| Self::Static(Arc::new(key)))

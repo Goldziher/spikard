@@ -1,6 +1,6 @@
 //! Authentication settings, used unchanged for a whole server and for one route.
 
-use crate::secret::{REDACTED, SecretString, deserialize_plain};
+use crate::secret::{REDACTED, SecretString};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
@@ -15,6 +15,11 @@ const fn omit_secret<T>(_: &T) -> bool {
 /// Stands in for the `Serialize` that [`SecretString`] does not have. [`omit_secret`] keeps serde from calling it.
 fn serialize_no_keys<S: Serializer>(_: &[SecretString], serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_none()
+}
+
+/// Writes the text of a secret, for the one type that hands it on.
+fn serialize_secret<S: Serializer>(secret: &SecretString, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(secret.expose_secret())
 }
 
 /// JWT bearer authentication. A server or a route that has this value requires a valid token.
@@ -51,9 +56,7 @@ impl JwtConfig {
     #[must_use]
     pub fn from_secret(secret: impl Into<SecretString>) -> Self {
         Self {
-            key: Some(JwtKeySource::Secret {
-                secret: secret.into().into_plain(),
-            }),
+            key: Some(JwtKeySource::Secret { secret: secret.into() }),
             ..Self::default()
         }
     }
@@ -195,7 +198,7 @@ impl JwtAlgorithm {
 ///
 /// Unlike [`JwtConfig`], this type does serialize the secret: the language bindings move the key
 /// into the core as JSON. `Debug` redacts it.
-// ~keep `secret` is a `String` because alef 1.0.3 serializes a data enum through the core type, which a type without `Serialize` breaks.
+// ~keep The bindings serialize this enum through the core type, and `SecretString` has no `Serialize`, so the field names `serialize_secret`.
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
@@ -203,8 +206,9 @@ pub enum JwtKeySource {
     /// A secret that the issuer and the server share, for HS256, HS384 and HS512
     Secret {
         /// The secret, at least 32 bytes
+        #[serde(serialize_with = "serialize_secret")]
         #[cfg_attr(alef, alef(sensitive))]
-        secret: String,
+        secret: SecretString,
     },
     /// The public key of the issuer in PEM format, for the RS, PS and ES algorithms and `EdDSA`
     PublicKeyPem {
@@ -236,8 +240,7 @@ impl<'de> Deserialize<'de> for JwtKeySource {
         )]
         enum Fields {
             Secret {
-                #[serde(deserialize_with = "deserialize_plain")]
-                secret: String,
+                secret: SecretString,
             },
             PublicKeyPem {
                 pem: String,
@@ -403,11 +406,20 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_secret_serializes_for_the_bindings() {
+        let source = JwtKeySource::Secret { secret: MARKER.into() };
+        assert_eq!(
+            serde_json::to_value(source).unwrap(),
+            json!({ "type": "secret", "secret": MARKER })
+        );
+    }
+
+    #[test]
     fn jwt_config_deserializes_with_defaults() {
         let config: JwtConfig =
             serde_json::from_value(json!({ "key": { "type": "secret", "secret": "s3cr3t" } })).unwrap();
         assert_eq!(config.algorithm, JwtAlgorithm::Hs256);
-        assert!(matches!(config.key, Some(JwtKeySource::Secret { secret }) if secret == "s3cr3t"));
+        assert!(matches!(config.key, Some(JwtKeySource::Secret { secret }) if secret.expose_secret() == "s3cr3t"));
         assert!(config.audience.is_empty());
         assert!(config.issuer.is_none());
         assert_eq!(config.leeway_secs, 0);
