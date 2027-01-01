@@ -108,12 +108,12 @@ fn request_for(route: &ToolRoute, carrier: &Parts, mapped: ToolRequest) -> Resul
         .iter()
         .map(|(name, value)| format!("{}={}", urlencoding::encode(name), urlencoding::encode(value)))
         .collect();
-    let carried = carrier.uri.query().unwrap_or_default().split('&').filter(|pair| {
+    let credential_pairs = carrier.uri.query().unwrap_or_default().split('&').filter(|pair| {
         let name = pair.split('=').next().unwrap_or_default();
         let name = urlencoding::decode(name).unwrap_or_default();
         route.credential_query.iter().any(|credential| *credential == name)
     });
-    query.extend(carried.map(str::to_owned));
+    query.extend(credential_pairs.map(str::to_owned));
     if !query.is_empty() {
         target.push('?');
         target.push_str(&query.join("&"));

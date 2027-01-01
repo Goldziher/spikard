@@ -1068,6 +1068,7 @@ impl core::marker::StructuralPartialEq for spikard_core::tool::ToolError
 pub struct spikard_core::tool::RouteTool
 impl spikard_core::tool::RouteTool
 pub const fn spikard_core::tool::RouteTool::definition(&self) -> &spikard_core::tool::ToolDefinition
+pub fn spikard_core::tool::RouteTool::for_route(&spikard_core::router::Route, core::option::Option<&spikard_core::security::ApiKeyConfig>) -> core::result::Result<core::option::Option<Self>, spikard_core::tool::ToolError>
 pub fn spikard_core::tool::RouteTool::from_route(&spikard_core::router::Route, &spikard_core::tool::ToolInfo, &[&str], &[&str]) -> core::result::Result<Self, spikard_core::tool::ToolError>
 pub fn spikard_core::tool::RouteTool::map_arguments(&self, core::option::Option<serde_json::value::Value>) -> core::result::Result<spikard_core::tool::ToolRequest, alloc::vec::Vec<spikard_core::problem::ProblemFieldError>>
 pub fn spikard_core::tool::RouteTool::wrap_output(&self, serde_json::value::Value) -> serde_json::value::Value
@@ -2151,6 +2152,7 @@ pub fn spikard_core::http::RouteMetadata::deserialize<__D>(__D) -> core::result:
 pub struct spikard_core::RouteTool
 impl spikard_core::tool::RouteTool
 pub const fn spikard_core::tool::RouteTool::definition(&self) -> &spikard_core::tool::ToolDefinition
+pub fn spikard_core::tool::RouteTool::for_route(&spikard_core::router::Route, core::option::Option<&spikard_core::security::ApiKeyConfig>) -> core::result::Result<core::option::Option<Self>, spikard_core::tool::ToolError>
 pub fn spikard_core::tool::RouteTool::from_route(&spikard_core::router::Route, &spikard_core::tool::ToolInfo, &[&str], &[&str]) -> core::result::Result<Self, spikard_core::tool::ToolError>
 pub fn spikard_core::tool::RouteTool::map_arguments(&self, core::option::Option<serde_json::value::Value>) -> core::result::Result<spikard_core::tool::ToolRequest, alloc::vec::Vec<spikard_core::problem::ProblemFieldError>>
 pub fn spikard_core::tool::RouteTool::wrap_output(&self, serde_json::value::Value) -> serde_json::value::Value

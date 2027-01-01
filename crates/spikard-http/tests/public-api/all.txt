@@ -310,6 +310,7 @@ pub spikard_http::config::ServerConfig::jwt_auth: core::option::Option<spikard_c
 pub spikard_http::config::ServerConfig::lifecycle_hooks: core::option::Option<alloc::rcs::arc::Arc<spikard_core::lifecycle::LifecycleHooks>>
 pub spikard_http::config::ServerConfig::max_body_size: core::option::Option<usize>
 pub spikard_http::config::ServerConfig::max_connections: core::option::Option<u32>
+pub spikard_http::config::ServerConfig::mcp: core::option::Option<spikard_http::mcp::McpConfig>
 pub spikard_http::config::ServerConfig::multipart: spikard_core::http::MultipartConfig
 pub spikard_http::config::ServerConfig::openapi: core::option::Option<spikard_http::openapi::OpenApiConfig>
 pub spikard_http::config::ServerConfig::port: u16
@@ -361,6 +362,7 @@ pub fn spikard_http::ServerConfigBuilder::jwt_auth(self, core::option::Option<sp
 pub fn spikard_http::ServerConfigBuilder::lifecycle_hooks(self, core::option::Option<alloc::rcs::arc::Arc<spikard_core::lifecycle::LifecycleHooks>>) -> Self
 pub fn spikard_http::ServerConfigBuilder::max_body_size(self, core::option::Option<usize>) -> Self
 pub fn spikard_http::ServerConfigBuilder::max_connections(self, u32) -> Self
+pub fn spikard_http::ServerConfigBuilder::mcp(self, core::option::Option<spikard_http::mcp::McpConfig>) -> Self
 pub fn spikard_http::ServerConfigBuilder::multipart(self, spikard_core::http::MultipartConfig) -> Self
 pub fn spikard_http::ServerConfigBuilder::no_header_read_timeout(self) -> Self
 pub fn spikard_http::ServerConfigBuilder::no_response_headers_timeout(self) -> Self
@@ -833,6 +835,21 @@ pub use spikard_http::lifecycle::error_hook = spikard_core::lifecycle::error_hoo
 pub use spikard_http::lifecycle::request_hook = spikard_core::lifecycle::request_hook
 pub use spikard_http::lifecycle::response_hook = spikard_core::lifecycle::response_hook
 pub mod spikard_http::mcp
+pub struct spikard_http::mcp::McpConfig
+pub spikard_http::mcp::McpConfig::enabled: bool
+pub spikard_http::mcp::McpConfig::endpoint_path: alloc::string::String
+pub spikard_http::mcp::McpConfig::server_name: alloc::string::String
+pub spikard_http::mcp::McpConfig::server_version: alloc::string::String
+impl core::clone::Clone for spikard_http::mcp::McpConfig
+pub fn spikard_http::mcp::McpConfig::clone(&self) -> Self
+impl core::default::Default for spikard_http::mcp::McpConfig
+pub fn spikard_http::mcp::McpConfig::default() -> Self
+impl core::fmt::Debug for spikard_http::mcp::McpConfig
+pub fn spikard_http::mcp::McpConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for spikard_http::mcp::McpConfig
+pub fn spikard_http::mcp::McpConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::mcp::McpConfig where spikard_http::mcp::McpConfig: core::default::Default
+pub fn spikard_http::mcp::McpConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub const spikard_http::mcp::PROTOCOL_REVISION: &str
 pub mod spikard_http::openapi
 pub mod spikard_http::openapi::parameter_extraction
@@ -2169,6 +2186,21 @@ impl serde_core::ser::Serialize for spikard_http::openapi::LicenseInfo
 pub fn spikard_http::openapi::LicenseInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::openapi::LicenseInfo
 pub fn spikard_http::openapi::LicenseInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct spikard_http::McpConfig
+pub spikard_http::McpConfig::enabled: bool
+pub spikard_http::McpConfig::endpoint_path: alloc::string::String
+pub spikard_http::McpConfig::server_name: alloc::string::String
+pub spikard_http::McpConfig::server_version: alloc::string::String
+impl core::clone::Clone for spikard_http::mcp::McpConfig
+pub fn spikard_http::mcp::McpConfig::clone(&self) -> Self
+impl core::default::Default for spikard_http::mcp::McpConfig
+pub fn spikard_http::mcp::McpConfig::default() -> Self
+impl core::fmt::Debug for spikard_http::mcp::McpConfig
+pub fn spikard_http::mcp::McpConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for spikard_http::mcp::McpConfig
+pub fn spikard_http::mcp::McpConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for spikard_http::mcp::McpConfig where spikard_http::mcp::McpConfig: core::default::Default
+pub fn spikard_http::mcp::McpConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct spikard_http::OpenApiConfig
 pub spikard_http::OpenApiConfig::contact: core::option::Option<spikard_http::openapi::ContactInfo>
 pub spikard_http::OpenApiConfig::description: core::option::Option<alloc::string::String>
@@ -2340,6 +2372,7 @@ pub spikard_http::ServerConfig::jwt_auth: core::option::Option<spikard_core::sec
 pub spikard_http::ServerConfig::lifecycle_hooks: core::option::Option<alloc::rcs::arc::Arc<spikard_core::lifecycle::LifecycleHooks>>
 pub spikard_http::ServerConfig::max_body_size: core::option::Option<usize>
 pub spikard_http::ServerConfig::max_connections: core::option::Option<u32>
+pub spikard_http::ServerConfig::mcp: core::option::Option<spikard_http::mcp::McpConfig>
 pub spikard_http::ServerConfig::multipart: spikard_core::http::MultipartConfig
 pub spikard_http::ServerConfig::openapi: core::option::Option<spikard_http::openapi::OpenApiConfig>
 pub spikard_http::ServerConfig::port: u16
@@ -2391,6 +2424,7 @@ pub fn spikard_http::ServerConfigBuilder::jwt_auth(self, core::option::Option<sp
 pub fn spikard_http::ServerConfigBuilder::lifecycle_hooks(self, core::option::Option<alloc::rcs::arc::Arc<spikard_core::lifecycle::LifecycleHooks>>) -> Self
 pub fn spikard_http::ServerConfigBuilder::max_body_size(self, core::option::Option<usize>) -> Self
 pub fn spikard_http::ServerConfigBuilder::max_connections(self, u32) -> Self
+pub fn spikard_http::ServerConfigBuilder::mcp(self, core::option::Option<spikard_http::mcp::McpConfig>) -> Self
 pub fn spikard_http::ServerConfigBuilder::multipart(self, spikard_core::http::MultipartConfig) -> Self
 pub fn spikard_http::ServerConfigBuilder::no_header_read_timeout(self) -> Self
 pub fn spikard_http::ServerConfigBuilder::no_response_headers_timeout(self) -> Self
