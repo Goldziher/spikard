@@ -16,6 +16,8 @@
 //! The server, health, telemetry, SSE, WebSocket, background task and testing modules are left out only when the
 //! target is `wasm32`.
 
+#![warn(missing_docs)]
+
 pub mod asyncapi;
 pub mod auth;
 #[cfg(not(target_arch = "wasm32"))]

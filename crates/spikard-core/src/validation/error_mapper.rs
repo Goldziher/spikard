@@ -10,21 +10,45 @@ use serde_json::Value;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum ErrorCondition {
     /// String length is below minimum
-    StringTooShort { min_length: Option<u64> },
+    StringTooShort {
+        /// The smallest length allowed, when known
+        min_length: Option<u64>,
+    },
     /// String length exceeds maximum
-    StringTooLong { max_length: Option<u64> },
+    StringTooLong {
+        /// The largest length allowed, when known
+        max_length: Option<u64>,
+    },
     /// Number is not greater than exclusive minimum
-    GreaterThan { value: Option<i64> },
+    GreaterThan {
+        /// The exclusive lower bound, when known
+        value: Option<i64>,
+    },
     /// Number is not greater than or equal to minimum
-    GreaterThanEqual { value: Option<i64> },
+    GreaterThanEqual {
+        /// The inclusive lower bound, when known
+        value: Option<i64>,
+    },
     /// Number is not less than exclusive maximum
-    LessThan { value: Option<i64> },
+    LessThan {
+        /// The exclusive upper bound, when known
+        value: Option<i64>,
+    },
     /// Number is not less than or equal to maximum
-    LessThanEqual { value: Option<i64> },
+    LessThanEqual {
+        /// The inclusive upper bound, when known
+        value: Option<i64>,
+    },
     /// Value is not one of allowed enum values
-    Enum { values: Option<Vec<String>> },
+    Enum {
+        /// The allowed values, when known
+        values: Option<Vec<String>>,
+    },
     /// String does not match pattern
-    StringPatternMismatch { pattern: Option<String> },
+    StringPatternMismatch {
+        /// The pattern that did not match, when known
+        pattern: Option<String>,
+    },
     /// Email format validation failed
     EmailFormat,
     /// UUID format validation failed
@@ -36,13 +60,22 @@ pub enum ErrorCondition {
     /// Other format validation failed
     FormatError,
     /// Type mismatch
-    TypeMismatch { expected_type: String },
+    TypeMismatch {
+        /// The type that the schema requires
+        expected_type: String,
+    },
     /// Required field is missing
     Missing,
     /// Additional properties not allowed
-    AdditionalProperties { field: String },
+    AdditionalProperties {
+        /// The name of the property that is not allowed
+        field: String,
+    },
     /// Array has too few items
-    TooFewItems { min_items: Option<usize> },
+    TooFewItems {
+        /// The smallest number of items allowed, when known
+        min_items: Option<usize>,
+    },
     /// Array has too many items
     TooManyItems,
     /// Fallback for unmapped errors

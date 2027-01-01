@@ -363,12 +363,12 @@ sealed class AppError with _$AppError {
   const factory AppError.decode({required String field0}) = AppError_Decode;
 }
 
-/// AsyncAPI HTTP endpoint configuration
+/// `AsyncAPI` HTTP endpoint configuration
 class AsyncApiConfig {
   /// Serve GET /asyncapi.json (default: false)
   final bool enabled;
 
-  /// Pre-registered AsyncAPI spec to serve from GET /asyncapi.json
+  /// Pre-registered `AsyncAPI` spec to serve from GET /asyncapi.json
   final String? spec;
 
   /// Also serve POST /asyncapi/parse and POST /asyncapi/validate (default: false)
@@ -447,8 +447,12 @@ class AuthorizationConfig {
           requireAll == other.requireAll;
 }
 
+/// What the log records about a background job
 class BackgroundJobMetadata {
+  /// Name of the job
   final String name;
+
+  /// Identifier of the request that queued the job
   final String? requestId;
 
   const BackgroundJobMetadata({required this.name, this.requestId});
@@ -482,6 +486,8 @@ class BackgroundTaskConfig {
 
   /// Tasks that run at the same time, at least 1
   final PlatformInt64 maxConcurrentTasks;
+
+  /// Seconds that the queued and running tasks have to finish when the server stops
   final BigInt drainTimeoutSecs;
 
   const BackgroundTaskConfig({
@@ -577,11 +583,22 @@ class ContactInfo {
 
 /// CORS configuration for a route
 class CorsConfig {
+  /// Origins that may make cross-origin requests. `*` allows every origin
   final List<String> allowedOrigins;
+
+  /// Methods that a cross-origin request may use. `*` allows every method
   final List<String> allowedMethods;
+
+  /// Request headers that a cross-origin request may send
   final List<String> allowedHeaders;
+
+  /// Response headers that the client script may read
   final List<String>? exposeHeaders;
+
+  /// Seconds that a client may cache the answer to a preflight request
   final PlatformInt64? maxAge;
+
+  /// Whether a cross-origin request may carry credentials, such as cookies
   final bool? allowCredentials;
 
   const CorsConfig({
@@ -972,9 +989,9 @@ class JsonRpcConfig {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use spikard_core::router::JsonRpcMethodInfo;
+/// ```
 /// use serde_json::json;
+/// use spikard_core::router::JsonRpcMethodInfo;
 ///
 /// let rpc_info = JsonRpcMethodInfo {
 ///     method_name: "user.create".to_string(),
@@ -1198,10 +1215,19 @@ class LicenseInfo {
 /// up within one specific phase's registered hooks, not across all five, so a hook registered
 /// for `on_response` can never be silently picked up by a route asking for `on_request`.
 enum LifecycleHookPhase {
+  /// When a request arrives
   onRequest,
+
+  /// Before the request is validated
   preValidation,
+
+  /// Before the handler runs
   preHandler,
+
+  /// After the handler returned a response
   onResponse,
+
+  /// When the request failed
   onError,
 }
 
@@ -1313,7 +1339,34 @@ class LifecycleHooksConfig {
 }
 
 /// HTTP method
-enum Method { get_, post, put, patch, delete, head, options, connect, trace }
+enum Method {
+  /// `GET`
+  get_,
+
+  /// `POST`
+  post,
+
+  /// `PUT`
+  put,
+
+  /// `PATCH`
+  patch,
+
+  /// `DELETE`
+  delete,
+
+  /// `HEAD`
+  head,
+
+  /// `OPTIONS`
+  options,
+
+  /// `CONNECT`
+  connect,
+
+  /// `TRACE`
+  trace,
+}
 
 /// Limits for `multipart/form-data` bodies.
 ///
@@ -1359,9 +1412,9 @@ class MultipartConfig {
           maxFilenameLength == other.maxFilenameLength;
 }
 
-/// OpenAPI configuration
+/// `OpenAPI` configuration
 class OpenApiConfig {
-  /// Enable OpenAPI generation (default: false for zero overhead)
+  /// Enable `OpenAPI` generation (default: false for zero overhead)
   final bool enabled;
 
   /// API title
@@ -1379,7 +1432,7 @@ class OpenApiConfig {
   /// Path to serve Redoc (default: "/redoc")
   final String redocPath;
 
-  /// Path to serve OpenAPI JSON spec (default: "/openapi.json")
+  /// Path to serve `OpenAPI` JSON spec (default: "/openapi.json")
   final String openapiJsonPath;
 
   /// Contact information
@@ -1442,11 +1495,22 @@ class OpenApiConfig {
 
 /// Full parse result returned by `POST /asyncapi/parse`
 class ParseResult {
+  /// Version of the `AsyncAPI` specification that the document declares
   final String specVersion;
+
+  /// Title of the API
   final String title;
+
+  /// Version of the API
   final String apiVersion;
+
+  /// Channels of the document
   final List<ParsedChannel> channels;
+
+  /// Operations of the document
   final List<ParsedOperation> operations;
+
+  /// Messages of the document
   final List<ParsedMessage> messages;
 
   const ParseResult({
@@ -1480,7 +1544,7 @@ class ParseResult {
           messages == other.messages;
 }
 
-/// A single channel extracted from an AsyncAPI spec
+/// A single channel extracted from an `AsyncAPI` spec
 class ParsedChannel {
   /// Channel key from the spec (e.g. "chat/messages")
   final String name;
@@ -1538,7 +1602,7 @@ class ParsedMessage {
           schema == other.schema;
 }
 
-/// A single operation extracted from an AsyncAPI spec
+/// A single operation extracted from an `AsyncAPI` spec
 class ParsedOperation {
   /// Operation name
   final String name;
@@ -2075,12 +2139,21 @@ class SecurityHeadersConfig {
 sealed class SecuritySchemeInfo with _$SecuritySchemeInfo {
   const SecuritySchemeInfo._();
 
+  /// HTTP authentication, such as a bearer token
   const factory SecuritySchemeInfo.http({
+    /// The HTTP authentication scheme, such as `bearer`
     required String scheme,
+
+    /// Format of the bearer token, such as `JWT`
     String? bearerFormat,
   }) = SecuritySchemeInfo_Http;
+
+  /// A key that the client sends with each request
   const factory SecuritySchemeInfo.apiKey({
+    /// Where the key is: `header`, `query` or `cookie`
     required String location,
+
+    /// Name of the header, query parameter or cookie
     required String name,
   }) = SecuritySchemeInfo_ApiKey;
 }
@@ -2189,10 +2262,10 @@ class ServerConfig {
   /// Stop the server on SIGINT and SIGTERM (default: true). Turn it off when the application handles signals itself
   final bool handleSignals;
 
-  /// AsyncAPI HTTP endpoint configuration
+  /// `AsyncAPI` HTTP endpoint configuration
   final AsyncApiConfig? asyncapi;
 
-  /// OpenAPI documentation configuration
+  /// `OpenAPI` documentation configuration
   final OpenApiConfig? openapi;
 
   /// JSON-RPC configuration
