@@ -264,6 +264,7 @@ impl Extension for HttpExtension {
             Language::Python => emit::pyo3::transform(api, files)?,
             Language::Node => {
                 emit::service_api::take_over(api, Language::Node, files)?;
+                emit::napi::add_stream_glue(api, files);
                 emit::panics::remove_from_node(files)?;
             }
             Language::Ruby => {
@@ -333,6 +334,9 @@ const PYTHON_INIT_ADDITIONS: &[&str] = &[
     "from .app import App  # noqa: F811",
     "from .params import Body, Cookie, Header, Path, Query",
     "from ._internal.converters import register_decoder",
+    // Also replaces the `TestClient` of the extension module, which nothing can construct. ~keep
+    "from .streams import SseContext, SseEvent, TestClient, WebSocket, WebSocketDisconnect  # noqa: F811",
+    "__all__ += [\"SseContext\", \"SseEvent\", \"WebSocket\", \"WebSocketDisconnect\"]",
     "from .problem_codes import ProblemCode",
     "__all__ += [\"Body\", \"Cookie\", \"Header\", \"Path\", \"ProblemCode\", \"Query\", \"register_decoder\"]",
     "__all__.remove(\"Method\")",

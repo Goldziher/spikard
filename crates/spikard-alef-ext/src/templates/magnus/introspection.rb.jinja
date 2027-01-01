@@ -59,7 +59,12 @@ module Spikard
     def self.derive_json_schema(body_type)
       return nil unless dry_struct?(body_type)
 
-      attributes = body_type.schema.to_a
+      struct_schema(body_type)
+    end
+
+    # The object schema of the attributes of a Dry::Struct class.
+    def self.struct_schema(struct)
+      attributes = struct.schema.to_a
 
       {
         "type" => "object",
@@ -71,7 +76,7 @@ module Spikard
     # The schema of one attribute: a nested struct has the schema of its own attributes, and an optional
     # type or a union allows each of its types.
     def self.attribute_schema(dry_type)
-      return derive_json_schema(dry_type) if dry_struct?(dry_type)
+      return struct_schema(dry_type) if dry_struct?(dry_type)
 
       if dry_type.respond_to?(:left) && dry_type.respond_to?(:right)
         return { "anyOf" => [attribute_schema(dry_type.left), attribute_schema(dry_type.right)] }

@@ -5,19 +5,27 @@
  * `@spikard/node/service` has the low-level API.
  */
 
-export { App } from "./app";
+export { App, TestClient } from "./app";
 export { ProblemCode, problemCodeDetails } from "./problem-code";
 export type {
   BodylessRouteOptions,
   BodyMethod,
+  ConnectionContext,
   Handler,
   Method,
   PathParams,
   QueryParams,
   RouteMiddleware,
   RouteOptions,
+  SseContext,
+  SseEvent,
+  SseEventInput,
+  SseOptions,
+  TestEventStream,
+  TestWebSocket,
   TypedRequest,
   TypedResponse,
+  WebSocketConnection,
 } from "./app";
 export {
 {% for name in values %}

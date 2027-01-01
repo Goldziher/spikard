@@ -108,7 +108,6 @@ pub(super) const MSGSPEC: Profile = Profile {
         ],
         reserved_types: &[],
         reserved_functions: &["app", "api_handlers"],
-        is_available: false,
         has_request: true,
         has_push: true,
     },
