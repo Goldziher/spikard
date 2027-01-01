@@ -29,7 +29,7 @@ const RESOURCE_EXHAUSTED_RETRY_AFTER: Duration = Duration::from_secs(1);
 
 /// The gRPC services of an application, for the layers of `stack.rs`.
 #[derive(Clone)]
-pub(crate) struct GrpcServices {
+pub struct GrpcServices {
     registry: Arc<GrpcRegistry>,
     /// The settings of each service, by its name
     configs: Arc<HashMap<String, Arc<GrpcConfig>>>,
@@ -116,7 +116,7 @@ struct CallStatus(Status);
 ///
 /// Whatever a later step answers, the client receives a gRPC response. A failure has HTTP 200 and only a status. One that
 /// comes after the headers, such as a stream that falls silent, has its status in the trailers.
-pub(crate) async fn mark_call(mut request: Request<Body>, next: Next) -> Response<Body> {
+pub async fn mark_call(mut request: Request<Body>, next: Next) -> Response<Body> {
     if !is_grpc(request.headers()) {
         return next.run(request).await;
     }
@@ -204,11 +204,7 @@ fn record_trailers(response: Response<Body>, span: Span) -> Response<Body> {
 }
 
 /// Answer a request that [`mark_call`] recognized. It runs inside steps 1 to 8, in place of the matched route.
-pub(crate) async fn dispatch(
-    State(services): State<GrpcServices>,
-    request: Request<Body>,
-    next: Next,
-) -> Response<Body> {
+pub async fn dispatch(State(services): State<GrpcServices>, request: Request<Body>, next: Next) -> Response<Body> {
     if request.extensions().get::<GrpcCall>().is_none() {
         return next.run(request).await;
     }
@@ -240,7 +236,7 @@ pub(crate) async fn dispatch(
 
 /// A gRPC call that failed before its response started.
 #[derive(Debug)]
-pub(crate) struct GrpcFailure {
+pub struct GrpcFailure {
     /// What the hooks and the logs of the server see
     http: StatusCode,
     /// What the client receives
@@ -317,7 +313,7 @@ fn grpc_status_to_http(code: Code) -> StatusCode {
 /// # Errors
 ///
 /// Returns the failure of a call whose response has not started. A later one is in the trailers of the response.
-pub(crate) async fn route_grpc_request(
+pub async fn route_grpc_request(
     registry: Arc<GrpcRegistry>,
     config: &GrpcConfig,
     request: Request<Body>,
@@ -1327,7 +1323,11 @@ mod tests {
 
         let mut frame = Vec::new();
         frame.push(0x01);
-        frame.extend_from_slice(&(compressed_payload.len() as u32).to_be_bytes());
+        frame.extend_from_slice(
+            &u32::try_from(compressed_payload.len())
+                .expect("a short frame")
+                .to_be_bytes(),
+        );
         frame.extend_from_slice(&compressed_payload);
 
         let request = Request::builder()
@@ -1386,7 +1386,11 @@ mod tests {
 
         let mut frame = Vec::new();
         frame.push(0x01);
-        frame.extend_from_slice(&(compressed_payload.len() as u32).to_be_bytes());
+        frame.extend_from_slice(
+            &u32::try_from(compressed_payload.len())
+                .expect("a short frame")
+                .to_be_bytes(),
+        );
         frame.extend_from_slice(&compressed_payload);
 
         let request = Request::builder()

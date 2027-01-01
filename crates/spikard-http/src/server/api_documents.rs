@@ -17,7 +17,7 @@ use std::sync::Arc;
 const OPENRPC_PATH: &str = "/openrpc.json";
 
 /// An endpoint for one method of one path.
-pub(crate) struct DocumentEndpoint {
+pub struct DocumentEndpoint {
     pub(crate) method: Method,
     pub(crate) template: String,
     pub(crate) service: MethodRouter,
@@ -46,7 +46,7 @@ impl DocumentEndpoint {
 /// # Errors
 ///
 /// Returns [`BuildError::Documentation`] when the document cannot be generated.
-pub(crate) fn openapi(
+pub fn openapi(
     openapi: &OpenApiConfig,
     routes: &[RouteMetadata],
     config: &ServerConfig,
@@ -70,7 +70,7 @@ pub(crate) fn openapi(
 }
 
 /// The registered `AsyncAPI` document, and the development endpoints if they are enabled.
-pub(crate) fn asyncapi(config: &AsyncApiConfig) -> Vec<DocumentEndpoint> {
+pub fn asyncapi(config: &AsyncApiConfig) -> Vec<DocumentEndpoint> {
     let state = AsyncApiState {
         registered_spec: config.spec.clone().map(Arc::new),
     };
@@ -88,7 +88,7 @@ pub(crate) fn asyncapi(config: &AsyncApiConfig) -> Vec<DocumentEndpoint> {
 }
 
 /// The `OpenRPC` document.
-pub(crate) fn openrpc(document: &Value) -> DocumentEndpoint {
+pub fn openrpc(document: &Value) -> DocumentEndpoint {
     DocumentEndpoint::get(OPENRPC_PATH, json(document.to_string().into()))
 }
 
@@ -100,7 +100,7 @@ pub(crate) fn openrpc(document: &Value) -> DocumentEndpoint {
 /// # Errors
 ///
 /// Returns [`BuildError::Documentation`] when two routes supply different documents.
-pub(crate) fn supplied_openrpc<'a>(routes: impl Iterator<Item = &'a Route>) -> Result<Option<Value>, BuildError> {
+pub fn supplied_openrpc<'a>(routes: impl Iterator<Item = &'a Route>) -> Result<Option<Value>, BuildError> {
     let mut supplied: Option<(&str, &Value)> = None;
     for route in routes {
         let Some(document) = &route.openrpc_spec else {

@@ -128,6 +128,7 @@ struct RouteOptions {
 
 impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
     /// Describe a route. [`RouterBuilder::build`](crate::RouterBuilder::build) checks the path.
+    #[must_use]
     pub fn new(path: impl Into<String>, factory: F) -> Self {
         Self {
             path: path.into(),

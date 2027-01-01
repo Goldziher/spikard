@@ -31,7 +31,7 @@ use http_body::Body as _;
 ///
 /// Returns [`Error::MalformedBody`], [`Error::ContentLengthMismatch`], [`Error::PayloadTooLarge`],
 /// [`Error::UnsupportedMediaType`], [`Error::BadRequest`] or [`Error::Rejected`].
-pub(crate) async fn read(runtime: &RouteRuntime, mut request: RequestData, body: Body) -> Result<RequestData, Error> {
+pub async fn read(runtime: &RouteRuntime, mut request: RequestData, body: Body) -> Result<RequestData, Error> {
     runtime.probe.record(super::layers::Step::BodyRead);
 
     let expects_body = matches!(*request.method(), Method::POST | Method::PUT | Method::PATCH);

@@ -1,7 +1,5 @@
 //! A handler sends when it wants to, knows the request of its connection, and is not shared with another one.
 
-#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
-
 #[path = "common/raw_http.rs"]
 #[allow(dead_code, reason = "no test here repeats a request")]
 mod raw_http;
@@ -141,6 +139,7 @@ impl WebSocketHandler for Describe {
 }
 
 #[tokio::test]
+#[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 async fn reads_path_param_and_header_from_context() {
     let route = WebSocketRoute::new("/rooms/{room}", |context: WebSocketContext| async {
         Ok(Describe(context))
@@ -176,6 +175,7 @@ async fn reads_path_param_and_header_from_context() {
 }
 
 #[tokio::test]
+#[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 async fn factory_error_is_a_problem_response_before_upgrade() {
     let route = WebSocketRoute::new("/rooms/{room}", |context: WebSocketContext| async move {
         match context.request().path_params().get("room").map(String::as_str) {

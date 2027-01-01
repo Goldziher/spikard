@@ -43,7 +43,7 @@ use tracing::Instrument;
 ///
 /// A path parameter that is not valid UTF-8 gets 400 before any hook runs. The `on_error` hooks receive the request as
 /// the `on_request` hooks left it, without the body and the claims.
-pub(crate) async fn run(State(state): State<LayerState>, request: Request, next: Next) -> Response {
+pub async fn run(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::OnRequest);
     let policy = state.policy_of(request.extensions());
     let hooks = Arc::clone(&policy.hooks);
@@ -239,7 +239,7 @@ fn failure_of(response: &Response) -> Option<Arc<Error>> {
 
 /// Whether an error is a failure for the hooks. A 404 or 405 without a route, and a 4xx that the handler returned, are
 /// answers.
-pub(crate) fn is_failure(error: &Error) -> bool {
+pub fn is_failure(error: &Error) -> bool {
     match error {
         Error::RouteNotFound | Error::MethodNotAllowed { .. } => false,
         Error::HandlerStatus(status) => !status.is_client_error(),

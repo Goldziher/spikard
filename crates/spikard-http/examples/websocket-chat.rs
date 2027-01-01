@@ -1,11 +1,10 @@
-#![allow(clippy::pedantic, clippy::nursery, clippy::all)]
 //! WebSocket Chat Server Example
 //!
 //! Demonstrates WebSocket support in Spikard matching the AsyncAPI chat specification.
 //! Every client of this server gets the messages of all clients. There are three message types:
 //! - message: User sends a chat message
-//! - userJoined: User joins the chat
-//! - userLeft: User leaves the chat
+//! - `userJoined`: User joins the chat
+//! - `userLeft`: User leaves the chat
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -22,10 +21,9 @@ const ROOM_BUFFER: usize = 64;
 /// Chat message types matching AsyncAPI specification
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
-#[allow(clippy::enum_variant_names)]
 enum ChatMessage {
     #[serde(rename = "message")]
-    ChatMessage {
+    Message {
         user: String,
         text: String,
         timestamp: String,
@@ -62,7 +60,7 @@ impl WebSocketHandler for ChatHandler {
                             return;
                         }
                     }
-                    Err(broadcast::error::RecvError::Lagged(missed)) => warn!("The client missed {} messages", missed),
+                    Err(broadcast::error::RecvError::Lagged(missed)) => warn!("The client missed {missed} messages"),
                     Err(broadcast::error::RecvError::Closed) => return,
                 }
             }
@@ -74,20 +72,20 @@ impl WebSocketHandler for ChatHandler {
         match message.json::<ChatMessage>() {
             Ok(message) => {
                 match &message {
-                    ChatMessage::ChatMessage { user, .. } => info!("Chat message from {}", user),
-                    ChatMessage::UserJoined { user, .. } => info!("User joined: {}", user),
-                    ChatMessage::UserLeft { user, .. } => info!("User left: {}", user),
+                    ChatMessage::Message { user, .. } => info!("Chat message from {user}"),
+                    ChatMessage::UserJoined { user, .. } => info!("User joined: {user}"),
+                    ChatMessage::UserLeft { user, .. } => info!("User left: {user}"),
                 }
                 // This client subscribed to the room too, unless its own task has ended.
                 let _ = self.room.send(message);
                 Ok(())
             }
             Err(error) => {
-                warn!("Failed to parse chat message: {}", error);
+                warn!("Failed to parse chat message: {error}");
                 socket
                     .send_json(&json!({
                         "type": "error",
-                        "message": format!("Invalid message format: {}", error)
+                        "message": format!("Invalid message format: {error}")
                     }))
                     .await
                     .map_err(Error::internal)
@@ -97,9 +95,8 @@ impl WebSocketHandler for ChatHandler {
 
     async fn on_close(&mut self, reason: CloseReason) {
         info!(
-            "Client {} disconnected from chat: {:?}",
-            self.context.connection_id(),
-            reason
+            "Client {} disconnected from chat: {reason:?}",
+            self.context.connection_id()
         );
     }
 }

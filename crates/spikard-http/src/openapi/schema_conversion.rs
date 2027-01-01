@@ -3,26 +3,26 @@
 use crate::OpenApiError;
 use utoipa::openapi::{RefOr, Schema};
 
-/// Convert serde_json::Value (JSON Schema) to utoipa Schema
+/// Convert `serde_json::Value` (JSON Schema) to utoipa Schema
 /// OpenAPI 3.1.0 is fully compatible with JSON Schema Draft 2020-12
 ///
 /// # Errors
 ///
 /// Returns [`OpenApiError::UnsupportedSchemaType`] for a `type` that the conversion does not know.
 pub fn json_value_to_schema(value: &serde_json::Value) -> Result<RefOr<Schema>, OpenApiError> {
-    if let Some(type_str) = value.get("type").and_then(|t| t.as_str()) {
+    if let Some(type_str) = value.get("type").and_then(serde_json::Value::as_str) {
         match type_str {
             "object" => {
                 let mut object_schema = utoipa::openapi::ObjectBuilder::new();
 
-                if let Some(properties) = value.get("properties").and_then(|p| p.as_object()) {
+                if let Some(properties) = value.get("properties").and_then(serde_json::Value::as_object) {
                     for (prop_name, prop_schema) in properties {
                         let prop_openapi_schema = json_value_to_schema(prop_schema)?;
                         object_schema = object_schema.property(prop_name, prop_openapi_schema);
                     }
                 }
 
-                if let Some(required) = value.get("required").and_then(|r| r.as_array()) {
+                if let Some(required) = value.get("required").and_then(serde_json::Value::as_array) {
                     for field in required {
                         if let Some(field_name) = field.as_str() {
                             object_schema = object_schema.required(field_name);
@@ -45,7 +45,7 @@ pub fn json_value_to_schema(value: &serde_json::Value) -> Result<RefOr<Schema>, 
             "string" => {
                 let mut schema_type = utoipa::openapi::schema::Type::String;
 
-                if let Some(format) = value.get("format").and_then(|f| f.as_str()) {
+                if let Some(format) = value.get("format").and_then(serde_json::Value::as_str) {
                     match format {
                         "date-time" => schema_type = utoipa::openapi::schema::Type::String,
                         "date" => schema_type = utoipa::openapi::schema::Type::String,
@@ -83,7 +83,7 @@ pub fn json_value_to_schema(value: &serde_json::Value) -> Result<RefOr<Schema>, 
     }
 }
 
-/// Convert JSON Schema to OpenAPI RequestBody
+/// Convert JSON Schema to OpenAPI `RequestBody`
 ///
 /// # Errors
 ///

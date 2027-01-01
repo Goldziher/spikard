@@ -1,7 +1,7 @@
 //! Core test client for Spikard applications
 //!
-//! This module provides a language-agnostic TestClient that can be wrapped by
-//! language bindings (PyO3, napi-rs, magnus) to provide Pythonic, JavaScripty, and
+//! This module provides a language-agnostic `TestClient` that can be wrapped by
+//! language bindings (`PyO3`, napi-rs, magnus) to provide Pythonic, `JavaScripty`, and
 //! Ruby-like APIs respectively.
 //!
 //! The core client handles all HTTP method dispatch, query params, header management,
@@ -46,7 +46,7 @@ pub struct GraphQLSubscriptionSnapshot {
 
 /// Core test client for making HTTP requests to a Spikard application.
 ///
-/// This struct wraps axum-test's TestServer and provides a language-agnostic
+/// This struct wraps axum-test's `TestServer` and provides a language-agnostic
 /// interface for making HTTP requests, sending WebSocket connections, and
 /// handling Server-Sent Events. Language bindings wrap this to provide
 /// native API surfaces.
@@ -74,6 +74,11 @@ impl TestClient {
     }
 
     /// Get or initialize the underlying socket-backed test server for WebSocket traffic.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError::Decompression`] when there is no Tokio runtime, the server cannot be created, or
+    /// its lock is poisoned.
     pub fn http_server(&self) -> Result<Arc<TestServer>, SnapshotError> {
         let mut guard = self
             .http_server
@@ -101,6 +106,11 @@ impl TestClient {
     }
 
     /// Make a GET request
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when a header of the request or of the response is not valid, or the response body
+    /// cannot be decoded.
     #[doc(hidden)]
     pub async fn get(
         &self,
@@ -112,7 +122,7 @@ impl TestClient {
         let mut request = self.mock_server.get(&full_path);
 
         if let Some(headers_vec) = headers {
-            request = self.add_headers(request, headers_vec)?;
+            request = add_headers(request, headers_vec)?;
         }
 
         let response = request.await;
@@ -120,6 +130,11 @@ impl TestClient {
     }
 
     /// Make a POST request
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when a header of the request or of the response is not valid, the form fields
+    /// cannot be encoded, or the response body cannot be decoded.
     #[doc(hidden)]
     pub async fn post(
         &self,
@@ -134,7 +149,7 @@ impl TestClient {
         let mut request = self.mock_server.post(&full_path);
 
         if let Some(headers_vec) = headers {
-            request = self.add_headers(request, headers_vec)?;
+            request = add_headers(request, headers_vec)?;
         }
 
         if let Some((form_fields, files)) = multipart {
@@ -158,6 +173,11 @@ impl TestClient {
     }
 
     /// Make a request with a raw body payload.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when a header of the request or of the response is not valid, or the response body
+    /// cannot be decoded.
     #[doc(hidden)]
     pub async fn request_raw(
         &self,
@@ -171,7 +191,7 @@ impl TestClient {
         let mut request = self.mock_server.method(method, &full_path);
 
         if let Some(headers_vec) = headers {
-            request = self.add_headers(request, headers_vec)?;
+            request = add_headers(request, headers_vec)?;
         }
 
         request = request.bytes(body);
@@ -180,6 +200,11 @@ impl TestClient {
     }
 
     /// Make a PUT request
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when a header of the request or of the response is not valid, or the response body
+    /// cannot be decoded.
     #[doc(hidden)]
     pub async fn put(
         &self,
@@ -192,7 +217,7 @@ impl TestClient {
         let mut request = self.mock_server.put(&full_path);
 
         if let Some(headers_vec) = headers {
-            request = self.add_headers(request, headers_vec)?;
+            request = add_headers(request, headers_vec)?;
         }
 
         if let Some(json_value) = json {
@@ -204,6 +229,11 @@ impl TestClient {
     }
 
     /// Make a PATCH request
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when a header of the request or of the response is not valid, or the response body
+    /// cannot be decoded.
     #[doc(hidden)]
     pub async fn patch(
         &self,
@@ -216,7 +246,7 @@ impl TestClient {
         let mut request = self.mock_server.patch(&full_path);
 
         if let Some(headers_vec) = headers {
-            request = self.add_headers(request, headers_vec)?;
+            request = add_headers(request, headers_vec)?;
         }
 
         if let Some(json_value) = json {
@@ -228,6 +258,11 @@ impl TestClient {
     }
 
     /// Make a DELETE request
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when a header of the request or of the response is not valid, or the response body
+    /// cannot be decoded.
     #[doc(hidden)]
     pub async fn delete(
         &self,
@@ -239,7 +274,7 @@ impl TestClient {
         let mut request = self.mock_server.delete(&full_path);
 
         if let Some(headers_vec) = headers {
-            request = self.add_headers(request, headers_vec)?;
+            request = add_headers(request, headers_vec)?;
         }
 
         let response = request.await;
@@ -247,6 +282,11 @@ impl TestClient {
     }
 
     /// Make an OPTIONS request
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when a header of the request or of the response is not valid, or the response body
+    /// cannot be decoded.
     #[doc(hidden)]
     pub async fn options(
         &self,
@@ -258,7 +298,7 @@ impl TestClient {
         let mut request = self.mock_server.method(Method::OPTIONS, &full_path);
 
         if let Some(headers_vec) = headers {
-            request = self.add_headers(request, headers_vec)?;
+            request = add_headers(request, headers_vec)?;
         }
 
         let response = request.await;
@@ -266,6 +306,11 @@ impl TestClient {
     }
 
     /// Make a HEAD request
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when a header of the request or of the response is not valid, or the response body
+    /// cannot be decoded.
     #[doc(hidden)]
     pub async fn head(
         &self,
@@ -277,7 +322,7 @@ impl TestClient {
         let mut request = self.mock_server.method(Method::HEAD, &full_path);
 
         if let Some(headers_vec) = headers {
-            request = self.add_headers(request, headers_vec)?;
+            request = add_headers(request, headers_vec)?;
         }
 
         let response = request.await;
@@ -285,6 +330,11 @@ impl TestClient {
     }
 
     /// Make a TRACE request
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when a header of the request or of the response is not valid, or the response body
+    /// cannot be decoded.
     #[doc(hidden)]
     pub async fn trace(
         &self,
@@ -296,7 +346,7 @@ impl TestClient {
         let mut request = self.mock_server.method(Method::TRACE, &full_path);
 
         if let Some(headers_vec) = headers {
-            request = self.add_headers(request, headers_vec)?;
+            request = add_headers(request, headers_vec)?;
         }
 
         let response = request.await;
@@ -304,6 +354,10 @@ impl TestClient {
     }
 
     /// Send a GraphQL query/mutation to a custom endpoint
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::post`].
     pub async fn graphql_at(
         &self,
         endpoint: &str,
@@ -316,6 +370,10 @@ impl TestClient {
     }
 
     /// Send a GraphQL query/mutation
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::post`].
     pub async fn graphql(
         &self,
         query: &str,
@@ -340,6 +398,10 @@ impl TestClient {
     /// ).await?;
     /// assert_eq!(status, 400); // HTTP parse error
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::post`].
     #[doc(hidden)]
     pub async fn graphql_with_status(
         &self,
@@ -356,6 +418,11 @@ impl TestClient {
     ///
     /// Uses the `graphql-transport-ws` protocol and captures the first `next` payload.
     /// After the first payload is received, this client sends `complete` to unsubscribe.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when the WebSocket upgrade fails, the server rejects or closes the subscription, a
+    /// message is not JSON, or no answer arrives in time.
     pub async fn graphql_subscription_at(
         &self,
         endpoint: &str,
@@ -392,77 +459,11 @@ impl TestClient {
             }))
             .await;
 
-        let mut event = None;
-        let mut errors = Vec::new();
-        let mut complete_received = false;
-
-        for _ in 0..GRAPHQL_WS_MAX_CONTROL_MESSAGES {
-            let message = timeout(
-                GRAPHQL_WS_MESSAGE_TIMEOUT,
-                receive_graphql_protocol_message(&mut websocket),
-            )
-            .await
-            .map_err(|_| {
-                SnapshotError::Decompression("Timed out waiting for GraphQL subscription message".to_string())
-            })??;
-
-            let message_type = message.get("type").and_then(Value::as_str).unwrap_or_default();
-            match message_type {
-                "next"
-                    if message
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .is_none_or(|id| id == operation_id) =>
-                {
-                    event = message.get("payload").cloned();
-
-                    websocket
-                        .send_json(&serde_json::json!({
-                            "id": operation_id,
-                            "type": "complete",
-                        }))
-                        .await;
-
-                    if let Ok(next_message) = timeout(
-                        GRAPHQL_WS_MESSAGE_TIMEOUT,
-                        receive_graphql_protocol_message(&mut websocket),
-                    )
-                    .await
-                        && let Ok(next_message) = next_message
-                        && next_message.get("type").and_then(Value::as_str) == Some("complete")
-                        && next_message
-                            .get("id")
-                            .and_then(Value::as_str)
-                            .is_none_or(|id| id == operation_id)
-                    {
-                        complete_received = true;
-                    }
-                    break;
-                }
-                "error" => {
-                    errors.push(message.get("payload").cloned().unwrap_or(message));
-                    break;
-                }
-                "complete"
-                    if message
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .is_none_or(|id| id == operation_id) =>
-                {
-                    complete_received = true;
-                    break;
-                }
-                "ping" => {
-                    let mut pong = serde_json::json!({"type": "pong"});
-                    if let Some(payload) = message.get("payload") {
-                        pong["payload"] = payload.clone();
-                    }
-                    websocket.send_json(&pong).await;
-                }
-                "pong" => {}
-                _ => {}
-            }
-        }
+        let GraphQLSubscriptionEvents {
+            event,
+            errors,
+            complete_received,
+        } = receive_graphql_subscription_events(&mut websocket, &operation_id).await?;
 
         let _ = websocket.close().await;
 
@@ -484,6 +485,11 @@ impl TestClient {
     /// Send a GraphQL subscription (WebSocket).
     ///
     /// Uses `/graphql` as the default subscription endpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SnapshotError`] when the WebSocket upgrade fails, the server rejects or closes the subscription, a
+    /// message is not JSON, or no answer arrives in time.
     pub async fn graphql_subscription(
         &self,
         query: &str,
@@ -493,22 +499,105 @@ impl TestClient {
         self.graphql_subscription_at("/graphql", query, variables, operation_name)
             .await
     }
+}
 
-    /// Add headers to a test request builder
-    fn add_headers(
-        &self,
-        mut request: axum_test::TestRequest,
-        headers: Vec<(String, String)>,
-    ) -> Result<axum_test::TestRequest, SnapshotError> {
-        for (key, value) in headers {
-            let header_name = HeaderName::from_bytes(key.as_bytes())
-                .map_err(|e| SnapshotError::InvalidHeader(format!("Invalid header name: {}", e)))?;
-            let header_value = HeaderValue::from_str(&value)
-                .map_err(|e| SnapshotError::InvalidHeader(format!("Invalid header value: {}", e)))?;
-            request = request.add_header(header_name, header_value);
-        }
-        Ok(request)
+/// Add headers to a test request builder
+fn add_headers(
+    mut request: axum_test::TestRequest,
+    headers: Vec<(String, String)>,
+) -> Result<axum_test::TestRequest, SnapshotError> {
+    for (key, value) in headers {
+        let header_name = HeaderName::from_bytes(key.as_bytes())
+            .map_err(|e| SnapshotError::InvalidHeader(format!("Invalid header name: {}", e)))?;
+        let header_value = HeaderValue::from_str(&value)
+            .map_err(|e| SnapshotError::InvalidHeader(format!("Invalid header value: {}", e)))?;
+        request = request.add_header(header_name, header_value);
     }
+    Ok(request)
+}
+
+/// What the server sent for one subscription.
+struct GraphQLSubscriptionEvents {
+    event: Option<Value>,
+    errors: Vec<Value>,
+    complete_received: bool,
+}
+
+/// Read the messages of the subscription `operation_id` up to its first `next`, `error` or `complete`.
+async fn receive_graphql_subscription_events(
+    websocket: &mut super::WebSocketConnection,
+    operation_id: &str,
+) -> Result<GraphQLSubscriptionEvents, SnapshotError> {
+    let mut event = None;
+    let mut errors = Vec::new();
+    let mut complete_received = false;
+
+    for _ in 0..GRAPHQL_WS_MAX_CONTROL_MESSAGES {
+        let message = timeout(GRAPHQL_WS_MESSAGE_TIMEOUT, receive_graphql_protocol_message(websocket))
+            .await
+            .map_err(|_| {
+                SnapshotError::Decompression("Timed out waiting for GraphQL subscription message".to_string())
+            })??;
+
+        let message_type = message.get("type").and_then(Value::as_str).unwrap_or_default();
+        match message_type {
+            "next"
+                if message
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_none_or(|id| id == operation_id) =>
+            {
+                event = message.get("payload").cloned();
+
+                websocket
+                    .send_json(&serde_json::json!({
+                        "id": operation_id,
+                        "type": "complete",
+                    }))
+                    .await;
+
+                if let Ok(next_message) =
+                    timeout(GRAPHQL_WS_MESSAGE_TIMEOUT, receive_graphql_protocol_message(websocket)).await
+                    && let Ok(next_message) = next_message
+                    && next_message.get("type").and_then(Value::as_str) == Some("complete")
+                    && next_message
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .is_none_or(|id| id == operation_id)
+                {
+                    complete_received = true;
+                }
+                break;
+            }
+            "error" => {
+                errors.push(message.get("payload").cloned().unwrap_or(message));
+                break;
+            }
+            "complete"
+                if message
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_none_or(|id| id == operation_id) =>
+            {
+                complete_received = true;
+                break;
+            }
+            "ping" => {
+                let mut pong = serde_json::json!({"type": "pong"});
+                if let Some(payload) = message.get("payload") {
+                    pong["payload"] = payload.clone();
+                }
+                websocket.send_json(&pong).await;
+            }
+            _ => {}
+        }
+    }
+
+    Ok(GraphQLSubscriptionEvents {
+        event,
+        errors,
+        complete_received,
+    })
 }
 
 async fn wait_for_graphql_ack(websocket: &mut super::WebSocketConnection) -> Result<(), SnapshotError> {
@@ -557,7 +646,7 @@ async fn receive_graphql_protocol_message(websocket: &mut super::WebSocketConnec
                     ))
                 });
             }
-            super::WebSocketMessage::Ping(_) | super::WebSocketMessage::Pong(_) => continue,
+            super::WebSocketMessage::Ping(_) | super::WebSocketMessage::Pong(_) => {}
             super::WebSocketMessage::Close { code, reason } => {
                 return Err(SnapshotError::Decompression(format!(
                     "GraphQL WebSocket connection closed before response: code={} reason={:?}",
@@ -569,6 +658,7 @@ async fn receive_graphql_protocol_message(websocket: &mut super::WebSocketConnec
 }
 
 /// Build a GraphQL request body from query, variables, and operation name
+#[must_use]
 pub fn build_graphql_body(query: &str, variables: Option<serde_json::Value>, operation_name: Option<&str>) -> Value {
     let mut body = serde_json::json!({ "query": query });
     if let Some(vars) = variables {

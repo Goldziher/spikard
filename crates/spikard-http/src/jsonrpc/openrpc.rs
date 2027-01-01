@@ -102,6 +102,10 @@ struct OpenRpcComponents {
 }
 
 /// Describe the methods of `routes`, in their order.
+///
+/// # Errors
+///
+/// Returns a message when the specification cannot be built from the routes.
 pub fn generate_openrpc_spec<'a>(
     routes: impl Iterator<Item = &'a Route>,
     server_config: &crate::ServerConfig,

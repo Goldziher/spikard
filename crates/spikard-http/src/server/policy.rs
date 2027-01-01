@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// The settings of one route, after the settings of the server have filled the gaps.
-pub(crate) struct RoutePolicy {
+pub struct RoutePolicy {
     pub(crate) family: RouteFamily,
     /// Whether `ServerConfig::public_routes` lists the route. `jwt` and `api_key` already take it into account: the
     /// route does not get the ones of the server, except for the `jwt` that its own `authorization` reads the claims of.
@@ -67,7 +67,7 @@ impl PublicPattern {
 /// Resolves the policy of each route while the route table is filled.
 ///
 /// The verifiers and the limiter of the server are built here, once.
-pub(crate) struct PolicyResolver {
+pub struct PolicyResolver {
     request_id: bool,
     limits: ServerLimits,
     rate_limit: Option<Arc<RateLimiter>>,
@@ -242,7 +242,7 @@ impl PolicyResolver {
 /// # Errors
 ///
 /// Returns [`BuildError::UnknownHook`] for a name that is not registered for its phase.
-pub(crate) fn resolve_hooks(
+pub fn resolve_hooks(
     route: &str,
     server: &Arc<LifecycleHooks>,
     selection: Option<&LifecycleHooksConfig>,
@@ -293,7 +293,7 @@ struct MethodPolicy {
 }
 
 /// The policies by the path that axum matched, and the policy of every other request.
-pub(crate) struct PolicyTable {
+pub struct PolicyTable {
     by_route: HashMap<Arc<str>, Vec<MethodPolicy>>,
     default: Arc<RoutePolicy>,
 }

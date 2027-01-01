@@ -45,7 +45,9 @@ fn url_decode_optimized(input: &[u8]) -> Cow<'_, str> {
                     char::from(input[i + 1]).to_digit(16),
                     char::from(input[i + 2]).to_digit(16),
                 ) {
-                    result.push((hi * 16 + lo) as u8);
+                    #[expect(clippy::cast_possible_truncation, reason = "two hex digits are at most 255")]
+                    let byte = (hi * 16 + lo) as u8;
+                    result.push(byte);
                     i += 3;
                 } else {
                     result.push(input[i]);
@@ -87,6 +89,10 @@ pub fn parse_query_string(qs: &[u8], separator: char) -> Vec<(String, String)> {
         return Vec::new();
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a query string separator is an ASCII character"
+    )]
     let separator_byte = separator as u8;
     let mut result = Vec::with_capacity(8);
 
@@ -123,7 +129,7 @@ pub fn parse_query_string(qs: &[u8], separator: char) -> Vec<(String, String)> {
 /// - JSON objects and arrays (if wrapped in brackets)
 /// - Booleans (true/false/1/0, case-insensitive)
 /// - Null
-/// - Numbers (if parse_numbers is true)
+/// - Numbers (if `parse_numbers` is true)
 /// - Strings (fallback)
 #[inline]
 fn decode_value(raw: &str, parse_numbers: bool) -> Value {

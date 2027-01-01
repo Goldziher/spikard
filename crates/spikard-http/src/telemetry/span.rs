@@ -18,7 +18,7 @@ const CLIENT_CLOSED_REQUEST: u16 = 499;
 
 /// The span of a request with what its end needs. Clones describe the same request.
 #[derive(Clone)]
-pub(crate) struct RequestSpan {
+pub struct RequestSpan {
     span: Span,
     started: Instant,
     pub(crate) metrics: RequestMetrics,
@@ -91,7 +91,7 @@ impl RequestSpan {
 
 /// A request that waits for its response. Dropped before that, it ends with the status 499: the client is gone, or the
 /// server aborted the connection.
-pub(crate) struct PendingResponse<'a>(Option<&'a RequestSpan>);
+pub struct PendingResponse<'a>(Option<&'a RequestSpan>);
 
 impl PendingResponse<'_> {
     pub(crate) fn finish(mut self, response: &Response) {

@@ -17,7 +17,7 @@ const IPV4_MAPPED_PREFIX: u8 = IPV6_BITS - IPV4_BITS;
 
 /// The reverse proxies whose `X-Forwarded-For` header is believed. Empty by default.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct TrustedProxies {
+pub struct TrustedProxies {
     networks: Vec<IpNetwork>,
 }
 

@@ -5,7 +5,7 @@ use url::form_urlencoded;
 
 /// How the text of a form field becomes a JSON value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FormValues {
+pub enum FormValues {
     /// Text that reads like a number, a boolean or JSON becomes that. For a route with a schema, whose types a form
     /// cannot express otherwise.
     Typed,
@@ -23,12 +23,9 @@ pub(crate) enum FormValues {
 /// - Empty strings: Preserved as empty strings (unlike query parameter parsing)
 ///
 /// Strategy:
-/// - If brackets present → use serde_qs (handles nested objects, arrays with [])
+/// - If brackets present → use `serde_qs` (handles nested objects, arrays with [])
 /// - Otherwise → use custom parser that preserves empty strings and handles duplicate keys
-pub(crate) fn parse_urlencoded(
-    data: &[u8],
-    values: FormValues,
-) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+pub fn parse_urlencoded(data: &[u8], values: FormValues) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     if data.contains(&b'[') {
         let body_str = std::str::from_utf8(data)?;
         let config = serde_qs::Config::new().max_depth(10).use_form_encoding(true);
@@ -127,12 +124,12 @@ fn convert_types_recursive(value: &mut serde_json::Value) {
             }
         }
         serde_json::Value::Array(arr) => {
-            for item in arr.iter_mut() {
+            for item in arr {
                 convert_types_recursive(item);
             }
         }
         serde_json::Value::Object(obj) => {
-            for (_, v) in obj.iter_mut() {
+            for v in obj.values_mut() {
                 convert_types_recursive(v);
             }
         }

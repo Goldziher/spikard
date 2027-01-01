@@ -1,4 +1,3 @@
-#![allow(clippy::pedantic, clippy::nursery, clippy::all)]
 //! Comprehensive integration tests for HTTP request extraction and parsing
 //!
 //! Tests the observable behavior of request extraction covering:
@@ -8,21 +7,20 @@
 //! - Header extraction (case-insensitive, special chars)
 //! - Body parsing and preservation
 //!
-//! Each test verifies that RequestData is correctly populated from HTTP requests
+//! Each test verifies that `RequestData` is correctly populated from HTTP requests
 //! with various edge cases and special characters.
 
 mod common;
 
 use axum::http::{HeaderValue, Method};
 use serde_json::json;
-use std::collections::HashMap;
 
 use crate::common::test_builders::RequestBuilder;
 
 /// Test single query parameter extraction
 ///
 /// Query: `?name=john`
-/// Expected: raw_query() contains {"name": ["john"]}
+/// Expected: `raw_query()` contains {"name": ["john"]}
 #[test]
 fn test_query_params_single_value() {
     let request_data = RequestBuilder::new()
@@ -37,7 +35,7 @@ fn test_query_params_single_value() {
 /// Test multiple values for same query parameter
 ///
 /// Query: `?id=1&id=2&id=3`
-/// Expected: raw_query() contains {"id": ["1", "2", "3"]}
+/// Expected: `raw_query()` contains {"id": ["1", "2", "3"]}
 #[test]
 fn test_query_params_multiple_values() {
     let request_data = RequestBuilder::new()
@@ -58,7 +56,7 @@ fn test_query_params_multiple_values() {
 
 /// Test URL-encoded query parameters with spaces
 ///
-/// Query: `?search=hello world` (RequestBuilder takes decoded values)
+/// Query: `?search=hello world` (`RequestBuilder` takes decoded values)
 /// Expected: stored as-is
 #[test]
 fn test_query_params_url_encoded_space() {
@@ -119,7 +117,7 @@ fn test_query_params_email_encoding() {
 /// Test empty query parameter value
 ///
 /// Query: `?key=`
-/// Expected: raw_query() contains {"key": [""]}
+/// Expected: `raw_query()` contains {"key": [""]}
 #[test]
 fn test_query_params_empty_value() {
     let request_data = RequestBuilder::new().path("/search").query_param("key", "").build();
@@ -131,7 +129,7 @@ fn test_query_params_empty_value() {
 /// Test query parameters with numeric values preserved as strings
 ///
 /// Query: `?page=1&limit=50`
-/// Expected: values preserved as strings in raw_query_params
+/// Expected: values preserved as strings in `raw_query_params`
 #[test]
 fn test_query_params_numeric_values_as_strings() {
     let request_data = RequestBuilder::new()
@@ -248,12 +246,9 @@ fn test_cookies_numeric_values() {
 /// Test single path parameter extraction
 ///
 /// Route: `/users/:id` with path `/users/123`
-/// Expected: path_params contains {"id": "123"}
+/// Expected: `path_params` contains {"id": "123"}
 #[test]
 fn test_path_params_single() {
-    let mut path_params = HashMap::new();
-    path_params.insert("id".to_string(), "123".to_string());
-
     let request_data = RequestBuilder::new().path("/users/123").build();
 
     assert_eq!(request_data.path(), "/users/123");
@@ -265,10 +260,6 @@ fn test_path_params_single() {
 /// Expected: both parameters extracted
 #[test]
 fn test_path_params_multiple() {
-    let mut path_params = HashMap::new();
-    path_params.insert("post_id".to_string(), "42".to_string());
-    path_params.insert("comment_id".to_string(), "789".to_string());
-
     let request_data = RequestBuilder::new().path("/posts/42/comments/789").build();
 
     assert_eq!(request_data.path(), "/posts/42/comments/789");
@@ -325,7 +316,7 @@ fn test_headers_multiple() {
     );
 }
 
-/// Test header names are preserved in RequestBuilder
+/// Test header names are preserved in `RequestBuilder`
 ///
 /// Headers: `content-type`, `x-request-id`
 /// Expected: found under the lower-case name
@@ -382,7 +373,7 @@ fn test_headers_bearer_token() {
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
 
     let request_data = RequestBuilder::new()
-        .header("authorization", &format!("Bearer {}", token))
+        .header("authorization", &format!("Bearer {token}"))
         .build();
 
     let auth_header = request_data.header("authorization").unwrap().to_str().unwrap();
@@ -393,7 +384,7 @@ fn test_headers_bearer_token() {
 /// Test JSON body is stored for deferred parsing
 ///
 /// Content-Type: application/json, Body: `{"name": "Alice"}`
-/// Expected: body() contains JSON bytes
+/// Expected: `body()` contains JSON bytes
 #[test]
 fn test_body_json_stored() {
     let body_json = json!({"name": "Alice", "age": 30});
@@ -411,7 +402,7 @@ fn test_body_json_stored() {
 /// Test empty body handling
 ///
 /// Body: empty (no content)
-/// Expected: json() is null, body() is empty
+/// Expected: `json()` is null, `body()` is empty
 #[test]
 fn test_body_empty() {
     let request_data = RequestBuilder::new().method(Method::GET).path("/status").build();
@@ -429,8 +420,8 @@ fn test_body_large_json() {
     let large_body = json!({
         "data": (0..50).map(|i| json!({
             "id": i,
-            "name": format!("item-{}", i),
-            "values": vec![i * 10, i * 20, i * 30]
+            "name": format!("item-{i}"),
+            "values": [i * 10, i * 20, i * 30]
         })).collect::<Vec<_>>()
     });
 
@@ -482,7 +473,7 @@ fn test_complete_request_with_all_components() {
 
 /// Test Arc wrapping for efficient cloning
 ///
-/// RequestData shares its large fields for cheap cloning
+/// `RequestData` shares its large fields for cheap cloning
 /// Expected: a clone returns the same maps
 #[test]
 fn test_request_data_arc_cloning() {
@@ -504,7 +495,7 @@ fn test_request_data_arc_cloning() {
 /// Test different HTTP methods preserve correctly
 ///
 /// Methods: GET, POST, PUT, DELETE, PATCH
-/// Expected: method stored correctly in RequestData
+/// Expected: method stored correctly in `RequestData`
 #[test]
 fn test_different_http_methods() {
     for (method, expected) in &[

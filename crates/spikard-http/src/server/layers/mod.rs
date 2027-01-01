@@ -26,16 +26,16 @@
 //!
 //! A layer that finds no policy uses the default one, which requires the credentials of the server.
 
-pub(crate) mod auth;
-pub(crate) mod body_limit;
-pub(crate) mod compression;
-pub(crate) mod cors;
-pub(crate) mod hooks;
-pub(crate) mod on_response;
-pub(crate) mod rate_limit;
-pub(crate) mod request_id;
-pub(crate) mod shield;
-pub(crate) mod timeout;
+pub mod auth;
+pub mod body_limit;
+pub mod compression;
+pub mod cors;
+pub mod hooks;
+pub mod on_response;
+pub mod rate_limit;
+pub mod request_id;
+pub mod shield;
+pub mod timeout;
 
 use super::client_address::TrustedProxies;
 use super::policy::{PolicyTable, RoutePolicy};
@@ -71,7 +71,7 @@ pub enum Step {
 
 /// Records the steps that a request enters. Off unless a test turns it on.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct StepProbe(Option<Arc<Mutex<Vec<Step>>>>);
+pub struct StepProbe(Option<Arc<Mutex<Vec<Step>>>>);
 
 impl StepProbe {
     pub(crate) const fn new(steps: Arc<Mutex<Vec<Step>>>) -> Self {
@@ -88,7 +88,7 @@ impl StepProbe {
 
 /// What the layers share. It keeps the resources of the application alive as long as the router.
 #[derive(Clone)]
-pub(crate) struct LayerState {
+pub struct LayerState {
     pub(crate) policies: Arc<PolicyTable>,
     pub(crate) trusted_proxies: Arc<TrustedProxies>,
     pub(crate) resources: Arc<AppResources>,
@@ -106,21 +106,21 @@ impl LayerState {
 
 /// The policy of the matched route.
 #[derive(Clone)]
-pub(crate) struct SelectedPolicy(pub(crate) Arc<RoutePolicy>);
+pub struct SelectedPolicy(pub(crate) Arc<RoutePolicy>);
 
 /// The address of the client, behind the trusted proxies. `None` when the connection has no peer address.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct ClientAddress(pub(crate) Option<IpAddr>);
+pub struct ClientAddress(pub(crate) Option<IpAddr>);
 
 /// The place where step 2 leaves the request ID for step 1.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct RequestIdCell(pub(crate) Arc<OnceLock<Arc<str>>>);
+pub struct RequestIdCell(pub(crate) Arc<OnceLock<Arc<str>>>);
 
 /// The ID that joins a failure of the server to its log entries when request IDs are off.
 ///
 /// The span of the request always has it. The client receives it only with a failure.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct FailureReport {
+pub struct FailureReport {
     id: Arc<OnceLock<Arc<str>>>,
     failed: Arc<AtomicBool>,
 }
@@ -148,7 +148,7 @@ impl FailureReport {
 /// Put the policy, the client address and the background handle in the extensions of the request.
 ///
 /// It runs between steps 1 and 2. It is not a step of its own, because it cannot refuse a request.
-pub(crate) async fn select_policy(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
+pub async fn select_policy(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
     let matched_path = request.extensions().get::<MatchedPath>().map(MatchedPath::as_str);
     let policy = Arc::clone(
         state

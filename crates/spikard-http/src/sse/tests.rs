@@ -211,7 +211,7 @@ fn test_sse_event_multiline_data() {
     }));
 
     assert!(event.data().is_object());
-    let text: Option<&str> = event.data().get("text").and_then(|v| v.as_str());
+    let text: Option<&str> = event.data().get("text").and_then(serde_json::Value::as_str);
     assert_eq!(text, Some("line1\nline2\nline3"));
 }
 
@@ -231,8 +231,8 @@ fn test_sse_event_large_payload() {
         "payload": large_string.clone()
     }));
 
-    let payload_field: Option<&str> = event.data().get("payload").and_then(|v| v.as_str());
-    assert_eq!(payload_field.map(|s| s.len()), Some(100_000));
+    let payload_field: Option<&str> = event.data().get("payload").and_then(serde_json::Value::as_str);
+    assert_eq!(payload_field.map(str::len), Some(100_000));
 }
 
 #[test]
@@ -342,9 +342,12 @@ async fn test_sse_event_ordering_preserved() {
     let mut last_idx: i32 = -1;
     for _ in 0..10 {
         if let Some(event) = producer.next_event().await {
-            if let Some(id) = event.data().get("id").and_then(|v| v.as_i64()) {
-                assert!(id as i32 > last_idx, "Event ordering violated");
-                last_idx = id as i32;
+            if let Some(id) = event.data().get("id").and_then(serde_json::Value::as_i64) {
+                assert!(
+                    i32::try_from(id).expect("a small id") > last_idx,
+                    "Event ordering violated"
+                );
+                last_idx = i32::try_from(id).expect("a small id");
             }
         }
     }
@@ -386,7 +389,7 @@ fn test_sse_event_with_nested_data() {
         .get("nested")
         .and_then(|v| v.get("deep"))
         .and_then(|v| v.get("value"))
-        .and_then(|v| v.as_str());
+        .and_then(serde_json::Value::as_str);
 
     assert_eq!(deep_value, Some("found"));
 }
@@ -448,8 +451,8 @@ async fn test_sse_large_payload_integrity() {
     assert!(event.is_some());
 
     if let Some(evt) = event {
-        let payload: Option<&str> = evt.data().get("payload").and_then(|v| v.as_str());
-        assert_eq!(payload.map(|s| s.len()), Some(100_000));
+        let payload: Option<&str> = evt.data().get("payload").and_then(serde_json::Value::as_str);
+        assert_eq!(payload.map(str::len), Some(100_000));
     }
 }
 
@@ -461,7 +464,7 @@ async fn test_sse_multiline_data_preservation() {
     assert!(event.is_some());
 
     if let Some(evt) = event {
-        let text: Option<&str> = evt.data().get("text").and_then(|v| v.as_str());
+        let text: Option<&str> = evt.data().get("text").and_then(serde_json::Value::as_str);
         assert_eq!(text, Some("line1\nline2\nline3"));
     }
 }
@@ -474,7 +477,7 @@ async fn test_sse_special_chars_in_payload() {
     assert!(event.is_some());
 
     if let Some(evt) = event {
-        let data: Option<&str> = evt.data().get("data").and_then(|v| v.as_str());
+        let data: Option<&str> = evt.data().get("data").and_then(serde_json::Value::as_str);
         assert!(data.is_some());
         assert!(data.unwrap().contains("quotes"));
     }
@@ -491,7 +494,7 @@ async fn test_sse_full_event_fields_together() {
         assert_eq!(evt.event_type(), Some("counter_update"));
         assert_eq!(evt.id(), Some("event-123"));
         assert_eq!(evt.retry(), Some(Duration::from_millis(5000)));
-        assert_eq!(evt.data().get("count").and_then(|v| v.as_i64()), Some(42));
+        assert_eq!(evt.data().get("count").and_then(serde_json::Value::as_i64), Some(42));
     }
 }
 
@@ -540,7 +543,7 @@ fn test_sse_event_data_with_newlines_in_string() {
     let multiline_data = "first line\nsecond line\nthird line";
     let event = SseEvent::new(serde_json::json!({"text": multiline_data}));
 
-    let stored_text = event.data().get("text").and_then(|v| v.as_str());
+    let stored_text = event.data().get("text").and_then(serde_json::Value::as_str);
     assert_eq!(stored_text, Some(multiline_data));
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
@@ -551,7 +554,7 @@ fn test_sse_event_data_with_colons() {
     let data_with_colons = "key1: value1, key2: value2";
     let event = SseEvent::new(serde_json::json!({"data": data_with_colons}));
 
-    let stored_data = event.data().get("data").and_then(|v| v.as_str());
+    let stored_data = event.data().get("data").and_then(serde_json::Value::as_str);
     assert_eq!(stored_data, Some(data_with_colons));
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
@@ -637,7 +640,7 @@ fn test_sse_event_utf8_emoji_in_data() {
     let emoji_data = "Hello 👋 World 🌍";
     let event = SseEvent::new(serde_json::json!({"text": emoji_data}));
 
-    let stored = event.data().get("text").and_then(|v| v.as_str());
+    let stored = event.data().get("text").and_then(serde_json::Value::as_str);
     assert_eq!(stored, Some(emoji_data));
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
@@ -648,7 +651,7 @@ fn test_sse_event_utf8_chinese_characters() {
     let chinese_text = "你好世界";
     let event = SseEvent::new(serde_json::json!({"text": chinese_text}));
 
-    let stored = event.data().get("text").and_then(|v| v.as_str());
+    let stored = event.data().get("text").and_then(serde_json::Value::as_str);
     assert_eq!(stored, Some(chinese_text));
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
@@ -659,7 +662,7 @@ fn test_sse_event_utf8_arabic_characters() {
     let arabic_text = "مرحبا بالعالم";
     let event = SseEvent::new(serde_json::json!({"text": arabic_text}));
 
-    let stored = event.data().get("text").and_then(|v| v.as_str());
+    let stored = event.data().get("text").and_then(serde_json::Value::as_str);
     assert_eq!(stored, Some(arabic_text));
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
@@ -670,7 +673,7 @@ fn test_sse_event_utf8_mixed_scripts() {
     let mixed = "Hello 你好 مرحبا 👋";
     let event = SseEvent::new(serde_json::json!({"text": mixed}));
 
-    let stored = event.data().get("text").and_then(|v| v.as_str());
+    let stored = event.data().get("text").and_then(serde_json::Value::as_str);
     assert_eq!(stored, Some(mixed));
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
@@ -687,8 +690,8 @@ fn test_sse_event_64kb_payload() {
     let large_data = "x".repeat(65536);
     let event = SseEvent::new(serde_json::json!({"payload": large_data.clone()}));
 
-    let stored = event.data().get("payload").and_then(|v| v.as_str());
-    assert_eq!(stored.map(|s| s.len()), Some(65536));
+    let stored = event.data().get("payload").and_then(serde_json::Value::as_str);
+    assert_eq!(stored.map(str::len), Some(65536));
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
 }
@@ -698,8 +701,8 @@ fn test_sse_event_1mb_payload() {
     let large_data = "y".repeat(1_000_000);
     let event = SseEvent::new(serde_json::json!({"payload": large_data.clone()}));
 
-    let stored = event.data().get("payload").and_then(|v| v.as_str());
-    assert_eq!(stored.map(|s| s.len()), Some(1_000_000));
+    let stored = event.data().get("payload").and_then(serde_json::Value::as_str);
+    assert_eq!(stored.map(str::len), Some(1_000_000));
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
 }
@@ -734,7 +737,7 @@ fn test_sse_event_array_in_data() {
         "items": [1, 2, 3, 4, 5]
     }));
 
-    let items = event.data().get("items").and_then(|v| v.as_array());
+    let items = event.data().get("items").and_then(serde_json::Value::as_array);
     assert!(items.is_some());
     assert_eq!(items.unwrap().len(), 5);
 
@@ -759,8 +762,14 @@ fn test_sse_event_boolean_values() {
         "deleted": false
     }));
 
-    assert_eq!(event.data().get("active").and_then(|v| v.as_bool()), Some(true));
-    assert_eq!(event.data().get("deleted").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(
+        event.data().get("active").and_then(serde_json::Value::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        event.data().get("deleted").and_then(serde_json::Value::as_bool),
+        Some(false)
+    );
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
 }
@@ -846,14 +855,18 @@ async fn test_sse_event_sequence_maintains_order() {
     let mut event_ids = Vec::new();
     for _ in 0..10 {
         if let Some(evt) = producer.next_event().await {
-            if let Some(id) = evt.data().get("id").and_then(|v| v.as_i64()) {
+            if let Some(id) = evt.data().get("id").and_then(serde_json::Value::as_i64) {
                 event_ids.push(id);
             }
         }
     }
 
     for i in 0..event_ids.len() {
-        assert_eq!(event_ids[i], i as i64, "Event order should match insertion order");
+        assert_eq!(
+            event_ids[i],
+            i64::try_from(i).expect("a small index"),
+            "Event order should match insertion order"
+        );
     }
 }
 
@@ -918,7 +931,10 @@ fn test_sse_event_json_number_precision() {
         "large_int": 9007199254740991i64
     }));
 
-    assert_eq!(event.data().get("float").and_then(|v| v.as_f64()), Some(3.14159265359));
+    assert_eq!(
+        event.data().get("float").and_then(serde_json::Value::as_f64),
+        Some(3.14159265359)
+    );
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
 }

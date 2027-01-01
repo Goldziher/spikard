@@ -161,7 +161,7 @@ impl Shutdown {
 ///
 /// It is in the extensions of each request.
 #[derive(Debug, Clone)]
-pub(crate) struct ServerDrain {
+pub struct ServerDrain {
     /// Cancelled when the server aborts its connections
     pub(crate) abort: CancellationToken,
     /// The server waits for these tasks after the sockets are closed, for a limited time
@@ -170,7 +170,7 @@ pub(crate) struct ServerDrain {
 
 /// The state of the server that a request came through. It is in the extensions of the request.
 #[derive(Debug, Clone)]
-pub(crate) struct ServingState(watch::Receiver<ServerState>);
+pub struct ServingState(watch::Receiver<ServerState>);
 
 impl ServingState {
     pub(super) fn new(resources: &AppResources) -> Self {

@@ -37,7 +37,7 @@ pub enum GrpcServiceError {
 
 /// How a call of one method is answered.
 #[derive(Clone)]
-pub(crate) struct GrpcMethod {
+pub struct GrpcMethod {
     pub(crate) mode: RpcMode,
     pub(crate) handler: Arc<dyn GrpcHandler>,
 }

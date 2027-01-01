@@ -64,14 +64,14 @@ fn multipart_content_type(boundary: &str) -> HeaderValue {
     HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}")).expect("a header value")
 }
 
-/// Create a minimal RequestData for testing
+/// Create a minimal `RequestData` for testing
 fn create_request_data(body: Value) -> RequestData {
     RequestData::builder(Method::POST, Uri::from_static("/test"))
         .json(body)
         .build()
 }
 
-/// Create RequestData with raw body bytes
+/// Create `RequestData` with raw body bytes
 fn create_request_data_with_raw_body(raw_body: Vec<u8>) -> RequestData {
     RequestData::builder(Method::POST, Uri::from_static("/test"))
         .body(Bytes::from(raw_body))
@@ -274,7 +274,7 @@ async fn test_json_parsing_error() {
     );
 }
 
-/// Test 6: Raw body parsing - Body is parsed on-demand from raw_body
+/// Test 6: Raw body parsing - Body is parsed on-demand from `raw_body`
 #[tokio::test]
 async fn test_raw_body_parsing() {
     let schema = json!({
@@ -445,7 +445,7 @@ async fn test_parameter_validation_empty() {
     assert!(result.is_ok());
 }
 
-/// Test 11: Request body is null when raw_body is None
+/// Test 11: Request body is null when `raw_body` is None
 #[tokio::test]
 async fn test_null_body_with_no_raw_body() {
     let schema = json!({
@@ -478,7 +478,7 @@ async fn test_null_body_with_no_raw_body() {
     assert!(result.is_err(), "Null body with no raw_body should fail");
 }
 
-/// Test 13: Handler receives request and request_data unchanged
+/// Test 13: Handler receives request and `request_data` unchanged
 #[tokio::test]
 async fn test_handler_receives_correct_data() {
     let route = spikard_core::Route {
@@ -501,7 +501,7 @@ async fn test_handler_receives_correct_data() {
     assert_eq!(response.status(), StatusCode::OK);
 }
 
-/// Test 14: Raw body parsing when body is null and raw_body exists
+/// Test 14: Raw body parsing when body is null and `raw_body` exists
 #[tokio::test]
 async fn test_raw_body_parsing_when_body_null() {
     let schema = json!({
@@ -1131,9 +1131,9 @@ async fn a_truncated_multipart_body_is_malformed() {
     }
 }
 
-/// Fixture: path_parameter_type_syntax_invalid_uuid
+/// Fixture: `path_parameter_type_syntax_invalid_uuid`
 /// Route /type-syntax/items/{id:uuid}, GET /type-syntax/items/not-a-uuid → 422
-/// Asserts UUID error type is "uuid_parsing" and message is exactly
+/// Asserts UUID error type is "`uuid_parsing`" and message is exactly
 /// "Input should be a valid UUID" (no appended verbose detail).
 #[tokio::test]
 async fn test_path_parameter_type_syntax_invalid_uuid() {
@@ -1181,10 +1181,10 @@ async fn test_path_parameter_type_syntax_invalid_uuid() {
     assert_eq!(errors[0]["input"], "not-a-uuid");
 }
 
-/// Fixture: problem_details_400_bad_request
-/// POST /parse with body_schema {type: object}, raw body that is syntactically invalid JSON
-/// (not a valid JSON object — bare text bytes) → 400 ProblemDetails
-/// Asserts the response is RFC 9457 ProblemDetails with type bad-request.
+/// Fixture: `problem_details_400_bad_request`
+/// POST /parse with `body_schema` {type: object}, raw body that is syntactically invalid JSON
+/// (not a valid JSON object — bare text bytes) → 400 `ProblemDetails`
+/// Asserts the response is RFC 9457 `ProblemDetails` with type bad-request.
 #[tokio::test]
 async fn test_problem_details_400_bad_request_problem_format() {
     let schema = json!({"type": "object"});
@@ -1224,9 +1224,9 @@ async fn test_problem_details_400_bad_request_problem_format() {
     assert_eq!(problem["detail"], "Invalid JSON in request body");
 }
 
-/// Fixture: problem_details_400_bad_request (no-validator path)
-/// POST with content-type application/json, no request_validator, raw body = invalid JSON
-/// → 400 ProblemDetails (a route without a schema)
+/// Fixture: `problem_details_400_bad_request` (no-validator path)
+/// POST with content-type application/json, no `request_validator`, raw body = invalid JSON
+/// → 400 `ProblemDetails` (a route without a schema)
 #[tokio::test]
 async fn test_problem_details_400_no_validator_path() {
     let route = spikard_core::Route {

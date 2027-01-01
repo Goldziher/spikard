@@ -20,13 +20,13 @@ const DEFAULTS: MultipartConfig = MultipartConfig {
 // ~keep The name matters: alef reads a `…::default()` initializer as a nested default. It refuses to generate a
 // field whose default is a path to a const, and makes the field required in C# and Kotlin when the default is a
 // nested struct literal.
-pub(crate) const fn default() -> MultipartConfig {
+pub const fn default() -> MultipartConfig {
     DEFAULTS
 }
 
 /// The limits in effect for one route. `None` means that there is no limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct MultipartLimits {
+pub struct MultipartLimits {
     /// Maximum size in bytes of the whole body
     pub max_body_size: Option<usize>,
     max_parts: Option<u64>,
@@ -123,7 +123,7 @@ fn malformed(error: impl std::fmt::Display) -> Error {
 
 /// One part of a multipart body.
 #[derive(Debug)]
-pub(crate) struct Part {
+pub struct Part {
     pub name: Option<String>,
     /// Set when the part is a file
     pub filename: Option<String>,
@@ -135,7 +135,7 @@ pub(crate) struct Part {
 ///
 /// The size of the whole body is checked first. The other limits are checked as the body is read, so a body
 /// that exceeds one is rejected at the first part that does.
-pub(crate) async fn read_parts(body: Bytes, boundary: String, limits: &MultipartLimits) -> Result<Vec<Part>, Error> {
+pub async fn read_parts(body: Bytes, boundary: String, limits: &MultipartLimits) -> Result<Vec<Part>, Error> {
     limits.check_body_size(body.len())?;
 
     let stream = futures::stream::once(async move { Ok::<_, std::convert::Infallible>(body) });
@@ -205,7 +205,7 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
 /// Parse multipart/form-data to JSON
 ///
 /// This handles:
-/// - File uploads → {"filename": "...", "size": N, "content": "...", "content_type": "..."}
+/// - File uploads → {"filename": "...", "size": N, "content": "...", "`content_type`": "..."}
 /// - Form fields → plain string values
 /// - Mixed files and data → combined in single JSON object
 /// - Files that are not valid UTF-8 → base64 content plus `"content_encoding": "base64"`
@@ -217,7 +217,7 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
 ///
 /// Returns [`Error::MalformedBody`] when the body or its boundary is malformed, and
 /// [`Error::PayloadTooLarge`] or [`Error::Rejected`] when the body exceeds one of the limits.
-pub(crate) async fn parse_multipart(
+pub async fn parse_multipart(
     body: Bytes,
     content_type: &str,
     limits: &MultipartLimits,

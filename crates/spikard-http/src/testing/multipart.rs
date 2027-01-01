@@ -18,6 +18,7 @@ pub struct MultipartFilePart {
 
 /// Build a multipart/form-data body from fields and files.
 #[doc(hidden)]
+#[must_use]
 pub fn build_multipart_body(form_fields: &[(String, String)], files: &[MultipartFilePart]) -> (Vec<u8>, String) {
     let boundary = generate_boundary();
     let mut body = Vec::new();

@@ -26,6 +26,7 @@ pub struct Response {
 
 impl Response {
     /// Create a new Response with default status 200
+    #[must_use]
     pub fn new(content: Option<serde_json::Value>) -> Self {
         Self {
             content,
@@ -35,6 +36,7 @@ impl Response {
     }
 
     /// Create a response with a specific status code
+    #[must_use]
     pub fn with_status(content: Option<serde_json::Value>, status_code: u16) -> Self {
         Self {
             content,
@@ -52,7 +54,10 @@ impl Response {
     ///
     /// A semicolon, a control character or a character that is not ASCII is percent-encoded in every part, and so are
     /// `=`, `,`, `"` and a space in the name. A cookie that is already in the response is replaced.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "public signature: one argument for each attribute of a cookie"
+    )]
     pub fn set_cookie(
         &mut self,
         key: String,

@@ -42,6 +42,10 @@ pub async fn read_unary_message(
 }
 
 /// Encodes a protobuf payload into a single gRPC message frame.
+///
+/// # Errors
+///
+/// Returns `RESOURCE_EXHAUSTED` when the payload is longer than a frame can declare.
 pub fn encode_grpc_message(payload: Bytes) -> Result<Bytes, Status> {
     let message_length = u32::try_from(payload.len())
         .map_err(|_| Status::resource_exhausted("gRPC message exceeds 4GB frame length limit"))?;
@@ -627,7 +631,7 @@ mod tests {
 
         let mut frame = Vec::new();
         frame.push(0x01);
-        frame.extend_from_slice(&(compressed.len() as u32).to_be_bytes());
+        frame.extend_from_slice(&u32::try_from(compressed.len()).expect("a short frame").to_be_bytes());
         frame.extend_from_slice(&compressed);
 
         let body = axum::body::Body::from(frame);
@@ -753,7 +757,7 @@ mod tests {
         for i in 0..10 {
             frame.push(0x00);
             frame.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-            frame.push(b'0' + i as u8);
+            frame.push(b'0' + u8::try_from(i).expect("a small index"));
         }
 
         let body = axum::body::Body::from(frame);
@@ -762,7 +766,7 @@ mod tests {
 
         assert_eq!(messages.len(), 10);
         for (i, msg) in messages.iter().enumerate() {
-            assert_eq!(msg.as_ref().unwrap()[0], b'0' + i as u8);
+            assert_eq!(msg.as_ref().unwrap()[0], b'0' + u8::try_from(i).expect("a small index"));
         }
     }
 }

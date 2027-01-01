@@ -5,7 +5,7 @@ use utoipa::openapi::RefOr;
 use utoipa::openapi::path::Parameter;
 use utoipa::openapi::path::{ParameterBuilder, ParameterIn};
 
-/// Extract parameters from JSON Schema parameter_schema
+/// Extract parameters from JSON Schema `parameter_schema`
 ///
 /// # Errors
 ///
@@ -21,13 +21,13 @@ pub fn extract_parameters_from_schema(
 
     let properties = param_schema
         .get("properties")
-        .and_then(|p| p.as_object())
+        .and_then(serde_json::Value::as_object)
         .ok_or(OpenApiError::MissingProperties)?;
 
     let required = param_schema
         .get("required")
-        .and_then(|r| r.as_array())
-        .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
+        .and_then(serde_json::Value::as_array)
+        .map(|arr| arr.iter().filter_map(serde_json::Value::as_str).collect::<Vec<_>>())
         .unwrap_or_default();
 
     for (name, schema) in properties {
@@ -61,6 +61,7 @@ pub fn extract_parameters_from_schema(
 
 /// Extract path parameter names from route pattern (e.g., "/users/{id}" -> ["id"]), without the type of `{id:int}` and
 /// the `*` of a catch-all
+#[must_use]
 pub fn extract_path_param_names(route: &str) -> Vec<&str> {
     route
         .split('/')

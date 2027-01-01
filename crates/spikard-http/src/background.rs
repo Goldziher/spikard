@@ -101,7 +101,7 @@ pub enum BackgroundSpawnError {
 impl std::fmt::Display for BackgroundSpawnError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            BackgroundSpawnError::QueueFull => write!(f, "background task queue is full"),
+            Self::QueueFull => write!(f, "background task queue is full"),
         }
     }
 }
@@ -149,6 +149,11 @@ pub struct BackgroundHandle {
 }
 
 impl BackgroundHandle {
+    /// Queue the future that `f` returns.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BackgroundSpawnError::QueueFull`] when the queue does not take the job.
     pub fn spawn<F, Fut>(&self, f: F) -> Result<(), BackgroundSpawnError>
     where
         F: FnOnce() -> Fut,
@@ -158,6 +163,11 @@ impl BackgroundHandle {
         self.spawn_with_metadata(future, BackgroundJobMetadata::default())
     }
 
+    /// Queue a future as a background job.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BackgroundSpawnError::QueueFull`] when the queue does not take the job.
     pub fn spawn_with_metadata<Fut>(
         &self,
         future: Fut,
@@ -199,6 +209,7 @@ impl BackgroundRuntime {
     /// # Panics
     ///
     /// Panics when `max_queue_size` is 0 or more than a tokio channel can hold. `ServerConfig::validate` refuses both.
+    #[must_use]
     pub fn start_on(runtime: &tokio::runtime::Handle, config: BackgroundTaskConfig) -> Self {
         let (tx, rx) = mpsc::channel(config.max_queue_size);
         let metrics = Arc::new(BackgroundMetrics::default());
@@ -226,6 +237,7 @@ impl BackgroundRuntime {
         }
     }
 
+    #[must_use]
     pub fn handle(&self) -> BackgroundHandle {
         self.handle.clone()
     }
@@ -246,6 +258,12 @@ impl BackgroundRuntime {
         self.join_handle.abort();
     }
 
+    /// Stop the executor and wait for its tasks.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BackgroundShutdownError`] when the executor does not end within the drain timeout, or ends
+    /// abnormally.
     pub async fn shutdown(self) -> Result<(), BackgroundShutdownError> {
         self.shutdown_token.cancel();
         drop(self.handle);
@@ -1202,13 +1220,13 @@ mod tests {
 
         let completed_count: Arc<AtomicU64> = Arc::new(AtomicU64::new(0));
 
-        for i in 0..5 {
+        for i in 0..5_u64 {
             let count = completed_count.clone();
             handle
                 .spawn(move || {
                     let c = count.clone();
                     async move {
-                        let sleep_ms = 100 + (i as u64 * 50);
+                        let sleep_ms = 100 + (i * 50);
                         tokio::time::sleep(Duration::from_millis(sleep_ms)).await;
                         c.fetch_add(1, Ordering::SeqCst);
                         Ok(())
@@ -1701,7 +1719,7 @@ mod tests {
         let handle = runtime.handle();
 
         let completion_counter = Arc::new(AtomicU64::new(0));
-        let task_count = 50;
+        let task_count = 50_u64;
 
         for i in 0..task_count {
             let counter = completion_counter.clone();
@@ -1709,7 +1727,7 @@ mod tests {
                 .spawn(move || {
                     let c = counter.clone();
                     async move {
-                        let sleep_ms = (i as u64 * 11) % 100;
+                        let sleep_ms = (i * 11) % 100;
                         tokio::time::sleep(Duration::from_millis(sleep_ms)).await;
                         c.fetch_add(1, Ordering::SeqCst);
                         Ok(())
@@ -1798,12 +1816,12 @@ mod tests {
             let counter = completion_counters[worker_id].clone();
 
             let jh = tokio::spawn(async move {
-                for task_id in 0..10 {
+                for task_id in 0..10_u64 {
                     let c = counter.clone();
                     let _ = h.spawn(move || {
                         let cnt = c.clone();
                         async move {
-                            let delay = (worker_id as u64 * 10 + task_id as u64) % 50;
+                            let delay = (worker_id as u64 * 10 + task_id) % 50;
                             tokio::time::sleep(Duration::from_millis(delay)).await;
                             cnt.fetch_add(1, Ordering::SeqCst);
                             Ok(())

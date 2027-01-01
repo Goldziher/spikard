@@ -60,7 +60,7 @@ struct Client {
 }
 
 /// Token buckets for one [`RateLimitConfig`].
-pub(crate) struct RateLimiter {
+pub struct RateLimiter {
     quota: Quota,
     /// Time that an empty bucket needs to become full.
     refill: Duration,

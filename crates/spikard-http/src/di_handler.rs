@@ -93,6 +93,7 @@ impl DependencyInjectingHandler {
     /// );
     /// # });
     /// ```
+    #[must_use]
     pub fn new(
         handler: Arc<dyn Handler>,
         container: Arc<DependencyContainer>,
@@ -106,6 +107,7 @@ impl DependencyInjectingHandler {
     }
 
     /// Get the list of required dependencies
+    #[must_use]
     pub fn required_dependencies(&self) -> &[String] {
         &self.required_dependencies
     }
@@ -291,7 +293,7 @@ mod tests {
         }
     }
 
-    /// Helper function to create a basic RequestData
+    /// Helper function to create a basic `RequestData`
     fn create_request_data() -> RequestData {
         request_data_for(Method::GET, "/")
     }

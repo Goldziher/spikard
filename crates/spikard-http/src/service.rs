@@ -26,7 +26,7 @@ pub struct AppService {
 
 /// The part of the configuration that the server needs and the router does not.
 #[derive(Debug)]
-pub(crate) struct ServeSettings {
+pub struct ServeSettings {
     pub(crate) host: String,
     pub(crate) port: u16,
     pub(crate) limits: ServerLimits,
@@ -80,7 +80,7 @@ impl AppService {
 }
 
 /// What runs beside the requests of an application, for as long as its router lives.
-pub(crate) struct AppResources {
+pub struct AppResources {
     background: Option<BackgroundRuntime>,
     state: watch::Sender<ServerState>,
 }

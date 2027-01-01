@@ -1,4 +1,3 @@
-#![allow(clippy::pedantic, clippy::nursery, clippy::all)]
 //! Behavioral tests for background task execution in spikard-http.
 //!
 //! These tests focus on observable behavior: task completion, timing, resource cleanup,
@@ -155,7 +154,7 @@ async fn test_shutdown_timeout_with_long_running_task() {
 }
 
 /// Verifies shutdown respects drain timeout duration.
-/// Observable behavior: shutdown duration is approximately the drain_timeout_secs.
+/// Observable behavior: shutdown duration is approximately the `drain_timeout_secs`.
 #[tokio::test]
 async fn test_shutdown_timeout_duration_respected() {
     let drain_timeout_secs = 2;
@@ -343,7 +342,7 @@ async fn test_shutdown_drains_mixed_success_and_failure_tasks() {
 /// Observable behavior: 10K tasks all complete within drain timeout.
 #[tokio::test]
 async fn test_high_volume_queue_10k_tasks() {
-    let task_count = 10_000;
+    let task_count = 10_000_u64;
     let config = BackgroundTaskConfig {
         enabled: true,
         max_queue_size: 15_000,
@@ -373,13 +372,13 @@ async fn test_high_volume_queue_10k_tasks() {
 
     assert_eq!(
         completion_count.load(Ordering::SeqCst),
-        task_count as u64,
+        task_count,
         "all 10K tasks must execute"
     );
 }
 
 /// Verifies queue full behavior under high spawn rate.
-/// Observable behavior: QueueFull errors when queue capacity exceeded.
+/// Observable behavior: `QueueFull` errors when queue capacity exceeded.
 #[tokio::test]
 async fn test_high_volume_queue_overflow_behavior() {
     let config = BackgroundTaskConfig {
@@ -455,8 +454,9 @@ async fn test_task_execution_order_all_complete() {
 
     for i in 0..task_count {
         let count = log.iter().filter(|&&x| x == i).count();
-        assert_eq!(count, 1, "task {} should execute exactly once", i);
+        assert_eq!(count, 1, "task {i} should execute exactly once");
     }
+    drop(log);
 
     runtime.shutdown().await.expect("shutdown should succeed");
 }
@@ -552,11 +552,7 @@ async fn test_concurrent_execution_respects_limit() {
 
     let peak = peak_count.load(Ordering::SeqCst);
 
-    assert!(
-        peak <= 5,
-        "peak concurrent tasks ({}) should not exceed limit of 5",
-        peak
-    );
+    assert!(peak <= 5, "peak concurrent tasks ({peak}) should not exceed limit of 5");
 
     runtime.shutdown().await.expect("shutdown should succeed");
 }
@@ -576,7 +572,7 @@ async fn test_concurrent_tasks_safe_interaction() {
     let handle = runtime.handle();
 
     let shared_value = Arc::new(AtomicU64::new(0));
-    let task_count = 50;
+    let task_count = 50_u64;
 
     for _ in 0..task_count {
         let val = shared_value.clone();
@@ -595,7 +591,7 @@ async fn test_concurrent_tasks_safe_interaction() {
 
     assert_eq!(
         shared_value.load(Ordering::SeqCst),
-        task_count as u64,
+        task_count,
         "concurrent increments should all complete"
     );
 

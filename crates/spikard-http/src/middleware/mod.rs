@@ -15,7 +15,7 @@ use spikard_core::ProblemCode;
 /// Read a body that may have at most `limit` bytes. `None` means that there is no limit.
 ///
 /// `unreadable` makes the error for a body that cannot be read for another reason than its size.
-pub(crate) async fn read_within_limit(
+pub async fn read_within_limit(
     headers: &HeaderMap,
     body: Body,
     limit: Option<usize>,
@@ -37,12 +37,12 @@ pub(crate) async fn read_within_limit(
 }
 
 /// The value of the `Content-Length` header.
-pub(crate) fn declared_length(headers: &HeaderMap) -> Option<usize> {
+pub fn declared_length(headers: &HeaderMap) -> Option<usize> {
     headers.get(header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
 }
 
 /// Refuse a request that announces more bytes than the limit, before its body is read.
-pub(crate) fn check_declared_length(declared_length: Option<usize>, limit: Option<usize>) -> Result<(), Error> {
+pub fn check_declared_length(declared_length: Option<usize>, limit: Option<usize>) -> Result<(), Error> {
     match (declared_length, limit) {
         (Some(declared), Some(limit)) if declared > limit => Err(Error::PayloadTooLarge { limit }),
         _ => Ok(()),

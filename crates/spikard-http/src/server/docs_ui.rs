@@ -1,4 +1,4 @@
-//! Swagger UI and ReDoc pages for the OpenAPI document.
+//! Swagger UI and `ReDoc` pages for the OpenAPI document.
 //!
 //! The pages load their assets from a CDN, so each asset has an exact version and an integrity hash:
 //! a browser refuses a file that is not the published one. `scripts/docs_ui_assets.py` checks and
@@ -60,8 +60,8 @@ impl Asset {
     }
 }
 
-/// The path and the endpoint of the Swagger UI page and of the ReDoc page, for the route table.
-pub(crate) fn pages(config: &OpenApiConfig) -> [(String, MethodRouter); 2] {
+/// The path and the endpoint of the Swagger UI page and of the `ReDoc` page, for the route table.
+pub fn pages(config: &OpenApiConfig) -> [(String, MethodRouter); 2] {
     [
         (config.swagger_ui_path.clone(), page(swagger_ui_html(config))),
         (config.redoc_path.clone(), page(redoc_html(config))),

@@ -217,8 +217,7 @@ fn extract_operations(v3: &asyncapiv3::spec::AsyncApiV3Spec) -> Result<Vec<Parse
                 let channel_ref = &op.channel.reference;
                 let channel = channel_ref
                     .strip_prefix("#/channels/")
-                    .map(|s| s.split('/').next().unwrap_or(s).to_string())
-                    .unwrap_or_else(|| channel_ref.clone());
+                    .map_or_else(|| channel_ref.clone(), |s| s.split('/').next().unwrap_or(s).to_string());
 
                 operations.push(ParsedOperation {
                     name: name.clone(),
@@ -426,7 +425,7 @@ pub(crate) async fn handle_asyncapi_validate(
 /// `GET /asyncapi.json`
 ///
 /// Returns the spec registered via [`AsyncApiConfig::spec`].
-/// Returns 404 ProblemDetails if no spec is registered.
+/// Returns 404 `ProblemDetails` if no spec is registered.
 pub(crate) async fn handle_asyncapi_json(State(state): State<AsyncApiState>) -> Response {
     match &state.registered_spec {
         Some(spec) => (StatusCode::OK, axum::Json((**spec).clone())).into_response(),

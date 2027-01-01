@@ -19,7 +19,7 @@ const LONGEST_TIMEOUT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
 /// The limits of a server. `None` means that there is no limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ServerLimits {
+pub struct ServerLimits {
     pub(crate) max_body_size: Option<usize>,
     pub(crate) header_read_timeout: Option<Duration>,
     pub(crate) response_headers_timeout: Option<Duration>,

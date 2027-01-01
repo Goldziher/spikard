@@ -147,7 +147,8 @@ impl Default for SecuritySchemeInfo {
     }
 }
 
-/// Convert SecuritySchemeInfo to OpenAPI SecurityScheme
+/// Convert `SecuritySchemeInfo` to OpenAPI `SecurityScheme`
+#[must_use]
 pub fn security_scheme_info_to_openapi(info: &SecuritySchemeInfo) -> SecurityScheme {
     match info {
         SecuritySchemeInfo::Http { scheme, bearer_format } => {

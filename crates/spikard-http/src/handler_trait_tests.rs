@@ -1,7 +1,7 @@
 //! Unit tests for the Handler trait and related functionality
 //!
 //! These tests verify the Handler trait works correctly and can be implemented
-//! by different language bindings without requiring PyO3 or other FFI dependencies.
+//! by different language bindings without requiring `PyO3` or other FFI dependencies.
 
 #[cfg(test)]
 mod tests {

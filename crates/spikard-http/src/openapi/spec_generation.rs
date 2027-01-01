@@ -5,7 +5,7 @@ use utoipa::openapi::HttpMethod;
 use utoipa::openapi::security::SecurityScheme;
 use utoipa::openapi::{Components, Info, OpenApi, OpenApiBuilder, PathItem, Paths, RefOr, Response, Responses};
 
-/// Convert route to OpenAPI PathItem
+/// Convert route to OpenAPI `PathItem`
 fn route_to_path_item(route: &RouteMetadata) -> Result<PathItem, OpenApiError> {
     let operation = route_to_operation(route)?;
 

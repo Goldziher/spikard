@@ -275,7 +275,7 @@ impl Default for ServerConfig {
 }
 
 impl ServerConfig {
-    /// Create a new builder for ServerConfig
+    /// Create a new builder for `ServerConfig`
     ///
     /// # Example
     ///
@@ -287,6 +287,7 @@ impl ServerConfig {
     ///     .host("0.0.0.0")
     ///     .build()?;
     /// ```
+    #[must_use]
     pub fn builder() -> ServerConfigBuilder {
         ServerConfigBuilder::default()
     }
@@ -324,6 +325,10 @@ impl ServerConfig {
 /// `workers > 1` uses a multi-thread runtime with an explicit worker thread count.
 ///
 /// Not available on `wasm32-unknown-unknown` — the host runtime drives execution there.
+///
+/// # Errors
+///
+/// Returns the I/O error of Tokio when the runtime cannot be built.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn build_server_runtime(config: &ServerConfig) -> std::io::Result<Runtime> {
     let mut builder = if config.workers <= 1 {
