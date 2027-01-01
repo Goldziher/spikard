@@ -77,6 +77,7 @@ jobs:
               - "alef.toml"
               - "config.m4"
               - "docs/adr/0030-ship-secure-defaults-and-reject-unsafe-configuration.md"
+              - "docs/concepts/versioning.md"
               - "docs/cli/schemas/**"
               - "docs/errors.md"
               - "docs/errors/**"
