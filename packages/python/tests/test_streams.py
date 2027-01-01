@@ -185,8 +185,11 @@ def test_a_close_returns_when_the_native_runtime_is_gone() -> None:
         while not server_stopped.is_set():
             with contextlib.suppress(asyncio.CancelledError):
                 await asyncio.sleep(0.01)
-        await retained[0].close()
-        closed.set()
+        try:
+            # Raises when the runtime is gone. The point is that it does not wait forever.
+            await retained[0].close()
+        finally:
+            closed.set()
 
     @app.websocket("/keep")
     async def keep(socket: WebSocket) -> None:

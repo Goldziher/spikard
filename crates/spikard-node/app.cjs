@@ -772,23 +772,29 @@ class TestClient {
   /** The events of `path`. The connection opens at the first step and closes when the iteration ends. */
   sse(path, headers = {}) {
     const { server, connections } = this;
-    let stream;
+    let opened;
     let closed = false;
     const connection = {
       close: async () => {
         closed = true;
-        // A stream that did not open has nothing to close, and the iteration reports why.
-        const events = await stream?.catch(() => undefined);
-        await events?.close();
+        // A stream that is still opening is not waited for, or the server could not be stopped while the
+        // headers are pending. The iteration closes it when it opens.
+        await opened?.close();
       },
     };
     connections.add(connection);
     const iterator = (async function* events() {
       if (closed) return;
-      stream = server.sse(path, Object.entries(headers));
       try {
-        const events = await stream;
-        for (let event = await events.next(); event !== null; event = await events.next()) {
+        opened = await server.sse(path, Object.entries(headers));
+      } catch (error) {
+        // The stop of the client ends an open that is pending.
+        if (closed) return;
+        throw error;
+      }
+      try {
+        if (closed) return;
+        for (let event = await opened.next(); event !== null; event = await opened.next()) {
           yield {
             data: event.data,
             event: event.event ?? undefined,

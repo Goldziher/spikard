@@ -17,7 +17,11 @@ module Spikard
       ConnectionQueue connections
     ) -> untyped
 
-    def self.app_into_router: (Array[RouteBuilder] builders, ?App::server_config config) -> untyped
+    def self.app_into_router: (
+      Array[RouteBuilder] builders,
+      ?App::server_config config,
+      ?Array[[String, String]] routes
+    ) -> untyped
 
     class CallQueue
       def initialize: (Integer capacity) -> void

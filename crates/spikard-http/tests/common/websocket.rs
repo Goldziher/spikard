@@ -33,7 +33,7 @@ pub struct Reported<H> {
 }
 
 impl<H> Reported<H> {
-    pub fn new(handler: H, closed: UnboundedSender<CloseReason>) -> Self {
+    pub const fn new(handler: H, closed: UnboundedSender<CloseReason>) -> Self {
         Self { handler, closed }
     }
 }

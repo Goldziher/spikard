@@ -32,8 +32,8 @@ RSpec.describe "The stream routes of Spikard::App" do
     expect { valid.into_router }.not_to(raise_error)
 
     %i[websocket sse].each do |kind|
-      app = Spikard::App.new.public_send(kind, "no-slash") { |_connection| nil }
-      expect { app.into_router }.to(raise_error(RuntimeError, /must start with/))
+      app = Spikard::App.new.public_send(kind, "/old/:id") { |_connection| nil }
+      expect { app.into_router }.to(raise_error(RuntimeError, /uses the old syntax/))
     end
   end
 
