@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -284,6 +285,25 @@ class ReleaseFlowTests(unittest.TestCase):
             with self.subTest(first=first, second=second):
                 assert check_release_flow.overlap(first, second) is expected
                 assert check_release_flow.overlap(second, first) is expected
+
+    def test_every_job_that_runs_gradle_installs_the_gradle_of_mise(self) -> None:
+        """A job without setup-gradle runs the gradle of the runner image, which no test has run."""
+        checked, without = 0, []
+        for file in sorted(WORKFLOWS.glob("*.yaml")):
+            for name, job in yaml.safe_load(file.read_text(encoding="utf-8"))["jobs"].items():
+                steps = job.get("steps", [])
+                if not any(
+                    "/publish-maven-gradle@" in step.get("uses", "")
+                    or re.search(r"(?m)^\s*gradle ", step.get("run", ""))
+                    for step in steps
+                ):
+                    continue
+                checked += 1
+                if not any("/setup-gradle@" in step.get("uses", "") for step in steps):
+                    without.append(f"{file.name}: {name}")
+
+        self.assertGreater(checked, 0)
+        self.assertEqual(without, [])
 
     def test_the_gems_are_published_with_the_ruby_of_mise(self) -> None:
         """The job has no checkout, so it cannot read the version from mise.toml."""
