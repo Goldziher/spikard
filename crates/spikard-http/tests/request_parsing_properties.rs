@@ -2,6 +2,9 @@
 //!
 //! Each property goes through the router, so it covers the parser the server runs for that route.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use base64::Engine as _;
@@ -59,8 +62,9 @@ fn receive(request: Request<Body>) -> Result<RequestData, StatusCode> {
         .into_iter()
         .map(|route| (route, Arc::new(capture.clone()) as Arc<dyn Handler>))
         .collect();
-    let app =
-        build_router_with_handlers_and_config(handlers, ServerConfig::default(), Vec::new()).expect("router builds");
+    let app = problems::checked(
+        build_router_with_handlers_and_config(handlers, ServerConfig::default(), Vec::new()).expect("router builds"),
+    );
     let response = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

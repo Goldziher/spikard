@@ -80,7 +80,10 @@ async fn send_to(config: ServerConfig, metadata: RouteMetadata, request: Request
     let route = Route::from_metadata(metadata, &SchemaRegistry::new()).expect("the route is valid");
     let router = build_router_with_handlers_and_config(vec![(route, Arc::new(DescribeBody))], config, Vec::new())
         .expect("the router builds");
-    let response = router.oneshot(request).await.expect("the router answers");
+    let response = common::problems::checked(router)
+        .oneshot(request)
+        .await
+        .expect("the router answers");
     let status = response.status();
     if !status.is_success() {
         assert_eq!(response.headers()["content-type"], CONTENT_TYPE_PROBLEM_JSON);
@@ -378,7 +381,7 @@ async fn should_reject_a_json_body_with_a_boundary_prefix_as_invalid_json() {
         )
         .expect("the router builds");
 
-        let response = router
+        let response = common::problems::checked(router)
             .oneshot(post("application/json", text.clone()))
             .await
             .expect("the router answers");

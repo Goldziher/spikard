@@ -73,8 +73,9 @@ impl ParameterValidator {
     /// Each property MUST have a "source" field indicating where the parameter comes from.
     ///
     /// # Errors
-    /// Returns an error if the schema is invalid or malformed.
-    pub fn new(schema: Value) -> Result<Self, String> {
+    /// Returns [`crate::Error::MissingParameterSource`] or [`crate::Error::InvalidParameterSource`] for a property
+    /// whose `source` is missing or unknown, and the errors of [`SchemaValidator::new`].
+    pub fn new(schema: Value) -> Result<Self, crate::Error> {
         let parameter_defs = Self::extract_parameter_defs(&schema)?;
         let part_schemas = Self::part_schemas(&schema, &parameter_defs);
         let validation_schema = Self::create_validation_schema(&schema);
@@ -173,7 +174,7 @@ impl ParameterValidator {
     }
 
     /// Extract parameter definitions from the schema
-    fn extract_parameter_defs(schema: &Value) -> Result<Vec<ParameterDef>, String> {
+    fn extract_parameter_defs(schema: &Value) -> Result<Vec<ParameterDef>, crate::Error> {
         let mut defs = Vec::new();
 
         let properties = schema
@@ -188,18 +189,16 @@ impl ParameterValidator {
             .map_or_default(|arr| arr.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>());
 
         for (name, prop) in properties {
-            let source_str = prop.get("source").and_then(|s| s.as_str()).ok_or_else(|| {
-                anyhow::anyhow!("Invalid parameter schema")
-                    .context(format!("Parameter '{name}' missing required 'source' field"))
-                    .to_string()
-            })?;
+            let source_str =
+                prop.get("source")
+                    .and_then(|s| s.as_str())
+                    .ok_or_else(|| crate::Error::MissingParameterSource {
+                        parameter: name.clone(),
+                    })?;
 
-            let source = ParameterSource::from_str(source_str).ok_or_else(|| {
-                anyhow::anyhow!("Invalid parameter schema")
-                    .context(format!(
-                        "Invalid source '{source_str}' for parameter '{name}' (expected: query, path, header, or cookie)"
-                    ))
-                    .to_string()
+            let source = ParameterSource::from_str(source_str).ok_or_else(|| crate::Error::InvalidParameterSource {
+                parameter: name.clone(),
+                found: source_str.to_string(),
             })?;
 
             let expected_type = Self::scalar_type(&prop).map(String::from);
@@ -832,7 +831,7 @@ mod tests {
 
         let err = ParameterValidator::new(schema).expect_err("schema missing source should error");
         assert!(
-            err.contains("missing required 'source' field"),
+            matches!(&err, crate::Error::MissingParameterSource { .. }),
             "unexpected error: {err}"
         );
     }
@@ -850,7 +849,10 @@ mod tests {
         });
 
         let err = ParameterValidator::new(schema).expect_err("invalid source should error");
-        assert!(err.contains("Invalid source"), "unexpected error: {err}");
+        assert!(
+            matches!(&err, crate::Error::InvalidParameterSource { .. }),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]
@@ -2233,7 +2235,7 @@ mod tests {
         let result = ParameterValidator::new(schema);
         assert!(result.is_err(), "Schema without 'source' field should fail");
         let err_msg = result.unwrap_err();
-        assert!(err_msg.contains("source"));
+        assert!(matches!(err_msg, crate::Error::MissingParameterSource { parameter } if parameter == "param"));
     }
 
     #[test]
@@ -2252,7 +2254,7 @@ mod tests {
         let result = ParameterValidator::new(schema);
         assert!(result.is_err());
         let err_msg = result.unwrap_err();
-        assert!(err_msg.contains("Invalid source"));
+        assert!(matches!(err_msg, crate::Error::InvalidParameterSource { found, .. } if found == "invalid_source"));
     }
 
     #[test]

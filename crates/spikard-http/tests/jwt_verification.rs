@@ -2,6 +2,9 @@
 //!
 //! Each case runs with the setting on the server and with the same setting on the route.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 #[path = "common/log_capture.rs"]
 mod log_capture;
 
@@ -55,7 +58,7 @@ fn with_secret(secret: &str) -> JwtConfig {
         .with_issuer(ISSUER)
 }
 
-fn build(scope: Scope, jwt: JwtConfig) -> Result<axum::Router, String> {
+fn build(scope: Scope, jwt: JwtConfig) -> Result<axum::Router, spikard_http::BuildError> {
     LazyLock::force(&LOGS);
     let mut route = Route {
         method: Method::Get,
@@ -98,7 +101,7 @@ fn without(claim: &str) -> Value {
 }
 
 async fn get(scope: Scope, authorization: Option<&str>, request_id: &str) -> axum_test::TestResponse {
-    let server = axum_test::TestServer::new(build(scope, config()).expect("a valid configuration"));
+    let server = problems::server(build(scope, config()).expect("a valid configuration"));
     let mut request = server.get("/protected").add_header("x-request-id", request_id);
     if let Some(authorization) = authorization {
         request = request.add_header("authorization", authorization);
@@ -180,7 +183,7 @@ fn a_secret_below_32_bytes_is_a_startup_error() {
             let error = build(scope, with_secret(&"k".repeat(length))).expect_err("a weak secret");
 
             assert_eq!(
-                error,
+                error.to_string(),
                 format!("{field}: the HMAC secret has {length} bytes; use at least 32 bytes")
             );
         }
@@ -197,7 +200,7 @@ fn an_algorithm_without_a_usable_key_is_a_startup_error() {
         let error = build(scope, config().with_algorithm(JwtAlgorithm::Rs256)).expect_err("a shared secret for RS256");
 
         let expected = format!("{field}: algorithm RS256 has no usable key; ");
-        assert!(error.starts_with(&expected), "{error}");
+        assert!(error.to_string().starts_with(&expected), "{error}");
     }
 }
 

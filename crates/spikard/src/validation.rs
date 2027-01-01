@@ -1,5 +1,45 @@
 //! JSON-RPC and request validation utilities.
 
+/// Why a text is not a JSON-RPC method name.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum MethodNameError {
+    /// The name is empty.
+    #[error("JSON-RPC method name cannot be empty")]
+    Empty,
+    /// The name starts with `rpc.`, which JSON-RPC reserves.
+    #[error("JSON-RPC method name cannot start with reserved prefix 'rpc.'")]
+    ReservedPrefix,
+    /// The name has a character that is not alphanumeric, `.`, `_` or `-`.
+    #[error(
+        "Invalid JSON-RPC method name '{name}'. Method names must contain only alphanumeric characters, dots (.), \
+         underscores (_), and hyphens (-)"
+    )]
+    InvalidCharacter {
+        /// The name
+        name: String,
+    },
+    /// The name starts with `.` or `-`.
+    #[error("Invalid JSON-RPC method name '{name}'. Method name cannot start with '.' or '-'")]
+    LeadingPunctuation {
+        /// The name
+        name: String,
+    },
+    /// The name ends with `.`.
+    #[error("Invalid JSON-RPC method name '{name}'. Method name cannot end with '.'")]
+    TrailingDot {
+        /// The name
+        name: String,
+    },
+    /// The name has two dots in a row.
+    #[error("Invalid JSON-RPC method name '{name}'. Method name cannot contain consecutive dots '..'")]
+    ConsecutiveDots {
+        /// The name
+        name: String,
+    },
+}
+
 /// Validates a JSON-RPC method name according to the JSON-RPC 2.0 specification.
 ///
 /// Method names must be non-empty strings containing only alphanumeric characters,
@@ -9,19 +49,9 @@
 ///
 /// * `name` - The method name to validate
 ///
-/// # Returns
-///
-/// * `Ok(())` if the method name is valid
-/// * `Err(String)` with a descriptive error message if invalid
-///
 /// # Errors
 ///
-/// Returns an error if:
-/// - The method name is empty
-/// - The method name starts with the reserved "rpc." prefix
-/// - The method name contains invalid characters (only alphanumeric, dots, underscores, and hyphens allowed)
-/// - The method name starts or ends with invalid characters
-/// - The method name contains consecutive dots
+/// Returns the [`MethodNameError`] of the first rule that the name breaks.
 ///
 /// # Examples
 ///
@@ -38,43 +68,32 @@
 /// assert!(validate_jsonrpc_method_name("user.create!").is_err());  // invalid char
 /// assert!(validate_jsonrpc_method_name("user create").is_err());  // space
 /// ```
-pub fn validate_jsonrpc_method_name(name: &str) -> Result<(), String> {
+pub fn validate_jsonrpc_method_name(name: &str) -> Result<(), MethodNameError> {
     if name.is_empty() {
-        return Err("JSON-RPC method name cannot be empty".to_string());
+        return Err(MethodNameError::Empty);
     }
 
     if name.starts_with("rpc.") {
-        return Err("JSON-RPC method name cannot start with reserved prefix 'rpc.'".to_string());
+        return Err(MethodNameError::ReservedPrefix);
     }
 
     if !name
         .chars()
         .all(|c| c.is_alphanumeric() || c == '.' || c == '_' || c == '-')
     {
-        return Err(format!(
-            "Invalid JSON-RPC method name '{name}'. Method names must contain only alphanumeric \
-             characters, dots (.), underscores (_), and hyphens (-)"
-        ));
+        return Err(MethodNameError::InvalidCharacter { name: name.to_string() });
     }
 
-    if let Some(first_char) = name.chars().next()
-        && (first_char == '.' || first_char == '-')
-    {
-        return Err(format!(
-            "Invalid JSON-RPC method name '{name}'. Method name cannot start with '.' or '-'"
-        ));
+    if name.starts_with(['.', '-']) {
+        return Err(MethodNameError::LeadingPunctuation { name: name.to_string() });
     }
 
     if name.ends_with('.') {
-        return Err(format!(
-            "Invalid JSON-RPC method name '{name}'. Method name cannot end with '.'"
-        ));
+        return Err(MethodNameError::TrailingDot { name: name.to_string() });
     }
 
     if name.contains("..") {
-        return Err(format!(
-            "Invalid JSON-RPC method name '{name}'. Method name cannot contain consecutive dots '..'"
-        ));
+        return Err(MethodNameError::ConsecutiveDots { name: name.to_string() });
     }
 
     Ok(())
@@ -132,14 +151,14 @@ mod tests {
     fn test_reject_empty_string() {
         let result = validate_jsonrpc_method_name("");
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), "JSON-RPC method name cannot be empty");
+        assert_eq!(result.unwrap_err(), MethodNameError::Empty);
     }
 
     #[test]
     fn test_reject_only_whitespace() {
         let result = validate_jsonrpc_method_name("   ");
         assert!(result.is_err());
-        assert!(result.unwrap_err().contains("Invalid JSON-RPC method name"));
+        assert!(matches!(result.unwrap_err(), MethodNameError::InvalidCharacter { .. }));
     }
 
     #[test]
@@ -165,7 +184,7 @@ mod tests {
     fn test_reject_null_byte() {
         let result = validate_jsonrpc_method_name("method\0name");
         assert!(result.is_err());
-        assert!(result.unwrap_err().contains("Invalid JSON-RPC method name"));
+        assert!(matches!(result.unwrap_err(), MethodNameError::InvalidCharacter { .. }));
     }
 
     #[test]
@@ -303,14 +322,20 @@ mod tests {
     fn test_reject_starts_with_dot() {
         let result = validate_jsonrpc_method_name(".user");
         assert!(result.is_err());
-        assert!(result.unwrap_err().contains("cannot start with '.' or '-'"));
+        assert!(matches!(
+            result.unwrap_err(),
+            MethodNameError::LeadingPunctuation { .. }
+        ));
     }
 
     #[test]
     fn test_reject_starts_with_hyphen() {
         let result = validate_jsonrpc_method_name("-user");
         assert!(result.is_err());
-        assert!(result.unwrap_err().contains("cannot start with '.' or '-'"));
+        assert!(matches!(
+            result.unwrap_err(),
+            MethodNameError::LeadingPunctuation { .. }
+        ));
     }
 
     #[test]
@@ -323,7 +348,7 @@ mod tests {
     fn test_reject_ends_with_dot() {
         let result = validate_jsonrpc_method_name("user.");
         assert!(result.is_err());
-        assert!(result.unwrap_err().contains("cannot end with '.'"));
+        assert!(matches!(result.unwrap_err(), MethodNameError::TrailingDot { .. }));
     }
 
     #[test]
@@ -340,7 +365,7 @@ mod tests {
     fn test_reject_consecutive_dots() {
         let result = validate_jsonrpc_method_name("user..create");
         assert!(result.is_err());
-        assert!(result.unwrap_err().contains("consecutive dots"));
+        assert!(matches!(result.unwrap_err(), MethodNameError::ConsecutiveDots { .. }));
     }
 
     #[test]
@@ -394,14 +419,14 @@ mod tests {
         let result = validate_jsonrpc_method_name("method@host");
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(err.contains("Invalid JSON-RPC method name"));
-        assert!(err.contains("alphanumeric"));
+        assert!(matches!(&err, MethodNameError::InvalidCharacter { name } if name == "method@host"));
+        assert!(err.to_string().contains("alphanumeric"));
     }
 
     #[test]
     fn test_error_message_safe_for_display() {
         let result = validate_jsonrpc_method_name("method@host");
-        let err = result.unwrap_err();
+        let err = result.unwrap_err().to_string();
         assert!(!err.contains('\0'));
         assert!(!err.contains('\n'));
     }

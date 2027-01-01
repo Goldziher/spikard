@@ -24,6 +24,26 @@ pub enum AsyncApiError {
     /// The document is not AsyncAPI 3, or a part that the channel needs is missing
     #[error("not a valid AsyncAPI 3 document: {0}")]
     InvalidDocument(String),
+    /// The document does not say which version of AsyncAPI it has
+    #[error("missing required field: asyncapi")]
+    MissingVersion,
+    /// The version of the document is not the one that the parser reads
+    #[error("unsupported AsyncAPI version: {0}, expected 3.0.0")]
+    UnsupportedVersion(String),
+    /// The document does not have the structure of AsyncAPI 3.0.0
+    #[error("Failed to parse AsyncAPI spec: {0}")]
+    Parse(#[source] serde_json::Error),
+    /// The parsed document cannot be written as JSON
+    #[error("Failed to serialize AsyncAPI spec for $ref resolution: {0}")]
+    Serialize(#[source] serde_json::Error),
+    /// The channel has no message with this name
+    #[error("Message '{message}' not found on channel '{channel}'")]
+    UnknownMessage {
+        /// Name of the channel
+        channel: String,
+        /// Name of the message
+        message: String,
+    },
     /// The document has no such channel
     #[error("the document declares no channel named {0:?}")]
     UnknownChannel(String),
@@ -138,9 +158,9 @@ impl MessageValidator {
     fn compile(name: Option<String>, label: &str, schema: &Value) -> Result<Self, AsyncApiError> {
         SchemaValidator::new(schema.clone())
             .map(|validator| Self { name, validator })
-            .map_err(|reason| AsyncApiError::InvalidSchema {
+            .map_err(|error| AsyncApiError::InvalidSchema {
                 message: label.to_string(),
-                reason,
+                reason: error.to_string(),
             })
     }
 }

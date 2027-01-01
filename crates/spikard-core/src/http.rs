@@ -76,7 +76,7 @@ impl From<&Method> for http::method::Method {
 }
 
 impl std::str::FromStr for Method {
-    type Err = String;
+    type Err = crate::Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_uppercase().as_str() {
@@ -89,7 +89,7 @@ impl std::str::FromStr for Method {
             "OPTIONS" => Ok(Self::Options),
             "CONNECT" => Ok(Self::Connect),
             "TRACE" => Ok(Self::Trace),
-            _ => Err(format!("Unknown HTTP method: {s}")),
+            _ => Err(crate::Error::UnknownMethod { method: s.to_string() }),
         }
     }
 }
@@ -747,14 +747,22 @@ mod tests {
     fn test_from_str_invalid_method() {
         let result = Method::from_str("INVALID");
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), "Unknown HTTP method: INVALID");
+        assert_eq!(
+            result.unwrap_err(),
+            crate::Error::UnknownMethod {
+                method: "INVALID".to_string()
+            }
+        );
     }
 
     #[test]
     fn test_from_str_empty_string() {
         let result = Method::from_str("");
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), "Unknown HTTP method: ");
+        assert_eq!(
+            result.unwrap_err(),
+            crate::Error::UnknownMethod { method: String::new() }
+        );
     }
 
     #[test]

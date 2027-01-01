@@ -4128,6 +4128,7 @@ types = [
   "Server",
   "ServerConfigBuilder",
   "ConfigError",
+  "DependencyError",
   "StaticResponseHandler",
   "StaticResponse",
   "SchemaRegistry",

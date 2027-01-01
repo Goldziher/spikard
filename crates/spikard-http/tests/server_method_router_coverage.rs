@@ -131,7 +131,7 @@ async fn delete_body_is_checked_against_the_request_schema() {
         .collect();
     let app_router =
         build_router_with_handlers_and_config(route_entries, ServerConfig::default(), Vec::new()).expect("router");
-    let server = axum_test::TestServer::new(app_router);
+    let server = problems::server(app_router);
 
     for path in ["/m", "/params/123"] {
         for (content_type, body, status) in [

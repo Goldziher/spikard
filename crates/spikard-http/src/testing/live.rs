@@ -22,14 +22,17 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
-/// The error of a call on a connection that is closed.
-const CLOSED: &str = "the connection is closed";
+use crate::TestingError;
 
 /// The most bytes of one event that the client keeps.
 const MAX_EVENT_BYTES: usize = 16 * 1024 * 1024;
 
 /// How long [`LiveSocket::close`] waits for the close frame to be written.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
+
+fn connection_failed(error: impl std::error::Error + Send + Sync + 'static) -> TestingError {
+    TestingError::Connection(Box::new(error))
+}
 
 /// One event as the client received it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -69,13 +72,13 @@ impl LiveSse {
     ///
     /// # Errors
     ///
-    /// Returns a text with the status and the body when the server does not answer 200, and with the cause when the
+    /// Returns [`TestingError::Refused`] when the server does not answer 200, and [`TestingError::Connection`] when the
     /// connection fails.
-    pub async fn connect(address: SocketAddr, path: &str, headers: &[(String, String)]) -> Result<Self, String> {
-        let stream = TcpStream::connect(address).await.map_err(|error| error.to_string())?;
+    pub async fn connect(address: SocketAddr, path: &str, headers: &[(String, String)]) -> Result<Self, TestingError> {
+        let stream = TcpStream::connect(address).await.map_err(connection_failed)?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake::<_, Empty<Bytes>>(TokioIo::new(stream))
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(connection_failed)?;
         let connection = AbortOnDropHandle::new(tokio::spawn(async move {
             // The reader of the body gets the error.
             let _ = connection.await;
@@ -86,17 +89,16 @@ impl LiveSse {
         for (name, value) in headers {
             request = request.header(name.as_str(), value.as_str());
         }
-        let request = request.body(Empty::<Bytes>::new()).map_err(|error| error.to_string())?;
-        let response = sender.send_request(request).await.map_err(|error| error.to_string())?;
+        let request = request.body(Empty::<Bytes>::new()).map_err(connection_failed)?;
+        let response = sender.send_request(request).await.map_err(connection_failed)?;
         let status = response.status();
         let body = response.into_body();
         if status != hyper::StatusCode::OK {
-            let body = body.collect().await.map_err(|error| error.to_string())?.to_bytes();
-            return Err(format!(
-                "the server answered {}: {}",
-                status.as_u16(),
-                String::from_utf8_lossy(&body)
-            ));
+            let body = body.collect().await.map_err(connection_failed)?.to_bytes();
+            return Err(TestingError::Refused {
+                status: status.as_u16(),
+                body: Some(String::from_utf8_lossy(&body).into_owned()),
+            });
         }
         Ok(Self {
             reader: Mutex::new(SseReader {
@@ -117,8 +119,8 @@ impl LiveSse {
     ///
     /// # Errors
     ///
-    /// Returns the cause when the connection fails, and a text when an event is too large.
-    pub async fn next_event(&self) -> Result<Option<LiveSseEvent>, String> {
+    /// Returns [`TestingError::Connection`] when the connection fails, and [`TestingError::EventTooLarge`].
+    pub async fn next_event(&self) -> Result<Option<LiveSseEvent>, TestingError> {
         let read = async { self.reader.lock().await.next_event().await };
         self.closed.run_until_cancelled(read).await.unwrap_or(Ok(None))
     }
@@ -133,7 +135,7 @@ impl LiveSse {
 }
 
 impl SseReader {
-    async fn next_event(&mut self) -> Result<Option<LiveSseEvent>, String> {
+    async fn next_event(&mut self) -> Result<Option<LiveSseEvent>, TestingError> {
         loop {
             if let Some(event) = self.buffered_event()? {
                 return Ok(Some(event));
@@ -145,7 +147,7 @@ impl SseReader {
                 self.body = None;
                 return Ok(None);
             };
-            if let Ok(data) = frame.map_err(|error| error.to_string())?.into_data() {
+            if let Ok(data) = frame.map_err(connection_failed)?.into_data() {
                 self.pending.extend_from_slice(&data);
             }
         }
@@ -155,7 +157,7 @@ impl SseReader {
     ///
     /// A frame can hold several events, so the size limit applies line by line to the event that is being read, not to
     /// all the bytes that wait.
-    fn buffered_event(&mut self) -> Result<Option<LiveSseEvent>, String> {
+    fn buffered_event(&mut self) -> Result<Option<LiveSseEvent>, TestingError> {
         while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
             self.check_size(end + 1)?;
             let line: Vec<u8> = self.pending.drain(..=end).collect();
@@ -169,9 +171,9 @@ impl SseReader {
     }
 
     /// Fail when the current event and `more` bytes of it exceed the limit.
-    fn check_size(&self, more: usize) -> Result<(), String> {
+    fn check_size(&self, more: usize) -> Result<(), TestingError> {
         if self.event.data.len() + more > MAX_EVENT_BYTES {
-            return Err("an event is too large".to_owned());
+            return Err(TestingError::EventTooLarge);
         }
         Ok(())
     }
@@ -237,22 +239,25 @@ impl LiveSocket {
     ///
     /// # Errors
     ///
-    /// Returns a text with the status when the server refuses the handshake, and with the cause when the connection
-    /// fails.
-    pub async fn connect(address: SocketAddr, path: &str, headers: &[(String, String)]) -> Result<Self, String> {
+    /// Returns [`TestingError::Refused`] when the server refuses the handshake, and [`TestingError::Connection`] when
+    /// the connection fails.
+    pub async fn connect(address: SocketAddr, path: &str, headers: &[(String, String)]) -> Result<Self, TestingError> {
         let mut request = format!("ws://{address}{path}")
             .into_client_request()
-            .map_err(|error| error.to_string())?;
+            .map_err(connection_failed)?;
         for (name, value) in headers {
-            let name = hyper::header::HeaderName::from_bytes(name.as_bytes()).map_err(|error| error.to_string())?;
-            let value = hyper::header::HeaderValue::from_str(value).map_err(|error| error.to_string())?;
+            let name = hyper::header::HeaderName::from_bytes(name.as_bytes()).map_err(connection_failed)?;
+            let value = hyper::header::HeaderValue::from_str(value).map_err(connection_failed)?;
             request.headers_mut().insert(name, value);
         }
         let (socket, _) = tokio_tungstenite::connect_async(request)
             .await
             .map_err(|error| match error {
-                WsError::Http(response) => format!("the server answered {}", response.status().as_u16()),
-                other => other.to_string(),
+                WsError::Http(response) => TestingError::Refused {
+                    status: response.status().as_u16(),
+                    body: None,
+                },
+                other => connection_failed(other),
             })?;
         let (sink, stream) = socket.split();
         Ok(Self {
@@ -266,8 +271,8 @@ impl LiveSocket {
     ///
     /// # Errors
     ///
-    /// Returns the cause when the message cannot be sent.
-    pub async fn send_text(&self, text: String) -> Result<(), String> {
+    /// Returns [`TestingError::Connection`] when the message cannot be sent.
+    pub async fn send_text(&self, text: String) -> Result<(), TestingError> {
         self.send(Message::Text(text.into())).await
     }
 
@@ -275,26 +280,21 @@ impl LiveSocket {
     ///
     /// # Errors
     ///
-    /// Returns the cause when the message cannot be sent.
-    pub async fn send_binary(&self, data: Vec<u8>) -> Result<(), String> {
+    /// Returns [`TestingError::Connection`] when the message cannot be sent.
+    pub async fn send_binary(&self, data: Vec<u8>) -> Result<(), TestingError> {
         self.send(Message::Binary(data.into())).await
     }
 
-    async fn send(&self, message: Message) -> Result<(), String> {
-        self.sink
-            .lock()
-            .await
-            .send(message)
-            .await
-            .map_err(|error| error.to_string())
+    async fn send(&self, message: Message) -> Result<(), TestingError> {
+        self.sink.lock().await.send(message).await.map_err(connection_failed)
     }
 
     /// The next text, binary or close message. Dropping the future loses nothing.
     ///
     /// # Errors
     ///
-    /// Returns a text when the connection is closed, and the cause when it fails.
-    pub async fn receive(&self) -> Result<LiveMessage, String> {
+    /// Returns [`TestingError::Closed`] when the connection is closed, and [`TestingError::Connection`] when it fails.
+    pub async fn receive(&self) -> Result<LiveMessage, TestingError> {
         let read = async {
             let mut stream = self.stream.lock().await;
             loop {
@@ -314,15 +314,15 @@ impl LiveSocket {
                         ));
                     }
                     Some(Ok(_)) => {}
-                    Some(Err(error)) => return Err(error.to_string()),
-                    None => return Err(CLOSED.to_owned()),
+                    Some(Err(error)) => return Err(connection_failed(error)),
+                    None => return Err(TestingError::Closed),
                 }
             }
         };
         self.closed
             .run_until_cancelled(read)
             .await
-            .unwrap_or_else(|| Err(CLOSED.to_owned()))
+            .unwrap_or(Err(TestingError::Closed))
     }
 
     /// Close the connection. A call of [`receive`](Self::receive) that waits returns. A second call does nothing.
@@ -409,7 +409,7 @@ mod tests {
             .await
             .expect("close and receive return");
 
-        assert_eq!(received, Err(CLOSED.to_owned()));
+        assert!(matches!(received, Err(TestingError::Closed)), "{received:?}");
         server.abort();
     }
 }

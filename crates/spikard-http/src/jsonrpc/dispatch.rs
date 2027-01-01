@@ -384,7 +384,9 @@ fn check_method(name: &str, template: &str) -> Result<(), String> {
 fn runtime_for_calls(runtime: &RouteRuntime, info: &JsonRpcMethodInfo) -> Result<Arc<RouteRuntime>, String> {
     let mut runtime = runtime.without_parameters();
     if let Some(schema) = &info.params_schema {
-        runtime.route.request_validator = Some(Arc::new(SchemaValidator::new(schema.clone())?));
+        runtime.route.request_validator = Some(Arc::new(
+            SchemaValidator::new(schema.clone()).map_err(|error| error.to_string())?,
+        ));
     }
     Ok(Arc::new(runtime))
 }

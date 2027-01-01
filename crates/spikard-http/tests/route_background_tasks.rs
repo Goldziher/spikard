@@ -103,7 +103,7 @@ fn events_route() -> Route {
     }
 }
 
-fn build_router(background_enabled: bool, events: EventLog) -> Result<axum::Router, String> {
+fn build_router(background_enabled: bool, events: EventLog) -> Result<axum::Router, spikard_http::BuildError> {
     let config = ServerConfig {
         background_tasks: BackgroundTaskConfig {
             enabled: background_enabled,
@@ -209,7 +209,7 @@ fn enabling_background_tasks_outside_a_tokio_runtime_fails_the_router_build() {
     let error = build_router(true, events).expect_err("router build must fail with no Tokio runtime");
 
     assert!(
-        error.contains("outside a Tokio runtime"),
+        error.to_string().contains("outside a Tokio runtime"),
         "the build error must explain why no executor could be spawned; got: {error}"
     );
 }

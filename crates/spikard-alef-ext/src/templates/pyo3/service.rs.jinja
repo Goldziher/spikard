@@ -700,7 +700,7 @@ impl TestServer {
         let address = self.server.local_addr();
         let socket = py
             .detach(|| self.handle.block_on(LiveSocket::connect(address, &path, &headers)))
-            .map_err(PyRuntimeError::new_err)?;
+            .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
         Ok(TestSocket {
             socket,
             handle: self.handle.clone(),
@@ -711,7 +711,7 @@ impl TestServer {
         let address = self.server.local_addr();
         let stream = py
             .detach(|| self.handle.block_on(LiveSse::connect(address, &path, &headers)))
-            .map_err(PyRuntimeError::new_err)?;
+            .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
         Ok(TestEvents {
             stream,
             handle: self.handle.clone(),
@@ -755,13 +755,13 @@ impl TestSocket {
                 }
             })
         })
-        .map_err(PyRuntimeError::new_err)
+        .map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
 
     fn receive(&self, py: Python<'_>) -> PyResult<Received> {
         let message = py
             .detach(|| self.handle.block_on(self.socket.receive()))
-            .map_err(PyRuntimeError::new_err)?;
+            .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
         Ok(match message {
             LiveMessage::Text(text) => (Some(PyString::new(py, &text).into_any().unbind()), None, String::new()),
             LiveMessage::Binary(data) => (Some(PyBytes::new(py, &data).into_any().unbind()), None, String::new()),
@@ -788,7 +788,7 @@ impl TestEvents {
     fn next_event(&self, py: Python<'_>) -> PyResult<Option<Event>> {
         let event = py
             .detach(|| self.handle.block_on(self.stream.next_event()))
-            .map_err(PyRuntimeError::new_err)?;
+            .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
         Ok(event.map(|event| (event.event, event.data, event.id, event.retry)))
     }
 

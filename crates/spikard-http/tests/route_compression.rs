@@ -140,7 +140,10 @@ fn with_quality(quality: u32) -> CompressionConfig {
 }
 
 /// The router of a server with one route, `GET /text`.
-fn text_router(server: Option<CompressionConfig>, route: Option<CompressionConfig>) -> Result<axum::Router, String> {
+fn text_router(
+    server: Option<CompressionConfig>,
+    route: Option<CompressionConfig>,
+) -> Result<axum::Router, spikard_http::BuildError> {
     let config = ServerConfig {
         compression: server,
         ..ServerConfig::default()
@@ -207,11 +210,11 @@ fn a_quality_out_of_range_is_an_error_of_the_build() {
     let route = text_router(None, Some(with_quality(12))).expect_err("quality 12 on the route");
 
     assert_eq!(
-        server,
+        server.to_string(),
         "compression.quality: must be at most 11, the highest quality of brotli"
     );
     assert_eq!(
-        route,
+        route.to_string(),
         "routes[GET /text].compression.quality: must be at most 11, the highest quality of brotli"
     );
 }

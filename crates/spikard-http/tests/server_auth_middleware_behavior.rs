@@ -99,7 +99,7 @@ fn an_empty_jwt_secret_stops_the_router_from_being_built() {
     .expect_err("an empty secret is rejected");
 
     assert_eq!(
-        error,
+        error.to_string(),
         "server.jwt_auth.key.secret: the HMAC secret has 0 bytes; use at least 32 bytes"
     );
 }

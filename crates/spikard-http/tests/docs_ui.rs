@@ -3,6 +3,9 @@
 //! `scripts/docs_ui_assets.py check` compares the pinned hashes with the published files; the tests
 //! here need no network, so they check only that each hash is present and well formed.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
@@ -27,7 +30,8 @@ fn router(openapi: Option<OpenApiConfig>) -> Router {
         openapi,
         ..Default::default()
     };
-    build_router_with_handlers_and_config(Vec::new(), config, Vec::new()).expect("router")
+    let router = build_router_with_handlers_and_config(Vec::new(), config, Vec::new()).expect("router");
+    problems::checked(router)
 }
 
 async fn status(router: &Router, uri: &str) -> StatusCode {

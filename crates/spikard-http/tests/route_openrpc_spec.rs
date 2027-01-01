@@ -65,7 +65,7 @@ fn rpc_route(path: &str, openrpc_spec: Option<Value>) -> Route {
     }
 }
 
-fn build_router(routes: Vec<Route>) -> Result<axum::Router, String> {
+fn build_router(routes: Vec<Route>) -> Result<axum::Router, spikard_http::BuildError> {
     let config = ServerConfig {
         jsonrpc: Some(JsonRpcConfig::default()),
         ..ServerConfig::default()
@@ -161,7 +161,7 @@ fn conflicting_route_supplied_documents_fail_the_router_build() {
     .expect_err("two routes supplying different OpenRPC documents must not build");
 
     assert!(
-        error.contains("different OpenRPC spec documents"),
+        error.to_string().contains("different OpenRPC spec documents"),
         "the build error must name the conflict; got: {error}"
     );
 }
@@ -202,6 +202,6 @@ fn a_method_on_two_routes_fails_the_router_build() {
 
     let error = build_router(vec![rpc_route("/add", None), second]).expect_err("the method is not unique");
 
-    assert!(error.contains("POST /add"), "{error}");
-    assert!(error.contains("POST /add-alias"), "{error}");
+    assert!(error.to_string().contains("POST /add"), "{error}");
+    assert!(error.to_string().contains("POST /add-alias"), "{error}");
 }
