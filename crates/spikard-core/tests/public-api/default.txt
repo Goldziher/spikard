@@ -1284,6 +1284,33 @@ impl core::fmt::Debug for spikard_core::di::error::DependencyError
 pub fn spikard_core::di::error::DependencyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for spikard_core::di::error::DependencyError
 pub fn spikard_core::di::error::DependencyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum spikard_core::Error
+pub spikard_core::Error::InvalidJsonRpcMethod
+pub spikard_core::Error::InvalidJsonRpcMethod::reason: alloc::string::String
+pub spikard_core::Error::InvalidParameterSource
+pub spikard_core::Error::InvalidParameterSource::found: alloc::string::String
+pub spikard_core::Error::InvalidParameterSource::parameter: alloc::string::String
+pub spikard_core::Error::InvalidSchema
+pub spikard_core::Error::InvalidSchema::reason: alloc::string::String
+pub spikard_core::Error::MissingParameterSource
+pub spikard_core::Error::MissingParameterSource::parameter: alloc::string::String
+pub spikard_core::Error::SchemaSerialization
+pub spikard_core::Error::SchemaSerialization::reason: alloc::string::String
+pub spikard_core::Error::SchemaTooLarge
+pub spikard_core::Error::SchemaTooLarge::limit: usize
+pub spikard_core::Error::UnknownMethod
+pub spikard_core::Error::UnknownMethod::method: alloc::string::String
+impl core::clone::Clone for spikard_core::Error
+pub fn spikard_core::Error::clone(&self) -> Self
+impl core::cmp::Eq for spikard_core::Error
+impl core::cmp::PartialEq for spikard_core::Error
+pub fn spikard_core::Error::eq(&self, &Self) -> bool
+impl core::error::Error for spikard_core::Error
+impl core::fmt::Debug for spikard_core::Error
+pub fn spikard_core::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for spikard_core::Error
+pub fn spikard_core::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for spikard_core::Error
 #[non_exhaustive] pub enum spikard_core::HookError
 pub spikard_core::HookError::Failed(alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>)
 pub spikard_core::HookError::Problem(alloc::boxed::Box<spikard_core::problem::ProblemDetails>)
