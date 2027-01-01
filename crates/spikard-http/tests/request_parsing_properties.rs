@@ -11,7 +11,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use proptest::prelude::*;
 use serde_json::{Value, json};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::testing::{MultipartFilePart, build_multipart_body};
 use spikard_http::{
     Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, ServerConfig,

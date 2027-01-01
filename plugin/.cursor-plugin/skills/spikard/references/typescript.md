@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:b86df992c2665da3693f96d1f5656029fe74343c4bf1e373f57446375ef0334f
-Source-Hash: blake3:21abb5592863ecd8a6bc83072371aa51105b19b4d5bc54eb3adbfa6b023ed591
+Content-Hash: blake3:6d9aec5507bc8d6880648ea1c6abc08818dff20e3b2607809d4349227ca1aaaa
+Source-Hash: blake3:76afd02f506a539861be2627942845a1e85beced46eb01b6b81672fc09a3c28f
 Schema-Version: v1
 -->
 
@@ -85,18 +85,18 @@ const authorization = { requiredRoles: ["admin"] };
 const app = new App();
 app.config({ port: Number(process.env.PORT ?? 8000) });
 
-app.get("/account", { jwtAuth }, () => ({ content: { plan: "free" } }));
+app.get("/account", { middleware: { jwtAuth } }, () => ({ content: { plan: "free" } }));
 
-app.get("/admin", { jwtAuth, authorization }, () => ({ content: { users: 3 } }));
+app.get("/admin", { middleware: { jwtAuth, authorization } }, () => ({ content: { users: 3 } }));
 
-app.get("/report", { apiKeyAuth }, () => ({ content: { orders: 12 } }));
+app.get("/report", { middleware: { apiKeyAuth } }, () => ({ content: { orders: 12 } }));
 
 await app.run();
 ```
 
 An older version of the package ignores these options. Send a request without a token to each protected route, and expect a 401, before you rely on them.
 
-The configuration of a route also takes `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit` and `requestId`.
+The `middleware` option of a route also takes `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit` and `requestId`.
 
 ## Configuration
 

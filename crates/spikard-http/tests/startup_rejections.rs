@@ -9,11 +9,12 @@
 mod log_capture;
 
 use log_capture::CapturedLogs;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
     AuthorizationConfig, BackgroundTaskConfig, BuildError, ConfigError, CorsConfig, Error, EventStream, Handler,
-    HandlerResult, HttpResponse, JwtAlgorithm, JwtConfig, RequestData, Route, RouteMetadata, RouterBuilder,
-    ServerConfig, SseConfig, SseContext, SseRoute, WebSocketConfig, WebSocketContext, WebSocketHandler,
-    WebSocketPayload, WebSocketRoute, WebSocketSender,
+    HandlerResult, HttpResponse, JwtAlgorithm, JwtConfig, RequestData, Route, RouteMetadata, ServerConfig, SseConfig,
+    SseContext, SseRoute, WebSocketConfig, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute,
+    WebSocketSender,
 };
 use std::future::Future;
 use std::num::NonZeroUsize;

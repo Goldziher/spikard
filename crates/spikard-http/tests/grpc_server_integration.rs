@@ -9,13 +9,14 @@ use futures_util::future::ready;
 use futures_util::{StreamExt, stream};
 use h2::client::SendRequest;
 use h2::{Reason, RecvStream};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::grpc::{
     GrpcConfig, GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, GrpcService, MessageStream, RpcMode,
     StreamingRequest,
 };
 use spikard_http::{
     ApiKeyConfig, ByteStream, Handler, HandlerResult, HttpResponse, RequestData, ResponseBody, Route, RouteMetadata,
-    RouterBuilder, Server, ServerConfig, ServerError, ServerHandle, StreamError,
+    Server, ServerConfig, ServerError, ServerHandle, StreamError,
 };
 use std::future::Future;
 use std::net::SocketAddr;

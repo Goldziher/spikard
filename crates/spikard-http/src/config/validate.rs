@@ -18,7 +18,7 @@ use tokio::sync::Semaphore;
 impl ServerConfig {
     /// Check the settings of the server without starting it.
     ///
-    /// [`RouterBuilder::build`](crate::RouterBuilder::build) calls it first. It also checks what only the routes can
+    /// The build of an application calls it first. It also checks what only the routes can
     /// show, such as an entry of `public_routes` that matches none.
     ///
     /// # Errors

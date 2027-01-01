@@ -10,7 +10,7 @@ name: spikard
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:1a2ecdfebf2dbb82c79be072a96bec87f0e846b59df06bd839d26484da12a8e9
-Source-Hash: blake3:21abb5592863ecd8a6bc83072371aa51105b19b4d5bc54eb3adbfa6b023ed591
+Source-Hash: blake3:76afd02f506a539861be2627942845a1e85beced46eb01b6b81672fc09a3c28f
 Schema-Version: v1
 -->
 

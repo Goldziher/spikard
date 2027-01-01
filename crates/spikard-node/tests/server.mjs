@@ -39,9 +39,9 @@ app.config({ port: Number(port) });
 
 const { jwtAuth, apiKeyAuth } = AUTHENTICATION;
 app.get("/calls", calls);
-app.get("/jwt", { jwtAuth }, protectedHandler);
-app.get("/admin", { jwtAuth, authorization: { requiredRoles: ["admin"] } }, protectedHandler);
-app.get("/api-key", { apiKeyAuth }, protectedHandler);
+app.get("/jwt", { middleware: { jwtAuth } }, protectedHandler);
+app.get("/admin", { middleware: { jwtAuth, authorization: { requiredRoles: ["admin"] } } }, protectedHandler);
+app.get("/api-key", { middleware: { apiKeyAuth } }, protectedHandler);
 
 app.post("/orders", { body: Order }, async ({ body }) => ({ content: body }));
 

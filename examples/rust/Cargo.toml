@@ -63,6 +63,16 @@ path = "asyncapi/main.rs"
 test = false
 
 [[bin]]
+name = "background"
+path = "background/main.rs"
+test = false
+
+[[bin]]
+name = "grpc"
+path = "grpc/main.rs"
+test = false
+
+[[bin]]
 name = "testing"
 path = "testing/main.rs"
 test = false
@@ -70,11 +80,14 @@ test = false
 [dependencies]
 axum = { workspace = true }
 chrono = { version = "0.4", features = ["serde"] }
+prost = "0.14"
 schemars = { version = "1.2", features = ["chrono04", "uuid1"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
-spikard = { workspace = true }
+# The example `grpc` needs `unstable-grpc`. Cargo feature unification also turns it on for every `--workspace` build.
+spikard = { workspace = true, features = ["unstable-grpc"] }
 tokio = { workspace = true }
+tonic = "0.14"
 uuid = { version = "1", features = ["serde"] }
 
 [dev-dependencies]

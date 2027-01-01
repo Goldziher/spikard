@@ -10,7 +10,7 @@
 mod raw_http;
 
 use raw_http::serve;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData, Route, ServerConfig};
 use std::future::Future;
 use std::net::SocketAddr;

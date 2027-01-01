@@ -10,10 +10,11 @@ use axum::http::{HeaderValue, Request, StatusCode};
 use problems::read_problem;
 use serde_json::{Value, json};
 use spikard_core::di::DependencyContainer;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
     ApiKeyConfig, Error, ErrorHook, Handler, HandlerResult, HookError, HookOutcome, HttpResponse, LifecycleHooks,
-    LifecycleHooksBuilder, Method, ProblemCode, RateLimitConfig, RequestData, Route, RouteMetadata, RouterBuilder,
-    SchemaValidator, ServerConfig, error_hook, request_hook, response_hook,
+    LifecycleHooksBuilder, Method, ProblemCode, RateLimitConfig, RequestData, Route, RouteMetadata, SchemaValidator,
+    ServerConfig, error_hook, request_hook, response_hook,
 };
 use std::future::Future;
 use std::pin::Pin;

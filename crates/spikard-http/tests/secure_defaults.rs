@@ -14,9 +14,10 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
     ApiKeyConfig, ByteStream, Error, Handler, HandlerResult, HttpResponse, JwtConfig, Method, RequestData, Route,
-    RouteMetadata, RouterBuilder, Server, ServerConfig, ServerHandle, SseContext, SseEvent, SseEventProducer, SseRoute,
+    RouteMetadata, Server, ServerConfig, ServerHandle, SseContext, SseEvent, SseEventProducer, SseRoute,
     StaticFilesConfig, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::collections::{BTreeMap, BTreeSet};
