@@ -7,7 +7,7 @@ use crate::Error;
 pub fn problems(document: &str, schema: &Value, value: &Value) -> Result<Vec<String>, Error> {
     let validator = SchemaValidator::new(schema.clone()).map_err(|message| Error::Schema {
         document: document.to_string(),
-        message,
+        message: message.to_string(),
     })?;
     // `failures_as_written` never quotes the rejected value. Its path starts with `body`, which is not part of a document. ~keep
     Ok(validator
