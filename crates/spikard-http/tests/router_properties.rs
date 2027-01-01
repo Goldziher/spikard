@@ -1,5 +1,7 @@
 //! Property tests for routing: a registered path matches what it should and nothing else.
 
+#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
+
 #[path = "common/problems.rs"]
 mod problems;
 
@@ -162,7 +164,6 @@ proptest! {
     }
 
     #[test]
-    #[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
     fn a_path_parameter_is_the_decoded_segment(text in r"(?s).{1,24}") {
         let app = app(vec![get_route("/items/{id}".to_string())]);
         let (status, answer) = request(&app, "GET", &format!("/items/{}", percent_encode(&text)));
@@ -171,7 +172,6 @@ proptest! {
     }
 
     #[test]
-    #[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
     fn an_int_type_hint_admits_exactly_the_integers(
         text in prop_oneof![any::<i64>().prop_map(|n| n.to_string()), r"(?s).{1,24}"],
     ) {

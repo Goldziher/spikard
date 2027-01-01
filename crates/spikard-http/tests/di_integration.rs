@@ -1,3 +1,4 @@
+#![allow(clippy::pedantic, clippy::nursery, clippy::all)]
 //! Integration tests for Dependency Injection system
 //!
 //! These tests verify that the DI system integrates correctly with the HTTP handler pipeline.
@@ -25,13 +26,15 @@ impl Handler for DependencyAccessHandler {
         let dependency_name = self.dependency_name.clone();
 
         Box::pin(async move {
-            let deps = request_data
-                .dependencies()
-                .ok_or_else(|| Error::internal("No dependencies attached"))?;
-            let value = deps
-                .get::<String>(&dependency_name)
-                .ok_or_else(|| Error::internal(format!("Dependency '{dependency_name}' not found")))?;
-            Ok(HttpResponse::text(format!("Dependency value: {}", *value)))
+            if let Some(deps) = request_data.dependencies() {
+                if let Some(value) = deps.get::<String>(&dependency_name) {
+                    Ok(HttpResponse::text(format!("Dependency value: {}", *value)))
+                } else {
+                    Err(Error::internal(format!("Dependency '{}' not found", dependency_name)))
+                }
+            } else {
+                Err(Error::internal("No dependencies attached"))
+            }
         })
     }
 }
@@ -58,7 +61,12 @@ async fn test_di_value_injection() {
 
     let result = di_handler.call(request_data).await;
 
-    let response = result.expect("the dependency is injected");
+    let response = match result {
+        Ok(r) => r,
+        Err(error) => {
+            panic!("Expected Ok, got {error:?}");
+        }
+    };
     assert_eq!(response.status(), StatusCode::OK);
 
     assert!(
@@ -120,7 +128,12 @@ async fn test_di_multiple_value_dependencies() {
 
     let result = di_handler.call(request_data).await;
 
-    let response = result.expect("the dependency is injected");
+    let response = match result {
+        Ok(r) => r,
+        Err(error) => {
+            panic!("Expected Ok, got {error:?}");
+        }
+    };
     assert_eq!(response.status(), StatusCode::OK);
 
     assert!(

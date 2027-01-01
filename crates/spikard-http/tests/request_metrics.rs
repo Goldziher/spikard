@@ -2,6 +2,8 @@
 //!
 //! The recorder belongs to the thread of the test, and the test runtime uses only that thread.
 
+#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
+
 #[path = "common/problems.rs"]
 mod problems;
 
@@ -223,7 +225,6 @@ impl SseEventProducer for OneEvent {
 }
 
 /// An application with `GET /users/{id}`, `POST /upload`, which is a JSON-RPC method too, and the event stream `/events`.
-#[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 fn router(config: ServerConfig) -> Router {
     let read = Route {
         path: "/users/{id}".to_string(),
@@ -324,7 +325,6 @@ fn labelled<T, const N: usize>(series: [(&str, T); N]) -> BTreeMap<String, T> {
 }
 
 #[tokio::test]
-#[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 async fn known_sequence() {
     let recorder = TestRecorder::default();
     let _guard = set_default_local_recorder(&recorder);
@@ -406,7 +406,6 @@ async fn an_unknown_method_has_a_fixed_label() {
 }
 
 #[tokio::test]
-#[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 async fn the_sizes_are_those_of_the_bodies() {
     let recorder = TestRecorder::default();
     let _guard = set_default_local_recorder(&recorder);
@@ -620,7 +619,6 @@ async fn the_recorder_learns_the_unit_of_every_metric() {
 
 /// A dashboard can tell a route that refused nothing from one that has no limit.
 #[tokio::test]
-#[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 async fn a_rate_limit_starts_with_a_count_of_zero() {
     let recorder = TestRecorder::default();
     let _guard = set_default_local_recorder(&recorder);

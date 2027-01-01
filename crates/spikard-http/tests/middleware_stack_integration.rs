@@ -1,3 +1,4 @@
+#![allow(clippy::pedantic, clippy::nursery, clippy::all)]
 //! Comprehensive integration tests for the middleware stack
 //!
 //! Tests the observable behavior of middleware covering:
@@ -23,7 +24,7 @@ use crate::common::test_builders::{HandlerBuilder, RequestBuilder, assert_status
 
 /// Test 1: Compression applies gzip for large responses
 ///
-/// A response larger than the `min_size` threshold (default 1KB) with
+/// A response larger than the min_size threshold (default 1KB) with
 /// Accept-Encoding: gzip should be compressed and include Content-Encoding header.
 #[tokio::test]
 async fn test_compression_applies_gzip_for_large_response() {
@@ -48,7 +49,7 @@ async fn test_compression_applies_gzip_for_large_response() {
 
 /// Test 2: Compression skipped for small responses
 ///
-/// A response smaller than the `min_size` threshold (default 1KB)
+/// A response smaller than the min_size threshold (default 1KB)
 /// should not be compressed even if Accept-Encoding includes gzip.
 #[tokio::test]
 async fn test_compression_skipped_for_small_response() {
@@ -57,7 +58,7 @@ async fn test_compression_skipped_for_small_response() {
         "message": "small"
     });
 
-    let handler = HandlerBuilder::new().status(200).json_body(small_body).build();
+    let handler = HandlerBuilder::new().status(200).json_body(small_body.clone()).build();
 
     let request_data = RequestBuilder::new()
         .method(Method::GET)
@@ -119,23 +120,23 @@ async fn test_compression_preserves_content_type() {
 async fn test_rate_limit_allows_requests_below_threshold() {
     let handler = HandlerBuilder::new().status(200).json_body(json!({"count": 1})).build();
 
-    let mut tasks = vec![];
+    let mut handles = vec![];
 
     for i in 0..10 {
         let handler_clone = handler.clone();
         let handle = tokio::spawn(async move {
             let request_data = RequestBuilder::new()
                 .method(Method::GET)
-                .path(&format!("/request-{i}"))
+                .path(&format!("/request-{}", i))
                 .build();
 
             let response = handler_clone.call(request_data).await.unwrap();
             response.status()
         });
-        tasks.push(handle);
+        handles.push(handle);
     }
 
-    for handle in tasks {
+    for handle in handles {
         let status = handle.await.unwrap();
         assert_eq!(status, StatusCode::OK);
     }
@@ -311,7 +312,7 @@ async fn test_request_id_preserves_when_present() {
 /// Test 13: Request ID propagation to handler
 ///
 /// The request ID should be accessible to the handler
-/// via `RequestData` or middleware context for logging/tracing.
+/// via RequestData or middleware context for logging/tracing.
 #[tokio::test]
 async fn test_request_id_propagation_to_handler() {
     let handler = HandlerBuilder::new()

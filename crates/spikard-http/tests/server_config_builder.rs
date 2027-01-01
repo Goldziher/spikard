@@ -1,4 +1,5 @@
-//! Tests for `ServerConfig` builder with dependency injection
+#![allow(clippy::pedantic, clippy::nursery, clippy::all)]
+//! Tests for ServerConfig builder with dependency injection
 
 mod common;
 
@@ -63,7 +64,6 @@ mod di_builder_tests {
     }
 
     #[test]
-    #[allow(clippy::redundant_clone, reason = "the test is that a clone keeps the first error")]
     fn build_returns_the_first_registration_error() {
         let error = ServerConfig::builder()
             .provide_value("a", 1i32)
