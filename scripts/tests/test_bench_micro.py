@@ -57,6 +57,13 @@ class BenchMicroTests(unittest.TestCase):
             Result("router/method_not_allowed/1000", "815.00 ns"),
         ]
 
+    def test_should_keep_the_confidence_interval_of_each_result(self) -> None:
+        """The noise verdict compares the intervals."""
+        assert [result.interval for result in run_micro.parse_results(TIMED_OUTPUT.splitlines())] == [
+            ("1.2345 µs", "1.2456 µs"),
+            ("812.10 ns", "818.20 ns"),
+        ]
+
     def test_should_count_only_smoke_tests_that_succeeded(self) -> None:
         """A benchmark that started but did not finish is not a result."""
         lines = ["Testing parse/a/1\n", "Success\n", "\n", "Testing parse/b/1\n"]
@@ -102,6 +109,25 @@ class BenchMicroTests(unittest.TestCase):
         """A filter can leave out a reference, and a smoke run times nothing."""
         assert run_micro.stack_table([Result("stack/axum", "1.0000 µs")]) == ""
         assert run_micro.stack_table([Result("stack/axum", None), Result("stack/no_middleware", None)]) == ""
+
+    def test_should_say_whether_unregistered_hooks_are_within_noise(self) -> None:
+        """Overlapping intervals are noise, and separate ones are not, whatever their units."""
+        no_hooks = Result("stack/no_middleware", "1.0000 µs", ("990.00 ns", "1.0100 µs"))
+        close = Result("stack/hooks_not_registered", "1.0200 µs", ("1.0050 µs", "1.0300 µs"))
+        slower = Result("stack/hooks_not_registered", "1.1000 µs", ("1.0900 µs", "1.1100 µs"))
+
+        within = run_micro.noise_verdict([no_hooks, close])
+        assert "adds +20.0 ns" in within
+        assert "overlap, so it is within noise" in within
+        outside = run_micro.noise_verdict([no_hooks, slower])
+        assert "adds +100.0 ns" in outside
+        assert "do not overlap, so it is not within noise" in outside
+
+    def test_should_give_no_verdict_without_both_timings(self) -> None:
+        """A filter can leave out either benchmark, and a smoke run times nothing."""
+        no_hooks = Result("stack/no_middleware", "1.0000 µs", ("990.00 ns", "1.0100 µs"))
+        assert run_micro.noise_verdict([no_hooks]) == ""
+        assert run_micro.noise_verdict([no_hooks, Result("stack/hooks_not_registered", None)]) == ""
 
     def test_should_select_only_features_that_the_crates_have(self) -> None:
         """Cargo refuses an unknown feature, and then nothing is measured."""
