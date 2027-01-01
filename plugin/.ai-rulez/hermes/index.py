@@ -6,14 +6,11 @@ import asyncio
 import json
 import os
 import shutil
-from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import yaml
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
-from mcp.shared.exceptions import McpError
+from mcp import Client, MCPError, StdioServerParameters
 
 if TYPE_CHECKING:
     from hermes_cli.plugins import PluginContext
@@ -75,19 +72,17 @@ async def call_tool(arguments: dict[str, object], **_kwargs: object) -> dict[str
     server = StdioServerParameters(command=command[0], args=[*command[1:], *SERVER_ARGUMENTS], env=os.environ.copy())
     try:
         async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
-            async with (
-                stdio_client(server) as (read, write),
-                ClientSession(read, write, read_timeout_seconds=timedelta(seconds=REQUEST_TIMEOUT_SECONDS)) as session,
-            ):
-                await session.initialize()
+            # The client probes with server/discover. A CLI without it, up to 0.18, gets the initialize handshake.
+            async with Client(server, read_timeout_seconds=REQUEST_TIMEOUT_SECONDS) as client:
                 if tool == DISCOVERY_TOOL:
-                    result = await session.list_tools()
+                    result = await client.list_tools()
                 else:
-                    result = await session.call_tool(tool, parameters)
-                return result.model_dump(mode="json", exclude_none=True)
+                    result = await client.call_tool(tool, parameters)
+                # The wire names, such as inputSchema and isError, are the contract of this tool.
+                return result.model_dump(mode="json", by_alias=True, exclude_none=True)
     except TimeoutError:
         return {"error": f"{CLI_COMMAND} MCP request timed out; prepare models or reduce the workload."}
-    except (McpError, OSError, ExceptionGroup, ValueError) as error:
+    except (MCPError, OSError, ExceptionGroup, ValueError) as error:
         return {"error": f"{CLI_COMMAND} MCP request failed: {error_details(error)}"}
 
 

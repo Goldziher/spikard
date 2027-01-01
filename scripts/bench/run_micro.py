@@ -6,7 +6,9 @@ status alone does not show that anything was measured. This script counts the be
 a result. Without a filter every group must hold exactly the number in EXPECTED; with one, at least one
 benchmark must have run.
 
-After a timed run it also prints what Spikard and each middleware add to a request, from the `stack` group.
+After a timed run it also prints what Spikard and each middleware add to a request, from the `stack` group, and
+whether a server with an empty set of hooks is within noise of one without hooks: their confidence intervals overlap.
+The verdict is a report and does not change the exit status.
 
 Usage (`mise run bench:micro -- <arguments>` passes them on):
     python3 scripts/bench/run_micro.py [FILTER] [--smoke] [--table FILE] [--no-run]
@@ -19,7 +21,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -48,13 +50,15 @@ CARGO_BENCH = [
 # "<id>  time:   [<low> <estimate> <high>]". An id longer than 23 characters is on the line before. The
 # comparison with an earlier run has percentages here instead of durations, so it does not match.
 DURATION = r"[\d.]+ (?:ps|ns|µs|us|ms|s)"
-MEASURED = re.compile(rf"^(?P<id>\S+)?\s+time:\s+\[{DURATION} (?P<estimate>{DURATION}) {DURATION}\]")
+MEASURED = re.compile(rf"^(?P<id>\S+)?\s+time:\s+\[(?P<low>{DURATION}) (?P<estimate>{DURATION}) (?P<high>{DURATION})\]")
 SMOKE_TESTED = re.compile(r"^Testing (?P<id>\S+)$")
 
 NANOSECONDS = {"ps": 0.001, "ns": 1.0, "µs": 1_000.0, "us": 1_000.0, "ms": 1_000_000.0, "s": 1_000_000_000.0}
 
 # The benchmarks that the rest of the `stack` group is compared with.
 REFERENCES = {"axum": "stack/axum", "no middleware": "stack/no_middleware"}
+# An empty set of hooks and the server without hooks that it has to be within noise of.
+UNREGISTERED, NO_HOOKS = "stack/hooks_not_registered", "stack/no_middleware"
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,8 @@ class Result:
 
     benchmark: str
     estimate: str | None
+    # The bounds of the confidence interval that criterion prints around the estimate.
+    interval: tuple[str, str] | None = field(default=None, compare=False)
 
 
 def parse_results(lines: Iterable[str]) -> list[Result]:
@@ -73,7 +79,8 @@ def parse_results(lines: Iterable[str]) -> list[Result]:
     for line in lines:
         text = line.rstrip()
         if measured := MEASURED.match(text):
-            results.append(Result(measured["id"] or previous, measured["estimate"]))
+            interval = (measured["low"], measured["high"])
+            results.append(Result(measured["id"] or previous, measured["estimate"], interval))
         elif tested := SMOKE_TESTED.match(text):
             pending = tested["id"]
         elif text == "Success" and pending is not None:
@@ -126,6 +133,26 @@ def stack_table(results: Iterable[Result]) -> str:
     return "\n".join([*lines, ""])
 
 
+def noise_verdict(results: Iterable[Result]) -> str:
+    """Say whether unregistered hooks cost more than the noise; empty unless both benchmarks were timed."""
+    timed = {result.benchmark: result for result in results if result.estimate is not None}
+    unregistered, no_hooks = timed.get(UNREGISTERED), timed.get(NO_HOOKS)
+    if unregistered is None or no_hooks is None or unregistered.interval is None or no_hooks.interval is None:
+        return ""
+    low, high = map(nanoseconds, unregistered.interval)
+    reference_low, reference_high = map(nanoseconds, no_hooks.interval)
+    added = nanoseconds(unregistered.estimate) - nanoseconds(no_hooks.estimate)
+    if low <= reference_high and reference_low <= high:
+        verdict = "overlap, so it is within noise"
+    else:
+        verdict = "do not overlap, so it is not within noise: run again, and file an issue if it stays"
+    return (
+        f"`{UNREGISTERED}` adds {added:+,.1f} ns to `{NO_HOOKS}`. "
+        f"The confidence intervals [{', '.join(unregistered.interval)}] and [{', '.join(no_hooks.interval)}] "
+        f"{verdict}.\n"
+    )
+
+
 def run(command: Sequence[str]) -> tuple[int, list[str]]:
     """Run a command, echo its output as it arrives and return it."""
     lines = []
@@ -168,6 +195,8 @@ def main() -> int:
         return 1
 
     stack = stack_table(results)
+    if verdict := noise_verdict(results):
+        stack += f"\n{verdict}"
     if arguments.table:
         tables = [markdown_table(results), *([stack] if stack else [])]
         arguments.table.write_text("\n".join(tables), encoding="utf-8")

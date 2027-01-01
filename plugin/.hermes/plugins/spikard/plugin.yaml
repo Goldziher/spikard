@@ -4,5 +4,5 @@ description: "Build HTTP services with Spikard, and generate code from API schem
 author: "Goldziher"
 kind: "standalone"
 python_dependencies:
-  - "mcp==1.30.0"
+  - "mcp==2.3.0"
   - "PyYAML==6.0.3"

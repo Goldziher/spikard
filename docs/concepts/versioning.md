@@ -111,6 +111,45 @@ Some registries read the version from the release tag, so a package there has th
 
 A binding moves up a tier through a pull request that shows every criterion of the higher tier met in CI.
 
+## MCP protocol revision
+
+The [Model Context Protocol](https://modelcontextprotocol.io/specification) is published in dated revisions, and a
+client names the one it speaks. The supported revision is `2026-07-28`. It is the constant
+`spikard_http::mcp::PROTOCOL_REVISION`, pinned by
+[ADR 0031](../adr/0031-expose-every-spikard-app-to-agents-through-mcp-and-tool-schemas.md).
+
+| Spikard | Supported revision |
+| --- | --- |
+| 1.0 | `2026-07-28` |
+
+Only one revision is served: the newest that Spikard supports. There is no support for earlier revisions, and none
+for their `initialize` handshake.
+
+### Upgrades
+
+- A newer revision is adopted in a minor or major release, never in a patch release. It replaces the one before: a
+  client that speaks only the old revision is no longer served. The table above gets a row, and the
+  [changelog](../changelog.md) an entry. This removal is not a breaking change in the sense of the
+  [covered surfaces](#covered-surfaces).
+- If the new revision changes the input or output schema of a tool, that entry says so. A change that breaks a client
+  of a tool needs a major release, like every break of a [covered surface](#covered-surfaces).
+
+### Earlier and newer revisions
+
+The MCP server of the CLI, `spikard mcp`, answers a client as follows:
+
+| The client names | Outcome |
+| --- | --- |
+| `2026-07-28` in the `_meta` of a request | The server serves the request. Its discovery answer lists only this revision. |
+| Another revision in the `_meta` of a request | Error `-32022`. Its `data.supported` is `["2026-07-28"]`. |
+| Any revision in `initialize` | The same error. Over stdio, the server then stops if the handshake was its first message. |
+
+Over HTTP, a request also names its revision in the `MCP-Protocol-Version` header, and there are no sessions.
+
+Applications cannot serve MCP yet ([#322](https://github.com/Goldziher/spikard/issues/322) tracks it). Their
+endpoint will serve only the same revision, as
+[ADR 0049](../adr/0049-serve-only-the-newest-mcp-protocol-revision.md) records.
+
 ## Deprecation
 
 An item is deprecated for at least one minor release, with a migration note, before the next major release removes

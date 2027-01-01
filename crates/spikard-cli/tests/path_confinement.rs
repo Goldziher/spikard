@@ -11,9 +11,7 @@ use cases::{Case, document, generation_cases, read_tree, report_cases, reset, ru
 use mcp_stdio::StdioServer;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use tempfile::{TempDir, tempdir};
 
 /// How the command line spells a parameter: the first argument, or the value of an option.
@@ -230,38 +228,37 @@ fn the_server_uses_the_root_that_the_client_names() {
 
 /// The working directory belongs to whatever started the server, so it is not a fallback.
 #[test]
-fn the_server_does_not_start_without_a_root() {
+fn a_client_without_roots_gets_no_project_root() {
     let elsewhere = tempdir().expect("temp dir");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_spikard"))
-        .arg("mcp")
-        .current_dir(elsewhere.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spikard mcp should start");
-    let mut stdin = child.stdin.take().expect("stdin is piped");
-    let initialize = json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": "2025-06-18",
-            "capabilities": {},
-            "clientInfo": { "name": "no-root", "version": "0.0.0" }
-        }
-    });
-    writeln!(stdin, "{initialize}").expect("write message");
-    stdin.flush().expect("flush message");
+    let mut server = StdioServer::start_without_root(elsewhere.path());
 
-    // ~keep Stdin stays open: the server has to stop because of the missing root, not of the closed pipe.
-    let output = child.wait_with_output().expect("the server should exit");
-    drop(stdin);
+    let error = server.call_tool_error(
+        "generate_openapi",
+        &json!({ "schema": "openapi.yaml", "language": "python" }),
+    );
+    assert_eq!(error["code"], "no_project_root");
+    assert!(
+        error["hint"].as_str().is_some_and(|hint| hint.contains("--root")),
+        "{error}"
+    );
+    // A tool that does not touch the project still answers.
+    server.call_tool("get_features", &json!({}));
+    server.finish();
+}
 
-    assert_eq!(output.status.code(), Some(2));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("Failed to start MCP server over stdio"), "{stderr}");
-    assert!(stderr.contains("--root"), "{stderr}");
+#[test]
+fn a_client_whose_roots_are_not_directories_gets_no_project_root() {
+    let elsewhere = tempdir().expect("temp dir");
+    let roots = vec!["https://example.com/".to_string()];
+    let mut server = StdioServer::start_with_client_roots(elsewhere.path(), roots);
+
+    let error = server.call_tool_error(
+        "generate_openapi",
+        &json!({ "schema": "openapi.yaml", "language": "python" }),
+    );
+
+    assert_eq!(error["code"], "no_project_root");
+    server.finish();
 }
 
 #[cfg(feature = "mcp-http")]
