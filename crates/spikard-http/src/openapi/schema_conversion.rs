@@ -1,10 +1,15 @@
 //! JSON Schema to OpenAPI schema conversion utilities
 
+use crate::OpenApiError;
 use utoipa::openapi::{RefOr, Schema};
 
 /// Convert serde_json::Value (JSON Schema) to utoipa Schema
 /// OpenAPI 3.1.0 is fully compatible with JSON Schema Draft 2020-12
-pub fn json_value_to_schema(value: &serde_json::Value) -> Result<RefOr<Schema>, String> {
+///
+/// # Errors
+///
+/// Returns [`OpenApiError::UnsupportedSchemaType`] for a `type` that the conversion does not know.
+pub fn json_value_to_schema(value: &serde_json::Value) -> Result<RefOr<Schema>, OpenApiError> {
     if let Some(type_str) = value.get("type").and_then(|t| t.as_str()) {
         match type_str {
             "object" => {
@@ -69,7 +74,9 @@ pub fn json_value_to_schema(value: &serde_json::Value) -> Result<RefOr<Schema>, 
                     .schema_type(utoipa::openapi::schema::Type::Boolean)
                     .build(),
             ))),
-            _ => Err(format!("Unsupported schema type: {}", type_str)),
+            _ => Err(OpenApiError::UnsupportedSchemaType {
+                schema_type: type_str.to_string(),
+            }),
         }
     } else {
         Ok(RefOr::T(Schema::Object(utoipa::openapi::ObjectBuilder::new().build())))
@@ -77,9 +84,13 @@ pub fn json_value_to_schema(value: &serde_json::Value) -> Result<RefOr<Schema>, 
 }
 
 /// Convert JSON Schema to OpenAPI RequestBody
+///
+/// # Errors
+///
+/// Returns the errors of [`json_value_to_schema`].
 pub fn json_schema_to_request_body(
     schema: &serde_json::Value,
-) -> Result<utoipa::openapi::request_body::RequestBody, String> {
+) -> Result<utoipa::openapi::request_body::RequestBody, OpenApiError> {
     use utoipa::openapi::content::ContentBuilder;
 
     let openapi_schema = json_value_to_schema(schema)?;
@@ -97,7 +108,11 @@ pub fn json_schema_to_request_body(
 }
 
 /// Convert JSON Schema to OpenAPI Response
-pub fn json_schema_to_response(schema: &serde_json::Value) -> Result<utoipa::openapi::Response, String> {
+///
+/// # Errors
+///
+/// Returns the errors of [`json_value_to_schema`].
+pub fn json_schema_to_response(schema: &serde_json::Value) -> Result<utoipa::openapi::Response, OpenApiError> {
     use utoipa::openapi::content::ContentBuilder;
 
     let openapi_schema = json_value_to_schema(schema)?;
@@ -757,10 +772,10 @@ mod tests {
         });
 
         let result = json_value_to_schema(&schema_json);
-        assert!(result.is_err());
-        if let Err(err) = result {
-            assert!(err.contains("Unsupported schema type"));
-        }
+        assert!(matches!(
+            result,
+            Err(OpenApiError::UnsupportedSchemaType { schema_type }) if schema_type == "unsupported_type"
+        ));
     }
 
     #[test]

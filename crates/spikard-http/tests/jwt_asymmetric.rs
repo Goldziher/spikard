@@ -3,6 +3,9 @@
 //!
 //! Each case runs with the setting on the server and with the same setting on the route.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
 use serde_json::json;
@@ -47,7 +50,7 @@ enum Scope {
 
 const SCOPES: [Scope; 2] = [Scope::Server, Scope::Route];
 
-fn build(scope: Scope, algorithm: JwtAlgorithm, key: JwtKeySource) -> Result<axum::Router, String> {
+fn build(scope: Scope, algorithm: JwtAlgorithm, key: JwtKeySource) -> Result<axum::Router, spikard_http::BuildError> {
     let mut route = Route {
         method: Method::Get,
         path: "/protected".to_string(),
@@ -87,7 +90,7 @@ fn token(algorithm: Algorithm, key: &EncodingKey) -> String {
 
 async fn get(scope: Scope, algorithm: JwtAlgorithm, public: &str, token: &str) -> axum_test::TestResponse {
     let router = build(scope, algorithm, pem(public)).expect("a valid configuration");
-    axum_test::TestServer::new(router)
+    problems::server(router)
         .get("/protected")
         .add_header("authorization", format!("Bearer {token}"))
         .await
@@ -207,7 +210,7 @@ fn a_key_source_that_cannot_verify_the_algorithm_is_a_startup_error() {
             let error = build(scope, *algorithm, key.clone()).expect_err(algorithm.as_str());
 
             let expected = format!("{field}: algorithm {} has no usable key; ", algorithm.as_str());
-            assert!(error.starts_with(&expected), "{error}");
+            assert!(error.to_string().starts_with(&expected), "{error}");
         }
     }
 }

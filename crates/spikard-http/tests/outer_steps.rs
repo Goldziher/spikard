@@ -43,7 +43,7 @@ fn router(config: ServerConfig, routes: Vec<Route>) -> Router {
             .route(route, metadata, Arc::new(TextHandler))
             .expect("valid route");
     }
-    builder.build().expect("valid routes").into_router()
+    problems::checked(builder.build().expect("valid routes").into_router())
 }
 
 fn route(method: Method, path: &str) -> Route {

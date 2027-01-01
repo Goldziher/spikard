@@ -17,9 +17,9 @@ use bytes::Bytes;
 use counting_allocator::{Allocations, measure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, SchemaValidator, Server,
-    ServerConfig,
+    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, SchemaValidator, ServerConfig,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -169,7 +169,7 @@ fn build_router() -> Router {
         .into_iter()
         .map(|(route, reply)| (route, Arc::new(ReplyHandler { reply }) as Arc<dyn Handler>))
         .collect();
-    Server::with_handlers(ServerConfig::default(), routes).expect("the routes are valid")
+    build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new()).expect("the routes are valid")
 }
 
 fn query_case() -> Case {
@@ -282,6 +282,8 @@ fn measure_case(runtime: &Runtime, router: &Router, case: &Case) -> Allocations 
     if let Some((target, body)) = &case.refused {
         let (status, body) = send(runtime, router.clone(), build_request(target, body.as_ref()));
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{}: {body:?}", case.name);
+        let problem: Value = serde_json::from_slice(&body).expect("a problem document");
+        assert_eq!(problem["code"], "validation_error", "{}", case.name);
     }
     for _ in 0..WARM_UP {
         check(send(

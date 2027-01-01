@@ -1,5 +1,8 @@
 //! An SSE route refuses a connection over its maximum.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 #[path = "common/raw_http.rs"]
 mod raw_http;
 
@@ -57,7 +60,7 @@ fn router(endless: bool, max_connections: u32) -> Router {
 
 #[tokio::test]
 async fn a_connection_over_the_maximum_gets_503() {
-    let address = serve(router(true, 2)).await;
+    let address = serve(problems::checked(router(true, 2))).await;
     let mut open = Vec::new();
     for _ in 0..2 {
         let mut connection = Connection::open(address, REQUEST).await;
@@ -81,7 +84,7 @@ async fn a_connection_over_the_maximum_gets_503() {
 
 #[tokio::test]
 async fn a_client_that_disconnects_gives_its_place_back() {
-    let address = serve(router(true, 1)).await;
+    let address = serve(problems::checked(router(true, 1))).await;
     let first = Connection::open(address, REQUEST).await;
     assert_eq!(first.status(), "200");
     assert_eq!(Connection::open(address, REQUEST).await.status(), "503");
@@ -93,7 +96,7 @@ async fn a_client_that_disconnects_gives_its_place_back() {
 
 #[tokio::test]
 async fn a_stream_that_ends_gives_its_place_back() {
-    let address = serve(router(false, 1)).await;
+    let address = serve(problems::checked(router(false, 1))).await;
     let mut first = Connection::open(address, REQUEST).await;
     assert_eq!(first.status(), "200");
     first.read_until("\r\n0\r\n\r\n").await;
@@ -103,7 +106,7 @@ async fn a_stream_that_ends_gives_its_place_back() {
 
 #[tokio::test]
 async fn zero_turns_the_maximum_off() {
-    let address = serve(router(true, 0)).await;
+    let address = serve(problems::checked(router(true, 0))).await;
     let mut open = Vec::new();
     for _ in 0..3 {
         let connection = Connection::open(address, REQUEST).await;
@@ -116,7 +119,7 @@ async fn zero_turns_the_maximum_off() {
 #[tokio::test]
 async fn the_maximum_of_a_route_replaces_the_one_of_the_server() {
     let route = ticker("/events", true).config(at_most(2));
-    let address = serve(build(server_with(at_most(1)), route)).await;
+    let address = serve(problems::checked(build(server_with(at_most(1)), route))).await;
 
     let first = Connection::open(address, REQUEST).await;
     let second = Connection::open(address, REQUEST).await;
@@ -132,7 +135,10 @@ async fn the_maximum_of_a_route_replaces_the_one_of_the_server() {
 async fn each_route_counts_its_own_connections() {
     let mut builder = RouterBuilder::new(server_with(at_most(1)));
     builder.sse(ticker("/events", true)).sse(ticker("/others", true));
-    let address = serve(builder.build().expect("a valid application").into_router()).await;
+    let address = serve(problems::checked(
+        builder.build().expect("a valid application").into_router(),
+    ))
+    .await;
 
     let first = Connection::open(address, REQUEST).await;
     let refused = Connection::open(address, REQUEST).await;
@@ -152,7 +158,7 @@ async fn a_connection_over_the_maximum_does_not_reach_the_factory() {
         counter.fetch_add(1, Ordering::SeqCst);
         async { Ok(Ticker { endless: true }) }
     });
-    let address = serve(build(server_with(at_most(1)), route)).await;
+    let address = serve(problems::checked(build(server_with(at_most(1)), route))).await;
 
     let accepted = Connection::open(address, REQUEST).await;
     let refused = Connection::open(address, REQUEST).await;
@@ -168,7 +174,7 @@ async fn a_connection_that_the_factory_refuses_gives_its_place_back() {
             detail: "no such feed".to_string(),
         })
     });
-    let address = serve(build(server_with(at_most(1)), route)).await;
+    let address = serve(problems::checked(build(server_with(at_most(1)), route))).await;
 
     for _ in 0..3 {
         let refused = Connection::open(address, REQUEST).await;

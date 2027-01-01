@@ -8,6 +8,7 @@
 
 mod claims;
 pub mod di;
+mod error;
 mod host_exception;
 pub mod http;
 pub mod lifecycle;
@@ -31,6 +32,7 @@ pub use di::{
     Dependency, DependencyContainer, DependencyError, FactoryDependency, FactoryDependencyBuilder,
     ResolvedDependencies, ValueDependency,
 };
+pub use error::Error;
 #[doc(hidden)]
 pub use host_exception::HostException;
 pub use http::{CompressionConfig, CorsConfig, Method, MultipartConfig, RateLimitConfig, RateLimitKey, RouteMetadata};

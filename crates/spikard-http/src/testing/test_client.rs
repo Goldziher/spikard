@@ -8,6 +8,7 @@
 //! body encoding (JSON, form-data, multipart), and response snapshot capture.
 
 use super::{ResponseSnapshot, SnapshotError, snapshot_response};
+use crate::TestingError;
 use axum::http::{HeaderName, HeaderValue, Method};
 use axum_test::TestServer;
 use bytes::Bytes;
@@ -57,9 +58,13 @@ pub struct TestClient {
 
 impl TestClient {
     /// Create a new test client from an Axum router
-    pub fn from_router(router: axum::Router) -> Result<Self, String> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestingError::CreateServer`] when the test server cannot be created.
+    pub fn from_router(router: axum::Router) -> Result<Self, TestingError> {
         let mock_server =
-            TestServer::try_new(router.clone()).map_err(|e| format!("Failed to create test server: {}", e))?;
+            TestServer::try_new(router.clone()).map_err(|e| TestingError::CreateServer { reason: e.to_string() })?;
 
         Ok(Self {
             mock_server: Arc::new(mock_server),

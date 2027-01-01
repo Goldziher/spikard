@@ -150,7 +150,7 @@ impl core::hash::Hash for spikard_core::http::Method
 pub fn spikard_core::http::Method::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for spikard_core::http::Method
 impl core::str::traits::FromStr for spikard_core::http::Method
-pub type spikard_core::http::Method::Err = alloc::string::String
+pub type spikard_core::http::Method::Err = spikard_core::Error
 pub fn spikard_core::http::Method::from_str(&str) -> core::result::Result<Self, Self::Err>
 impl serde_core::ser::Serialize for spikard_core::http::Method
 pub fn spikard_core::http::Method::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
@@ -484,7 +484,7 @@ pub fn spikard_core::parameters::ParameterSource::deserialize<__D>(__D) -> core:
 pub struct spikard_core::parameters::ParameterValidator
 impl spikard_core::parameters::ParameterValidator
 pub fn spikard_core::parameters::ParameterValidator::has_params(&self) -> bool
-pub fn spikard_core::parameters::ParameterValidator::new(serde_json::value::Value) -> core::result::Result<Self, alloc::string::String>
+pub fn spikard_core::parameters::ParameterValidator::new(serde_json::value::Value) -> core::result::Result<Self, spikard_core::Error>
 pub fn spikard_core::parameters::ParameterValidator::part_schema(&self, spikard_core::parameters::ParameterSource) -> core::option::Option<&serde_json::value::Value>
 pub fn spikard_core::parameters::ParameterValidator::requires_cookies(&self) -> bool
 pub fn spikard_core::parameters::ParameterValidator::requires_headers(&self) -> bool
@@ -561,7 +561,6 @@ pub const spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON: &str
 pub mod spikard_core::problem_code
 #[non_exhaustive] pub enum spikard_core::problem_code::ProblemCode
 pub spikard_core::problem_code::ProblemCode::BadRequest
-pub spikard_core::problem_code::ProblemCode::ConfigurationError
 pub spikard_core::problem_code::ProblemCode::Conflict
 pub spikard_core::problem_code::ProblemCode::ContentLengthMismatch
 pub spikard_core::problem_code::ProblemCode::DependencyError
@@ -897,7 +896,7 @@ pub spikard_core::router::Route::response_validator: core::option::Option<alloc:
 pub spikard_core::router::Route::stream_idle_timeout_ms: core::option::Option<u64>
 pub spikard_core::router::Route::tool: core::option::Option<alloc::rcs::arc::Arc<spikard_core::tool::ToolInfo>>
 impl spikard_core::router::Route
-pub fn spikard_core::router::Route::from_metadata(spikard_core::http::RouteMetadata, &spikard_core::schema_registry::SchemaRegistry) -> core::result::Result<Self, alloc::string::String>
+pub fn spikard_core::router::Route::from_metadata(spikard_core::http::RouteMetadata, &spikard_core::schema_registry::SchemaRegistry) -> core::result::Result<Self, spikard_core::Error>
 pub const fn spikard_core::router::Route::is_jsonrpc_method(&self) -> bool
 pub fn spikard_core::router::Route::jsonrpc_method_name(&self) -> core::option::Option<&str>
 pub fn spikard_core::router::Route::with_jsonrpc_method(self, spikard_core::router::JsonRpcMethodInfo) -> Self
@@ -911,7 +910,7 @@ pub mod spikard_core::schema_registry
 pub struct spikard_core::schema_registry::SchemaRegistry
 impl spikard_core::schema_registry::SchemaRegistry
 pub fn spikard_core::schema_registry::SchemaRegistry::all_schemas(&self) -> alloc::vec::Vec<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>>
-pub fn spikard_core::schema_registry::SchemaRegistry::get_or_compile(&self, &serde_json::value::Value) -> core::result::Result<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>, alloc::string::String>
+pub fn spikard_core::schema_registry::SchemaRegistry::get_or_compile(&self, &serde_json::value::Value) -> core::result::Result<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>, spikard_core::Error>
 pub fn spikard_core::schema_registry::SchemaRegistry::new() -> Self
 pub fn spikard_core::schema_registry::SchemaRegistry::schema_count(&self) -> usize
 impl core::default::Default for spikard_core::schema_registry::SchemaRegistry
@@ -1207,8 +1206,9 @@ pub struct spikard_core::validation::SchemaValidator
 impl spikard_core::validation::SchemaValidator
 pub const spikard_core::validation::SchemaValidator::MAX_SCHEMA_BYTES: usize
 pub fn spikard_core::validation::SchemaValidator::failures(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
+pub fn spikard_core::validation::SchemaValidator::failures_as_written(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
 pub fn spikard_core::validation::SchemaValidator::is_valid(&self, &serde_json::value::Value) -> bool
-pub fn spikard_core::validation::SchemaValidator::new(serde_json::value::Value) -> core::result::Result<Self, alloc::string::String>
+pub fn spikard_core::validation::SchemaValidator::new(serde_json::value::Value) -> core::result::Result<Self, spikard_core::Error>
 pub const fn spikard_core::validation::SchemaValidator::schema(&self) -> &serde_json::value::Value
 pub fn spikard_core::validation::SchemaValidator::validate(&self, &serde_json::value::Value) -> core::result::Result<(), spikard_core::validation::ValidationError>
 pub fn spikard_core::validation::SchemaValidator::validate_json(&self, &[u8]) -> core::result::Result<serde_json::value::Value, spikard_core::validation::ValidationError>
@@ -1284,6 +1284,33 @@ impl core::fmt::Debug for spikard_core::di::error::DependencyError
 pub fn spikard_core::di::error::DependencyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for spikard_core::di::error::DependencyError
 pub fn spikard_core::di::error::DependencyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum spikard_core::Error
+pub spikard_core::Error::InvalidJsonRpcMethod
+pub spikard_core::Error::InvalidJsonRpcMethod::reason: alloc::string::String
+pub spikard_core::Error::InvalidParameterSource
+pub spikard_core::Error::InvalidParameterSource::found: alloc::string::String
+pub spikard_core::Error::InvalidParameterSource::parameter: alloc::string::String
+pub spikard_core::Error::InvalidSchema
+pub spikard_core::Error::InvalidSchema::reason: alloc::string::String
+pub spikard_core::Error::MissingParameterSource
+pub spikard_core::Error::MissingParameterSource::parameter: alloc::string::String
+pub spikard_core::Error::SchemaSerialization
+pub spikard_core::Error::SchemaSerialization::reason: alloc::string::String
+pub spikard_core::Error::SchemaTooLarge
+pub spikard_core::Error::SchemaTooLarge::limit: usize
+pub spikard_core::Error::UnknownMethod
+pub spikard_core::Error::UnknownMethod::method: alloc::string::String
+impl core::clone::Clone for spikard_core::Error
+pub fn spikard_core::Error::clone(&self) -> Self
+impl core::cmp::Eq for spikard_core::Error
+impl core::cmp::PartialEq for spikard_core::Error
+pub fn spikard_core::Error::eq(&self, &Self) -> bool
+impl core::error::Error for spikard_core::Error
+impl core::fmt::Debug for spikard_core::Error
+pub fn spikard_core::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for spikard_core::Error
+pub fn spikard_core::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for spikard_core::Error
 #[non_exhaustive] pub enum spikard_core::HookError
 pub spikard_core::HookError::Failed(alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>)
 pub spikard_core::HookError::Problem(alloc::boxed::Box<spikard_core::problem::ProblemDetails>)
@@ -1432,7 +1459,7 @@ impl core::hash::Hash for spikard_core::http::Method
 pub fn spikard_core::http::Method::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for spikard_core::http::Method
 impl core::str::traits::FromStr for spikard_core::http::Method
-pub type spikard_core::http::Method::Err = alloc::string::String
+pub type spikard_core::http::Method::Err = spikard_core::Error
 pub fn spikard_core::http::Method::from_str(&str) -> core::result::Result<Self, Self::Err>
 impl serde_core::ser::Serialize for spikard_core::http::Method
 pub fn spikard_core::http::Method::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
@@ -1440,7 +1467,6 @@ impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::Method
 pub fn spikard_core::http::Method::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum spikard_core::ProblemCode
 pub spikard_core::ProblemCode::BadRequest
-pub spikard_core::ProblemCode::ConfigurationError
 pub spikard_core::ProblemCode::Conflict
 pub spikard_core::ProblemCode::ContentLengthMismatch
 pub spikard_core::ProblemCode::DependencyError
@@ -1870,7 +1896,7 @@ pub fn spikard_core::http::MultipartConfig::deserialize<__D>(__D) -> core::resul
 pub struct spikard_core::ParameterValidator
 impl spikard_core::parameters::ParameterValidator
 pub fn spikard_core::parameters::ParameterValidator::has_params(&self) -> bool
-pub fn spikard_core::parameters::ParameterValidator::new(serde_json::value::Value) -> core::result::Result<Self, alloc::string::String>
+pub fn spikard_core::parameters::ParameterValidator::new(serde_json::value::Value) -> core::result::Result<Self, spikard_core::Error>
 pub fn spikard_core::parameters::ParameterValidator::part_schema(&self, spikard_core::parameters::ParameterSource) -> core::option::Option<&serde_json::value::Value>
 pub fn spikard_core::parameters::ParameterValidator::requires_cookies(&self) -> bool
 pub fn spikard_core::parameters::ParameterValidator::requires_headers(&self) -> bool
@@ -2075,7 +2101,7 @@ pub spikard_core::Route::response_validator: core::option::Option<alloc::rcs::ar
 pub spikard_core::Route::stream_idle_timeout_ms: core::option::Option<u64>
 pub spikard_core::Route::tool: core::option::Option<alloc::rcs::arc::Arc<spikard_core::tool::ToolInfo>>
 impl spikard_core::router::Route
-pub fn spikard_core::router::Route::from_metadata(spikard_core::http::RouteMetadata, &spikard_core::schema_registry::SchemaRegistry) -> core::result::Result<Self, alloc::string::String>
+pub fn spikard_core::router::Route::from_metadata(spikard_core::http::RouteMetadata, &spikard_core::schema_registry::SchemaRegistry) -> core::result::Result<Self, spikard_core::Error>
 pub const fn spikard_core::router::Route::is_jsonrpc_method(&self) -> bool
 pub fn spikard_core::router::Route::jsonrpc_method_name(&self) -> core::option::Option<&str>
 pub fn spikard_core::router::Route::with_jsonrpc_method(self, spikard_core::router::JsonRpcMethodInfo) -> Self
@@ -2135,7 +2161,7 @@ pub fn spikard_core::tool::RouteTool::fmt(&self, &mut core::fmt::Formatter<'_>) 
 pub struct spikard_core::SchemaRegistry
 impl spikard_core::schema_registry::SchemaRegistry
 pub fn spikard_core::schema_registry::SchemaRegistry::all_schemas(&self) -> alloc::vec::Vec<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>>
-pub fn spikard_core::schema_registry::SchemaRegistry::get_or_compile(&self, &serde_json::value::Value) -> core::result::Result<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>, alloc::string::String>
+pub fn spikard_core::schema_registry::SchemaRegistry::get_or_compile(&self, &serde_json::value::Value) -> core::result::Result<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>, spikard_core::Error>
 pub fn spikard_core::schema_registry::SchemaRegistry::new() -> Self
 pub fn spikard_core::schema_registry::SchemaRegistry::schema_count(&self) -> usize
 impl core::default::Default for spikard_core::schema_registry::SchemaRegistry
@@ -2144,8 +2170,9 @@ pub struct spikard_core::SchemaValidator
 impl spikard_core::validation::SchemaValidator
 pub const spikard_core::validation::SchemaValidator::MAX_SCHEMA_BYTES: usize
 pub fn spikard_core::validation::SchemaValidator::failures(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
+pub fn spikard_core::validation::SchemaValidator::failures_as_written(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
 pub fn spikard_core::validation::SchemaValidator::is_valid(&self, &serde_json::value::Value) -> bool
-pub fn spikard_core::validation::SchemaValidator::new(serde_json::value::Value) -> core::result::Result<Self, alloc::string::String>
+pub fn spikard_core::validation::SchemaValidator::new(serde_json::value::Value) -> core::result::Result<Self, spikard_core::Error>
 pub const fn spikard_core::validation::SchemaValidator::schema(&self) -> &serde_json::value::Value
 pub fn spikard_core::validation::SchemaValidator::validate(&self, &serde_json::value::Value) -> core::result::Result<(), spikard_core::validation::ValidationError>
 pub fn spikard_core::validation::SchemaValidator::validate_json(&self, &[u8]) -> core::result::Result<serde_json::value::Value, spikard_core::validation::ValidationError>

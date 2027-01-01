@@ -4,6 +4,9 @@
 
 #![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::Router;
 use axum::body::{Body, Bytes, to_bytes};
 use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE};
@@ -283,7 +286,10 @@ fn limited(requests: u32) -> ServerConfig {
 }
 
 async fn send(router: &Router, request: Request<Body>) -> Response {
-    router.clone().oneshot(request).await.expect("the router cannot fail")
+    problems::checked(router.clone())
+        .oneshot(request)
+        .await
+        .expect("the router cannot fail")
 }
 
 fn get(uri: &str) -> Request<Body> {

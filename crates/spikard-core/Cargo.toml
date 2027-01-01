@@ -19,7 +19,6 @@ include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*"]
 uuid = { version = "1.30", features = ["js"] }
 
 [dependencies]
-anyhow = "1.0"
 bytes = "1.12"
 futures-core = { version = "0.3", default-features = false, features = ["alloc"] }
 http.workspace = true

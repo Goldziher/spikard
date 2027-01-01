@@ -13,6 +13,7 @@ use spikard_e2e_http::capability::{Capability, Gaps, HARNESS_LANGUAGES, drives};
 use spikard_e2e_http::error::HarnessError;
 use spikard_e2e_http::harness::{Plan, plan, unknown_path_satisfies};
 use spikard_e2e_http::middleware::MIDDLEWARE;
+use spikard_http::SchemaValidator;
 
 const ABSENT: &str = "<<absent>>";
 const GO_MODULE: &str = "github.com/Goldziher/spikard/packages/go";
@@ -130,19 +131,16 @@ fn kinds(value: &Value) -> BTreeSet<String> {
 
 #[test]
 fn schema_accepts_the_corpus() {
-    let validator = jsonschema::validator_for(&schema()).expect("valid schema");
+    let validator = SchemaValidator::new(schema()).expect("valid schema");
     for (path, fixtures) in corpus_files() {
-        let errors: Vec<String> = validator
-            .iter_errors(&fixtures)
-            .map(|error| format!("{}: {error}", error.instance_path()))
-            .collect();
+        let errors = validator.failures(&fixtures);
         assert!(errors.is_empty(), "{}: {errors:#?}", path.display());
     }
 }
 
 #[test]
 fn schema_rejects_an_unknown_behaviour() {
-    let validator = jsonschema::validator_for(&schema()).expect("valid schema");
+    let validator = SchemaValidator::new(schema()).expect("valid schema");
     assert!(validator.is_valid(&json!([sample_fixture(&json!({ "kind": "fixed" }))])));
     assert!(!validator.is_valid(&json!([sample_fixture(&json!({ "kind": "improvise" }))])));
 }

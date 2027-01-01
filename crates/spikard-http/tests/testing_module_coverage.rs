@@ -4,6 +4,7 @@ use axum::response::IntoResponse;
 use axum::routing::get;
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use spikard_http::TestingError;
 use spikard_http::testing::{SnapshotError, WebSocketMessage, call_test_server, connect_websocket, snapshot_response};
 use std::io::Write;
 
@@ -116,13 +117,13 @@ async fn websocket_testing_wrappers_roundtrip_and_message_helpers() {
     ws.send_text("hi").await;
     let msg = ws.receive_message().await;
     assert_eq!(msg.as_text(), Some("hi"));
-    assert!(msg.as_json().is_err());
+    assert!(matches!(msg.as_json(), Err(TestingError::InvalidJson(_))));
 
     ws.send_message(axum_test::WsMessage::Binary(bytes::Bytes::from_static(b"bin")))
         .await;
     let msg = ws.receive_message().await;
     assert_eq!(msg.as_binary().expect("binary"), b"bin");
-    assert!(msg.as_json().is_err());
+    assert!(matches!(msg.as_json(), Err(TestingError::NotText)));
 
     ws.send_message(axum_test::WsMessage::Ping(bytes::Bytes::from_static(b"ping")))
         .await;
