@@ -238,6 +238,15 @@
     "route": "/api/protected"
   },
   {
+    "behaviour": { "from": "claims", "headers": {}, "kind": "echo", "status": 200 },
+    "id": "jwt_handler_reads_verified_subject",
+    "method": "GET",
+    "middleware": {
+      "jwt_auth": "{\"algorithm\":\"HS256\",\"audience\":[],\"key\":{\"secret\":\"test-secret-key-do-not-use-in-production\",\"type\":\"secret\"},\"leeway_secs\":0}"
+    },
+    "route": "/api/claims"
+  },
+  {
     "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
     "id": "jwt_invalid_issuer",
     "method": "GET",
