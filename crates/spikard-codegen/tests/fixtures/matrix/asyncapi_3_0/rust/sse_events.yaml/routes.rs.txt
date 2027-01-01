@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use spikard::{App, AppError, ChannelSchemas, SseContext, SseEvent, SseEventProducer, SseRoute};
+use spikard::{App, AppError, ChannelSchemas, HandlerError, SseContext, SseEvent, SseEventProducer, SseRoute};
 
 #[allow(unused_imports, reason = "the payload of a message can have no name")]
 use super::models;
@@ -50,101 +50,267 @@ pub enum StatusPageMessage {
     StatusUpdate(models::StatusUpdate),
 }
 
-/// What the application needs: one method for every channel.
+
+/// The events of one client of `/user/{userId}/notifications`.
+pub trait UserNotificationsHandler: Send + 'static {
+    /// The next event of this client. `None` ends its stream, and a browser then connects again.
+    fn next_event(&mut self) -> impl Future<Output = Option<UserNotificationsMessage>> + Send;
+
+    /// The ID of the event that `next_event` has just returned. A client that connects again sends the last ID that it
+    /// got, which `SseContext::last_event_id` returns.
+    fn event_id(&self) -> Option<String> {
+        None
+    }
+
+    /// Called once when the connection is over.
+    fn on_disconnect(&mut self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
+
+/// The events of one client of `/system/events`.
+pub trait SystemEventsHandler: Send + 'static {
+    /// The next event of this client. `None` ends its stream, and a browser then connects again.
+    fn next_event(&mut self) -> impl Future<Output = Option<SystemEventsMessage>> + Send;
+
+    /// The ID of the event that `next_event` has just returned. A client that connects again sends the last ID that it
+    /// got, which `SseContext::last_event_id` returns.
+    fn event_id(&self) -> Option<String> {
+        None
+    }
+
+    /// Called once when the connection is over.
+    fn on_disconnect(&mut self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
+
+/// The events of one client of `/analytics/{accountId}/events`.
+pub trait AnalyticsEventsHandler: Send + 'static {
+    /// The next event of this client. `None` ends its stream, and a browser then connects again.
+    fn next_event(&mut self) -> impl Future<Output = Option<AnalyticsEventsMessage>> + Send;
+
+    /// The ID of the event that `next_event` has just returned. A client that connects again sends the last ID that it
+    /// got, which `SseContext::last_event_id` returns.
+    fn event_id(&self) -> Option<String> {
+        None
+    }
+
+    /// Called once when the connection is over.
+    fn on_disconnect(&mut self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
+
+/// The events of one client of `/orders/{orderId}/status`.
+pub trait OrderUpdatesHandler: Send + 'static {
+    /// The next event of this client. `None` ends its stream, and a browser then connects again.
+    fn next_event(&mut self) -> impl Future<Output = Option<OrderUpdatesMessage>> + Send;
+
+    /// The ID of the event that `next_event` has just returned. A client that connects again sends the last ID that it
+    /// got, which `SseContext::last_event_id` returns.
+    fn event_id(&self) -> Option<String> {
+        None
+    }
+
+    /// Called once when the connection is over.
+    fn on_disconnect(&mut self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
+
+/// The events of one client of `/status/feed`.
+pub trait StatusPageHandler: Send + 'static {
+    /// The next event of this client. `None` ends its stream, and a browser then connects again.
+    fn next_event(&mut self) -> impl Future<Output = Option<StatusPageMessage>> + Send;
+
+    /// The ID of the event that `next_event` has just returned. A client that connects again sends the last ID that it
+    /// got, which `SseContext::last_event_id` returns.
+    fn event_id(&self) -> Option<String> {
+        None
+    }
+
+    /// Called once when the connection is over.
+    fn on_disconnect(&mut self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
+
+/// What the application needs: for every channel, a function that creates the handler of a connection.
 pub trait Handlers: Send + Sync + 'static {
+    /// The state of one connection of `/user/{userId}/notifications`.
+    type UserNotificationsConnection: UserNotificationsHandler;
+
     /// Real-time notifications for a specific user
     ///
-    /// The next event of `/user/{userId}/notifications`. All clients share the source, and `None` ends the stream of
-    /// the client that waits for it.
-    fn user_notifications(&self) -> impl Future<Output = Option<UserNotificationsMessage>> + Send;
+    /// Accept or refuse a client of `/user/{userId}/notifications`, and create its handler. The request of `context` has
+    /// the path parameters, the query, the headers, the cookies and the claims. An error is the response of the
+    /// server.
+    fn user_notifications(
+        &self,
+        context: SseContext,
+    ) -> impl Future<Output = Result<Self::UserNotificationsConnection, HandlerError>> + Send;
+
+    /// The state of one connection of `/system/events`.
+    type SystemEventsConnection: SystemEventsHandler;
 
     /// System-wide events like deployments, maintenance, alerts
     ///
-    /// The next event of `/system/events`. All clients share the source, and `None` ends the stream of
-    /// the client that waits for it.
-    fn system_events(&self) -> impl Future<Output = Option<SystemEventsMessage>> + Send;
+    /// Accept or refuse a client of `/system/events`, and create its handler. The request of `context` has
+    /// the path parameters, the query, the headers, the cookies and the claims. An error is the response of the
+    /// server.
+    fn system_events(
+        &self,
+        context: SseContext,
+    ) -> impl Future<Output = Result<Self::SystemEventsConnection, HandlerError>> + Send;
+
+    /// The state of one connection of `/analytics/{accountId}/events`.
+    type AnalyticsEventsConnection: AnalyticsEventsHandler;
 
     /// Real-time analytics and usage events
     ///
-    /// The next event of `/analytics/{accountId}/events`. All clients share the source, and `None` ends the stream of
-    /// the client that waits for it.
-    fn analytics_events(&self) -> impl Future<Output = Option<AnalyticsEventsMessage>> + Send;
+    /// Accept or refuse a client of `/analytics/{accountId}/events`, and create its handler. The request of `context` has
+    /// the path parameters, the query, the headers, the cookies and the claims. An error is the response of the
+    /// server.
+    fn analytics_events(
+        &self,
+        context: SseContext,
+    ) -> impl Future<Output = Result<Self::AnalyticsEventsConnection, HandlerError>> + Send;
+
+    /// The state of one connection of `/orders/{orderId}/status`.
+    type OrderUpdatesConnection: OrderUpdatesHandler;
 
     /// Real-time order status updates
     ///
-    /// The next event of `/orders/{orderId}/status`. All clients share the source, and `None` ends the stream of
-    /// the client that waits for it.
-    fn order_updates(&self) -> impl Future<Output = Option<OrderUpdatesMessage>> + Send;
+    /// Accept or refuse a client of `/orders/{orderId}/status`, and create its handler. The request of `context` has
+    /// the path parameters, the query, the headers, the cookies and the claims. An error is the response of the
+    /// server.
+    fn order_updates(
+        &self,
+        context: SseContext,
+    ) -> impl Future<Output = Result<Self::OrderUpdatesConnection, HandlerError>> + Send;
+
+    /// The state of one connection of `/status/feed`.
+    type StatusPageConnection: StatusPageHandler;
 
     /// Service status and health feed
     ///
-    /// The next event of `/status/feed`. All clients share the source, and `None` ends the stream of
-    /// the client that waits for it.
-    fn status_page(&self) -> impl Future<Output = Option<StatusPageMessage>> + Send;
+    /// Accept or refuse a client of `/status/feed`, and create its handler. The request of `context` has
+    /// the path parameters, the query, the headers, the cookies and the claims. An error is the response of the
+    /// server.
+    fn status_page(
+        &self,
+        context: SseContext,
+    ) -> impl Future<Output = Result<Self::StatusPageConnection, HandlerError>> + Send;
 }
 
-struct UserNotificationsChannel<H>(Arc<H>);
+struct UserNotificationsChannel<T>(T);
 
-impl<H: Handlers> SseEventProducer for UserNotificationsChannel<H> {
+impl<T: UserNotificationsHandler> SseEventProducer for UserNotificationsChannel<T> {
     async fn next_event(&mut self) -> Option<SseEvent> {
-        let message = Handlers::user_notifications(&*self.0).await?;
+        let message = UserNotificationsHandler::next_event(&mut self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
-        match message {
+        let event = match message {
             UserNotificationsMessage::NotificationEvent(_) => Some(SseEvent::new(data)),
+        }?;
+        match UserNotificationsHandler::event_id(&self.0) {
+            // An ID with a line break cannot be sent, so it ends the stream.
+            Some(id) => event.with_id(id).ok(),
+            None => Some(event),
         }
+    }
+
+    async fn on_disconnect(&mut self) {
+        UserNotificationsHandler::on_disconnect(&mut self.0).await;
     }
 }
 
-struct SystemEventsChannel<H>(Arc<H>);
+struct SystemEventsChannel<T>(T);
 
-impl<H: Handlers> SseEventProducer for SystemEventsChannel<H> {
+impl<T: SystemEventsHandler> SseEventProducer for SystemEventsChannel<T> {
     async fn next_event(&mut self) -> Option<SseEvent> {
-        let message = Handlers::system_events(&*self.0).await?;
+        let message = SystemEventsHandler::next_event(&mut self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
-        match message {
+        let event = match message {
             SystemEventsMessage::SystemEvent(_) => Some(SseEvent::new(data)),
+        }?;
+        match SystemEventsHandler::event_id(&self.0) {
+            // An ID with a line break cannot be sent, so it ends the stream.
+            Some(id) => event.with_id(id).ok(),
+            None => Some(event),
         }
+    }
+
+    async fn on_disconnect(&mut self) {
+        SystemEventsHandler::on_disconnect(&mut self.0).await;
     }
 }
 
-struct AnalyticsEventsChannel<H>(Arc<H>);
+struct AnalyticsEventsChannel<T>(T);
 
-impl<H: Handlers> SseEventProducer for AnalyticsEventsChannel<H> {
+impl<T: AnalyticsEventsHandler> SseEventProducer for AnalyticsEventsChannel<T> {
     async fn next_event(&mut self) -> Option<SseEvent> {
-        let message = Handlers::analytics_events(&*self.0).await?;
+        let message = AnalyticsEventsHandler::next_event(&mut self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
-        match message {
+        let event = match message {
             AnalyticsEventsMessage::AnalyticsEvent(_) => Some(SseEvent::new(data)),
+        }?;
+        match AnalyticsEventsHandler::event_id(&self.0) {
+            // An ID with a line break cannot be sent, so it ends the stream.
+            Some(id) => event.with_id(id).ok(),
+            None => Some(event),
         }
+    }
+
+    async fn on_disconnect(&mut self) {
+        AnalyticsEventsHandler::on_disconnect(&mut self.0).await;
     }
 }
 
-struct OrderUpdatesChannel<H>(Arc<H>);
+struct OrderUpdatesChannel<T>(T);
 
-impl<H: Handlers> SseEventProducer for OrderUpdatesChannel<H> {
+impl<T: OrderUpdatesHandler> SseEventProducer for OrderUpdatesChannel<T> {
     async fn next_event(&mut self) -> Option<SseEvent> {
-        let message = Handlers::order_updates(&*self.0).await?;
+        let message = OrderUpdatesHandler::next_event(&mut self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
-        match message {
+        let event = match message {
             OrderUpdatesMessage::OrderStatusEvent(_) => Some(SseEvent::new(data)),
+        }?;
+        match OrderUpdatesHandler::event_id(&self.0) {
+            // An ID with a line break cannot be sent, so it ends the stream.
+            Some(id) => event.with_id(id).ok(),
+            None => Some(event),
         }
+    }
+
+    async fn on_disconnect(&mut self) {
+        OrderUpdatesHandler::on_disconnect(&mut self.0).await;
     }
 }
 
-struct StatusPageChannel<H>(Arc<H>);
+struct StatusPageChannel<T>(T);
 
-impl<H: Handlers> SseEventProducer for StatusPageChannel<H> {
+impl<T: StatusPageHandler> SseEventProducer for StatusPageChannel<T> {
     async fn next_event(&mut self) -> Option<SseEvent> {
-        let message = Handlers::status_page(&*self.0).await?;
+        let message = StatusPageHandler::next_event(&mut self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
-        match message {
+        let event = match message {
             StatusPageMessage::StatusUpdate(_) => Some(SseEvent::new(data)),
+        }?;
+        match StatusPageHandler::event_id(&self.0) {
+            // An ID with a line break cannot be sent, so it ends the stream.
+            Some(id) => event.with_id(id).ok(),
+            None => Some(event),
         }
+    }
+
+    async fn on_disconnect(&mut self) {
+        StatusPageHandler::on_disconnect(&mut self.0).await;
     }
 }
 
@@ -169,41 +335,41 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     let mut app = App::new();
     let shared = Arc::clone(&handlers);
     app.sse_route(
-        SseRoute::new("/user/{userId}/notifications", move |_: SseContext| {
-            let channel = UserNotificationsChannel(Arc::clone(&shared));
-            async move { Ok(channel) }
+        SseRoute::new("/user/{userId}/notifications", move |context: SseContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::user_notifications(&*handlers, context).await.map(UserNotificationsChannel) }
         })
         .schemas(channel_schemas(None, Some("{\"$defs\":{\"Notification\":{\"properties\":{\"actionUrl\":{\"anyOf\":[{\"format\":\"uri\",\"type\":\"string\"},{\"type\":\"null\"}]},\"category\":{\"$ref\":\"#/$defs/NotificationCategory\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"isRead\":{\"type\":\"boolean\"},\"message\":{\"anyOf\":[{\"maxLength\":1000,\"type\":\"string\"},{\"type\":\"null\"}]},\"priority\":{\"$ref\":\"#/$defs/NotificationPriority\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"title\":{\"maxLength\":255,\"minLength\":1,\"type\":\"string\"},\"type\":{\"$ref\":\"#/$defs/NotificationType\"}},\"required\":[\"id\",\"title\",\"type\",\"timestamp\"],\"type\":\"object\"},\"NotificationCategory\":{\"enum\":[\"account\",\"security\",\"billing\",\"system\",\"message\"],\"type\":\"string\"},\"NotificationEvent\":{\"properties\":{\"data\":{\"$ref\":\"#/$defs/Notification\"},\"type\":{\"const\":\"notification\"},\"user\":{\"$ref\":\"#/$defs/User\"}},\"required\":[],\"type\":\"object\"},\"NotificationPriority\":{\"enum\":[\"low\",\"medium\",\"high\",\"critical\"],\"type\":\"string\"},\"NotificationType\":{\"enum\":[\"info\",\"warning\",\"error\",\"success\"],\"type\":\"string\"},\"User\":{\"properties\":{\"email\":{\"format\":\"email\",\"type\":\"string\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"name\":{\"type\":\"string\"}},\"required\":[\"id\",\"email\",\"name\"],\"type\":\"object\"}},\"anyOf\":[{\"$ref\":\"#/$defs/NotificationEvent\"}]}"))?),
     )?;
     let shared = Arc::clone(&handlers);
     app.sse_route(
-        SseRoute::new("/system/events", move |_: SseContext| {
-            let channel = SystemEventsChannel(Arc::clone(&shared));
-            async move { Ok(channel) }
+        SseRoute::new("/system/events", move |context: SseContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::system_events(&*handlers, context).await.map(SystemEventsChannel) }
         })
         .schemas(channel_schemas(None, Some("{\"$defs\":{\"SystemEvent\":{\"properties\":{\"eventId\":{\"format\":\"uuid\",\"type\":\"string\"},\"severity\":{\"$ref\":\"#/$defs/SystemEventSeverity\"},\"status\":{\"$ref\":\"#/$defs/SystemStatus\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"const\":\"system_event\"}},\"required\":[],\"type\":\"object\"},\"SystemEventSeverity\":{\"enum\":[\"info\",\"warning\",\"critical\"],\"type\":\"string\"},\"SystemStatus\":{\"properties\":{\"affectedServices\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"component\":{\"type\":\"string\"},\"estimatedDuration\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},\"message\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"status\":{\"$ref\":\"#/$defs/SystemStatusStatus\"}},\"required\":[],\"type\":\"object\"},\"SystemStatusStatus\":{\"enum\":[\"operational\",\"degraded\",\"partial_outage\",\"major_outage\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/SystemEvent\"}]}"))?),
     )?;
     let shared = Arc::clone(&handlers);
     app.sse_route(
-        SseRoute::new("/analytics/{accountId}/events", move |_: SseContext| {
-            let channel = AnalyticsEventsChannel(Arc::clone(&shared));
-            async move { Ok(channel) }
+        SseRoute::new("/analytics/{accountId}/events", move |context: SseContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::analytics_events(&*handlers, context).await.map(AnalyticsEventsChannel) }
         })
         .schemas(channel_schemas(None, Some("{\"$defs\":{\"AnalyticsData\":{\"properties\":{\"event\":{\"type\":\"string\"},\"properties\":{\"anyOf\":[{\"additionalProperties\":{},\"type\":\"object\"},{\"type\":\"null\"}]},\"sessionId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"},\"AnalyticsEvent\":{\"properties\":{\"data\":{\"$ref\":\"#/$defs/AnalyticsData\"},\"type\":{\"const\":\"analytics_event\"}},\"required\":[],\"type\":\"object\"}},\"anyOf\":[{\"$ref\":\"#/$defs/AnalyticsEvent\"}]}"))?),
     )?;
     let shared = Arc::clone(&handlers);
     app.sse_route(
-        SseRoute::new("/orders/{orderId}/status", move |_: SseContext| {
-            let channel = OrderUpdatesChannel(Arc::clone(&shared));
-            async move { Ok(channel) }
+        SseRoute::new("/orders/{orderId}/status", move |context: SseContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::order_updates(&*handlers, context).await.map(OrderUpdatesChannel) }
         })
         .schemas(channel_schemas(None, Some("{\"$defs\":{\"Order\":{\"properties\":{\"carrier\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"estimatedDelivery\":{\"anyOf\":[{\"format\":\"date\",\"type\":\"string\"},{\"type\":\"null\"}]},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"items\":{\"items\":{\"$ref\":\"#/$defs/OrderItemsItem\"},\"type\":\"array\"},\"status\":{\"$ref\":\"#/$defs/OrderStatus\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"trackingNumber\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}},\"required\":[\"id\",\"status\",\"timestamp\"],\"type\":\"object\"},\"OrderItemsItem\":{\"properties\":{\"id\":{\"type\":\"string\"},\"price\":{\"type\":\"number\"},\"quantity\":{\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"},\"OrderStatus\":{\"enum\":[\"pending\",\"confirmed\",\"processing\",\"shipped\",\"delivered\",\"cancelled\"],\"type\":\"string\"},\"OrderStatusEvent\":{\"properties\":{\"order\":{\"$ref\":\"#/$defs/Order\"},\"previousStatus\":{\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"const\":\"order_status\"}},\"required\":[],\"type\":\"object\"}},\"anyOf\":[{\"$ref\":\"#/$defs/OrderStatusEvent\"}]}"))?),
     )?;
     let shared = Arc::clone(&handlers);
     app.sse_route(
-        SseRoute::new("/status/feed", move |_: SseContext| {
-            let channel = StatusPageChannel(Arc::clone(&shared));
-            async move { Ok(channel) }
+        SseRoute::new("/status/feed", move |context: SseContext| {
+            let handlers = Arc::clone(&shared);
+            async move { Handlers::status_page(&*handlers, context).await.map(StatusPageChannel) }
         })
         .schemas(channel_schemas(None, Some("{\"$defs\":{\"StatusUpdate\":{\"properties\":{\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"const\":\"status_update\"},\"updates\":{\"items\":{\"$ref\":\"#/$defs/SystemStatus\"},\"type\":\"array\"}},\"required\":[],\"type\":\"object\"},\"SystemStatus\":{\"properties\":{\"affectedServices\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"component\":{\"type\":\"string\"},\"estimatedDuration\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},\"message\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"status\":{\"$ref\":\"#/$defs/SystemStatusStatus\"}},\"required\":[],\"type\":\"object\"},\"SystemStatusStatus\":{\"enum\":[\"operational\",\"degraded\",\"partial_outage\",\"major_outage\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/StatusUpdate\"}]}"))?),
     )?;

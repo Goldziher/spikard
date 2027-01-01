@@ -60,27 +60,27 @@ module Spikard
 
     def config: (server_config config) -> self
 
-    def add_route: (String method, String path, handler handler, ?body_type: untyped, ?middleware: middleware?) -> handler
+    def add_route: (String method, String path, handler handler, ?body_type: untyped, ?middleware: middleware?, ?params: Introspection::params?) -> handler
 
-    def get: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def get: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def post: (String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def post: (String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def put: (String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def put: (String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def patch: (String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def patch: (String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def delete: (String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def delete: (String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def head: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def head: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def options: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def options: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def trace: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def trace: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def connect: (String path, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def connect: (String path, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
-    def route: (String method, String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def route: (String method, String path, ?body: untyped, ?middleware: middleware?, ?params: Introspection::params?) { (*untyped, **untyped) -> untyped } -> handler
 
     def run: () -> void
 
@@ -123,7 +123,5 @@ module Spikard
     def build_params_schema: (Array[Introspection::Binding] bindings) -> Hash[String, untyped]?
 
     def required_binding?: (Introspection::Binding binding) -> bool
-
-    def type_to_json_schema_type: (untyped type) -> String
   end
 end

@@ -66,6 +66,7 @@ impl Extension for E2eHttpExtension {
             "dart" => lang::dart::emit(groups, e2e_config, config),
             "go" => lang::go::emit(groups, e2e_config, config),
             "java" => lang::java::emit(groups, e2e_config, config),
+            "kotlin" => lang::kotlin::emit(groups, e2e_config, config),
             "node" => emit_node(groups, e2e_config),
             "python" => emit_python(groups, e2e_config),
             "php" => lang::php::emit(groups, e2e_config),

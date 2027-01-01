@@ -224,6 +224,59 @@ class SupportMatrixTests(DocsTree):
                 self.write(name, before)
                 self.write("reports/python/run.json", '{"status": 0, "problems": []}')
 
+    def share_the_exports(self) -> None:
+        """Let the C ABI of the tree borrow the suites of two bindings, and leave the result of the smoke test."""
+        self.pass_the_tiers()
+        self.replace(DEFINITION, 'suite = "go"\n', 'smoke = "ffi"\nsuites = ["python", "typescript"]\n')
+        self.write("reports/ffi/output.log", "12 checks, 0 failures\n")
+        self.write("reports/ffi/run.json", '{"status": 0, "problems": []}')
+        self.collect()
+
+    def test_the_c_abi_takes_its_result_from_the_smoke_test_and_the_shared_suites(self) -> None:
+        """A green cell needs all three results, and the page says which tests stand for the missing suite."""
+        self.share_the_exports()
+        status, output = self.matrix("check")
+        assert status == 0, output
+        assert self.row("tests.2", "http_methods")[-1] == "pass |"
+        kind = self.row("tests.2", "**Kind of suite**")[-1]
+        assert "C smoke test, with the Python and TypeScript/Node suites" in kind
+
+    def test_a_missing_result_fails_the_c_abi(self) -> None:
+        """Without the smoke test or one of the two suites, or with a failed one, the check names the C ABI."""
+        self.share_the_exports()
+        smoke = "reports/ffi/run.json"
+        cases = (
+            ("reports/ffi", None, "cors_or_http (no result)"),
+            ("reports/python", None, "cors_or_http (Python: no result)"),
+            ("reports/node", None, "cors_or_http (TypeScript/Node: no result)"),
+            (smoke, '{"status": 1, "problems": []}', "cors_or_http (smoke test failed)"),
+            ("reports/ffi/output.log", "0 checks, 0 failures\n", "cors_or_http (smoke test failed)"),
+        )
+        for name, content, message in cases:
+            with self.subTest(name=name, content=content):
+                path = self.root / name
+                if content is None:
+                    path.rename(self.root / "removed")
+                else:
+                    before = self.read(name)
+                    self.write(name, content)
+                self.collect()
+                status, output = self.matrix("check")
+                assert status == 1, output
+                expected = message.replace("cors_or_http", "http_methods has no green result")
+                assert f"C FFI (Tier 2): Routing: {expected}" in output, output
+                if content is None:
+                    (self.root / "removed").rename(path)
+                else:
+                    self.write(name, before)
+
+    def test_shared_suites_must_exist(self) -> None:
+        """A name without a suite would make the evidence disappear without a word."""
+        self.replace(DEFINITION, "[bindings.ffi]\n", '[bindings.ffi]\nsmoke = "ffi"\nsuites = ["ffi"]\n')
+        status, output = self.matrix("check")
+        assert status == 1, output
+        assert "ffi needs `suites` that name bindings with a suite, not ffi" in output
+
     def test_no_results_is_an_error(self) -> None:
         """A tier check without a test result has checked nothing."""
         status, output = self.matrix("check")

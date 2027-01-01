@@ -250,7 +250,7 @@ async fn spikard_mcp_stdio_init_project_creates_expected_structures_for_each_bin
             "mcp_php_demo",
             vec![
                 "composer.json",
-                "phpstan.neon",
+                "mago.toml",
                 "phpunit.xml",
                 ".gitignore",
                 "README.md",

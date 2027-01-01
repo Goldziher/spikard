@@ -160,6 +160,18 @@ impl ParameterValidator {
         !is_plain
     }
 
+    /// The type that a value is read as: the `type` of the schema, or the one member of a `type` list beside `null`.
+    fn scalar_type(schema: &Value) -> Option<&str> {
+        match schema.get("type")? {
+            Value::String(name) => Some(name),
+            Value::Array(names) => {
+                let mut names = names.iter().filter_map(Value::as_str).filter(|name| *name != "null");
+                names.next().filter(|_| names.next().is_none())
+            }
+            _ => None,
+        }
+    }
+
     /// Extract parameter definitions from the schema
     fn extract_parameter_defs(schema: &Value) -> Result<Vec<ParameterDef>, String> {
         let mut defs = Vec::new();
@@ -190,7 +202,7 @@ impl ParameterValidator {
                     .to_string()
             })?;
 
-            let expected_type = prop.get("type").and_then(|t| t.as_str()).map(String::from);
+            let expected_type = Self::scalar_type(&prop).map(String::from);
             let format = prop.get("format").and_then(|f| f.as_str()).map(String::from);
 
             let is_optional = prop
@@ -582,7 +594,7 @@ impl ParameterValidator {
             return (None, None);
         };
 
-        let item_type = items.get("type").and_then(|value| value.as_str());
+        let item_type = Self::scalar_type(items);
         let item_format = items.get("format").and_then(|value| value.as_str());
         (item_type, item_format)
     }
@@ -1067,6 +1079,34 @@ mod tests {
 
         let extracted = result.unwrap();
         assert_eq!(extracted["device_ids"], json!([1, 2]));
+    }
+
+    #[test]
+    fn test_nullable_type_list_is_read_as_its_one_other_type() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "page": {"type": ["integer", "null"], "minimum": 1, "source": "query"},
+                "ids": {"type": "array", "items": {"type": ["null", "integer"]}, "source": "query"}
+            },
+            "required": []
+        });
+        let validator = ParameterValidator::new(schema).unwrap();
+        let validate = |page: &str| {
+            validator.validate_and_extract(
+                &json!({}),
+                &HashMap::from([
+                    ("page".to_string(), vec![page.to_string()]),
+                    ("ids".to_string(), vec!["2".to_string()]),
+                ]),
+                &HashMap::new(),
+                &HashMap::new(),
+                &HashMap::new(),
+            )
+        };
+
+        assert_eq!(validate("1").unwrap(), json!({"page": 1, "ids": [2]}));
+        assert!(validate("0").is_err());
     }
 
     #[test]

@@ -473,14 +473,18 @@ fn response_failures(validator: &SchemaValidator, response: &HttpResponse) -> Ve
     )
 }
 
-/// Whether the content type is `application/json` or ends with `+json`.
+/// Whether the content type is `application/json` or ends with `+json`. A gRPC or gRPC-Web body is framed messages,
+/// so it is not JSON, also with `+json`.
 fn declares_json(headers: &HeaderMap) -> bool {
     headers
         .get(CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.split(';').next())
         .map(|media_type| media_type.trim().to_ascii_lowercase())
-        .is_some_and(|media_type| media_type == "application/json" || media_type.ends_with("+json"))
+        .is_some_and(|media_type| {
+            media_type == "application/json"
+                || (media_type.ends_with("+json") && !media_type.starts_with("application/grpc"))
+        })
 }
 
 async fn call_handler(runtime: &RouteRuntime, mut request: RequestData) -> HandlerResult {
@@ -698,6 +702,19 @@ mod tests {
     async fn json_of(response: Response) -> Value {
         let body = response.into_body().collect().await.expect("the body reads").to_bytes();
         serde_json::from_slice(&body).unwrap_or_else(|error| panic!("{error}: {body:?}"))
+    }
+
+    #[test]
+    fn a_grpc_body_is_not_validated_as_json() {
+        let declares = |content_type: &'static str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(CONTENT_TYPE, axum::http::HeaderValue::from_static(content_type));
+            declares_json(&headers)
+        };
+        assert!(declares("application/problem+json"));
+        for content_type in ["application/grpc+json", "Application/gRPC-Web+JSON; charset=utf-8"] {
+            assert!(!declares(content_type), "{content_type}");
+        }
     }
 
     #[tokio::test]

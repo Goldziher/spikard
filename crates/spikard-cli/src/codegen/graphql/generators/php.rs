@@ -800,6 +800,9 @@ impl GraphQLGenerator for PhpGenerator {
                 .map(|location| php::string_literal(location).to_string())
                 .collect();
             entries.push(format!("'locations' => [{}]", locations.join(", ")));
+            if directive.repeatable {
+                entries.push("'isRepeatable' => true".to_owned());
+            }
             entries.push(self.arguments_config(&directive.arguments, &classes)?);
             directives.push(format!(
                 "'{}' => new \\GraphQL\\Type\\Definition\\Directive([{}])",

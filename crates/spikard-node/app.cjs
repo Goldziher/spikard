@@ -65,10 +65,10 @@ const variants = (byType, nullable = []) => ({
 const STRINGS = list(STRING);
 
 const COMPRESSION = object({ gzip: BOOLEAN, brotli: BOOLEAN, minSize: INTEGER, quality: INTEGER });
-const RATE_LIMIT = object({ requests: INTEGER, periodMs: INTEGER, burst: INTEGER, key: STRING, maxKeys: INTEGER }, [
-  "burst",
-  "maxKeys",
-]);
+const RATE_LIMIT = object(
+  { requests: INTEGER, periodMs: INTEGER, burst: INTEGER, key: STRING, maxKeys: INTEGER, ipv6PrefixLength: INTEGER },
+  ["burst", "maxKeys", "ipv6PrefixLength"],
+);
 const JWT = object(
   {
     algorithm: STRING,
@@ -514,10 +514,7 @@ const toSnakeCase = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLo
 const securitySchemeToWire = ({ location, ...scheme }) =>
   location === undefined ? scheme : { ...scheme, in: location };
 
-/**
- * Convert a `ServerConfig` to the form the core reads. The core ignores most unknown keys, so a
- * camelCase key that reaches it has no effect.
- */
+/** Convert a `ServerConfig` to the form the core reads. The core rejects a key that it does not know. */
 function configToWire(value) {
   if (Array.isArray(value)) return value.map(configToWire);
   if (value === null || typeof value !== "object") return value;
@@ -644,10 +641,14 @@ class App {
     return this;
   }
 
-  /** Set the server configuration. An unknown setting or a value of another type is a `TypeError`. */
+  /** Set the server configuration. An unknown setting or an invalid value is a `TypeError`. */
   config(config) {
     checkServerConfig(config);
-    this.serviceApp.config(configToWire(config));
+    try {
+      this.serviceApp.config(configToWire(config));
+    } catch (error) {
+      throw new TypeError(`invalid server configuration: ${error.message}`, { cause: error });
+    }
     return this;
   }
 

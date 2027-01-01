@@ -1,0 +1,21 @@
+version = "1"
+php-version = "8.3"
+
+[source]
+paths = ["src"]
+# The spikard_php extension is not loaded here. These stubs declare what App uses from it.
+includes = ["vendor", "stubs", "../../crates/spikard-php/stubs", "../../crates/spikard-php/src/RouteBuilder.php"]
+
+[analyzer]
+# alef writes src/App.php. Each entry matches one finding in it.
+ignore = [
+  # The generated RouteBuilder stub leaves out the constructor of the extension class.
+  { code = "too-many-arguments", in = "src/App.php", pattern = "Spikard\\\\Php\\\\RouteBuilder" },
+  # The extension type-checks the values of the middleware options.
+  { code = "mixed-argument", in = "src/App.php", pattern = "Spikard\\\\Php\\\\RouteBuilder::" },
+  # The class of a request body is only known at run time.
+  { code = "unknown-class-instantiation", in = "src/App.php" },
+  # The adapter and a response envelope pass through what the handler returns.
+  { code = "less-specific-nested-argument-type", in = "src/App.php", pattern = "Spikard\\\\App::registerRoute" },
+  { code = "invalid-return-statement", in = "src/App.php", pattern = "Spikard\\\\App::toEnvelope" },
+]

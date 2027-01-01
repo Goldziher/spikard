@@ -87,6 +87,9 @@ jobs:
             mise-tools: java
           - language: csharp
             os: ubuntu-latest
+          - language: kotlin
+            os: ubuntu-latest
+            mise-tools: java
           - language: swift
             os: macos-26
     steps:
@@ -131,6 +134,10 @@ jobs:
       - name: Setup Maven
         if: matrix.language == 'java'
         uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Setup Gradle
+        if: matrix.language == 'kotlin'
+        uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       # ~keep dotnet is a mise lock gap; setup-dotnet stays.
       - name: Setup .NET

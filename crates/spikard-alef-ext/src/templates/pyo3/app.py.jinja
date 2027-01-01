@@ -306,19 +306,34 @@ def _introspect(func: Callable[..., Any], method: str, path: str) -> _RouteSpec:
     return _RouteSpec(func, bindings, body_param_name, body_type)
 
 
-def _build_params_schema(bindings: list[_Binding]) -> dict[str, Any] | None:
-    """Build the query/path/header/cookie parameter JSON Schema for Rust validation."""
+def _parameter_schema(binding: _Binding) -> dict[str, Any]:
+    """Return the schema of one parameter: that of its type, merged with the one its marker declares.
+
+    Raises:
+        TypeError: If the schema of the type cannot be derived.
+        ValueError: If a constraint of the type cannot be expressed.
+    """
+    marker = binding.param_default
+    declared = marker.schema if isinstance(marker, ParamBase) else None
+    schema = field_definition_to_json_schema(FieldDefinition.from_annotation(binding.target_type), declared)
+    schema["source"] = binding.source
+    return schema
+
+
+def _build_params_schema(bindings: list[_Binding], route: str) -> dict[str, Any] | None:
+    """Build the query/path/header/cookie parameter JSON Schema for Rust validation.
+
+    Raises:
+        ValueError: If a constraint of a parameter cannot be expressed.
+    """
     properties: dict[str, Any] = {}
     required: list[str] = []
 
     for binding in bindings:
-        prop: dict[str, Any]
         try:
-            prop = field_definition_to_json_schema(FieldDefinition.from_annotation(binding.target_type))
-        except (TypeError, ValueError):
-            prop = {}
-        prop["source"] = binding.source
-        properties[binding.name] = prop
+            properties[binding.name] = _parameter_schema(binding)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{route}: parameter {binding.name!r}: {exc}") from exc
 
         param_has_default = binding.has_plain_default or (
             isinstance(binding.param_default, ParamBase) and binding.param_default.has_default()
@@ -602,9 +617,13 @@ class App:
         ``middleware`` configures the per-route middleware (CORS, compression, rate limiting,
         auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec).
 
+        A path, query, header or cookie parameter gets the schema of its type, with the constraints in
+        ``Annotated``, merged with the ``schema`` of its ``Path``, ``Query``, ``Header`` or ``Cookie`` default.
+
         Raises:
-            ValueError: If ``method`` is not an HTTP method, if ``middleware`` has an unknown key, or if
-                ``handler`` declares a request body on a GET, HEAD, OPTIONS, TRACE or CONNECT route.
+            ValueError: If ``method`` is not an HTTP method, if ``middleware`` has an unknown key, if
+                ``handler`` declares a request body on a GET, HEAD, OPTIONS, TRACE or CONNECT route, or if
+                a constraint of a parameter cannot be expressed in its schema.
         """
         method_upper = method.upper()
         method_enum = getattr(_Method, method_upper, None)
@@ -626,7 +645,7 @@ class App:
         if response_schema is not None:
             builder = builder.response_schema_json(json.dumps(response_schema))
 
-        params_schema = _build_params_schema(spec.bindings)
+        params_schema = _build_params_schema(spec.bindings, f"{method_upper} {path}")
         if params_schema is not None:
             builder = builder.params_schema_json(json.dumps(params_schema))
 

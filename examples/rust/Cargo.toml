@@ -58,17 +58,24 @@ path = "openapi/main.rs"
 test = false
 
 [[bin]]
+name = "asyncapi"
+path = "asyncapi/main.rs"
+test = false
+
+[[bin]]
 name = "testing"
 path = "testing/main.rs"
 test = false
 
 [dependencies]
 axum = { workspace = true }
-schemars = "1.2"
+chrono = { version = "0.4", features = ["serde"] }
+schemars = { version = "1.2", features = ["chrono04", "uuid1"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 spikard = { workspace = true }
 tokio = { workspace = true }
+uuid = { version = "1", features = ["serde"] }
 
 [dev-dependencies]
 jsonwebtoken = { workspace = true }

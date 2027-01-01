@@ -724,8 +724,10 @@ sealed class GraphQLError with _$GraphQLError {
   /// Rate limit error
   ///
   /// Occurs when rate limit is exceeded.
-  const factory GraphQLError.rateLimitExceeded({required String field0}) =
-      GraphQLError_RateLimitExceeded;
+  const factory GraphQLError.rateLimitExceeded({
+    required String message,
+    PlatformInt64? retryAfter,
+  }) = GraphQLError_RateLimitExceeded;
 
   /// Invalid input error with validation details
   ///
@@ -765,6 +767,10 @@ sealed class GraphQLError with _$GraphQLError {
   /// human-readable message.
   Future<String> errorType() =>
       RustLib.instance.api.crateGraphQlErrorErrorType(that: this);
+
+  /// How long the caller must wait before a retry, for an error that says so
+  Future<PlatformInt64?> getRetryAfter() =>
+      RustLib.instance.api.crateGraphQlErrorGetRetryAfter(that: this);
 
   /// Whether the error condition is transient and may succeed on retry.
   ///

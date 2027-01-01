@@ -1,0 +1,21 @@
+/** The codes of the problem registry, the values of the `code` member of a problem document. */
+
+"use strict";
+
+const ProblemCode = Object.freeze({
+{% for code in codes %}
+  /** {{ code.description }} */
+  {{ code.variant }}: "{{ code.value }}",
+{% endfor %}
+});
+
+const problemCodeDetails = Object.freeze({
+{% for code in codes %}
+  {{ code.value }}: Object.freeze({
+    status: {{ code.status }},
+    typeUri: "{{ code.type_uri }}",
+  }),
+{% endfor %}
+});
+
+module.exports = { ProblemCode, problemCodeDetails };

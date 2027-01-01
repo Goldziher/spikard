@@ -98,6 +98,15 @@ test("the core rejects a body that the derived schema excludes", async () => {
   }
 });
 
+test("the code of a 422 response is the exported problem code", async () => {
+  const { ProblemCode, problemCodeDetails } = createRequire(import.meta.url)("../entry.cjs");
+  const response = await postOrder({ sku: "a-1" });
+  const problem = await response.json();
+  assert.equal(problem.code, ProblemCode.ValidationError);
+  assert.equal(response.status, problemCodeDetails[ProblemCode.ValidationError].status);
+  assert.equal(problem.type, problemCodeDetails[ProblemCode.ValidationError].typeUri);
+});
+
 test("path, query, header and cookie values reach the handler", async () => {
   const headers = { "X-Request-Source": "cli", Cookie: "session=abc" };
   const response = await fetch(`${url}/items/7?limit=3`, { headers });
@@ -144,6 +153,15 @@ test("a DELETE body is validated and reaches the handler", async () => {
   const rejected = await remove({ reason: 7 });
   assert.equal(rejected.status, 422);
   assert.deepEqual(await errorLocations(rejected), [["body", "reason"]]);
+});
+
+test("an unknown key of the server configuration is a TypeError before the server listens", () => {
+  const { App } = createRequire(import.meta.url)("../entry.cjs");
+
+  assert.throws(() => new App().config({ compression: { gzipp: true } }), {
+    name: "TypeError",
+    message: /unknown server settings: compression\.gzipp/,
+  });
 });
 
 test("the native module has every name the package entry exports", () => {

@@ -1,5 +1,22 @@
 import json
 
+# region: problem-codes
+from spikard import ProblemCode
+
+
+def next_step(code: str) -> str:
+    """Say what a client does about the `code` member of a problem document."""
+    match code:
+        case ProblemCode.VALIDATION_ERROR:
+            return "correct the listed fields"
+        case ProblemCode.RATE_LIMITED:
+            return "wait, then send the request again"
+        case _:
+            return "report the failure"
+
+
+# endregion
+
 
 def test_a_valid_order_reaches_the_handler(start):
     reply = start().request("POST", "/orders", body=json.dumps({"item": "tea", "quantity": 2}))
@@ -13,6 +30,7 @@ def test_every_invalid_field_is_reported(start):
 
     assert reply.status == 422
     problem = reply.json()
+    assert next_step(problem["code"]) == "correct the listed fields"
     assert problem["title"] == "Request Validation Failed"
     assert problem["detail"] == "2 validation errors in request"
     assert sorted((error["loc"], error["type"]) for error in problem["errors"]) == [

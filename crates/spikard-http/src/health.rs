@@ -28,7 +28,7 @@ const NO_STORE: &str = "no-store";
 /// Both answer `GET` without credentials. An orchestrator asks the first one whether to restart the server, and the second
 /// one whether to send it requests.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct HealthConfig {
     /// Path that answers 200 for as long as the server runs (default: `/livez`)
     pub liveness_path: String,

@@ -362,6 +362,21 @@ mod tests {
     }
 
     #[test]
+    fn a_placeholder_with_a_type_that_has_no_schema_of_its_own_is_a_required_string() {
+        for path in ["/posts/{id:slug}", "/files/{id:path}", "/items/{id:regex(^[0-9]+$)}"] {
+            assert_eq!(
+                auto_generate_parameter_schema(path),
+                Some(json!({
+                    "type": "object",
+                    "properties": { "id": { "type": "string", "source": "path" } },
+                    "required": ["id"]
+                })),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
     fn test_merge_schemas() {
         let auto_schema = json!({
             "type": "object",

@@ -15,8 +15,8 @@ use crate::behaviour::{Behaviour, EchoSource, Feature, FixtureSpec};
 use crate::error::HarnessError;
 
 /// Languages this crate emits a harness for.
-pub const HARNESS_LANGUAGES: [&str; 10] = [
-    "csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift",
+pub const HARNESS_LANGUAGES: [&str; 11] = [
+    "csharp", "dart", "elixir", "go", "java", "kotlin", "node", "php", "python", "ruby", "swift",
 ];
 
 const GAPS_JSON: &str = include_str!("../binding-gaps.json");
@@ -137,15 +137,16 @@ pub fn drives(language: &str, capability: Capability) -> bool {
         | Capability::Compression
         | Capability::Cors
         | Capability::JwtAuth
+        | Capability::ParamConstraints
+        | Capability::ParamsSchema
         | Capability::RateLimit
         | Capability::RequestId
+        | Capability::RequestSchema
         | Capability::RequestTimeout
         | Capability::ServeHttp => true,
-        // `RouteBuilder.java` hands these documents to a native handle that takes a pointer. ~keep
-        Capability::ParamsSchema | Capability::RequestSchema => language != "java",
-        Capability::FileParams => !matches!(language, "java" | "python"),
+        Capability::FileParams => language != "python",
         // The public `App` of the Python binding derives everything from the handler's signature. ~keep
-        Capability::ParamConstraints | Capability::RawRequest => language != "python",
+        Capability::RawRequest => language != "python",
         Capability::ValidatedParams => language != "elixir",
         Capability::HandlerError => language != "swift",
         Capability::BackgroundTasks

@@ -21,6 +21,9 @@ Every command prints how much it examined and fails when that is nothing.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
+import json
 import os
 import re
 import shutil
@@ -314,6 +317,32 @@ def run_smoke(root: Path, library_dir: Path, include_dir: Path) -> int:
     return 0
 
 
+def smoke(root: Path, library_dir: Path, include_dir: Path) -> int:
+    """Run the smoke test, and keep its result for the support matrix if E2E_REPORTS names a directory.
+
+    The files are those that suite_counts.py keeps for a suite, under `ffi`.
+    """
+    kept = os.environ.get("E2E_REPORTS")
+    if not kept:
+        return run_smoke(root, library_dir, include_dir)
+    output = io.StringIO()
+    status, problems = 1, []
+    try:
+        with contextlib.redirect_stdout(output):
+            status = run_smoke(root, library_dir, include_dir)
+    except CheckError as error:
+        problems.append(str(error))
+        raise
+    finally:
+        print(output.getvalue(), end="")
+        target = Path(kept) / "ffi"
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "output.log").write_text(output.getvalue(), encoding="utf-8")
+        result = {"status": status, "problems": problems}
+        (target / "run.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    return status
+
+
 def write_other_library(directory: Path, header: str, version: int) -> Path:
     """Build a library that has the names of the header and reports an ABI version.
 
@@ -387,9 +416,9 @@ def main(arguments: list[str] | None = None) -> int:
     commands.add_parser("callers", help="compare the Java and C# declarations with the header")
     abi = commands.add_parser("abi", help="run a program with a library of another ABI version")
     abi.add_argument("program", nargs="*", help="the program after --; {library_dir} is the directory of the library")
-    smoke = commands.add_parser("smoke", help="compile and run the C smoke test")
+    smoke_parser = commands.add_parser("smoke", help="compile and run the C smoke test")
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-    smoke.add_argument("--library-dir", type=Path, default=target / "release")
+    smoke_parser.add_argument("--library-dir", type=Path, default=target / "release")
     options = parser.parse_args(arguments)
     try:
         if options.command == "header":
@@ -400,7 +429,7 @@ def main(arguments: list[str] | None = None) -> int:
             return check_callers(ROOT)
         if options.command == "abi":
             return check_abi(ROOT, options.program)
-        return run_smoke(ROOT, options.library_dir, ROOT / HEADER.parent)
+        return smoke(ROOT, options.library_dir, ROOT / HEADER.parent)
     except CheckError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

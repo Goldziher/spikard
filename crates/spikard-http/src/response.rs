@@ -89,6 +89,7 @@ impl Response {
             cookie_value.push_str(&format!("; SameSite={}", encode_cookie_part(&ss, b"")));
         }
 
+        self.headers.retain(|name, _| !name.eq_ignore_ascii_case("set-cookie"));
         self.headers.insert("set-cookie".to_string(), cookie_value);
     }
 }

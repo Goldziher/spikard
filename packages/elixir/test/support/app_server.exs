@@ -12,6 +12,7 @@ alias Spikard.{
   RateLimitConfig,
   Request,
   Response,
+  ResponseHeaders,
   ServerConfig
 }
 
@@ -60,13 +61,20 @@ app =
   |> App.get("/guarded", fn _request -> json.("guarded") end,
     middleware: [api_key_auth: %ApiKeyConfig{keys: ["route-key"], header_name: "X-Route-Key"}, request_id: true]
   )
-  |> App.get("/token", show_request, middleware: [jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")}])
+  |> App.get("/token", show_request,
+    middleware: [jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")}]
+  )
   |> App.get("/role", show_request, middleware: [authorization: %AuthorizationConfig{required_roles: ["admin"]}])
   |> App.get("/rate", show_request, middleware: [rate_limit: %RateLimitConfig{requests: 1, period_ms: 60_000, burst: 1}])
   |> App.get("/cors", show_request, middleware: [cors: %CorsConfig{allowed_origins: ["https://example.com"]}])
   |> App.get("/compressed", show_request, middleware: [compression: %CompressionConfig{min_size: 0}])
   |> App.get("/response", fn _request ->
     %Response{status_code: 201, content: ~s({"created": true}), headers: %{"x-kind" => "response"}}
+  end)
+  |> App.get("/headers", fn _request ->
+    %Response{status_code: 201, content: ~s({"created": true})}
+    |> ResponseHeaders.set_header("x-kind", "response")
+    |> ResponseHeaders.set_cookie("session", "abc", max_age: 60, path: "/", secure: true, http_only: true, same_site: "Lax")
   end)
   |> App.get("/invalid", fn _request -> %{"content" => "no status"} end)
   |> App.get("/raise", fn _request -> raise "refused" end)

@@ -394,7 +394,7 @@ const fn language_tools(language: Language) -> &'static [&'static str] {
         Language::TypeScript => &["node", "tsc"],
         Language::Rust => &["cargo"],
         Language::Ruby => &["ruby", "bundle"],
-        Language::Php => &["php", "composer", "phpstan"],
+        Language::Php => &["php", "composer", "mago"],
         Language::Elixir => &["elixir", "mix"],
     }
 }
@@ -419,8 +419,7 @@ fn language_checks(language: Language) -> Vec<CheckSpec> {
         ],
         Language::Php => vec![
             CheckSpec::new("composer", &["validate", "--no-interaction"]),
-            CheckSpec::new("phpstan", &["analyse", "--no-progress"])
-                .configured_by(&["phpstan.neon", "phpstan.neon.dist"]),
+            CheckSpec::new("mago", &["analyze"]).configured_by(&["mago.toml", "mago.dist.toml"]),
         ],
         Language::Elixir => vec![
             CheckSpec::new("mix", &["compile", "--warnings-as-errors"]),

@@ -11,6 +11,7 @@ tests (`test/`) and a README with the command to run it and the expected output.
 | --- | --- |
 | [hello-world](hello-world/) | A route that returns JSON |
 | [error-handling](error-handling/) | RFC 9457 problem details |
+| [validation](validation/) | A request body that is checked against a JSON Schema |
 | [testing](testing/) | A handler test and a test over a socket |
 
 ## Setup
@@ -40,6 +41,4 @@ A response needs `status_code` and `headers`, which may be empty.
 | SSE | A Tier 1 feature, and event producers can be written only in Rust | [#237](https://github.com/Goldziher/spikard/issues/237) |
 | WebSocket | A Tier 1 feature, and handlers can be written only in Rust | [#238](https://github.com/Goldziher/spikard/issues/238) |
 | Authentication | Outside the set of quickstarts for this binding | None |
-| Validation | `RouteBuilder.requestSchemaJson(Object)` fails with a `SpikardRsException` for a JSON text and for a map: it passes the object to the C library without converting it | Not filed yet |
-| Rejected route | `App.get` and the other registration methods return a number other than 0 instead of an exception | [#254](https://github.com/Goldziher/spikard/issues/254) |
 | Agent tool server | A Tier 1 feature that no package has yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |

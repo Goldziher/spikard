@@ -19,6 +19,7 @@ pub(crate) use dispatch::JsonRpcDispatcher;
 
 /// JSON-RPC server configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct JsonRpcConfig {
     /// Enable JSON-RPC endpoint
     #[serde(default)]
