@@ -10,6 +10,12 @@ pass_threshold = 0.8
 openapi = "The example shows a project that `spikard generate` wrote. An answer would need those files, not the documentation."
 
 [topics]
+streaming = """
+Write a service with a WebSocket route and a server-sent events route. The WebSocket route `/echo` sends every message \
+back. `GET /count` sends three events named `count`. The request header `last-event-id` holds the number of the last event \
+that the client got, and 0 applies without it. The events carry the next three numbers: the id of an event is the number, \
+and its data is the JSON object `{"number": NUMBER}`.
+"""
 hello-world = """
 Write a service with one route. `GET /hello/{name}` answers status 200 with the JSON object \
 `{"message": "Hello, NAME!"}`, where NAME is the path parameter. An unknown path gets status 404.
@@ -60,6 +66,9 @@ must not start it.
 """
 
 [languages.python.details]
+streaming = """
+The application is the module variable `app`. Importing the file must not start it.
+"""
 validation = """
 `item` has at least 2 characters, and `quantity` is from 1 to 100. A valid order gets status 200.
 """
@@ -81,6 +90,9 @@ relative import.
 testing = ["app.ts", "handlers.ts"]
 
 [languages.typescript.details]
+streaming = """
+`app.ts` exports the application as `app` and starts the server only when `app.ts` is the program that Node.js runs.
+"""
 validation = """
 `item` has at least 2 characters, and `quantity` is from 1 to 100. A valid order gets status 201.
 """
@@ -98,6 +110,9 @@ Ruby 3.3 or later with the gems `spikard` and `dry-struct`. `ruby app.rb` starts
 """
 
 [languages.ruby.details]
+streaming = """
+The application is the constant `APP`. Loading the file must not start the server.
+"""
 validation = """
 The types of the two fields are the only rules. A valid order gets status 200.
 """

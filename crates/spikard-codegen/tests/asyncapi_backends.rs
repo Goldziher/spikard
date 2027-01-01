@@ -14,7 +14,6 @@ use spikard_codegen::frontend::asyncapi;
 
 /// The documents with WebSocket channels and with server-sent events, and their number of channels.
 const SPECS: [(&str, usize); 2] = [("websocket_chat.json", 3), ("sse_events.yaml", 5)];
-const PLANNED: &str = "package has no `app.websocket` and no `app.sse` yet";
 
 const fn label(backend: Backend) -> &'static str {
     match backend {
@@ -66,7 +65,6 @@ fn messages(project: &Project) -> Vec<&str> {
         .diagnostics
         .iter()
         .map(|diagnostic| diagnostic.message.as_str())
-        .filter(|message| !message.contains(PLANNED))
         .collect()
 }
 
@@ -129,18 +127,6 @@ fn only_the_handlers_belong_to_the_user() {
             .map(|file| file.name)
             .collect();
         assert_eq!(owned, ["handlers"], "{backend:?}");
-    }
-}
-
-#[test]
-fn a_package_without_the_interface_is_reported() {
-    for backend in Backend::ALL {
-        let found = project(backend, &spec("sse_events.yaml"))
-            .diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.message.contains(PLANNED))
-            .count();
-        assert_eq!(found, usize::from(backend != Backend::Rust), "{backend:?}");
     }
 }
 
