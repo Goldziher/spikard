@@ -12,6 +12,7 @@
 
 use super::problem_codes;
 use super::rewrite::replace_exactly;
+use super::service_api::SERVICE_FILE;
 use crate::config::HttpExtensionConfig;
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
@@ -69,7 +70,6 @@ const VALUE_EXPORTS: &[&str] = &[
     "RateLimitKey",
     "ReferrerPolicy",
     "ResponseValidationMode",
-    "TestClient",
     "authorizationConfigDefault",
     "backgroundJobMetadataDefault",
     "backgroundTaskConfigDefault",
@@ -199,6 +199,20 @@ const PACKAGE_JSON_EDITS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Append the glue of the WebSocket and SSE routes to the service glue of [`take_over`].
+///
+/// [`take_over`]: crate::emit::service_api::take_over
+pub fn add_stream_glue(api: &ApiSurface, files: &mut [GeneratedFile]) {
+    let path = PathBuf::from(PACKAGE_DIR).join("src").join(SERVICE_FILE);
+    if api.services.is_empty() {
+        return;
+    }
+    for file in files.iter_mut().filter(|file| file.path == path) {
+        file.content
+            .push_str(include_str!("../templates/napi/streams.rs.jinja"));
+    }
+}
+
 /// Emit the ergonomic TypeScript App layer and the package entry.
 ///
 /// # Errors
@@ -296,6 +310,7 @@ mod tests {
 
     /// What alef declares and the package root does not export.
     ///
+    /// The root exports the `TestClient` of `app.cjs` instead of the native one, which nothing can construct.
     /// `App`, `Method`, `RouteBuilder`, `appIntoRouter` and `appRun` are the low-level service API. The
     /// others belong to it or are never returned to a caller; the native module does not even use the
     /// name `GraphQLErrorInfo` for that class.
@@ -306,6 +321,7 @@ mod tests {
         "Method",
         "RequestData",
         "RouteBuilder",
+        "TestClient",
         "appIntoRouter",
         "appRun",
     ];
@@ -411,8 +427,8 @@ mod tests {
         }
         assert_eq!(
             files["entry.mjs"].matches("export const ").count(),
-            // `App`, `ProblemCode` and `problemCodeDetails` besides the native names.
-            VALUE_EXPORTS.len() + 3
+            // `App`, `TestClient`, `ProblemCode` and `problemCodeDetails` besides the native names.
+            VALUE_EXPORTS.len() + 4
         );
         for name in ["ProblemCode", "problemCodeDetails"] {
             assert!(
@@ -429,7 +445,12 @@ mod tests {
         );
         assert_eq!(files["entry.cjs"].matches("\n  App,\n").count(), 1);
         assert!(files["entry.cjs"].contains("require(\"./binding.cjs\")(require(\"./index.js\"))"));
-        assert_eq!(files["entry.d.ts"].matches("export { App } from \"./app\";").count(), 1);
+        assert_eq!(
+            files["entry.d.ts"]
+                .matches("export { App, TestClient } from \"./app\";")
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -437,7 +458,7 @@ mod tests {
         let files = emitted();
         let names = declarations(&files["app.d.ts"]);
         assert!(names.contains_key("RouteOptions"));
-        for name in names.keys().filter(|name| **name != "App") {
+        for name in names.keys().filter(|name| !matches!(**name, "App" | "TestClient")) {
             assert!(files["entry.d.ts"].contains(&format!("\n  {name},\n")), "{name}");
         }
     }

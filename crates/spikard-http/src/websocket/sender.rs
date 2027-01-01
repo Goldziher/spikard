@@ -118,6 +118,12 @@ impl WebSocketSender {
         self.closing.load(Ordering::Acquire) || self.queue.is_closed()
     }
 
+    /// Whether a caller of [`close`](Self::close), or the server, ended the connection. A client that is gone does not
+    /// make this true.
+    pub(super) fn closed_on_purpose(&self) -> bool {
+        self.closing.load(Ordering::Acquire)
+    }
+
     /// Take no more messages. Returns `false` when the connection was already closed.
     pub(super) fn shut(&self) -> bool {
         !self.closing.swap(true, Ordering::AcqRel) && !self.queue.is_closed()
