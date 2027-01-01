@@ -14,6 +14,7 @@ use benchmark_harness::stream::metrics::{DriverUsage, Protocol, StreamMetrics};
 use benchmark_harness::workload::Category;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use spikard_core::SchemaValidator;
 
 const SCHEMA: &str = include_str!("../../schema/result.schema.json");
 
@@ -170,13 +171,9 @@ fn should_write_files_that_satisfy_the_schema() {
     let text = std::fs::read_to_string(&path).expect("the written file");
     let schema: Value = serde_json::from_str(SCHEMA).expect("JSON");
     let document: Value = serde_json::from_str(&text).expect("JSON");
-    // With the crate itself, so that the test does not depend on the check in `write`.
-    let validator = jsonschema::validator_for(&schema).expect("a valid schema");
-    let errors: Vec<String> = validator
-        .iter_errors(&document)
-        .map(|error| error.to_string())
-        .collect();
-    assert_eq!(errors, Vec::<String>::new());
+    // With the validator itself, so that the test does not depend on the check in `write`.
+    let validator = SchemaValidator::new(schema).expect("a valid schema");
+    assert_eq!(validator.violations(&document), Vec::<String>::new());
 
     assert_eq!(ResultFile::parse(&text).expect("a valid file"), written);
 }

@@ -14,7 +14,7 @@
 | `asyncapi` | The AsyncAPI loader of the CLI, and the server's parser and message validation |
 | `ffi_strings` | Every C ABI entry point that takes a string |
 
-The HTTP targets send requests through a router built by `Server::with_handlers`, because the parsers are private to `spikard-http`.
+The HTTP targets send requests through a router built by `build_router_with_handlers_and_config`, because the parsers are private to `spikard-http`.
 
 The [fuzz workflow](../.github/workflows/fuzz.yaml) runs every target for five minutes each week and uploads crashes and logs as the `fuzz-artifacts` artifact. Start it by hand to change the time budget or to run the planted-bug check.
 

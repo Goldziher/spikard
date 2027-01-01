@@ -177,7 +177,7 @@ impl App {
         }
     }
 
-    /// Set the server configuration.
+    /// Set the server configuration, which replaces the one that the application had.
     ///
     /// The hooks registered on the application stay. They run after those of [`ServerConfig::lifecycle_hooks`].
     #[must_use]
@@ -226,13 +226,14 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Returns an error if route construction fails, or if the route has tool metadata that is not valid or
-    /// that the route cannot carry. Two routes with the same tool name are an error when the router is built.
+    /// Returns an error if route construction fails, if a schema of the builder cannot be serialized to JSON,
+    /// or if the route has tool metadata that is not valid or that the route cannot carry. Two routes with the same
+    /// tool name are an error when the router is built.
     pub fn route<H>(&mut self, builder: RouteBuilder, handler: H) -> std::result::Result<&mut Self, AppError>
     where
         H: IntoHandler + 'static,
     {
-        let mut metadata = builder.into_metadata();
+        let mut metadata = builder.into_metadata()?;
         let route = Route::from_metadata(metadata.clone(), &self.registry).map_err(AppError::Route)?;
         check_tool(&route)?;
         // ~keep The OpenAPI document shows what the route validates, which includes the placeholders of its path.
@@ -683,6 +684,8 @@ pub struct RouteBuilder {
     tool: Option<ToolInfo>,
     is_async: bool,
     handler_dependencies: Option<Vec<String>>,
+    /// The first schema that could not be serialized. [`App::route`] returns it.
+    schema_error: Option<String>,
 }
 
 impl RouteBuilder {
@@ -716,6 +719,7 @@ impl RouteBuilder {
             tool: None,
             is_async: true,
             handler_dependencies: None,
+            schema_error: None,
         }
     }
 
@@ -727,23 +731,29 @@ impl RouteBuilder {
     }
 
     /// Attach a request body schema derived from the provided DTO type.
+    ///
+    /// A schema that cannot be serialized to JSON is an error of [`App::route`].
     #[must_use]
     pub fn request_body<T: JsonSchema>(mut self) -> Self {
-        self.request_schema = Some(schema_for::<T>());
+        self.request_schema = self.serialized("request body", schema_for::<T>());
         self
     }
 
     /// Attach a response body schema derived from the provided DTO type.
+    ///
+    /// A schema that cannot be serialized to JSON is an error of [`App::route`].
     #[must_use]
     pub fn response_body<T: JsonSchema>(mut self) -> Self {
-        self.response_schema = Some(schema_for::<T>());
+        self.response_schema = self.serialized("response body", schema_for::<T>());
         self
     }
 
     /// Attach request parameter schema derived from the provided DTO type.
+    ///
+    /// A schema that cannot be serialized to JSON is an error of [`App::route`].
     #[must_use]
     pub fn params<T: JsonSchema>(mut self) -> Self {
-        self.parameter_schema = Some(schema_for::<T>());
+        self.parameter_schema = self.serialized("request parameters", schema_for::<T>());
         self
     }
 
@@ -908,10 +918,27 @@ impl RouteBuilder {
         self
     }
 
-    fn into_metadata(self) -> RouteMetadata {
-        let jsonrpc_method = self.jsonrpc_method.and_then(|info| serde_json::to_value(info).ok());
+    /// Keep the failure of a schema that could not be serialized, so that the route is not registered without it.
+    fn serialized(&mut self, part: &str, schema: serde_json::Result<serde_json::Value>) -> Option<serde_json::Value> {
+        schema
+            .map_err(|error| {
+                self.schema_error
+                    .get_or_insert_with(|| format!("cannot serialize the JSON schema of the {part}: {error}"));
+            })
+            .ok()
+    }
 
-        RouteMetadata {
+    fn into_metadata(self) -> std::result::Result<RouteMetadata, AppError> {
+        if let Some(error) = self.schema_error {
+            return Err(AppError::Route(error));
+        }
+        let jsonrpc_method = self
+            .jsonrpc_method
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|error| AppError::Route(format!("cannot serialize the JSON-RPC method: {error}")))?;
+
+        Ok(RouteMetadata {
             method: self.method.to_string(),
             path: self.path,
             handler_name: self.handler_name,
@@ -938,7 +965,7 @@ impl RouteBuilder {
             openrpc_spec: self.openrpc_spec,
             tool: self.tool,
             static_response: None,
-        }
+        })
     }
 }
 
@@ -985,6 +1012,18 @@ http_method!(
     Method::Delete
 );
 
+http_method!(
+    /// Convenience helper for building a HEAD route.
+    head,
+    Method::Head
+);
+
+http_method!(
+    /// Convenience helper for building an OPTIONS route.
+    options,
+    Method::Options
+);
+
 fn default_handler_name(method: &Method, path: &str) -> String {
     let prefix = method.as_str().to_lowercase();
     let suffix = sanitize_identifier(path);
@@ -1008,15 +1047,14 @@ fn sanitize_identifier(input: &str) -> String {
     ident.trim_matches('_').to_string()
 }
 
-fn schema_for<T: JsonSchema>() -> serde_json::Value {
-    let root = schemars::schema_for!(T);
-    match serde_json::to_value(root) {
-        Ok(value) => value.get("schema").cloned().unwrap_or(value),
-        Err(e) => {
-            tracing::error!(error = %e, "failed to serialize a JSON schema; using null");
-            serde_json::Value::Null
-        }
-    }
+fn schema_for<T: JsonSchema>() -> serde_json::Result<serde_json::Value> {
+    schema_value(schemars::schema_for!(T))
+}
+
+/// Serialize a root schema, and take the schema out of a document that wraps it.
+fn schema_value(root: impl serde::Serialize) -> serde_json::Result<serde_json::Value> {
+    let value = serde_json::to_value(root)?;
+    Ok(value.get("schema").cloned().unwrap_or(value))
 }
 
 /// Error type for application builder operations.
@@ -1327,16 +1365,66 @@ mod tests {
             message: String,
         }
 
-        let schema = schema_for::<Payload>();
+        let schema = schema_for::<Payload>().expect("the schema serializes");
         assert!(schema.is_object());
         assert_eq!(schema.get("type").and_then(|v| v.as_str()), Some("object"));
         assert!(schema.get("properties").is_some());
     }
 
+    /// `schemars` keeps a schema as a JSON value, which always serializes, so no type can make `schema_for` fail.
+    struct Unserializable;
+
+    impl Serialize for Unserializable {
+        fn serialize<S: serde::Serializer>(&self, _serializer: S) -> std::result::Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("no JSON form"))
+        }
+    }
+
+    #[test]
+    fn a_schema_that_does_not_serialize_is_an_error_at_registration() {
+        let mut builder = post("/orders");
+        builder.request_schema = builder.serialized("request body", schema_value(Unserializable));
+        let mut app = App::new();
+
+        let error = app
+            .route(builder, |_: RequestContext| async {
+                Ok(HttpResponse::text("unvalidated"))
+            })
+            .err()
+            .expect("the route is not registered");
+
+        assert_eq!(
+            error.to_string(),
+            "Failed to register route: cannot serialize the JSON schema of the request body: no JSON form"
+        );
+        assert!(app.routes.is_empty());
+    }
+
+    #[tokio::test]
+    async fn head_and_options_helpers_register_their_method() {
+        let mut app = App::new();
+        for route in [head("/items"), options("/items")] {
+            app.route(route, |_: RequestContext| async { Ok(HttpResponse::text("ok")) })
+                .expect("route");
+        }
+        let router = app.into_router().expect("router");
+
+        for method in [axum::http::Method::HEAD, axum::http::Method::OPTIONS] {
+            let request = Request::builder()
+                .method(method.clone())
+                .uri("/items")
+                .body(Body::empty())
+                .expect("request");
+            let response = router.clone().oneshot(request).await.expect("response");
+
+            assert_eq!(response.status(), StatusCode::OK, "{method}");
+        }
+    }
+
     #[test]
     fn route_builder_sets_defaults_and_metadata() {
         let builder = post("items").sync();
-        let meta = builder.into_metadata();
+        let meta = builder.into_metadata().expect("metadata");
         assert_eq!(meta.method, "POST");
         assert_eq!(meta.path, "items");
         assert_eq!(meta.handler_name, "post_items");
@@ -1347,7 +1435,7 @@ mod tests {
 
     #[test]
     fn route_builder_defaults_new_middleware_fields_to_none() {
-        let meta = get("items").into_metadata();
+        let meta = get("items").into_metadata().expect("metadata");
         assert!(meta.rate_limit.is_none());
         assert!(meta.request_id.is_none());
         assert!(meta.jwt_auth.is_none());
@@ -1364,7 +1452,8 @@ mod tests {
         let meta = get("items")
             .rate_limit(RateLimitConfig::per_second(42).with_burst(7))
             .request_id(true)
-            .into_metadata();
+            .into_metadata()
+            .expect("metadata");
 
         assert_eq!(meta.rate_limit, Some(RateLimitConfig::per_second(42).with_burst(7)));
         assert_eq!(meta.request_id, Some(RequestIdConfig { enabled: true }));
@@ -1375,7 +1464,8 @@ mod tests {
         let meta = get("items")
             .jwt_auth(JwtConfig::from_secret("s3cr3t").with_algorithm(JwtAlgorithm::Hs512))
             .api_key_auth(ApiKeyConfig::from_keys(["k1"]))
-            .into_metadata();
+            .into_metadata()
+            .expect("metadata");
 
         let jwt_auth = meta.jwt_auth.expect("jwt_auth is set");
         assert_eq!(jwt_auth.algorithm, JwtAlgorithm::Hs512);
@@ -1404,7 +1494,8 @@ mod tests {
         let meta = get("items")
             .authorization(authorization.clone())
             .lifecycle_hooks(lifecycle_hooks.clone())
-            .into_metadata();
+            .into_metadata()
+            .expect("metadata");
 
         assert_eq!(meta.authorization, Some(authorization));
         assert_eq!(meta.lifecycle_hooks, Some(lifecycle_hooks));
@@ -1420,7 +1511,7 @@ mod tests {
             deprecated: false,
             tags: vec![],
         };
-        let meta = post("items").jsonrpc_method(info).into_metadata();
+        let meta = post("items").jsonrpc_method(info).into_metadata().expect("metadata");
 
         let stored = meta.jsonrpc_method.as_ref().unwrap();
         assert_eq!(stored.get("method_name").and_then(|v| v.as_str()), Some("user.create"));
@@ -1429,14 +1520,17 @@ mod tests {
     #[test]
     fn route_builder_openrpc_spec_accepts_literal_document() {
         let spec = json!({ "name": "user.create", "params": [] });
-        let meta = post("items").openrpc_spec(spec.clone()).into_metadata();
+        let meta = post("items")
+            .openrpc_spec(spec.clone())
+            .into_metadata()
+            .expect("metadata");
         assert_eq!(meta.openrpc_spec, Some(spec));
     }
 
     #[test]
     fn route_builder_tool_setter_populates_metadata() {
         let info = ToolInfo::new("get_item", "Return one item by ID.").idempotent(false);
-        let meta = get("/items/{id}").tool(info.clone()).into_metadata();
+        let meta = get("/items/{id}").tool(info.clone()).into_metadata().expect("metadata");
         assert_eq!(meta.tool, Some(info));
     }
 

@@ -70,7 +70,6 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 assert_cmd = "2.2"
-jsonschema.workspace = true
 predicates = "3.1"
 spikard-core.workspace = true
 
