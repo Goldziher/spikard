@@ -6,9 +6,10 @@
 
 use axum::Router;
 use axum_test::{TestServer, TestServerConfig, TestWebSocket, Transport, WsMessage};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    CloseReason, Error, RouterBuilder, ServerConfig, WebSocketContext, WebSocketHandler, WebSocketHandlerFactory,
-    WebSocketPayload, WebSocketRoute, WebSocketSender,
+    CloseReason, Error, ServerConfig, WebSocketContext, WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload,
+    WebSocketRoute, WebSocketSender,
 };
 use std::future::Future;
 use std::time::Duration;

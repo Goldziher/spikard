@@ -1,7 +1,7 @@
 //! gRPC services, a preview behind the feature `unstable-grpc`.
 //!
 //! A [`GrpcService`] names its methods, and a [`GrpcHandler`] answers the calls of a method on the serialized messages.
-//! [`RouterBuilder::grpc`](crate::RouterBuilder::grpc) adds the service to an application. Only Rust applications can
+//! `App::grpc_service` of the `spikard` crate adds the service to an application. Only Rust applications can
 //! register one (ADR 0037).
 //!
 //! # Example
@@ -10,7 +10,8 @@
 //! use spikard_http::grpc::{
 //!     GrpcConfig, GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, GrpcService, RpcMode,
 //! };
-//! use spikard_http::{RouterBuilder, ServerConfig};
+//! use spikard_http::__private::RouterBuilder;
+//! use spikard_http::ServerConfig;
 //! use std::future::Future;
 //! use std::pin::Pin;
 //! use std::sync::Arc;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::__private::{RouteHandlerPair, build_router_with_handlers_and_config};
 use crate::{ApiKeyConfig, JwtConfig, JwtKeySource, RequestData};
 use axum::body::Body;
 use axum::http::StatusCode;

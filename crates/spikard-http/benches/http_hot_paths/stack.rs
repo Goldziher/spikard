@@ -17,7 +17,7 @@ use bytes::Bytes;
 use criterion::{BenchmarkId, Criterion};
 use flate2::read::GzDecoder;
 use jsonwebtoken::{EncodingKey, Header, encode};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     Claims, CompressionConfig, Handler, HandlerResult, HookOutcome, JwtConfig, LifecycleHooks, RateLimitConfig,
     RateLimitKey, RequestData, Route, ServerConfig, request_hook, response_hook,

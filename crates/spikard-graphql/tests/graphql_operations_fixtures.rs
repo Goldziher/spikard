@@ -6,7 +6,7 @@ use std::sync::Arc;
 use axum::http::Method as HttpMethod;
 use serde_json::{Value, json};
 use spikard_graphql::{DynamicGraphQLHandler, DynamicSchemaConfig, build_dynamic_schema};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::testing::TestClient;
 use spikard_http::{Route, ServerConfig};
 

@@ -44,7 +44,7 @@ pub struct GrpcMethod {
 
 /// A gRPC service with its methods.
 ///
-/// [`RouterBuilder::grpc`](crate::RouterBuilder::grpc) adds it to an application.
+/// `App::grpc_service` of the `spikard` crate adds it to an application.
 ///
 /// # Example
 ///

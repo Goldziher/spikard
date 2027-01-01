@@ -2286,16 +2286,6 @@ impl serde_core::ser::Serialize for spikard_http::testing::ResponseSnapshot
 pub fn spikard_http::testing::ResponseSnapshot::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::testing::ResponseSnapshot
 pub fn spikard_http::testing::ResponseSnapshot::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::RouterBuilder
-impl spikard_http::RouterBuilder
-pub fn spikard_http::RouterBuilder::attach(&mut self, axum::routing::Router) -> &mut Self
-pub fn spikard_http::RouterBuilder::build(self) -> core::result::Result<spikard_http::AppService, spikard_http::error::BuildError>
-pub fn spikard_http::RouterBuilder::grpc(&mut self, spikard_http::grpc::GrpcService, spikard_http::grpc::GrpcConfig) -> &mut Self
-pub fn spikard_http::RouterBuilder::new(spikard_http::config::ServerConfig) -> Self
-pub fn spikard_http::RouterBuilder::readiness_check(&mut self, impl core::convert::Into<alloc::string::String>, impl spikard_http::health::ReadinessCheck) -> &mut Self
-pub fn spikard_http::RouterBuilder::route(&mut self, spikard_core::router::Route, spikard_core::http::RouteMetadata, alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>) -> core::result::Result<&mut Self, spikard_http::error::BuildError>
-pub fn spikard_http::RouterBuilder::sse<F: spikard_http::sse::SseProducerFactory>(&mut self, spikard_http::sse::SseRoute<F>) -> &mut Self
-pub fn spikard_http::RouterBuilder::websocket<F: spikard_http::websocket::WebSocketHandlerFactory>(&mut self, spikard_http::websocket::WebSocketRoute<F>) -> &mut Self
 pub struct spikard_http::SecurityHeadersConfig
 pub spikard_http::SecurityHeadersConfig::frame_ancestors: alloc::vec::Vec<alloc::string::String>
 pub spikard_http::SecurityHeadersConfig::frame_options: core::option::Option<spikard_http::server::security_headers::FrameOptions>

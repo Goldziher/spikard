@@ -2,6 +2,7 @@
 
 use super::route_table::RouteFamily;
 #[cfg(feature = "unstable-grpc")]
+use crate::__private::RouterBuilder;
 use crate::grpc::{
     GrpcConfig, GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, GrpcService, RpcMode,
 };
@@ -9,7 +10,7 @@ use crate::lifecycle::{HookError, HookOutcome, request_hook, response_hook};
 use crate::{
     ApiKeyConfig, Error, Handler, HandlerResult, HealthConfig, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo,
     LifecycleHooks, OpenApiConfig, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
-    RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
+    RouteMetadata, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
     StaticResponseHandler, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use axum::Router as AxumRouter;

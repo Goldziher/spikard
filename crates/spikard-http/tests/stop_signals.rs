@@ -11,9 +11,8 @@ mod raw_http;
 
 use log_capture::CapturedLogs;
 use raw_http::Connection;
-use spikard_http::{
-    RouterBuilder, Server, ServerConfig, ServerError, SseContext, SseEvent, SseEventProducer, SseRoute,
-};
+use spikard_http::__private::RouterBuilder;
+use spikard_http::{Server, ServerConfig, ServerError, SseContext, SseEvent, SseEventProducer, SseRoute};
 use std::net::SocketAddr;
 use std::process::Command;
 use std::time::Duration;

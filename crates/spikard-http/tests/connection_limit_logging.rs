@@ -10,7 +10,8 @@ mod raw_http;
 
 use log_capture::CapturedLogs;
 use raw_http::{Connection, serve};
-use spikard_http::{RouterBuilder, ServerConfig, SseConfig, SseContext, SseEvent, SseEventProducer, SseRoute};
+use spikard_http::__private::RouterBuilder;
+use spikard_http::{ServerConfig, SseConfig, SseContext, SseEvent, SseEventProducer, SseRoute};
 use tracing::Level;
 
 const REQUEST: &str = "GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n";

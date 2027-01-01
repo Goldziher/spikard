@@ -13,10 +13,11 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
     Error, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, Method, RequestData, Route,
-    RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, WebSocketContext,
-    WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
+    RouteMetadata, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, WebSocketContext, WebSocketHandler,
+    WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 
 /// The event of a stream that is left out or misplaced. The check before the load does not read that far.
