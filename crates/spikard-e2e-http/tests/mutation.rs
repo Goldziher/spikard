@@ -202,7 +202,7 @@ fn removing_a_middleware_leaves_the_rest_of_the_route() {
 
 /// Where a route carries each capability that a variant can leave out. This is written out again, and not
 /// read from `mutation.rs`, so that a wrong entry there fails. ~keep
-const KEYS: [(Capability, &str); 12] = [
+const KEYS: [(Capability, &str); 13] = [
     (Capability::ApiKeyAuth, "/middleware/api_key_auth"),
     (Capability::Authorization, "/middleware/authorization"),
     (Capability::BodyLimit, "/middleware/body_limit"),
@@ -215,6 +215,7 @@ const KEYS: [(Capability, &str); 12] = [
     (Capability::RequestId, "/middleware/request_id"),
     (Capability::RequestSchema, "/request_schema_json"),
     (Capability::RequestTimeout, "/middleware/request_timeout"),
+    (Capability::Websocket, "/middleware/websocket"),
 ];
 
 #[test]

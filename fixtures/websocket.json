@@ -8,8 +8,8 @@
       "stem": "ws_upgrade_handshake"
     },
     "skip": {
-      "languages": ["dart", "java", "kotlin", "ruby", "php", "swift"],
-      "reason": "The HTTP clients used by these languages' e2e suites (dart:io HttpClient, java.net.http, OkHttp, Net::HTTP, Guzzle, URLSession) cannot read a non-final 101 Switching Protocols response, so the WebSocket upgrade handshake is excluded for them rather than emitted as a skipped placeholder."
+      "languages": ["dart", "java", "kotlin", "php", "swift"],
+      "reason": "The HTTP clients used by these languages' e2e suites (dart:io HttpClient, java.net.http, OkHttp, Guzzle, URLSession) cannot read a non-final 101 Switching Protocols response, so the WebSocket upgrade handshake is excluded for them rather than emitted as a skipped placeholder. For PHP, WebSocket is also outside the Tier 2 feature set (ADR 0026)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -595,8 +595,8 @@
     "description": "Negative control for websocket: replaying the expected response would leak the x-replayed-expectation header",
     "category": "websocket",
     "skip": {
-      "languages": ["dart", "java", "kotlin", "ruby", "php", "swift"],
-      "reason": "The HTTP clients used by these languages' e2e suites (dart:io HttpClient, java.net.http, OkHttp, Net::HTTP, Guzzle, URLSession) cannot read a non-final 101 Switching Protocols response, so the WebSocket upgrade handshake is excluded for them rather than emitted as a skipped placeholder."
+      "languages": ["dart", "java", "kotlin", "php", "swift"],
+      "reason": "The HTTP clients used by these languages' e2e suites (dart:io HttpClient, java.net.http, OkHttp, Guzzle, URLSession) cannot read a non-final 101 Switching Protocols response, so the WebSocket upgrade handshake is excluded for them rather than emitted as a skipped placeholder. For PHP, WebSocket is also outside the Tier 2 feature set (ADR 0026)."
     },
     "behaviour": {
       "kind": "fixed",

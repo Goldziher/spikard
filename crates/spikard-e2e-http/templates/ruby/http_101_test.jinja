@@ -1,0 +1,45 @@
+{#- Ruby HTTP 101 (protocol upgrade) test
+
+   `Net::HTTP` reads past every 1xx response, so the request is written to a plain socket and the head of
+   the response is read from it.
+
+   Context variables:
+   - fn_name: sanitized test function name
+   - description: fixture description as a Ruby string literal (already quoted)
+   - method: HTTP method (uppercase)
+   - path: request path (includes /fixtures/<id> prefix)
+   - headers_ruby: Ruby hash literal for request headers
+   - header_assertions: array of {name, assertion_type, value} dicts
+#}
+  describe '{{ fn_name }}' do
+    it {{ description }} do
+      require 'socket'
+      require 'timeout'
+      require 'uri'
+      uri = URI.parse("#{ENV.fetch('SUT_URL')}{{ path }}")
+      _headers = {{ headers_ruby }}
+      _lines = ["{{ method }} #{uri.request_uri} HTTP/1.1", "Host: #{uri.host}:#{uri.port}"]
+      _lines.concat(_headers.map { |name, value| "#{name}: #{value}" })
+      _head = Timeout.timeout(10) do
+        TCPSocket.open(uri.host, uri.port) do |socket|
+          socket.write("#{_lines.join("\r\n")}\r\n\r\n")
+          socket.gets("\r\n\r\n").to_s
+        end
+      end
+      _status, *_fields = _head.split("\r\n")
+      response = _fields.to_h { |field| field.split(':', 2).map(&:strip) }.transform_keys(&:downcase)
+      expect(_status.to_s.split[1].to_i).to eq(101)
+{% for assertion in header_assertions %}
+{% set name = assertion.name | lower %}
+{% if assertion.assertion_type == 'present' %}
+      expect(response['{{ name }}']).not_to be_nil
+{% elif assertion.assertion_type == 'absent' %}
+      expect(response['{{ name }}']).to be_nil
+{% elif name == 'connection' or name == 'upgrade' %}
+      expect(response['{{ name }}'].to_s.downcase).to eq('{{ assertion.value | lower }}')
+{% else %}
+      expect(response['{{ name }}']).to eq('{{ assertion.value }}')
+{% endif %}
+{% endfor %}
+    end
+  end
