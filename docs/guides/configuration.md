@@ -107,7 +107,9 @@ A limit that you do not set has its default, and `0` turns it off:
 It does not turn GraphQL introspection on: use [`SchemaConfig::development()`](graphql.md) for the schema as well.
 
 - `multipart` – limits for `multipart/form-data` bodies. A limit that you do not set has its default; `0` turns it
-  off. In Rust, a route can override each limit with `RouteBuilder::multipart`.
+  off. A route can override each limit: `RouteBuilder::multipart` in Rust, the route option `multipart` in Python,
+  TypeScript, Ruby, PHP and Elixir. The route option for `stream_idle_timeout_ms` is named the same, and
+  `streamIdleTimeoutMs` in TypeScript and PHP.
 
 | Limit | Default | Answer when exceeded |
 | --- | --- | --- |

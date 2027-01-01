@@ -189,6 +189,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- Python, TypeScript/Node, Ruby, Elixir and PHP apps take the `multipart` limits and the stream idle timeout of a route (`multipart` and `stream_idle_timeout_ms`, in Node and PHP `streamIdleTimeoutMs`) ([#456](https://github.com/Goldziher/spikard/issues/456)).
 - Kotlin: `HttpRequest.validatedParams` holds the parameters that the parameter schema of a route declares, converted to their declared types.
 - MCP protocol revision 2026-07-28 is pinned: `spikard_http::mcp::PROTOCOL_REVISION` names it. The [stability policy](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision) states how it changes ([#371](https://github.com/Goldziher/spikard/issues/371)).
 - `spikard init --lang ruby` now writes a `Steepfile` that loads the gem's RBS signatures.

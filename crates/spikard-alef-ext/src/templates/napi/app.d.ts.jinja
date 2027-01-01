@@ -16,6 +16,7 @@ import type {
   JsonValue,
   JwtConfig,
   LifecycleHooksConfig,
+  MultipartConfig,
   RateLimitConfig,
   ServerConfig,
 } from "./index";
@@ -79,8 +80,12 @@ export interface RouteMiddleware {
   compression?: CompressionConfig;
   /** Largest accepted request body, in bytes. */
   bodyLimit?: number;
+  /** Limits of `multipart/form-data` bodies. */
+  multipart?: MultipartConfig;
   /** Request timeout, in seconds. */
   requestTimeout?: number;
+  /** How long a response stream may stay silent, in milliseconds. 0 turns the limit off. */
+  streamIdleTimeoutMs?: number;
   /** Rate limit. */
   rateLimit?: RateLimitConfig;
   /** Whether to create and forward request IDs. */

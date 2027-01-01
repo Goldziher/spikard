@@ -59,6 +59,7 @@ if TYPE_CHECKING:
         CorsConfig,
         JwtConfig,
         LifecycleHooksConfig,
+        MultipartConfig,
         RateLimitConfig,
         ServerConfig,
     )
@@ -78,7 +79,9 @@ class RouteMiddleware(TypedDict, total=False):
     cors: CorsConfig
     compression: CompressionConfig
     body_limit: int
+    multipart: MultipartConfig
     request_timeout: int
+    stream_idle_timeout_ms: int
     rate_limit: RateLimitConfig
     request_id: bool
     jwt_auth: JwtConfig
@@ -94,7 +97,9 @@ _ROUTE_MIDDLEWARE_SETTERS = (
     "cors",
     "compression",
     "body_limit",
+    "multipart",
     "request_timeout",
+    "stream_idle_timeout_ms",
     "rate_limit",
     "request_id",
     "jwt_auth",
