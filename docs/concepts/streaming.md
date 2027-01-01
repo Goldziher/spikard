@@ -24,7 +24,12 @@ message or an event of the server that does not match is not sent, and the serve
 
 ## Server-Sent Events and WebSocket
 
-The Rust `App` registers both. See [Streaming & Real-Time](../playbooks/streaming.md) for examples. The
-Python, TypeScript, Ruby and PHP `App` classes have no method for either.
+The `App` of Rust, Python, TypeScript and Ruby registers both. See [Streaming & Real-Time](../playbooks/streaming.md)
+for examples. The PHP `App` class has no method for either.
+
+In Python, TypeScript and Ruby, the handler of a WebSocket route gets one connection, and the connection is open while the
+handler runs. The handler of a server-sent events route returns the events of one client: an async generator in Python and
+TypeScript, an `Enumerator` in Ruby. These routes do not validate messages against a schema. In Ruby, each open connection
+has a thread of its own.
 
 [ADR 0037](../adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md) sets what 1.0.0 will guarantee for these protocols.

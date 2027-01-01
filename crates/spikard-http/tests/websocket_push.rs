@@ -13,13 +13,13 @@ use bytes::Bytes;
 use raw_http::{Connection, serve};
 use serde_json::{Value, json};
 use spikard_http::{
-    CloseReason, Error, ProblemCode, ServerConfig, WebSocketConfig, WebSocketContext, WebSocketHandler,
+    CloseFrame, CloseReason, Error, ProblemCode, ServerConfig, WebSocketConfig, WebSocketContext, WebSocketHandler,
     WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
-use websocket::{Echo, connect, receive_close, reported, router, server, within};
+use websocket::{Echo, Reported, connect, receive_close, reported, router, server, within};
 
 const HANDSHAKE_HEADERS: &str = "Host: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
                                  Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
@@ -308,6 +308,98 @@ async fn stalled_client_is_closed_by_idle_timeout() {
 
     assert_eq!(within(reasons.recv()).await, Some(CloseReason::IdleTimeout));
     within(stopped.recv()).await.expect("the waiting task goes on");
+}
+
+/// Never returns from a message.
+struct Stuck;
+
+impl WebSocketHandler for Stuck {
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn a_client_that_leaves_ends_a_connection_whose_handler_does_not_return() {
+    let (factory, mut reasons) = reported(|| Stuck);
+    let config = ServerConfig {
+        stream_idle_timeout_ms: Some(0),
+        ..ServerConfig::default()
+    };
+    let server = server(config, WebSocketRoute::new("/ws", factory));
+    let mut socket = connect(&server, "/ws").await;
+
+    for _ in 0..20 {
+        socket.send_text("unread").await;
+    }
+    socket.close().await;
+
+    let reason = within(reasons.recv()).await;
+    assert!(matches!(reason, Some(CloseReason::Client(_))), "{reason:?}");
+}
+
+/// Closes the connection once it is cancelled, and does not return.
+struct ClosesLate(WebSocketContext);
+
+impl WebSocketHandler for ClosesLate {
+    async fn on_message(&mut self, socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
+        self.0.cancellation().cancelled().await;
+        let frame = CloseFrame::new(CloseFrame::NORMAL, "late").map_err(Error::internal)?;
+        socket.close(frame).await.map_err(Error::internal)?;
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn a_close_after_the_client_left_keeps_the_grace_deadline() {
+    let (closed, mut reasons) = unbounded_channel();
+    let factory = move |context: WebSocketContext| {
+        let handler = Reported::new(ClosesLate(context), closed.clone());
+        async move { Ok::<_, Error>(handler) }
+    };
+    let config = ServerConfig {
+        stream_idle_timeout_ms: Some(0),
+        ..ServerConfig::default()
+    };
+    let server = server(config, WebSocketRoute::new("/ws", factory));
+    let mut socket = connect(&server, "/ws").await;
+
+    socket.send_text("wait").await;
+    socket.close().await;
+
+    assert!(within(reasons.recv()).await.is_some());
+}
+
+/// Takes a while for each message, answers it and reports it.
+struct Slow(UnboundedSender<String>);
+
+impl WebSocketHandler for Slow {
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        self.0
+            .send(String::from_utf8_lossy(message.as_bytes()).into_owned())
+            .map_err(Error::internal)?;
+        socket.send(message).await.map_err(Error::internal)
+    }
+}
+
+#[tokio::test]
+async fn a_handler_gets_every_message_of_a_client_that_left() {
+    let (sender, mut handled) = unbounded_channel();
+    let (factory, mut reasons) = reported(move || Slow(sender.clone()));
+    let server = server(ServerConfig::default(), WebSocketRoute::new("/ws", factory));
+    let mut socket = connect(&server, "/ws").await;
+
+    for number in 0..20 {
+        socket.send_text(number.to_string()).await;
+    }
+    socket.close().await;
+
+    let reason = within(reasons.recv()).await;
+    assert!(matches!(reason, Some(CloseReason::Client(_))), "{reason:?}");
+    for number in 0..20 {
+        assert_eq!(handled.try_recv(), Ok(number.to_string()));
+    }
 }
 
 /// Answers with the number of messages that it got.
