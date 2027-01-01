@@ -185,6 +185,13 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The JSON-RPC endpoint answers 415 `unsupported_media_type` to a request without a `Content-Type` header, which it read as JSON before. Send `Content-Type: application/json`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-graphql-json-rpc-and-grpc))
 - Python: a path, query, header or cookie parameter now enforces the `schema` of its `Path`, `Query`, `Header` or `Cookie` default and every constraint in `Annotated`, also `msgspec.Meta`. Both were ignored in some or all installs, so a request that was accepted can now answer 422. Registering a route with a constraint that its schema cannot express raises `ValueError`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#python-parameter-constraints))
 - Swift: `Response.setHeader` and `setCookie` return the changed `Response`. They returned nothing and changed nothing. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#response-headers-and-cookies-in-bindings))
+- Test fixtures: every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#fixture-behaviours))
+  - `expected_response` is read by the test assertion only. The generated harnesses no longer return it, so they no longer pass on responses the framework never produced.
+  - A fixture that needs a feature outside its `handler` block names it in `features`.
+  - `request_timeout.sleep_ms` is gone; use the `sleep` behaviour.
+  - `handler.middleware` accepts known settings only; a misspelled one stops generation.
+  - Generation fails when a binding has no API for a fixture and `crates/spikard-e2e-http/binding-gaps.json` does not record the gap. It also fails when a fixture left out for a recorded gap would pass on the 404 of an unknown path.
+  - A generated harness exits with the list of failures if a route it is expected to register is refused.
 
 ### Added
 
@@ -436,13 +443,6 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - A pull request fails when a registry has no package with the name that `spikard init` writes as a dependency. The exact version is checked after a release. ([#469](https://github.com/Goldziher/spikard/issues/469))
 - The Kotlin e2e suite starts a server through the `spikard-kotlin` package and no longer uses the mock server.
 - The tier check counts the C smoke test, together with the Go and C# suites, for the C ABI.
-- Every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
-  - `expected_response` is read by the test assertion only. The generated harnesses no longer return it, so they no longer pass on responses the framework never produced.
-  - A fixture that needs a feature outside its `handler` block names it in `features`.
-  - `request_timeout.sleep_ms` is gone; use the `sleep` behaviour.
-  - `handler.middleware` accepts known settings only; a misspelled one stops generation.
-  - Generation fails when a binding has no API for a fixture and `crates/spikard-e2e-http/binding-gaps.json` does not record the gap. It also fails when a fixture left out for a recorded gap would pass on the 404 of an unknown path.
-  - A generated harness exits with the list of failures if a route it is expected to register is refused.
 - Every e2e suite now fails when it collects or skips a different number of tests than `fixtures/skips.toml` expects, or when its toolchain is missing. That file holds every skip with its reason, and the number of fixtures per category: change it together with the fixtures.
 - `alef sync-versions` updates the version of the Kotlin package, which stayed at 0.17.0-rc.11.
 - The PHP AsyncAPI test app loads the fixture files that Spikard generates.
