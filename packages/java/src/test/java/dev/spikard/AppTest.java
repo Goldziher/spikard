@@ -119,7 +119,7 @@ class AppTest {
     }
 
     @Test
-    void aResponseThatACStringCannotHoldIsAFailure() throws Exception {
+    void aResponseThatIsNotJsonIsAFailure() throws Exception {
         assertProblem(get("/nul-byte"));
         assertThat(RECORDS).singleElement().satisfies(record ->
                 assertThat(record.getThrown()).isInstanceOf(IllegalStateException.class));

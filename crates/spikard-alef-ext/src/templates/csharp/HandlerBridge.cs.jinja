@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,30 +15,34 @@ namespace Spikard;
 /// Connects handlers to the callbacks of the C ABI. No exception leaves a callback.
 /// </summary>
 /// <remarks>
-/// The library passes a request as JSON and reads the response as JSON. It calls the callback on a
-/// thread of its own that may block, and takes the response when the callback returns. The context of a
+/// The library passes a view of the request and a token. The bridge copies the request, runs the handler
+/// as a task and answers the token when the task ends, so no thread waits for a handler. The context of a
 /// callback is a number that is never used again, and not a <see cref="GCHandle"/>, so that releasing it
 /// twice is harmless.
 /// </remarks>
 internal static class HandlerBridge
 {
+    // Kinds of a response body in the C ABI.
+    private const int EmptyBody = 0;
+    private const int JsonBody = 1;
+    private const int TextBody = 3;
+
     private static readonly ConcurrentDictionary<nint, Registration> Registrations = new();
+    private static readonly ConcurrentDictionary<nint, CancellationTokenSource> Running = new();
     private static long s_lastContext;
+    private static long s_lastCall;
 
-    internal static unsafe delegate* unmanaged[Cdecl]<nint, byte*, byte*> HandleCallback => &Handle;
-
-    internal static unsafe delegate* unmanaged[Cdecl]<byte*, void> FreeResponseCallback => &FreeResponse;
+    internal static unsafe delegate* unmanaged[Cdecl]<nint, NativeRequestView*, ulong, void> HandleCallback => &Handle;
 
     internal static unsafe delegate* unmanaged[Cdecl]<nint, void> ReleaseCallback => &Release;
 
+    private static unsafe delegate* unmanaged[Cdecl]<nint, void> CancelCallback => &Cancel;
+
     /// <summary>Stores a handler and returns the context for its registration.</summary>
-    internal static nint Add(
-        Func<Request, CancellationToken, Task<Response>> handler,
-        string? route,
-        CancellationToken cancellationToken)
+    internal static nint Add(Func<Request, CancellationToken, Task<Response>> handler, CancellationToken cancellationToken)
     {
         var context = (nint)Interlocked.Increment(ref s_lastContext);
-        Registrations[context] = new Registration(handler, route, cancellationToken);
+        Registrations[context] = new Registration(handler, cancellationToken);
         return context;
     }
 
@@ -45,42 +51,161 @@ internal static class HandlerBridge
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void Release(nint context) => Remove(context);
 
-    /// <summary>Returns the response, or null, which the library answers with a 500 problem.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static unsafe byte* Handle(nint context, byte* request)
+    private static void Cancel(nint call)
+    {
+        try
+        {
+            if (Running.TryRemove(call, out var source))
+            {
+                // The callbacks on the token run on the thread pool, not on this thread of the library.
+                _ = source.CancelAsync();
+            }
+        }
+        catch (Exception error)
+        {
+            // The request can be answered at this moment, which disposes the source.
+            Report(error);
+        }
+    }
+
+    /// <summary>Starts the handler and returns, because the library must not be blocked.</summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe void Handle(nint context, NativeRequestView* view, ulong token)
     {
         try
         {
             var registration = Registrations[context];
-            var wire = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(request);
-            var response = Answer(registration, new Request(wire, registration.Route));
-            return (byte*)Marshal.StringToCoTaskMemUTF8(JsonSerializer.Serialize(response));
+            var request = new Request(view);
+            _ = Task.Run(() => ServeAsync(registration, request, token));
         }
         catch (Exception error)
         {
             Report(error);
-            return null;
+            RespondError(token, error);
         }
     }
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static unsafe void FreeResponse(byte* response) => Marshal.FreeCoTaskMem((nint)response);
+    private static async Task ServeAsync(Registration registration, Request request, ulong token)
+    {
+        var call = (nint)Interlocked.Increment(ref s_lastCall);
+        try
+        {
+            using var source = CancellationTokenSource.CreateLinkedTokenSource(registration.CancellationToken);
+            Running[call] = source;
+            OnCancel(token, call);
+            Response response;
+            try
+            {
+                response = await registration.Handler(request, source.Token).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("The handler returned no response");
+            }
+            catch (SpikardHttpException error)
+            {
+                response = error.ToResponse();
+            }
+            finally
+            {
+                Running.TryRemove(call, out _);
+            }
+            Respond(token, response);
+        }
+        catch (Exception error)
+        {
+            Report(error);
+            RespondError(token, error);
+        }
+    }
 
-    private static Response Answer(Registration registration, Request request)
+    // A token that was cancelled before this call runs the callback at once.
+    private static unsafe void OnCancel(ulong token, nint call) =>
+        _ = NativeMethods.spikard_request_on_cancel(token, CancelCallback, call);
+
+    private static unsafe void Respond(ulong token, Response response)
+    {
+        var pins = new List<GCHandle>();
+        try
+        {
+            var (kind, body) = Encode(response.Content);
+            var headers = new NativeHeader[response.Headers.Count];
+            var index = 0;
+            foreach (var (name, value) in response.Headers)
+            {
+                headers[index++] = new NativeHeader
+                {
+                    Name = Pin(pins, Encoding.UTF8.GetBytes(name)),
+                    Value = Pin(pins, Encoding.UTF8.GetBytes(value)),
+                };
+            }
+            fixed (NativeHeader* first = headers)
+            {
+                var view = new NativeResponseView
+                {
+                    StructSize = (nuint)sizeof(NativeResponseView),
+                    Status = response.StatusCode,
+                    BodyKind = kind,
+                    Headers = first,
+                    HeadersLength = (nuint)headers.Length,
+                    Body = Pin(pins, body),
+                };
+                if (NativeMethods.spikard_respond(token, &view) != 0)
+                {
+                    throw SpikardException.FromLastError("The response cannot be sent");
+                }
+            }
+        }
+        finally
+        {
+            pins.ForEach(pin => pin.Free());
+        }
+    }
+
+    private static (int Kind, byte[] Body) Encode(JsonElement? content) => content switch
+    {
+        null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => (EmptyBody, []),
+        { ValueKind: JsonValueKind.String } text => (TextBody, Encoding.UTF8.GetBytes(text.GetString()!)),
+        { } value => (JsonBody, Encoding.UTF8.GetBytes(value.GetRawText())),
+    };
+
+    private static unsafe NativeSlice Pin(List<GCHandle> pins, byte[] data)
+    {
+        if (data.Length == 0)
+        {
+            return default;
+        }
+        var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
+        pins.Add(pin);
+        return new NativeSlice { Data = (byte*)pin.AddrOfPinnedObject(), Length = (nuint)data.Length };
+    }
+
+    // The library logs the type and the message, and answers 500 without them. It refuses a token that
+    // was answered before, which leaves nothing to do.
+    private static unsafe void RespondError(ulong token, Exception error)
+    {
+        var typeName = Encoding.UTF8.GetBytes(error.GetType().Name);
+        var message = Encoding.UTF8.GetBytes(Describe(error));
+        fixed (byte* type = typeName, text = message)
+        {
+            _ = NativeMethods.spikard_respond_error(
+                token,
+                new NativeSlice { Data = type, Length = (nuint)typeName.Length },
+                new NativeSlice { Data = text, Length = (nuint)message.Length });
+        }
+    }
+
+    // Message can be overridden and throw.
+    private static string Describe(Exception error)
     {
         try
         {
-            // This thread belongs to the library, which takes the response when the callback returns.
-            var response = registration.Handler(request, registration.CancellationToken).GetAwaiter().GetResult();
-            return response ?? throw new InvalidOperationException("The handler returned no response");
+            return error.Message;
         }
-        catch (SpikardHttpException error)
+        catch (Exception)
         {
-            return error.ToResponse();
+            return "the message of the exception cannot be read";
         }
     }
 
-    // The C ABI has no way to hand the failure to the log of the library.
     private static void Report(Exception error)
     {
         try
@@ -95,6 +220,5 @@ internal static class HandlerBridge
 
     private sealed record Registration(
         Func<Request, CancellationToken, Task<Response>> Handler,
-        string? Route,
         CancellationToken CancellationToken);
 }

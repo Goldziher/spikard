@@ -1,8 +1,8 @@
 //! The C function that copies text into a string of the C library.
 //!
-//! alef exports `spikard_free_string`, but nothing that creates such a string. A host that answers a
-//! handler callback would otherwise need the C allocator of the platform, which not every host can
-//! reach.
+//! alef exports `spikard_free_string`, but nothing that creates such a string. A host that has to hand
+//! the library a string it owns would otherwise need the C allocator of the platform, which not every
+//! host can reach.
 
 use super::rewrite::replace_exactly;
 use alef::core::backend::GeneratedFile;

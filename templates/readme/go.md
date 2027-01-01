@@ -40,12 +40,6 @@ go get {{ package_name }}@latest
 
 ## Quick example
 
-> [!WARNING]
-> This program does not build today. The server API (`TypedApp`, `Request` and `HTTPError`) is behind the build tag
-> `spikard_server_abi`, and calls handler functions that the C ABI does not have yet
-> ([#253]({{ repository }}/issues/253)). The default build of the module has no application to serve routes with.
-> The program shows the API that is planned to work once those functions exist.
-
 {{ snippets.quickstart | include_snippet(language) }}
 
 In this API, `ctx` ends when the client disconnects, and an `HTTPError` answers with an RFC 9457 problem. Any other

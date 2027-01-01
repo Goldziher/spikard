@@ -10,7 +10,7 @@
 
 use libfuzzer_sys::{Corpus, fuzz_target};
 use serde_json::Value;
-use spikard_ffi::service::*;
+use spikard_ffi::service_configured::*;
 use spikard_ffi::*;
 use spikard_fuzz::{planted_bug, split_line};
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -20,17 +20,9 @@ type FromString = unsafe extern "C" fn(*const c_char) -> u64;
 type ToJson = unsafe extern "C" fn(u64) -> *mut c_char;
 type Apply = unsafe extern "C" fn(u64, *const c_char) -> u64;
 type Free = unsafe extern "C" fn(u64);
-type Callback = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char;
-type FreeResponse = unsafe extern "C" fn(*mut c_char);
+type Callback = unsafe extern "C" fn(*mut c_void, *const RequestView, u64);
 type FreeContext = unsafe extern "C" fn(*mut c_void);
-type AddRoute = unsafe extern "C" fn(
-    u64,
-    Option<Callback>,
-    Option<FreeResponse>,
-    *mut c_void,
-    Option<FreeContext>,
-    *const c_char,
-) -> i32;
+type AddRoute = unsafe extern "C" fn(u64, *const c_char, Option<Callback>, *mut c_void, Option<FreeContext>) -> i32;
 
 /// How an entry point is called with the input string.
 enum Entry {
@@ -135,11 +127,7 @@ fn new_route(text: *const c_char) {
     unsafe { spikard_route_builder_free(spikard_route_builder_new(1, text)) }
 }
 
-extern "C" fn no_response(_context: *mut c_void, _request: *const c_char) -> *mut c_char {
-    null_mut()
-}
-
-extern "C" fn keep_response(_response: *mut c_char) {}
+extern "C" fn no_response(_context: *mut c_void, _request: *const RequestView, _token: u64) {}
 
 fn app_routes(path: *const c_char) {
     const ADD_ROUTE: [AddRoute; 9] = [
@@ -156,7 +144,7 @@ fn app_routes(path: *const c_char) {
     let app = spikard_app_new();
     for add_route in ADD_ROUTE {
         // SAFETY: `path` is NUL-terminated, the callbacks do not unwind, and there is no context to free.
-        unsafe { add_route(app, Some(no_response), Some(keep_response), null_mut(), None, path) };
+        unsafe { add_route(app, path, Some(no_response), null_mut(), None) };
     }
     spikard_app_free(app);
 }

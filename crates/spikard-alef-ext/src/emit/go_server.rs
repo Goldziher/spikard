@@ -25,8 +25,8 @@
 //! - `spikard_request_on_cancel(token, callback, context)` runs the callback once if the request ends
 //!   before it is answered, or at once if it has ended.
 //! - `spikard_app_start(owner)` binds the address and returns a server handle, or 0 with the last
-//!   error set. `spikard_app_ep_run(owner, cancel_token)` blocks, and returns 0 when the token was
-//!   cancelled and the server shut down. Both use up `owner`, also when they fail.
+//!   error set. It uses up `owner`, also when it fails.
+//! - `spikard_server_wait(server, timeout_ms)` blocks until the server has ended.
 //! - `spikard_server_stop(server, timeout_ms)` returns 0 once the server has stopped and dropped its
 //!   handlers, and another code if the timeout ends first. A timeout of 0 is the configured one.
 //! - `spikard_server_local_addr(server, buffer, capacity, *needed)` writes `ip:port` and a NUL.

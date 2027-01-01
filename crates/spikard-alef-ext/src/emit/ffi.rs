@@ -48,6 +48,10 @@ const CHECKED_UNSAFE: &str = "\
 const BUILD_START: &str = "use std::ffi::OsString;\n";
 const BUILD_START_WITH_LINTS: &str = "#![allow(clippy::pedantic, clippy::nursery)]\n\nuse std::ffi::OsString;\n";
 
+/// The dependencies of the manifest, and the same ones with the HTTP types that the service glue names.
+const DEPENDENCIES: &str = "[dependencies]\nserde = \"1\"\n";
+const DEPENDENCIES_WITH_HTTP: &str = "[dependencies]\nhttp = \"1\"\nserde = \"1\"\n";
+
 /// The lint tables alef writes in place of the lints of the workspace.
 const LOCAL_LINTS: &str = "\
 # This crate deliberately does not use `[lints]` / `workspace = true`: its C-ABI /
@@ -177,6 +181,7 @@ pub fn assign_error_codes(api: &mut ApiSurface) -> Result<()> {
 ///
 /// - Compile the service glue of this extension instead of the one alef renders.
 /// - Give the failures of a server handle their own error codes.
+/// - Add the `http` dependency of the service glue.
 /// - Turn on the lints for unsafe code.
 /// - Drop the forward declarations no exported function uses.
 /// - Describe the runtime stack size without naming another project's features.
@@ -196,6 +201,7 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
         file.content = render_service(api)?;
         replace_exactly(files, Path::new(LIB), service_api::MODULE, SERVICE_MODULE, 1)?;
         add_server_codes(files)?;
+        replace_exactly(files, Path::new(MANIFEST), DEPENDENCIES, DEPENDENCIES_WITH_HTTP, 1)?;
     }
     require_error_codes(files)?;
     check_unsafe_code(files)?;
@@ -614,10 +620,11 @@ mod tests {
     fn every_registration_takes_the_context_destructor_after_the_context() {
         let service = render_service(&service_surface()).unwrap();
         let exports = exports(&service);
-        assert_eq!(exports.len(), 11, "{exports:#?}");
+        assert_eq!(exports.len(), 16, "{exports:#?}");
         let registrations: Vec<_> = exports
             .iter()
-            .filter(|signature| signature.contains("callback:"))
+            // ~keep `spikard_request_on_cancel` takes a callback too, but it registers no handler.
+            .filter(|signature| signature.contains("fn spikard_app_"))
             .collect();
         assert_eq!(registrations.len(), 2);
         for signature in registrations {
@@ -638,7 +645,7 @@ mod tests {
         for signature in exports(&service) {
             assert_eq!(
                 signature.starts_with("pub unsafe extern"),
-                signature.contains("*mut ") || signature.contains("*const "),
+                ["*mut ", "*const ", ": Slice"].iter().any(|kind| signature.contains(kind)),
                 "{signature}"
             );
         }
@@ -675,7 +682,11 @@ mod tests {
             assert!(value.trim_end_matches([';', ',']).parse::<i64>().is_err(), "{line:?}");
         }
         assert!(!service.contains("set_last_error(1") && !service.contains("set_last_error(2"));
-        for line in service.lines().filter(|line| line.starts_with("const ")) {
+        // ~keep The `BODY_` constants are the kinds of a response body and not codes.
+        let constants = service
+            .lines()
+            .filter(|line| line.starts_with("const ") && !line.starts_with("const BODY_"));
+        for line in constants {
             let numeric_code = line.contains(": i32 = ")
                 && line
                     .trim_end_matches(';')

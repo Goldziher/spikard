@@ -4658,6 +4658,7 @@ name = "spikard-ffi"
 version = "0.18.0"
 dependencies = [
  "cbindgen",
+ "http",
  "serde",
  "serde_json",
  "spikard",

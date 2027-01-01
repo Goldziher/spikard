@@ -1,26 +1,24 @@
 {# The lifetime rule of the callbacks, repeated on each registration function because the header has no other place for it. #}
 {% macro registration_contract() %}
-/// `callback` answers one request: it takes `context` and the request as JSON, and returns the
-/// response as JSON, or null for a failure. Several threads can call it at the same time.
-/// `response_free` releases a response that `callback` returned.
-///
-/// The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
-/// an object with the subject in `sub`. It is null for a route without JWT authentication. The library
-/// owns the request text, the claims included, and it is valid only until `callback` returns: copy what
-/// you keep, and do not free or change it.
+/// `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+/// nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+/// thread and at any later time, also when the request was cancelled. The view and everything it points
+/// to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+/// the threads of the library, several at the same time: `callback` must return promptly and must not
+/// block. Hand slow work to a thread, a task or a queue of your own.
 ///
 /// `context_free` releases `context` and can be null. The library calls it exactly once for each call
 /// of this function, also when the function fails: after the server has stopped or the application is
-/// freed, and after the last running `callback` has returned. That can happen on any thread, and
-/// shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+/// freed, after the last running `callback` has returned and after every token it was given has been
+/// answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+/// `context` only from `context_free`.
 ///
 /// Returns 0, or the code that `spikard_last_error_code` reports.
 ///
 /// # Safety
-/// `callback`, `response_free` and `context_free` must be null or functions with the declared
-/// signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
-/// until the process ends when it is null.
-/// `callback` must return null or a null-terminated string that `response_free` accepts.
+/// `callback` and `context_free` must be null or functions with the declared signatures that do not
+/// unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+/// when it is null.
 {%- endmacro %}
 //! The exported functions of the `App` service.
 //!
@@ -28,14 +26,17 @@
 //! beside it holds no code.
 
 use super::{
-    ALEF_FFI_INVALID_ARGUMENT_ERROR, ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefFfiErrorCode, AlefHandle,
+    ALEF_FFI_INVALID_ARGUMENT_ERROR, ALEF_FFI_INVALID_JSON_ERROR, ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefFfiErrorCode, AlefHandle,
     HandleError, LAST_ERROR_CODE, alef_block_on, clear_last_error, get_ffi_runtime, insert_handle, remove_handle,
     set_handle_error, set_last_error, set_last_error_from, set_panic_error, take_handle, with_handle, with_handle_mut,
 };
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tokio::sync::oneshot;
 
 const SUCCESS: i32 = AlefFfiErrorCode::SpikardErrorCodeNone as i32;
 
@@ -48,16 +49,98 @@ const ALREADY_STOPPED: i32 = AlefFfiErrorCode::SpikardErrorCodeAlreadyStopped as
 /// The value that stands for no handle.
 const NO_HANDLE: AlefHandle = 0;
 
-type Callback = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char;
-type ResponseFree = unsafe extern "C" fn(*mut c_char);
+type RequestCallback = unsafe extern "C" fn(*mut c_void, *const RequestView, u64);
+type CancelCallback = unsafe extern "C" fn(*mut c_void);
 type ContextFree = unsafe extern "C" fn(*mut c_void);
 
-type BoxError = Box<dyn std::error::Error + Send + Sync>;
+/// No body.
+const BODY_EMPTY: i32 = 0;
+/// A body of JSON text.
+const BODY_JSON: i32 = 1;
+/// A body of bytes.
+const BODY_BYTES: i32 = 2;
+/// A body of UTF-8 text.
+const BODY_TEXT: i32 = 3;
+
+/// A run of bytes. `data` is null when `len` is 0. It is not null-terminated and can contain NUL bytes.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Slice {
+    /// The first byte, or null.
+    pub data: *const u8,
+    /// The number of bytes.
+    pub len: usize,
+}
+
+/// A header or a path parameter.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Header {
+    /// The name. A header name is in lower case.
+    pub name: Slice,
+    /// The value, as the bytes that the client sent.
+    pub value: Slice,
+}
+
+/// One request, as `callback` receives it. The library owns everything it points to.
+#[repr(C)]
+pub struct RequestView {
+    /// The size of this structure. A later release can add members at the end.
+    pub struct_size: usize,
+    /// The method in upper case.
+    pub method: Slice,
+    /// The path of the URL, without the query.
+    pub path: Slice,
+    /// The query as the client sent it, without the question mark.
+    pub query: Slice,
+    /// The path template that matched, such as `/users/{id}`.
+    pub route: Slice,
+    /// Every header. A repeated header has one entry for each value.
+    pub headers: *const Header,
+    /// The number of `headers`.
+    pub headers_len: usize,
+    /// The path parameters as they were matched.
+    pub path_params: *const Header,
+    /// The number of `path_params`.
+    pub path_params_len: usize,
+    /// The declared parameters after validation, as a JSON object. Empty without a parameter schema.
+    pub validated_params_json: Slice,
+    /// The bytes of the body, as the server read them.
+    pub body: Slice,
+    /// The request ID. Empty when request IDs are off.
+    pub request_id: Slice,
+    /// The body as JSON: the bytes of a JSON body, and the fields of a form or a multipart body. Empty
+    /// for any other body.
+    pub body_json: Slice,
+    /// The claims of the verified JSON Web Token, with the subject in `sub`. Empty without JWT
+    /// authentication.
+    pub claims_json: Slice,
+}
+
+/// The answer to one request, for `spikard_respond`.
+#[repr(C)]
+pub struct ResponseView {
+    /// `sizeof(SPIKARDResponseView)`.
+    pub struct_size: usize,
+    /// The HTTP status.
+    pub status: i32,
+    /// 0 for no body, 1 for JSON text, 2 for bytes, 3 for UTF-8 text.
+    pub body_kind: i32,
+    /// The headers of the response. A name can repeat. Null when `headers_len` is 0.
+    pub headers: *const Header,
+    /// The number of `headers`.
+    pub headers_len: usize,
+    /// The body, as `body_kind` says.
+    pub body: Slice,
+}
 
 /// Why a call failed.
 enum Failure {
     Handle(HandleError),
     Argument(String),
+    Json(String),
+    /// The token was answered before, or never existed.
+    UnknownToken,
     /// An earlier call panicked while it held the application.
     Lost,
     DrainTimeout,
@@ -83,6 +166,11 @@ impl Failure {
         match self {
             Self::Handle(error) => set_handle_error(error),
             Self::Argument(message) => set_last_error(ALEF_FFI_INVALID_ARGUMENT_ERROR, message),
+            Self::Json(message) => set_last_error(ALEF_FFI_INVALID_JSON_ERROR, message),
+            Self::UnknownToken => set_last_error(
+                ALEF_INVALID_HANDLE_ERROR,
+                "the token was answered before, or does not exist",
+            ),
             Self::Lost => set_last_error(
                 ALEF_INVALID_HANDLE_ERROR,
                 "the application was lost when an earlier call panicked",
@@ -145,31 +233,208 @@ impl Drop for HostContext {
     }
 }
 
-/// The callbacks of one registration.
+/// The callback of one registration.
 struct HostHandler {
-    callback: Callback,
-    response_free: ResponseFree,
+    callback: RequestCallback,
     context: HostContext,
 }
 
-// SAFETY: the registration contract lets the library use the callbacks and the context from any thread.
+// SAFETY: the registration contract lets the library use the callback and the context from any thread.
 unsafe impl Send for HostHandler {}
 // SAFETY: the registration contract lets several threads run the callback at the same time.
 unsafe impl Sync for HostHandler {}
 
-impl HostHandler {
-    fn answer(&self, request: &CStr) -> Result<String, BoxError> {
-        // SAFETY: the context is freed when `self` is dropped, so both are valid here, and `request` is
-        // null-terminated.
-        let response = unsafe { (self.callback)(self.context.pointer, request.as_ptr()) };
-        if response.is_null() {
-            return Err("C callback returned null response".into());
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A slice of `bytes`, or an empty one with a null pointer. A host can trip over a dangling pointer.
+fn slice(bytes: &[u8]) -> Slice {
+    Slice {
+        data: if bytes.is_empty() {
+            std::ptr::null()
+        } else {
+            bytes.as_ptr()
+        },
+        len: bytes.len(),
+    }
+}
+
+fn pointer<T>(items: &[T]) -> *const T {
+    if items.is_empty() {
+        std::ptr::null()
+    } else {
+        items.as_ptr()
+    }
+}
+
+/// Whether a body of this content type is JSON text, as the core reads it.
+fn is_json(content_type: Option<&str>) -> bool {
+    content_type.is_none_or(|value| {
+        let media_type = value.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+        media_type == "application/json" || media_type.ends_with("+json")
+    })
+}
+
+/// A request that waits for its answer.
+struct Call {
+    /// Points into the other members, which nothing changes after `Call::new`.
+    view: RequestView,
+    _headers: Vec<Header>,
+    _path_params: Vec<Header>,
+    _validated_params: Vec<u8>,
+    _body_json: Vec<u8>,
+    _claims: Vec<u8>,
+    data: spikard::RequestData,
+    state: Mutex<CallState>,
+    /// Keeps `context` alive until the token is answered.
+    host: Arc<HostHandler>,
+}
+
+// SAFETY: the raw pointers of `view` point to heap memory that this value owns and never changes, and the
+// cancellation context is a pointer that the host lets any thread use.
+unsafe impl Send for Call {}
+// SAFETY: as above, and `state` is behind a mutex.
+unsafe impl Sync for Call {}
+
+struct CallState {
+    /// Taken by the one answer.
+    reply: Option<oneshot::Sender<spikard::HandlerResult>>,
+    cancelled: bool,
+    on_cancel: Option<(CancelCallback, *mut c_void)>,
+}
+
+impl Call {
+    fn new(
+        host: Arc<HostHandler>,
+        data: spikard::RequestData,
+        reply: oneshot::Sender<spikard::HandlerResult>,
+    ) -> Result<Arc<Self>, serde_json::Error> {
+        let mut call = Arc::new(Self {
+            view: RequestView {
+                struct_size: std::mem::size_of::<RequestView>(),
+                method: slice(&[]),
+                path: slice(&[]),
+                query: slice(&[]),
+                route: slice(&[]),
+                headers: std::ptr::null(),
+                headers_len: 0,
+                path_params: std::ptr::null(),
+                path_params_len: 0,
+                validated_params_json: slice(&[]),
+                body: slice(&[]),
+                request_id: slice(&[]),
+                body_json: slice(&[]),
+                claims_json: slice(&[]),
+            },
+            _headers: Vec::new(),
+            _path_params: Vec::new(),
+            _validated_params: Vec::new(),
+            _body_json: Vec::new(),
+            _claims: Vec::new(),
+            data,
+            state: Mutex::new(CallState {
+                reply: Some(reply),
+                cancelled: false,
+                on_cancel: None,
+            }),
+            host,
+        });
+        // ~keep The view is filled after `data` has its final address, and nothing else holds the `Arc` yet.
+        if let Some(call) = Arc::get_mut(&mut call) {
+            call.fill_view()?;
         }
-        // SAFETY: the callback returned this pointer, and it is not null.
-        let text = unsafe { CStr::from_ptr(response) }.to_string_lossy().into_owned();
-        // SAFETY: the callback returned this pointer, `text` is a copy, and nothing else uses it.
-        unsafe { (self.response_free)(response) };
-        Ok(text)
+        Ok(call)
+    }
+
+    fn fill_view(&mut self) -> Result<(), serde_json::Error> {
+        let data = &self.data;
+        let headers: Vec<Header> = data
+            .headers()
+            .iter()
+            .map(|(name, value)| Header {
+                name: slice(name.as_str().as_bytes()),
+                value: slice(value.as_bytes()),
+            })
+            .collect();
+        let path_params: Vec<Header> = data
+            .path_params()
+            .iter()
+            .map(|(name, value)| Header {
+                name: slice(name.as_bytes()),
+                value: slice(value.as_bytes()),
+            })
+            .collect();
+        self._validated_params = data.validated_params().map_or_else(|| Ok(Vec::new()), serde_json::to_vec)?;
+        self._claims = data.claims().map_or_else(|| Ok(Vec::new()), serde_json::to_vec)?;
+        // ~keep A body that is not JSON, or no body, leaves `body_json` empty.
+        let parsed = data.json().ok().filter(|value| !value.is_null() || !data.body().is_empty());
+        let raw_json = parsed.is_some() && is_json(data.content_type()) && !data.body().is_empty();
+        self._body_json = match parsed {
+            Some(value) if !raw_json => serde_json::to_vec(value)?,
+            _ => Vec::new(),
+        };
+        let view = &mut self.view;
+        view.method = slice(data.method().as_str().as_bytes());
+        view.path = slice(data.path().as_bytes());
+        view.query = slice(data.uri().query().unwrap_or_default().as_bytes());
+        view.route = slice(data.route().unwrap_or_default().as_bytes());
+        view.request_id = slice(data.request_id().unwrap_or_default().as_bytes());
+        view.headers = pointer(&headers);
+        view.headers_len = headers.len();
+        view.path_params = pointer(&path_params);
+        view.path_params_len = path_params.len();
+        view.validated_params_json = slice(&self._validated_params);
+        view.claims_json = slice(&self._claims);
+        view.body = slice(data.body());
+        view.body_json = if raw_json {
+            view.body
+        } else {
+            slice(&self._body_json)
+        };
+        self._headers = headers;
+        self._path_params = path_params;
+        Ok(())
+    }
+}
+
+/// The requests that wait for an answer, by token. A token is never used again.
+static CALLS: LazyLock<Mutex<HashMap<u64, Arc<Call>>>> = LazyLock::new(Mutex::default);
+static LAST_TOKEN: AtomicU64 = AtomicU64::new(0);
+
+fn call_of(token: u64) -> Result<Arc<Call>, Failure> {
+    lock(&CALLS).get(&token).cloned().ok_or(Failure::UnknownToken)
+}
+
+/// Answer `token`. A cancelled request takes the answer and drops it.
+fn answer(token: u64, result: spikard::HandlerResult) -> Result<(), Failure> {
+    // ~keep The lock ends before the call is dropped: its context destructor can call this library.
+    let call = lock(&CALLS).remove(&token).ok_or(Failure::UnknownToken)?;
+    let reply = lock(&call.state).reply.take();
+    if let Some(reply) = reply {
+        // The receiver is gone when the request was cancelled.
+        let _ = reply.send(result);
+    }
+    Ok(())
+}
+
+/// Marks its request as cancelled when the server drops it before the answer.
+struct CancelOnDrop(Arc<Call>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        let on_cancel = {
+            let mut state = lock(&self.0.state);
+            if state.reply.is_none() {
+                return;
+            }
+            state.cancelled = true;
+            state.on_cancel.take()
+        };
+        if let Some((callback, context)) = on_cancel {
+            // SAFETY: `spikard_request_on_cancel` requires a callback and a context that stay valid.
+            unsafe { callback(context) }
+        }
     }
 }
 
@@ -182,16 +447,21 @@ impl {{ contract }} for FfiHandlerBridge {
         request_data: spikard::RequestData,
     ) -> std::pin::Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let outcome: Result<spikard::Response, BoxError> = async {
-                let request = CString::new(serde_json::to_string(&request_data)?)?;
-                // ~keep A cancelled request drops this future, but not the callback on the blocking thread.
-                // The callback owns a reference, so the context outlives it.
-                let host = Arc::clone(&self.0);
-                let response = tokio::task::spawn_blocking(move || host.answer(&request)).await??;
-                Ok(serde_json::from_str(&response)?)
+            let (reply, answered) = oneshot::channel();
+            let call = match Call::new(Arc::clone(&self.0), request_data, reply) {
+                Ok(call) => call,
+                Err(error) => return spikard::handler_result_from_response(Err(error.into())),
+            };
+            let token = LAST_TOKEN.fetch_add(1, Ordering::Relaxed) + 1;
+            lock(&CALLS).insert(token, Arc::clone(&call));
+            let _cancel = CancelOnDrop(Arc::clone(&call));
+            // SAFETY: the registration contract makes the callback valid for the context, and `call` owns the
+            // view, also after the token is answered.
+            unsafe { (call.host.callback)(call.host.context.pointer, &raw const call.view, token) };
+            match answered.await {
+                Ok(result) => result,
+                Err(error) => spikard::handler_result_from_response(Err(error.into())),
             }
-            .await;
-            spikard::handler_result_from_response(outcome)
         })
     }
 }
@@ -218,15 +488,13 @@ unsafe fn text(pointer: *const c_char, name: &str) -> Result<String, Failure> {
 
 fn register(
     owner: AlefHandle,
-    callback: Option<Callback>,
-    response_free: Option<ResponseFree>,
+    callback: Option<RequestCallback>,
     context: HostContext,
     builder: spikard::RouteBuilder,
 ) -> Result<(), Failure> {
     let missing = |name| Failure::Argument(format!("Null pointer passed for parameter '{name}'"));
     let handler: Arc<dyn {{ contract }}> = Arc::new(FfiHandlerBridge(Arc::new(HostHandler {
         callback: callback.ok_or_else(|| missing("callback"))?,
-        response_free: response_free.ok_or_else(|| missing("response_free"))?,
         context,
     })));
     // ~keep `handler` keeps the context alive until the application is unlocked again: `context_free` runs
@@ -273,11 +541,10 @@ pub extern "C" fn spikard_app_free(handle: AlefHandle) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn spikard_app_register_{{ register_method }}(
     owner: AlefHandle,
-    callback: Option<unsafe extern "C" fn(context: *mut c_void, request: *const c_char) -> *mut c_char>,
-    response_free: Option<unsafe extern "C" fn(response: *mut c_char)>,
+    builder: AlefHandle,
+    callback: Option<unsafe extern "C" fn(context: *mut c_void, request: *const RequestView, token: u64)>,
     context: *mut c_void,
     context_free: Option<unsafe extern "C" fn(context: *mut c_void)>,
-    builder: AlefHandle,
 ) -> i32 {
     let context = HostContext {
         pointer: context,
@@ -285,7 +552,7 @@ pub unsafe extern "C" fn spikard_app_register_{{ register_method }}(
     };
     status(|| {
         let builder = with_handle::<spikard::RouteBuilder, _>(builder, Clone::clone)?;
-        register(owner, callback, response_free, context, builder)
+        register(owner, callback, context, builder)
     })
 }
 {% for route in routes %}
@@ -299,11 +566,10 @@ pub unsafe extern "C" fn spikard_app_register_{{ register_method }}(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn spikard_app_{{ route.name }}(
     owner: AlefHandle,
-    callback: Option<unsafe extern "C" fn(context: *mut c_void, request: *const c_char) -> *mut c_char>,
-    response_free: Option<unsafe extern "C" fn(response: *mut c_char)>,
+    path: *const c_char,
+    callback: Option<unsafe extern "C" fn(context: *mut c_void, request: *const RequestView, token: u64)>,
     context: *mut c_void,
     context_free: Option<unsafe extern "C" fn(context: *mut c_void)>,
-    path: *const c_char,
 ) -> i32 {
     let context = HostContext {
         pointer: context,
@@ -313,10 +579,197 @@ pub unsafe extern "C" fn spikard_app_{{ route.name }}(
         // SAFETY: the caller passes null or a null-terminated string.
         let path = unsafe { text(path, "path") }?;
         let builder = spikard::RouteBuilder::new({{ route.method }}, path);
-        register(owner, callback, response_free, context, builder)
+        register(owner, callback, context, builder)
     })
 }
 {% endfor %}
+
+/// The bytes of `slice`.
+///
+/// # Safety
+/// A non-empty slice must point to `len` readable bytes that stay unchanged for `'a`.
+unsafe fn bytes_of<'a>(slice: Slice, name: &str) -> Result<&'a [u8], Failure> {
+    if slice.len == 0 {
+        return Ok(&[]);
+    }
+    if slice.data.is_null() || slice.len > isize::MAX.unsigned_abs() {
+        return Err(Failure::Argument(format!("Invalid slice passed for parameter '{name}'")));
+    }
+    // SAFETY: the pointer is not null, and the caller guarantees `len` readable bytes.
+    Ok(unsafe { std::slice::from_raw_parts(slice.data, slice.len) })
+}
+
+/// Build the response that `view` describes.
+///
+/// # Safety
+/// `view` and everything it points to must be valid for this call.
+unsafe fn response_of(view: *const ResponseView) -> Result<spikard::HttpResponse, Failure> {
+    if view.is_null() {
+        return Err(Failure::Argument("Null pointer passed for parameter 'response'".to_owned()));
+    }
+    // SAFETY: the pointer is not null, and `struct_size` is the first member of every version.
+    let size = unsafe { view.cast::<usize>().read() };
+    if size < std::mem::size_of::<ResponseView>() {
+        return Err(Failure::Argument(format!("the response has the struct_size {size}, which is too small")));
+    }
+    // SAFETY: the pointer is not null, and the structure has at least the size of `ResponseView`.
+    let view = unsafe { &*view };
+    let status = u16::try_from(view.status)
+        .ok()
+        .and_then(|status| status.try_into().ok())
+        .ok_or_else(|| Failure::Argument(format!("{} is not an HTTP status", view.status)))?;
+    let mut response = spikard::HttpResponse::new(status);
+    if view.headers_len != 0 {
+        if view.headers.is_null() {
+            return Err(Failure::Argument("Null pointer passed for parameter 'headers'".to_owned()));
+        }
+        // SAFETY: the caller guarantees `headers_len` headers.
+        let headers = unsafe { std::slice::from_raw_parts(view.headers, view.headers_len) };
+        for header in headers {
+            // SAFETY: the caller guarantees that the slices of each header are valid.
+            let (name, value) = unsafe { (bytes_of(header.name, "name")?, bytes_of(header.value, "value")?) };
+            let name = http::HeaderName::from_bytes(name)
+                .map_err(|_| Failure::Argument("a header has an invalid name".to_owned()))?;
+            let value = http::HeaderValue::from_bytes(value)
+                .map_err(|_| Failure::Argument(format!("the header `{name}` has an invalid value")))?;
+            // ~keep `append` panics when the map is full.
+            response
+                .headers_mut()
+                .try_append(name, value)
+                .map_err(|_| Failure::Argument("the response has too many headers".to_owned()))?;
+        }
+    }
+    // SAFETY: the caller guarantees that the body slice is valid.
+    let body = unsafe { bytes_of(view.body, "body") }?;
+    let body = match view.body_kind {
+        BODY_EMPTY => spikard::ResponseBody::Empty,
+        BODY_JSON => spikard::ResponseBody::Json(
+            serde_json::from_slice(body).map_err(|error| Failure::Json(error.to_string()))?,
+        ),
+        BODY_BYTES => spikard::ResponseBody::Bytes(body.to_vec().into()),
+        BODY_TEXT => spikard::ResponseBody::Text(
+            String::from_utf8(body.to_vec())
+                .map_err(|_| Failure::Argument("the text body is not valid UTF-8".to_owned()))?,
+        ),
+        kind => return Err(Failure::Argument(format!("{kind} is not a body kind"))),
+    };
+    // ~keep After the headers: `with_body` adds a content type only when the host set none.
+    Ok(response.with_body(body))
+}
+
+/// Answer the request of `token`, from any thread.
+///
+/// The library copies what it needs, so the host keeps the ownership of `response`. A request that was
+/// cancelled takes its answer and drops it. Afterwards the view of the request is no longer valid.
+///
+/// Returns 0. Returns `SpikardErrorCodeInvalidHandle` for a token that was answered before or never
+/// existed, and `SpikardErrorCodeInvalidArgument` or `SpikardErrorCodeInvalidJson` for a response that
+/// cannot be sent. In the last two cases the token still waits for an answer.
+///
+/// # Safety
+/// `response` must be null or point to a `SPIKARDResponseView` whose pointers are valid for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spikard_respond(token: u64, response: *const ResponseView) -> i32 {
+    status(|| {
+        call_of(token)?;
+        // SAFETY: the caller guarantees a valid view.
+        let response = unsafe { response_of(response) }?;
+        answer(token, Ok(response))
+    })
+}
+
+/// Answer the request of `token` with a 500 problem, from any thread.
+///
+/// The client does not receive `type_name` and `message`; the library logs them.
+///
+/// Returns 0, or `SpikardErrorCodeInvalidHandle` for a token that was answered before or never existed.
+///
+/// # Safety
+/// Each non-empty slice must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spikard_respond_error(token: u64, type_name: Slice, message: Slice) -> i32 {
+    status(|| {
+        // SAFETY: the caller guarantees valid slices.
+        let (type_name, message) = unsafe { (bytes_of(type_name, "type_name")?, bytes_of(message, "message")?) };
+        let error = spikard_core::HostException {
+            type_name: String::from_utf8_lossy(type_name).into_owned(),
+            message: String::from_utf8_lossy(message).into_owned(),
+        };
+        answer(token, spikard::handler_result_from_response(Err(error.into())))
+    })
+}
+
+/// Whether the request of `token` was cancelled: the client disconnected, the request timed out or the
+/// server aborted it. The token still needs its answer.
+///
+/// Returns 1 if it was cancelled and 0 if not. It returns 0 and sets the last error for a token that was
+/// answered before or never existed.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_request_is_cancelled(token: u64) -> i32 {
+    contain(0, || match call_of(token) {
+        Ok(call) => i32::from(lock(&call.state).cancelled),
+        Err(failure) => {
+            failure.report();
+            0
+        }
+    })
+}
+
+/// Call `callback(context)` once if the request of `token` is cancelled before it is answered, or at once
+/// if it has been cancelled already. A second call for one token replaces the callback.
+///
+/// The callback runs on a thread of the library and must not block. It can still run while, or just after,
+/// another thread answers the token, so `context` must be safe to use then, as a number is.
+///
+/// Returns 0, or `SpikardErrorCodeInvalidHandle` for a token that was answered before or never existed.
+///
+/// # Safety
+/// `callback` must be a function with the declared signature that does not unwind, and it must be safe to
+/// call with `context` from any thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spikard_request_on_cancel(
+    token: u64,
+    callback: Option<unsafe extern "C" fn(context: *mut c_void)>,
+    context: *mut c_void,
+) -> i32 {
+    status(|| {
+        let callback =
+            callback.ok_or_else(|| Failure::Argument("Null pointer passed for parameter 'callback'".to_owned()))?;
+        let call = call_of(token)?;
+        let mut state = lock(&call.state);
+        if !state.cancelled {
+            state.on_cancel = Some((callback, context));
+            return Ok(());
+        }
+        drop(state);
+        // SAFETY: the caller guarantees that the callback is valid with `context`.
+        unsafe { callback(context) }
+        Ok(())
+    })
+}
+
+/// The whole request of `token` as JSON, for a host that prefers it to the view. Free it with
+/// `spikard_free_string`. It holds the same members as the view, and the parsed query and cookies.
+///
+/// Returns null and sets the last error for a token that was answered before or never existed.
+#[unsafe(no_mangle)]
+pub extern "C" fn spikard_request_json(token: u64) -> *mut c_char {
+    contain(std::ptr::null_mut(), || {
+        let json = call_of(token).and_then(|call| {
+            serde_json::to_string(&call.data)
+                .ok()
+                .and_then(|json| CString::new(json).ok())
+                .ok_or_else(|| Failure::Json("the request cannot be written as JSON".to_owned()))
+        });
+        match json {
+            Ok(json) => json.into_raw(),
+            Err(failure) => {
+                failure.report();
+                std::ptr::null_mut()
+            }
+        }
+    })
+}
 
 /// Set the server configuration. Returns `owner`, or 0 on failure.
 ///
@@ -482,56 +935,45 @@ pub extern "C" fn spikard_server_free(server: AlefHandle) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefHandle, Callback, FfiHandlerBridge, HostContext,
-        HostHandler, LAST_ERROR_CODE, NO_HANDLE, SUCCESS, handle, spikard_app_free, status,
+        ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefHandle, BODY_BYTES, FfiHandlerBridge, HostContext,
+        HostHandler, LAST_ERROR_CODE, NO_HANDLE, RequestView, ResponseView, SUCCESS, handle, slice, spikard_app_free,
+        spikard_request_is_cancelled, spikard_request_on_cancel, spikard_respond, status,
     };
     use crate::spikard_last_error_context;
-    use std::ffi::{CStr, c_char, c_void};
+    use std::ffi::{CStr, c_void};
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::time::{Duration, Instant};
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::time::Duration;
     use {{ contract }} as _;
 
     #[derive(Default)]
     struct Host {
-        entered: AtomicBool,
-        leave: AtomicBool,
-        returned: AtomicBool,
+        token: AtomicU64,
+        cancelled: AtomicUsize,
         freed: AtomicUsize,
-        freed_while_running: AtomicBool,
     }
 
-    unsafe extern "C" fn wait(context: *mut c_void, _request: *const c_char) -> *mut c_char {
+    unsafe extern "C" fn keep(context: *mut c_void, _request: *const RequestView, token: u64) {
         // SAFETY: `bridge` passes a `Host`, and the tests keep it alive.
         let host = unsafe { &*context.cast::<Host>() };
-        host.entered.store(true, Ordering::SeqCst);
-        wait_for(|| host.leave.load(Ordering::SeqCst));
-        host.returned.store(true, Ordering::SeqCst);
-        std::ptr::null_mut()
+        host.token.store(token, Ordering::SeqCst);
     }
 
-    unsafe extern "C" fn no_response(_response: *mut c_char) {}
+    unsafe extern "C" fn count_cancel(context: *mut c_void) {
+        // SAFETY: as in `keep`.
+        let host = unsafe { &*context.cast::<Host>() };
+        host.cancelled.fetch_add(1, Ordering::SeqCst);
+    }
 
     unsafe extern "C" fn free(context: *mut c_void) {
-        // SAFETY: as in `wait`.
+        // SAFETY: as in `keep`.
         let host = unsafe { &*context.cast::<Host>() };
-        if !host.returned.load(Ordering::SeqCst) {
-            host.freed_while_running.store(true, Ordering::SeqCst);
-        }
         host.freed.fetch_add(1, Ordering::SeqCst);
     }
 
-    fn wait_for(condition: impl Fn() -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !condition() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-
-    fn bridge(callback: Callback, host: &Arc<Host>) -> FfiHandlerBridge {
+    fn bridge(host: &Arc<Host>) -> FfiHandlerBridge {
         FfiHandlerBridge(Arc::new(HostHandler {
-            callback,
-            response_free: no_response,
+            callback: keep,
             context: HostContext {
                 pointer: Arc::as_ptr(host).cast_mut().cast(),
                 free: Some(free),
@@ -545,6 +987,24 @@ mod tests {
             "headers": {}, "cookies": {}, "method": "GET", "path": "/",
         }))
         .expect("the request is complete")
+    }
+
+    fn bytes_response(body: &[u8]) -> ResponseView {
+        ResponseView {
+            struct_size: std::mem::size_of::<ResponseView>(),
+            status: 200,
+            body_kind: BODY_BYTES,
+            headers: std::ptr::null(),
+            headers_len: 0,
+            body: slice(body),
+        }
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("the runtime starts")
     }
 
     #[test]
@@ -595,31 +1055,62 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_request_keeps_the_context_until_the_callback_returns() {
+    fn another_thread_answers_a_token_once() {
         let host = Arc::new(Host::default());
-        let bridge = bridge(wait, &host);
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_time()
-            .build()
-            .expect("the runtime starts");
-        runtime.block_on(async {
+        let bridge = bridge(&host);
+        runtime().block_on(async {
+            let answerer = Arc::clone(&host);
+            let thread = std::thread::spawn(move || {
+                while answerer.token.load(Ordering::SeqCst) == 0 {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                let token = answerer.token.load(Ordering::SeqCst);
+                let response = bytes_response(b"a\0\xff");
+                // SAFETY: the view is valid for both calls.
+                unsafe {
+                    (
+                        spikard_respond(token, &raw const response),
+                        spikard_respond(token, &raw const response),
+                    )
+                }
+            });
+            let response = bridge.call(request_data()).await.expect("the handler answers");
+            assert_eq!(response.status().as_u16(), 200);
+            let codes = thread.join().expect("the thread ends");
+            assert_eq!(codes, (SUCCESS, ALEF_INVALID_HANDLE_ERROR));
+        });
+    }
+
+    #[test]
+    fn a_dropped_request_is_cancelled_and_keeps_the_context_until_it_is_answered() {
+        let host = Arc::new(Host::default());
+        let bridge = bridge(&host);
+        runtime().block_on(async {
             let call = bridge.call(request_data());
             tokio::select! {
-                _ = call => panic!("the callback waits, so the request cannot end"),
+                _ = call => panic!("nothing answers, so the request cannot end"),
                 () = async {
-                    while !host.entered.load(Ordering::SeqCst) {
+                    while host.token.load(Ordering::SeqCst) == 0 {
                         tokio::time::sleep(Duration::from_millis(1)).await;
                     }
+                    let token = host.token.load(Ordering::SeqCst);
+                    assert_eq!(spikard_request_is_cancelled(token), 0);
+                    let context = Arc::as_ptr(&host).cast_mut().cast();
+                    // SAFETY: `count_cancel` takes a `Host`, which outlives the call.
+                    assert_eq!(unsafe { spikard_request_on_cancel(token, Some(count_cancel), context) }, SUCCESS);
                 } => {}
             }
         });
         drop(bridge);
+        let token = host.token.load(Ordering::SeqCst);
+        assert_eq!(spikard_request_is_cancelled(token), 1);
+        assert_eq!(host.cancelled.load(Ordering::SeqCst), 1);
         assert_eq!(host.freed.load(Ordering::SeqCst), 0);
 
-        host.leave.store(true, Ordering::SeqCst);
-        wait_for(|| host.freed.load(Ordering::SeqCst) > 0);
-        drop(runtime);
+        let response = bytes_response(b"late");
+        // SAFETY: the view is valid for the call.
+        assert_eq!(unsafe { spikard_respond(token, &raw const response) }, SUCCESS);
         assert_eq!(host.freed.load(Ordering::SeqCst), 1);
-        assert!(!host.freed_while_running.load(Ordering::SeqCst));
+        assert_eq!(spikard_request_is_cancelled(token), 0);
     }
 }
