@@ -10,6 +10,7 @@ use cases::{Case, generation_cases, report_cases, reset};
 use mcp_stdio::StdioServer;
 use serde_json::{Map, Value, json};
 use spikard_cli::operations::{ErrorCode, ExitStatus, OPERATIONS};
+use spikard_core::SchemaValidator;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -189,8 +190,8 @@ fn every_output_schema_is_a_described_object() {
 }
 
 fn assert_valid(tool: &Value, document: &Value) {
-    let validator = jsonschema::validator_for(&tool["outputSchema"]).expect("the output schema is valid");
-    let errors: Vec<String> = validator.iter_errors(document).map(|error| error.to_string()).collect();
+    let validator = SchemaValidator::new(tool["outputSchema"].clone()).expect("the output schema is valid");
+    let errors = validator.violations(document);
     assert!(errors.is_empty(), "{}: {errors:?}\n{document}", text(tool, "name"));
     assert!(
         !validator.is_valid(&json!({})),
