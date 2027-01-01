@@ -1055,6 +1055,7 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project python scripts/tests/test_rust_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
+  "python3 scripts/tests/test_php_workspace_member.py",
   "uv run --no-project python scripts/tests/test_php_library.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_published_suite.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
