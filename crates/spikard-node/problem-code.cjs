@@ -49,8 +49,6 @@ const ProblemCode = Object.freeze({
   InternalServerError: "internal_server_error",
   /** A dependency of the route could not be resolved. */
   DependencyError: "dependency_error",
-  /** The server configuration does not allow the request to be processed. */
-  ConfigurationError: "configuration_error",
   /** The response of the handler does not match its schema. */
   ResponseValidationFailed: "response_validation_failed",
   /** The server is not ready to process requests. */
@@ -153,10 +151,6 @@ const problemCodeDetails = Object.freeze({
   dependency_error: Object.freeze({
     status: 500,
     typeUri: "https://goldziher.github.io/spikard/errors/dependency-error",
-  }),
-  configuration_error: Object.freeze({
-    status: 500,
-    typeUri: "https://goldziher.github.io/spikard/errors/configuration-error",
   }),
   response_validation_failed: Object.freeze({
     status: 500,
