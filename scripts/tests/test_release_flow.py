@@ -136,6 +136,17 @@ class ReleaseFlowTests(unittest.TestCase):
                 assert code == 1
                 assert f"job {name} gives Homebrew users a release candidate" in errors
 
+    def test_a_candidate_installs_the_cli_from_every_channel_but_homebrew(self) -> None:
+        """A candidate skips the bottles, which must not skip the other channels."""
+        job = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]["verify-cli"]
+        assert job["if"] == "${{ !cancelled() && needs.github-release.result == 'success' }}"
+        assert job["with"]["homebrew"] == "${{ needs.prepare.outputs.prerelease == 'false' }}"
+        channels = yaml.safe_load((WORKFLOWS / "cli-distribution.yaml").read_text(encoding="utf-8"))["jobs"]
+        conditions = {name: channel["if"] for name, channel in channels.items() if "if" in channel}
+        assert conditions == {"homebrew": "${{ inputs.homebrew }}"}
+        included = channels["install"]["strategy"]["matrix"]["include"]
+        assert [entry["channel"] for entry in included] == ["the release archive", "npm", "the plugin launcher"]
+
     def test_a_publish_job_that_ignores_failures_fails(self) -> None:
         """`!cancelled()` turns off the default that skips a job after a failure."""
         self.assert_rejects(

@@ -123,6 +123,7 @@ changed since. Once the tag exists, it builds its own bundle, which has no attes
 Release at least one candidate before a minor or major version, with a version such as `1.0.0-rc.1`. A candidate goes
 through the same stages and reaches every registry except Homebrew: the tap has one formula, which stays at the last stable
 version. npm gives the candidate the dist-tag `next`, and the GitHub release is marked as a prerelease.
+The CLI of a candidate is installed and checked through every other channel, as for a stable version.
 
 Before you tag it:
 

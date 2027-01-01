@@ -2411,12 +2411,15 @@ jobs:
   verify-cli:
     name: Verify every install channel of the CLI
     needs: [prepare, github-release, publish-homebrew-bottles]
-    if: ${{ github.event_name == 'push' }}
+    # ~keep A candidate skips the bottles, and without `!cancelled()` that skips every channel. A stable version whose
+    # ~keep bottles failed still checks Homebrew, and fails there.
+    if: ${{ !cancelled() && needs.github-release.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/cli-distribution.yaml
     with:
       version: ${{ needs.prepare.outputs.version }}
+      homebrew: ${{ needs.prepare.outputs.prerelease == 'false' }}
 
   verify-published:
     name: Verify the released packages
