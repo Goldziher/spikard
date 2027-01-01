@@ -8,7 +8,8 @@
 4. Each workflow in REQUIRED_AGGREGATES exists and has a `ci-ok` job.
 5. No `run:` script contains an `inputs` expression: GitHub pastes the value into the script, where the shell runs
    it. Pass it through `env:`.
-6. No job of a workflow with a `ci-ok` job may run for more than 60 minutes, whatever leg of its matrix runs.
+6. No job of a workflow that a pull request starts, or that has a `ci-ok` job, may run for more than 60 minutes,
+   whatever leg of its matrix runs.
 7. Every workflow declares `permissions` at its top level, and grants no write there. A job that writes says so itself.
 
 usage: check_workflows.py [repository-root]
@@ -35,6 +36,7 @@ VERSION_COMMENT = re.compile(r"\s#\s*v?\d+(\.\d+)*\b")
 INPUT_EXPRESSION = re.compile(r"\$\{\{[^}]*\b(?:inputs|github\.event\.client_payload)\b[^}]*\}\}")
 MAX_CI_MINUTES = 60
 PATH_FILTERS = ("paths", "paths-ignore", "branches-ignore")
+PULL_REQUEST_TRIGGERS = {"pull_request", "pull_request_target"}
 
 
 def workflow_files(root: Path) -> list[Path]:
@@ -137,12 +139,24 @@ def as_list(value: object) -> list:
     return value if isinstance(value, list) else [value] if value else []
 
 
+def triggers_of(workflow: dict) -> object:
+    """The events that start a workflow."""
+    # YAML 1.1 reads the bare key `on` as the boolean True. ~keep
+    return workflow.get("on", workflow.get(True))
+
+
+def runs_on_pull_requests(workflow: dict) -> bool:
+    """Whether a pull request starts the workflow."""
+    triggers = triggers_of(workflow)
+    events = triggers if isinstance(triggers, dict) else as_list(triggers)
+    return not PULL_REQUEST_TRIGGERS.isdisjoint(events)
+
+
 def check_aggregate(path: str, workflow: dict) -> list[str]:
     """One error for each way a pull request could miss the aggregate or a job could escape it."""
     jobs = workflow["jobs"]
     aggregate = jobs[AGGREGATE_JOB]
-    # YAML 1.1 reads the bare key `on` as the boolean True. ~keep
-    triggers = workflow.get("on", workflow.get(True))
+    triggers = triggers_of(workflow)
     errors = []
     if "pull_request" not in triggers:
         errors.append(f"{path}: {AGGREGATE_JOB} needs a pull_request trigger")
@@ -195,7 +209,9 @@ def main(argv: list[str]) -> int:
             errors += check_workflow_permissions(path, workflow)
         if AGGREGATE_JOB in jobs:
             aggregates.add(path)
-            errors += check_aggregate(path, workflow) + check_limits(path, jobs)
+            errors += check_aggregate(path, workflow)
+        if AGGREGATE_JOB in jobs or (jobs and runs_on_pull_requests(workflow)):
+            errors += check_limits(path, jobs)
     errors += check_required(aggregates, paths)
     print(
         f"examined {uses} uses: lines, {scripts} run: scripts, {jobs_seen} jobs and {len(aggregates)} {AGGREGATE_JOB} jobs "

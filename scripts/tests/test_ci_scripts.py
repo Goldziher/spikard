@@ -153,6 +153,16 @@ class CheckWorkflowsTests(unittest.TestCase):
                 assert result.returncode == 1
                 assert f"job changes may run for {minutes} minutes" in result.stderr
 
+    def test_limits_every_workflow_of_a_pull_request(self) -> None:
+        """Only a workflow that no pull request waits for may run for longer."""
+        slow = "on: {}\npermissions: {{}}\njobs:\n  slow:\n    runs-on: ubuntu-latest\n    timeout-minutes: 61\n"
+        for trigger, status in (("[pull_request]", 1), ("pull_request_target", 1), ("[workflow_dispatch]", 0)):
+            with self.subTest(trigger=trigger):
+                files = {**required_workflows(), "sample.yaml": slow.format(trigger)}
+                result = run_check_files(files)
+                assert result.returncode == status, result.stderr
+                assert ("job slow may run for 61 minutes" in result.stderr) == bool(status)
+
     def test_rejects_a_write_permission_for_every_job(self) -> None:
         """Only a job grants a write, and a missing block means the default of the repository."""
         for block, message in (
