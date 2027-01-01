@@ -527,7 +527,9 @@ def skips_table(matrix: Matrix) -> str:
     """Every fixture that a suite does not test, and what the suite does with it instead."""
     rows = []
     for skip in matrix.skips:
-        if suites := suite_names(matrix, skip["languages"]):
+        # The Rust suite tests the core and is no binding, so suite_names does not know it. ~keep
+        names = ["Rust"] if "rust" in skip["languages"] else []
+        if suites := ", ".join(filter(None, [*names, suite_names(matrix, skip["languages"])])):
             fixtures = [f"`{fixture}`" for fixture in skip.get("fixtures", [])]
             fixtures += [f"all of `{skip['category']}`"] if "category" in skip else []
             rows.append([", ".join(fixtures), suites, SKIP_EFFECTS[skip["how"]], skip["reason"]])

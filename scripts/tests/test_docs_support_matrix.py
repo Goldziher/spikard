@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from test_docs_build import SUPPORT_PAGE, DocsTree
 
@@ -223,6 +224,15 @@ class SupportMatrixTests(DocsTree):
                 assert message in output, output
                 self.write(name, before)
                 self.write("reports/python/run.json", '{"status": 0, "problems": []}')
+
+    def test_the_skip_table_lists_the_entries_of_the_rust_suite(self) -> None:
+        """Rust is no binding, and its skips still appear in the table."""
+        matrix = SimpleNamespace(
+            bindings=[],
+            skips=[{"fixtures": ["a"], "languages": ["rust"], "how": "empty", "reason": "No."}],
+        )
+        table = docs_support_matrix.skips_table(matrix)
+        assert "| `a` | Rust | passes without checking anything | No. |" in table
 
     def share_the_exports(self) -> None:
         """Let the C ABI of the tree borrow the suites of two bindings, and leave the result of the smoke test."""
