@@ -2,6 +2,9 @@
 
 #![cfg(feature = "jwks")]
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
@@ -129,7 +132,7 @@ fn build(algorithm: JwtAlgorithm, key: JwtKeySource) -> Result<axum::Router, Str
 }
 
 fn application(key: JwtKeySource) -> axum_test::TestServer {
-    axum_test::TestServer::new(build(JwtAlgorithm::Es256, key).expect("a valid configuration"))
+    problems::server(build(JwtAlgorithm::Es256, key).expect("a valid configuration"))
 }
 
 fn ec(private: &str) -> EncodingKey {

@@ -8,7 +8,7 @@ mod common;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
-use common::load_fixture;
+use common::{load_fixture, problems};
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{ServerConfig, StaticFilesConfig};
@@ -35,7 +35,7 @@ fn try_router(static_files: StaticFilesConfig) -> Result<Router, String> {
 }
 
 fn router(static_files: StaticFilesConfig) -> Router {
-    try_router(static_files).expect("router")
+    problems::checked(try_router(static_files).expect("router"))
 }
 
 async fn send(router: &Router, method: Method, uri: &str) -> (StatusCode, HeaderMap, String) {

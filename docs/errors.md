@@ -65,7 +65,6 @@ A registered code always has the same status, title and type. Some codes are reg
 | [`headers_too_large`](errors/headers-too-large.md) | 431 | The request headers are larger than the limit. |
 | [`internal_server_error`](errors/internal-server-error.md) | 500 | The server failed to process the request. |
 | [`dependency_error`](errors/dependency-error.md) | 500 | A dependency of the route could not be resolved. |
-| [`configuration_error`](errors/configuration-error.md) | 500 | The server configuration does not allow the request to be processed. |
 | [`response_validation_failed`](errors/response-validation-failed.md) | 500 | The response of the handler does not match its schema. |
 | [`service_unavailable`](errors/service-unavailable.md) | 503 | The server is not ready to process requests. |
 | [`too_many_connections`](errors/too-many-connections.md) | 503 | The server has reached its limit of open connections. |

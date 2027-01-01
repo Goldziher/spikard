@@ -2,6 +2,9 @@
 //!
 //! The tests share one global subscriber, so each request has a path of its own.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 #[path = "common/websocket.rs"]
 mod websocket;
 
@@ -254,7 +257,10 @@ fn handler_router(config: ServerConfig, route: Route, handler: impl Handler + 's
 }
 
 async fn send(router: Router, request: Request<Body>) -> Response {
-    router.oneshot(request).await.expect("the router cannot fail")
+    problems::checked(router)
+        .oneshot(request)
+        .await
+        .expect("the router cannot fail")
 }
 
 fn get(path: &str) -> Request<Body> {

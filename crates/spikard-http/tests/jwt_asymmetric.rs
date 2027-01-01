@@ -3,6 +3,9 @@
 //!
 //! Each case runs with the setting on the server and with the same setting on the route.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
 use serde_json::json;
@@ -87,7 +90,7 @@ fn token(algorithm: Algorithm, key: &EncodingKey) -> String {
 
 async fn get(scope: Scope, algorithm: JwtAlgorithm, public: &str, token: &str) -> axum_test::TestResponse {
     let router = build(scope, algorithm, pem(public)).expect("a valid configuration");
-    axum_test::TestServer::new(router)
+    problems::server(router)
         .get("/protected")
         .add_header("authorization", format!("Bearer {token}"))
         .await

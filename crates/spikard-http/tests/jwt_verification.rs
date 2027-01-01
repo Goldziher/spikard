@@ -2,6 +2,9 @@
 //!
 //! Each case runs with the setting on the server and with the same setting on the route.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 #[path = "common/log_capture.rs"]
 mod log_capture;
 
@@ -98,7 +101,7 @@ fn without(claim: &str) -> Value {
 }
 
 async fn get(scope: Scope, authorization: Option<&str>, request_id: &str) -> axum_test::TestResponse {
-    let server = axum_test::TestServer::new(build(scope, config()).expect("a valid configuration"));
+    let server = problems::server(build(scope, config()).expect("a valid configuration"));
     let mut request = server.get("/protected").add_header("x-request-id", request_id);
     if let Some(authorization) = authorization {
         request = request.add_header("authorization", authorization);
