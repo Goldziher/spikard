@@ -87,7 +87,7 @@ install only when you name the version. The commands below name it where that is
     Add to `build.gradle.kts`:
 
     ```kotlin title="build.gradle.kts"
-    implementation("{{ package.kotlin }}:{{ version }}")
+    implementation("{{ package.kotlin }}:{{ published.kotlin }}")
     ```
 
     The artifact adds `suspend` handlers and a route DSL to `{{ package.java }}`, which it depends on.
@@ -98,7 +98,7 @@ install only when you name the version. The commands below name it where that is
 
     ```yaml
     dependencies:
-      {{ package.dart }}: ^{{ version }}
+      {{ package.dart }}: ^{{ published.dart }}
     ```
 
 === "Swift"
@@ -133,7 +133,7 @@ install only when you name the version. The commands below name it where that is
 === "WebAssembly"
 
     ```bash
-    pnpm add {{ package.wasm }}
+    pnpm add {{ package.wasm }}@{{ published.wasm }}
     ```
 
     This package has codecs, validation and configuration types. It has no server.

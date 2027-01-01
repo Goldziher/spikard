@@ -733,6 +733,9 @@ class DocsBuildTests(DocsTree):
             "<version>{{ published.java }}</version>",
             "dotnet add package {{ package.csharp }} --version {{ published.csharp }}",
             '{:{{ package.elixir }}, "{{ requirement.elixir }}"}',
+            "{{ package.kotlin }}:{{ published.kotlin }}",
+            "{{ package.dart }}: ^{{ published.dart }}",
+            "pnpm add {{ package.wasm }}@{{ published.wasm }}",
         ):
             with self.subTest(command=command):
                 assert command in page
