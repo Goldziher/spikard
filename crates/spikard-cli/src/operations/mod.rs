@@ -22,6 +22,7 @@ pub(crate) mod repository;
 #[cfg(feature = "mcp")]
 pub mod schemas;
 mod spec;
+mod tools;
 mod validate;
 
 pub(crate) use error::INTERNAL_ERROR_HINT;
@@ -39,6 +40,7 @@ pub use project::{
     AsyncApiValidationSummary, FeatureSummary, FeaturesRequest, GeneratedOutput, InitProjectRequest, InitResult,
     InputSupport, LanguageSupport, ValidateAsyncapiRequest, doctor, features, init_project, validate_asyncapi,
 };
+pub use tools::{ExportToolsRequest, ToolExport, export_tools};
 pub use validate::{Severity, SpecDiagnostic, ValidateRequest, ValidationResult, validate};
 
 pub use crate::doctor::{DoctorReport, DoctorRequest};
@@ -61,7 +63,7 @@ impl Operation {
 }
 
 /// Every operation. A CLI command exists if and only if the MCP tool does, except for hidden aliases.
-pub const OPERATIONS: [Operation; 12] = [
+pub const OPERATIONS: [Operation; 13] = [
     Operation::new("init", "init_project", "init"),
     Operation::new("generate", "generate_project", "generation"),
     Operation::new("generate openapi", "generate_openapi", "generation"),
@@ -71,6 +73,7 @@ pub const OPERATIONS: [Operation; 12] = [
     Operation::new("generate protobuf", "generate_protobuf", "generation"),
     Operation::new("generate sql", "generate_sql", "generation"),
     Operation::new("validate", "validate", "validation"),
+    Operation::new("tools export", "export_tools", "tools"),
     Operation::new("doctor", "doctor", "doctor"),
     Operation::new("explain", "explain_error", "explanation"),
     Operation::new("features", "get_features", "features"),

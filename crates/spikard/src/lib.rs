@@ -33,7 +33,7 @@ pub use axum::http::Request;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
-use spikard_core::{RouteTool, ToolError, di, tool_definitions};
+use spikard_core::{di, route_tool_definitions};
 pub use spikard_core::{ToolAnnotations, ToolDefinition, ToolInfo};
 
 /// The path under which the generated bindings name [`SecretString`] (xberg-io/alef#1429).
@@ -613,32 +613,12 @@ fn append_hooks(hooks: &mut LifecycleHooks, added: &LifecycleHooks) {
     }
 }
 
-/// Derive the tool of `route`. `None` if the route is not a tool.
-fn route_tool(
-    route: &Route,
-    server_api_key: Option<&ApiKeyConfig>,
-) -> Option<std::result::Result<RouteTool, ToolError>> {
-    let info = route.tool.as_ref()?;
-    let api_keys: Vec<&ApiKeyConfig> = server_api_key.into_iter().chain(route.api_key_auth.as_ref()).collect();
-    let headers: Vec<String> = api_keys
-        .iter()
-        .map(|config| config.effective_header_name().to_ascii_lowercase())
-        .collect();
-    let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
-    let query: Vec<&str> = api_keys
-        .iter()
-        .filter_map(|config| config.query_parameter.as_deref())
-        .collect();
-    Some(RouteTool::from_route(route, info, &headers, &query))
-}
-
 /// Check the tool metadata of a route on its own.
 ///
 /// The API key names of the server are not known yet, because [`App::config`] can follow the route.
 /// [`check_tools`] repeats the check with them.
 fn check_tool(route: &Route) -> std::result::Result<(), AppError> {
-    route_tool(route, None)
-        .transpose()
+    route_tool_definitions([route], None)
         .map(drop)
         .map_err(|error| AppError::Route(error.to_string()))
 }
@@ -646,13 +626,9 @@ fn check_tool(route: &Route) -> std::result::Result<(), AppError> {
 /// Check the tools of all routes together: each one with the API key names of the server, and that no two have the
 /// same name.
 fn check_tools(config: &ServerConfig, routes: &[(Route, Arc<dyn Handler>)]) -> std::result::Result<(), AppError> {
-    let failure = |error: ToolError| AppError::Server(error.to_string());
-    let tools = routes
-        .iter()
-        .filter_map(|(route, _)| route_tool(route, config.api_key_auth.as_ref()))
-        .collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(failure)?;
-    tool_definitions(&tools).map(drop).map_err(failure)
+    route_tool_definitions(routes.iter().map(|(route, _)| route), config.api_key_auth.as_ref())
+        .map(drop)
+        .map_err(|error| AppError::Server(error.to_string()))
 }
 
 impl Default for App {

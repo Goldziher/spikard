@@ -15,7 +15,7 @@ The MCP server is part of the Spikard CLI. The plugin starts the first of these 
 
 If neither works, the launcher says so and lists the ways to [install the CLI](../getting-started/installation.md#cli), for example `brew install goldziher/tap/spikard`. The framework bindings do not contain it. The launcher is part of the MCP configuration, so it does not depend on the working directory of the client. It needs `sh` on `PATH`; on Windows, Git Bash and WSL have one.
 
-Plugins use the stdio transport, and the server speaks MCP revision `2026-07-28` only, so the agent has to support that [protocol revision](../mcp.md#protocol-revision). The server needs a [project root](../mcp.md#project-root), so a client without MCP roots needs a `spikard.toml` in the project. No provider key is needed, and stdio needs no authentication. The server has twelve tools; [MCP Server](../mcp.md#tool-reference) lists their parameters.
+Plugins use the stdio transport, and the server speaks MCP revision `2026-07-28` only, so the agent has to support that [protocol revision](../mcp.md#protocol-revision). The server needs a [project root](../mcp.md#project-root), so a client without MCP roots needs a `spikard.toml` in the project. No provider key is needed, and stdio needs no authentication. The server has thirteen tools; [MCP Server](../mcp.md#tool-reference) lists their parameters.
 
 ## Install
 

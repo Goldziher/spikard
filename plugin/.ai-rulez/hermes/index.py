@@ -30,6 +30,7 @@ TOOL_NAMES = [
     "generate_protobuf",
     "generate_sql",
     "validate",
+    "export_tools",
     "doctor",
     "get_features",
     "explain_error",

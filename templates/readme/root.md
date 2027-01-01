@@ -135,8 +135,9 @@ stdio out of the box; streamable HTTP is available via the `mcp-http` feature.
 }
 ```
 
-Twelve tools are exposed, covering project init, codegen from every supported spec format, the
-SQL→HTTP pipeline, schema validation, project checks, a feature summary, and explanations of error codes.
+Thirteen tools are exposed, covering project init, codegen from every supported spec format, the
+SQL→HTTP pipeline, schema validation, the export of tool definitions, project checks, a feature summary, and
+explanations of error codes.
 See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the full tool list and worked flows.
 
 ## Coding agent plugins

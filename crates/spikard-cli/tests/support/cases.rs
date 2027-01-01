@@ -17,6 +17,7 @@ paths:
   /notes:
     get:
       operationId: getNote
+      x-spikard-tool: { name: get_note, description: Read a note. }
       responses:
         "200":
           description: A note
@@ -25,6 +26,7 @@ paths:
               schema: { $ref: "#/components/schemas/Note" }
     post:
       operationId: addNote
+      x-spikard-tool: { name: add_note, description: Add a note. }
       requestBody:
         required: true
         content:
@@ -280,6 +282,13 @@ pub fn report_cases() -> Vec<Case> {
             command: "validate",
             options: &["sql", "queries.sql", "--schema", "tables.sql"],
             arguments: json!({ "kind": "sql", "spec": "queries.sql", "schema": ["tables.sql"] }),
+            creates: &[],
+        },
+        Case {
+            tool: "export_tools",
+            command: "tools export",
+            options: &["openapi.yaml"],
+            arguments: json!({ "spec": "openapi.yaml" }),
             creates: &[],
         },
         Case {

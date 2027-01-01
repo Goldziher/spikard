@@ -52,7 +52,7 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
         ("generate_project", json!({})),
         (
             "generate_openapi",
-            json!({ "schema": openapi, "language": "python", "out": output("openapi") }),
+            json!({ "schema": openapi.clone(), "language": "python", "out": output("openapi") }),
         ),
         (
             "generate_asyncapi_handlers",
@@ -81,6 +81,7 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
         ),
         ("validate", json!({ "kind": "asyncapi", "spec": asyncapi })),
         ("doctor", json!({ "directory": workdir })),
+        ("export_tools", json!({ "spec": openapi })),
         ("explain_error", json!({ "code": "invalid_input" })),
         ("get_features", json!({})),
     ])

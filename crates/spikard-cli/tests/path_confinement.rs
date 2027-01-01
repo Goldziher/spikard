@@ -46,6 +46,7 @@ fn path_parameters() -> Vec<(&'static str, &'static str, Spelling)> {
         ("validate", "schema", Option("--schema")),
         ("validate", "include", Option("--include")),
         ("doctor", "directory", Option("--dir")),
+        ("export_tools", "spec", Positional),
     ]
 }
 

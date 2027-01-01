@@ -101,6 +101,12 @@ Finds the language tools of a project, runs its type checks, linters and builds,
 - `directory`: the default is the project root
 - `languages`: list of languages. The default is every language found in the directory
 
+## `export_tools`
+
+Returns the MCP tool definitions of an application, read from an OpenAPI 3.1 document. An operation is a tool if it has `x-spikard-tool` with a `name` and a `description`. It writes nothing. No format of a model provider exists.
+
+- `spec` (required): path of the OpenAPI document
+
 ## `explain_error`
 
 Returns the meaning, the fixes and the exit code of an error.
