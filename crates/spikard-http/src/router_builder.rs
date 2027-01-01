@@ -340,7 +340,7 @@ impl<'a> RouteCollector<'a> {
         Ok(())
     }
 
-    /// Add the OpenAPI and AsyncAPI documents, if they are enabled.
+    /// Add the `OpenAPI` and `AsyncAPI` documents, if they are enabled.
     fn add_documents(&mut self, routes: &[RouteMetadata]) -> Result<(), BuildError> {
         let config = self.config;
         if let Some(openapi) = config.openapi.as_ref().filter(|openapi| openapi.enabled) {
@@ -365,7 +365,7 @@ impl<'a> RouteCollector<'a> {
         )
     }
 
-    /// Add the JSON-RPC endpoint and its OpenRPC document, if JSON-RPC is enabled.
+    /// Add the JSON-RPC endpoint and its `OpenRPC` document, if JSON-RPC is enabled.
     fn add_jsonrpc(&mut self, supplied_document: Option<Value>) -> Result<(), BuildError> {
         let config = self.config;
         let Some(jsonrpc) = config.jsonrpc.as_ref().filter(|jsonrpc| jsonrpc.enabled) else {

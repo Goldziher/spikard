@@ -20,13 +20,14 @@ const DEFAULTS: MultipartConfig = MultipartConfig {
 // ~keep The name matters: alef reads a `…::default()` initializer as a nested default. It refuses to generate a
 // field whose default is a path to a const, and makes the field required in C# and Kotlin when the default is a
 // nested struct literal.
-pub(crate) const fn default() -> MultipartConfig {
+pub const fn default() -> MultipartConfig {
     DEFAULTS
 }
 
 /// The limits in effect for one route. `None` means that there is no limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct MultipartLimits {
+#[allow(clippy::struct_field_names, reason = "the fields have the names of the settings")]
+pub struct MultipartLimits {
     /// Maximum size in bytes of the whole body
     pub max_body_size: Option<usize>,
     max_parts: Option<u64>,
@@ -61,7 +62,7 @@ impl MultipartLimits {
         }
     }
 
-    pub(crate) fn check_body_size(&self, size: usize) -> Result<(), Error> {
+    pub(crate) const fn check_body_size(&self, size: usize) -> Result<(), Error> {
         match self.max_body_size {
             Some(limit) if size > limit => Err(Error::PayloadTooLarge { limit }),
             _ => Ok(()),
@@ -107,7 +108,7 @@ impl Default for MultipartLimits {
     }
 }
 
-fn rejected(code: ProblemCode, detail: String) -> Error {
+const fn rejected(code: ProblemCode, detail: String) -> Error {
     Error::Rejected {
         code,
         detail: Some(detail),
@@ -123,7 +124,7 @@ fn malformed(error: impl std::fmt::Display) -> Error {
 
 /// One part of a multipart body.
 #[derive(Debug)]
-pub(crate) struct Part {
+pub struct Part {
     pub name: Option<String>,
     /// Set when the part is a file
     pub filename: Option<String>,
@@ -135,7 +136,7 @@ pub(crate) struct Part {
 ///
 /// The size of the whole body is checked first. The other limits are checked as the body is read, so a body
 /// that exceeds one is rejected at the first part that does.
-pub(crate) async fn read_parts(body: Bytes, boundary: String, limits: &MultipartLimits) -> Result<Vec<Part>, Error> {
+pub async fn read_parts(body: Bytes, boundary: String, limits: &MultipartLimits) -> Result<Vec<Part>, Error> {
     limits.check_body_size(body.len())?;
 
     let stream = futures::stream::once(async move { Ok::<_, std::convert::Infallible>(body) });
@@ -185,27 +186,31 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
     use base64::{Engine as _, engine::general_purpose::STANDARD};
 
     let size = data.len();
-    match std::str::from_utf8(data) {
-        Ok(text) => json!({
-            "filename": filename,
-            "size": size,
-            "content": text,
-            "content_type": content_type
-        }),
-        Err(_) => json!({
-            "filename": filename,
-            "size": size,
-            "content": STANDARD.encode(data),
-            "content_type": content_type,
-            "content_encoding": "base64"
-        }),
-    }
+    std::str::from_utf8(data).map_or_else(
+        |_| {
+            json!({
+                "filename": filename,
+                "size": size,
+                "content": STANDARD.encode(data),
+                "content_type": content_type,
+                "content_encoding": "base64"
+            })
+        },
+        |text| {
+            json!({
+                "filename": filename,
+                "size": size,
+                "content": text,
+                "content_type": content_type
+            })
+        },
+    )
 }
 
 /// Parse multipart/form-data to JSON
 ///
 /// This handles:
-/// - File uploads → {"filename": "...", "size": N, "content": "...", "content_type": "..."}
+/// - File uploads → {"filename": "...", "size": N, "content": "...", "`content_type`": "..."}
 /// - Form fields → plain string values
 /// - Mixed files and data → combined in single JSON object
 /// - Files that are not valid UTF-8 → base64 content plus `"content_encoding": "base64"`
@@ -217,7 +222,7 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
 ///
 /// Returns [`Error::MalformedBody`] when the body or its boundary is malformed, and
 /// [`Error::PayloadTooLarge`] or [`Error::Rejected`] when the body exceeds one of the limits.
-pub(crate) async fn parse_multipart(
+pub async fn parse_multipart(
     body: Bytes,
     content_type: &str,
     limits: &MultipartLimits,
@@ -241,11 +246,7 @@ pub(crate) async fn parse_multipart(
             let is_json_like =
                 (value.starts_with('[') && value.ends_with(']')) || (value.starts_with('{') && value.ends_with('}'));
             if values == FormValues::Typed && is_json_like {
-                if let Ok(parsed_json) = serde_json::from_str::<serde_json::Value>(&value) {
-                    parsed_json
-                } else {
-                    json!(value)
-                }
+                serde_json::from_str::<serde_json::Value>(&value).unwrap_or_else(|_| json!(value))
             } else {
                 json!(value)
             }
@@ -286,11 +287,11 @@ mod tests {
     fn create_multipart_body(boundary: &str, parts: Vec<String>) -> Vec<u8> {
         let mut body = Vec::new();
         for part in parts {
-            body.extend_from_slice(format!("--{}\r\n", boundary).as_bytes());
+            body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
             body.extend_from_slice(part.as_bytes());
             body.extend_from_slice(b"\r\n");
         }
-        body.extend_from_slice(format!("--{}--\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
         body
     }
 
@@ -311,7 +312,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -340,7 +341,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -364,7 +365,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -386,7 +387,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -407,7 +408,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -423,14 +424,14 @@ mod tests {
         let boundary = "boundary123";
         let binary_data: Vec<u8> = vec![0xFF; 1024 * 1024 + 1];
         let mut body = Vec::new();
-        body.extend_from_slice(format!("--{}\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         body.extend_from_slice(b"Content-Disposition: form-data; name=\"binary\"; filename=\"binary.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n");
         body.extend_from_slice(&binary_data);
-        body.extend_from_slice(format!("\r\n--{}--\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -454,7 +455,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -479,7 +480,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -503,7 +504,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -523,7 +524,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -536,7 +537,7 @@ mod tests {
     #[tokio::test]
     async fn test_json_array_field_parsing() {
         let boundary = "boundary123";
-        let json_array = r#"[1,2,3,4,5]"#;
+        let json_array = r"[1,2,3,4,5]";
         let parts = vec![format!(
             "Content-Disposition: form-data; name=\"numbers\"\r\n\r\n{}",
             json_array
@@ -545,7 +546,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -569,7 +570,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -594,7 +595,7 @@ mod tests {
 
         let request = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -612,7 +613,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -627,16 +628,16 @@ mod tests {
         let boundary: &str = "boundary123";
         let mut body: Vec<u8> = Vec::new();
 
-        body.extend_from_slice(format!("--{}\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         body.extend_from_slice(b"Content-Disposition: form-data; name=\"field\"\r\n");
         body.extend_from_slice(b"\r\n");
         body.extend_from_slice(b"value");
         body.extend_from_slice(b"\r\n");
-        body.extend_from_slice(format!("--{}--\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -658,7 +659,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -681,7 +682,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -706,7 +707,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -729,7 +730,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -751,7 +752,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -777,7 +778,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -801,7 +802,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -818,15 +819,15 @@ mod tests {
         let boundary: &str = "boundary";
         let mut body: Vec<u8> = Vec::new();
 
-        body.extend_from_slice(format!("--{}\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         body.extend_from_slice(b"Content-Disposition: form-data; name=\"field1\"\r\n\r\nvalue1\r\n");
-        body.extend_from_slice(format!("--{}\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         body.extend_from_slice(b"Content-Disposition: form-data; name=\"field2\"\r\n\r\nvalue2\r\n");
-        body.extend_from_slice(format!("--{}--\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -847,7 +848,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -863,15 +864,15 @@ mod tests {
         let boundary: &str = "boundary123";
         let mut body: Vec<u8> = Vec::new();
 
-        body.extend_from_slice(format!("--{}\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         body.extend_from_slice(b"Content-Disposition: form-data; name=\"binary\"; filename=\"nullbytes.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n");
         body.extend_from_slice(&[0x00, 0x01, 0x02, 0xFF, 0xFE, 0xFD]);
         body.extend_from_slice(b"\r\n");
-        body.extend_from_slice(format!("--{}--\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -893,7 +894,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -912,21 +913,21 @@ mod tests {
 
         let mut body: Vec<u8> = Vec::new();
 
-        body.extend_from_slice(format!("--{}\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         body.extend_from_slice(b"Content-Disposition: form-data; name=\"small\"; filename=\"small.txt\"\r\nContent-Type: text/plain\r\n\r\n");
         body.extend_from_slice(&small_content);
         body.extend_from_slice(b"\r\n");
 
-        body.extend_from_slice(format!("--{}\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         body.extend_from_slice(b"Content-Disposition: form-data; name=\"large\"; filename=\"large.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n");
         body.extend_from_slice(&large_content);
         body.extend_from_slice(b"\r\n");
 
-        body.extend_from_slice(format!("--{}--\r\n", boundary).as_bytes());
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -953,7 +954,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -975,7 +976,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -996,7 +997,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -1020,7 +1021,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -1042,7 +1043,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 
@@ -1064,7 +1065,7 @@ mod tests {
 
         let request: axum::http::Request<axum::body::Body> = axum::http::Request::builder()
             .method("POST")
-            .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
             .body(axum::body::Body::from(body))
             .unwrap();
 

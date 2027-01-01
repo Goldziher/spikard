@@ -1,10 +1,10 @@
-//! AsyncAPI v3 HTTP endpoints and spec parsing
+//! `AsyncAPI` v3 HTTP endpoints and spec parsing
 //!
-//! `GET /asyncapi.json` returns the registered AsyncAPI spec from app state.
+//! `GET /asyncapi.json` returns the registered `AsyncAPI` spec from app state.
 //!
 //! Two development tools work on a spec in the request body, so they have a switch of their own,
 //! [`AsyncApiConfig::enable_dev_endpoints`]:
-//! - `POST /asyncapi/parse` — parse a raw AsyncAPI 3.0 spec JSON and return structured data
+//! - `POST /asyncapi/parse` — parse a raw `AsyncAPI` 3.0 spec JSON and return structured data
 //! - `POST /asyncapi/validate` — validate a message payload against a channel's message schema
 //!
 //! All business logic lives here. Language bindings only wire config and convert types.
@@ -24,13 +24,13 @@ use spikard_core::SchemaValidator;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// AsyncAPI HTTP endpoint configuration
+/// `AsyncAPI` HTTP endpoint configuration
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct AsyncApiConfig {
     /// Serve GET /asyncapi.json (default: false)
     pub enabled: bool,
-    /// Pre-registered AsyncAPI spec to serve from GET /asyncapi.json
+    /// Pre-registered `AsyncAPI` spec to serve from GET /asyncapi.json
     pub spec: Option<serde_json::Value>,
     /// Also serve POST /asyncapi/parse and POST /asyncapi/validate (default: false)
     ///
@@ -40,15 +40,19 @@ pub struct AsyncApiConfig {
     pub enable_dev_endpoints: bool,
 }
 
-/// State shared across AsyncAPI HTTP handlers
+/// State shared across `AsyncAPI` HTTP handlers
 #[derive(Clone)]
 pub(crate) struct AsyncApiState {
     /// Optionally pre-registered spec for GET /asyncapi.json
     pub registered_spec: Option<Arc<Value>>,
 }
 
-/// A single channel extracted from an AsyncAPI spec
+/// A single channel extracted from an `AsyncAPI` spec
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct ParsedChannel {
     /// Channel key from the spec (e.g. "chat/messages")
     pub name: String,
@@ -60,8 +64,12 @@ pub struct ParsedChannel {
     pub bindings: Option<serde_json::Value>,
 }
 
-/// A single operation extracted from an AsyncAPI spec
+/// A single operation extracted from an `AsyncAPI` spec
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct ParsedOperation {
     /// Operation name
     pub name: String,
@@ -73,6 +81,10 @@ pub struct ParsedOperation {
 
 /// A resolved message (name + JSON Schema)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct ParsedMessage {
     /// Message name
     pub name: String,
@@ -93,7 +105,7 @@ pub struct ParseResult {
 
 /// The document without the examples of its messages, which nothing here reads.
 ///
-/// `asyncapiv3` rejects a document with an example payload that is not an object, but AsyncAPI
+/// `asyncapiv3` rejects a document with an example payload that is not an object, but `AsyncAPI`
 /// allows any JSON value.
 fn without_message_examples(spec: &Value) -> Value {
     let mut document = spec.clone();
@@ -125,12 +137,12 @@ fn messages_mut<'a>(holder: &'a mut Value, messages: &mut Vec<&'a mut Value>) {
     }
 }
 
-/// Parse an AsyncAPI 3.0 spec from a JSON [`Value`] and return structured data.
+/// Parse an `AsyncAPI` 3.0 spec from a JSON [`Value`] and return structured data.
 ///
 /// # Errors
 ///
 /// Returns [`AsyncApiError::MissingVersion`], [`AsyncApiError::UnsupportedVersion`] or [`AsyncApiError::Parse`] if the
-/// spec is not a valid AsyncAPI 3.0.0 document.
+/// spec is not a valid `AsyncAPI` 3.0.0 document.
 pub fn parse_asyncapi_value(spec: &Value) -> Result<ParseResult, AsyncApiError> {
     use asyncapiv3::spec::AsyncApiSpec;
 
@@ -153,9 +165,9 @@ pub fn parse_asyncapi_value(spec: &Value) -> Result<ParseResult, AsyncApiError> 
 
     let spec_doc = serde_json::to_value(&v3).map_err(AsyncApiError::Serialize)?;
 
-    let channels = extract_channels(&v3, &spec_doc)?;
-    let operations = extract_operations(&v3)?;
-    let messages = extract_messages(&v3, &spec_doc)?;
+    let channels = extract_channels(&v3, &spec_doc);
+    let operations = extract_operations(&v3);
+    let messages = extract_messages(&v3, &spec_doc);
 
     Ok(ParseResult {
         spec_version,
@@ -167,10 +179,7 @@ pub fn parse_asyncapi_value(spec: &Value) -> Result<ParseResult, AsyncApiError> 
     })
 }
 
-fn extract_channels(
-    v3: &asyncapiv3::spec::AsyncApiV3Spec,
-    spec_doc: &Value,
-) -> Result<Vec<ParsedChannel>, AsyncApiError> {
+fn extract_channels(v3: &asyncapiv3::spec::AsyncApiV3Spec, spec_doc: &Value) -> Vec<ParsedChannel> {
     use asyncapiv3::spec::common::Either;
 
     let mut channels = Vec::new();
@@ -196,10 +205,10 @@ fn extract_channels(
     }
 
     channels.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(channels)
+    channels
 }
 
-fn extract_operations(v3: &asyncapiv3::spec::AsyncApiV3Spec) -> Result<Vec<ParsedOperation>, AsyncApiError> {
+fn extract_operations(v3: &asyncapiv3::spec::AsyncApiV3Spec) -> Vec<ParsedOperation> {
     use asyncapiv3::spec::common::Either;
 
     let mut operations = Vec::new();
@@ -217,8 +226,7 @@ fn extract_operations(v3: &asyncapiv3::spec::AsyncApiV3Spec) -> Result<Vec<Parse
                 let channel_ref = &op.channel.reference;
                 let channel = channel_ref
                     .strip_prefix("#/channels/")
-                    .map(|s| s.split('/').next().unwrap_or(s).to_string())
-                    .unwrap_or_else(|| channel_ref.clone());
+                    .map_or_else(|| channel_ref.clone(), |s| s.split('/').next().unwrap_or(s).to_string());
 
                 operations.push(ParsedOperation {
                     name: name.clone(),
@@ -231,13 +239,10 @@ fn extract_operations(v3: &asyncapiv3::spec::AsyncApiV3Spec) -> Result<Vec<Parse
     }
 
     operations.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(operations)
+    operations
 }
 
-fn extract_messages(
-    v3: &asyncapiv3::spec::AsyncApiV3Spec,
-    spec_doc: &Value,
-) -> Result<Vec<ParsedMessage>, AsyncApiError> {
+fn extract_messages(v3: &asyncapiv3::spec::AsyncApiV3Spec, spec_doc: &Value) -> Vec<ParsedMessage> {
     use asyncapiv3::spec::common::Either;
     use asyncapiv3::spec::message::Message;
 
@@ -282,7 +287,7 @@ fn extract_messages(
         .map(|(name, schema)| ParsedMessage { name, schema })
         .collect();
     result.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(result)
+    result
 }
 
 fn extract_schema_from_message(message: &asyncapiv3::spec::message::Message, spec_doc: &Value) -> Option<Value> {
@@ -393,7 +398,7 @@ pub struct ValidateRequest {
 
 /// `POST /asyncapi/parse`
 ///
-/// Accepts a raw AsyncAPI 3.0 spec JSON body, returns structured parse result.
+/// Accepts a raw `AsyncAPI` 3.0 spec JSON body, returns structured parse result.
 pub(crate) async fn handle_asyncapi_parse(
     body: Result<axum::extract::Json<Value>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
@@ -426,15 +431,17 @@ pub(crate) async fn handle_asyncapi_validate(
 /// `GET /asyncapi.json`
 ///
 /// Returns the spec registered via [`AsyncApiConfig::spec`].
-/// Returns 404 ProblemDetails if no spec is registered.
+/// Returns 404 `ProblemDetails` if no spec is registered.
 pub(crate) async fn handle_asyncapi_json(State(state): State<AsyncApiState>) -> Response {
-    match &state.registered_spec {
-        Some(spec) => (StatusCode::OK, axum::Json((**spec).clone())).into_response(),
-        None => problem_response(
-            StatusCode::NOT_FOUND,
-            "No AsyncAPI spec registered. Configure ServerConfig::asyncapi.spec to register one.",
-        ),
-    }
+    state.registered_spec.as_ref().map_or_else(
+        || {
+            problem_response(
+                StatusCode::NOT_FOUND,
+                "No AsyncAPI spec registered. Configure ServerConfig::asyncapi.spec to register one.",
+            )
+        },
+        |spec| (StatusCode::OK, axum::Json((**spec).clone())).into_response(),
+    )
 }
 
 /// Render a body that the JSON extractor rejects; the detail is the text of axum, for example the parse error.

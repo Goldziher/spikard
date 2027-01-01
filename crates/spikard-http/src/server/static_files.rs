@@ -24,7 +24,7 @@ use tower_http::services::fs::{Backend, DefaultServeDirFallback, TokioBackend, T
 const WELL_KNOWN: &str = ".well-known";
 
 /// A directory of static files as an entry of the route table.
-pub(crate) struct StaticFilesEndpoint {
+pub struct StaticFilesEndpoint {
     /// `{prefix}`, `{prefix}/` and `{prefix}/{*path}`. The policy of each one is looked up by its template.
     pub(crate) templates: Vec<String>,
     /// Answers every method, and removes the prefix from the path itself. It is not nested, because `MatchedPath`
@@ -38,7 +38,7 @@ pub(crate) struct StaticFilesEndpoint {
 ///
 /// Returns [`BuildError::StaticFiles`] if a directory does not exist or cannot be read, and
 /// [`BuildError::Config`] if a route prefix or a `Cache-Control` value is not valid.
-pub(crate) fn endpoint(config: &StaticFilesConfig) -> Result<StaticFilesEndpoint, BuildError> {
+pub fn endpoint(config: &StaticFilesConfig) -> Result<StaticFilesEndpoint, BuildError> {
     let prefix = config.route_prefix.as_str();
     if !prefix.starts_with('/') || prefix == "/" {
         return Err(BuildError::Config(ConfigError::InvalidValue {

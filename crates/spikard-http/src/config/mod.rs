@@ -94,6 +94,10 @@ pub enum ResponseValidationMode {
 /// off.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "public settings: each switch is its own field"
+)]
 pub struct ServerConfig {
     /// Host to bind to
     pub host: String,
@@ -171,9 +175,9 @@ pub struct ServerConfig {
     pub stop_accept_window_ms: Option<u64>,
     /// Stop the server on SIGINT and SIGTERM (default: true). Turn it off when the application handles signals itself
     pub handle_signals: bool,
-    /// AsyncAPI HTTP endpoint configuration
+    /// `AsyncAPI` HTTP endpoint configuration
     pub asyncapi: Option<crate::asyncapi::AsyncApiConfig>,
-    /// OpenAPI documentation configuration
+    /// `OpenAPI` documentation configuration
     pub openapi: Option<crate::openapi::OpenApiConfig>,
     /// JSON-RPC configuration
     pub jsonrpc: Option<crate::jsonrpc::JsonRpcConfig>,
@@ -275,7 +279,7 @@ impl Default for ServerConfig {
 }
 
 impl ServerConfig {
-    /// Create a new builder for ServerConfig
+    /// Create a new builder for `ServerConfig`
     ///
     /// # Example
     ///
@@ -287,6 +291,7 @@ impl ServerConfig {
     ///     .host("0.0.0.0")
     ///     .build()?;
     /// ```
+    #[must_use]
     pub fn builder() -> ServerConfigBuilder {
         ServerConfigBuilder::default()
     }
@@ -324,6 +329,10 @@ impl ServerConfig {
 /// `workers > 1` uses a multi-thread runtime with an explicit worker thread count.
 ///
 /// Not available on `wasm32-unknown-unknown` — the host runtime drives execution there.
+///
+/// # Errors
+///
+/// Returns the I/O error of Tokio when the runtime cannot be built.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn build_server_runtime(config: &ServerConfig) -> std::io::Result<Runtime> {
     let mut builder = if config.workers <= 1 {

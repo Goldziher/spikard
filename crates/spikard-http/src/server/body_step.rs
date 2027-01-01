@@ -31,7 +31,7 @@ use http_body::Body as _;
 ///
 /// Returns [`Error::MalformedBody`], [`Error::ContentLengthMismatch`], [`Error::PayloadTooLarge`],
 /// [`Error::UnsupportedMediaType`], [`Error::BadRequest`] or [`Error::Rejected`].
-pub(crate) async fn read(runtime: &RouteRuntime, mut request: RequestData, body: Body) -> Result<RequestData, Error> {
+pub async fn read(runtime: &RouteRuntime, mut request: RequestData, body: Body) -> Result<RequestData, Error> {
     runtime.probe.record(super::layers::Step::BodyRead);
 
     let expects_body = matches!(*request.method(), Method::POST | Method::PUT | Method::PATCH);
@@ -85,7 +85,7 @@ pub(crate) async fn read(runtime: &RouteRuntime, mut request: RequestData, body:
             request.set_parsed_body(fields);
         }
         Some(ContentTypeKind::Json) if runtime.parses_json() => {
-            parse_json(&request, route.request_validator.is_some())?
+            parse_json(&request, route.request_validator.is_some())?;
         }
         None if expects_json => parse_json(&request, route.request_validator.is_some())?,
         Some(ContentTypeKind::Json | ContentTypeKind::Other) | None => {}
@@ -304,6 +304,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::type_complexity, reason = "a table of test cases")]
     async fn a_refused_body_is_a_problem_with_a_detail() {
         const LENGTH_MISMATCH: &str = "Content-Length header does not match actual body size";
         const PART_WITHOUT_NAME: &str = "--x\r\nContent-Disposition: form-data\r\n\r\nvalue\r\n--x--\r\n";
@@ -443,6 +444,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::type_complexity, reason = "a table of test cases")]
     async fn a_malformed_content_type_is_a_bad_request() {
         let malformed = HeaderValue::from_static("not-a-media-type");
         let non_ascii = HeaderValue::from_bytes(b"application/js\xffon").expect("a valid header value");

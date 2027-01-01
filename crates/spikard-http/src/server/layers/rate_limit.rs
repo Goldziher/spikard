@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The token that a request for the JSON-RPC endpoint took. The first call behind the same limiter uses it.
 #[derive(Clone)]
-pub(crate) struct CarrierToken {
+pub struct CarrierToken {
     limiter: Arc<RateLimiter>,
     is_used: Arc<AtomicBool>,
 }
@@ -37,7 +37,7 @@ impl CarrierToken {
 /// Answer 429 when [`check`] refuses the request.
 ///
 /// Records [`Step::RateLimit`]. A request without a [`ClientAddress`] shares one bucket with all others like it.
-pub(crate) async fn enforce(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
+pub async fn enforce(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
     state.probe.record(Step::RateLimit);
     let address = request
         .extensions()
@@ -79,7 +79,7 @@ fn check(policy: &RoutePolicy, address: ClientAddress) -> Result<(), Error> {
 /// # Errors
 ///
 /// Returns [`Error::RateLimited`].
-pub(crate) fn check_call(policy: &RoutePolicy, extensions: &Extensions) -> Result<(), Error> {
+pub fn check_call(policy: &RoutePolicy, extensions: &Extensions) -> Result<(), Error> {
     let is_paid = policy
         .rate_limit
         .as_ref()

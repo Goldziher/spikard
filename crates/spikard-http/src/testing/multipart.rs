@@ -18,6 +18,7 @@ pub struct MultipartFilePart {
 
 /// Build a multipart/form-data body from fields and files.
 #[doc(hidden)]
+#[must_use]
 pub fn build_multipart_body(form_fields: &[(String, String)], files: &[MultipartFilePart]) -> (Vec<u8>, String) {
     let boundary = generate_boundary();
     let mut body = Vec::new();
@@ -66,7 +67,6 @@ pub fn build_multipart_body(form_fields: &[(String, String)], files: &[Multipart
 fn generate_boundary() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
+        .map_or_default(|duration| duration.as_nanos());
     format!("spikard-boundary-{nanos}")
 }

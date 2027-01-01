@@ -54,7 +54,7 @@ impl HttpBody for StatusBody {
     }
 
     fn size_hint(&self) -> SizeHint {
-        self.body.as_ref().map(HttpBody::size_hint).unwrap_or_default()
+        self.body.as_ref().map_or_default(HttpBody::size_hint)
     }
 }
 
