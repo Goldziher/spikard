@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.21.0'
 scope = 'all'
-tree = 'sha256:0bd340b16cdd078aca68faf6d2125ce684a3eb599449f4759a0cac4cfe94122b'
+tree = 'sha256:d5c860f8459259f3b12401cf62346de0e382be033901deda2496017af8a649d8'
 
 [[include]]
 name = 'xberg-bindings'
@@ -413,7 +413,7 @@ digest = 'sha256:8e7e18a041db16906037cacf33ce933a6c8bcc341436a6e4788c4bb0f3b2e96
 kind = 'rule'
 id = 'handler-trait-and-ffi-safety'
 path = 'rules/handler-trait-and-ffi-safety.md'
-digest = 'sha256:673bd79b154477e34826098f6efefbee1276113a7ccce7416bd3be762f908141'
+digest = 'sha256:893550b124ff32b6188727ff4ddff141489d1e71282858c4a00cc325a1f9f0b4'
 
 [[item]]
 kind = 'rule'
