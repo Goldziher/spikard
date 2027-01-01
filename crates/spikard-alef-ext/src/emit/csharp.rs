@@ -234,7 +234,7 @@ mod tests {
     fn aborted_requests_are_an_error_and_a_second_stop_is_not() {
         let app = rendered("AppService.cs");
         for expected in [
-            "const int DrainTimeout = 6;",
+            "const int DrainTimeout = 9;",
             "const int AlreadyStopped = 8;",
             "DrainTimeout => new SpikardException(code, ",
             "return code == AlreadyStopped ? null : EndError(code);",

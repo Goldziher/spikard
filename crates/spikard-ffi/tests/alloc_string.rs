@@ -42,7 +42,11 @@ fn a_null_pointer_is_an_error_unless_the_text_is_empty() {
     assert!(!empty.is_null());
     assert!(missing.is_null());
     // SAFETY: the function has no arguments.
-    assert_eq!(unsafe { spikard_last_error_code() }, 6, "SpikardErrorCodeInvalidArgument");
+    assert_eq!(
+        unsafe { spikard_last_error_code() },
+        6,
+        "SpikardErrorCodeInvalidArgument"
+    );
     // SAFETY: the library returned the string, and nothing uses it afterwards.
     unsafe { spikard_free_string(empty) };
 }
