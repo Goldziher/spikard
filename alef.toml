@@ -29,6 +29,9 @@ languages = [
 # a wildcard over e.g. the fixture trees would take ~1100 genuinely alef-owned files out of
 # content verification to settle a handful, and silently hide real drift later.
 user_owned = [
+  # The PHP test app sends every request to SUT_URL. alef writes code that starts its mock server here, no
+  # option turns that off, and `alef verify` rejects a text replacement on this file.
+  "test_apps/php/bootstrap.php",
   # Hand-authored root README and the template it renders from. spikard configures no root
   # README output -- `output_pattern` covers packages/{language} only and the four explicit
   # output_paths are all under crates/ -- so `alef adopt` correctly answers "no alef-managed
@@ -249,16 +252,8 @@ path = "test_apps/swift_e2e/Tests/SpikardE2ETests/*Tests.swift"
 search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))'
 replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")'
 
-# The PHP and C# test apps send every request to SUT_URL. alef still writes code that starts its mock server to
-# bootstrap.php and TestSetup.cs, and no option turns that off. ~keep
-[[workspace.sync.text_replacements]]
-path = "test_apps/php/bootstrap.php"
-search = '(?s)// (?:Spawn the mock HTTP server binary.*|The tests send their requests to SUT_URL\.\n)\z'
-replace = '''
-// The tests send their requests to SUT_URL.
-'''
-
-# The project file leaves TestSetup.cs out of the build: server/ starts the binding's own server. ~keep
+# The C# test app sends every request to SUT_URL. alef still writes code that starts its mock server to
+# TestSetup.cs, and no option turns that off. ~keep
 [[workspace.sync.text_replacements]]
 path = "test_apps/csharp/TestSetup.cs"
 search = '(?s)(?:using System;\n.*|// The tests in server/ need no setup from this file\.\n)\z'
