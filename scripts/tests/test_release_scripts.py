@@ -599,14 +599,14 @@ class PublishedPythonLockTests(unittest.TestCase):
         matrix = workflow["jobs"]["test-python"]["strategy"]["matrix"]["python-version"]
         pins = tomllib.loads((ROOT / "mise.ci.toml").read_text(encoding="utf-8"))["tools"]["python"]
         lock = tomllib.loads((ROOT / "mise.ci.lock").read_text(encoding="utf-8"))["tools"]["python"]
-        self.assertEqual(sorted(matrix), sorted(pin.rsplit(".", 1)[0] for pin in pins))
+        assert sorted(matrix) == sorted(pin.rsplit(".", 1)[0] for pin in pins)
         locked = {entry["version"]: entry for entry in lock}
-        self.assertEqual(sorted(pins), sorted(locked))
+        assert sorted(pins) == sorted(locked)
         for version in pins:
             with self.subTest(version=version):
                 platform_entries = [value for key, value in locked[version].items() if key.startswith("platforms.")]
-                self.assertTrue(platform_entries)
-                self.assertTrue(all(entry["checksum"].startswith("sha256:") for entry in platform_entries))
+                assert platform_entries
+                assert all(entry["checksum"].startswith("sha256:") for entry in platform_entries)
 
 
 class ReleaseReportTests(unittest.TestCase):
