@@ -430,9 +430,10 @@ mod tests {
         runtime
             .handle()
             .spawn(move || async move {
-                let _owned = owned;
                 start.notify_one();
-                std::future::pending().await
+                std::future::pending::<()>().await;
+                drop(owned);
+                Ok(())
             })
             .expect("the queue has room");
         started.notified().await;

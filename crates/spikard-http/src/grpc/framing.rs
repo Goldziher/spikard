@@ -374,15 +374,20 @@ mod tests {
 
     #[tokio::test]
     async fn a_message_can_span_frames_and_a_frame_can_have_many_messages() {
-        let body = [
-            encode_grpc_message(Bytes::from_static(b"first")).unwrap(),
-            encode_grpc_message(Bytes::new()).unwrap(),
-            encode_grpc_message(Bytes::from_static(b"last")).unwrap(),
-        ]
-        .concat();
+        let body = Bytes::from(
+            [
+                encode_grpc_message(Bytes::from_static(b"first")).unwrap(),
+                encode_grpc_message(Bytes::new()).unwrap(),
+                encode_grpc_message(Bytes::from_static(b"last")).unwrap(),
+            ]
+            .concat(),
+        );
 
         for size in 1..=body.len() {
-            let chunks = body.chunks(size).map(Bytes::copy_from_slice);
+            let whole = body.clone();
+            let chunks = (0..whole.len())
+                .step_by(size)
+                .map(move |start| whole.slice(start..whole.len().min(start + size)));
             let body = Body::from_stream(stream::iter(chunks.map(Ok::<_, std::io::Error>)));
             let messages: Vec<_> = parse_grpc_client_stream(body, 1024, None, true)
                 .unwrap()

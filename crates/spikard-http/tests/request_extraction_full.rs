@@ -20,7 +20,7 @@ use crate::common::test_builders::RequestBuilder;
 /// Test single query parameter extraction
 ///
 /// Query: `?name=john`
-/// Expected: `raw_query()` contains {"name": ["john"]}
+/// Expected: `raw_query()` contains `{"name": ["john"]}`
 #[test]
 fn test_query_params_single_value() {
     let request_data = RequestBuilder::new()
@@ -35,7 +35,7 @@ fn test_query_params_single_value() {
 /// Test multiple values for same query parameter
 ///
 /// Query: `?id=1&id=2&id=3`
-/// Expected: `raw_query()` contains {"id": ["1", "2", "3"]}
+/// Expected: `raw_query()` contains `{"id": ["1", "2", "3"]}`
 #[test]
 fn test_query_params_multiple_values() {
     let request_data = RequestBuilder::new()
@@ -117,7 +117,7 @@ fn test_query_params_email_encoding() {
 /// Test empty query parameter value
 ///
 /// Query: `?key=`
-/// Expected: `raw_query()` contains {"key": [""]}
+/// Expected: `raw_query()` contains `{"key": [""]}`
 #[test]
 fn test_query_params_empty_value() {
     let request_data = RequestBuilder::new().path("/search").query_param("key", "").build();
@@ -373,7 +373,7 @@ fn test_headers_bearer_token() {
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
 
     let request_data = RequestBuilder::new()
-        .header("authorization", &format!("Bearer {token}"))
+        .header("authorization", format!("Bearer {token}"))
         .build();
 
     let auth_header = request_data.header("authorization").unwrap().to_str().unwrap();

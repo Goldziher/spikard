@@ -119,7 +119,7 @@ async fn test_compression_preserves_content_type() {
 async fn test_rate_limit_allows_requests_below_threshold() {
     let handler = HandlerBuilder::new().status(200).json_body(json!({"count": 1})).build();
 
-    let mut handles = vec![];
+    let mut tasks = vec![];
 
     for i in 0..10 {
         let handler_clone = handler.clone();
@@ -132,10 +132,10 @@ async fn test_rate_limit_allows_requests_below_threshold() {
             let response = handler_clone.call(request_data).await.unwrap();
             response.status()
         });
-        handles.push(handle);
+        tasks.push(handle);
     }
 
-    for handle in handles {
+    for handle in tasks {
         let status = handle.await.unwrap();
         assert_eq!(status, StatusCode::OK);
     }

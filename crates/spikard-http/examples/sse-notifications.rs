@@ -21,7 +21,7 @@ enum Notification {
         timestamp: String,
     },
     #[serde(rename = "user_notification")]
-    UserNotification {
+    User {
         #[serde(rename = "userId")]
         user_id: String,
         title: String,
@@ -71,7 +71,7 @@ impl NotificationProducer {
                 source: "monitoring-system".to_string(),
                 timestamp,
             },
-            1 => Notification::UserNotification {
+            1 => Notification::User {
                 user_id: format!("user_{index}"),
                 title: "New Update Available".to_string(),
                 body: format!("Version 1.{index} is now available for download"),
@@ -106,7 +106,7 @@ impl SseEventProducer for NotificationProducer {
         let notification = Self::create_notification(count);
         let event_type = match &notification {
             Notification::SystemAlert { .. } => "system_alert",
-            Notification::UserNotification { .. } => "user_notification",
+            Notification::User { .. } => "user_notification",
             Notification::StatusUpdate { .. } => "status_update",
         };
 
