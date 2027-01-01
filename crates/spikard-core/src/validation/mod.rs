@@ -431,7 +431,8 @@ fn instance_location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
 /// Validation error containing one or more validation failures
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ValidationError {
-    /// The failures, one for each rejected value
+    /// The reported failures. `SchemaValidator::validate` limits their number and size, so a value with many errors
+    /// is not listed in full
     pub errors: Vec<ValidationErrorDetail>,
 }
 
