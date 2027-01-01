@@ -16,10 +16,10 @@ pub enum FormValues {
 /// Parse URL-encoded form data to JSON
 ///
 /// [`FormValues::Text`] turns the type conversion off. This handles:
-/// - Array notation: tags[]=value1&tags[]=value2 → {"tags": ["value1", "value2"]}
-/// - Nested objects: profile[name]=John → {"profile": {"name": "John"}}
+/// - Array notation: `tags[]=value1&tags[]=value2` → `{"tags": ["value1", "value2"]}`
+/// - Nested objects: `profile[name]=John` → `{"profile": {"name": "John"}}`
 /// - Type conversion: age=30 → {"age": 30}, active=true → {"active": true}
-/// - Multiple values: tags=a&tags=b → {"tags": ["a", "b"]}
+/// - Multiple values: `tags=a&tags=b` → `{"tags": ["a", "b"]}`
 /// - Empty strings: Preserved as empty strings (unlike query parameter parsing)
 ///
 /// Strategy:
@@ -78,7 +78,7 @@ fn try_parse_float(s: &str) -> Option<serde_json::Value> {
 }
 
 /// Try to parse a string as a boolean (true/false, case-insensitive)
-fn try_parse_boolean(s: &str) -> Option<serde_json::Value> {
+const fn try_parse_boolean(s: &str) -> Option<serde_json::Value> {
     if s.eq_ignore_ascii_case("true") {
         Some(serde_json::Value::Bool(true))
     } else if s.eq_ignore_ascii_case("false") {
@@ -299,8 +299,8 @@ mod tests {
 
     #[test]
     fn test_convert_string_to_json_value_float() {
-        let value = convert_string_to_json_value("3.14");
-        assert_eq!(value, 3.14);
+        let value = convert_string_to_json_value("2.5");
+        assert_eq!(value, 2.5);
     }
 
     #[test]

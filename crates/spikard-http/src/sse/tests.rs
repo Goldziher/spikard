@@ -56,12 +56,12 @@ struct MultilineProducer {
 impl SseEventProducer for MultilineProducer {
     async fn next_event(&mut self) -> Option<SseEvent> {
         let was_sent: bool = std::mem::replace(&mut self.sent, true);
-        if !was_sent {
+        if was_sent {
+            None
+        } else {
             Some(SseEvent::new(serde_json::json!({
                 "text": "line1\nline2\nline3"
             })))
-        } else {
-            None
         }
     }
 }
@@ -74,12 +74,12 @@ struct SpecialCharsProducer {
 impl SseEventProducer for SpecialCharsProducer {
     async fn next_event(&mut self) -> Option<SseEvent> {
         let was_sent: bool = std::mem::replace(&mut self.sent, true);
-        if !was_sent {
+        if was_sent {
+            None
+        } else {
             Some(SseEvent::new(serde_json::json!({
                 "data": "special: \"quotes\", \\ backslash, \t tab, \r\n crlf"
             })))
-        } else {
-            None
         }
     }
 }
@@ -92,13 +92,13 @@ struct LargePayloadProducer {
 impl SseEventProducer for LargePayloadProducer {
     async fn next_event(&mut self) -> Option<SseEvent> {
         let was_sent: bool = std::mem::replace(&mut self.sent, true);
-        if !was_sent {
+        if was_sent {
+            None
+        } else {
             let large_string: String = "x".repeat(100_000);
             Some(SseEvent::new(serde_json::json!({
                 "payload": large_string
             })))
-        } else {
-            None
         }
     }
 }
@@ -141,7 +141,9 @@ struct FullFieldProducer {
 impl SseEventProducer for FullFieldProducer {
     async fn next_event(&mut self) -> Option<SseEvent> {
         let was_sent: bool = std::mem::replace(&mut self.sent, true);
-        if !was_sent {
+        if was_sent {
+            None
+        } else {
             Some(
                 SseEvent::with_type(
                     "counter_update",
@@ -155,8 +157,6 @@ impl SseEventProducer for FullFieldProducer {
                 .unwrap()
                 .with_retry(Duration::from_millis(5000)),
             )
-        } else {
-            None
         }
     }
 }
@@ -228,7 +228,7 @@ fn test_sse_event_special_characters() {
 fn test_sse_event_large_payload() {
     let large_string: String = "x".repeat(100_000);
     let event: SseEvent = SseEvent::new(serde_json::json!({
-        "payload": large_string.clone()
+        "payload": large_string
     }));
 
     let payload_field: Option<&str> = event.data().get("payload").and_then(serde_json::Value::as_str);
@@ -341,14 +341,14 @@ async fn test_sse_event_ordering_preserved() {
 
     let mut last_idx: i32 = -1;
     for _ in 0..10 {
-        if let Some(event) = producer.next_event().await {
-            if let Some(id) = event.data().get("id").and_then(serde_json::Value::as_i64) {
-                assert!(
-                    i32::try_from(id).expect("a small id") > last_idx,
-                    "Event ordering violated"
-                );
-                last_idx = i32::try_from(id).expect("a small id");
-            }
+        if let Some(event) = producer.next_event().await
+            && let Some(id) = event.data().get("id").and_then(serde_json::Value::as_i64)
+        {
+            assert!(
+                i32::try_from(id).expect("a small id") > last_idx,
+                "Event ordering violated"
+            );
+            last_idx = i32::try_from(id).expect("a small id");
         }
     }
 }
@@ -358,11 +358,8 @@ async fn test_sse_rapid_event_sending() {
     let mut producer: RapidEventProducer = RapidEventProducer::new(100);
 
     let mut count: usize = 0;
-    loop {
-        match producer.next_event().await {
-            Some(_event) => count += 1,
-            None => break,
-        }
+    while producer.next_event().await.is_some() {
+        count += 1;
     }
 
     assert_eq!(count, 100);
@@ -424,7 +421,7 @@ fn test_sse_event_clone() {
 #[test]
 fn test_sse_event_debug_impl() {
     let event: SseEvent = SseEvent::new(serde_json::json!({"msg": "debug"}));
-    let debug_str: String = format!("{:?}", event);
+    let debug_str: String = format!("{event:?}");
     assert!(debug_str.contains("SseEvent"));
 }
 
@@ -688,7 +685,7 @@ fn test_sse_event_json_serialization_produces_valid_utf8() {
 #[test]
 fn test_sse_event_64kb_payload() {
     let large_data = "x".repeat(65536);
-    let event = SseEvent::new(serde_json::json!({"payload": large_data.clone()}));
+    let event = SseEvent::new(serde_json::json!({"payload": large_data}));
 
     let stored = event.data().get("payload").and_then(serde_json::Value::as_str);
     assert_eq!(stored.map(str::len), Some(65536));
@@ -699,7 +696,7 @@ fn test_sse_event_64kb_payload() {
 #[test]
 fn test_sse_event_1mb_payload() {
     let large_data = "y".repeat(1_000_000);
-    let event = SseEvent::new(serde_json::json!({"payload": large_data.clone()}));
+    let event = SseEvent::new(serde_json::json!({"payload": large_data}));
 
     let stored = event.data().get("payload").and_then(serde_json::Value::as_str);
     assert_eq!(stored.map(str::len), Some(1_000_000));
@@ -854,16 +851,16 @@ async fn test_sse_event_sequence_maintains_order() {
 
     let mut event_ids = Vec::new();
     for _ in 0..10 {
-        if let Some(evt) = producer.next_event().await {
-            if let Some(id) = evt.data().get("id").and_then(serde_json::Value::as_i64) {
-                event_ids.push(id);
-            }
+        if let Some(evt) = producer.next_event().await
+            && let Some(id) = evt.data().get("id").and_then(serde_json::Value::as_i64)
+        {
+            event_ids.push(id);
         }
     }
 
-    for i in 0..event_ids.len() {
+    for (i, id) in event_ids.iter().enumerate() {
         assert_eq!(
-            event_ids[i],
+            *id,
             i64::try_from(i).expect("a small index"),
             "Event order should match insertion order"
         );
@@ -875,11 +872,8 @@ async fn test_sse_rapid_events_no_loss() {
     let mut producer = RapidEventProducer::new(50);
 
     let mut count = 0;
-    loop {
-        match producer.next_event().await {
-            Some(_) => count += 1,
-            None => break,
-        }
+    while producer.next_event().await.is_some() {
+        count += 1;
     }
 
     assert_eq!(count, 50, "All events should be produced without loss");
@@ -892,22 +886,15 @@ async fn test_sse_event_batching_simulation() {
     let mut batch_size = 0;
     let mut batch_count = 0;
 
-    loop {
-        match producer.next_event().await {
-            Some(_evt) => {
-                batch_size += 1;
-                if batch_size >= 5 {
-                    batch_count += 1;
-                    batch_size = 0;
-                }
-            }
-            None => {
-                if batch_size > 0 {
-                    batch_count += 1;
-                }
-                break;
-            }
+    while producer.next_event().await.is_some() {
+        batch_size += 1;
+        if batch_size >= 5 {
+            batch_count += 1;
+            batch_size = 0;
         }
+    }
+    if batch_size > 0 {
+        batch_count += 1;
     }
 
     assert!(batch_count >= 4, "Should have processed at least 4 batches");
@@ -927,14 +914,11 @@ fn test_sse_event_into_axum_event_numeric_data() {
 #[test]
 fn test_sse_event_json_number_precision() {
     let event = SseEvent::new(serde_json::json!({
-        "float": 3.14159265359,
-        "large_int": 9007199254740991i64
+        "float": 2.5,
+        "large_int": 9_007_199_254_740_991_i64
     }));
 
-    assert_eq!(
-        event.data().get("float").and_then(serde_json::Value::as_f64),
-        Some(3.14159265359)
-    );
+    assert_eq!(event.data().get("float").and_then(serde_json::Value::as_f64), Some(2.5));
 
     let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
 }

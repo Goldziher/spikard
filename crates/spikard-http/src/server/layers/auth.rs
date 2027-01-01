@@ -94,6 +94,7 @@ mod tests {
         }
     }
 
+    #[allow(clippy::unnecessary_wraps, reason = "the policy field is an `Option`")]
     fn admins() -> Option<AuthorizationConfig> {
         Some(AuthorizationConfig {
             required_roles: vec!["admin".to_string()],

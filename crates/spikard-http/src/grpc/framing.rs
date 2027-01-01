@@ -46,6 +46,10 @@ pub async fn read_unary_message(
 /// # Errors
 ///
 /// Returns `RESOURCE_EXHAUSTED` when the payload is longer than a frame can declare.
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "passed to `and_then` as a function, which gives it the value"
+)]
 pub fn encode_grpc_message(payload: Bytes) -> Result<Bytes, Status> {
     let message_length = u32::try_from(payload.len())
         .map_err(|_| Status::resource_exhausted("gRPC message exceeds 4GB frame length limit"))?;
@@ -242,7 +246,7 @@ impl MessageReader {
 
 fn unreadable(error: &axum::Error) -> Status {
     let is_too_large = std::iter::successors(std::error::Error::source(error), |&cause| cause.source())
-        .any(|cause| cause.is::<LengthLimitError>());
+        .any(<(dyn std::error::Error + 'static)>::is::<LengthLimitError>);
     if is_too_large {
         Status::resource_exhausted("The request body is larger than the limit of the server")
     } else {
@@ -378,8 +382,8 @@ mod tests {
         .concat();
 
         for size in 1..=body.len() {
-            let chunks: Vec<_> = body.chunks(size).map(Bytes::copy_from_slice).collect();
-            let body = Body::from_stream(stream::iter(chunks.into_iter().map(Ok::<_, std::io::Error>)));
+            let chunks = body.chunks(size).map(Bytes::copy_from_slice);
+            let body = Body::from_stream(stream::iter(chunks.map(Ok::<_, std::io::Error>)));
             let messages: Vec<_> = parse_grpc_client_stream(body, 1024, None, true)
                 .unwrap()
                 .collect()

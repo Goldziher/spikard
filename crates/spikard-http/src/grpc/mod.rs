@@ -631,7 +631,7 @@ mod tests {
                 })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.Service"
             }
         }

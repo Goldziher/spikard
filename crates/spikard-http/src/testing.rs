@@ -65,7 +65,7 @@ impl ResponseSnapshot {
     /// Returns [`SnapshotError::Decompression`] when the body is not JSON or has no `data` member.
     pub fn graphql_data(&self) -> Result<Value, SnapshotError> {
         let body: Value = serde_json::from_slice(&self.body)
-            .map_err(|e| SnapshotError::Decompression(format!("Failed to parse JSON: {}", e)))?;
+            .map_err(|e| SnapshotError::Decompression(format!("Failed to parse JSON: {e}")))?;
 
         body.get("data")
             .cloned()
@@ -79,7 +79,7 @@ impl ResponseSnapshot {
     /// Returns [`SnapshotError::Decompression`] when the body is not JSON.
     pub fn graphql_errors(&self) -> Result<Vec<Value>, SnapshotError> {
         let body: Value = serde_json::from_slice(&self.body)
-            .map_err(|e| SnapshotError::Decompression(format!("Failed to parse JSON: {}", e)))?;
+            .map_err(|e| SnapshotError::Decompression(format!("Failed to parse JSON: {e}")))?;
 
         Ok(body
             .get("errors")
@@ -101,8 +101,8 @@ pub enum SnapshotError {
 impl std::fmt::Display for SnapshotError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidHeader(msg) => write!(f, "Invalid header: {}", msg),
-            Self::Decompression(msg) => write!(f, "Failed to decode body: {}", msg),
+            Self::InvalidHeader(msg) => write!(f, "Invalid header: {msg}"),
+            Self::Decompression(msg) => write!(f, "Failed to decode body: {msg}"),
         }
     }
 }
@@ -294,7 +294,7 @@ pub struct WebSocketConnection {
 impl WebSocketConnection {
     /// Create a new WebSocket connection from an axum-test `TestWebSocket`.
     #[must_use]
-    pub fn new(inner: TestWebSocket) -> Self {
+    pub const fn new(inner: TestWebSocket) -> Self {
         Self { inner }
     }
 
@@ -304,6 +304,7 @@ impl WebSocketConnection {
     }
 
     /// Send a JSON message over the WebSocket.
+    #[allow(clippy::future_not_send, reason = "a `Sync` bound would narrow the public signature")]
     pub async fn send_json<T: serde::Serialize>(&mut self, value: &T) {
         self.inner.send_json(value).await;
     }
@@ -446,13 +447,13 @@ impl WebSocketMessage {
 
     /// Check if this is a close message.
     #[must_use]
-    pub fn is_close(&self) -> bool {
+    pub const fn is_close(&self) -> bool {
         matches!(self, Self::Close { .. })
     }
 
     /// Return the close code if this is a close message.
     #[must_use]
-    pub fn close_code(&self) -> Option<u16> {
+    pub const fn close_code(&self) -> Option<u16> {
         match self {
             Self::Close { code, .. } => Some(*code),
             _ => None,

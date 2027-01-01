@@ -53,12 +53,12 @@ fn is_json_like_token(token: &[u8]) -> bool {
 }
 
 #[inline]
-fn is_multipart_form_data_token(token: &[u8]) -> bool {
+const fn is_multipart_form_data_token(token: &[u8]) -> bool {
     token.eq_ignore_ascii_case(b"multipart/form-data")
 }
 
 #[inline]
-fn is_form_urlencoded_token(token: &[u8]) -> bool {
+const fn is_form_urlencoded_token(token: &[u8]) -> bool {
     token.eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
 }
 
@@ -79,8 +79,7 @@ fn is_valid_content_type_token(token: &[u8]) -> bool {
         }
     }
     match slash_pos {
-        None => false,
-        Some(0) => false,
+        None | Some(0) => false,
         Some(pos) if pos + 1 >= token.len() => false,
         Some(_) => true,
     }

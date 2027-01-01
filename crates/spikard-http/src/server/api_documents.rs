@@ -1,4 +1,4 @@
-//! The endpoints of the API documents: OpenAPI with its pages, AsyncAPI and OpenRPC.
+//! The endpoints of the API documents: `OpenAPI` with its pages, `AsyncAPI` and `OpenRPC`.
 
 use super::docs_ui;
 use crate::asyncapi::{

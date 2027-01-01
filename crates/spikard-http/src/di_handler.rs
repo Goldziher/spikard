@@ -592,8 +592,8 @@ mod tests {
         for i in 1..=5 {
             container
                 .register(
-                    format!("service_{}", i),
-                    Arc::new(ValueDependency::new(&format!("service_{}", i), format!("svc_{}", i))),
+                    format!("service_{i}"),
+                    Arc::new(ValueDependency::new(format!("service_{i}"), format!("svc_{i}"))),
                 )
                 .unwrap();
         }
@@ -691,7 +691,7 @@ mod tests {
             vec!["config".to_string()],
         ));
 
-        let handles: Vec<_> = (0..10)
+        let tasks: Vec<_> = (0..10)
             .map(|_| {
                 let di_handler = Arc::clone(&di_handler);
                 tokio::spawn(async move {
@@ -701,7 +701,7 @@ mod tests {
             })
             .collect();
 
-        for handle in handles {
+        for handle in tasks {
             let result = handle.await.unwrap();
             assert!(result.is_ok());
             let response = result.unwrap();
@@ -721,7 +721,7 @@ mod tests {
 
         let shared_container = Arc::new(container);
 
-        let mut handles = vec![];
+        let mut tasks = vec![];
         for i in 0..5 {
             let container = Arc::clone(&shared_container);
             let handler = Arc::new(TestHandler);
@@ -739,10 +739,10 @@ mod tests {
                 let request_data = create_request_data();
                 di_handler.call(request_data).await
             });
-            handles.push(handle);
+            tasks.push(handle);
         }
 
-        for handle in handles {
+        for handle in tasks {
             let result = handle.await.unwrap();
             assert!(result.is_ok());
         }
@@ -759,7 +759,7 @@ mod tests {
             vec!["nonexistent".to_string()],
         ));
 
-        let handles: Vec<_> = (0..5)
+        let tasks: Vec<_> = (0..5)
             .map(|_| {
                 let di_handler = Arc::clone(&di_handler);
                 tokio::spawn(async move {
@@ -769,7 +769,7 @@ mod tests {
             })
             .collect();
 
-        for handle in handles {
+        for handle in tasks {
             let result = handle.await.unwrap();
             assert_not_registered(&dependency_error(result), "nonexistent");
         }
@@ -781,8 +781,8 @@ mod tests {
         for i in 0..20 {
             container
                 .register(
-                    format!("dep_{}", i),
-                    Arc::new(ValueDependency::new(&format!("dep_{}", i), format!("value_{}", i))),
+                    format!("dep_{i}"),
+                    Arc::new(ValueDependency::new(format!("dep_{i}"), format!("value_{i}"))),
                 )
                 .unwrap();
         }
@@ -790,7 +790,7 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let mut required = vec![];
         for i in 0..20 {
-            required.push(format!("dep_{}", i));
+            required.push(format!("dep_{i}"));
         }
 
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), required);
@@ -870,8 +870,8 @@ mod tests {
         for i in 0..5 {
             container
                 .register(
-                    format!("unused_{}", i),
-                    Arc::new(ValueDependency::new(&format!("unused_{}", i), format!("val_{}", i))),
+                    format!("unused_{i}"),
+                    Arc::new(ValueDependency::new(format!("unused_{i}"), format!("val_{i}"))),
                 )
                 .unwrap();
         }
@@ -891,20 +891,20 @@ mod tests {
         for i in 0..10 {
             container
                 .register(
-                    format!("svc_{}", i),
-                    Arc::new(ValueDependency::new(&format!("svc_{}", i), format!("s_{}", i))),
+                    format!("svc_{i}"),
+                    Arc::new(ValueDependency::new(format!("svc_{i}"), format!("s_{i}"))),
                 )
                 .unwrap();
         }
 
         let shared_container = Arc::new(container);
 
-        let mut handles = vec![];
+        let mut tasks = vec![];
         for i in 0..10 {
             let container = Arc::clone(&shared_container);
             let handler = Arc::new(TestHandler);
 
-            let required: Vec<String> = (0..=(i % 5)).map(|j| format!("svc_{}", j)).collect();
+            let required: Vec<String> = (0..=(i % 5)).map(|j| format!("svc_{j}")).collect();
 
             let di_handler = DependencyInjectingHandler::new(handler, container, required);
 
@@ -912,10 +912,10 @@ mod tests {
                 let request_data = create_request_data();
                 di_handler.call(request_data).await
             });
-            handles.push(handle);
+            tasks.push(handle);
         }
 
-        for handle in handles {
+        for handle in tasks {
             let result = handle.await.unwrap();
             assert!(result.is_ok());
         }
@@ -936,17 +936,17 @@ mod tests {
             vec!["config".to_string()],
         ));
 
-        let mut handles = vec![];
+        let mut tasks = vec![];
         for i in 0..10 {
             let di_handler = Arc::clone(&di_handler);
             let handle = tokio::spawn(async move {
                 let request_data = request_data_for(Method::GET, &format!("/path/{i}"));
                 di_handler.call(request_data).await
             });
-            handles.push(handle);
+            tasks.push(handle);
         }
 
-        for handle in handles {
+        for handle in tasks {
             let result = handle.await.unwrap();
             assert!(result.is_ok());
         }
@@ -1081,12 +1081,9 @@ mod tests {
         let mut container = DependencyContainer::new();
         let mut required_deps = vec![];
         for i in 0..50 {
-            let key = format!("dep_{}", i);
+            let key = format!("dep_{i}");
             container
-                .register(
-                    key.clone(),
-                    Arc::new(ValueDependency::new(&key, format!("value_{}", i))),
-                )
+                .register(key.clone(), Arc::new(ValueDependency::new(&key, format!("value_{i}"))))
                 .unwrap();
             required_deps.push(key);
         }
@@ -1230,7 +1227,7 @@ mod tests {
         let handler = Arc::new(ErrorHandler);
         let di_handler = Arc::new(DependencyInjectingHandler::new(handler, Arc::new(container), vec![]));
 
-        let handles: Vec<_> = (0..10)
+        let tasks: Vec<_> = (0..10)
             .map(|_| {
                 let dih = Arc::clone(&di_handler);
                 tokio::spawn(async move {
@@ -1240,7 +1237,7 @@ mod tests {
             })
             .collect();
 
-        for handle in handles {
+        for handle in tasks {
             let result = handle.await.unwrap();
             assert!(result.is_err());
             assert_inner_handler_error(&result.unwrap_err());
@@ -1275,14 +1272,14 @@ mod tests {
         for i in 0..5 {
             container
                 .register(
-                    format!("svc_{}", i),
-                    Arc::new(ValueDependency::new(&format!("svc_{}", i), format!("s_{}", i))),
+                    format!("svc_{i}"),
+                    Arc::new(ValueDependency::new(format!("svc_{i}"), format!("s_{i}"))),
                 )
                 .unwrap();
         }
 
         let handler = Arc::new(ReadDependencyHandler);
-        let required: Vec<String> = (0..5).map(|i| format!("svc_{}", i)).collect();
+        let required: Vec<String> = (0..5).map(|i| format!("svc_{i}")).collect();
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), required);
 
         let request_data = create_request_data();
@@ -1730,7 +1727,7 @@ mod tests {
 
     impl Handler for NoHeadersHandler {
         fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-            let names: Vec<&str> = request.headers().keys().map(|name| name.as_str()).collect();
+            let names: Vec<&str> = request.headers().keys().map(axum::http::HeaderName::as_str).collect();
             let response = HttpResponse::json(serde_json::json!(names));
             Box::pin(async move { Ok(response) })
         }

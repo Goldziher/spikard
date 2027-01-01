@@ -42,7 +42,7 @@ pub fn declared_length(headers: &HeaderMap) -> Option<usize> {
 }
 
 /// Refuse a request that announces more bytes than the limit, before its body is read.
-pub fn check_declared_length(declared_length: Option<usize>, limit: Option<usize>) -> Result<(), Error> {
+pub const fn check_declared_length(declared_length: Option<usize>, limit: Option<usize>) -> Result<(), Error> {
     match (declared_length, limit) {
         (Some(declared), Some(limit)) if declared > limit => Err(Error::PayloadTooLarge { limit }),
         _ => Ok(()),
@@ -63,7 +63,7 @@ fn body_too_large(limit: Option<usize>) -> Error {
 
 /// Whether reading a body failed because it is longer than a limit, here or in an outer layer.
 fn is_length_limit(error: &axum::Error) -> bool {
-    causes(error).any(|cause| cause.is::<http_body_util::LengthLimitError>())
+    causes(error).any(<(dyn std::error::Error + 'static)>::is::<http_body_util::LengthLimitError>)
 }
 
 /// Whether reading a body failed because the client stopped sending before the end of the body.

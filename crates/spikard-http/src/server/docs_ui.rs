@@ -1,4 +1,4 @@
-//! Swagger UI and `ReDoc` pages for the OpenAPI document.
+//! Swagger UI and `ReDoc` pages for the `OpenAPI` document.
 //!
 //! The pages load their assets from a CDN, so each asset has an exact version and an integrity hash:
 //! a browser refuses a file that is not the published one. `scripts/docs_ui_assets.py` checks and

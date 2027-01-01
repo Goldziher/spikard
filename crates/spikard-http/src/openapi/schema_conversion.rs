@@ -1,10 +1,10 @@
-//! JSON Schema to OpenAPI schema conversion utilities
+//! JSON Schema to `OpenAPI` schema conversion utilities
 
 use crate::OpenApiError;
 use utoipa::openapi::{RefOr, Schema};
 
 /// Convert `serde_json::Value` (JSON Schema) to utoipa Schema
-/// OpenAPI 3.1.0 is fully compatible with JSON Schema Draft 2020-12
+/// `OpenAPI` 3.1.0 is fully compatible with JSON Schema Draft 2020-12
 ///
 /// # Errors
 ///
@@ -43,17 +43,7 @@ pub fn json_value_to_schema(value: &serde_json::Value) -> Result<RefOr<Schema>, 
                 Ok(RefOr::T(Schema::Array(array_schema.build())))
             }
             "string" => {
-                let mut schema_type = utoipa::openapi::schema::Type::String;
-
-                if let Some(format) = value.get("format").and_then(serde_json::Value::as_str) {
-                    match format {
-                        "date-time" => schema_type = utoipa::openapi::schema::Type::String,
-                        "date" => schema_type = utoipa::openapi::schema::Type::String,
-                        "email" => schema_type = utoipa::openapi::schema::Type::String,
-                        "uri" => schema_type = utoipa::openapi::schema::Type::String,
-                        _ => {}
-                    }
-                }
+                let schema_type = utoipa::openapi::schema::Type::String;
 
                 Ok(RefOr::T(Schema::Object(
                     utoipa::openapi::ObjectBuilder::new().schema_type(schema_type).build(),
@@ -83,7 +73,7 @@ pub fn json_value_to_schema(value: &serde_json::Value) -> Result<RefOr<Schema>, 
     }
 }
 
-/// Convert JSON Schema to OpenAPI `RequestBody`
+/// Convert JSON Schema to `OpenAPI` `RequestBody`
 ///
 /// # Errors
 ///
@@ -107,7 +97,7 @@ pub fn json_schema_to_request_body(
     Ok(request_body)
 }
 
-/// Convert JSON Schema to OpenAPI Response
+/// Convert JSON Schema to `OpenAPI` Response
 ///
 /// # Errors
 ///
@@ -851,11 +841,7 @@ mod tests {
             });
 
             let result = json_schema_to_response(&schema_json);
-            assert!(
-                result.is_ok(),
-                "Response schema with type '{}' should succeed",
-                type_name
-            );
+            assert!(result.is_ok(), "Response schema with type '{type_name}' should succeed");
 
             let response = result.unwrap();
             assert!(response.content.contains_key("application/json"));
@@ -969,7 +955,7 @@ mod tests {
         let mut properties = serde_json::Map::new();
         for i in 0..50 {
             properties.insert(
-                format!("prop_{}", i),
+                format!("prop_{i}"),
                 serde_json::json!({ "type": if i % 2 == 0 { "string" } else { "integer" } }),
             );
         }
@@ -1079,7 +1065,7 @@ mod tests {
             });
 
             let result = json_value_to_schema(&schema_json);
-            assert!(result.is_ok(), "Format '{}' should be handled", format);
+            assert!(result.is_ok(), "Format '{format}' should be handled");
         }
     }
 
@@ -1224,7 +1210,7 @@ mod tests {
             });
 
             let result = json_value_to_schema(&schema_json);
-            assert!(result.is_ok(), "Array of {} should be handled correctly", type_name);
+            assert!(result.is_ok(), "Array of {type_name} should be handled correctly");
         }
     }
 
@@ -1234,9 +1220,9 @@ mod tests {
         let mut required = Vec::new();
 
         for i in 0..30 {
-            properties.insert(format!("field_{}", i), serde_json::json!({ "type": "string" }));
+            properties.insert(format!("field_{i}"), serde_json::json!({ "type": "string" }));
             if i % 3 == 0 {
-                required.push(format!("field_{}", i));
+                required.push(format!("field_{i}"));
             }
         }
 
@@ -1251,7 +1237,7 @@ mod tests {
 
         if let Ok(RefOr::T(Schema::Object(obj))) = result {
             assert!(obj.required.len() >= 9);
-            assert!(obj.properties.len() == 30);
+            assert_eq!(obj.properties.len(), 30);
         }
     }
 

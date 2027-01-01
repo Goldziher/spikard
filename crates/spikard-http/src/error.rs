@@ -545,10 +545,12 @@ fn general_code(status: StatusCode) -> Option<ProblemCode> {
 }
 
 fn closest_code(status: StatusCode) -> ProblemCode {
-    general_code(status).unwrap_or(if status.is_client_error() {
-        ProblemCode::BadRequest
-    } else {
-        ProblemCode::InternalServerError
+    general_code(status).unwrap_or_else(|| {
+        if status.is_client_error() {
+            ProblemCode::BadRequest
+        } else {
+            ProblemCode::InternalServerError
+        }
     })
 }
 

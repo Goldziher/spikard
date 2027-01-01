@@ -204,7 +204,7 @@ mod tests {
         })
         .expect("a runtime");
         let handle = resources.background_handle().expect("background tasks are enabled");
-        handle.spawn(|| std::future::pending()).expect("the queue has room");
+        handle.spawn(std::future::pending).expect("the queue has room");
 
         assert!(resources.drain().await.is_err());
     }

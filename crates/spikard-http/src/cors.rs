@@ -11,22 +11,20 @@ use axum::http::{HeaderMap, HeaderValue, Response, StatusCode};
 use axum::middleware::Next;
 use spikard_core::ProblemCode;
 
-fn origin_not_allowed(origin: &str) -> Box<Response<Body>> {
+fn origin_not_allowed(origin: &str) -> Response<Body> {
     let rejection = Error::Rejected {
         code: ProblemCode::OriginNotAllowed,
         detail: Some(format!("CORS request from origin '{origin}' not allowed")),
         retry_after: None,
     };
-    Box::new(rejection.into_axum())
+    rejection.into_axum()
 }
 
-fn preflight_rejected(detail: &str) -> Box<Response<Body>> {
-    Box::new(
-        Error::Forbidden {
-            detail: detail.to_string(),
-        }
-        .into_axum(),
-    )
+fn preflight_rejected(detail: &str) -> Response<Body> {
+    Error::Forbidden {
+        detail: detail.to_string(),
+    }
+    .into_axum()
 }
 
 /// Check if an origin is allowed by the CORS configuration
@@ -35,7 +33,7 @@ fn preflight_rejected(detail: &str) -> Box<Response<Body>> {
 /// Empty origins always return false for security.
 ///
 /// # Arguments
-/// * `origin` - The origin string from the HTTP request (e.g., "https://example.com")
+/// * `origin` - The origin string from the HTTP request (e.g., `https://example.com`)
 /// * `allowed_origins` - List of allowed origins configured for CORS
 ///
 /// # Returns
@@ -136,7 +134,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
     let origin = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
 
     if origin.is_empty() || !is_origin_allowed(origin, &cors_config.allowed_origins) {
-        return Err(origin_not_allowed(origin));
+        return Err(Box::new(origin_not_allowed(origin)));
     }
 
     let requested_method = headers
@@ -145,7 +143,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
         .unwrap_or("");
 
     if !requested_method.is_empty() && !is_method_allowed(requested_method, &cors_config.allowed_methods) {
-        return Err(preflight_rejected("The requested method is not allowed"));
+        return Err(Box::new(preflight_rejected("The requested method is not allowed")));
     }
 
     let requested_headers_str = headers
@@ -155,18 +153,15 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
     if let Some(req_headers) = requested_headers_str
         && !are_headers_allowed(req_headers.split(',').map(str::trim), &cors_config.allowed_headers)
     {
-        return Err(preflight_rejected("A requested header is not allowed"));
+        return Err(Box::new(preflight_rejected("A requested header is not allowed")));
     }
 
     let mut response = Response::builder().status(StatusCode::NO_CONTENT);
 
-    let headers_mut = match response.headers_mut() {
-        Some(headers) => headers,
-        None => {
-            return Err(Box::new(
-                Error::internal("Failed to construct response headers").into_axum(),
-            ));
-        }
+    let Some(headers_mut) = response.headers_mut() else {
+        return Err(Box::new(
+            Error::internal("Failed to construct response headers").into_axum(),
+        ));
     };
 
     headers_mut.insert(
@@ -192,7 +187,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
         headers_mut.insert("access-control-max-age", header_val);
     }
 
-    if let Some(true) = cors_config.allow_credentials {
+    if cors_config.allow_credentials == Some(true) {
         headers_mut.insert("access-control-allow-credentials", HeaderValue::from_static("true"));
     }
 
@@ -263,7 +258,7 @@ pub fn add_cors_headers(response: &mut Response<Body>, origin: &str, cors_config
         }
     }
 
-    if let Some(true) = cors_config.allow_credentials {
+    if cors_config.allow_credentials == Some(true) {
         headers.insert("access-control-allow-credentials", HeaderValue::from_static("true"));
     }
 }
@@ -298,7 +293,7 @@ pub fn validate_cors_request(headers: &HeaderMap, cors_config: &CorsConfig) -> R
     let origin = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
 
     if !origin.is_empty() && !is_origin_allowed(origin, &cors_config.allowed_origins) {
-        return Err(origin_not_allowed(origin));
+        return Err(Box::new(origin_not_allowed(origin)));
     }
     Ok(())
 }
@@ -385,17 +380,17 @@ mod tests {
     #[test]
     fn test_are_headers_allowed_case_insensitive() {
         let allowed = vec!["Content-Type".to_string(), "Authorization".to_string()];
-        assert!(are_headers_allowed(&["content-type"], &allowed));
-        assert!(are_headers_allowed(&["AUTHORIZATION"], &allowed));
-        assert!(are_headers_allowed(&["content-type", "authorization"], &allowed));
-        assert!(!are_headers_allowed(&["x-custom"], &allowed));
+        assert!(are_headers_allowed(["content-type"], &allowed));
+        assert!(are_headers_allowed(["AUTHORIZATION"], &allowed));
+        assert!(are_headers_allowed(["content-type", "authorization"], &allowed));
+        assert!(!are_headers_allowed(["x-custom"], &allowed));
     }
 
     #[test]
     fn test_are_headers_allowed_wildcard() {
         let allowed = vec!["*".to_string()];
-        assert!(are_headers_allowed(&["any-header"], &allowed));
-        assert!(are_headers_allowed(&["multiple", "headers"], &allowed));
+        assert!(are_headers_allowed(["any-header"], &allowed));
+        assert!(are_headers_allowed(["multiple", "headers"], &allowed));
     }
 
     #[test]
@@ -587,15 +582,15 @@ mod tests {
             let resp_headers = response.headers();
             let has_credentials = resp_headers
                 .get("access-control-allow-credentials")
-                .map(|v| v == "true")
-                .unwrap_or(false);
+                .is_some_and(|v| v == "true");
             let origin_header = resp_headers.get("access-control-allow-origin");
 
-            if has_credentials && origin_header.is_some() {
-                let origin_val = origin_header.unwrap().to_str().unwrap_or("");
-                if origin_val == "*" {
-                    panic!("SECURITY VULNERABILITY: credentials=true with origin=* allowed");
-                }
+            if has_credentials && let Some(origin_header) = origin_header {
+                let origin_val = origin_header.to_str().unwrap_or("");
+                assert!(
+                    origin_val != "*",
+                    "SECURITY VULNERABILITY: credentials=true with origin=* allowed"
+                );
             }
         }
     }
@@ -646,7 +641,7 @@ mod tests {
     }
 
     /// SECURITY TEST: Protocol exact matching required
-    /// http://example.com must NOT match https://example.com
+    /// `http://example.com` must NOT match `https://example.com`
     #[test]
     fn test_protocol_downgrade_attack_blocked() {
         let config = CorsConfig {
@@ -687,7 +682,7 @@ mod tests {
     }
 
     /// SECURITY TEST: Trailing slash normalization
-    /// https://example.com/ should be treated differently from https://example.com
+    /// `https://example.com/` should be treated differently from `https://example.com`
     #[test]
     fn test_trailing_slash_origin_not_normalized() {
         let config = CorsConfig {
@@ -905,9 +900,9 @@ mod tests {
             let result = handle_preflight(&headers, &config);
 
             if origin == "https://trusted.com" {
-                assert!(result.is_ok(), "Valid origin {} should be allowed", origin);
+                assert!(result.is_ok(), "Valid origin {origin} should be allowed");
             } else {
-                assert!(result.is_err(), "Invalid origin {} should be rejected", origin);
+                assert!(result.is_err(), "Invalid origin {origin} should be rejected");
             }
         }
     }
@@ -947,14 +942,12 @@ mod tests {
             if should_pass {
                 assert!(
                     result.is_ok(),
-                    "Preflight with valid headers '{}' should pass",
-                    headers_str
+                    "Preflight with valid headers '{headers_str}' should pass"
                 );
             } else {
                 assert!(
                     result.is_err(),
-                    "Preflight with invalid headers '{}' should fail",
-                    headers_str
+                    "Preflight with invalid headers '{headers_str}' should fail"
                 );
             }
         }
@@ -1043,11 +1036,7 @@ mod tests {
             headers.insert("access-control-request-method", HeaderValue::from_str(method).unwrap());
 
             let result = handle_preflight(&headers, &config);
-            assert!(
-                result.is_ok(),
-                "Method '{}' should be allowed (case-insensitive)",
-                method
-            );
+            assert!(result.is_ok(), "Method '{method}' should be allowed (case-insensitive)");
         }
     }
 

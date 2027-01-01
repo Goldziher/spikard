@@ -140,7 +140,7 @@ impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
     /// Set what the server does with a message before the handler gets it. The schemas of [`schemas`](Self::schemas)
     /// need [`MessageFormat::Json`], so this has no effect on a route that has them.
     #[must_use]
-    pub fn format(mut self, format: MessageFormat) -> Self {
+    pub const fn format(mut self, format: MessageFormat) -> Self {
         self.options.format = format;
         self
     }
@@ -170,7 +170,7 @@ impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
         self
     }
 
-    /// Check the messages with the schemas that an AsyncAPI document declares for `channel`.
+    /// Check the messages with the schemas that an `AsyncAPI` document declares for `channel`.
     ///
     /// # Errors
     ///

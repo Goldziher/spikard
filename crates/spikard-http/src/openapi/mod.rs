@@ -1,7 +1,7 @@
-//! OpenAPI 3.1.0 specification generation
+//! `OpenAPI` 3.1.0 specification generation
 //!
-//! Generates OpenAPI specs from route definitions using existing JSON Schema infrastructure.
-//! OpenAPI 3.1.0 is fully compatible with JSON Schema Draft 2020-12.
+//! Generates `OpenAPI` specs from route definitions using existing JSON Schema infrastructure.
+//! `OpenAPI` 3.1.0 is fully compatible with JSON Schema Draft 2020-12.
 
 pub mod parameter_extraction;
 pub mod schema_conversion;
@@ -12,11 +12,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use utoipa::openapi::security::SecurityScheme;
 
-/// OpenAPI configuration
+/// `OpenAPI` configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpenApiConfig {
-    /// Enable OpenAPI generation (default: false for zero overhead)
+    /// Enable `OpenAPI` generation (default: false for zero overhead)
     pub enabled: bool,
 
     /// API title
@@ -37,7 +37,7 @@ pub struct OpenApiConfig {
     #[serde(default = "default_redoc_path")]
     pub redoc_path: String,
 
-    /// Path to serve OpenAPI JSON spec (default: "/openapi.json")
+    /// Path to serve `OpenAPI` JSON spec (default: "/openapi.json")
     #[serde(default = "default_openapi_json_path")]
     pub openapi_json_path: String,
 
@@ -147,7 +147,7 @@ impl Default for SecuritySchemeInfo {
     }
 }
 
-/// Convert `SecuritySchemeInfo` to OpenAPI `SecurityScheme`
+/// Convert `SecuritySchemeInfo` to `OpenAPI` `SecurityScheme`
 #[must_use]
 pub fn security_scheme_info_to_openapi(info: &SecuritySchemeInfo) -> SecurityScheme {
     match info {
@@ -167,7 +167,6 @@ pub fn security_scheme_info_to_openapi(info: &SecuritySchemeInfo) -> SecuritySch
             use utoipa::openapi::security::ApiKey;
 
             let api_key = match location.as_str() {
-                "header" => ApiKey::Header(utoipa::openapi::security::ApiKeyValue::new(name)),
                 "query" => ApiKey::Query(utoipa::openapi::security::ApiKeyValue::new(name)),
                 "cookie" => ApiKey::Cookie(utoipa::openapi::security::ApiKeyValue::new(name)),
                 _ => ApiKey::Header(utoipa::openapi::security::ApiKeyValue::new(name)),
@@ -177,7 +176,7 @@ pub fn security_scheme_info_to_openapi(info: &SecuritySchemeInfo) -> SecuritySch
     }
 }
 
-/// Generate OpenAPI specification from routes with auto-detection of security schemes
+/// Generate `OpenAPI` specification from routes with auto-detection of security schemes
 ///
 /// # Errors
 ///

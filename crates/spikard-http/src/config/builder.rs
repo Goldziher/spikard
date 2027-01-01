@@ -61,21 +61,21 @@ impl ServerConfigBuilder {
 
     /// Set the port to bind to
     #[must_use]
-    pub fn port(mut self, port: u16) -> Self {
+    pub const fn port(mut self, port: u16) -> Self {
         self.config.port = port;
         self
     }
 
     /// Set the number of Tokio runtime worker threads
     #[must_use]
-    pub fn workers(mut self, workers: usize) -> Self {
+    pub const fn workers(mut self, workers: usize) -> Self {
         self.config.workers = workers;
         self
     }
 
     /// Enable or disable request ID generation and propagation
     #[must_use]
-    pub fn enable_request_id(mut self, enable: bool) -> Self {
+    pub const fn enable_request_id(mut self, enable: bool) -> Self {
         self.config.enable_request_id = enable;
         self
     }
@@ -125,14 +125,14 @@ impl ServerConfigBuilder {
 
     /// Set the maximum request body size in bytes. `None` is the default of 1 MiB, `Some(0)` turns the limit off
     #[must_use]
-    pub fn max_body_size(mut self, size: Option<usize>) -> Self {
+    pub const fn max_body_size(mut self, size: Option<usize>) -> Self {
         self.config.max_body_size = size;
         self
     }
 
     /// Set the limits for `multipart/form-data` bodies
     #[must_use]
-    pub fn multipart(mut self, multipart: MultipartConfig) -> Self {
+    pub const fn multipart(mut self, multipart: MultipartConfig) -> Self {
         self.config.multipart = multipart;
         self
     }
@@ -146,7 +146,7 @@ impl ServerConfigBuilder {
 
     /// Let a client take any time to send the head of a request
     #[must_use]
-    pub fn no_header_read_timeout(mut self) -> Self {
+    pub const fn no_header_read_timeout(mut self) -> Self {
         self.config.header_read_timeout_ms = Some(0);
         self
     }
@@ -160,7 +160,7 @@ impl ServerConfigBuilder {
 
     /// Let a handler take any time
     #[must_use]
-    pub fn no_response_headers_timeout(mut self) -> Self {
+    pub const fn no_response_headers_timeout(mut self) -> Self {
         self.config.response_headers_timeout_ms = Some(0);
         self
     }
@@ -174,28 +174,28 @@ impl ServerConfigBuilder {
 
     /// Let a stream or a WebSocket connection stay silent for any time
     #[must_use]
-    pub fn no_stream_idle_timeout(mut self) -> Self {
+    pub const fn no_stream_idle_timeout(mut self) -> Self {
         self.config.stream_idle_timeout_ms = Some(0);
         self
     }
 
     /// Set the maximum number of open connections (default: 20000); 0 is no limit
     #[must_use]
-    pub fn max_connections(mut self, connections: u32) -> Self {
+    pub const fn max_connections(mut self, connections: u32) -> Self {
         self.config.max_connections = Some(connections);
         self
     }
 
     /// Set compression configuration
     #[must_use]
-    pub fn compression(mut self, compression: Option<CompressionConfig>) -> Self {
+    pub const fn compression(mut self, compression: Option<CompressionConfig>) -> Self {
         self.config.compression = compression;
         self
     }
 
     /// Set rate limiting configuration
     #[must_use]
-    pub fn rate_limit(mut self, rate_limit: Option<RateLimitConfig>) -> Self {
+    pub const fn rate_limit(mut self, rate_limit: Option<RateLimitConfig>) -> Self {
         self.config.rate_limit = rate_limit;
         self
     }
@@ -251,7 +251,7 @@ impl ServerConfigBuilder {
 
     /// Wait for the last connection and the last background task, whatever time they take
     #[must_use]
-    pub fn no_shutdown_timeout(mut self) -> Self {
+    pub const fn no_shutdown_timeout(mut self) -> Self {
         self.config.shutdown_timeout_ms = Some(0);
         self
     }
@@ -265,7 +265,7 @@ impl ServerConfigBuilder {
 
     /// Choose whether SIGINT and SIGTERM stop the server
     #[must_use]
-    pub fn handle_signals(mut self, enable: bool) -> Self {
+    pub const fn handle_signals(mut self, enable: bool) -> Self {
         self.config.handle_signals = enable;
         self
     }
@@ -273,26 +273,26 @@ impl ServerConfigBuilder {
     /// Choose whether the client receives the cause of a failure of the server; see
     /// [`ServerConfig::expose_error_details`]
     #[must_use]
-    pub fn expose_error_details(mut self, enable: bool) -> Self {
+    pub const fn expose_error_details(mut self, enable: bool) -> Self {
         self.config.expose_error_details = enable;
         self
     }
 
     /// Choose what happens to a response that does not match its schema
     #[must_use]
-    pub fn response_validation(mut self, mode: ResponseValidationMode) -> Self {
+    pub const fn response_validation(mut self, mode: ResponseValidationMode) -> Self {
         self.config.response_validation = mode;
         self
     }
 
-    /// Set AsyncAPI HTTP endpoint configuration
+    /// Set `AsyncAPI` HTTP endpoint configuration
     #[must_use]
     pub fn asyncapi(mut self, asyncapi: Option<crate::asyncapi::AsyncApiConfig>) -> Self {
         self.config.asyncapi = asyncapi;
         self
     }
 
-    /// Register an AsyncAPI spec and enable the /asyncapi.json endpoint
+    /// Register an `AsyncAPI` spec and enable the /asyncapi.json endpoint
     #[must_use]
     pub fn with_asyncapi_spec(mut self, spec: serde_json::Value) -> Self {
         let config = crate::asyncapi::AsyncApiConfig {
@@ -304,7 +304,7 @@ impl ServerConfigBuilder {
         self
     }
 
-    /// Set OpenAPI documentation configuration
+    /// Set `OpenAPI` documentation configuration
     #[must_use]
     pub fn openapi(mut self, openapi: Option<crate::openapi::OpenApiConfig>) -> Self {
         self.config.openapi = openapi;
@@ -328,7 +328,7 @@ impl ServerConfigBuilder {
     /// Set background task executor configuration
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
-    pub fn background_tasks(mut self, config: BackgroundTaskConfig) -> Self {
+    pub const fn background_tasks(mut self, config: BackgroundTaskConfig) -> Self {
         self.config.background_tasks = config;
         self
     }

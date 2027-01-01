@@ -1,6 +1,6 @@
 //! WebSocket Chat Server Example
 //!
-//! Demonstrates WebSocket support in Spikard matching the AsyncAPI chat specification.
+//! Demonstrates WebSocket support in Spikard matching the `AsyncAPI` chat specification.
 //! Every client of this server gets the messages of all clients. There are three message types:
 //! - message: User sends a chat message
 //! - `userJoined`: User joins the chat
@@ -18,7 +18,7 @@ use tracing::{info, warn};
 /// Messages that wait for a slow client. The client misses the oldest ones after that.
 const ROOM_BUFFER: usize = 64;
 
-/// Chat message types matching AsyncAPI specification
+/// Chat message types matching `AsyncAPI` specification
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
 enum ChatMessage {

@@ -30,7 +30,7 @@ const GRAPHQL_WS_MAX_CONTROL_MESSAGES: usize = 32;
 // `Vec<serde_json::Value>`, which is not representable as a PHP constructor parameter, so the
 // PHP backend reads the field's initial value out of this impl instead. Removing the derive
 // fails `alef generate` for php outright.
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct GraphQLSubscriptionSnapshot {
     /// Operation id used for the subscription request.
     pub operation_id: String,
@@ -79,6 +79,10 @@ impl TestClient {
     ///
     /// Returns [`SnapshotError::Decompression`] when there is no Tokio runtime, the server cannot be created, or
     /// its lock is poisoned.
+    #[allow(
+        clippy::significant_drop_tightening,
+        reason = "the lock is held so that only one server is created"
+    )]
     pub fn http_server(&self) -> Result<Arc<TestServer>, SnapshotError> {
         let mut guard = self
             .http_server
@@ -99,7 +103,7 @@ impl TestClient {
             TestServer::builder()
                 .http_transport()
                 .try_build(self.router.clone())
-                .map_err(|e| SnapshotError::Decompression(format!("Failed to create test server: {}", e)))?,
+                .map_err(|e| SnapshotError::Decompression(format!("Failed to create test server: {e}")))?,
         );
         *guard = Some(Arc::clone(&server));
         Ok(server)
@@ -154,14 +158,14 @@ impl TestClient {
 
         if let Some((form_fields, files)) = multipart {
             let (body, boundary) = super::build_multipart_body(&form_fields, &files);
-            let content_type = format!("multipart/form-data; boundary={}", boundary);
+            let content_type = format!("multipart/form-data; boundary={boundary}");
             request = request.add_header("content-type", &content_type);
             request = request.bytes(Bytes::from(body));
         } else if let Some(form_fields) = form_data {
             let fields_value = serde_json::to_value(&form_fields)
-                .map_err(|e| SnapshotError::Decompression(format!("Failed to serialize form fields: {}", e)))?;
+                .map_err(|e| SnapshotError::Decompression(format!("Failed to serialize form fields: {e}")))?;
             let encoded = super::encode_urlencoded_body(&fields_value)
-                .map_err(|e| SnapshotError::Decompression(format!("Form encoding failed: {}", e)))?;
+                .map_err(|e| SnapshotError::Decompression(format!("Form encoding failed: {e}")))?;
             request = request.add_header("content-type", "application/x-www-form-urlencoded");
             request = request.bytes(Bytes::from(encoded));
         } else if let Some(json_value) = json {
@@ -508,9 +512,9 @@ fn add_headers(
 ) -> Result<axum_test::TestRequest, SnapshotError> {
     for (key, value) in headers {
         let header_name = HeaderName::from_bytes(key.as_bytes())
-            .map_err(|e| SnapshotError::InvalidHeader(format!("Invalid header name: {}", e)))?;
+            .map_err(|e| SnapshotError::InvalidHeader(format!("Invalid header name: {e}")))?;
         let header_value = HeaderValue::from_str(&value)
-            .map_err(|e| SnapshotError::InvalidHeader(format!("Invalid header value: {}", e)))?;
+            .map_err(|e| SnapshotError::InvalidHeader(format!("Invalid header value: {e}")))?;
         request = request.add_header(header_name, header_value);
     }
     Ok(request)
@@ -617,8 +621,7 @@ async fn wait_for_graphql_ack(websocket: &mut super::WebSocketConnection) -> Res
             }
             "connection_error" | "error" => {
                 return Err(SnapshotError::Decompression(format!(
-                    "GraphQL subscription rejected during init: {}",
-                    message
+                    "GraphQL subscription rejected during init: {message}"
                 )));
             }
             _ => {}
@@ -635,22 +638,20 @@ async fn receive_graphql_protocol_message(websocket: &mut super::WebSocketConnec
         match websocket.receive_message().await {
             super::WebSocketMessage::Text(text) => {
                 return serde_json::from_str::<Value>(&text).map_err(|e| {
-                    SnapshotError::Decompression(format!("Failed to parse GraphQL WebSocket message as JSON: {}", e))
+                    SnapshotError::Decompression(format!("Failed to parse GraphQL WebSocket message as JSON: {e}"))
                 });
             }
             super::WebSocketMessage::Binary(bytes) => {
                 return serde_json::from_slice::<Value>(&bytes).map_err(|e| {
                     SnapshotError::Decompression(format!(
-                        "Failed to parse GraphQL binary WebSocket message as JSON: {}",
-                        e
+                        "Failed to parse GraphQL binary WebSocket message as JSON: {e}"
                     ))
                 });
             }
             super::WebSocketMessage::Ping(_) | super::WebSocketMessage::Pong(_) => {}
             super::WebSocketMessage::Close { code, reason } => {
                 return Err(SnapshotError::Decompression(format!(
-                    "GraphQL WebSocket connection closed before response: code={} reason={:?}",
-                    code, reason
+                    "GraphQL WebSocket connection closed before response: code={code} reason={reason:?}"
                 )));
             }
         }
@@ -756,7 +757,7 @@ mod tests {
 
         let expected_fields = vec!["query", "variables", "operationName"];
         for field in expected_fields {
-            assert!(body.get(field).is_some(), "Missing field: {}", field);
+            assert!(body.get(field).is_some(), "Missing field: {field}");
         }
     }
 

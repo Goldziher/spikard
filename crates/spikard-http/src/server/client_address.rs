@@ -129,7 +129,7 @@ impl IpNetwork {
         })
     }
 
-    fn contains(self, address: IpAddr) -> bool {
+    const fn contains(self, address: IpAddr) -> bool {
         match (self, address) {
             (Self::V4 { network, mask }, IpAddr::V4(address)) => address.to_bits() & mask == network,
             (Self::V6 { network, mask }, IpAddr::V6(address)) => address.to_bits() & mask == network,

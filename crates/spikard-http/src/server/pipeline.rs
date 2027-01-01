@@ -91,7 +91,7 @@ impl RouteRuntime {
     }
 
     /// Whether a body that is declared as JSON is parsed before the hooks and the handler run.
-    pub(super) fn parses_json(&self) -> bool {
+    pub(super) const fn parses_json(&self) -> bool {
         self.route.expects_json_body
             || self.route.request_validator.is_some()
             || (self.capabilities.parsed_body && self.capabilities.static_response.is_none())
@@ -229,11 +229,10 @@ impl<T> Stream for ObservedStream<T> {
         let this = self.get_mut();
         let polled = this.span.in_scope(|| this.items.as_mut().poll_next(context));
         match &polled {
-            Poll::Pending => {}
             Poll::Ready(Some(Ok(_))) => this.sent += 1,
             Poll::Ready(Some(Err(_))) => this.end = EventsEnd::HandlerFailed,
             Poll::Ready(None) if this.end == EventsEnd::Dropped => this.end = EventsEnd::Completed,
-            Poll::Ready(None) => {}
+            Poll::Pending | Poll::Ready(None) => {}
         }
         polled
     }
@@ -539,7 +538,7 @@ pub mod testing {
     use std::pin::Pin;
 
     /// A policy without any setting.
-    pub(crate) fn policy() -> RoutePolicy {
+    pub fn policy() -> RoutePolicy {
         RoutePolicy {
             family: RouteFamily::User,
             public: false,
@@ -559,11 +558,11 @@ pub mod testing {
         }
     }
 
-    pub(crate) fn runtime(route: Route, handler: Arc<dyn Handler>) -> RouteRuntime {
+    pub fn runtime(route: Route, handler: Arc<dyn Handler>) -> RouteRuntime {
         runtime_with(route, handler, policy(), StepProbe::default())
     }
 
-    pub(crate) fn runtime_with(
+    pub fn runtime_with(
         route: Route,
         handler: Arc<dyn Handler>,
         policy: RoutePolicy,
@@ -581,7 +580,7 @@ pub mod testing {
 
     /// Answers with what it receives.
     #[derive(Default)]
-    pub(crate) struct Echo {
+    pub struct Echo {
         pub(crate) capabilities: HandlerCapabilities,
     }
 
@@ -866,6 +865,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
     async fn the_handler_gets_the_parameters_and_the_template_of_the_route() {
         let schema = json!({
             "type": "object",

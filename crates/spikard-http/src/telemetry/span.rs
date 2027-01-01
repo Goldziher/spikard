@@ -122,9 +122,6 @@ struct Title<'a> {
 impl fmt::Display for Title<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(self.method)?;
-        match self.route {
-            Some(route) => write!(formatter, " {route}"),
-            None => Ok(()),
-        }
+        self.route.map_or(Ok(()), |route| write!(formatter, " {route}"))
     }
 }

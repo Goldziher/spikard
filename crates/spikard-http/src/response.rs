@@ -12,6 +12,7 @@ use futures::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use spikard_core::{EventStream, HttpResponse, ResponseBody, SseEvent, StreamError};
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 /// HTTP Response with custom status code, headers, and content
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +59,10 @@ impl Response {
         clippy::too_many_arguments,
         reason = "public signature: one argument for each attribute of a cookie"
     )]
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "public signature: the cookie takes owned strings"
+    )]
     pub fn set_cookie(
         &mut self,
         key: String,
@@ -76,13 +81,13 @@ impl Response {
         );
 
         if let Some(age) = max_age {
-            cookie_value.push_str(&format!("; Max-Age={}", age));
+            let _ = write!(cookie_value, "; Max-Age={age}");
         }
         if let Some(d) = domain {
-            cookie_value.push_str(&format!("; Domain={}", encode_cookie_part(&d, b"")));
+            let _ = write!(cookie_value, "; Domain={}", encode_cookie_part(&d, b""));
         }
         if let Some(p) = path {
-            cookie_value.push_str(&format!("; Path={}", encode_cookie_part(&p, b"")));
+            let _ = write!(cookie_value, "; Path={}", encode_cookie_part(&p, b""));
         }
         if secure {
             cookie_value.push_str("; Secure");
@@ -91,7 +96,7 @@ impl Response {
             cookie_value.push_str("; HttpOnly");
         }
         if let Some(ss) = same_site {
-            cookie_value.push_str(&format!("; SameSite={}", encode_cookie_part(&ss, b"")));
+            let _ = write!(cookie_value, "; SameSite={}", encode_cookie_part(&ss, b""));
         }
 
         self.headers.retain(|name, _| !name.eq_ignore_ascii_case("set-cookie"));
@@ -106,7 +111,7 @@ fn encode_cookie_part(part: &str, also: &[u8]) -> String {
     let mut encoded = String::with_capacity(part.len());
     for byte in part.bytes() {
         if byte == b';' || !(b' '..=b'~').contains(&byte) || also.contains(&byte) {
-            encoded.push_str(&format!("%{byte:02X}"));
+            let _ = write!(encoded, "%{byte:02X}");
         } else {
             encoded.push(char::from(byte));
         }
@@ -674,7 +679,7 @@ mod tests {
                 Some(same_site.to_string()),
             );
             let cookie = response.headers.get("set-cookie").unwrap();
-            assert!(cookie.contains(&format!("SameSite={}", same_site)));
+            assert!(cookie.contains(&format!("SameSite={same_site}")));
         }
     }
 
@@ -803,7 +808,7 @@ mod tests {
             json!(0),
             json!(-1),
             json!(42),
-            json!(3.14),
+            json!(2.5),
             json!("string"),
             json!(""),
         ];
@@ -831,8 +836,8 @@ mod tests {
     #[test]
     fn response_header_with_empty_value() {
         let mut response = Response::new(None);
-        response.set_header("X-Empty".to_string(), "".to_string());
-        assert_eq!(response.headers.get("X-Empty"), Some(&"".to_string()));
+        response.set_header("X-Empty".to_string(), String::new());
+        assert_eq!(response.headers.get("X-Empty"), Some(&String::new()));
     }
 
     #[test]
@@ -865,16 +870,7 @@ mod tests {
     #[test]
     fn response_cookie_empty_value() {
         let mut response = Response::new(None);
-        response.set_cookie(
-            "empty".to_string(),
-            "".to_string(),
-            false,
-            false,
-            None,
-            None,
-            None,
-            None,
-        );
+        response.set_cookie("empty".to_string(), String::new(), false, false, None, None, None, None);
         let cookie = response.headers.get("set-cookie").unwrap();
         assert_eq!(cookie, "empty=");
     }
@@ -937,7 +933,7 @@ mod tests {
             None,
         );
         let cookie = response.headers.get("set-cookie").unwrap();
-        assert!(cookie.contains(&format!("long={}", long_value)));
+        assert!(cookie.contains(&format!("long={long_value}")));
     }
 
     #[test]
@@ -955,7 +951,7 @@ mod tests {
             None,
         );
         let cookie = response.headers.get("set-cookie").unwrap();
-        assert!(cookie.contains(&format!("Max-Age={}", max_age_value)));
+        assert!(cookie.contains(&format!("Max-Age={max_age_value}")));
     }
 
     #[test]
@@ -1028,7 +1024,7 @@ mod tests {
     #[test]
     fn response_debug_trait() {
         let response = Response::with_status(Some(json!({"test": "data"})), 200);
-        let debug_str = format!("{:?}", response);
+        let debug_str = format!("{response:?}");
         assert!(debug_str.contains("Response"));
         assert!(debug_str.contains("200"));
     }

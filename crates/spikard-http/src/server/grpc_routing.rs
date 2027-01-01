@@ -633,7 +633,7 @@ mod tests {
             })
         }
 
-        fn service_name(&self) -> &str {
+        fn service_name(&self) -> &'static str {
             "test.EchoService"
         }
     }
@@ -669,7 +669,7 @@ mod tests {
                 })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.MixedService"
             }
         }
@@ -681,7 +681,7 @@ mod tests {
                 Box::pin(async { Err(tonic::Status::unimplemented("Use server streaming")) })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.MixedService"
             }
 
@@ -905,8 +905,10 @@ mod tests {
         registry.register_service("test.EchoService", Arc::new(EchoHandler), RpcMode::Unary);
         let registry = Arc::new(registry);
 
-        let mut config = GrpcConfig::default();
-        config.max_message_size = 100;
+        let config = GrpcConfig {
+            max_message_size: 100,
+            ..GrpcConfig::default()
+        };
 
         let request = Request::builder()
             .uri("/test.EchoService/Echo")
@@ -924,8 +926,10 @@ mod tests {
         registry.register_service("test.EchoService", Arc::new(EchoHandler), RpcMode::Unary);
         let registry = Arc::new(registry);
 
-        let mut config = GrpcConfig::default();
-        config.max_message_size = 10;
+        let config = GrpcConfig {
+            max_message_size: 10,
+            ..GrpcConfig::default()
+        };
 
         let large_payload = vec![b'x'; 1000];
         let framed_payload = encode_grpc_message(Bytes::from(large_payload)).unwrap();
@@ -1001,7 +1005,7 @@ mod tests {
                 Box::pin(async { Err(tonic::Status::unimplemented("Use server streaming")) })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.StreamService"
             }
 
@@ -1059,7 +1063,7 @@ mod tests {
                 Box::pin(async { Err(tonic::Status::unimplemented("Use client streaming")) })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.ClientStreamService"
             }
 
@@ -1071,9 +1075,8 @@ mod tests {
                     assert!(request.metadata.get("x-request-id").is_some());
 
                     let mut first = None;
-                    while let Some(item) = request.message_stream.next().await {
+                    if let Some(item) = request.message_stream.next().await {
                         first = Some(item?);
-                        break;
                     }
 
                     let payload = first.unwrap_or_else(Bytes::new);
@@ -1127,7 +1130,7 @@ mod tests {
                 Box::pin(async { Err(tonic::Status::unimplemented("Use bidi streaming")) })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.BidiService"
             }
 
@@ -1187,7 +1190,7 @@ mod tests {
                 Box::pin(async { Err(tonic::Status::unimplemented("not used")) })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.BadClientStreamService"
             }
 
@@ -1236,7 +1239,7 @@ mod tests {
                 Box::pin(async { Err(tonic::Status::unimplemented("not used")) })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.BadClientStreamService"
             }
 
@@ -1285,7 +1288,7 @@ mod tests {
                 Box::pin(async { Err(tonic::Status::unimplemented("Use client streaming")) })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.CompressedClientStreamService"
             }
 
@@ -1353,7 +1356,7 @@ mod tests {
                 Box::pin(async { Err(tonic::Status::unimplemented("not used")) })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.DisabledCompressionService"
             }
 
@@ -1377,8 +1380,10 @@ mod tests {
             RpcMode::ClientStreaming,
         );
         let registry = Arc::new(registry);
-        let mut config = GrpcConfig::default();
-        config.enable_compression = false;
+        let config = GrpcConfig {
+            enable_compression: false,
+            ..GrpcConfig::default()
+        };
 
         let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
         encoder.write_all(b"hello").unwrap();

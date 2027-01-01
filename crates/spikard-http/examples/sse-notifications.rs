@@ -1,6 +1,6 @@
 //! SSE Notifications Server Example
 //!
-//! Demonstrates Server-Sent Events support in Spikard matching the AsyncAPI notifications specification.
+//! Demonstrates Server-Sent Events support in Spikard matching the `AsyncAPI` notifications specification.
 
 use chrono::Utc;
 use serde::Serialize;
@@ -9,7 +9,7 @@ use spikard_http::{RouterBuilder, Server, ServerConfig, SseContext, SseEvent, Ss
 use tokio::time::{Duration, sleep};
 use tracing::info;
 
-/// Notification event types matching AsyncAPI specification
+/// Notification event types matching `AsyncAPI` specification
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type")]
 enum Notification {
@@ -119,7 +119,7 @@ impl SseEventProducer for NotificationProducer {
                 .expect("the names have no line break")
                 .with_id(format!("event_{count}"))
                 .expect("the names have no line break")
-                .with_retry(Duration::from_millis(3000)),
+                .with_retry(Duration::from_secs(3)),
         )
     }
 

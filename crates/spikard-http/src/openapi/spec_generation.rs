@@ -1,11 +1,11 @@
-//! OpenAPI specification generation and assembly
+//! `OpenAPI` specification generation and assembly
 
 use crate::{OpenApiError, RouteMetadata};
 use utoipa::openapi::HttpMethod;
 use utoipa::openapi::security::SecurityScheme;
 use utoipa::openapi::{Components, Info, OpenApi, OpenApiBuilder, PathItem, Paths, RefOr, Response, Responses};
 
-/// Convert route to OpenAPI `PathItem`
+/// Convert route to `OpenAPI` `PathItem`
 fn route_to_path_item(route: &RouteMetadata) -> Result<PathItem, OpenApiError> {
     let operation = route_to_operation(route)?;
 
@@ -29,7 +29,7 @@ fn route_to_path_item(route: &RouteMetadata) -> Result<PathItem, OpenApiError> {
     Ok(path_item)
 }
 
-/// Convert route to OpenAPI Operation
+/// Convert route to `OpenAPI` Operation
 fn route_to_operation(route: &RouteMetadata) -> Result<utoipa::openapi::path::Operation, OpenApiError> {
     let mut operation = utoipa::openapi::path::Operation::new();
 
@@ -62,7 +62,7 @@ fn route_to_operation(route: &RouteMetadata) -> Result<utoipa::openapi::path::Op
     Ok(operation)
 }
 
-/// Assemble OpenAPI specification from routes with auto-detection of security schemes
+/// Assemble `OpenAPI` specification from routes with auto-detection of security schemes
 ///
 /// # Errors
 ///
@@ -417,7 +417,7 @@ mod tests {
 
         assert!(spec.components.is_some());
         let components = spec.components.unwrap();
-        assert!(components.security_schemes.get("bearerAuth").is_some());
+        assert!(components.security_schemes.contains_key("bearerAuth"));
 
         assert!(spec.security.is_some());
         let security_reqs = spec.security.unwrap();
@@ -441,7 +441,7 @@ mod tests {
 
         assert!(spec.components.is_some());
         let components = spec.components.unwrap();
-        assert!(components.security_schemes.get("apiKeyAuth").is_some());
+        assert!(components.security_schemes.contains_key("apiKeyAuth"));
 
         assert!(spec.security.is_some());
         let security_reqs = spec.security.unwrap();
@@ -467,8 +467,8 @@ mod tests {
 
         assert!(spec.components.is_some());
         let components = spec.components.unwrap();
-        assert!(components.security_schemes.get("bearerAuth").is_some());
-        assert!(components.security_schemes.get("apiKeyAuth").is_some());
+        assert!(components.security_schemes.contains_key("bearerAuth"));
+        assert!(components.security_schemes.contains_key("apiKeyAuth"));
     }
 
     #[test]
@@ -498,7 +498,7 @@ mod tests {
 
         assert!(spec.components.is_some());
         let components = spec.components.unwrap();
-        assert!(components.security_schemes.get("oauth2").is_some());
+        assert!(components.security_schemes.contains_key("oauth2"));
     }
 
     #[test]

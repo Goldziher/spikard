@@ -137,7 +137,7 @@ impl<F: SseProducerFactory> SseRoute<F> {
         self
     }
 
-    /// Check the events with the schemas that an AsyncAPI document declares for `channel`.
+    /// Check the events with the schemas that an `AsyncAPI` document declares for `channel`.
     ///
     /// # Errors
     ///

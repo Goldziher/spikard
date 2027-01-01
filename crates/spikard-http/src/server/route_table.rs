@@ -26,7 +26,7 @@ macro_rules! route_families {
             not(test),
             allow(dead_code, reason = "only a test names the families that have no entry in the table")
         )]
-        pub(crate) enum RouteFamily {
+        pub enum RouteFamily {
             $($(#[$doc])* $family,)+
         }
 
@@ -45,7 +45,7 @@ route_families! {
     StaticResponse,
     /// The JSON-RPC endpoint
     JsonRpc,
-    /// An OpenAPI, AsyncAPI or OpenRPC document, or a page that shows one
+    /// An `OpenAPI`, `AsyncAPI` or `OpenRPC` document, or a page that shows one
     Documentation,
     /// The liveness or the readiness endpoint, which every client reaches without credentials
     Health,
@@ -278,10 +278,9 @@ impl RouteTable {
 fn placeholder(template: &str, method: Option<&Method>, endpoint: &Endpoint) -> AxumRouter {
     let service = match endpoint {
         Endpoint::Upgrade(service) | Endpoint::Service(service) => service.clone(),
-        Endpoint::Handler(_) => match method.and_then(|method| MethodFilter::try_from(method.clone()).ok()) {
-            Some(filter) => on(filter, || async {}),
-            None => any(|| async {}),
-        },
+        Endpoint::Handler(_) => method
+            .and_then(|method| MethodFilter::try_from(method.clone()).ok())
+            .map_or_else(|| any(|| async {}), |filter| on(filter, || async {})),
     };
     AxumRouter::new().route(template, service)
 }
@@ -393,6 +392,7 @@ impl TemplateShape {
 
 #[cfg(test)]
 mod tests {
+    use super::super::layers::StepProbe;
     use super::super::policy::PolicyResolver;
     use super::*;
     use crate::ServerConfig;
@@ -431,7 +431,7 @@ mod tests {
             Arc::clone(&policy),
             None,
             &crate::MultipartConfig::default(),
-            Default::default(),
+            StepProbe::default(),
         );
         NewRoute {
             family: RouteFamily::User,
@@ -645,6 +645,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
     fn a_registered_path_loses_its_type_hints() {
         assert_eq!(template_of("/orders/{id:int}"), "/orders/{id}");
         assert_eq!(template_of("orders"), "/orders");

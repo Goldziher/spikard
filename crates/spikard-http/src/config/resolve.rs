@@ -15,7 +15,7 @@ const DEFAULT_STOP_ACCEPT_WINDOW_MS: u64 = 1_000;
 
 // ~keep hyper adds a timeout to the current instant and panics when the sum does not fit, so a longer one is cut to a
 // year.
-const LONGEST_TIMEOUT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
+const LONGEST_TIMEOUT: Duration = Duration::from_hours(365 * 24);
 
 /// The limits of a server. `None` means that there is no limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

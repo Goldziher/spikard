@@ -193,12 +193,14 @@ impl PolicyResolver {
     ///
     /// Returns [`BuildError::UnknownPublicRoute`] with the first entry that matched none.
     pub(crate) fn check_public_routes(&self) -> Result<(), BuildError> {
-        match self.public_routes.iter().find(|pattern| !pattern.matched) {
-            Some(unknown) => Err(BuildError::UnknownPublicRoute {
-                pattern: unknown.pattern.clone(),
-            }),
-            None => Ok(()),
-        }
+        self.public_routes
+            .iter()
+            .find(|pattern| !pattern.matched)
+            .map_or(Ok(()), |unknown| {
+                Err(BuildError::UnknownPublicRoute {
+                    pattern: unknown.pattern.clone(),
+                })
+            })
     }
 
     fn is_public(&mut self, paths: &[&str]) -> bool {
@@ -276,14 +278,16 @@ fn check_names(
     references: &[LifecycleHookRef],
     is_registered: impl Fn(&str) -> bool,
 ) -> Result<(), BuildError> {
-    match references.iter().find(|reference| !is_registered(&reference.name)) {
-        Some(unknown) => Err(BuildError::UnknownHook {
-            route: route.to_string(),
-            phase,
-            name: unknown.name.clone(),
-        }),
-        None => Ok(()),
-    }
+    references
+        .iter()
+        .find(|reference| !is_registered(&reference.name))
+        .map_or(Ok(()), |unknown| {
+            Err(BuildError::UnknownHook {
+                route: route.to_string(),
+                phase,
+                name: unknown.name.clone(),
+            })
+        })
 }
 
 struct MethodPolicy {
@@ -543,6 +547,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
     fn a_public_route_loses_the_credentials_of_the_server_only() {
         let config = ServerConfig {
             public_routes: vec![

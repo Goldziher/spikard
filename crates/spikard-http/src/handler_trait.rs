@@ -146,6 +146,7 @@ pub trait Handler: Send + Sync {
 #[cfg_attr(alef, alef(skip))]
 #[derive(Clone, Debug)]
 #[non_exhaustive]
+#[allow(clippy::struct_excessive_bools, reason = "public flags, independent of each other")]
 pub struct HandlerCapabilities {
     /// Whether the handler reads the headers. Without it a request keeps only `Content-Type`.
     pub headers: bool,
@@ -211,35 +212,35 @@ pub struct HandlerCapabilitiesBuilder {
 impl HandlerCapabilitiesBuilder {
     /// Set whether the handler reads the headers.
     #[must_use]
-    pub fn headers(mut self, headers: bool) -> Self {
+    pub const fn headers(mut self, headers: bool) -> Self {
         self.capabilities.headers = headers;
         self
     }
 
     /// Set whether the handler reads the cookies.
     #[must_use]
-    pub fn cookies(mut self, cookies: bool) -> Self {
+    pub const fn cookies(mut self, cookies: bool) -> Self {
         self.capabilities.cookies = cookies;
         self
     }
 
     /// Set whether the server parses a JSON body before the call.
     #[must_use]
-    pub fn parsed_body(mut self, parsed_body: bool) -> Self {
+    pub const fn parsed_body(mut self, parsed_body: bool) -> Self {
         self.capabilities.parsed_body = parsed_body;
         self
     }
 
     /// Set whether the server validates the parameters.
     #[must_use]
-    pub fn parameters_validated(mut self, parameters_validated: bool) -> Self {
+    pub const fn parameters_validated(mut self, parameters_validated: bool) -> Self {
         self.capabilities.parameters_validated = parameters_validated;
         self
     }
 
     /// Set whether the handler reads the claims of a JSON Web Token.
     #[must_use]
-    pub fn claims(mut self, claims: bool) -> Self {
+    pub const fn claims(mut self, claims: bool) -> Self {
         self.capabilities.claims = claims;
         self
     }
@@ -271,7 +272,7 @@ pub struct StaticResponseHandler {
 impl StaticResponseHandler {
     /// Create a new static response handler.
     #[must_use]
-    pub fn new(response: StaticResponse) -> Self {
+    pub const fn new(response: StaticResponse) -> Self {
         Self { response }
     }
 

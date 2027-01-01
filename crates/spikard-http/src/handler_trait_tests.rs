@@ -59,7 +59,7 @@ mod tests {
                     Ok(HttpResponse::text("OK"))
                 } else {
                     Err(crate::Error::BadRequest {
-                        detail: format!("Missing required parameter: {}", required),
+                        detail: format!("Missing required parameter: {required}"),
                     })
                 }
             })

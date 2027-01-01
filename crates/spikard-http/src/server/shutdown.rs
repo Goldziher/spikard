@@ -76,12 +76,14 @@ impl ServerHandle {
     /// [`ServerError::Background`] when background tasks were still running.
     pub async fn wait(&self) -> Result<(), Arc<ServerError>> {
         let mut outcome = self.outcome.clone();
-        match outcome.wait_for(Option::is_some).await {
-            Ok(ended) => (*ended).clone().unwrap_or(Ok(())),
-            Err(_) => Err(Arc::new(ServerError::Serve(io::Error::other(
-                "the task of the server ended before the server did",
-            )))),
-        }
+        outcome.wait_for(Option::is_some).await.map_or_else(
+            |_| {
+                Err(Arc::new(ServerError::Serve(io::Error::other(
+                    "the task of the server ended before the server did",
+                ))))
+            },
+            |ended| (*ended).clone().unwrap_or(Ok(())),
+        )
     }
 
     /// [`stop`](Self::stop) the server and [`wait`](Self::wait) until it has ended.

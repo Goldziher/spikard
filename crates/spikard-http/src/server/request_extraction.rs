@@ -148,7 +148,7 @@ mod tests {
         );
 
         let result = extract_cookies(&headers);
-        assert!(result.len() >= 1);
+        assert!(!result.is_empty());
     }
 
     #[test]

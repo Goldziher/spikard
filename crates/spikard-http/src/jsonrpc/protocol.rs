@@ -21,7 +21,7 @@ const MAX_METHOD_NAME_LENGTH: usize = 255;
 
 /// Validates a JSON-RPC method name for security and correctness
 ///
-/// This function prevents DoS attacks through method name validation by enforcing:
+/// This function prevents `DoS` attacks through method name validation by enforcing:
 /// - Maximum length of 255 characters to prevent resource exhaustion
 /// - Only allowed characters: alphanumeric (a-z, A-Z, 0-9), dot (.), underscore (_), hyphen (-)
 /// - No control characters (0x00-0x1F, 0x7F) to prevent injection attacks
@@ -157,7 +157,7 @@ impl JsonRpcRequest {
     /// assert!(notif.is_notification());
     /// ```
     #[must_use]
-    pub fn is_notification(&self) -> bool {
+    pub const fn is_notification(&self) -> bool {
         self.id.is_none()
     }
 }
@@ -695,7 +695,7 @@ mod tests {
     fn test_notification_serialization() {
         let notif = JsonRpcRequest::new("notify", Some(json!({})), None);
         let json = serde_json::to_value(&notif).unwrap();
-        assert!(!json.get("id").is_some() || json["id"].is_null());
+        assert!(json.get("id").is_none() || json["id"].is_null());
     }
 
     #[test]
