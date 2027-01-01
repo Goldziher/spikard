@@ -281,6 +281,9 @@ jobs:
           target: ${{ matrix.rust_target || matrix.target }}
           cache-key-prefix: publish-node-${{ matrix.target }}
           configure-musl-cc: ${{ !endsWith(matrix.target, '-musl') }}
+          # ~keep sccache passes -fdiagnostics-color=always to the compiler, and the GCC of napi's x86_64 cross
+          # ~keep toolchain does not know that option, so the C and assembly sources of dependencies fail to compile.
+          use-sccache: ${{ matrix.target != 'x86_64-unknown-linux-gnu' }}
       - name: Setup Zig for the musl targets
         if: endsWith(matrix.target, '-musl')
         uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -505,6 +508,11 @@ jobs:
       - name: Build the extension
         if: runner.os == 'macOS'
         run: sh scripts/ci/release/build_ruby_extension.sh dist/ext
+      # ~keep The first MSYS2 login shell prints its setup messages to stdout. Without this step they end up in the
+      # ~keep directory name that the action below reads from `cygpath`, and `cd` fails.
+      - name: Initialise MSYS2
+        if: runner.os == 'Windows'
+        run: ridk exec bash -lc "true"
       # ~keep Windows needs the MSYS2 and GNU Rust toolchains this action installs. It leaves the extension in lib/.
       - uses: xberg-io/actions/build-ruby-gem@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         if: runner.os == 'Windows'
