@@ -3081,7 +3081,6 @@ dependencies = [
  "spikard-graphql",
  "spikard-http",
  "thiserror",
- "tracing",
 ]
 
 [[package]]
