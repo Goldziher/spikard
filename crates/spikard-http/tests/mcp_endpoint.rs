@@ -6,8 +6,9 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use spikard_http::mcp::PROTOCOL_REVISION;
 use spikard_http::{
-    ApiKeyConfig, Handler, HandlerResult, HookOutcome, HttpResponse, LifecycleHooks, McpConfig, RequestData, Route,
-    RouteMetadata, RouterBuilder, SchemaRegistry, ServerConfig, ToolInfo, request_hook,
+    ApiKeyConfig, Handler, HandlerResult, HookOutcome, HttpResponse, LifecycleHooks, McpConfig, RequestData,
+    ResponseBody, Route, RouteMetadata, RouterBuilder, SchemaRegistry, ServerConfig, ToolInfo, request_hook,
+    response_hook,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -90,6 +91,10 @@ fn app_of(mcp: Option<McpConfig>, routes: Vec<RouteMetadata>) -> App {
         lifecycle_hooks: Some(Arc::new(LifecycleHooks::builder().pre_handler(hook).build())),
         ..ServerConfig::default()
     };
+    build(config, routes, calls, hooked)
+}
+
+fn build(config: ServerConfig, routes: Vec<RouteMetadata>, calls: Arc<AtomicUsize>, hooked: Arc<AtomicUsize>) -> App {
     let registry = SchemaRegistry::new();
     let mut builder = RouterBuilder::new(config);
     for metadata in routes {
@@ -341,4 +346,144 @@ async fn a_page_of_another_origin_is_refused() {
     let (status, _) = send(&app(), request).await;
 
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+/// A tool whose route has `response_schema`. `replacement` is what an `on_response` hook puts in the place of the answer
+/// of the handler.
+fn app_with_output(response_schema: Value, replacement: Option<fn() -> HttpResponse>) -> App {
+    let mut hooks = LifecycleHooks::builder();
+    if let Some(replacement) = replacement {
+        hooks = hooks.on_response(response_hook("replace", move |response| {
+            // The answer of the endpoint passes the hooks too, as a stream. ~keep
+            let of_handler = matches!(response.body(), ResponseBody::Json(_));
+            let answer = if of_handler { replacement() } else { response };
+            async move { Ok(answer) }
+        }));
+    }
+    let config = ServerConfig {
+        mcp: Some(McpConfig::default()),
+        lifecycle_hooks: Some(Arc::new(hooks.build())),
+        ..ServerConfig::default()
+    };
+    let route = RouteMetadata {
+        response_schema: Some(response_schema),
+        ..metadata("GET", "/report", Some("report"))
+    };
+    build(config, vec![route], Arc::default(), Arc::default())
+}
+
+fn assert_refused_output(result: &Value) {
+    assert_eq!(result["isError"], true, "{result}");
+    assert_eq!(
+        result["structuredContent"]["code"], "response_validation_failed",
+        "{result}"
+    );
+}
+
+type Replacement = fn() -> HttpResponse;
+
+#[tokio::test]
+async fn a_result_has_to_match_the_output_schema() {
+    let object = json!({"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}});
+    let array = json!({"type": "array", "items": {"type": "integer"}});
+
+    // The handler answers with `params` and `body`, so it has no `name` and it is not an array. ~keep
+    for schema in [object.clone(), array.clone()] {
+        let refused = call(&app_with_output(schema, None), "report", json!({})).await;
+        assert_refused_output(&refused);
+    }
+
+    let cases: [(Value, Replacement, Value); 2] = [
+        (
+            object.clone(),
+            || HttpResponse::json(json!({"name": "Ada"})),
+            json!({"name": "Ada"}),
+        ),
+        (array, || HttpResponse::json(json!([1])), json!({"result": [1]})),
+    ];
+    for (schema, replacement, expected) in cases {
+        let app = app_with_output(schema, Some(replacement));
+        let called = call(&app, "report", json!({})).await;
+        assert_eq!(called["isError"], false, "{called}");
+        assert_eq!(called["structuredContent"], expected, "{called}");
+    }
+
+    let replacements: [Replacement; 3] = [
+        || HttpResponse::json(json!({"name": 7})),
+        || HttpResponse::new(StatusCode::NO_CONTENT),
+        || HttpResponse::text("Ada"),
+    ];
+    for replacement in replacements {
+        let app = app_with_output(object.clone(), Some(replacement));
+        let refused = call(&app, "report", json!({})).await;
+        assert_refused_output(&refused);
+    }
+}
+
+#[tokio::test]
+async fn only_a_valid_notification_is_accepted_without_an_answer() {
+    let app = app();
+    let post = |body: Value| {
+        Request::post("/mcp")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("a valid request")
+    };
+
+    let notification = json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {}});
+    let (status, _) = send(&app, post(notification)).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+
+    for malformed in [
+        json!({"jsonrpc": "2.0"}),
+        json!({"jsonrpc": "2.0", "method": 17}),
+        json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": 17}),
+    ] {
+        let (status, answer) = send(&app, post(malformed)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+        assert_eq!(answer["error"]["code"], -32600, "{answer}");
+        assert_eq!(answer["id"], Value::Null, "{answer}");
+    }
+}
+
+/// The key set is never sent, so the authentication of the route does not end before its timeout.
+#[cfg(feature = "jwks")]
+#[tokio::test]
+async fn the_timeout_of_a_route_covers_the_authentication_of_wrong_arguments() {
+    use spikard_http::{JwtAlgorithm, JwtConfig, JwtKeySource};
+
+    // `{"alg":"ES256","kid":"key-1"}` with empty claims: enough to make the server ask for the key. ~keep
+    const TOKEN: &str = "eyJhbGciOiJFUzI1NiIsImtpZCI6ImtleS0xIn0.e30.c2ln";
+
+    let keys = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+    let url = format!("http://{}/keys", keys.local_addr().expect("the address"));
+    let route = RouteMetadata {
+        jwt_auth: Some(JwtConfig {
+            key: Some(JwtKeySource::Jwks {
+                url,
+                cache_ttl_ms: None,
+                min_refresh_interval_ms: None,
+            }),
+            algorithm: JwtAlgorithm::Es256,
+            ..JwtConfig::default()
+        }),
+        request_timeout_secs: Some(1),
+        ..metadata("GET", "/slow", Some("slow"))
+    };
+    let app = app_of(Some(McpConfig::default()), vec![route]);
+    let mut request = rpc(
+        PROTOCOL_REVISION,
+        "tools/call",
+        json!({"name": "slow", "arguments": {"unknown": 1}}),
+    );
+    let token = format!("Bearer {TOKEN}").parse().expect("a header value");
+    request.headers_mut().insert("authorization", token);
+
+    let (_, answer) = send(&app, request).await;
+    drop(keys);
+
+    assert_eq!(
+        answer["result"]["structuredContent"]["code"], "request_timeout",
+        "{answer}"
+    );
 }

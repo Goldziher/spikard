@@ -14,13 +14,13 @@
 
 use super::call::{self, ToolRoute};
 use super::{McpConfig, PROTOCOL_REVISION};
-use crate::ApiKeyConfig;
 use crate::error::{BuildError, Error};
 use crate::middleware::read_within_limit;
 use crate::server::layers::{LayerState, StepProbe};
 use crate::server::origin::OriginPolicy;
 use crate::server::route_table::{Endpoint, RouteTable};
 use crate::server::stack::call_stack;
+use crate::{ApiKeyConfig, SchemaValidator};
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::CONTENT_TYPE;
@@ -104,7 +104,8 @@ impl McpServer {
     ///
     /// # Errors
     ///
-    /// Returns [`BuildError::Tool`] for a route that cannot be its tool, and for two tools of one name.
+    /// Returns [`BuildError::Tool`] for a route that cannot be its tool, and for two tools of one name, and
+    /// [`BuildError::InvalidSchema`] for an output schema that cannot be compiled.
     pub(crate) fn from_table(
         table: &RouteTable,
         config: &McpConfig,
@@ -122,25 +123,34 @@ impl McpServer {
         }
         tool_definitions(found.iter().map(|(tool, _)| tool))?;
 
-        let tools = found
-            .into_iter()
-            .map(|(tool, runtime)| {
-                let credential_query = server_api_key
-                    .into_iter()
-                    .chain(runtime.route.api_key_auth.as_ref())
-                    .filter_map(|config| config.query_parameter.clone())
-                    .collect();
-                let name = tool.definition().name.clone();
-                (
-                    name,
-                    ToolRoute {
-                        tool,
-                        runtime,
-                        credential_query,
-                    },
-                )
-            })
-            .collect();
+        let mut tools = BTreeMap::new();
+        for (tool, runtime) in found {
+            let credential_query = server_api_key
+                .into_iter()
+                .chain(runtime.route.api_key_auth.as_ref())
+                .filter_map(|config| config.query_parameter.clone())
+                .collect();
+            let output = tool
+                .definition()
+                .output_schema
+                .clone()
+                .map(SchemaValidator::new)
+                .transpose()
+                .map_err(|error| BuildError::InvalidSchema {
+                    route: format!("{} {}", runtime.route.method, runtime.route.path),
+                    reason: error.to_string(),
+                })?;
+            let name = tool.definition().name.clone();
+            tools.insert(
+                name,
+                ToolRoute {
+                    tool,
+                    runtime,
+                    output,
+                    credential_query,
+                },
+            );
+        }
         Ok(Self {
             info: json!({ "name": config.server_name, "version": config.server_version }),
             tools,
@@ -199,7 +209,11 @@ impl Service {
         let outcome = match parse(&body) {
             Ok(mut message) => match message.remove("id") {
                 // ~keep A notification gets no answer, and this server has nothing to do for one.
-                None => return Ok(StatusCode::ACCEPTED.into_response()),
+                None if is_notification(&message) => return Ok(StatusCode::ACCEPTED.into_response()),
+                None => Err(Refusal::bad_request(
+                    INVALID_REQUEST,
+                    "The body is not a request or a notification",
+                )),
                 Some(value) if value.is_string() || value.is_i64() || value.is_u64() => {
                     id = value;
                     self.dispatch(&parts, message).await
@@ -309,6 +323,11 @@ fn parse(body: &[u8]) -> Result<Map<String, Value>, Refusal> {
         )),
         Err(_) => Err(Refusal::bad_request(PARSE_ERROR, "Parse error")),
     }
+}
+
+/// Whether a message without an `id` is a notification: it has a method, and its `params` are an object if it has them.
+fn is_notification(message: &Map<String, Value>) -> bool {
+    message.get("method").is_some_and(Value::is_string) && message.get("params").is_none_or(Value::is_object)
 }
 
 /// Check the revision that a request names, and that its headers repeat what its body says.

@@ -4,7 +4,7 @@ use crate::auth::Claims;
 use crate::error::Error;
 use crate::server::layers::{FailureReport, SelectedPolicy, Step, StepProbe, auth, rate_limit};
 use crate::server::pipeline::RouteRuntime;
-use crate::{ProblemFieldError, RequestData};
+use crate::{ProblemFieldError, RequestData, SchemaValidator};
 use axum::body::{Body, HttpBody};
 use axum::extract::{MatchedPath, Request};
 use axum::http::header::{ACCEPT, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, RETRY_AFTER, TRANSFER_ENCODING};
@@ -25,6 +25,8 @@ const CARRIER_HEADERS: [&str; 4] = ["mcp-protocol-version", "mcp-method", "mcp-n
 pub(super) struct ToolRoute {
     pub(super) tool: RouteTool,
     pub(super) runtime: Arc<RouteRuntime>,
+    /// The output schema of the tool, compiled. `None` if the tool has none
+    pub(super) output: Option<SchemaValidator>,
     /// The query parameters that carry an API key, which a call takes over from the request to the endpoint
     pub(super) credential_query: Vec<String>,
 }
@@ -48,12 +50,18 @@ pub(super) async fn call(
             error.into_axum()
         });
     // ~keep The answer of the endpoint is a 200, which does not show a failure of the server.
-    if response.status().is_server_error()
-        && let Some(report) = carrier.extensions.get::<FailureReport>()
-    {
-        report.mark_failed();
+    let mark_failed = || {
+        if let Some(report) = carrier.extensions.get::<FailureReport>() {
+            report.mark_failed();
+        }
+    };
+    if response.status().is_server_error() {
+        mark_failed();
     }
-    result_of(&route.tool, response).await
+    result_of(route, response).await.unwrap_or_else(|error| {
+        mark_failed();
+        refusal_of(&error)
+    })
 }
 
 /// The response that the route gives to the call.
@@ -74,22 +82,21 @@ async fn run(
         .tool
         .map_arguments(arguments)
         .and_then(|mapped| request_for(route, carrier, mapped));
-    let mut request = match built {
-        Ok(request) => request,
-        Err(errors) => {
+
+    let answer = async move {
+        match built {
+            Ok(mut request) => {
+                request.extensions_mut().insert(SelectedPolicy(Arc::clone(policy)));
+                match pipeline.clone().oneshot(request).await {
+                    Ok(response) => response,
+                    Err(never) => match never {},
+                }
+            }
             // ~keep Only a caller that the route admits learns what is wrong with the arguments.
-            return match auth::authenticate(policy, &carrier.headers, &carrier.uri).await {
+            Err(errors) => match auth::authenticate(policy, &carrier.headers, &carrier.uri).await {
                 Ok(_) => Error::Validation { errors }.into_axum(),
                 Err(error) => error.into_axum(),
-            };
-        }
-    };
-    request.extensions_mut().insert(SelectedPolicy(Arc::clone(policy)));
-
-    let answer = async {
-        match pipeline.clone().oneshot(request).await {
-            Ok(response) => response,
-            Err(never) => match never {},
+            },
         }
     };
     match policy.timeout {
@@ -204,23 +211,30 @@ fn invalid(part: &str, name: &str, message: &str) -> ProblemFieldError {
 
 /// The result of a tool for the response of its route.
 ///
-/// A 4xx or 5xx is an error of the tool, whose structured content is the problem document.
-async fn result_of(tool: &RouteTool, response: Response) -> Value {
+/// A 4xx or 5xx is an error of the tool. Its structured content is the body if that is a JSON object, such as a problem
+/// document.
+///
+/// # Errors
+///
+/// Returns [`Error::ResponseValidation`] if the tool has an output schema and a successful response has no structured
+/// content that matches it. This does not depend on `ServerConfig::response_validation`, and it also checks what an
+/// `on_response` hook changed.
+async fn result_of(route: &ToolRoute, response: Response) -> Result<Value, Error> {
     let status = response.status();
     // ~keep A body of unknown size is a stream, which can be endless.
     if !response.body().is_end_stream() && response.body().size_hint().exact().is_none() {
-        return failure("A tool cannot answer with a stream");
+        return Ok(failure("A tool cannot answer with a stream"));
     }
     let retry_after = retry_after(response.headers());
     let bytes = match axum::body::to_bytes(response.into_body(), usize::MAX).await {
         Ok(bytes) => bytes,
         Err(error) => {
             tracing::error!(%error, "the response of a tool call could not be read");
-            return failure("The response could not be read");
+            return Ok(failure("The response could not be read"));
         }
     };
     let Ok(text) = std::str::from_utf8(&bytes) else {
-        return failure("A tool cannot answer with binary data");
+        return Ok(failure("A tool cannot answer with binary data"));
     };
     let mut body: Option<Value> = serde_json::from_str(text).ok();
     let mut content = Vec::new();
@@ -229,8 +243,15 @@ async fn result_of(tool: &RouteTool, response: Response) -> Value {
     }
 
     let is_error = status.is_client_error() || status.is_server_error();
-    if !is_error && tool.definition().output_schema.is_some() {
-        body = body.map(|body| tool.wrap_output(body));
+    if !is_error && let Some(schema) = &route.output {
+        body = body.map(|body| route.tool.wrap_output(body));
+        let errors = body.as_ref().map_or_else(
+            || vec![invalid("response", "body", "The response has no JSON body")],
+            |body| schema.failures_as_written(body),
+        );
+        if !errors.is_empty() {
+            return Err(Error::ResponseValidation { errors });
+        }
     }
     let mut result = json!({ "content": content, "isError": is_error });
     if let Some(mut body) = body.filter(Value::is_object) {
@@ -238,6 +259,20 @@ async fn result_of(tool: &RouteTool, response: Response) -> Value {
             body["retry_after"] = Value::from(seconds);
         }
         result["structuredContent"] = body;
+    }
+    Ok(result)
+}
+
+/// The result of a tool for an error that the endpoint finds after the route has answered.
+fn refusal_of(error: &Error) -> Value {
+    error.log_failure();
+    let problem = error.to_problem().to_json().unwrap_or_else(|serialization| {
+        tracing::error!(error = %serialization, "failed to serialize a problem document");
+        error.code().as_str().to_string()
+    });
+    let mut result = failure(&problem);
+    if let Ok(document) = serde_json::from_str::<Value>(&problem) {
+        result["structuredContent"] = document;
     }
     result
 }

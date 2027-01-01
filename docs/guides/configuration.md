@@ -207,17 +207,23 @@ not a tool. A route that cannot be a tool, or two tools of one name, stop the se
 
 The endpoint speaks revision `2026-07-28` over streamable HTTP: `server/discover`, `tools/list`, sorted by name with 50
 tools a page, and `tools/call`. It has no `initialize` handshake, no sessions and no batches. It refuses a request
-whose `Origin` header is not the origin of the server.
-The `Origin` check compares with the `Host` of the request, so it does not protect against DNS rebinding. Set
-`api_key_auth` or `jwt_auth`, also on a server that listens only on localhost.
+whose `Origin` header names another host or port than the `Host` of the request.
+This is not a full same-origin check: it does not compare the scheme, so a page served over `http` passes for a server
+reached over `https` on the same host and port. It also does not protect against DNS rebinding. Set `api_key_auth` or
+`jwt_auth`, also on a server that listens only on localhost.
 
 The endpoint is a route, so the server settings apply to a request to it, such as `jwt_auth`, `api_key_auth` and
 `rate_limit`. A `tools/call` then runs through the rate limit, the lifecycle hooks, the authentication and
 authorization, the body limit, the timeout and the validation of the route of the tool, with the headers of the request
 to the endpoint. The token of that request pays for the call if both have the same rate limit.
 
-A call that the route answers with a 4xx or 5xx is a result with `isError: true`, whose `structuredContent` is the
-problem document. A route that answers with a stream or with binary data cannot be used as a tool.
+A call that the route answers with a 4xx or 5xx is a result with `isError: true`. Its `structuredContent` is the body
+if that is a JSON object, such as the problem document of an error from the server. A text body, for example from a
+handler, is only in `content`. A route that answers with a stream or with binary data cannot be used as a tool.
+
+For a route with a response schema, the endpoint checks every successful result against the output schema of the tool,
+whatever `response_validation` says and after the `on_response` hooks. A result that does not match, or that has no JSON
+body, is a result with `isError: true` and the problem `response_validation_failed`.
 
 ## Request spans
 
