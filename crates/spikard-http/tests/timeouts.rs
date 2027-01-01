@@ -12,10 +12,11 @@ use axum_test::{TestServer, TestServerConfig, TestWebSocket, Transport, WsMessag
 use bytes::Bytes;
 use futures::StreamExt;
 use serde_json::{Value, json};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
     ByteStream, Error, EventStream, Handler, HandlerResult, HttpResponse, RequestData, ResponseBody, Route,
-    RouteMetadata, RouterBuilder, Server, ServerConfig, ServerHandle, SseContext, SseEvent, SseEventProducer, SseRoute,
-    StreamError, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
+    RouteMetadata, Server, ServerConfig, ServerHandle, SseContext, SseEvent, SseEventProducer, SseRoute, StreamError,
+    WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::future::{Future, pending};
 use std::pin::Pin;

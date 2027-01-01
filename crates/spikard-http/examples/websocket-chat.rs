@@ -9,9 +9,10 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    CloseReason, Error, RouterBuilder, Server, ServerConfig, WebSocketContext, WebSocketHandler, WebSocketPayload,
-    WebSocketRoute, WebSocketSender,
+    CloseReason, Error, Server, ServerConfig, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute,
+    WebSocketSender,
 };
 use tokio::sync::broadcast;
 use tracing::{info, warn};

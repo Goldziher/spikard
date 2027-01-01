@@ -7,7 +7,7 @@ use http_body_util::BodyExt;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use serde_json::json;
 use spikard_core::router::JsonRpcMethodInfo;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, Claims, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JwtConfig, Method, RequestData, Route,
     ServerConfig,

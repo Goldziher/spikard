@@ -10,7 +10,7 @@ use axum::http::{Request, StatusCode};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use spikard_core::type_hints::auto_generate_parameter_schema;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, ServerConfig,
 };

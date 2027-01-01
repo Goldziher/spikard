@@ -8,6 +8,8 @@ No page types one of these values. It names a variable instead, and the docs bui
     {{ runtimes.<name> }}   the language versions supported, from the bindings in platforms.toml
     {{ minimum.<name> }}    the oldest version of a language or its host, from the manifest that enforces it
     {{ tier.<number> }}     the bindings of a tier, from the `tier` of each README language in alef.toml
+    {{ published.<name> }}  the version a binding publishes, which its tier decides (scripts/ci/release/tier_versions.py)
+    {{ requirement.elixir }} the Mix requirement that resolves the published version of the Elixir package
 
 platforms.toml is the file the release workflow builds and publishes from. No manifest of the Elixir package states an
 Erlang/OTP version, so `languages.elixir.otp` in platforms.toml does. `problems` reports each value that a second file
@@ -19,11 +21,14 @@ The code of an example region is published as it is: braces in it are code, not 
 from __future__ import annotations
 
 import re
+import sys
 import tomllib
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-if TYPE_CHECKING:
-    from pathlib import Path
+# The rule for the version a binding publishes has one definition, which the release uses. ~keep
+sys.path.append(str(Path(__file__).resolve().parents[1] / "release"))
+
+import tier_versions
 
 CARGO = "Cargo.toml"
 PLATFORMS = "platforms.toml"
@@ -187,7 +192,26 @@ def load(root: Path) -> dict[str, str]:
     tiers = language_tiers(root)
     for tier in sorted(set(tiers.values())):
         facts[f"tier.{tier}"] = ", ".join(LABELS[name] for name, value in tiers.items() if value == tier)
-    return facts
+    return facts | published(root, facts, tiers)
+
+
+def published(root: Path, facts: dict[str, str], tiers: dict[str, int]) -> dict[str, str]:
+    """The version that an install command of each binding names."""
+    version = facts["version"]
+    tagged = tag_versioned(root)
+    try:
+        versions = {
+            language: version if language in tagged else tier_versions.tier_version(version, tier)
+            for language, tier in tiers.items()
+        }
+    except tier_versions.TierError as error:
+        raise FactError(f"{CARGO}: {error}") from error
+    found = {f"published.{README_LANGUAGES.get(language, language)}": value for language, value in versions.items()}
+    if "elixir" in versions:
+        # A requirement on two numbers does not match a pre-release. ~keep
+        elixir = versions["elixir"]
+        found["requirement.elixir"] = f"~> {elixir if '-' in elixir else facts['version_minor']}"
+    return found
 
 
 def problems(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:

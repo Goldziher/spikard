@@ -6,7 +6,8 @@
 //! ```
 //! use serde_json::json;
 //! use spikard_http::sse::{SseContext, SseEvent, SseEventProducer, SseRoute};
-//! use spikard_http::{RouterBuilder, ServerConfig};
+//! use spikard_http::__private::RouterBuilder;
+//! use spikard_http::ServerConfig;
 //!
 //! struct Countdown(u32);
 //!
@@ -100,6 +101,7 @@ where
 
 /// A route that sends server-sent events: a path, the factory of its producers, and its settings.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct SseRoute<F> {
     path: String,
     factory: F,
@@ -113,7 +115,7 @@ struct RouteOptions {
 }
 
 impl<F: SseProducerFactory> SseRoute<F> {
-    /// Describe a route. [`RouterBuilder::build`](crate::RouterBuilder::build) checks the path.
+    /// Describe a route. The build of the application checks the path.
     #[must_use]
     pub fn new(path: impl Into<String>, factory: F) -> Self {
         Self {

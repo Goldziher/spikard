@@ -99,6 +99,17 @@ const PHP_EDITS: &[Edit] = &[
         "_ => unreachable!(\"unrecognised tag for flat enum, not constructible from PHP\"),",
         "_ => UnrecognisedTag::from_tag(&val.type_tag),",
     ),
+    // alef panics on an integer that the core type cannot hold, mostly in `From` impls, which cannot
+    // fail. The conversion records the message and `__alef_catch_panic` returns it as the exception.
+    sometimes("|_| panic!(", "|_| alef_out_of_range("),
+    always(
+        "std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))",
+        "std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| alef_check_ranges(body)))",
+    ),
+    sometimes(
+        ".unwrap_or_else(|e| panic!(\"invalid `method`: {e}\"))",
+        ".map_err(|e| PhpException::from_message(format!(\"invalid `method`: {e}\")))?",
+    ),
     always(
         "pub security_schemes: HashMap<String, SecuritySchemeInfo>,",
         "#[serde(deserialize_with = \"deserialize_security_schemes\")]\n    \
@@ -116,6 +127,28 @@ const PHP_EDITS: &[Edit] = &[
 /// `SecuritySchemeInfo::from_json` rejects an unknown tag, but a scheme nested in an `OpenApiConfig` is
 /// parsed by serde, which accepts any.
 const PHP_ITEMS: &str = r#"
+std::thread_local! {
+    /// The first integer that a conversion on this thread could not hold.
+    static ALEF_RANGE_ERROR: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+
+/// Record that an integer does not fit. The value returned is only a placeholder, because
+/// `alef_check_ranges` discards the result that holds it.
+fn alef_out_of_range<T: Default>(message: &'static str) -> T {
+    ALEF_RANGE_ERROR.set(ALEF_RANGE_ERROR.get().or(Some(message)));
+    T::default()
+}
+
+/// Run a method body and replace its result by an exception when a conversion in it did not fit.
+fn alef_check_ranges<T>(body: impl FnOnce() -> PhpResult<T>) -> PhpResult<T> {
+    ALEF_RANGE_ERROR.set(None);
+    let result = body();
+    match ALEF_RANGE_ERROR.take() {
+        Some(message) => Err(PhpException::from_message(message.to_owned())),
+        None => result,
+    }
+}
+
 /// Parse security schemes and reject a type that the core does not have.
 fn deserialize_security_schemes<'de, D>(
     deserializer: D,
@@ -284,6 +317,10 @@ pub fn remove_from_node(files: &mut [GeneratedFile]) -> Result<()> {
 pub fn remove_from_php(files: &mut [GeneratedFile]) -> Result<()> {
     let library = source(files, Path::new(PHP_LIB))?;
     apply(library, PHP_EDITS)?;
+    ensure!(
+        !library.content.contains("panic!("),
+        "{PHP_LIB}: a panic has no rewrite; check whether an alef template changed"
+    );
     ensure!(
         !library.content.contains("WORKER_RUNTIME.block_on("),
         "{PHP_LIB}: an async method ignores the error of WORKER_RUNTIME.block_on"
@@ -537,6 +574,11 @@ impl AlefPhpRuntime {
             _ => unreachable!("unrecognised tag for flat enum, not constructible from PHP"),
         }
                     .unwrap_or_else(|_| ::std::unreachable!("a module with literal name and version always builds"));
+            max_queue_size: usize::try_from(val.max_queue_size)
+                .unwrap_or_else(|_| panic!("`max_queue_size` is outside the valid usize range")),
+                        serde_json::from_str(&method).unwrap_or_else(|e| panic!("invalid `method`: {e}")),
+fn __alef_catch_panic<T>(body: impl FnOnce() -> PhpResult<T>) -> PhpResult<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or_else(|payload| {
 "#;
 
     #[test]
@@ -583,6 +625,27 @@ impl AlefPhpRuntime {
             });
             assert_eq!(implementations.count(), 1, "{name}");
         }
+    }
+
+    #[test]
+    fn php_throws_for_an_integer_out_of_range() {
+        let mut files = [file(PHP_LIB, PHP_SOURCE)];
+        remove_from_php(&mut files).unwrap();
+
+        let content = &files[0].content;
+        assert!(content.contains(
+            ".unwrap_or_else(|_| alef_out_of_range(\"`max_queue_size` is outside the valid usize range\")),"
+        ));
+        assert!(content.contains("AssertUnwindSafe(|| alef_check_ranges(body)))"));
+        assert!(content.contains(".map_err(|e| PhpException::from_message(format!(\"invalid `method`: {e}\")))?"));
+        assert_eq!(content.matches("fn alef_out_of_range<").count(), 1);
+    }
+
+    #[test]
+    fn a_php_panic_without_a_rewrite_stops_generation() {
+        let source = format!("{PHP_SOURCE}let value = panic!(\"new\");\n");
+        let error = remove_from_php(&mut [file(PHP_LIB, &source)]).unwrap_err();
+        assert!(error.to_string().contains("a panic has no rewrite"), "{error}");
     }
 
     #[test]

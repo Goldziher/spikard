@@ -206,6 +206,10 @@ jobs:
       - name: Check action pins, job timeouts and ci-ok aggregates
         run: mise run ci:workflows:check
 
+      - name: Check that the binding crates cannot panic
+        if: ${{ !cancelled() }}
+        run: mise run bindings:panics
+
       # ~keep Only compile.rs bounds the pattern engine, the references and the size of a schema, in tests and tools too.
       - name: Check that one constructor compiles JSON Schemas
         run: |

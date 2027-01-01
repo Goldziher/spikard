@@ -4,7 +4,13 @@ Offload non-critical work from request handlers to maintain fast response times 
 
 ## Enqueue work
 
-Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)).
+
+=== "Rust"
+
+    A handler that leaves the work to a Tokio task. Such a task is lost when the process stops.
+
+    --8<-- "snippets/rust/background/app.md"
 
 ## Error Recovery Patterns
 
@@ -58,7 +64,9 @@ Test asynchronous jobs reliably in your test suite.
 
 === "Rust"
 
-    --8<-- "snippets/rust/background_testing.md"
+    The test calls the application above in process and waits for the task with a time limit.
+
+    --8<-- "snippets/rust/background/test.md"
 
 ## Tips
 

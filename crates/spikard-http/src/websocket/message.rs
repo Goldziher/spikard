@@ -61,6 +61,7 @@ pub enum MessageFormat {
 /// The status of a close: a code and a reason for the other side.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct CloseFrame {
     code: u16,
     reason: String,

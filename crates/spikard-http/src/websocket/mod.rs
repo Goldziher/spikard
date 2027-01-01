@@ -5,7 +5,8 @@
 //!
 //! ```
 //! use spikard_http::websocket::{WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender};
-//! use spikard_http::{Error, RouterBuilder, ServerConfig};
+//! use spikard_http::__private::RouterBuilder;
+//! use spikard_http::{Error, ServerConfig};
 //!
 //! struct Counter {
 //!     received: u32,
@@ -114,6 +115,7 @@ where
 
 /// A WebSocket route: a path, the factory of its handlers, and its settings.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct WebSocketRoute<F> {
     path: String,
     factory: F,
@@ -129,7 +131,7 @@ struct RouteOptions {
 }
 
 impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
-    /// Describe a route. [`RouterBuilder::build`](crate::RouterBuilder::build) checks the path.
+    /// Describe a route. The build of the application checks the path.
     #[must_use]
     pub fn new(path: impl Into<String>, factory: F) -> Self {
         Self {

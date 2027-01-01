@@ -9,9 +9,10 @@ use axum::http::header::{
     ACCEPT_ENCODING, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, CONTENT_ENCODING, CONTENT_TYPE, ORIGIN,
 };
 use axum::http::{Request, StatusCode};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
     ApiKeyConfig, CompressionConfig, CorsConfig, Handler, HandlerResult, HttpResponse, JwtConfig, Method, RequestData,
-    Route, RouteMetadata, RouterBuilder, ServerConfig,
+    Route, RouteMetadata, ServerConfig,
 };
 use std::future::Future;
 use std::io::Write;

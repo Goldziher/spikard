@@ -11,10 +11,11 @@ use axum::http::{HeaderName, Request, StatusCode};
 use axum::response::Response;
 use futures::FutureExt;
 use serde_json::Value;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::telemetry::names;
 use spikard_http::{
     Error, Handler, HandlerResult, HttpResponse, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata,
-    RouterBuilder, ServerConfig,
+    ServerConfig,
 };
 use std::collections::BTreeMap;
 use std::fmt::Debug;

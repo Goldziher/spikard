@@ -1,4 +1,4 @@
-//! The application that a [`RouterBuilder`](crate::RouterBuilder) builds.
+//! The application that the routes and the settings of a server build.
 
 use crate::ServerConfig;
 use crate::background::BackgroundShutdownError;
@@ -18,6 +18,7 @@ use tokio::sync::watch;
 /// first server that stops.
 #[derive(Clone)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct AppService {
     router: AxumRouter,
     resources: Arc<AppResources>,
@@ -73,7 +74,7 @@ impl AppService {
     /// The application as an axum router.
     ///
     /// A route or a layer that is added to the result is outside the pipeline: it has no authentication, no limits
-    /// and no hooks. Register it with the [`RouterBuilder`](crate::RouterBuilder) instead.
+    /// and no hooks. Register it with the application instead.
     pub fn into_router(self) -> AxumRouter {
         self.router
     }

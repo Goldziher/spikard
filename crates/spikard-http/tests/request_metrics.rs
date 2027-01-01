@@ -20,11 +20,12 @@ use metrics::{
     set_default_local_recorder,
 };
 use serde_json::json;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::telemetry::names::{self, MetricName};
 use spikard_http::{
     ByteStream, CompressionConfig, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo,
-    LifecycleHooks, RateLimitConfig, RateLimitKey, RequestData, ResponseBody, Route, RouteMetadata, RouterBuilder,
-    ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StreamError, response_hook,
+    LifecycleHooks, RateLimitConfig, RateLimitKey, RequestData, ResponseBody, Route, RouteMetadata, ServerConfig,
+    SseContext, SseEvent, SseEventProducer, SseRoute, StreamError, response_hook,
 };
 use std::collections::BTreeMap;
 use std::future::Future;
