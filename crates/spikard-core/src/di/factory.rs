@@ -40,23 +40,19 @@ pub type FactoryFn = dyn Fn(&RequestData, &ResolvedDependencies) -> BoxFuture<'s
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use spikard_core::di::{FactoryDependency, Dependency, ResolvedDependencies};
-/// use spikard_core::RequestData;
+/// ```
+/// use spikard_core::di::{Dependency, FactoryDependency};
 /// use std::sync::Arc;
 ///
-/// # tokio_test::block_on(async {
 /// // Simple factory that returns a constant
 /// let factory = FactoryDependency::builder("counter")
 ///     .factory(|_request, _resolved| {
-///         Box::pin(async {
-///             Ok(Arc::new(42i32) as Arc<dyn std::any::Any + Send + Sync>)
-///         })
+///         Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn std::any::Any + Send + Sync>) })
 ///     })
-///     .build().unwrap();
+///     .build()
+///     .unwrap();
 ///
 /// assert_eq!(factory.key(), "counter");
-/// # });
 /// ```
 pub struct FactoryDependency {
     key: String,
@@ -75,7 +71,7 @@ impl FactoryDependency {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::FactoryDependency;
     /// use std::sync::Arc;
     ///
@@ -136,7 +132,7 @@ impl std::fmt::Debug for FactoryDependency {
 ///
 /// # Examples
 ///
-/// ```ignore
+/// ```
 /// use spikard_core::di::FactoryDependency;
 /// use std::sync::Arc;
 ///
@@ -144,16 +140,15 @@ impl std::fmt::Debug for FactoryDependency {
 /// let factory = FactoryDependency::builder("service")
 ///     .depends_on(vec!["database".to_string(), "cache".to_string()])
 ///     .factory(|_request, resolved| {
-///         Box::pin(async move {
-///             // Access other dependencies
-///             let _db: Option<Arc<String>> = resolved.get("database");
-///             let _cache: Option<Arc<String>> = resolved.get("cache");
+///         // Take what the future needs before it: the future cannot borrow `resolved`
+///         let _db: Option<Arc<String>> = resolved.get("database");
+///         let _cache: Option<Arc<String>> = resolved.get("cache");
 ///
-///             Ok(Arc::new("service".to_string()) as Arc<dyn std::any::Any + Send + Sync>)
-///         })
+///         Box::pin(async move { Ok(Arc::new("service".to_string()) as Arc<dyn std::any::Any + Send + Sync>) })
 ///     })
 ///     .cacheable(true)
-///     .build().unwrap();
+///     .build()
+///     .unwrap();
 /// ```
 pub struct FactoryDependencyBuilder {
     key: String,
@@ -187,7 +182,7 @@ impl FactoryDependencyBuilder {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::FactoryDependency;
     /// use std::sync::Arc;
     ///
@@ -223,7 +218,7 @@ impl FactoryDependencyBuilder {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::FactoryDependency;
     /// use std::sync::Arc;
     ///
@@ -250,7 +245,7 @@ impl FactoryDependencyBuilder {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::FactoryDependency;
     /// use std::sync::Arc;
     ///
@@ -278,7 +273,7 @@ impl FactoryDependencyBuilder {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::FactoryDependency;
     /// use std::sync::Arc;
     ///
@@ -307,7 +302,7 @@ impl FactoryDependencyBuilder {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::FactoryDependency;
     /// use std::sync::Arc;
     ///

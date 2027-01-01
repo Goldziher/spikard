@@ -22,9 +22,9 @@ use std::collections::HashMap;
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use spikard_core::router::JsonRpcMethodInfo;
+/// ```
 /// use serde_json::json;
+/// use spikard_core::router::JsonRpcMethodInfo;
 ///
 /// let rpc_info = JsonRpcMethodInfo {
 ///     method_name: "user.create".to_string(),
@@ -80,15 +80,23 @@ pub struct JsonRpcMethodInfo {
 /// enabling routes to optionally expose themselves as JSON-RPC methods.
 #[derive(Clone, Debug)]
 pub struct Route {
+    /// The HTTP method
     pub method: Method,
+    /// The path pattern, such as `/items/{id:uuid}`
     pub path: String,
+    /// The name of the handler
     pub handler_name: String,
+    /// Schema of the JSON request body
     pub request_validator: Option<Arc<SchemaValidator>>,
     /// Schema of a 2xx JSON response. The server checks responses against it only when its configuration says so
     pub response_validator: Option<Arc<SchemaValidator>>,
+    /// Schema of the path, query, header and cookie parameters
     pub parameter_validator: Option<ParameterValidator>,
+    /// Description of the files that a multipart request carries
     pub file_params: Option<Value>,
+    /// Whether the handler is asynchronous
     pub is_async: bool,
+    /// CORS configuration of this route
     pub cors: Option<CorsConfig>,
     /// Precomputed flag: true if this route expects a JSON request body
     /// Used by middleware to validate Content-Type headers
@@ -261,7 +269,7 @@ impl Route {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// let route = Route::from_metadata(metadata, &registry)?
     ///     .with_jsonrpc_method(JsonRpcMethodInfo {
     ///         method_name: "user.create".to_string(),
