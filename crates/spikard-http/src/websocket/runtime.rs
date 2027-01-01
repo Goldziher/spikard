@@ -101,6 +101,10 @@ async fn serve(endpoint: Arc<Endpoint>, request: Request) -> Response {
     accept(endpoint, parts, upgrade).await.unwrap_or_else(Error::into_axum)
 }
 
+#[allow(
+    clippy::significant_drop_tightening,
+    reason = "the permit lives as long as its connection"
+)]
 async fn accept(endpoint: Arc<Endpoint>, mut parts: Parts, upgrade: WebSocketUpgrade) -> Result<Response, Error> {
     let settings = &endpoint.settings;
     // A proxy in front of the server may end TLS, so the scheme that the client used is not known here. ~keep

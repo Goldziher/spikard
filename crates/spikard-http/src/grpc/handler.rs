@@ -34,9 +34,9 @@ pub enum RpcMode {
 /// - Request metadata (headers)
 #[derive(Debug, Clone)]
 pub struct GrpcRequestData {
-    /// Fully qualified service name (e.g., "mypackage.MyService")
+    /// Fully qualified service name (e.g., `mypackage.MyService`)
     pub service_name: String,
-    /// Method name (e.g., "GetUser")
+    /// Method name (e.g., "`GetUser`")
     pub method_name: String,
     /// Serialized protobuf message bytes
     pub payload: Bytes,
@@ -60,7 +60,7 @@ pub struct GrpcResponseData {
 ///
 /// Returns either:
 /// - Ok(GrpcResponseData): A successful response with payload and metadata
-/// - Err(tonic::Status): A gRPC error status with code and message
+/// - `Err(tonic::Status)`: A gRPC error status with code and message
 pub type GrpcHandlerResult = Result<GrpcResponseData, tonic::Status>;
 
 /// Answers the calls of a gRPC method on the serialized messages.
@@ -119,7 +119,7 @@ pub trait GrpcHandler: Send + Sync {
     ///
     /// Takes the parsed request data and returns a future that resolves to either:
     /// - Ok(GrpcResponseData): A successful response
-    /// - Err(tonic::Status): An error with appropriate gRPC status code
+    /// - `Err(tonic::Status)`: An error with appropriate gRPC status code
     ///
     /// # Arguments
     ///
@@ -128,7 +128,7 @@ pub trait GrpcHandler: Send + Sync {
     ///
     /// # Returns
     ///
-    /// A future that resolves to a GrpcHandlerResult
+    /// A future that resolves to a `GrpcHandlerResult`
     fn call(&self, request: GrpcRequestData) -> Pin<Box<dyn Future<Output = GrpcHandlerResult> + Send + '_>>;
 
     /// Get the fully qualified service name this handler serves
@@ -143,7 +143,7 @@ pub trait GrpcHandler: Send + Sync {
     /// service UserService { ... }
     /// ```
     ///
-    /// This should return "mypackage.UserService"
+    /// This should return `mypackage.UserService`
     fn service_name(&self) -> &str;
 
     /// Handle a server streaming RPC request

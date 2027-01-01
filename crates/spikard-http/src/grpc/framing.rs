@@ -42,6 +42,14 @@ pub async fn read_unary_message(
 }
 
 /// Encodes a protobuf payload into a single gRPC message frame.
+///
+/// # Errors
+///
+/// Returns `RESOURCE_EXHAUSTED` when the payload is longer than a frame can declare.
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "passed to `and_then` as a function, which gives it the value"
+)]
 pub fn encode_grpc_message(payload: Bytes) -> Result<Bytes, Status> {
     let message_length = u32::try_from(payload.len())
         .map_err(|_| Status::resource_exhausted("gRPC message exceeds 4GB frame length limit"))?;
@@ -238,7 +246,7 @@ impl MessageReader {
 
 fn unreadable(error: &axum::Error) -> Status {
     let is_too_large = std::iter::successors(std::error::Error::source(error), |&cause| cause.source())
-        .any(|cause| cause.is::<LengthLimitError>());
+        .any(<dyn std::error::Error + 'static>::is::<LengthLimitError>);
     if is_too_large {
         Status::resource_exhausted("The request body is larger than the limit of the server")
     } else {
@@ -366,16 +374,21 @@ mod tests {
 
     #[tokio::test]
     async fn a_message_can_span_frames_and_a_frame_can_have_many_messages() {
-        let body = [
-            encode_grpc_message(Bytes::from_static(b"first")).unwrap(),
-            encode_grpc_message(Bytes::new()).unwrap(),
-            encode_grpc_message(Bytes::from_static(b"last")).unwrap(),
-        ]
-        .concat();
+        let body = Bytes::from(
+            [
+                encode_grpc_message(Bytes::from_static(b"first")).unwrap(),
+                encode_grpc_message(Bytes::new()).unwrap(),
+                encode_grpc_message(Bytes::from_static(b"last")).unwrap(),
+            ]
+            .concat(),
+        );
 
         for size in 1..=body.len() {
-            let chunks: Vec<_> = body.chunks(size).map(Bytes::copy_from_slice).collect();
-            let body = Body::from_stream(stream::iter(chunks.into_iter().map(Ok::<_, std::io::Error>)));
+            let whole = body.clone();
+            let chunks = (0..whole.len())
+                .step_by(size)
+                .map(move |start| whole.slice(start..whole.len().min(start + size)));
+            let body = Body::from_stream(stream::iter(chunks.map(Ok::<_, std::io::Error>)));
             let messages: Vec<_> = parse_grpc_client_stream(body, 1024, None, true)
                 .unwrap()
                 .collect()
@@ -627,7 +640,7 @@ mod tests {
 
         let mut frame = Vec::new();
         frame.push(0x01);
-        frame.extend_from_slice(&(compressed.len() as u32).to_be_bytes());
+        frame.extend_from_slice(&u32::try_from(compressed.len()).expect("a short frame").to_be_bytes());
         frame.extend_from_slice(&compressed);
 
         let body = axum::body::Body::from(frame);
@@ -753,7 +766,7 @@ mod tests {
         for i in 0..10 {
             frame.push(0x00);
             frame.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-            frame.push(b'0' + i as u8);
+            frame.push(b'0' + u8::try_from(i).expect("a small index"));
         }
 
         let body = axum::body::Body::from(frame);
@@ -762,7 +775,7 @@ mod tests {
 
         assert_eq!(messages.len(), 10);
         for (i, msg) in messages.iter().enumerate() {
-            assert_eq!(msg.as_ref().unwrap()[0], b'0' + i as u8);
+            assert_eq!(msg.as_ref().unwrap()[0], b'0' + u8::try_from(i).expect("a small index"));
         }
     }
 }

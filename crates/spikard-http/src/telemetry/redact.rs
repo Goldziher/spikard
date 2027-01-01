@@ -7,16 +7,15 @@ use std::fmt;
 use std::sync::Arc;
 
 /// What takes the place of a value that is marked as sensitive.
-pub(crate) const REDACTED: &str = "[redacted]";
+pub const REDACTED: &str = "[redacted]";
 
 /// The default of `ServerConfig::recorded_headers`, which spells the names out because alef reads only literals.
 #[cfg(test)]
-pub(crate) const DEFAULT_RECORDED_HEADERS: [&str; 5] =
-    ["accept", "content-length", "content-type", "host", "user-agent"];
+pub const DEFAULT_RECORDED_HEADERS: [&str; 5] = ["accept", "content-length", "content-type", "host", "user-agent"];
 
 /// The headers of `ServerConfig::recorded_headers`. The value of any other header never reaches a span.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct RecordedHeaders(Arc<[HeaderName]>);
+pub struct RecordedHeaders(Arc<[HeaderName]>);
 
 impl RecordedHeaders {
     /// Read the names of the setting.
@@ -73,7 +72,7 @@ fn refused(reason: String) -> ConfigError {
 }
 
 /// The part of a header map that a span may show. A value that is marked as sensitive is [`REDACTED`] here too.
-pub(crate) struct ShownHeaders<'a> {
+pub struct ShownHeaders<'a> {
     shown: &'a [HeaderName],
     headers: &'a HeaderMap,
 }

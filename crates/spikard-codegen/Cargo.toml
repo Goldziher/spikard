@@ -27,7 +27,7 @@ thiserror = "2"
 
 [dev-dependencies]
 spikard-core = { path = "../spikard-core" }
-syn = { version = "3", features = ["full"] }
+syn = { version = "3", features = ["full", "visit"] }
 
 [lints]
 workspace = true

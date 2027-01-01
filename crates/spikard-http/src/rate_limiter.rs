@@ -60,7 +60,7 @@ struct Client {
 }
 
 /// Token buckets for one [`RateLimitConfig`].
-pub(crate) struct RateLimiter {
+pub struct RateLimiter {
     quota: Quota,
     /// Time that an empty bucket needs to become full.
     refill: Duration,
@@ -174,7 +174,7 @@ impl RateLimiter {
 
     /// The key of the client at `address`: an IPv4 address as it is, also in its IPv4-mapped form, and
     /// the network of an IPv6 address.
-    fn client_of(&self, address: IpAddr) -> IpAddr {
+    const fn client_of(&self, address: IpAddr) -> IpAddr {
         match address.to_canonical() {
             IpAddr::V6(address) => IpAddr::V6(Ipv6Addr::from_bits(address.to_bits() & self.ipv6_mask)),
             address @ IpAddr::V4(_) => address,
@@ -274,6 +274,7 @@ mod tests {
         Arc::new(RateLimiter::from_config("rate_limit", config).expect("valid configuration"))
     }
 
+    #[allow(clippy::unnecessary_wraps, reason = "`check` takes an `Option`")]
     fn address(index: u32) -> Option<IpAddr> {
         Some(Ipv4Addr::from_bits(index).into())
     }
@@ -319,6 +320,7 @@ mod tests {
         assert_eq!(global.key_count(), 0);
     }
 
+    #[allow(clippy::unnecessary_wraps, reason = "`check` takes an `Option`")]
     fn ip(text: &str) -> Option<IpAddr> {
         Some(text.parse().expect("address"))
     }
@@ -469,7 +471,7 @@ mod tests {
             ("burst", default.clone().with_burst(0)),
             ("max_keys", default.clone().with_max_keys(0)),
             ("ipv6_prefix_length", default.clone().with_ipv6_prefix_length(0)),
-            ("ipv6_prefix_length", default.clone().with_ipv6_prefix_length(129)),
+            ("ipv6_prefix_length", default.with_ipv6_prefix_length(129)),
             ("period_ms", RateLimitConfig::per_period(1, Duration::ZERO)),
             (
                 "period_ms",

@@ -56,8 +56,9 @@ impl StaticResponse {
     /// Build an `axum::response::Response` from this static response.
     ///
     /// This is the single canonical path for constructing HTTP responses from
-    /// static data — used by the FastRouter middleware, the Axum fallback
+    /// static data — used by the `FastRouter` middleware, the Axum fallback
     /// handler, and the `StaticResponseHandler::call` fallback.
+    #[must_use]
     pub fn to_response(&self) -> Response<Body> {
         let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::OK);
         let mut builder = Response::builder()
@@ -75,6 +76,7 @@ impl StaticResponse {
     ///
     /// Returns `None` for a stream, which can be sent only once, and for a response without a content type, which
     /// this type requires.
+    #[must_use]
     pub fn from_response(response: &HttpResponse) -> Option<Self> {
         let body = match response.body() {
             ResponseBody::Empty => Bytes::new(),
@@ -144,6 +146,7 @@ pub trait Handler: Send + Sync {
 #[cfg_attr(alef, alef(skip))]
 #[derive(Clone, Debug)]
 #[non_exhaustive]
+#[allow(clippy::struct_excessive_bools, reason = "public flags, independent of each other")]
 pub struct HandlerCapabilities {
     /// Whether the handler reads the headers. Without it a request keeps only `Content-Type`.
     pub headers: bool,
@@ -206,6 +209,10 @@ pub struct HandlerCapabilitiesBuilder {
     capabilities: HandlerCapabilities,
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl HandlerCapabilitiesBuilder {
     /// Set whether the handler reads the headers.
     #[must_use]
@@ -268,6 +275,11 @@ pub struct StaticResponseHandler {
 
 impl StaticResponseHandler {
     /// Create a new static response handler.
+    #[must_use]
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
     pub fn new(response: StaticResponse) -> Self {
         Self { response }
     }
@@ -276,6 +288,7 @@ impl StaticResponseHandler {
     ///
     /// Convenience constructor for language bindings that pass status, body,
     /// content-type, and optional extra headers.
+    #[must_use]
     pub fn from_parts(
         status: u16,
         body: impl Into<Bytes>,
@@ -311,6 +324,7 @@ impl Handler for StaticResponseHandler {
 /// Validated parameters from request (path, query, headers, cookies)
 #[derive(Debug, Clone)]
 pub struct ValidatedParams {
+    /// The parameters by name, converted to the types of their schema
     pub params: HashMap<String, Value>,
 }
 

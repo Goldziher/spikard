@@ -5,8 +5,15 @@
 //! every context a helper exists for. The language's own parser then reports what the file declares
 //! and what its string literals evaluate to. The `corpus_*` documents hold the unusual strings.
 //!
+//! The back ends of the generators write more than those templates do. Each corpus document and its
+//! twin with plain words, from `tests/corpus/twin.rs`, are generated, and the parser has to find the
+//! same declarations in both. `spikard-cli` does this for the PHP and Elixir generators.
+//!
 //! The parsers need `python3`, `node`, `ruby`, `php` and `elixir` on the `PATH`, and a TypeScript
 //! older than 7, from `node_modules` or `SPIKARD_TYPESCRIPT`. A missing one is a failure.
+
+#[path = "corpus/twin.rs"]
+mod twin;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -376,8 +383,9 @@ fn typescript_compiler() -> PathBuf {
     })
 }
 
-/// The back ends render the same documents through their own templates. This checks only that the
-/// language accepts the result: `openapi_backends` compares what it says.
+/// The back ends render the same documents through their own templates. This checks that the
+/// language accepts the result of every document. `back_ends_declare_only_what_the_spec_does`
+/// compares the declarations for the corpus, and `openapi_backends` the text for the other documents.
 #[test]
 fn back_ends_write_valid_source() {
     for backend in Backend::ALL {
@@ -396,6 +404,93 @@ fn back_ends_write_valid_source() {
             check_syntax(backend, "broken", &broken).is_err(),
             "{backend:?} accepted a syntax error"
         );
+    }
+}
+
+/// The single file and every file of the project.
+fn backend_sources(backend: Backend, document: &serde_json::Value) -> Vec<String> {
+    let parsed = openapi::parse(&document.to_string()).expect("a valid document");
+    let single = backend.generate(parsed.clone()).expect("generated code");
+    let project = backend.project(parsed).expect("a generated project");
+    std::iter::once(single.code)
+        .chain(project.files.into_iter().map(|file| file.code))
+        .collect()
+}
+
+/// The kinds of the declarations of each source, without their names, as the parser finds them.
+fn skeletons(backend: Backend, directory: &str, sources: &[String]) -> Result<Vec<Vec<String>>, String> {
+    let (program, script, extension) = match backend {
+        Backend::Rust => {
+            return sources
+                .iter()
+                .map(|source| {
+                    let file = syn::parse_file(source).map_err(|error| error.to_string())?;
+                    let mut found = Vec::new();
+                    rust::skeleton(&file.items, &mut found);
+                    found.sort();
+                    Ok(found)
+                })
+                .collect();
+        }
+        Backend::Python(_) => ("python3", "skeleton.py", "py"),
+        Backend::TypeScript => ("node", "skeleton.mjs", "ts"),
+        Backend::Ruby => ("ruby", "skeleton.rb", "rb"),
+    };
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("skeleton")
+        .join(format!("{backend:?}").replace(['(', ')'], "_"))
+        .join(directory);
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let mut command = Command::new(program);
+    command.arg(corpus_file(script));
+    if backend == Backend::TypeScript {
+        command.env("SPIKARD_TYPESCRIPT", typescript_compiler());
+    }
+    for (index, source) in sources.iter().enumerate() {
+        let path = directory.join(format!("source{index}.{extension}"));
+        fs::write(&path, source).map_err(|error| error.to_string())?;
+        command.arg(path);
+    }
+    let output = command
+        .output()
+        .map_err(|error| format!("{program} is needed to check the generated source: {error}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())
+}
+
+#[test]
+fn back_ends_declare_only_what_the_spec_does() {
+    for backend in Backend::ALL {
+        for name in CORPUS {
+            let corpus: serde_json::Value =
+                serde_json::from_str(&read(&spec_dir().join(name))).expect("a JSON document");
+            let sources = backend_sources(backend, &corpus);
+            let parse = |directory: &str, sources: &[String]| {
+                skeletons(backend, &format!("{name}/{directory}"), sources)
+                    .unwrap_or_else(|error| panic!("{backend:?} {name}: {error}"))
+            };
+            let found = parse("corpus", &sources);
+            let expected = parse("twin", &backend_sources(backend, &twin::twin(&corpus)));
+            assert_eq!(found.len(), expected.len(), "{backend:?} {name}");
+            for (index, (found, expected)) in found.iter().zip(&expected).enumerate() {
+                assert_eq!(found, expected, "{backend:?} {name}: source {index}");
+            }
+
+            // The comparison must notice source that escaped from its context.
+            let injected = match backend {
+                Backend::Rust => "\npub struct Injected;\n",
+                Backend::Python(_) => "\nclass Injected: pass\n",
+                Backend::TypeScript => "\nclass Injected {}\n",
+                Backend::Ruby => "\nclass Injected; end\n",
+            };
+            let tampered = parse("tampered", &[format!("{}{injected}", sources[0])]);
+            assert_ne!(
+                tampered[0], expected[0],
+                "{backend:?} {name} accepted an injected declaration"
+            );
+        }
     }
 }
 
@@ -445,6 +540,7 @@ fn check_syntax(backend: Backend, directory: &str, sources: &[String]) -> Result
 
 mod rust {
     use syn::punctuated::Punctuated;
+    use syn::visit::Visit;
     use syn::{Attribute, Block, Expr, Field, FnArg, Item, ItemFn, Lit, Meta, Pat, Stmt, Token};
 
     use super::Report;
@@ -475,6 +571,42 @@ mod rust {
             }
         }
         Ok(report)
+    }
+
+    /// The kind of every item and the number of its members, with the statements and items inside bodies.
+    pub fn skeleton(items: &[Item], found: &mut Vec<String>) {
+        let mut visitor = Skeleton(found);
+        for item in items {
+            visitor.visit_item(item);
+        }
+    }
+
+    struct Skeleton<'a>(&'a mut Vec<String>);
+
+    impl<'ast> Visit<'ast> for Skeleton<'_> {
+        fn visit_item(&mut self, item: &'ast Item) {
+            let entry = match item {
+                Item::Struct(item) => format!("struct of {}", item.fields.len()),
+                Item::Enum(item) => format!("enum of {}", item.variants.len()),
+                Item::Impl(item) => format!("impl of {}", item.items.len()),
+                Item::Trait(item) => format!("trait of {}", item.items.len()),
+                Item::Mod(_) => "mod".to_owned(),
+                Item::Fn(_) => "fn".to_owned(),
+                Item::Use(_) => "use".to_owned(),
+                Item::Const(_) => "const".to_owned(),
+                Item::Static(_) => "static".to_owned(),
+                Item::Type(_) => "type".to_owned(),
+                Item::Macro(_) => "macro".to_owned(),
+                _ => "other item".to_owned(),
+            };
+            self.0.push(entry);
+            syn::visit::visit_item(self, item);
+        }
+
+        fn visit_stmt(&mut self, statement: &'ast Stmt) {
+            self.0.push("statement".to_owned());
+            syn::visit::visit_stmt(self, statement);
+        }
     }
 
     impl Report {

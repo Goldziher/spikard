@@ -26,6 +26,13 @@ const SERVICE_MODULE: &str = "pub mod service_configured;";
 /// The attribute with which alef turns off the checks of unsafe code.
 const UNCHECKED_UNSAFE: &str = "#![allow(unsafe_op_in_unsafe_fn, unsafe_attr_outside_unsafe)]\n";
 
+/// The last variant of the error codes that every alef library has.
+const LAST_BUILTIN_CODE: &str = "    SpikardErrorCodeInvalidJson = 7,\n";
+
+/// The codes of `spikard_server_stop` and `spikard_server_wait`, which alef does not know. They come after
+/// the built-in codes and stay below those of [`ERROR_CODES`].
+const SERVER_CODES: &str = "    SpikardErrorCodeAlreadyStopped = 8,\n    SpikardErrorCodeDrainTimeout = 9,\n";
+
 /// The replacement for [`UNCHECKED_UNSAFE`]. The style groups stay off: alef renders the same code for
 /// every project and does not follow them.
 const CHECKED_UNSAFE: &str = "\
@@ -169,6 +176,7 @@ pub fn assign_error_codes(api: &mut ApiSurface) -> Result<()> {
 /// Rewrite the generated C ABI crate.
 ///
 /// - Compile the service glue of this extension instead of the one alef renders.
+/// - Give the failures of a server handle their own error codes.
 /// - Turn on the lints for unsafe code.
 /// - Drop the forward declarations no exported function uses.
 /// - Describe the runtime stack size without naming another project's features.
@@ -187,6 +195,7 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
             .with_context(|| format!("{}: not among the generated files", service.display()))?;
         file.content = render_service(api)?;
         replace_exactly(files, Path::new(LIB), service_api::MODULE, SERVICE_MODULE, 1)?;
+        add_server_codes(files)?;
     }
     require_error_codes(files)?;
     check_unsafe_code(files)?;
@@ -198,6 +207,12 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
         .with_context(|| format!("{CBINDGEN}: not among the generated files"))?;
     config.content = drop_unused_declarations(&config.content, &pointees)?;
     Ok(())
+}
+
+/// Declare [`SERVER_CODES`] in the error code enum, from which cbindgen writes the constants of the header.
+fn add_server_codes(files: &mut [GeneratedFile]) -> Result<()> {
+    let codes = format!("{LAST_BUILTIN_CODE}{SERVER_CODES}");
+    replace_exactly(files, Path::new(LIB), LAST_BUILTIN_CODE, &codes, 1)
 }
 
 /// Make the C ABI crate use the lints of the workspace.
@@ -418,10 +433,10 @@ fn is_used(declaration: &str, pointees: &BTreeSet<String>) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::{
-        BUILD, CBINDGEN, ERROR_CODES, LIB, LOCAL_LINTS, MANIFEST, NEUTRAL_RUNTIME_COMMENT, RUNTIME_COMMENT,
-        RUNTIME_CONSTANT, UNCHECKED_UNSAFE, assign_error_codes, check_unsafe_code, drop_unused_declarations,
-        hide_consuming_entrypoints, neutralize_runtime_comment, pointee_types, render_service, require_error_codes,
-        use_workspace_lints,
+        BUILD, CBINDGEN, ERROR_CODES, LAST_BUILTIN_CODE, LIB, LOCAL_LINTS, MANIFEST, NEUTRAL_RUNTIME_COMMENT,
+        RUNTIME_COMMENT, RUNTIME_CONSTANT, SERVER_CODES, UNCHECKED_UNSAFE, add_server_codes, assign_error_codes,
+        check_unsafe_code, drop_unused_declarations, hide_consuming_entrypoints, neutralize_runtime_comment,
+        pointee_types, render_service, require_error_codes, use_workspace_lints,
     };
     use crate::emit::service_api::crate_config;
     use alef::cli::registry::try_get_backend;
@@ -630,6 +645,29 @@ mod tests {
     }
 
     #[test]
+    fn the_failures_of_a_server_have_codes_of_their_own() {
+        let mut files = [GeneratedFile {
+            path: PathBuf::from(LIB),
+            content: format!("enum AlefFfiErrorCode {{\n{LAST_BUILTIN_CODE}}}\n"),
+            generated_header: true,
+        }];
+        add_server_codes(&mut files).unwrap();
+        assert_eq!(
+            files[0].content,
+            format!("enum AlefFfiErrorCode {{\n{LAST_BUILTIN_CODE}{SERVER_CODES}}}\n")
+        );
+
+        let service = render_service(&service_surface()).unwrap();
+        for name in ["SpikardErrorCodeAlreadyStopped", "SpikardErrorCodeDrainTimeout"] {
+            assert!(SERVER_CODES.contains(name), "{name} is not declared");
+            assert!(
+                service.contains(&format!("AlefFfiErrorCode::{name} as i32;")),
+                "{name} is not used"
+            );
+        }
+    }
+
+    #[test]
     fn the_service_returns_no_numeric_literal() {
         let service = render_service(&service_surface()).unwrap();
         for line in service.lines().map(str::trim) {
@@ -637,6 +675,15 @@ mod tests {
             assert!(value.trim_end_matches([';', ',']).parse::<i64>().is_err(), "{line:?}");
         }
         assert!(!service.contains("set_last_error(1") && !service.contains("set_last_error(2"));
+        for line in service.lines().filter(|line| line.starts_with("const ")) {
+            let numeric_code = line.contains(": i32 = ")
+                && line
+                    .trim_end_matches(';')
+                    .rsplit("= ")
+                    .next()
+                    .is_some_and(|value| value.parse::<i32>().is_ok());
+            assert!(!numeric_code, "{line:?}");
+        }
     }
 
     #[test]

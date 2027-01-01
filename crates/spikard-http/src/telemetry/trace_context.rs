@@ -9,7 +9,8 @@ const TRACESTATE: &str = "tracestate";
 /// The trace that a request belongs to. Step 2 calls it once for each request.
 ///
 /// The request continues the trace of its caller. Without a valid `traceparent` it starts a new trace.
-pub(crate) fn extract(headers: &HeaderMap) -> TraceContext {
+#[must_use]
+pub fn extract(headers: &HeaderMap) -> TraceContext {
     caller(headers).map_or_else(TraceContext::new_root, |caller| caller.child())
 }
 

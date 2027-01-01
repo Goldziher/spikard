@@ -5,7 +5,7 @@ use std::collections::HashMap;
 /// Extract headers from request
 pub fn extract_headers(headers: &axum::http::HeaderMap) -> HashMap<String, String> {
     let mut map = HashMap::with_capacity(headers.len());
-    for (name, value) in headers.iter() {
+    for (name, value) in headers {
         if let Ok(val_str) = value.to_str() {
             map.insert(name.as_str().to_string(), val_str.to_string());
         }
@@ -148,7 +148,7 @@ mod tests {
         );
 
         let result = extract_cookies(&headers);
-        assert!(result.len() >= 1);
+        assert!(!result.is_empty());
     }
 
     #[test]

@@ -182,6 +182,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- `spikard init --lang ruby` now writes a `Steepfile` that loads the gem's RBS signatures.
 - Rust: `spikard::head` and `spikard::options` build HEAD and OPTIONS routes, like `spikard::get`.
 - C#: `Request` has a public constructor that takes a method, a path and optionally a route, a query, headers, path parameters and a body, so a unit test can call a handler without a server. A constructed request does not parse a form or multipart body ([#462](https://github.com/Goldziher/spikard/issues/462)).
 - A handler over the C ABI gets the claims of the verified JSON Web Token. The request JSON that `callback` receives holds them in `claims`, which is null for a route without JWT authentication; the C header says so. A Zig handler reads them with `Request.claims` and `Request.claimsAs`. The Go and C# requests have `Claims`, which needs the request view of [#253](https://github.com/Goldziher/spikard/issues/253) like the rest of their server APIs. ([#463](https://github.com/Goldziher/spikard/issues/463))
@@ -278,7 +279,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `spikard init` writes current tool versions for Python, TypeScript, Ruby and PHP.
 - Schema validation no longer copies a request body, unless the schema has a binary field and the body holds an uploaded file. Errors are the same as before.
 - Upgraded the Rust dependencies, including `cookie` 0.18.4.
-- The C ABI starts a server in the background: `spikard_app_start`, `spikard_server_stop`, `spikard_server_wait`, `spikard_server_local_addr` and `spikard_server_free` ([#250](https://github.com/Goldziher/spikard/issues/250)).
+- The C ABI starts a server in the background: `spikard_app_start`, `spikard_server_stop`, `spikard_server_wait`, `spikard_server_local_addr` and `spikard_server_free` ([#250](https://github.com/Goldziher/spikard/issues/250)). `spikard_server_stop` and `spikard_server_wait` report `SpikardErrorCodeDrainTimeout` and `SpikardErrorCodeAlreadyStopped` ([#254](https://github.com/Goldziher/spikard/issues/254)).
 - The new Go server API needs handler functions that the C ABI does not have yet ([#253](https://github.com/Goldziher/spikard/issues/253)). Until then the Go files are behind the build tag `spikard_server_abi`, so the default build has no `App`.
 - The C# `App` calls the JSON handler functions of the C ABI. Its token is cancelled only once the server has stopped, and `Request` has no `QueryString` and no `Route` for a `RouteBuilder`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#c-application-class))
 - Every package README states its support tier from ADR 0026, and the Swift, Dart, Zig, WebAssembly and Kotlin-Android packages call themselves experimental. The READMEs of WebAssembly and Kotlin-Android say that they have no server. No binding README generated from the shared template lists lifecycle hooks, WebSocket or SSE, and only the output languages of `spikard generate` list code generation.
@@ -311,7 +312,10 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- PHP: a source build through `config.m4` finds the library when `CARGO_TARGET_DIR` or `build.target-dir` is set; it failed before.
 - Rust: `App::route` returns an error when a schema of `RouteBuilder::request_body`, `response_body` or `params` cannot be serialized to JSON. The route was registered with a `null` schema.
+- `spikard generate` no longer names an Elixir function after a `Kernel` function, such as `raise`, which did not compile.
+- The Elixir code of `spikard generate openapi` numbers function names and typespec keys that would be equal, such as those of the operations `get-user` and `get_user`. Before, both operations were clauses of one function.
 - Java and Kotlin: a route can have a schema. `RouteBuilder.requestSchemaJson`, `responseSchemaJson`, `paramsSchemaJson`, `fileParamsJson` and `openrpcSpec` take JSON text or a value that Jackson serializes; every value threw a `SpikardRsException` before. Text that is not valid JSON throws one that names the parameter. ([#461](https://github.com/Goldziher/spikard/issues/461))
 - `application/grpc+json` and `application/grpc-web+json` are no longer read as a JSON document. A route with a request schema answers 415 for them, as for the other gRPC content types, where it answered 400 before.
 - Ruby: each platform gem holds an extension for every supported Ruby version, so `gem install spikard` compiles nothing on any of them. Before, it compiled the source gem with Rust on all but the newest one. ([#467](https://github.com/Goldziher/spikard/issues/467))
@@ -419,6 +423,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Internal
 
+- `spikard-core`, `spikard-http` and `spikard` warn on a public item without documentation, and the Rust doc examples of `spikard-core` and `spikard-http` that were fenced `ignore` are now compiled. Examples of items that no other crate can reach are removed. ([#178](https://github.com/Goldziher/spikard/issues/178))
+- The C# e2e fixture server implements the `IAsyncLifetime` of xUnit v3, which returns `ValueTask`. The suite did not compile.
 - A pull request fails when a registry has no package with the name that `spikard init` writes as a dependency. The exact version is checked after a release. ([#469](https://github.com/Goldziher/spikard/issues/469))
 - The Kotlin e2e suite starts a server through the `spikard-kotlin` package and no longer uses the mock server.
 - The tier check counts the C smoke test, together with the Go and C# suites, for the C ABI.

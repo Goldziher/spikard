@@ -17,6 +17,8 @@
 //!
 //! `jwks` does not add or remove an item of this crate.
 
+#![warn(missing_docs)]
+
 pub mod upload;
 pub mod validation;
 

@@ -5,7 +5,7 @@ use url::form_urlencoded;
 
 /// How the text of a form field becomes a JSON value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FormValues {
+pub enum FormValues {
     /// Text that reads like a number, a boolean or JSON becomes that. For a route with a schema, whose types a form
     /// cannot express otherwise.
     Typed,
@@ -16,19 +16,16 @@ pub(crate) enum FormValues {
 /// Parse URL-encoded form data to JSON
 ///
 /// [`FormValues::Text`] turns the type conversion off. This handles:
-/// - Array notation: tags[]=value1&tags[]=value2 → {"tags": ["value1", "value2"]}
-/// - Nested objects: profile[name]=John → {"profile": {"name": "John"}}
+/// - Array notation: `tags[]=value1&tags[]=value2` → `{"tags": ["value1", "value2"]}`
+/// - Nested objects: `profile[name]=John` → `{"profile": {"name": "John"}}`
 /// - Type conversion: age=30 → {"age": 30}, active=true → {"active": true}
-/// - Multiple values: tags=a&tags=b → {"tags": ["a", "b"]}
+/// - Multiple values: `tags=a&tags=b` → `{"tags": ["a", "b"]}`
 /// - Empty strings: Preserved as empty strings (unlike query parameter parsing)
 ///
 /// Strategy:
-/// - If brackets present → use serde_qs (handles nested objects, arrays with [])
+/// - If brackets present → use `serde_qs` (handles nested objects, arrays with [])
 /// - Otherwise → use custom parser that preserves empty strings and handles duplicate keys
-pub(crate) fn parse_urlencoded(
-    data: &[u8],
-    values: FormValues,
-) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+pub fn parse_urlencoded(data: &[u8], values: FormValues) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     if data.contains(&b'[') {
         let body_str = std::str::from_utf8(data)?;
         let config = serde_qs::Config::new().max_depth(10).use_form_encoding(true);
@@ -81,7 +78,7 @@ fn try_parse_float(s: &str) -> Option<serde_json::Value> {
 }
 
 /// Try to parse a string as a boolean (true/false, case-insensitive)
-fn try_parse_boolean(s: &str) -> Option<serde_json::Value> {
+const fn try_parse_boolean(s: &str) -> Option<serde_json::Value> {
     if s.eq_ignore_ascii_case("true") {
         Some(serde_json::Value::Bool(true))
     } else if s.eq_ignore_ascii_case("false") {
@@ -127,12 +124,12 @@ fn convert_types_recursive(value: &mut serde_json::Value) {
             }
         }
         serde_json::Value::Array(arr) => {
-            for item in arr.iter_mut() {
+            for item in arr {
                 convert_types_recursive(item);
             }
         }
         serde_json::Value::Object(obj) => {
-            for (_, v) in obj.iter_mut() {
+            for v in obj.values_mut() {
                 convert_types_recursive(v);
             }
         }
@@ -302,8 +299,8 @@ mod tests {
 
     #[test]
     fn test_convert_string_to_json_value_float() {
-        let value = convert_string_to_json_value("3.14");
-        assert_eq!(value, 3.14);
+        let value = convert_string_to_json_value("2.5");
+        assert_eq!(value, 2.5);
     }
 
     #[test]

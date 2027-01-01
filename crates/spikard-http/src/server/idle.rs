@@ -23,7 +23,7 @@ use std::time::Duration;
 use tokio::time::{Instant, Sleep, sleep, timeout_at};
 
 /// Apply `limit` to the body of a response, and to the stream that left an [`IdleLimit`] in its extensions.
-pub(crate) fn enforce(response: Response, limit: Duration) -> Response {
+pub fn enforce(response: Response, limit: Duration) -> Response {
     if let Some(idle) = response.extensions().get::<IdleLimit>() {
         // ~keep A response passes step 4 once, so nothing has set the limit before.
         let _ = idle.0.set(limit);
@@ -42,7 +42,7 @@ pub(crate) fn enforce(response: Response, limit: Duration) -> Response {
 
 /// The limit of a stream that measures its own silence. Clones share it. There is no limit until step 4 sets one.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct IdleLimit(Arc<OnceLock<Duration>>);
+pub struct IdleLimit(Arc<OnceLock<Duration>>);
 
 impl IdleLimit {
     /// Run `task` until it ends. Drop it and return `None` when `activity` records nothing for longer than the limit.
@@ -71,7 +71,7 @@ impl IdleLimit {
 
 /// The time of the last event or data frame, at first the time of creation.
 #[derive(Debug)]
-pub(crate) struct Activity(Mutex<Instant>);
+pub struct Activity(Mutex<Instant>);
 
 impl Activity {
     /// An event or a data frame was sent or received.
@@ -91,7 +91,7 @@ impl Default for Activity {
 }
 
 /// End `stream` when it yields nothing for longer than `limit`.
-pub(crate) fn end_when_silent<S>(stream: S, limit: IdleLimit) -> impl Stream<Item = S::Item> + Send + 'static
+pub fn end_when_silent<S>(stream: S, limit: IdleLimit) -> impl Stream<Item = S::Item> + Send + 'static
 where
     S: Stream + Send + Unpin + 'static,
     S::Item: Send,
@@ -105,7 +105,7 @@ where
 
 /// How long a write to the client may wait. `None` is no limit. Clones share it.
 #[derive(Debug, Clone)]
-pub(crate) struct WriteLimit(Arc<Mutex<Option<Duration>>>);
+pub struct WriteLimit(Arc<Mutex<Option<Duration>>>);
 
 impl WriteLimit {
     pub(crate) fn new(limit: Option<Duration>) -> Self {
@@ -124,7 +124,7 @@ impl WriteLimit {
 
 /// Ends a connection whose client takes no data. A client that reads slowly but steadily stays connected.
 #[derive(Debug)]
-pub(crate) struct WriteStall {
+pub struct WriteStall {
     pub(crate) limit: WriteLimit,
     /// Runs while a write waits
     waiting: Option<Pin<Box<Sleep>>>,

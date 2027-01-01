@@ -3,9 +3,10 @@
 //! An [`SseProducerFactory`] creates one [`SseEventProducer`] for each connection, so the state of a connection is in the
 //! producer itself and every client gets all events. An [`EventStream`] is a producer too: its sender can be in any task.
 //!
-//! ```ignore
-//! use spikard_http::sse::{SseContext, SseEvent, SseEventProducer};
+//! ```
 //! use serde_json::json;
+//! use spikard_http::sse::{SseContext, SseEvent, SseEventProducer, SseRoute};
+//! use spikard_http::{RouterBuilder, ServerConfig};
 //!
 //! struct Countdown(u32);
 //!
@@ -16,8 +17,8 @@
 //!     }
 //! }
 //!
-//! let countdown = |_context: SseContext| async { Ok(Countdown(3)) };
-//! router.sse(SseRoute::new("/countdown", countdown));
+//! let mut router = RouterBuilder::new(ServerConfig::default());
+//! router.sse(SseRoute::new("/countdown", |_context: SseContext| async { Ok(Countdown(3)) }));
 //! ```
 
 mod config;
@@ -113,6 +114,7 @@ struct RouteOptions {
 
 impl<F: SseProducerFactory> SseRoute<F> {
     /// Describe a route. [`RouterBuilder::build`](crate::RouterBuilder::build) checks the path.
+    #[must_use]
     pub fn new(path: impl Into<String>, factory: F) -> Self {
         Self {
             path: path.into(),
@@ -136,7 +138,7 @@ impl<F: SseProducerFactory> SseRoute<F> {
         self
     }
 
-    /// Check the events with the schemas that an AsyncAPI document declares for `channel`.
+    /// Check the events with the schemas that an `AsyncAPI` document declares for `channel`.
     ///
     /// # Errors
     ///

@@ -64,7 +64,7 @@ struct SseReader {
     has_data: bool,
     last_id: Option<String>,
     /// Drives the connection. Dropping it closes the socket.
-    _connection: Option<AbortOnDropHandle<()>>,
+    connection_task: Option<AbortOnDropHandle<()>>,
 }
 
 impl LiveSse {
@@ -107,7 +107,7 @@ impl LiveSse {
                 event: LiveSseEvent::default(),
                 has_data: false,
                 last_id: None,
-                _connection: Some(connection),
+                connection_task: Some(connection),
             }),
             closed: CancellationToken::new(),
         })
@@ -130,7 +130,7 @@ impl LiveSse {
         self.closed.cancel();
         let mut reader = self.reader.lock().await;
         reader.body = None;
-        reader._connection = None;
+        reader.connection_task = None;
     }
 }
 
@@ -171,7 +171,7 @@ impl SseReader {
     }
 
     /// Fail when the current event and `more` bytes of it exceed the limit.
-    fn check_size(&self, more: usize) -> Result<(), TestingError> {
+    const fn check_size(&self, more: usize) -> Result<(), TestingError> {
         if self.event.data.len() + more > MAX_EVENT_BYTES {
             return Err(TestingError::EventTooLarge);
         }
@@ -354,7 +354,7 @@ mod tests {
             event: LiveSseEvent::default(),
             has_data: false,
             last_id: None,
-            _connection: None,
+            connection_task: None,
         }
     }
 

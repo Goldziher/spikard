@@ -301,6 +301,10 @@ impl Connections {
     }
 
     /// Accept connections until the future is dropped.
+    #[allow(
+        clippy::significant_drop_tightening,
+        reason = "the permit lives as long as its connection"
+    )]
     async fn accept(&self, listener: TcpListener, router: AxumRouter) {
         loop {
             let permit = match &self.permits {
@@ -360,6 +364,10 @@ fn is_error_of_the_client(error: &io::Error) -> bool {
 /// Serve the requests of one connection, over HTTP/2 when the server and the client both speak it, else over HTTP/1.
 ///
 /// `finish` lets the requests in progress end and closes an idle connection. `drain.abort` closes the connection at once.
+#[allow(
+    clippy::significant_drop_tightening,
+    reason = "a connection lives until it has been served"
+)]
 async fn serve_connection(
     socket: Socket,
     peer: SocketAddr,
