@@ -7,6 +7,7 @@ mod cases;
 use cases::{document, generation_cases, json_args, openapi_routes, read_tree, reset, run_cli};
 use serde_json::Value;
 use spikard_cli::operations::{Language, schemas};
+use spikard_core::SchemaValidator;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -219,7 +220,7 @@ fn to_json(text: &str) -> Value {
 
 #[test]
 fn init_writes_a_file_that_generate_accepts() {
-    let validator = jsonschema::validator_for(&schema()).expect("the schema is valid");
+    let validator = SchemaValidator::new(schema()).expect("the schema is valid");
     for language in Language::ALL {
         let directory = tempdir().expect("temp dir");
         let args = ["init", "demo", "--lang", language.id()];
@@ -227,10 +228,7 @@ fn init_writes_a_file_that_generate_accepts() {
 
         let project = directory.path().join("demo");
         let text = std::fs::read_to_string(project.join("spikard.toml")).expect("read project file");
-        let errors: Vec<String> = validator
-            .iter_errors(&to_json(&text))
-            .map(|error| error.to_string())
-            .collect();
+        let errors = validator.violations(&to_json(&text));
         assert!(errors.is_empty(), "{language}: {errors:?}");
 
         assert_success(&run_cli(&project, &["generate"]));
@@ -241,7 +239,7 @@ fn init_writes_a_file_that_generate_accepts() {
 
 #[test]
 fn the_schema_accepts_every_target_and_refuses_unknown_keys() {
-    let validator = jsonschema::validator_for(&schema()).expect("the schema is valid");
+    let validator = SchemaValidator::new(schema()).expect("the schema is valid");
     for (tool, target) in TARGETS {
         assert!(validator.is_valid(&to_json(target)), "{tool}");
         assert!(!validator.is_valid(&to_json(&format!("{target}nope = 1\n"))), "{tool}");
