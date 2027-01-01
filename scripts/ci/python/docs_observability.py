@@ -122,7 +122,8 @@ def check(names: Names, page: str) -> list[str]:
     in_tables = {row[0].strip("`") for section in rows.values() for row in section}
     problems += [f"no table has the value `{value}`" for value in sorted(names.constants - in_tables)]
 
-    for name, row in sorted(listed["spans"].items()):
+    spans = {name: row for name, row in listed["spans"].items() if name in names.spans}
+    for name, row in sorted(spans.items()):
         problems += [
             f"span `{name}` lists `{field}`, which is no field"
             for field in CODE_RE.findall(row[-1])

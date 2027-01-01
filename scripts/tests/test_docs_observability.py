@@ -139,6 +139,11 @@ class DocsObservabilityTests(unittest.TestCase):
         for hidden in (f"<!--\n{row}\n-->", f"```\n{row}\n```"):
             assert problems(page=PAGE.replace(row, hidden)) == ["the Fields table lacks `route`"]
 
+    def test_a_fixed_value_row_may_sit_in_the_spans_table(self) -> None:
+        """Its last cell is prose, not a list of fields."""
+        page = PAGE.replace("| `request` | `method` |", "| `request` | `method` |\n| `_OTHER` | Used by `tracing` |")
+        assert problems(page=page) == []
+
     def test_exit_status(self) -> None:
         """0 for agreement, 1 for a difference, 2 when there is nothing to read."""
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
