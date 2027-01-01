@@ -533,7 +533,7 @@ impl App {
     /// let config = ServerConfig::builder().port(0).build()?;
     /// let server = App::new().config(config).start().await?;
     ///
-    /// println!("listening on {}", server.local_addr());
+    /// assert_ne!(server.local_addr().port(), 0, "the system assigned a port");
     /// server.shutdown().await?;
     /// # Ok(())
     /// # }

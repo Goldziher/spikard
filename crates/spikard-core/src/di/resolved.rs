@@ -241,7 +241,7 @@ impl ResolvedDependencies {
     ///
     /// resolved.add_cleanup_task(Box::new(|| {
     ///     Box::pin(async {
-    ///         println!("Cleaning up resources");
+    ///         // Release the resources here.
     ///     })
     /// }));
     ///
