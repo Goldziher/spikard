@@ -145,5 +145,63 @@
         }
       }
     }
+  },
+  {
+    "id": "negative_control_body_kinds",
+    "description": "Negative control for body_kinds: the handler answers 200, so only the framework can produce the 422; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "body_kinds",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/body-kinds/control",
+        "method": "GET",
+        "parameters": {
+          "headers": {
+            "X-API-Key": {
+              "type": "string",
+              "annotation": "str",
+              "required": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/body-kinds/control"
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "missing",
+              "loc": [
+                "headers",
+                "x-api-key"
+              ],
+              "msg": "Field required",
+              "input": null
+            }
+          ]
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": [
+      "negative-control"
+    ]
   }
 ]
