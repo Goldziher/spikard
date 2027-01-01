@@ -243,6 +243,12 @@ func requestPart(req *{{ import_alias }}.Request, name string) (json.RawMessage,
 		return req.ValidatedParams(), nil
 	case "path_params":
 		return json.Marshal(req.PathParams())
+	case "claims":
+		claims, err := req.Claims()
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(claims)
 	default:
 		return nil, fmt.Errorf("unknown request part %s", name)
 	}

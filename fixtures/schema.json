@@ -408,7 +408,7 @@
               "const": "echo"
             },
             "from": {
-              "enum": ["body", "params", "path_params", "query_params", "headers", "cookies"]
+              "enum": ["body", "params", "path_params", "query_params", "headers", "cookies", "claims"]
             },
             "status": {
               "$ref": "#/$defs/status"
