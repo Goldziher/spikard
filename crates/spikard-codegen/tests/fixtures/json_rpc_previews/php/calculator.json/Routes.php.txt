@@ -17,7 +17,9 @@ final class JsonRpcError extends \RuntimeException
     /** The error of a method without an implementation. */
     public static function notImplemented(string $method): self
     {
-        return new self(Routes::METHOD_NOT_FOUND, "Method not implemented: {$method}");
+        $message = "Method not implemented: {$method}";
+        $data = Routes::problem('jsonrpc_method_not_found', 'JSON-RPC Method Not Found', 404, $message);
+        return new self(Routes::METHOD_NOT_FOUND, $message, $data);
     }
 }
 
@@ -71,6 +73,18 @@ final class Routes
     public const INVALID_PARAMS = -32602;
     public const INTERNAL_ERROR = -32603;
 
+    /** A problem document of RFC 9457, the data of every error that the dispatcher makes. */
+    public static function problem(string $code, string $title, int $status, string $detail): array
+    {
+        return [
+            'type' => 'https://goldziher.github.io/spikard/errors/' . str_replace('_', '-', $code),
+            'title' => $title,
+            'status' => $status,
+            'detail' => $detail,
+            'code' => $code,
+        ];
+    }
+
     /**
      * Answer a call or a batch of calls, decoded from JSON with associative arrays. Null means that
      * there is nothing to answer.
@@ -97,7 +111,10 @@ final class Routes
         $method = $message['method'] ?? null;
         $known = $id === null || is_string($id) || is_int($id) || is_float($id);
         if (!$known || ($message['jsonrpc'] ?? null) !== '2.0' || !is_string($method)) {
-            return self::failure($known ? $id : null, new JsonRpcError(self::INVALID_REQUEST, 'Invalid Request'));
+            $detail = 'The message is not a JSON-RPC 2.0 request';
+            $data = self::problem('jsonrpc_invalid_request', 'Invalid JSON-RPC Request', 400, $detail);
+            $error = new JsonRpcError(self::INVALID_REQUEST, 'Invalid Request', $data);
+            return self::failure($known ? $id : null, $error);
         }
         try {
             $params = array_key_exists('params', $message) ? $message['params'] : [];
@@ -106,7 +123,9 @@ final class Routes
             $answer = self::failure($id, $error);
         } catch (\Throwable $error) {
             error_log("A JSON-RPC method failed: {$error}");
-            $answer = self::failure($id, new JsonRpcError(self::INTERNAL_ERROR, 'Internal error'));
+            $detail = 'The server failed to process the request';
+            $data = self::problem('internal_server_error', 'Internal Server Error', 500, $detail);
+            $answer = self::failure($id, new JsonRpcError(self::INTERNAL_ERROR, 'Internal error', $data));
         }
         // A call without an id is a notification.
         return array_key_exists('id', $message) ? $answer : null;
@@ -206,7 +225,9 @@ final class Routes
                 );
                 return $handlers->calculatorBatch($params);
             default:
-                throw new JsonRpcError(self::METHOD_NOT_FOUND, 'Method not found');
+                $detail = "No method has the name '{$method}'";
+                $data = self::problem('jsonrpc_method_not_found', 'JSON-RPC Method Not Found', 404, $detail);
+                throw new JsonRpcError(self::METHOD_NOT_FOUND, 'Method not found', $data);
         }
     }
 
@@ -218,7 +239,9 @@ final class Routes
      */
     private static function named(mixed $params, array $names, array $required, bool $byName, bool $byPosition): array
     {
-        $structure = 'The method does not accept params of this structure';
+        $structure = [
+            ['type' => 'type_error', 'loc' => ['body'], 'msg' => 'The method does not accept params of this structure'],
+        ];
         if (!is_array($params)) {
             throw self::invalidParams($structure);
         }
@@ -230,23 +253,24 @@ final class Routes
         } elseif ($params !== [] && !$byName) {
             throw self::invalidParams($structure);
         }
+        $missing = [];
         foreach ($required as $name) {
             if (!array_key_exists($name, $params)) {
-                throw self::invalidParams("Missing: {$name}");
+                $missing[] = ['type' => 'missing', 'loc' => ['body', $name], 'msg' => "Missing: {$name}"];
             }
+        }
+        if ($missing !== []) {
+            throw self::invalidParams($missing);
         }
         return $params;
     }
 
-    /** The error for params that do not fit the method. Its data is a problem document of RFC 9457. */
-    private static function invalidParams(string $detail): JsonRpcError
+    /** The error for params that do not fit the method. Its data lists what failed and where. */
+    private static function invalidParams(array $errors): JsonRpcError
     {
-        return new JsonRpcError(self::INVALID_PARAMS, 'Invalid params', [
-            'type' => 'https://goldziher.github.io/spikard/errors/validation-error',
-            'title' => 'Request Validation Failed',
-            'status' => 422,
-            'detail' => $detail,
-            'code' => 'validation_error',
-        ]);
+        $count = count($errors) === 1 ? '1 validation error' : count($errors) . ' validation errors';
+        $data = self::problem('validation_error', 'Request Validation Failed', 422, "{$count} in request");
+        $data['errors'] = $errors;
+        return new JsonRpcError(self::INVALID_PARAMS, 'Invalid params', $data);
     }
 }

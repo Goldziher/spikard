@@ -115,10 +115,7 @@ public class HarnessMain {
             Map.Entry<String, JsonNode> entry = it.next();
             builder = configure(builder, entry.getKey(), entry.getValue());
         }
-        int result = app.{{ register_method }}(handler, builder);
-        if (result != 0) {
-            throw new IllegalStateException("{{ register_method }} returned " + result);
-        }
+        app.{{ register_method }}(handler, builder);
     }
 
     private static RouteBuilder configure(RouteBuilder builder, String name, JsonNode value) throws Exception {

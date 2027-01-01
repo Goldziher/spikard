@@ -32,7 +32,7 @@ async fn json_follows_the_declared_content_type() {
     for (content_type, expected) in [
         (Some("application/json"), StatusCode::OK),
         (None, StatusCode::OK),
-        (Some("text/plain"), StatusCode::BAD_REQUEST),
+        (Some("text/plain"), StatusCode::UNSUPPORTED_MEDIA_TYPE),
     ] {
         let mut app = App::new();
         app.route(post("/echo"), |ctx: RequestContext| async move {

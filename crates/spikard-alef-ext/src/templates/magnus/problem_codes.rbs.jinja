@@ -1,0 +1,10 @@
+module Spikard
+  module ProblemCode
+{% for code in codes %}
+    {{ code.constant }}: String
+{% endfor %}
+    ALL: Array[String]
+    STATUS: Hash[String, Integer]
+    TYPE_URI: Hash[String, String]
+  end
+end

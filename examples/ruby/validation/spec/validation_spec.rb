@@ -2,6 +2,19 @@
 
 require_relative '../../spec_helper'
 
+# region: problem-codes
+require 'spikard'
+
+# Say what a client does about the `code` member of a problem document.
+def next_step(code)
+  case code
+  when Spikard::ProblemCode::VALIDATION_ERROR then 'correct the listed fields'
+  when Spikard::ProblemCode::RATE_LIMITED then 'wait, then send the request again'
+  else 'report the failure'
+  end
+end
+# endregion
+
 RSpec.describe 'validation' do
   it 'passes a valid order to the handler' do
     response = start.request('POST', '/orders', body: JSON.generate({ item: 'tea', quantity: 2 }))
@@ -15,6 +28,7 @@ RSpec.describe 'validation' do
 
     expect(response.code).to(eq('422'))
     problem = JSON.parse(response.body)
+    expect(next_step(problem['code'])).to(eq('correct the listed fields'))
     expect(problem['title']).to(eq('Request Validation Failed'))
     expect(problem['detail']).to(eq('2 validation errors in request'))
     expect(problem['errors'].map { |error| error.values_at('loc', 'type') }).to(

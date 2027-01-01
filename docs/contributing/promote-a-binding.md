@@ -15,7 +15,7 @@ Copy this list into the pull request, and link the CI run or file for each item.
 | | Criterion | What proves it |
 | --- | --- | --- |
 | ☐ | The binding exports the core feature set: routing, validation, server configuration, middleware configuration, authentication, errors, shutdown and a test client | `mise run docs:support:check` reports each member that is missing |
-| ☐ | The generated e2e suite drives the server of the binding, and every fixture category of the core feature set passes | The leg of the language in `ci-bindings.yaml` runs the suite, and `mise run docs:support:check` checks each category. A suite listed under `contract_suites` in `crates/spikard-e2e-http/binding-gaps.json` does not count |
+| ☐ | The generated e2e suite drives the server of the binding, and every fixture category of the core feature set passes | The leg of the language in `ci-bindings.yaml` runs the suite, and `mise run docs:support:check` checks each category. A suite listed under `contract_suites` in `crates/spikard-e2e-http/binding-gaps.json` does not count. The C ABI has no suite: the C smoke test and the Go and C# suites count for it ([ADR 0046](../adr/0046-count-the-c-smoke-test-with-the-go-and-csharp-suites-for-the-c-abi.md)) |
 | ☐ | Package tests cover the public `App` API | `scripts/ci/python/package_tests.py` runs them in the leg of the language in `ci-bindings.yaml` (`package-tests: true`), and fails when no test ran |
 | ☐ | The quickstart in the package README comes from an example that CI compiles | A program in `examples/<language>/`, named under `snippets` for the language in `alef.toml`. `mise run docs:sources:check` rejects typed code |
 | ☐ | Prebuilt packages exist for the primary platforms | `platforms.toml` sets the platforms, and `mise run ci:workflows:check` compares them with the build jobs in `publish.yaml` |
@@ -44,7 +44,9 @@ The binding meets the list above and this one.
 1. Run the e2e suite through `crates/spikard-e2e-http/scripts/suite_counts.py run LANGUAGE -- COMMAND` with the
    environment variable `E2E_REPORTS` set to a directory. The script keeps its report there. Then write
    `target/support-results.json` with `python3 scripts/ci/python/docs_support_matrix.py collect`, and run
-   `mise run docs:support:check`. The **Support matrix** job of `ci-bindings.yaml` runs the same check in CI.
+   `mise run docs:support:check`. The **Support matrix** job of `ci-bindings.yaml` runs the same check in CI. The C
+   ABI has no generated suite: before `collect`, run the C smoke test (`python3 scripts/check_ffi.py smoke`), the Go
+   suite and the C# suite with the same `E2E_REPORTS` directory.
 2. Set the new tier in `alef.toml`, the `tier` field under `[crates.readme.languages.<language>]`. It decides the
    published version, the platforms the release must build, the notice in the package README, the tables of this
    site and the tier that the CLI and its MCP server report.

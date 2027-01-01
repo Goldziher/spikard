@@ -1,0 +1,16 @@
+/** The codes of the problem registry, the values of the `code` member of a problem document. */
+
+export declare const ProblemCode: {
+{% for code in codes %}
+  /** {{ code.description }} */
+  readonly {{ code.variant }}: "{{ code.value }}";
+{% endfor %}
+};
+
+/** A stable identifier for one kind of problem. */
+export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
+
+/** The HTTP status and the `type` member of the problem document of each code. */
+export declare const problemCodeDetails: Readonly<
+  Record<ProblemCode, { readonly status: number; readonly typeUri: string }>
+>;

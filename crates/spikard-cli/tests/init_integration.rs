@@ -483,7 +483,7 @@ fn test_init_php_creates_all_files() -> anyhow::Result<()> {
     assert!(response.files_created.len() >= 8);
 
     assert!(project_dir.join("composer.json").exists());
-    assert!(project_dir.join("phpstan.neon").exists());
+    assert!(project_dir.join("mago.toml").exists());
     assert!(project_dir.join("phpunit.xml").exists());
     assert!(project_dir.join("src/AppController.php").exists());
     assert!(project_dir.join("bin/server.php").exists());

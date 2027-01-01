@@ -8,6 +8,7 @@ pub mod dart;
 pub mod elixir;
 pub mod go;
 pub mod java;
+pub mod kotlin;
 pub mod node;
 pub mod php;
 pub mod python;

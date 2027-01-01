@@ -317,6 +317,16 @@ export const cases: Record<string, Case> = {
     assert.equal(response.statusCode, 201);
     assert.deepEqual(response.headers, { "x-id": "1" });
     assert.deepEqual(response.content, { id: 1 });
+
+    response.setHeader("x-kind", "response");
+    response.setCookie("session", "abc", true, true, 60n, undefined, "/", "Lax");
+    assert.deepEqual(response.headers, {
+      "x-id": "1",
+      "x-kind": "response",
+      "set-cookie": "session=abc; Max-Age=60; Path=/; Secure; HttpOnly; SameSite=Lax",
+    });
+    assert.deepEqual(response.content, { id: 1 });
+    assert.equal(response.statusCode, 201);
   },
   WasmSecuritySchemeInfo: (wasm) => {
     const scheme = new wasm.WasmSecuritySchemeInfo();

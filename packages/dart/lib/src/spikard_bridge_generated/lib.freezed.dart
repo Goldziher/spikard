@@ -380,7 +380,7 @@ int get hashCode {
 
 @override
 String toString() {
-  return "Failed to decode payload: " + field0.toString() + "";
+  return field0.toString();
 }
 
 
@@ -568,7 +568,7 @@ return internalError(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String field0)?  executionError,TResult Function( String field0)?  schemaBuildError,TResult Function( String field0)?  requestHandlingError,TResult Function( String field0)?  serializationError,TResult Function( String field0)?  jsonError,TResult Function( String field0)?  validationError,TResult Function( String field0)?  parseError,TResult Function( String field0)?  authenticationError,TResult Function( String field0)?  authorizationError,TResult Function( String field0)?  notFound,TResult Function( String field0)?  rateLimitExceeded,TResult Function( String message)?  invalidInput,TResult Function()?  complexityLimitExceeded,TResult Function()?  depthLimitExceeded,TResult Function()?  introspectionDisabled,TResult Function( String field0)?  internalError,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String field0)?  executionError,TResult Function( String field0)?  schemaBuildError,TResult Function( String field0)?  requestHandlingError,TResult Function( String field0)?  serializationError,TResult Function( String field0)?  jsonError,TResult Function( String field0)?  validationError,TResult Function( String field0)?  parseError,TResult Function( String field0)?  authenticationError,TResult Function( String field0)?  authorizationError,TResult Function( String field0)?  notFound,TResult Function( String message,  PlatformInt64? retryAfter)?  rateLimitExceeded,TResult Function( String message)?  invalidInput,TResult Function()?  complexityLimitExceeded,TResult Function()?  depthLimitExceeded,TResult Function()?  introspectionDisabled,TResult Function( String field0)?  internalError,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case GraphQLError_ExecutionError() when executionError != null:
 return executionError(_that.field0);case GraphQLError_SchemaBuildError() when schemaBuildError != null:
@@ -581,7 +581,7 @@ return parseError(_that.field0);case GraphQLError_AuthenticationError() when aut
 return authenticationError(_that.field0);case GraphQLError_AuthorizationError() when authorizationError != null:
 return authorizationError(_that.field0);case GraphQLError_NotFound() when notFound != null:
 return notFound(_that.field0);case GraphQLError_RateLimitExceeded() when rateLimitExceeded != null:
-return rateLimitExceeded(_that.field0);case GraphQLError_InvalidInput() when invalidInput != null:
+return rateLimitExceeded(_that.message,_that.retryAfter);case GraphQLError_InvalidInput() when invalidInput != null:
 return invalidInput(_that.message);case GraphQLError_ComplexityLimitExceeded() when complexityLimitExceeded != null:
 return complexityLimitExceeded();case GraphQLError_DepthLimitExceeded() when depthLimitExceeded != null:
 return depthLimitExceeded();case GraphQLError_IntrospectionDisabled() when introspectionDisabled != null:
@@ -604,7 +604,7 @@ return internalError(_that.field0);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String field0)  executionError,required TResult Function( String field0)  schemaBuildError,required TResult Function( String field0)  requestHandlingError,required TResult Function( String field0)  serializationError,required TResult Function( String field0)  jsonError,required TResult Function( String field0)  validationError,required TResult Function( String field0)  parseError,required TResult Function( String field0)  authenticationError,required TResult Function( String field0)  authorizationError,required TResult Function( String field0)  notFound,required TResult Function( String field0)  rateLimitExceeded,required TResult Function( String message)  invalidInput,required TResult Function()  complexityLimitExceeded,required TResult Function()  depthLimitExceeded,required TResult Function()  introspectionDisabled,required TResult Function( String field0)  internalError,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String field0)  executionError,required TResult Function( String field0)  schemaBuildError,required TResult Function( String field0)  requestHandlingError,required TResult Function( String field0)  serializationError,required TResult Function( String field0)  jsonError,required TResult Function( String field0)  validationError,required TResult Function( String field0)  parseError,required TResult Function( String field0)  authenticationError,required TResult Function( String field0)  authorizationError,required TResult Function( String field0)  notFound,required TResult Function( String message,  PlatformInt64? retryAfter)  rateLimitExceeded,required TResult Function( String message)  invalidInput,required TResult Function()  complexityLimitExceeded,required TResult Function()  depthLimitExceeded,required TResult Function()  introspectionDisabled,required TResult Function( String field0)  internalError,}) {final _that = this;
 switch (_that) {
 case GraphQLError_ExecutionError():
 return executionError(_that.field0);case GraphQLError_SchemaBuildError():
@@ -617,7 +617,7 @@ return parseError(_that.field0);case GraphQLError_AuthenticationError():
 return authenticationError(_that.field0);case GraphQLError_AuthorizationError():
 return authorizationError(_that.field0);case GraphQLError_NotFound():
 return notFound(_that.field0);case GraphQLError_RateLimitExceeded():
-return rateLimitExceeded(_that.field0);case GraphQLError_InvalidInput():
+return rateLimitExceeded(_that.message,_that.retryAfter);case GraphQLError_InvalidInput():
 return invalidInput(_that.message);case GraphQLError_ComplexityLimitExceeded():
 return complexityLimitExceeded();case GraphQLError_DepthLimitExceeded():
 return depthLimitExceeded();case GraphQLError_IntrospectionDisabled():
@@ -636,7 +636,7 @@ return internalError(_that.field0);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String field0)?  executionError,TResult? Function( String field0)?  schemaBuildError,TResult? Function( String field0)?  requestHandlingError,TResult? Function( String field0)?  serializationError,TResult? Function( String field0)?  jsonError,TResult? Function( String field0)?  validationError,TResult? Function( String field0)?  parseError,TResult? Function( String field0)?  authenticationError,TResult? Function( String field0)?  authorizationError,TResult? Function( String field0)?  notFound,TResult? Function( String field0)?  rateLimitExceeded,TResult? Function( String message)?  invalidInput,TResult? Function()?  complexityLimitExceeded,TResult? Function()?  depthLimitExceeded,TResult? Function()?  introspectionDisabled,TResult? Function( String field0)?  internalError,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String field0)?  executionError,TResult? Function( String field0)?  schemaBuildError,TResult? Function( String field0)?  requestHandlingError,TResult? Function( String field0)?  serializationError,TResult? Function( String field0)?  jsonError,TResult? Function( String field0)?  validationError,TResult? Function( String field0)?  parseError,TResult? Function( String field0)?  authenticationError,TResult? Function( String field0)?  authorizationError,TResult? Function( String field0)?  notFound,TResult? Function( String message,  PlatformInt64? retryAfter)?  rateLimitExceeded,TResult? Function( String message)?  invalidInput,TResult? Function()?  complexityLimitExceeded,TResult? Function()?  depthLimitExceeded,TResult? Function()?  introspectionDisabled,TResult? Function( String field0)?  internalError,}) {final _that = this;
 switch (_that) {
 case GraphQLError_ExecutionError() when executionError != null:
 return executionError(_that.field0);case GraphQLError_SchemaBuildError() when schemaBuildError != null:
@@ -649,7 +649,7 @@ return parseError(_that.field0);case GraphQLError_AuthenticationError() when aut
 return authenticationError(_that.field0);case GraphQLError_AuthorizationError() when authorizationError != null:
 return authorizationError(_that.field0);case GraphQLError_NotFound() when notFound != null:
 return notFound(_that.field0);case GraphQLError_RateLimitExceeded() when rateLimitExceeded != null:
-return rateLimitExceeded(_that.field0);case GraphQLError_InvalidInput() when invalidInput != null:
+return rateLimitExceeded(_that.message,_that.retryAfter);case GraphQLError_InvalidInput() when invalidInput != null:
 return invalidInput(_that.message);case GraphQLError_ComplexityLimitExceeded() when complexityLimitExceeded != null:
 return complexityLimitExceeded();case GraphQLError_DepthLimitExceeded() when depthLimitExceeded != null:
 return depthLimitExceeded();case GraphQLError_IntrospectionDisabled() when introspectionDisabled != null:
@@ -1346,10 +1346,11 @@ as String,
 
 
 class GraphQLError_RateLimitExceeded extends GraphQLError {
-  const GraphQLError_RateLimitExceeded({required this.field0}): super._();
+  const GraphQLError_RateLimitExceeded({required this.message, this.retryAfter}): super._();
 
 
- final  String field0;
+ final  String message;
+ final  PlatformInt64? retryAfter;
 
 /// Create a copy of GraphQLError
 /// with the given fields replaced by the non-null parameter values.
@@ -1361,18 +1362,18 @@ $GraphQLError_RateLimitExceededCopyWith<GraphQLError_RateLimitExceeded> get copy
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is GraphQLError_RateLimitExceeded&&(identical(other.field0, field0) || other.field0 == field0));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is GraphQLError_RateLimitExceeded&&(identical(other.message, message) || other.message == message)&&(identical(other.retryAfter, retryAfter) || other.retryAfter == retryAfter));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,field0);
+    return Object.hash(runtimeType,message,retryAfter);
 }
 
 @override
 String toString() {
-  return "Rate limit exceeded: " + field0.toString() + "";
+  return "Rate limit exceeded: " + message.toString() + "";
 }
 
 
@@ -1383,7 +1384,7 @@ abstract mixin class $GraphQLError_RateLimitExceededCopyWith<$Res> implements $G
   factory $GraphQLError_RateLimitExceededCopyWith(GraphQLError_RateLimitExceeded value, $Res Function(GraphQLError_RateLimitExceeded) _then) = _$GraphQLError_RateLimitExceededCopyWithImpl;
 @useResult
 $Res call({
- String field0
+ String message, PlatformInt64? retryAfter
 });
 
 
@@ -1400,10 +1401,11 @@ class _$GraphQLError_RateLimitExceededCopyWithImpl<$Res>
 
 /// Create a copy of GraphQLError
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? message = null,Object? retryAfter = freezed,}) {
   return _then(GraphQLError_RateLimitExceeded(
-field0: null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
-as String,
+message: null == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
+as String,retryAfter: freezed == retryAfter ? _self.retryAfter : retryAfter // ignore: cast_nullable_to_non_nullable
+as PlatformInt64?,
   ));
 }
 

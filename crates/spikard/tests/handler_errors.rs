@@ -223,32 +223,129 @@ async fn a_host_response_that_http_does_not_allow_is_an_internal_error() {
 }
 
 #[tokio::test]
-async fn a_body_that_the_handler_cannot_decode_is_a_bad_request() {
-    #[derive(Debug, serde::Deserialize)]
+async fn a_body_that_the_handler_cannot_decode_has_the_status_of_its_cause() {
+    #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
     #[allow(dead_code, reason = "only the failure to decode it matters")]
     struct Order {
         quantity: u32,
     }
+    // ~keep The schema of this route accepts what `Order` does not, so the handler sees the mismatch.
+    #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+    #[allow(dead_code, reason = "only its schema is used")]
+    struct Loose {
+        note: Option<String>,
+    }
 
+    for (route, content_type, body, code) in [
+        (post("/orders"), "application/json", "{}", ProblemCode::ValidationError),
+        (
+            post("/orders").request_body::<Loose>(),
+            "application/json",
+            "{}",
+            ProblemCode::ValidationError,
+        ),
+        (post("/orders"), "application/json", "{", ProblemCode::BadRequest),
+        (post("/orders"), "text/plain", "{}", ProblemCode::UnsupportedMediaType),
+    ] {
+        let mut app = App::new();
+        app.route(route, |ctx: RequestContext| async move {
+            let _order: Order = ctx.json()?;
+            Ok(HttpResponse::new(StatusCode::OK))
+        })
+        .expect("route");
+        let request = Request::post("/orders")
+            .header(header::CONTENT_TYPE, content_type)
+            .body(Body::from(body))
+            .expect("request");
+
+        let response = send(app, request).await;
+
+        assert_eq!(response.status(), code.status(), "{content_type} {body}");
+        let problem: Value = serde_json::from_str(&text(response).await).expect("a problem document");
+        assert_eq!(problem["code"], code.as_str(), "{content_type} {body}");
+    }
+}
+
+#[tokio::test]
+async fn a_query_or_a_path_that_the_handler_cannot_decode_is_a_422() {
+    #[derive(Debug, serde::Deserialize)]
+    #[allow(dead_code, reason = "only the failure to decode it matters")]
+    struct Wanted {
+        quantity: u32,
+    }
+
+    type Outcome = fn(RequestContext) -> HandlerResult;
+    let cases: [(Outcome, &str); 2] = [
+        (
+            |ctx| {
+                ctx.query::<Wanted>()?;
+                Ok(HttpResponse::new(StatusCode::OK))
+            },
+            "query",
+        ),
+        (
+            |ctx| {
+                ctx.path::<Wanted>()?;
+                Ok(HttpResponse::new(StatusCode::OK))
+            },
+            "path",
+        ),
+    ];
+    for (outcome, part) in cases {
+        let mut app = App::new();
+        app.route(get("/orders/{quantity}"), move |ctx: RequestContext| async move {
+            outcome(ctx)
+        })
+        .expect("route");
+        let request = Request::get("/orders/many?quantity=many")
+            .body(Body::empty())
+            .expect("request");
+
+        let response = send(app, request).await;
+
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{part}");
+        let problem: Value = serde_json::from_str(&text(response).await).expect("a problem document");
+        assert_eq!(problem["code"], "validation_error", "{part}");
+        assert_eq!(problem["errors"][0]["loc"], json!([part]), "{part}");
+    }
+}
+
+/// The fixture of a typed body that does not match, on a route without a body schema.
+#[tokio::test]
+async fn the_typed_body_mismatch_fixture_holds() {
+    #[derive(Debug, serde::Deserialize)]
+    #[allow(dead_code, reason = "only the failure to decode it matters")]
+    struct Item {
+        name: String,
+        price: f64,
+    }
+
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../testing_data/validation_errors/23_typed_body_mismatch_without_schema.json"
+    ))
+    .expect("the fixture is JSON");
+    let path = fixture["request"]["path"].as_str().expect("path");
     let mut app = App::new();
-    app.route(post("/orders"), |ctx: RequestContext| async move {
-        let _order: Order = ctx.json()?;
+    app.route(post(path), |ctx: RequestContext| async move {
+        let _item: Item = ctx.json()?;
         Ok(HttpResponse::new(StatusCode::OK))
     })
     .expect("route");
-    let request = Request::post("/orders")
+    let request = Request::post(path)
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from("{}"))
+        .body(Body::from(fixture["request"]["body"].to_string()))
         .expect("request");
 
     let response = send(app, request).await;
 
-    assert_problem(
-        response,
-        ProblemCode::BadRequest,
-        "the request body does not match the expected type: missing field `quantity`",
-    )
-    .await;
+    let expected = &fixture["expected_response"];
+    assert_eq!(expected["status_code"], response.status().as_u16());
+    let mut problem: Value = serde_json::from_str(&text(response).await).expect("a problem document");
+    problem
+        .as_object_mut()
+        .expect("a problem is an object")
+        .remove("request_id");
+    assert_eq!(problem, expected["body"]);
 }
 
 #[tokio::test]

@@ -1,6 +1,7 @@
 //! Ruby (magnus) emission for HTTP extension: ergonomic App layer and error classes.
 
 use crate::config::HttpExtensionConfig;
+use crate::emit::problem_codes;
 use crate::emit::rewrite::replace_exactly;
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
@@ -43,6 +44,16 @@ fn make_env() -> Environment<'static> {
     env.add_template_owned(
         "introspection.rb.jinja".to_owned(),
         include_str!("../templates/magnus/introspection.rb.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
+    env.add_template_owned(
+        "response.rb.jinja".to_owned(),
+        include_str!("../templates/magnus/response.rb.jinja").to_owned(),
+    )
+    .expect("built-in template parse failed");
+    env.add_template_owned(
+        "response.rbs.jinja".to_owned(),
+        include_str!("../templates/magnus/response.rbs.jinja").to_owned(),
     )
     .expect("built-in template parse failed");
     env.add_template_owned(
@@ -185,6 +196,12 @@ fn emit_ergonomic(env: &Environment<'static>) -> Vec<GeneratedFile> {
         generated_header: true,
     });
 
+    files.push(GeneratedFile {
+        path: PathBuf::from("packages/ruby/lib/spikard/response.rb"),
+        content: render(env, "response.rb.jinja", context! {}),
+        generated_header: true,
+    });
+
     files
 }
 
@@ -214,6 +231,7 @@ fn emit_signatures(env: &Environment<'static>, api: &ApiSurface, cfg: &HttpExten
         ("app", render(env, "app.rbs.jinja", context! { verbs => verbs })),
         ("params", render(env, "params.rbs.jinja", context! {})),
         ("introspection", render(env, "introspection.rbs.jinja", context! {})),
+        ("response", render(env, "response.rbs.jinja", context! {})),
     ];
     if !cfg.error_types.is_empty() {
         let names: Vec<String> = cfg.error_types.iter().map(|error| error.name.clone()).collect();
@@ -346,6 +364,7 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
     }
 
     files.extend(emit_signatures(&env, api, cfg));
+    files.extend(problem_codes::ruby()?);
 
     Ok(files)
 }

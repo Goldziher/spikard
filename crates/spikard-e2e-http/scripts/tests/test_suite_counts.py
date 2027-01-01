@@ -367,7 +367,8 @@ def test_contract_suites_have_the_same_name_in_alef_toml() -> None:
     test = tomllib.loads((REPO_ROOT / "alef.toml").read_text())["crates"][0]["test"]
     contracts = contract_suites(REPO_ROOT)
 
-    assert {"kotlin", "kotlin_android", "dart", "zig", "wasm"} <= contracts
+    assert {"kotlin_android", "dart", "zig", "wasm"} <= contracts
+    assert "kotlin" not in contracts
     announced = {
         language: re.findall(r"echo '(contract-[\w-]+): runs against the mock server", test[language]["e2e"])
         for language in LANGUAGES
@@ -408,6 +409,13 @@ def test_the_java_harness_is_not_a_test(tmp_path: Path) -> None:
     assert suite_counts.url_fallbacks("java", tmp_path / "e2e") == []
     (directory / "CorsTest.java").write_text(source)
     assert len(suite_counts.url_fallbacks("java", tmp_path / "e2e")) == 1
+
+    directory = tmp_path / "e2e/kotlin/src/test/kotlin"
+    directory.mkdir(parents=True)
+    (directory / "HarnessMain.kt").write_text(source)
+    assert suite_counts.url_fallbacks("kotlin", tmp_path / "e2e") == []
+    (directory / "CorsTest.kt").write_text(source)
+    assert len(suite_counts.url_fallbacks("kotlin", tmp_path / "e2e")) == 1
 
 
 def test_a_default_address_fails_a_real_suite(capfd: pytest.CaptureFixture[str], root: Path) -> None:

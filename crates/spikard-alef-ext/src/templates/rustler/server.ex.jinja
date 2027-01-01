@@ -160,7 +160,7 @@ defmodule Spikard.Server do
         {:ok, listener}
     end
   rescue
-    error in ErlangError -> {:error, error}
+    error in [ArgumentError, ErlangError] -> {:error, error}
   end
 
   # `Task` logs every reason but these: it takes a normal end or a shutdown as intended, and a killed

@@ -53,6 +53,11 @@ fn echo(allocator: std.mem.Allocator, request: App.Request) !App.Response {
     };
 }
 
+fn subject(allocator: std.mem.Allocator, request: App.Request) !App.Response {
+    const claims = try request.claimsAs(struct { sub: []const u8 }, allocator);
+    return App.Response.json(allocator, 200, .{ .sub = if (claims) |found| found.sub else null });
+}
+
 fn fail(_: std.mem.Allocator, _: App.Request) !App.Response {
     return error.SecretReason;
 }
@@ -159,6 +164,14 @@ const TestServer = struct {
         try app.get("/fail", fail);
         try app.get("/invalid-status", invalidStatus);
         try app.get("/invalid-text", invalidText);
+        try app.get("/anonymous", subject);
+        var plain = try spikard.new_route_builder(.get, "/me");
+        var secured = try plain.jwt_auth(
+            \\{"key": {"type": "secret", "secret": "test-secret-key-do-not-use-in-production"},
+            \\ "audience": ["https://api.example.com"], "issuer": "https://auth.example.com"}
+        );
+        defer secured.free();
+        try app.route(&secured, subject);
 
         const thread = try std.Thread.spawn(.{}, serve, .{});
         thread.detach();
@@ -169,6 +182,10 @@ const TestServer = struct {
 const Reply = struct { status: u10, body: []u8 };
 
 fn send(io: std.Io, port: u16, path: []const u8, payload: ?[]const u8) !Reply {
+    return sendAs(io, port, path, payload, null);
+}
+
+fn sendAs(io: std.Io, port: u16, path: []const u8, payload: ?[]const u8, authorization: ?[]const u8) !Reply {
     var url_buffer: [128]u8 = undefined;
     const url = try std.fmt.bufPrint(&url_buffer, "http://127.0.0.1:{d}{s}", .{ port, path });
     var client: std.http.Client = .{ .allocator = testing.allocator, .io = io };
@@ -179,7 +196,10 @@ fn send(io: std.Io, port: u16, path: []const u8, payload: ?[]const u8) !Reply {
         .location = .{ .url = url },
         .method = if (payload == null) .GET else .POST,
         .payload = payload,
-        .headers = .{ .content_type = .{ .override = "application/json" } },
+        .headers = .{
+            .content_type = .{ .override = "application/json" },
+            .authorization = if (authorization) |value| .{ .override = value } else .default,
+        },
         .keep_alive = false,
         .response_writer = &body.writer,
     });
@@ -213,6 +233,17 @@ test "a running app answers requests from Zig handlers" {
     try expectReply(io, port, "/items/ada", null, 200, "{\"name\":\"ada\",\"method\":\"GET\"}");
     try expectReply(io, port, "/items", "{\"name\":\"pen\",\"price\":1.5,\"extra\":true}", 201, "{\"created\":\"pen\"}");
     try expectReply(io, port, "/echo", "{\"a\":1}", 200, "{\"a\":1}");
+
+    // The claims of the token include "sub": "user123", and it expires in 2053.
+    const token = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." ++
+        "eyJzdWIiOiJ1c2VyMTIzIiwiZXhwIjoyNjI2NzgzOTQ2LCJpYXQiOjE3NjI3ODM5NDYsImF1ZCI6WyJodHRwczovL2FwaS5leGFt" ++
+        "cGxlLmNvbSJdLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20ifQ." ++
+        "TpRpCJeXROQ12-ehRCVZm6EgN7Dn6QpfoekxJvnzgQg";
+    const authorized = try sendAs(io, port, "/me", null, token);
+    defer testing.allocator.free(authorized.body);
+    try testing.expectEqual(200, authorized.status);
+    try testing.expectEqualStrings("{\"sub\":\"user123\"}", authorized.body);
+    try expectReply(io, port, "/anonymous", null, 200, "{\"sub\":null}");
 
     for ([_][]const u8{ "/fail", "/invalid-status", "/invalid-text" }) |path| {
         const reply = try send(io, port, path, null);

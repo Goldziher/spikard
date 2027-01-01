@@ -71,9 +71,21 @@ def _annotation(schema):
         return Literal[tuple(schema["enum"])]
     if schema["type"] == "array":
         return list[_annotation(schema["items"])]
-    if "format" in schema:
+    if schema.get("format") in _FORMATS:
         return _FORMATS[schema["format"]]
     return _TYPES[schema["type"]]
+
+
+def _declared_schema(schema):
+    """The keywords that the annotation cannot say, which a user gives to the marker's `schema`."""
+    declared = {
+        key: value
+        for key, value in schema.items()
+        if key not in ("type", "enum", "default", "items", "source") and not (key == "format" and value in _FORMATS)
+    }
+    if "items" in schema and (items := _declared_schema(schema["items"])):
+        declared["items"] = items
+    return declared or None
 
 
 def _parameters(route):
@@ -100,11 +112,12 @@ def _parameters(route):
                 names[name] = declared
             marker = _MARKERS[prop["source"]]
             annotation = _annotation(prop)
+            constraints = _declared_schema(prop)
             if "default" in prop:
-                declare(name, annotation, marker(default=prop["default"]))
+                declare(name, annotation, marker(default=prop["default"], schema=constraints))
             else:
                 required = declared in schema["required"]
-                declare(name, annotation if required else annotation | None, marker())
+                declare(name, annotation if required else annotation | None, marker(schema=constraints))
     elif behaviour.get("from") == "path_params":
         for name in re.findall(r"\{(\w+)", route["route"]):
             declare(name, str, Path())

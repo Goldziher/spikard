@@ -162,16 +162,43 @@ pub fn spikard::upload::UploadFile::deserialize<__D>(__D) -> core::result::Resul
 pub mod spikard::validation
 pub fn spikard::validation::validate_jsonrpc_method_name(&str) -> core::result::Result<(), alloc::string::String>
 pub enum spikard::AppError
-pub spikard::AppError::Decode(alloc::string::String)
+pub spikard::AppError::Decode(spikard::DecodeError)
 pub spikard::AppError::Route(alloc::string::String)
 pub spikard::AppError::Server(alloc::string::String)
 impl core::convert::From<spikard::AppError> for spikard_http::error::Error
 pub fn spikard_http::error::Error::from(spikard::AppError) -> Self
+impl core::convert::From<spikard::DecodeError> for spikard::AppError
+pub fn spikard::AppError::from(spikard::DecodeError) -> Self
 impl core::error::Error for spikard::AppError
+pub fn spikard::AppError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for spikard::AppError
 pub fn spikard::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for spikard::AppError
 pub fn spikard::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum spikard::DecodeError
+pub spikard::DecodeError::Body(spikard_core::request_data::BodyError)
+pub spikard::DecodeError::Path
+pub spikard::DecodeError::Path::message: alloc::string::String
+pub spikard::DecodeError::Query
+pub spikard::DecodeError::Query::message: alloc::string::String
+impl core::clone::Clone for spikard::DecodeError
+pub fn spikard::DecodeError::clone(&self) -> Self
+impl core::cmp::Eq for spikard::DecodeError
+impl core::cmp::PartialEq for spikard::DecodeError
+pub fn spikard::DecodeError::eq(&self, &Self) -> bool
+impl core::convert::From<spikard::DecodeError> for spikard::AppError
+pub fn spikard::AppError::from(spikard::DecodeError) -> Self
+impl core::convert::From<spikard::DecodeError> for spikard_http::error::Error
+pub fn spikard_http::error::Error::from(spikard::DecodeError) -> Self
+impl core::convert::From<spikard_core::request_data::BodyError> for spikard::DecodeError
+pub fn spikard::DecodeError::from(spikard_core::request_data::BodyError) -> Self
+impl core::error::Error for spikard::DecodeError
+pub fn spikard::DecodeError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for spikard::DecodeError
+pub fn spikard::DecodeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for spikard::DecodeError
+pub fn spikard::DecodeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for spikard::DecodeError
 pub struct spikard::App
 impl spikard::App
 pub fn spikard::App::attach_axum_router(&mut self, axum::routing::Router) -> &mut Self

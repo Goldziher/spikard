@@ -1,0 +1,148 @@
+{#- Kotlin HarnessMain for server-pattern e2e tests
+
+   This harness registers one route per fixture through the Kotlin package and serves on the port from
+   SPIKARD_SERVER_PORT or SUT_URL (or on the configured harness port). Each handler does what the
+   fixture's `behaviour` says; everything else in a response must come from the framework.
+
+   The build script of the suite starts it, because alef's Kotlin tests only send requests to SUT_URL.
+   The routes come from the classpath resource harness_routes.json (see harness.rs).
+
+   Context variables:
+   - package: the package of the Kotlin binding (e.g., "dev.my_pkg")
+   - host: binding host (e.g., "127.0.0.1")
+   - port: the configured harness port, used when neither environment variable is set
+#}
+package {{ package }}.e2e
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import {{ package }}.*
+import java.net.URI
+import kotlin.system.exitProcess
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+
+object HarnessMain {
+    // The server binds IP addresses only, and the host in SUT_URL can be a name.
+    private const val HOST = "{{ host }}"
+    private val mapper = ObjectMapper()
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val port =
+            System.getenv("SPIKARD_SERVER_PORT")?.toIntOrNull()
+                ?: System.getenv("SUT_URL")?.let { URI(it).port }?.takeIf { it > 0 }
+                ?: {{ port }}
+
+        val app = App()
+        app.config(ServerConfig.builder().withHost(HOST).withPort(port).build())
+
+        val planned =
+            checkNotNull(HarnessMain::class.java.getResourceAsStream("/harness_routes.json"))
+                .use { mapper.readTree(it) }
+        val failures = mutableListOf<String>()
+        app.routes {
+            for (spec in planned) {
+                try {
+                    register(spec)
+                } catch (e: Exception) {
+                    failures.add("cannot register ${spec.get("id").asText()}: $e")
+                }
+            }
+        }
+        // The binding is expected to drive every route here, so a missing one must not look like a failed test.
+        if (failures.isNotEmpty()) {
+            System.err.println(failures.joinToString("\n"))
+            exitProcess(1)
+        }
+
+        println("HARNESS_HOST=$HOST HARNESS_PORT=$port")
+        runBlocking { app.serve() }
+    }
+
+    private fun Routes.register(spec: JsonNode) {
+        val path = "/fixtures/" + spec.get("id").asText() + spec.get("route").asText()
+        val options: RouteOptions = {
+            var builder = this
+            spec.get("request_schema_json")?.let { builder = builder.requestSchemaJson(it.asText()) }
+            spec.get("params_schema_json")?.let { builder = builder.paramsSchemaJson(it.asText()) }
+            spec.get("file_params_json")?.let { builder = builder.fileParamsJson(it.asText()) }
+            spec.get("middleware").properties().fold(builder) { current, (name, value) ->
+                current.configure(name, value)
+            }
+        }
+        route(Method.fromValue(spec.get("method").asText()), path, options, handlerFor(spec.get("behaviour")))
+    }
+
+    private fun RouteBuilder.configure(name: String, value: JsonNode): RouteBuilder =
+        when (name) {
+            "cors" -> cors(config(value, CorsConfig::class.java))
+            "compression" -> compression(config(value, CompressionConfig::class.java))
+            "rate_limit" -> rateLimit(config(value, RateLimitConfig::class.java))
+            "jwt_auth" -> jwtAuth(config(value, JwtConfig::class.java))
+            "api_key_auth" -> apiKeyAuth(config(value, ApiKeyConfig::class.java))
+            "authorization" -> authorization(config(value, AuthorizationConfig::class.java))
+            "body_limit" -> bodyLimit(value.asLong())
+            "request_timeout" -> requestTimeout(value.asLong())
+            "request_id" -> requestId(value.asBoolean())
+            else -> throw IllegalArgumentException("unknown middleware $name")
+        }
+
+    // Config objects travel as JSON text.
+    private fun <T> config(value: JsonNode, type: Class<T>): T = mapper.readValue(value.asText(), type)
+
+    private fun handlerFor(behaviour: JsonNode): RouteHandler {
+        val kind = behaviour.get("kind").asText()
+        return when (kind) {
+            "echo" -> {
+                val source = echoSource(behaviour.get("from").asText())
+                val handler: RouteHandler = { request -> answer(behaviour, source(request)) }
+                handler
+            }
+            "fixed" -> {
+                val body = mapper.readTree(behaviour.get("body_json").asText())
+                val handler: RouteHandler = { answer(behaviour, body) }
+                handler
+            }
+            "raise" -> {
+                val message = behaviour.get("error").asText() + ": " + behaviour.get("message").asText()
+                val handler: RouteHandler = { throw IllegalStateException(message) }
+                handler
+            }
+            "sleep" -> {
+                val body = mapper.readTree(behaviour.get("body_json").asText())
+                val millis = behaviour.get("ms").asLong()
+                val handler: RouteHandler = {
+                    delay(millis)
+                    answer(behaviour, body)
+                }
+                handler
+            }
+            else -> throw IllegalArgumentException("unknown behaviour $kind")
+        }
+    }
+
+    private fun echoSource(from: String): (HttpRequest) -> Any? =
+        when (from) {
+            "body" -> { request -> optionalBody(request) }
+            "path_params" -> { request -> request.pathParams }
+            "query_params" -> { request -> request.queryParams.mapValues { (_, all) -> all.singleOrNull() ?: all } }
+            "headers" -> { request -> request.headers }
+            "cookies" -> { request -> request.cookies }
+            else -> throw IllegalArgumentException("HttpRequest has no accessor for $from")
+        }
+
+    private fun optionalBody(request: HttpRequest): JsonNode? =
+        try {
+            request.body<JsonNode>()
+        } catch (e: RequestValueException) {
+            null
+        }
+
+    private fun answer(behaviour: JsonNode, content: Any?): Response =
+        respond(
+            content.takeUnless { it is JsonNode && (it.isNull || it.isMissingNode) },
+            behaviour.get("status").asInt(),
+            behaviour.get("headers").properties().associate { (name, value) -> name to value.asText() },
+        )
+}

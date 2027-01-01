@@ -2,9 +2,10 @@
 
 import dataclasses
 import sys
-from typing import Any, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import msgspec
+from annotated_types import Ge
 
 from spikard import App, Body, Cookie, Header, Query, Response, ServerConfig
 
@@ -76,6 +77,40 @@ async def read_session(
     page: Query[int] = Query(default=1),  # noqa: B008
 ) -> dict[str, Any]:
     return {"source": x_request_source, "session": session, "theme": theme, "page": page}
+
+
+@app.get("/declared-minimum")
+def declared_minimum(value: int = Query(schema={"type": "integer", "minimum": 1})) -> dict[str, Any]:  # noqa: B008
+    return {"value": value}
+
+
+@app.get("/annotated-minimum")
+def annotated_minimum(value: Annotated[int, Ge(1)]) -> dict[str, Any]:
+    return {"value": value}
+
+
+@app.get("/msgspec-minimum")
+def msgspec_minimum(value: Annotated[int, msgspec.Meta(ge=1)]) -> dict[str, Any]:
+    return {"value": value}
+
+
+@app.get("/nullable-minimum")
+def nullable_minimum(value: int = Query(schema={"type": ["integer", "null"], "minimum": 1})) -> dict[str, Any]:  # noqa: B008
+    return {"value": value}
+
+
+@app.get("/nullable-item-minimum")
+def nullable_item_minimum(
+    value: list[Annotated[int, msgspec.Meta(ge=1, extra_json_schema={"type": ["integer", "null"]})]],
+) -> dict[str, Any]:
+    return {"value": value}
+
+
+@app.get("/merged-item-bounds")
+def merged_item_bounds(
+    value: Annotated[list[Annotated[int, Ge(1)]], msgspec.Meta(extra_json_schema={"items": {"maximum": 10}})],
+) -> dict[str, Any]:
+    return {"value": value}
 
 
 @app.get("/teapot")
