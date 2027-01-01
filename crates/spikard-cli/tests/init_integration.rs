@@ -424,7 +424,7 @@ fn test_init_ruby_creates_all_files() -> anyhow::Result<()> {
 
     let response = InitEngine::execute(request)?;
 
-    assert!(response.files_created.len() >= 10);
+    assert!(response.files_created.len() >= 11);
     assert!(project_dir.join("Gemfile").exists());
     assert!(project_dir.join(".gitignore").exists());
     assert!(project_dir.join("README.md").exists());
@@ -435,6 +435,60 @@ fn test_init_ruby_creates_all_files() -> anyhow::Result<()> {
     assert!(project_dir.join("spec/spec_helper.rb").exists());
     assert!(project_dir.join(".rspec").exists());
     assert!(project_dir.join("Rakefile").exists());
+    let steepfile = std::fs::read_to_string(project_dir.join("Steepfile"))?;
+    assert!(steepfile.contains("target :lib"));
+    assert!(steepfile.contains("check \"lib\""));
+    assert!(steepfile.contains("signature \"sig\""));
+    assert!(steepfile.contains("library \"spikard\""));
+
+    Ok(())
+}
+
+#[test]
+fn test_init_ruby_starter_passes_steep() -> anyhow::Result<()> {
+    let temp_dir = TempDir::new()?;
+    let project_dir = temp_dir.path().join("my_api");
+
+    InitEngine::execute(InitRequest {
+        project_name: "my_api".to_string(),
+        language: TargetLanguage::Ruby,
+        project_dir: project_dir.clone(),
+        schema: None,
+    })?;
+
+    // Exercise the gem signatures from checked Ruby code.
+    std::fs::write(
+        project_dir.join("lib/extra_routes.rb"),
+        r#"require_relative 'my_api'
+
+app = MyApi.build_app
+app.config({ port: 8000 })
+app.config({ 'host' => '127.0.0.1' })
+app.config(Spikard::ServerConfig.new(port: 8000))
+app.config('{"port":8000}').head('/head') { |_request| nil }
+app.head('/head-standalone', middleware: {}) { |_request| nil }
+app.options('/options') { |_request| nil }
+app.trace('/trace') { |_request| nil }
+app.connect('/connect') { |_request| nil }
+app.route('GET', '/default') { |_request| nil }
+app.route('POST', '/explicit', body: Hash, middleware: {}) { |_request| nil }
+"#,
+    )?;
+
+    // The repository's Ruby bundle contains Steep and the matching local gem.
+    // Reuse it instead of downloading a possibly unreleased Spikard version.
+    let gemfile = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ruby/Gemfile");
+    let output = std::process::Command::new("bundle")
+        .args(["exec", "steep", "check", "--jobs", "1"])
+        .env("BUNDLE_GEMFILE", gemfile)
+        .current_dir(&project_dir)
+        .output()?;
+    assert!(
+        output.status.success(),
+        "Steep rejected the generated Ruby starter:\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
 
     Ok(())
 }

@@ -469,12 +469,12 @@ static void check_background_server(void) {
     if (colon != NULL) {
         CHECK(request_status((uint16_t)strtoul(colon + 1, NULL, 10), "/answer") == 200);
     }
-    /* 6: the timeout ended first. */
-    CHECK(spikard_server_wait(server, 1) == 6);
+    CHECK(spikard_server_wait(server, 1) == SpikardErrorCodeDrainTimeout);
+    CHECK(failed_with(SpikardErrorCodeDrainTimeout, "timeout"));
     CHECK(spikard_server_stop(server, 0) == 0);
     CHECK(spikard_server_wait(server, UINT64_MAX) == 0);
-    /* 8: the server was stopped before. */
-    CHECK(spikard_server_stop(server, 0) == 8);
+    CHECK(spikard_server_stop(server, 0) == SpikardErrorCodeAlreadyStopped);
+    CHECK(failed_with(SpikardErrorCodeAlreadyStopped, "stopped before"));
     for (i = 0; i < attempts && released(&context, 1) != 1; i++) {
         pause_briefly();
     }

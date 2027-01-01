@@ -72,12 +72,6 @@ fn url_decode_optimized(input: &[u8]) -> Cow<'_, str> {
 /// * `qs` - The query string bytes
 /// * `separator` - The separator character (typically '&')
 ///
-/// # Example
-/// ```ignore
-/// let result = parse_query_string(b"foo=1&foo=2&bar=test", '&');
-/// // vec![("foo", "1"), ("foo", "2"), ("bar", "test")]
-/// ```
-///
 /// # Performance
 /// Optimized to minimize allocations by:
 /// - Processing bytes directly without intermediate String allocation

@@ -2638,7 +2638,9 @@ class SecuritySchemeInfo_Http extends SecuritySchemeInfo {
   const SecuritySchemeInfo_Http({required this.scheme, this.bearerFormat}): super._();
 
 
+/// The HTTP authentication scheme, such as `bearer`
  final  String scheme;
+/// Format of the bearer token, such as `JWT`
  final  String? bearerFormat;
 
 /// Create a copy of SecuritySchemeInfo
@@ -2708,7 +2710,9 @@ class SecuritySchemeInfo_ApiKey extends SecuritySchemeInfo {
   const SecuritySchemeInfo_ApiKey({required this.location, required this.name}): super._();
 
 
+/// Where the key is: `header`, `query` or `cookie`
  final  String location;
+/// Name of the header, query parameter or cookie
  final  String name;
 
 /// Create a copy of SecuritySchemeInfo

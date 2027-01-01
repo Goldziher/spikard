@@ -231,9 +231,15 @@ fn vary_by_origin(headers: &mut HeaderMap) {
 ///
 /// # Example
 ///
-/// ```ignore
+/// ```
+/// use axum::body::Body;
+/// use axum::http::Response;
+/// use spikard_http::CorsConfig;
+/// use spikard_http::cors::add_cors_headers;
+///
 /// let mut response = Response::new(Body::empty());
-/// add_cors_headers(&mut response, "https://example.com", &cors_config);
+/// add_cors_headers(&mut response, "https://example.com", &CorsConfig::default());
+/// assert_eq!(response.headers()["access-control-allow-origin"], "https://example.com");
 /// ```
 pub fn add_cors_headers(response: &mut Response<Body>, origin: &str, cors_config: &CorsConfig) {
     let headers = response.headers_mut();

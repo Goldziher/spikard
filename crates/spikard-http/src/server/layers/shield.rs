@@ -122,6 +122,7 @@ fn panic_response(
 /// Run a part of a stream connection, which outlives the request and so is not covered by [`catch_panic`].
 ///
 /// A panic is logged and gives `None`; the caller then ends its connection.
+#[cfg_attr(alef, alef(skip))]
 pub async fn shield_task<T: Send>(task: impl Future<Output = T> + Send) -> Option<T> {
     match AssertUnwindSafe(task).catch_unwind().await {
         Ok(output) => Some(output),

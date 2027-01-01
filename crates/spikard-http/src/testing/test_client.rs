@@ -398,13 +398,12 @@ impl TestClient {
     /// - GraphQL-level errors (200 with errors in response body)
     ///
     /// # Example
-    /// ```ignore
-    /// let (status, snapshot) = client.graphql_with_status(
-    ///     "query { invalid syntax",
-    ///     None,
-    ///     None
-    /// ).await?;
+    /// ```no_run
+    /// # async fn example(client: spikard_http::testing::TestClient) -> Result<(), spikard_http::SnapshotError> {
+    /// let (status, _snapshot) = client.graphql_with_status("query { invalid syntax", None, None).await?;
     /// assert_eq!(status, 400); // HTTP parse error
+    /// # Ok(())
+    /// # }
     /// ```
     ///
     /// # Errors
