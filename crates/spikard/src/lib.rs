@@ -151,6 +151,7 @@ pub use testing::{
 type Registration = Box<dyn FnOnce(&mut RouterBuilder) + Send + Sync>;
 
 /// Spikard application builder.
+#[non_exhaustive]
 pub struct App {
     config: ServerConfig,
     registry: SchemaRegistry,
@@ -665,6 +666,7 @@ impl Default for App {
 
 /// Builder for defining a route.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct RouteBuilder {
     method: Method,
     path: String,
@@ -1065,6 +1067,7 @@ fn schema_value(root: impl serde::Serialize) -> serde_json::Result<serde_json::V
 
 /// Error type for application builder operations.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum AppError {
     /// Route registration failed.
     #[error("Failed to register route: {0}")]
@@ -1128,6 +1131,7 @@ impl From<AppError> for HandlerError {
 }
 
 /// The request that a handler receives.
+#[non_exhaustive]
 pub struct RequestContext {
     data: RequestData,
 }

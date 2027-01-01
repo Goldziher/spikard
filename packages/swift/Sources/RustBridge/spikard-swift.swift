@@ -115,9 +115,6 @@ public func routeBuilderSync(_ client: RouteBuilderRef) -> RouteBuilder {
 public func routeBuilderHandlerDependencies<GenericIntoRustString: IntoRustString>(_ client: RouteBuilderRef, _ dependencies: RustVec<GenericIntoRustString>) -> RouteBuilder {
     RouteBuilder(ptr: __swift_bridge__$route_builder_handler_dependencies(client.ptr, { let val = dependencies; val.isOwned = false; return val.ptr }()))
 }
-public func route_handler_pair_noop(_ client: RouteHandlerPairRef) {
-    __swift_bridge__$route_handler_pair_noop(client.ptr)
-}
 public func uploadFileAsBytesFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> RustString {
     try { let val = __swift_bridge__$upload_file_as_bytes_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return RustString(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
@@ -444,9 +441,6 @@ public func __alef_phantom_vec_security_scheme_info() -> RustVec<SecuritySchemeI
 }
 public func __alef_phantom_vec_health_config() -> RustVec<HealthConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_health_config())
-}
-public func __alef_phantom_vec_route_handler_pair() -> RustVec<RouteHandlerPair> {
-    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_route_handler_pair())
 }
 
 public class AlefBridgeError: AlefBridgeErrorRefMut {
@@ -3566,81 +3560,6 @@ extension RouteBuilder: Vectorizable {
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
         __swift_bridge__$Vec_RouteBuilder$len(vecPtr)
-    }
-}
-
-
-public class RouteHandlerPair: RouteHandlerPairRefMut {
-    public var isOwned: Bool = true
-
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-
-    deinit {
-        if isOwned {
-            __swift_bridge__$RouteHandlerPair$_free(ptr)
-        }
-    }
-}
-public class RouteHandlerPairRefMut: RouteHandlerPairRef {
-    public override init(ptr: UnsafeMutableRawPointer) {
-        super.init(ptr: ptr)
-    }
-}
-public class RouteHandlerPairRef {
-    public var ptr: UnsafeMutableRawPointer
-
-    public init(ptr: UnsafeMutableRawPointer) {
-        self.ptr = ptr
-    }
-}
-extension RouteHandlerPair: Vectorizable {
-    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
-        __swift_bridge__$Vec_RouteHandlerPair$new()
-    }
-
-    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
-        __swift_bridge__$Vec_RouteHandlerPair$drop(vecPtr)
-    }
-
-    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: RouteHandlerPair) {
-        __swift_bridge__$Vec_RouteHandlerPair$push(vecPtr, {value.isOwned = false; return value.ptr;}())
-    }
-
-    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
-        let pointer = __swift_bridge__$Vec_RouteHandlerPair$pop(vecPtr)
-        if pointer == nil {
-            return nil
-        } else {
-            return (RouteHandlerPair(ptr: pointer!) as! Self)
-        }
-    }
-
-    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<RouteHandlerPairRef> {
-        let pointer = __swift_bridge__$Vec_RouteHandlerPair$get(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return RouteHandlerPairRef(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<RouteHandlerPairRefMut> {
-        let pointer = __swift_bridge__$Vec_RouteHandlerPair$get_mut(vecPtr, index)
-        if pointer == nil {
-            return nil
-        } else {
-            return RouteHandlerPairRefMut(ptr: pointer!)
-        }
-    }
-
-    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<RouteHandlerPairRef> {
-        UnsafePointer<RouteHandlerPairRef>(OpaquePointer(__swift_bridge__$Vec_RouteHandlerPair$as_ptr(vecPtr)))
-    }
-
-    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
-        __swift_bridge__$Vec_RouteHandlerPair$len(vecPtr)
     }
 }
 

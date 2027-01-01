@@ -146,8 +146,8 @@ app = ["crates/spikard-ffi/include/spikard.h"]
             ],
         }
     ),
-    "fixtures/skips.toml": '[[skip]]\nfixtures = ["cors_null"]\nlanguages = ["python"]\nreason = "Not possible."\n\n'
-    '[[skip]]\ncategory = "hooks"\nlanguages = ["python"]\nreason = "No API."\n',
+    "fixtures/skips.toml": '[[skip]]\nfixtures = ["cors_null"]\nlanguages = ["python"]\nhow = "omitted"\nreason = "Not possible."\n\n'
+    '[[skip]]\ncategory = "hooks"\nlanguages = ["python"]\nhow = "skipped"\nreason = "No API."\n',
     "fixtures/http_methods.json": '[{"id": "01_get_works"}, {"id": "02_post_works"}]',
     "fixtures/cors.json": '[{"id": "cors_max_age", "category": "cors"}, {"id": "cors_null", "category": "cors"}]',
     "fixtures/hooks.json": '[{"id": "hook_runs", "category": "hooks"}]',

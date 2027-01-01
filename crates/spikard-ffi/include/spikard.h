@@ -47,10 +47,6 @@ typedef uint64_t SPIKARDGraphQLRouteConfig;
  * Builder for defining a route.
  */
 typedef uint64_t SPIKARDRouteBuilder;
-/**
- * A route and the handler that answers it.
- */
-typedef uint64_t SPIKARDRouteHandlerPair;
 
 
 enum SpikardErrorCode
@@ -2791,13 +2787,6 @@ SpikardHandle spikard_route_builder_sync(SpikardHandle this_);
  */
 SpikardHandle spikard_route_builder_handler_dependencies(SpikardHandle this_,
                                                          const char *dependencies);
-
-/**
- * Free a `RouteHandlerPair` handle.
- * # Safety
- * Handle must have been returned by this library, or be zero.
- */
-void spikard_route_handler_pair_free(SpikardHandle handle);
 
 /**
  * Create a `SchemaConfig` from a JSON string. Returns null on failure.

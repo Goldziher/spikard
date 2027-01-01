@@ -101,6 +101,7 @@ where
 
 /// A route that sends server-sent events: a path, the factory of its producers, and its settings.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct SseRoute<F> {
     path: String,
     factory: F,

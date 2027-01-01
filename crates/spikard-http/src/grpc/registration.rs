@@ -60,6 +60,7 @@ pub struct GrpcMethod {
 /// ```
 #[derive(Clone)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct GrpcService {
     name: String,
     methods: BTreeMap<String, GrpcMethod>,

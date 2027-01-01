@@ -26,6 +26,7 @@ pub(crate) const REDACTED: &str = "[redacted]";
 // ~keep The field is a `String`, not `Zeroizing<String>`: alef 1.0.3 accepts `transparent_string` only on that type.
 #[derive(Clone, Default)]
 #[cfg_attr(alef, alef(transparent_string(from = "from_plain", into = "into_plain")))]
+#[non_exhaustive]
 pub struct SecretString(String);
 
 impl SecretString {

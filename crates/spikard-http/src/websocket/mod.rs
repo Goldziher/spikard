@@ -115,6 +115,7 @@ where
 
 /// A WebSocket route: a path, the factory of its handlers, and its settings.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct WebSocketRoute<F> {
     path: String,
     factory: F,

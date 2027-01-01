@@ -68,6 +68,10 @@ example are listed in `scripts/ci/python/docs_unsourced_blocks.txt`. The build f
 ## Guidelines
 
 - Keep behavior consistent across bindings; add fixture-driven tests when adding new features.
+- When you add or delete a fixture, change the number of its category under `[fixtures]` in `fixtures/skips.toml`.
+  Every e2e suite fails when it collects or skips a different number of tests than that file expects. A test that a
+  suite leaves out, skips or runs without a check needs an entry there with a reason.
+  `python3 crates/spikard-e2e-http/scripts/suite_counts.py verify` checks the file against the fixtures.
 - Prefer contract-first changes: update schemas, generators, and ADRs where relevant.
 - Run `cargo fmt`, `cargo clippy`, `ruff`, `biome`, and language-specific tools before opening a PR.
 

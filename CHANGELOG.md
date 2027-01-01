@@ -19,6 +19,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 ### Breaking
 
 - Rust: no public function of `spikard`, `spikard-core` or `spikard-http` returns a `String` as its error. `Method::from_str`, route building, schema compilation, the OpenAPI, AsyncAPI and testing helpers, `validate_jsonrpc_method_name` and the closure of `provide_factory` have typed errors. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-types))
+- Rust: `AppError`, `DependencyError`, `ErrorCondition`, `ParameterSource` and `BackgroundSpawnError` are `#[non_exhaustive]`, so a `match` on them outside their crate needs a wildcard arm. `LiveSseEvent` and `BackgroundJobError` can no longer be built with a struct literal. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#non-exhaustive-types))
 - MCP protocol revision: every revision that `rmcp` knows (`2024-11-05` to `2025-11-25`) to `2026-07-28` only. Tool schemas: unchanged. `spikard mcp` refuses an `initialize` handshake and every earlier revision with error `-32022`, over stdio and HTTP, and HTTP has no sessions. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-protocol-revision))
 - `spikard mcp` over stdio without a project root starts for every client. It asks a client with MCP roots for them during a tool call, and a call from a client without them fails with `no_project_root`; before, such a server did not start. `McpServerError::Workspace` is gone. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-project-root))
 - `spikard generate graphql` names its file after `--target`: `types`, `resolvers` or `schema`. Only `all` and `rbs` still write `graphql_schema`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-file-names))
@@ -430,6 +431,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Internal
 
+- The table of skipped fixtures in the support matrix says whether a suite has no test for a fixture, skips it at run time or passes it without a check. ([#222](https://github.com/Goldziher/spikard/issues/222))
 - `spikard-core`, `spikard-http` and `spikard` warn on a public item without documentation, and the Rust doc examples of `spikard-core` and `spikard-http` that were fenced `ignore` are now compiled. Examples of items that no other crate can reach are removed. ([#178](https://github.com/Goldziher/spikard/issues/178))
 - The C# e2e fixture server implements the `IAsyncLifetime` of xUnit v3, which returns `ValueTask`. The suite did not compile.
 - A pull request fails when a registry has no package with the name that `spikard init` writes as a dependency. The exact version is checked after a release. ([#469](https://github.com/Goldziher/spikard/issues/469))
