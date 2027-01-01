@@ -117,6 +117,12 @@ changed since. Once the tag exists, it builds its own bundle, which has no attes
 
 8. Approve the `release` environment when GitHub asks. It asks for each publish stage, for the GitHub release, for the
    Swift branch and each Homebrew step after it, and in the separate **Publish pub.dev** run.
+9. Publish the two [agent plugin packages](#set-up-trusted-publishing) and attach the plugin archive to the release.
+   `publish.yaml` does not do this:
+
+   ```bash
+   gh workflow run plugin-artifacts.yaml -f tag=vVERSION
+   ```
 
 ## Release candidates
 
@@ -149,7 +155,8 @@ Before you tag it:
 
 After it is released:
 
-- [ ] Every job of the run is green, including the published-package tests.
+- [ ] Every job of the run is green, including the published-package tests. A candidate skips the Homebrew jobs, and
+  with them **Verify every install channel of the CLI**, which needs the bottles. Check the CLI by hand.
 - [ ] `verify_registries.py` finds nothing missing, and `gh attestation verify` accepts one file of the release.
 - [ ] `npm view @spikard/node dist-tags` shows the candidate as `next` and not as `latest`.
 - [ ] The GitHub release has the three result files of the agent evaluation, and its text states the attempted and passed
@@ -168,9 +175,12 @@ version back. The pipeline does not use this for a final version:
 
   ```bash
   npm dist-tag add @spikard/node@VERSION latest
-  npm dist-tag add @spikard/node-wasm@VERSION latest
+  npm dist-tag add @spikard/node-wasm@WASM_VERSION latest
   npm dist-tag add @spikard/cli@VERSION latest
   ```
+
+  `WASM_VERSION` is explained in [Which version a registry has](#which-version-a-registry-has). From 1.0.0 it is a
+  pre-release, so the pipeline publishes `@spikard/node-wasm` as `next` also for a stable release.
 
 - **Maven Central.** The Central Portal can hold a validated deployment until a maintainer publishes or drops it. This
   project publishes at once: `autoPublish` is on in `packages/java/pom.xml`, and the Gradle builds use the task that
@@ -178,8 +188,9 @@ version back. The pipeline does not use this for a final version:
 
 ## When a release fails
 
-- **Before the publish stage**, nothing is published. For a flaky failure, choose **Re-run failed jobs**. Otherwise fix the
-  cause and release the next version.
+- **Before the publish stage**, nothing is published, except what Packagist reads from the tag through its webhook. For a
+  flaky failure, choose **Re-run failed jobs**. Otherwise fix the cause and release the next version. A re-run uses the
+  workflow and the sources of the tagged commit, so it cannot pick up a fix.
 - **In or after the publish stage**, choose **Re-run failed jobs** in the same run. The jobs use the same saved files and
   skip what a registry already serves. GitHub allows this for 30 days, and the artifacts are kept as long.
 - **When a registry holds a broken version**, that version is burned. Fix the cause and release the next patch version, also
@@ -189,6 +200,15 @@ version back. The pipeline does not use this for a final version:
 
 There is no input that publishes a version again. The inputs `republish`, which moved the tag, and
 `force_republish` are gone: a new build under an old number has other contents than the first one. **Re-run failed jobs** is the only retry.
+(The `plugins-only` input of **Plugin release artifacts** publishes a plugin package only when its registry lacks the
+version.)
+
+"Release the next patch version" has two limits:
+
+- A release comes from a commit on `main`. There is no release from a maintenance branch.
+- The npm publish action refuses to move a dist-tag to an older version. From 1.0.0, `@spikard/node-wasm` uses `next` for
+  stable releases and candidates alike. After a candidate of a newer minor or major version, a patch of the older line
+  therefore fails in **Publish npm (WASM)**, and the workflow has no input that allows it.
 
 Never move or delete a published tag; release a new version instead. Go, SwiftPM and Packagist read the tag, and the Go checksum database keeps the first
 content it saw. The old pipeline moved `v*` to add the Swift checksum; pinning the checksum before the tag replaces that.
@@ -198,32 +218,69 @@ content it saw. The old pipeline moved `v*` to add the Swift checksum; pinning t
 
 Release the fixed version first, then withdraw the broken one, so that users have something to upgrade to. Withdraw it at
 every registry that has it, and say so in its GitHub release and in `CHANGELOG.md`. No registry lets you upload other
-contents for a version, except Hex within its short time limit.
+contents for a version, except Hex within its short time limit. Never publish a broken version again under the same
+number: burn it and release the next patch version.
+
+A secret that reached a package stays leaked, also after you withdraw it. Revoke the secret first.
+
+If a broken npm release must stop being the default before the fix is out, point `latest` back at the last good version:
+
+```bash
+npm dist-tag add @spikard/node@PREVIOUS latest
+npm dist-tag add @spikard/cli@PREVIOUS latest
+```
+
+Do the same for `@spikard/node-wasm` when its broken version is `latest`.
+
+### Which version a registry has
+
+A candidate has its own number everywhere, spelled `X.Y.Zrc1` at PyPI and `X.Y.Z.pre.rc.1` at RubyGems. A stable release
+from 1.0.0 on does not have one number everywhere
+([ADR 0026](../adr/0026-tier-the-language-bindings-for-v1-0-0.md), `scripts/ci/release/tier_versions.py`):
+
+| Published as | Where |
+| --- | --- |
+| `X.Y.Z` | PyPI, `@spikard/node`, `@spikard/cli`, RubyGems, crates.io (except `spikard-graphql`), Packagist, SwiftPM, the GitHub release and its files, Homebrew |
+| `X.Y.Z-rc.100` | Hex, Go (`packages/go/vX.Y.Z-rc.100`), the three Maven packages, NuGet, pub.dev, `@spikard/node-wasm` |
+
+Use the number of the registry in the commands below. A binding that is promoted to Tier 1 moves to the first row.
+
+### Commands and limits
+
+Only the Hex limits were checked against the registry's documentation, and the npm, cargo and gem commands against the
+help of the tools. The time limits and rules of the other registries were not checked again. Read the registry's current
+policy before you delete anything.
 
 | Registry | Withdraw | Delete a version |
 | --- | --- | --- |
-| crates.io | `cargo yank --version VERSION CRATE` for each crate; `--undo` reverts it. From 1.0.0-rc.1 on, `spikard-graphql` needs its own version: 0.102.3 for release 1.2.3. Lockfiles keep working | No |
+| crates.io | `cargo yank --version VERSION CRATE` for each crate; `--undo` reverts it. From 1.0.0-rc.1 on, `spikard-graphql` needs its own version: 0.102.3 for release 1.2.3. Lockfiles keep working. There is no separate deprecation | No |
 | PyPI | Yank, on the website only: project, **Releases**, **Options**, **Yank**. Exact pins keep working | On the website. A file name cannot be used again |
 | npm | `npm deprecate PACKAGE@VERSION "MESSAGE"` for each package; an empty message reverts it. Move `latest` as shown above | `npm unpublish PACKAGE@VERSION` within 72 hours, if no other package depends on it. Avoid it |
-| RubyGems | `gem yank spikard -v VERSION`, and again with `--platform PLATFORM` for each platform gem. This removes the file | Same command. The version cannot be used again |
+| RubyGems | `gem yank spikard -v VERSION`, and again with `--platform PLATFORM` for each platform gem. There is no separate deprecation | `gem yank` removes the file. The version cannot be used again |
 | Maven Central | Not possible | No |
 | NuGet | Unlist: `dotnet nuget delete PACKAGE VERSION --source https://api.nuget.org/v3/index.json --api-key KEY`. Deprecate, on the website: **Manage package**. Exact versions still restore | No. The command above only unlists |
 | pub.dev | Retract, on the website only: package, **Admin**, within 7 days. It can be restored within 7 days | No |
-| Hex | `mix hex.retire spikard VERSION invalid --message "MESSAGE"`; `--unretire` reverts it | `mix hex.publish --revert VERSION` within one hour of the release |
-| Packagist | Not possible for one version. It lists the Git tags, which stay | No. It would need the tag deleted |
-| Go | Add `retract vVERSION // REASON` to `packages/go/go.mod` and release that in the next version | No. The module proxy keeps it |
+| Hex | `mix hex.retire spikard VERSION invalid --message "MESSAGE"`; `--unretire` reverts it. A retired version still resolves, with a warning | `mix hex.publish --revert VERSION` within 60 minutes of the version, or within 24 hours of the package's first release. Reverting the only version deletes the package |
+| Packagist | Not possible for one version of `goldziher/spikard` or `goldziher/spikard-app`. They list the Git tags, which stay | No. It would need the tag deleted |
+| Go | Add `retract vVERSION // REASON` to `packages/go/go.mod` and release that in the next version. See [below](#go-retraction) | No. The module proxy keeps it |
 | SwiftPM | Not possible. The tag and the `release/swift/VERSION` branch stay | No |
 | Zig, C FFI and CLI archives | `gh release edit vVERSION --prerelease --notes-file FILE`, with a warning above the old text | Do not delete files: Zig, Elixir, PHP and Homebrew users download them by checksum |
-| Homebrew | Releasing the next version replaces the formula in `Goldziher/homebrew-tap` | Not needed |
+| Homebrew | Releasing the next stable version replaces the formula in `Goldziher/homebrew-tap`. Before that, revert the commits `spikard VERSION` and `spikard VERSION: add bottle DSL` in the tap | Not needed |
 
-`PACKAGE` at npm is `@spikard/node`, each of its platform packages, `@spikard/node-wasm`, and `@spikard/cli` with its platform packages. At NuGet it is `Spikard` and
+`PACKAGE` at npm is `@spikard/node`, each of its platform packages, `@spikard/node-wasm`, and `@spikard/cli` with its platform packages. The plugin packages `@goldziher/opencode-spikard` (npm) and `spikard-hermes-plugin` (PyPI) are withdrawn in the same way when they are affected. At NuGet it is `Spikard` and
 each `Spikard.runtime.*` package. The three Maven packages are `dev.spikard:spikard`, `dev.spikard:spikard-kotlin` and
 `dev.spikard:spikard-android`.
 
 You need your own account at the registry. The [owner table](#tokens-that-stay) and the trusted publisher settings are
-for the pipeline and do not help here.
+for the pipeline and do not help here. Which maintainers have such an account is not recorded.
 
-A leaked secret in a package stays leaked: mirrors copy it within minutes. Revoke the secret first.
+### Go retraction
+
+The `go` command reads retractions from the `go.mod` of the latest version of the module, and it counts a release version
+as later than every pre-release. While Go is Tier 2, its versions from 1.0.0 are pre-releases, and the tags of the 0.x
+releases under `packages/go/` are release versions. A `retract` line in a new `-rc.100` version therefore does not reach users.
+This follows from the rules of the `go` command and was not tried on a published module. Until it is solved, announce a
+broken Go version in the GitHub release and in `CHANGELOG.md`.
 
 ## Check a published version
 
@@ -321,6 +378,8 @@ These registries have no trusted publishing that this pipeline can use. A mainta
 | `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Maven Central signatures | not recorded | not recorded |
 | `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN` | Packagist update | not recorded | not recorded |
 | `HOMEBREW_TOKEN` | Push to `Goldziher/homebrew-tap` | not recorded | not recorded |
+| `NPM_TOKEN` | npm, while it exists; see [above](#set-up-trusted-publishing) | not recorded | not recorded |
+| `NUGET_API_KEY` | NuGet, while it exists | not recorded | not recorded |
 | `SPIKARD_APP_DEPLOY_KEY` | Push to `Goldziher/spikard-app` | not recorded | not recorded |
 
 `SPIKARD_APP_DEPLOY_KEY` is the private half of an SSH key without a passphrase. Its public half is a deploy key of
