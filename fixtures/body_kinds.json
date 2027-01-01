@@ -1,0 +1,149 @@
+[
+  {
+    "id": "body_kind_json",
+    "description": "A JSON value is sent as application/json with the status of the handler",
+    "category": "body_kinds",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 201,
+      "body": {
+        "id": 1
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/body-kinds/json",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/body-kinds/json"
+      },
+      "expected_response": {
+        "status_code": 201,
+        "body": {
+          "id": 1
+        },
+        "headers": {
+          "content-type": "application/json"
+        }
+      }
+    }
+  },
+  {
+    "id": "body_kind_text",
+    "description": "A string is sent as it is, as text/plain with the status of the handler",
+    "category": "body_kinds",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "body": "plain words"
+    },
+    "http": {
+      "handler": {
+        "route": "/body-kinds/text",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/body-kinds/text"
+      },
+      "expected_response": {
+        "status_code": 202,
+        "body": "plain words",
+        "headers": {
+          "content-type": "text/plain; charset=utf-8"
+        }
+      }
+    }
+  },
+  {
+    "id": "body_kind_bytes",
+    "description": "Bytes are sent as they are; a handler of a binding states them as a stream of one chunk",
+    "category": "body_kinds",
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "application/octet-stream",
+      "chunks": [
+        "raw bytes"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/body-kinds/bytes",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/body-kinds/bytes"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": "raw bytes",
+        "headers": {
+          "content-type": "application/octet-stream"
+        }
+      }
+    }
+  },
+  {
+    "id": "body_kind_byte_stream",
+    "description": "The chunks of a byte stream arrive in order",
+    "category": "body_kinds",
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "application/octet-stream",
+      "chunks": [
+        "one,",
+        "two,",
+        "three"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/body-kinds/byte-stream",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/body-kinds/byte-stream"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": "one,two,three",
+        "headers": {
+          "content-type": "application/octet-stream"
+        }
+      }
+    }
+  },
+  {
+    "id": "body_kind_events",
+    "description": "An event stream is sent as text/event-stream and is not cached",
+    "category": "body_kinds",
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": [
+        "data: {\"count\":1}\n\n"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/body-kinds/events",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/body-kinds/events"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache"
+        }
+      }
+    }
+  }
+]

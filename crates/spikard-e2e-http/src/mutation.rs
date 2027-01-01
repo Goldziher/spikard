@@ -60,6 +60,7 @@ pub fn registrations(category: &str) -> Option<&'static [Registration]> {
     Some(match category {
         "auth" => &[Feature(C::JwtAuth), Feature(C::ApiKeyAuth), Feature(C::Authorization)],
         "background" | "background_tasks" => &[Feature(C::BackgroundTasks)],
+        "body_kinds" => &[ResponseMetadata],
         "body_limits" => &[Feature(C::BodyLimit)],
         "compression" => &[Feature(C::Compression)],
         "content_types" | "multipart" => &[Feature(C::RequestSchema), Feature(C::FileParams)],

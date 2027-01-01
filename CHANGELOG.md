@@ -431,6 +431,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Internal
 
+- A `body_kinds` fixture category states what a response with a JSON, text, bytes, byte stream or event stream body looks like. A Rust test checks the five kinds through an `App`, and that a byte stream sends its first chunk before its producer finishes. ([#159](https://github.com/Goldziher/spikard/issues/159))
 - `spikard-core`, `spikard-http` and `spikard` warn on a public item without documentation, and the Rust doc examples of `spikard-core` and `spikard-http` that were fenced `ignore` are now compiled. Examples of items that no other crate can reach are removed. ([#178](https://github.com/Goldziher/spikard/issues/178))
 - The C# e2e fixture server implements the `IAsyncLifetime` of xUnit v3, which returns `ValueTask`. The suite did not compile.
 - A pull request fails when a registry has no package with the name that `spikard init` writes as a dependency. The exact version is checked after a release. ([#469](https://github.com/Goldziher/spikard/issues/469))

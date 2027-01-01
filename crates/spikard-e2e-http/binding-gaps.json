@@ -90,7 +90,7 @@
     },
     {
       "capability": "streaming",
-      "categories": ["sse", "streaming"],
+      "categories": ["body_kinds", "sse", "streaming"],
       "bindings": ["csharp", "dart", "elixir", "go", "java", "kotlin", "node", "php", "python", "ruby", "swift"],
       "reason": "No binding exposes streaming responses or server-sent events."
     },

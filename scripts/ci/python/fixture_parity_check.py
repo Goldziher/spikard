@@ -57,6 +57,7 @@ CATEGORY_MAP: dict[str, list[str]] = {
     "compression": ["compression"],
     "content_types": ["content_types"],
     "cookies": ["cookies"],
+    "body_kinds": [],  # crates/spikard/tests/body_kinds.rs covers them in Rust
     "cors": ["cors"],
     "di": ["di"],
     "edge_cases": ["edge_cases"],

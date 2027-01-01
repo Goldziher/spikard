@@ -95,7 +95,7 @@ categories = ["trace_context"]
 name = "Streams and SSE"
 tiers = [1]
 exports = ["App.sse"]
-categories = ["sse", "streaming"]
+categories = ["body_kinds", "sse", "streaming"]
 
 [[features]]
 name = "WebSocket"
