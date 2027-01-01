@@ -820,6 +820,31 @@ class TestClient {
   }
 }
 
+let _signalDefaultsRestored = false;
+
+/**
+ * Replace Node's own SIGINT and SIGTERM handlers with the system default, once per process.
+ *
+ * Node's handler resets the terminal and raises the signal again, expecting the default to end the
+ * process. The server installs its handler on top and calls Node's first, so the signal raised again
+ * reaches both once more: the main thread loops in the handler, and `run()` never settles. Adding and
+ * removing a listener leaves the system default behind, which the server's handler does not call.
+ * A signal that has listeners is left alone.
+ *
+ * Only once: a second time would remove the handler of a server that is already running.
+ */
+function restoreSignalDefaults() {
+  if (_signalDefaultsRestored) return;
+  _signalDefaultsRestored = true;
+  const noop = () => {};
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    if (process.listenerCount(signal) === 0) {
+      process.on(signal, noop);
+      process.off(signal, noop);
+    }
+  }
+}
+
 /** Application that registers routes with typed handlers. */
 class App {
   constructor() {
@@ -975,6 +1000,7 @@ class App {
 
   /** Start the HTTP server. The promise settles when the server stops. */
   async run() {
+    restoreSignalDefaults();
     await this.serviceApp.run();
   }
 

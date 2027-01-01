@@ -311,6 +311,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- Node: SIGINT and SIGTERM stop a server that `App.run()` of `@spikard/node` started. Before, the process looped in the signal handler and had to be killed.
 - PHP: a source build through `config.m4` finds the library when `CARGO_TARGET_DIR` or `build.target-dir` is set; it failed before.
 - Rust: `App::route` returns an error when a schema of `RouteBuilder::request_body`, `response_body` or `params` cannot be serialized to JSON. The route was registered with a `null` schema.
 - `spikard generate` no longer names an Elixir function after a `Kernel` function, such as `raise`, which did not compile.
