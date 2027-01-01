@@ -311,6 +311,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- PHP: a source build through `config.m4` finds the library when `CARGO_TARGET_DIR` or `build.target-dir` is set; it failed before.
 - Rust: `App::route` returns an error when a schema of `RouteBuilder::request_body`, `response_body` or `params` cannot be serialized to JSON. The route was registered with a `null` schema.
 - Java and Kotlin: a route can have a schema. `RouteBuilder.requestSchemaJson`, `responseSchemaJson`, `paramsSchemaJson`, `fileParamsJson` and `openrpcSpec` take JSON text or a value that Jackson serializes; every value threw a `SpikardRsException` before. Text that is not valid JSON throws one that names the parameter. ([#461](https://github.com/Goldziher/spikard/issues/461))
 - `application/grpc+json` and `application/grpc-web+json` are no longer read as a JSON document. A route with a request schema answers 415 for them, as for the other gRPC content types, where it answered 400 before.
