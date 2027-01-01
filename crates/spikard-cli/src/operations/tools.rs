@@ -20,6 +20,8 @@ const SCHEMA_REFERENCE: &str = "#/components/schemas/";
 const METHODS: [&str; 8] = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 /// Longest chain of references that is followed.
 const MAX_REFERENCES: usize = 32;
+/// Keywords that describe a value without restricting it, so one beside a reference replaces that of the target.
+const ANNOTATIONS: [&str; 6] = ["default", "deprecated", "description", "example", "examples", "title"];
 
 /// Read the tool list of an `OpenAPI` document.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
@@ -280,7 +282,7 @@ fn parameter_schema(
 }
 
 /// Replace a reference to a component at the root of `schema` with its target. A keyword beside the reference
-/// replaces that of the target.
+/// applies in addition to the target: one that the target also has goes into `allOf`, so neither is lost.
 fn inline_reference(document: &Value, schema: &mut Value) -> anyhow::Result<()> {
     for _ in 0..MAX_REFERENCES {
         let Some(reference) = schema
@@ -292,8 +294,21 @@ fn inline_reference(document: &Value, schema: &mut Value) -> anyhow::Result<()> 
         };
         let mut inlined = target(document, reference)?.clone();
         if let (Some(keywords), Some(members)) = (schema.as_object(), inlined.as_object_mut()) {
+            let mut conflicting = Vec::new();
             for (keyword, value) in keywords.iter().filter(|(keyword, _)| *keyword != "$ref") {
-                members.insert(keyword.clone(), value.clone());
+                let replaces = ANNOTATIONS.contains(&keyword.as_str());
+                if replaces || members.get(keyword).is_none_or(|of_target| of_target == value) {
+                    members.insert(keyword.clone(), value.clone());
+                } else {
+                    conflicting.push(json!({ keyword.as_str(): value }));
+                }
+            }
+            if !conflicting.is_empty() {
+                let all = members.entry("allOf").or_insert_with(|| json!([]));
+                let Some(all) = all.as_array_mut() else {
+                    bail!("the `allOf` of `{reference}` is not an array");
+                };
+                all.extend(conflicting);
             }
         }
         *schema = inlined;
@@ -321,7 +336,15 @@ fn request_schema(document: &Value, operation: &Value) -> anyhow::Result<Option<
         return Ok(None);
     };
     let schema = json_schema_of(follow(document, body)?).context("the request body cannot be an argument")?;
-    schema.map(|schema| bundled(document, schema)).transpose()
+    let schema = schema.map(|schema| bundled(document, schema)).transpose()?;
+    // A route reads `{}` as "no schema" and would give the tool no `body`; `true` accepts the same values.
+    Ok(schema.map(|schema| {
+        if schema.as_object().is_some_and(Map::is_empty) {
+            Value::Bool(true)
+        } else {
+            schema
+        }
+    }))
 }
 
 /// The schema of the first success response with JSON content.

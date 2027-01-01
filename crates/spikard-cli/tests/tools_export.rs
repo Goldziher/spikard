@@ -88,3 +88,60 @@ fn an_exported_tool_is_that_of_the_route() {
         serde_json::to_value(&expected[0]).expect("serializes")
     );
 }
+
+/// Run `tools export` on a specification of one marked operation and return its tool.
+fn tool_of(operation: &Value, components: &Value) -> Value {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let document = json!({
+        "openapi": "3.1.0",
+        "info": { "title": "t", "version": "1" },
+        "paths": { "/items": { "post": operation } },
+        "components": { "schemas": components }
+    });
+    std::fs::write(directory.path().join("spec.json"), document.to_string()).expect("write the specification");
+    let output = Command::new(env!("CARGO_BIN_EXE_spikard"))
+        .current_dir(directory.path())
+        .env_remove("RUST_LOG")
+        .args(["tools", "export", "spec.json", "--root", "."])
+        .output()
+        .expect("spikard should start");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let exported: Value = serde_json::from_slice(&output.stdout).expect("one JSON document");
+    exported["tools"][0].clone()
+}
+
+#[test]
+fn a_keyword_beside_a_reference_does_not_loosen_the_target() {
+    let operation = json!({
+        "operationId": "getItem",
+        "x-spikard-tool": { "name": "get_item", "description": "Get an item." },
+        "parameters": [{
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": { "$ref": "#/components/schemas/Id", "minimum": 1 }
+        }],
+        "responses": { "204": { "description": "None" } }
+    });
+    let tool = tool_of(&operation, &json!({ "Id": { "type": "integer", "minimum": 10 } }));
+
+    let text = tool.to_string();
+    assert!(text.contains(r#""minimum":10"#), "{text}");
+    assert!(text.contains(r#""allOf":[{"minimum":1}]"#), "{text}");
+}
+
+#[test]
+fn a_body_of_any_json_is_an_argument() {
+    let operation = |schema: Value| {
+        json!({
+            "operationId": "createItem",
+            "x-spikard-tool": { "name": "create_item", "description": "Create an item." },
+            "requestBody": { "required": true, "content": { "application/json": { "schema": schema } } },
+            "responses": { "204": { "description": "None" } }
+        })
+    };
+    let empty = tool_of(&operation(json!({})), &json!({}));
+
+    assert!(empty["inputSchema"]["properties"].get("body").is_some(), "{empty}");
+    assert_eq!(empty, tool_of(&operation(json!(true)), &json!({})));
+}
