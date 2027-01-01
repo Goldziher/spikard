@@ -55,7 +55,9 @@ use std::sync::Arc;
 /// While `on_message` runs, the server reads ahead, so that it sees a client that leaves. It stops after 64 messages, or
 /// with the message that brings them to 256 KiB or more, so they can take more than that by one message. The [`Cancellation`](crate::Cancellation) of the connection fires then. The handler still
 /// gets the messages that the client had sent, and can no longer answer them: an error of a send to that client is
-/// ignored. A call that takes more than one second after the client left is dropped, with the messages that wait. A
+/// ignored. A call that takes more than one second after the client left is dropped, with the messages that wait. The
+/// exception is a handler that closed the connection itself: the answer of the client is then expected, and the call
+/// runs to its end. A
 /// client that sent more than the server reads ahead is seen to be gone only when the handler catches up, or at the idle
 /// timeout.
 #[cfg_attr(alef, alef(skip))]
