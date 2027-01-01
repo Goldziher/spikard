@@ -121,7 +121,7 @@ changed since. Once the tag exists, it builds its own bundle, which has no attes
    `publish.yaml` does not do this:
 
    ```bash
-   gh workflow run plugin-artifacts.yaml -f tag=vVERSION
+   gh workflow run plugin-artifacts.yaml --ref vVERSION -f tag=vVERSION
    ```
 
 ## Release candidates
