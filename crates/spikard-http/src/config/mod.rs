@@ -283,13 +283,15 @@ impl ServerConfig {
     ///
     /// # Example
     ///
-    /// ```ignorerust
+    /// ```
     /// use spikard_http::ServerConfig;
     ///
     /// let config = ServerConfig::builder()
     ///     .port(3000)
     ///     .host("0.0.0.0")
     ///     .build()?;
+    /// assert_eq!(config.port, 3000);
+    /// # Ok::<(), spikard_http::ConfigError>(())
     /// ```
     #[must_use]
     pub fn builder() -> ServerConfigBuilder {

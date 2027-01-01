@@ -15,31 +15,6 @@ use std::collections::{HashMap, HashSet, VecDeque};
 /// - Cycle detection (preventing circular dependencies)
 /// - Topological sorting (determining resolution order)
 /// - Batch calculation (enabling parallel resolution)
-///
-/// # Examples
-///
-/// ```ignore
-/// let mut graph = spikard_core::di::DependencyGraph::new();
-///
-/// // Add dependencies
-/// graph.add_dependency("config", vec![]).unwrap();
-/// graph.add_dependency("database", vec!["config".to_string()]).unwrap();
-/// graph.add_dependency("cache", vec!["config".to_string()]).unwrap();
-/// graph.add_dependency("service", vec!["database".to_string(), "cache".to_string()]).unwrap();
-///
-/// // Calculate batches for parallel resolution
-/// let batches = graph.calculate_batches(&[
-///     "config".to_string(),
-///     "database".to_string(),
-///     "cache".to_string(),
-///     "service".to_string(),
-/// ]).unwrap();
-///
-/// // Batch 1: config (no dependencies)
-/// // Batch 2: database, cache (both depend only on config, can run in parallel)
-/// // Batch 3: service (depends on database and cache)
-/// assert_eq!(batches.len(), 3);
-/// ```
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DependencyGraph {
     /// Adjacency list: key -> list of dependencies it depends on
@@ -48,14 +23,6 @@ pub struct DependencyGraph {
 
 impl DependencyGraph {
     /// Create a new empty dependency graph
-    ///
-    /// # Examples
-    ///
-    /// ```ignore
-    /// use spikard_core::di::DependencyGraph;
-    ///
-    /// let graph = DependencyGraph::new();
-    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self { graph: HashMap::new() }
@@ -78,22 +45,6 @@ impl DependencyGraph {
     ///
     /// Returns `DependencyError::DuplicateKey` if a dependency with this key
     /// already exists.
-    ///
-    /// # Examples
-    ///
-    /// ```ignore
-    /// use spikard_core::di::DependencyGraph;
-    ///
-    /// let mut graph = DependencyGraph::new();
-    ///
-    /// // Simple dependency chain
-    /// graph.add_dependency("a", vec![]).unwrap();
-    /// graph.add_dependency("b", vec!["a".to_string()]).unwrap();
-    ///
-    /// // This would create a cycle: a -> b -> a
-    /// let result = graph.add_dependency("a", vec!["b".to_string()]);
-    /// assert!(result.is_err());
-    /// ```
     pub fn add_dependency(&mut self, key: &str, depends_on: Vec<String>) -> Result<(), DependencyError> {
         if self.graph.contains_key(key) {
             return Err(DependencyError::DuplicateKey { key: key.to_string() });
@@ -129,32 +80,6 @@ impl DependencyGraph {
     ///
     /// Returns `DependencyError::CircularDependency` if the graph contains a cycle.
     /// Returns `DependencyError::NotFound` if a requested dependency doesn't exist.
-    ///
-    /// # Examples
-    ///
-    /// ```ignore
-    /// use spikard_core::di::DependencyGraph;
-    ///
-    /// let mut graph = DependencyGraph::new();
-    /// graph.add_dependency("a", vec![]).unwrap();
-    /// graph.add_dependency("b", vec![]).unwrap();
-    /// graph.add_dependency("c", vec!["a".to_string(), "b".to_string()]).unwrap();
-    ///
-    /// let batches = graph.calculate_batches(&[
-    ///     "a".to_string(),
-    ///     "b".to_string(),
-    ///     "c".to_string(),
-    /// ]).unwrap();
-    ///
-    /// // Batch 1: a and b (no dependencies, can run in parallel)
-    /// assert_eq!(batches[0].len(), 2);
-    /// assert!(batches[0].contains("a"));
-    /// assert!(batches[0].contains("b"));
-    ///
-    /// // Batch 2: c (depends on a and b)
-    /// assert_eq!(batches[1].len(), 1);
-    /// assert!(batches[1].contains("c"));
-    /// ```
     pub fn calculate_batches(&self, keys: &[String]) -> Result<Vec<HashSet<String>>, DependencyError> {
         let mut subgraph = HashMap::new();
         let mut to_visit: VecDeque<String> = keys.iter().cloned().collect();
