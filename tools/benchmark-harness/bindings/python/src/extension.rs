@@ -4,7 +4,7 @@ use binding_conversion::{CASES, Case, Conversion as Measured, Error, Options, Pa
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3_async_runtimes::tokio::get_runtime;
-use spikard_py_bridge::service::PyHandlerBridge;
+use spikard_py_bridge::service::bench_handler;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ fn to_py(error: Error) -> PyErr {
 }
 
 fn bridge(handler: &Bound<'_, PyAny>) -> PyResult<Arc<dyn spikard::Handler>> {
-    Ok(Arc::new(PyHandlerBridge::new(handler.py(), handler)?))
+    Ok(bench_handler(handler.clone().unbind()))
 }
 
 /// One case, checked. A call blocks until the response is back.
