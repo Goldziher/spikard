@@ -78,18 +78,18 @@ const authorization = { requiredRoles: ["admin"] };
 const app = new App();
 app.config({ port: Number(process.env.PORT ?? 8000) });
 
-app.get("/account", { jwtAuth }, () => ({ content: { plan: "free" } }));
+app.get("/account", { middleware: { jwtAuth } }, () => ({ content: { plan: "free" } }));
 
-app.get("/admin", { jwtAuth, authorization }, () => ({ content: { users: 3 } }));
+app.get("/admin", { middleware: { jwtAuth, authorization } }, () => ({ content: { users: 3 } }));
 
-app.get("/report", { apiKeyAuth }, () => ({ content: { orders: 12 } }));
+app.get("/report", { middleware: { apiKeyAuth } }, () => ({ content: { orders: 12 } }));
 
 await app.run();
 ```
 
 An older version of the package ignores these options. Send a request without a token to each protected route, and expect a 401, before you rely on them.
 
-The configuration of a route also takes `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit` and `requestId`.
+The `middleware` option of a route also takes `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit` and `requestId`.
 
 ## Configuration
 
