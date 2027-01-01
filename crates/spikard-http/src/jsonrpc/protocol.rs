@@ -142,6 +142,10 @@ pub struct JsonRpcRequest {
     pub id: Option<Value>,
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl JsonRpcRequest {
     /// Checks if this request is a notification
     ///
@@ -157,7 +161,7 @@ impl JsonRpcRequest {
     /// assert!(notif.is_notification());
     /// ```
     #[must_use]
-    pub const fn is_notification(&self) -> bool {
+    pub fn is_notification(&self) -> bool {
         self.id.is_none()
     }
 }

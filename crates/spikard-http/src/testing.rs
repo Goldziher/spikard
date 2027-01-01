@@ -291,10 +291,14 @@ pub struct WebSocketConnection {
     inner: TestWebSocket,
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl WebSocketConnection {
     /// Create a new WebSocket connection from an axum-test `TestWebSocket`.
     #[must_use]
-    pub const fn new(inner: TestWebSocket) -> Self {
+    pub fn new(inner: TestWebSocket) -> Self {
         Self { inner }
     }
 
@@ -394,6 +398,10 @@ impl Default for WebSocketMessage {
     }
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl WebSocketMessage {
     fn from_ws_message(msg: WsMessage) -> Self {
         match msg {
@@ -447,13 +455,13 @@ impl WebSocketMessage {
 
     /// Check if this is a close message.
     #[must_use]
-    pub const fn is_close(&self) -> bool {
+    pub fn is_close(&self) -> bool {
         matches!(self, Self::Close { .. })
     }
 
     /// Return the close code if this is a close message.
     #[must_use]
-    pub const fn close_code(&self) -> Option<u16> {
+    pub fn close_code(&self) -> Option<u16> {
         match self {
             Self::Close { code, .. } => Some(*code),
             _ => None,

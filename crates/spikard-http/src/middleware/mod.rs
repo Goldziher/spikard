@@ -63,7 +63,7 @@ fn body_too_large(limit: Option<usize>) -> Error {
 
 /// Whether reading a body failed because it is longer than a limit, here or in an outer layer.
 fn is_length_limit(error: &axum::Error) -> bool {
-    causes(error).any(<(dyn std::error::Error + 'static)>::is::<http_body_util::LengthLimitError>)
+    causes(error).any(<dyn std::error::Error + 'static>::is::<http_body_util::LengthLimitError>)
 }
 
 /// Whether reading a body failed because the client stopped sending before the end of the body.

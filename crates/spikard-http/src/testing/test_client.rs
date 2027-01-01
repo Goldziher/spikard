@@ -30,7 +30,11 @@ const GRAPHQL_WS_MAX_CONTROL_MESSAGES: usize = 32;
 // `Vec<serde_json::Value>`, which is not representable as a PHP constructor parameter, so the
 // PHP backend reads the field's initial value out of this impl instead. Removing the derive
 // fails `alef generate` for php outright.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct GraphQLSubscriptionSnapshot {
     /// Operation id used for the subscription request.
     pub operation_id: String,

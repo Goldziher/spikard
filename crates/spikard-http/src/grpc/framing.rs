@@ -246,7 +246,7 @@ impl MessageReader {
 
 fn unreadable(error: &axum::Error) -> Status {
     let is_too_large = std::iter::successors(std::error::Error::source(error), |&cause| cause.source())
-        .any(<(dyn std::error::Error + 'static)>::is::<LengthLimitError>);
+        .any(<dyn std::error::Error + 'static>::is::<LengthLimitError>);
     if is_too_large {
         Status::resource_exhausted("The request body is larger than the limit of the server")
     } else {

@@ -48,7 +48,11 @@ pub(crate) struct AsyncApiState {
 }
 
 /// A single channel extracted from an `AsyncAPI` spec
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct ParsedChannel {
     /// Channel key from the spec (e.g. "chat/messages")
     pub name: String,
@@ -61,7 +65,11 @@ pub struct ParsedChannel {
 }
 
 /// A single operation extracted from an `AsyncAPI` spec
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct ParsedOperation {
     /// Operation name
     pub name: String,
@@ -72,7 +80,11 @@ pub struct ParsedOperation {
 }
 
 /// A resolved message (name + JSON Schema)
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[allow(
+    clippy::derive_partial_eq_without_eq,
+    reason = "`Eq` on a public type is a promise to keep it"
+)]
 pub struct ParsedMessage {
     /// Message name
     pub name: String,

@@ -51,6 +51,10 @@ pub struct ServerConfigBuilder {
     dependency_error: Option<DependencyError>,
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl ServerConfigBuilder {
     /// Set the host address to bind to
     #[must_use]
@@ -61,21 +65,29 @@ impl ServerConfigBuilder {
 
     /// Set the port to bind to
     #[must_use]
-    pub const fn port(mut self, port: u16) -> Self {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
+    pub fn port(mut self, port: u16) -> Self {
         self.config.port = port;
         self
     }
 
     /// Set the number of Tokio runtime worker threads
     #[must_use]
-    pub const fn workers(mut self, workers: usize) -> Self {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
+    pub fn workers(mut self, workers: usize) -> Self {
         self.config.workers = workers;
         self
     }
 
     /// Enable or disable request ID generation and propagation
     #[must_use]
-    pub const fn enable_request_id(mut self, enable: bool) -> Self {
+    pub fn enable_request_id(mut self, enable: bool) -> Self {
         self.config.enable_request_id = enable;
         self
     }
@@ -125,14 +137,14 @@ impl ServerConfigBuilder {
 
     /// Set the maximum request body size in bytes. `None` is the default of 1 MiB, `Some(0)` turns the limit off
     #[must_use]
-    pub const fn max_body_size(mut self, size: Option<usize>) -> Self {
+    pub fn max_body_size(mut self, size: Option<usize>) -> Self {
         self.config.max_body_size = size;
         self
     }
 
     /// Set the limits for `multipart/form-data` bodies
     #[must_use]
-    pub const fn multipart(mut self, multipart: MultipartConfig) -> Self {
+    pub fn multipart(mut self, multipart: MultipartConfig) -> Self {
         self.config.multipart = multipart;
         self
     }
@@ -146,7 +158,7 @@ impl ServerConfigBuilder {
 
     /// Let a client take any time to send the head of a request
     #[must_use]
-    pub const fn no_header_read_timeout(mut self) -> Self {
+    pub fn no_header_read_timeout(mut self) -> Self {
         self.config.header_read_timeout_ms = Some(0);
         self
     }
@@ -160,7 +172,7 @@ impl ServerConfigBuilder {
 
     /// Let a handler take any time
     #[must_use]
-    pub const fn no_response_headers_timeout(mut self) -> Self {
+    pub fn no_response_headers_timeout(mut self) -> Self {
         self.config.response_headers_timeout_ms = Some(0);
         self
     }
@@ -174,28 +186,32 @@ impl ServerConfigBuilder {
 
     /// Let a stream or a WebSocket connection stay silent for any time
     #[must_use]
-    pub const fn no_stream_idle_timeout(mut self) -> Self {
+    pub fn no_stream_idle_timeout(mut self) -> Self {
         self.config.stream_idle_timeout_ms = Some(0);
         self
     }
 
     /// Set the maximum number of open connections (default: 20000); 0 is no limit
     #[must_use]
-    pub const fn max_connections(mut self, connections: u32) -> Self {
+    pub fn max_connections(mut self, connections: u32) -> Self {
         self.config.max_connections = Some(connections);
         self
     }
 
     /// Set compression configuration
     #[must_use]
-    pub const fn compression(mut self, compression: Option<CompressionConfig>) -> Self {
+    pub fn compression(mut self, compression: Option<CompressionConfig>) -> Self {
         self.config.compression = compression;
         self
     }
 
     /// Set rate limiting configuration
     #[must_use]
-    pub const fn rate_limit(mut self, rate_limit: Option<RateLimitConfig>) -> Self {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
+    pub fn rate_limit(mut self, rate_limit: Option<RateLimitConfig>) -> Self {
         self.config.rate_limit = rate_limit;
         self
     }
@@ -251,7 +267,7 @@ impl ServerConfigBuilder {
 
     /// Wait for the last connection and the last background task, whatever time they take
     #[must_use]
-    pub const fn no_shutdown_timeout(mut self) -> Self {
+    pub fn no_shutdown_timeout(mut self) -> Self {
         self.config.shutdown_timeout_ms = Some(0);
         self
     }
@@ -265,7 +281,7 @@ impl ServerConfigBuilder {
 
     /// Choose whether SIGINT and SIGTERM stop the server
     #[must_use]
-    pub const fn handle_signals(mut self, enable: bool) -> Self {
+    pub fn handle_signals(mut self, enable: bool) -> Self {
         self.config.handle_signals = enable;
         self
     }
@@ -273,14 +289,18 @@ impl ServerConfigBuilder {
     /// Choose whether the client receives the cause of a failure of the server; see
     /// [`ServerConfig::expose_error_details`]
     #[must_use]
-    pub const fn expose_error_details(mut self, enable: bool) -> Self {
+    pub fn expose_error_details(mut self, enable: bool) -> Self {
         self.config.expose_error_details = enable;
         self
     }
 
     /// Choose what happens to a response that does not match its schema
     #[must_use]
-    pub const fn response_validation(mut self, mode: ResponseValidationMode) -> Self {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
+    pub fn response_validation(mut self, mode: ResponseValidationMode) -> Self {
         self.config.response_validation = mode;
         self
     }
@@ -328,7 +348,7 @@ impl ServerConfigBuilder {
     /// Set background task executor configuration
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
-    pub const fn background_tasks(mut self, config: BackgroundTaskConfig) -> Self {
+    pub fn background_tasks(mut self, config: BackgroundTaskConfig) -> Self {
         self.config.background_tasks = config;
         self
     }

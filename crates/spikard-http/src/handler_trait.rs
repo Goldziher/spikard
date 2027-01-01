@@ -209,38 +209,42 @@ pub struct HandlerCapabilitiesBuilder {
     capabilities: HandlerCapabilities,
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl HandlerCapabilitiesBuilder {
     /// Set whether the handler reads the headers.
     #[must_use]
-    pub const fn headers(mut self, headers: bool) -> Self {
+    pub fn headers(mut self, headers: bool) -> Self {
         self.capabilities.headers = headers;
         self
     }
 
     /// Set whether the handler reads the cookies.
     #[must_use]
-    pub const fn cookies(mut self, cookies: bool) -> Self {
+    pub fn cookies(mut self, cookies: bool) -> Self {
         self.capabilities.cookies = cookies;
         self
     }
 
     /// Set whether the server parses a JSON body before the call.
     #[must_use]
-    pub const fn parsed_body(mut self, parsed_body: bool) -> Self {
+    pub fn parsed_body(mut self, parsed_body: bool) -> Self {
         self.capabilities.parsed_body = parsed_body;
         self
     }
 
     /// Set whether the server validates the parameters.
     #[must_use]
-    pub const fn parameters_validated(mut self, parameters_validated: bool) -> Self {
+    pub fn parameters_validated(mut self, parameters_validated: bool) -> Self {
         self.capabilities.parameters_validated = parameters_validated;
         self
     }
 
     /// Set whether the handler reads the claims of a JSON Web Token.
     #[must_use]
-    pub const fn claims(mut self, claims: bool) -> Self {
+    pub fn claims(mut self, claims: bool) -> Self {
         self.capabilities.claims = claims;
         self
     }
@@ -272,7 +276,11 @@ pub struct StaticResponseHandler {
 impl StaticResponseHandler {
     /// Create a new static response handler.
     #[must_use]
-    pub const fn new(response: StaticResponse) -> Self {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
+    pub fn new(response: StaticResponse) -> Self {
         Self { response }
     }
 
