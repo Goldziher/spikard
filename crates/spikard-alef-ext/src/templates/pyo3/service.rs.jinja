@@ -320,6 +320,15 @@ impl spikard::Handler for PyHandlerBridge {
     }
 }
 
+/// A `def` callable behind the bridge, one call at a time. For the conversion benches.
+#[doc(hidden)]
+pub fn bench_handler(callable: Py<PyAny>) -> Arc<dyn spikard::Handler> {
+    Arc::new(PyHandlerBridge {
+        callable: Arc::new(callable),
+        execution: Execution::Worker(Arc::new(Semaphore::new(1))),
+    })
+}
+
 /// Run a sync callable on a blocking thread.
 ///
 /// A request that ends while it waits for a permit never reaches the callable. One that ends later
