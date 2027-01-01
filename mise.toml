@@ -424,6 +424,7 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
 status=0
 python3 scripts/ci/python/rust_tests.py --workspace --release {{vars.alef_excludes}} || status=$?
 cargo test --locked --no-fail-fast --doc --workspace --release {{vars.alef_excludes}} || status=$?
+cargo test --locked --no-fail-fast --release -p spikard -p spikard-http || status=$?
 exit "$status"
 """
 
@@ -463,7 +464,7 @@ run = """\
   -p spikard-core -p spikard-ffi -p spikard-graphql -p spikard-http"""
 
 [tasks."rust:test:grpc"]
-description = "Run the tests of the preview feature unstable-grpc, which rust:test does not build"
+description = "Run the tests of the preview feature unstable-grpc in the spikard and spikard-http crates"
 run = "cargo test --locked --package spikard --package spikard-http --features spikard/unstable-grpc"
 
 [tasks."rust:test:quick"]

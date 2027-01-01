@@ -26,6 +26,7 @@ type KeyDigest = [u8; 32];
 ///
 /// It holds the SHA-256 digests of the keys, not the keys.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct ApiKeyVerifier {
     digests: Box<[KeyDigest]>,
     header_name: HeaderName,

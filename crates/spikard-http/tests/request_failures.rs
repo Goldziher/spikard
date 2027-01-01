@@ -10,10 +10,11 @@ use axum::body::{Body, to_bytes};
 use axum::http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, USER_AGENT};
 use axum::http::{Request, StatusCode};
 use spikard_core::HostException;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::telemetry::names;
 use spikard_http::{
     ApiKeyConfig, Error, Handler, HandlerResult, HttpResponse, JwtConfig, RequestData, Route, RouteMetadata,
-    RouterBuilder, ServerConfig,
+    ServerConfig,
 };
 use std::collections::BTreeMap;
 use std::fmt::Debug;

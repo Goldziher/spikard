@@ -23,8 +23,8 @@ use axum::middleware;
 use axum::routing::get;
 use log_capture::CapturedLogs;
 use serde_json::{Value, json};
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::auth::{ApiKeyVerifier, Claims, api_key_auth_middleware};
-use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, Handler, HandlerResult, HttpResponse, JwtConfig, Method, ProblemCode, ProblemDetails, RequestData,
     Route, ServerConfig,

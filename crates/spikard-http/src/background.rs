@@ -82,6 +82,7 @@ impl BackgroundJob {
 
 /// The failure of a background job
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[non_exhaustive]
 pub struct BackgroundJobError {
     /// What went wrong
     pub message: String,
@@ -103,6 +104,7 @@ impl From<&str> for BackgroundJobError {
 
 /// Why a background job was not queued
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum BackgroundSpawnError {
     /// The queue did not take the job
     QueueFull,
@@ -154,6 +156,7 @@ impl BackgroundMetrics {
 
 /// Queues background jobs. A clone uses the same queue
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct BackgroundHandle {
     sender: mpsc::Sender<BackgroundJob>,
     metrics: Arc<BackgroundMetrics>,
@@ -197,6 +200,7 @@ impl BackgroundHandle {
 }
 
 /// The executor of background jobs
+#[non_exhaustive]
 pub struct BackgroundRuntime {
     handle: BackgroundHandle,
     drain_timeout: Duration,

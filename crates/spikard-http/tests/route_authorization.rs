@@ -7,7 +7,7 @@ mod problems;
 
 use axum::http::StatusCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     AuthorizationConfig, Claims, Handler, HandlerResult, HttpResponse, JwtConfig, RequestData, Route, ServerConfig,
 };

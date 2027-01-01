@@ -90,17 +90,22 @@ class Repository:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
 
-    def commit_api(self, crate: str, default: str, everything: str | None = None, baseline: str = "") -> None:
-        """Write the snapshots and the baseline of a crate."""
+    def commit_api(
+        self, crate: str, default: str, everything: str | None = None, baseline: str = "", exhaustive: str = ""
+    ) -> None:
+        """Write the snapshots and the baselines of a crate."""
         directory = f"crates/{crate}/tests/public-api"
         library = crate.replace("-", "_")
         for name, text in (("default.txt", default), ("all.txt", default if everything is None else everything)):
             self.write(f"{directory}/{name}", text.replace("krate", library) + "\n")
-        self.write(f"{directory}/{gate.BASELINE_NAME}", gate.BASELINE_HEADER + baseline.replace("krate", library))
+        self.write(
+            f"{directory}/{gate.FOREIGN_PATHS.name}", gate.FOREIGN_PATHS.header + baseline.replace("krate", library)
+        )
+        self.write(f"{directory}/{gate.EXHAUSTIVE.name}", gate.EXHAUSTIVE.header + exhaustive.replace("krate", library))
 
     def baseline(self, crate: str) -> list[str]:
         """The entries in the baseline of a crate."""
-        return gate.read_lines(self.root / f"crates/{crate}/tests/public-api/{gate.BASELINE_NAME}")
+        return gate.read_lines(self.root / f"crates/{crate}/tests/public-api/{gate.FOREIGN_PATHS.name}")
 
     def git(self, *arguments: str) -> None:
         """Run git in the repository, without the configuration of the machine."""
@@ -157,7 +162,7 @@ class CheckTests(RepositoryTestCase):
         self.repository.commit_api("spikard", GOOD_LINE, baseline=f"{AXUM_ENTRY}\n")
         result = self.repository.run("check", "--no-build")
         assert result.returncode == 1
-        assert f"fixed entry still in {gate.BASELINE_NAME}" in result.stderr
+        assert f"fixed entry still in {gate.FOREIGN_PATHS.name}" in result.stderr
 
     def test_rejects_a_baseline_that_grew_since_the_base_commit(self) -> None:
         """An entry added by hand passes the comparison with the API, but not the one with the base commit."""
@@ -169,7 +174,31 @@ class CheckTests(RepositoryTestCase):
         assert self.repository.run("check", "--no-build").returncode == 0
         result = self.repository.run("check", "--no-build", "--base", "HEAD")
         assert result.returncode == 1
-        assert f"{gate.BASELINE_NAME} grew since HEAD: {AXUM_ENTRY.replace('krate', 'spikard')}" in result.stderr
+        assert f"{gate.FOREIGN_PATHS.name} grew since HEAD: {AXUM_ENTRY.replace('krate', 'spikard')}" in result.stderr
+
+    def test_rejects_a_public_type_that_can_be_built_or_matched_exhaustively(self) -> None:
+        """A new struct or enum without #[non_exhaustive] fails; one with it, or in the baseline, does not."""
+        for kind in ("struct", "enum"):
+            with self.subTest(kind=kind):
+                self.repository.commit_api("spikard", f"pub {kind} krate::Config")
+                result = self.repository.run("check", "--no-build")
+                assert result.returncode == 1
+                assert f"new public type without #[non_exhaustive]: {kind} spikard::Config" in result.stderr
+                for line, entries in (
+                    (f"#[non_exhaustive] pub {kind} krate::Config", ""),
+                    (f"pub {kind} krate::Config", f"{kind} krate::Config\n"),
+                ):
+                    self.repository.commit_api("spikard", line, exhaustive=entries)
+                    result = self.repository.run("check", "--no-build")
+                    assert (result.returncode, result.stderr) == (0, "")
+
+    def test_rejects_an_exhaustive_entry_that_no_longer_applies(self) -> None:
+        """The baseline of exhaustive types must shrink with the API."""
+        line = "#[non_exhaustive] pub struct krate::Config"
+        self.repository.commit_api("spikard", line, exhaustive="struct krate::Config\n")
+        result = self.repository.run("check", "--no-build")
+        assert result.returncode == 1
+        assert f"fixed entry still in {gate.EXHAUSTIVE.name}" in result.stderr
 
     def test_accepts_a_first_baseline_but_not_an_unknown_base(self) -> None:
         """A base commit without a baseline has nothing to compare; a base that does not exist is an error."""
@@ -266,7 +295,7 @@ class SnapshotTests(RepositoryTestCase):
         self.repository.answer(default="pub use krate::Body", exports=json.dumps(exports))
         directory = self.repository.root / "crates/spikard/tests/public-api"
         assert self.repository.run("snapshot").returncode == 1
-        (directory / gate.BASELINE_NAME).unlink()
+        (directory / gate.FOREIGN_PATHS.name).unlink()
         self.repository.run("snapshot")
         assert gate.read_lines(directory / "default.txt") == ["pub use spikard::Body = axum_core::body::Body"]
         assert self.repository.baseline("spikard") == ["use spikard::Body => axum_core::body::Body"]
@@ -278,7 +307,7 @@ class SnapshotTests(RepositoryTestCase):
         self.repository.answer(default=AXUM_LINE, all=AXUM_LINE)
         result = self.repository.run("snapshot")
         assert result.returncode == 1
-        assert "wrote 3 crates, 3 new foreign types" in result.stdout
+        assert "wrote 3 crates, 3 new violations" in result.stdout
         assert self.repository.baseline("spikard") == []
 
     def test_builds_all_features_only_when_the_crate_has_features(self) -> None:

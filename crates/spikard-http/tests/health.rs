@@ -14,9 +14,10 @@ use axum::response::Response;
 use problems::{checked, read_problem};
 use raw_http::Connection;
 use serde_json::{Value, json};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
     ApiKeyConfig, BuildError, Error, Handler, HandlerResult, HealthConfig, HttpResponse, ProblemDetails, RequestData,
-    Route, RouteMetadata, RouterBuilder, Server, ServerConfig, ServerState,
+    Route, RouteMetadata, Server, ServerConfig, ServerState,
 };
 use std::future::Future;
 use std::pin::Pin;

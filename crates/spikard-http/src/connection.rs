@@ -18,6 +18,7 @@ use tokio_util::task::TaskTracker;
 /// of `ServerConfig::shutdown_timeout_ms`. It does not fire when the server is only told to stop. Clones fire together.
 #[derive(Clone, Debug)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct Cancellation(CancellationToken);
 
 impl Cancellation {
@@ -46,6 +47,7 @@ impl Cancellation {
 /// The number of a connection. No other WebSocket or server-sent events connection of the process has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct ConnectionId(u64);
 
 impl ConnectionId {

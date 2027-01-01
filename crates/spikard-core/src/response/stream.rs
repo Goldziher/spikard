@@ -154,6 +154,7 @@ fn channel<T: Send + 'static>(capacity: NonZeroUsize) -> (Sender<T>, BoxedStream
 macro_rules! stream_types {
     ($(#[$stream_doc:meta])* $stream:ident, $(#[$sender_doc:meta])* $sender:ident, $item:ty) => {
         $(#[$stream_doc])*
+        #[non_exhaustive]
         pub struct $stream(BoxedStream<$item>);
 
         impl $stream {
@@ -192,6 +193,7 @@ macro_rules! stream_types {
 
         $(#[$sender_doc])*
         #[derive(Clone)]
+        #[non_exhaustive]
         pub struct $sender(Sender<$item>);
 
         impl $sender {

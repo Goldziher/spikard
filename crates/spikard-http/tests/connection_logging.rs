@@ -11,9 +11,10 @@ use axum::http::Request;
 use http_body_util::BodyExt;
 use log_capture::{CapturedEvent, CapturedLogs};
 use serde_json::json;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    Error, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, WebSocketContext,
-    WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
+    Error, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, WebSocketContext, WebSocketHandler,
+    WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::sync::LazyLock;
 use tower::ServiceExt;
