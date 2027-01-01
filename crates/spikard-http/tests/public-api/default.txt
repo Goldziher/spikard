@@ -1109,195 +1109,6 @@ pub const spikard_http::telemetry::names::VALIDATION_ERROR_COUNT: spikard_http::
 pub const spikard_http::telemetry::names::VALIDATION_SPAN: spikard_http::telemetry::names::SpanName
 pub const spikard_http::telemetry::names::WEBSOCKET_CLOSE_CODE: spikard_http::telemetry::names::FieldName
 pub const spikard_http::telemetry::names::WEBSOCKET_CONNECTION_SPAN: spikard_http::telemetry::names::SpanName
-pub mod spikard_http::testing
-pub mod spikard_http::testing::form
-pub mod spikard_http::testing::live
-pub enum spikard_http::testing::live::LiveMessage
-pub spikard_http::testing::live::LiveMessage::Binary(alloc::vec::Vec<u8>)
-pub spikard_http::testing::live::LiveMessage::Close
-pub spikard_http::testing::live::LiveMessage::Close::code: u16
-pub spikard_http::testing::live::LiveMessage::Close::reason: alloc::string::String
-pub spikard_http::testing::live::LiveMessage::Text(alloc::string::String)
-impl core::clone::Clone for spikard_http::testing::live::LiveMessage
-pub fn spikard_http::testing::live::LiveMessage::clone(&self) -> Self
-impl core::cmp::Eq for spikard_http::testing::live::LiveMessage
-impl core::cmp::PartialEq for spikard_http::testing::live::LiveMessage
-pub fn spikard_http::testing::live::LiveMessage::eq(&self, &Self) -> bool
-impl core::fmt::Debug for spikard_http::testing::live::LiveMessage
-pub fn spikard_http::testing::live::LiveMessage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for spikard_http::testing::live::LiveMessage
-pub struct spikard_http::testing::live::LiveSocket
-impl spikard_http::testing::live::LiveSocket
-pub async fn spikard_http::testing::live::LiveSocket::close(&self, u16, alloc::string::String)
-pub async fn spikard_http::testing::live::LiveSocket::connect(core::net::socket_addr::SocketAddr, &str, &[(alloc::string::String, alloc::string::String)]) -> core::result::Result<Self, spikard_http::error::TestingError>
-pub async fn spikard_http::testing::live::LiveSocket::receive(&self) -> core::result::Result<spikard_http::testing::live::LiveMessage, spikard_http::error::TestingError>
-pub async fn spikard_http::testing::live::LiveSocket::send_binary(&self, alloc::vec::Vec<u8>) -> core::result::Result<(), spikard_http::error::TestingError>
-pub async fn spikard_http::testing::live::LiveSocket::send_text(&self, alloc::string::String) -> core::result::Result<(), spikard_http::error::TestingError>
-pub struct spikard_http::testing::live::LiveSse
-impl spikard_http::testing::live::LiveSse
-pub async fn spikard_http::testing::live::LiveSse::close(&self)
-pub async fn spikard_http::testing::live::LiveSse::connect(core::net::socket_addr::SocketAddr, &str, &[(alloc::string::String, alloc::string::String)]) -> core::result::Result<Self, spikard_http::error::TestingError>
-pub async fn spikard_http::testing::live::LiveSse::next_event(&self) -> core::result::Result<core::option::Option<spikard_http::testing::live::LiveSseEvent>, spikard_http::error::TestingError>
-pub struct spikard_http::testing::live::LiveSseEvent
-pub spikard_http::testing::live::LiveSseEvent::data: alloc::string::String
-pub spikard_http::testing::live::LiveSseEvent::event: core::option::Option<alloc::string::String>
-pub spikard_http::testing::live::LiveSseEvent::id: core::option::Option<alloc::string::String>
-pub spikard_http::testing::live::LiveSseEvent::retry: core::option::Option<u64>
-impl core::clone::Clone for spikard_http::testing::live::LiveSseEvent
-pub fn spikard_http::testing::live::LiveSseEvent::clone(&self) -> Self
-impl core::cmp::Eq for spikard_http::testing::live::LiveSseEvent
-impl core::cmp::PartialEq for spikard_http::testing::live::LiveSseEvent
-pub fn spikard_http::testing::live::LiveSseEvent::eq(&self, &Self) -> bool
-impl core::default::Default for spikard_http::testing::live::LiveSseEvent
-pub fn spikard_http::testing::live::LiveSseEvent::default() -> Self
-impl core::fmt::Debug for spikard_http::testing::live::LiveSseEvent
-pub fn spikard_http::testing::live::LiveSseEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for spikard_http::testing::live::LiveSseEvent
-pub mod spikard_http::testing::multipart
-pub mod spikard_http::testing::test_client
-pub struct spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::acknowledged: bool
-pub spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::complete_received: bool
-pub spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::errors: alloc::vec::Vec<serde_json::value::Value>
-pub spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::event: core::option::Option<serde_json::value::Value>
-pub spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::operation_id: alloc::string::String
-impl core::clone::Clone for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::clone(&self) -> Self
-impl core::cmp::PartialEq for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::eq(&self, &Self) -> bool
-impl core::default::Default for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::default() -> Self
-impl core::fmt::Debug for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-impl serde_core::ser::Serialize for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-pub struct spikard_http::testing::test_client::TestClient
-impl spikard_http::testing::test_client::TestClient
-pub fn spikard_http::testing::test_client::TestClient::from_router(axum::routing::Router) -> core::result::Result<Self, spikard_http::error::TestingError>
-pub async fn spikard_http::testing::test_client::TestClient::graphql(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::test_client::TestClient::graphql_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::test_client::TestClient::graphql_subscription(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::test_client::GraphQLSubscriptionSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::test_client::TestClient::graphql_subscription_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::test_client::GraphQLSubscriptionSnapshot, spikard_http::testing::SnapshotError>
-pub fn spikard_http::testing::test_client::TestClient::http_server(&self) -> core::result::Result<alloc::rcs::arc::Arc<axum_test::test_server::TestServer>, spikard_http::testing::SnapshotError>
-pub fn spikard_http::testing::test_client::build_graphql_body(&str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> serde_json::value::Value
-pub enum spikard_http::testing::SnapshotError
-pub spikard_http::testing::SnapshotError::Decompression(alloc::string::String)
-pub spikard_http::testing::SnapshotError::InvalidHeader(alloc::string::String)
-impl core::clone::Clone for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::clone(&self) -> Self
-impl core::default::Default for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::default() -> Self
-impl core::error::Error for spikard_http::testing::SnapshotError
-impl core::fmt::Debug for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl serde_core::ser::Serialize for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub enum spikard_http::testing::WebSocketMessage
-pub spikard_http::testing::WebSocketMessage::Binary(alloc::vec::Vec<u8>)
-pub spikard_http::testing::WebSocketMessage::Close
-pub spikard_http::testing::WebSocketMessage::Close::code: u16
-pub spikard_http::testing::WebSocketMessage::Close::reason: core::option::Option<alloc::string::String>
-pub spikard_http::testing::WebSocketMessage::Ping(alloc::vec::Vec<u8>)
-pub spikard_http::testing::WebSocketMessage::Pong(alloc::vec::Vec<u8>)
-pub spikard_http::testing::WebSocketMessage::Text(alloc::string::String)
-impl spikard_http::testing::WebSocketMessage
-pub fn spikard_http::testing::WebSocketMessage::as_binary(&self) -> core::option::Option<&[u8]>
-pub fn spikard_http::testing::WebSocketMessage::as_json(&self) -> core::result::Result<serde_json::value::Value, spikard_http::error::TestingError>
-pub fn spikard_http::testing::WebSocketMessage::as_text(&self) -> core::option::Option<&str>
-pub fn spikard_http::testing::WebSocketMessage::close_code(&self) -> core::option::Option<u16>
-pub fn spikard_http::testing::WebSocketMessage::close_reason(&self) -> core::option::Option<&str>
-pub fn spikard_http::testing::WebSocketMessage::is_close(&self) -> bool
-impl core::clone::Clone for spikard_http::testing::WebSocketMessage
-pub fn spikard_http::testing::WebSocketMessage::clone(&self) -> Self
-impl core::default::Default for spikard_http::testing::WebSocketMessage
-pub fn spikard_http::testing::WebSocketMessage::default() -> Self
-impl core::fmt::Debug for spikard_http::testing::WebSocketMessage
-pub fn spikard_http::testing::WebSocketMessage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl serde_core::ser::Serialize for spikard_http::testing::WebSocketMessage
-pub fn spikard_http::testing::WebSocketMessage::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::testing::WebSocketMessage
-pub fn spikard_http::testing::WebSocketMessage::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::testing::GraphQLSubscriptionSnapshot
-pub spikard_http::testing::GraphQLSubscriptionSnapshot::acknowledged: bool
-pub spikard_http::testing::GraphQLSubscriptionSnapshot::complete_received: bool
-pub spikard_http::testing::GraphQLSubscriptionSnapshot::errors: alloc::vec::Vec<serde_json::value::Value>
-pub spikard_http::testing::GraphQLSubscriptionSnapshot::event: core::option::Option<serde_json::value::Value>
-pub spikard_http::testing::GraphQLSubscriptionSnapshot::operation_id: alloc::string::String
-impl core::clone::Clone for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::clone(&self) -> Self
-impl core::cmp::PartialEq for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::eq(&self, &Self) -> bool
-impl core::default::Default for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::default() -> Self
-impl core::fmt::Debug for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-impl serde_core::ser::Serialize for spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
-pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-pub struct spikard_http::testing::ResponseSnapshot
-pub spikard_http::testing::ResponseSnapshot::body: alloc::vec::Vec<u8>
-pub spikard_http::testing::ResponseSnapshot::headers: std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>
-pub spikard_http::testing::ResponseSnapshot::status: u16
-impl spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::graphql_data(&self) -> core::result::Result<serde_json::value::Value, spikard_http::testing::SnapshotError>
-pub fn spikard_http::testing::ResponseSnapshot::graphql_errors(&self) -> core::result::Result<alloc::vec::Vec<serde_json::value::Value>, spikard_http::testing::SnapshotError>
-pub fn spikard_http::testing::ResponseSnapshot::header(&self, &str) -> core::option::Option<&str>
-pub fn spikard_http::testing::ResponseSnapshot::json(&self) -> core::result::Result<serde_json::value::Value, serde_json::error::Error>
-pub fn spikard_http::testing::ResponseSnapshot::text(&self) -> core::result::Result<alloc::string::String, alloc::string::FromUtf8Error>
-impl core::clone::Clone for spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::clone(&self) -> Self
-impl core::fmt::Debug for spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl serde_core::ser::Serialize for spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::testing::SseEvent
-pub spikard_http::testing::SseEvent::data: alloc::string::String
-impl spikard_http::testing::SseEvent
-pub fn spikard_http::testing::SseEvent::as_json(&self) -> core::result::Result<serde_json::value::Value, spikard_http::error::TestingError>
-impl core::clone::Clone for spikard_http::testing::SseEvent
-pub fn spikard_http::testing::SseEvent::clone(&self) -> Self
-impl core::fmt::Debug for spikard_http::testing::SseEvent
-pub fn spikard_http::testing::SseEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::testing::SseStream
-impl spikard_http::testing::SseStream
-pub fn spikard_http::testing::SseStream::body(&self) -> &str
-pub fn spikard_http::testing::SseStream::events(&self) -> &[spikard_http::testing::SseEvent]
-pub fn spikard_http::testing::SseStream::events_as_json(&self) -> core::result::Result<alloc::vec::Vec<serde_json::value::Value>, spikard_http::error::TestingError>
-pub fn spikard_http::testing::SseStream::from_response(&spikard_http::testing::ResponseSnapshot) -> core::result::Result<Self, spikard_http::error::TestingError>
-impl core::fmt::Debug for spikard_http::testing::SseStream
-pub fn spikard_http::testing::SseStream::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_http::testing::TestClient
-impl spikard_http::testing::test_client::TestClient
-pub fn spikard_http::testing::test_client::TestClient::from_router(axum::routing::Router) -> core::result::Result<Self, spikard_http::error::TestingError>
-pub async fn spikard_http::testing::test_client::TestClient::graphql(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::test_client::TestClient::graphql_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::test_client::TestClient::graphql_subscription(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::test_client::GraphQLSubscriptionSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::test_client::TestClient::graphql_subscription_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::test_client::GraphQLSubscriptionSnapshot, spikard_http::testing::SnapshotError>
-pub fn spikard_http::testing::test_client::TestClient::http_server(&self) -> core::result::Result<alloc::rcs::arc::Arc<axum_test::test_server::TestServer>, spikard_http::testing::SnapshotError>
-pub struct spikard_http::testing::WebSocketConnection
-impl spikard_http::testing::WebSocketConnection
-pub async fn spikard_http::testing::WebSocketConnection::close(self) -> core::result::Result<(), spikard_http::error::TestingError>
-pub async fn spikard_http::testing::WebSocketConnection::close_with(self, u16, core::option::Option<alloc::string::String>) -> core::result::Result<(), spikard_http::error::TestingError>
-pub fn spikard_http::testing::WebSocketConnection::new(axum_test::test_web_socket::TestWebSocket) -> Self
-pub async fn spikard_http::testing::WebSocketConnection::receive_bytes(&mut self) -> bytes::bytes::Bytes
-pub async fn spikard_http::testing::WebSocketConnection::receive_json<T: serde_core::de::DeserializeOwned>(&mut self) -> T
-pub async fn spikard_http::testing::WebSocketConnection::receive_message(&mut self) -> spikard_http::testing::WebSocketMessage
-pub async fn spikard_http::testing::WebSocketConnection::receive_text(&mut self) -> alloc::string::String
-pub async fn spikard_http::testing::WebSocketConnection::send_json<T: serde_core::ser::Serialize>(&mut self, &T)
-pub async fn spikard_http::testing::WebSocketConnection::send_message(&mut self, tungstenite::protocol::message::Message)
-pub async fn spikard_http::testing::WebSocketConnection::send_text(&mut self, impl core::fmt::Display)
-pub async fn spikard_http::testing::call_test_server(&axum_test::test_server::TestServer, http::request::Request<axum_core::body::Body>) -> axum_test::test_response::TestResponse
-pub async fn spikard_http::testing::connect_websocket(&axum_test::test_server::TestServer, &str) -> spikard_http::testing::WebSocketConnection
-pub async fn spikard_http::testing::snapshot_http_response(axum_core::response::Response<axum_core::body::Body>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::snapshot_http_response_allow_body_errors(axum_core::response::Response<axum_core::body::Body>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::snapshot_response(axum_test::test_response::TestResponse) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub mod spikard_http::websocket
 #[non_exhaustive] pub enum spikard_http::websocket::CloseReason
 pub spikard_http::websocket::CloseReason::Client(core::option::Option<spikard_http::CloseFrame>)
@@ -1782,22 +1593,6 @@ impl core::fmt::Debug for spikard_http::ServerState
 pub fn spikard_http::ServerState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for spikard_http::ServerState
 impl core::marker::StructuralPartialEq for spikard_http::ServerState
-pub enum spikard_http::SnapshotError
-pub spikard_http::SnapshotError::Decompression(alloc::string::String)
-pub spikard_http::SnapshotError::InvalidHeader(alloc::string::String)
-impl core::clone::Clone for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::clone(&self) -> Self
-impl core::default::Default for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::default() -> Self
-impl core::error::Error for spikard_http::testing::SnapshotError
-impl core::fmt::Debug for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl serde_core::ser::Serialize for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::testing::SnapshotError
-pub fn spikard_http::testing::SnapshotError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum spikard_http::TestingError
 pub spikard_http::TestingError::Closed
 pub spikard_http::TestingError::Connection(alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>)
@@ -2174,24 +1969,6 @@ impl serde_core::ser::Serialize for spikard_http::response::Response
 pub fn spikard_http::response::Response::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::response::Response
 pub fn spikard_http::response::Response::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::ResponseSnapshot
-pub spikard_http::ResponseSnapshot::body: alloc::vec::Vec<u8>
-pub spikard_http::ResponseSnapshot::headers: std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>
-pub spikard_http::ResponseSnapshot::status: u16
-impl spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::graphql_data(&self) -> core::result::Result<serde_json::value::Value, spikard_http::testing::SnapshotError>
-pub fn spikard_http::testing::ResponseSnapshot::graphql_errors(&self) -> core::result::Result<alloc::vec::Vec<serde_json::value::Value>, spikard_http::testing::SnapshotError>
-pub fn spikard_http::testing::ResponseSnapshot::header(&self, &str) -> core::option::Option<&str>
-pub fn spikard_http::testing::ResponseSnapshot::json(&self) -> core::result::Result<serde_json::value::Value, serde_json::error::Error>
-pub fn spikard_http::testing::ResponseSnapshot::text(&self) -> core::result::Result<alloc::string::String, alloc::string::FromUtf8Error>
-impl core::clone::Clone for spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::clone(&self) -> Self
-impl core::fmt::Debug for spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl serde_core::ser::Serialize for spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for spikard_http::testing::ResponseSnapshot
-pub fn spikard_http::testing::ResponseSnapshot::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct spikard_http::RouterBuilder
 impl spikard_http::RouterBuilder
 pub fn spikard_http::RouterBuilder::attach(&mut self, axum::routing::Router) -> &mut Self
@@ -2536,6 +2313,5 @@ pub async fn spikard_http::api_key_auth_middleware(axum::extract::state::State<a
 pub async fn spikard_http::authorization_middleware(spikard_core::http::AuthorizationConfig, axum_core::extract::Request<axum_core::body::Body>, axum::middleware::from_fn::Next) -> core::result::Result<axum_core::response::Response, axum_core::response::Response>
 pub fn spikard_http::build_server_runtime(&spikard_http::config::ServerConfig) -> core::io::error::Result<tokio::runtime::runtime::Runtime>
 pub fn spikard_http::parse_asyncapi_value(&serde_json::value::Value) -> core::result::Result<spikard_http::asyncapi::ParseResult, spikard_http::AsyncApiError>
-pub async fn spikard_http::snapshot_response(axum_test::test_response::TestResponse) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub fn spikard_http::validate_message(&serde_json::value::Value, &str, &str, &serde_json::value::Value) -> core::result::Result<(bool, alloc::vec::Vec<alloc::string::String>), spikard_http::AsyncApiError>
 pub type spikard_http::HandlerResult = core::result::Result<spikard_core::response::HttpResponse, spikard_http::error::Error>
