@@ -12,7 +12,6 @@ use axum::{
     },
 };
 use bytes::Bytes;
-use serde_json::Value;
 use spikard_core::{HttpResponse, ResponseBody};
 use std::collections::HashMap;
 use std::future::Future;
@@ -324,6 +323,7 @@ impl Handler for StaticResponseHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     #[test]
     fn test_static_response_handler_new() {
