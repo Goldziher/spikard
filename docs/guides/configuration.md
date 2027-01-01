@@ -218,8 +218,10 @@ authorization, the body limit, the timeout and the validation of the route of th
 to the endpoint. The token of that request pays for the call if both have the same rate limit.
 
 A call that the route answers with a 4xx or 5xx is a result with `isError: true`. Its `structuredContent` is the body
-if that is a JSON object, such as the problem document of an error from the server. A text body, for example from a
-handler, is only in `content`. A route that answers with a stream or with binary data cannot be used as a tool.
+if that is a JSON object, such as the problem document of an error from the server. If such a response also has a numeric
+`Retry-After` header, the endpoint adds its seconds to `structuredContent` as `retry_after`, and replaces a field of that
+name from the body. A text body, for example from a handler, is only in `content`. A route that answers with a stream or
+with binary data cannot be used as a tool.
 
 For a route with a response schema, the endpoint checks every successful result against the output schema of the tool,
 whatever `response_validation` says and after the `on_response` hooks. A result that does not match, or that has no JSON
