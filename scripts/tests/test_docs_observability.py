@@ -9,6 +9,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ci/python"))
 
@@ -106,7 +108,23 @@ class DocsObservabilityTests(unittest.TestCase):
     def test_fails_when_a_declaration_is_not_read(self) -> None:
         """A name in a form that the patterns do not know must not pass unchecked."""
         source = SOURCE.replace('METHOD = "method", "The method";', 'METHOD = concat!("me", "thod"), "The method";')
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
+            docs_observability.read_names(source)
+
+    def test_rejects_a_name_listed_twice(self) -> None:
+        """A second row must not hide what the first one says."""
+        page = PAGE.replace("| `request` | `method` |", "| `request` | `verb` |\n| `request` | `method` |")
+        assert problems(page=page) == ["the Spans table has `request` twice"]
+
+    def test_rejects_an_unknown_value_of_the_fixed_values_table(self) -> None:
+        """A value that left the module must leave that table too."""
+        page = PAGE + "\n## Fixed values\n\n| Value | Means |\n| --- | --- |\n| `_missing` | Nothing |\n"
+        assert problems(page=page) == ["the Fixed values table has `_missing`, which the module does not declare"]
+
+    def test_fails_when_a_string_constant_is_not_read(self) -> None:
+        """A raw string is a form that the pattern does not know."""
+        source = SOURCE + 'pub const NEW_VALUE: &str = r"_new";\n'
+        with pytest.raises(ValueError):
             docs_observability.read_names(source)
 
     def test_exit_status(self) -> None:

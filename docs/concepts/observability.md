@@ -28,7 +28,9 @@ The request span has the target `spikard_http::request`, the value of `names::RE
     - `spikard.sse.connection`
     - `spikard.websocket.connection`
 
-The span of a stream or of a WebSocket connection stays open until the connection ends, and the request span closes after it.
+The connection span of server-sent events or of a WebSocket stays open until the connection ends, and the request span
+closes after it. Another streamed response body has no connection span, so its request span can close before the body
+ends.
 
 ## Spans
 
@@ -64,7 +66,7 @@ The labels of the metrics are fields of this table too.
 | `http.request.headers` | The headers that `ServerConfig::recorded_headers` lists |
 | `trace_id` | The ID of the distributed trace |
 | `error.type` | The type of the host exception or the code of the problem, for a 5xx response |
-| `spikard.error.detail` | The cause of a failure, which the client does not receive |
+| `spikard.error.detail` | The cause of a failure. The client receives it only for a 5xx response with `ServerConfig::expose_error_details`, which is off by default |
 | `spikard.problem.code` | The code of the problem document |
 | `exception.type` | The type of the exception that the host language raised |
 | `spikard.validation.error_count` | The number of failures that the validation found |

@@ -29,8 +29,10 @@ BLOCK_RE = r"^{kind}! \{{\n(.*?)^\}}"
 ENTRY_RE = re.compile(r'^\s*([A-Z0-9_]+)\s*=\s*"([^"]+)",', re.MULTILINE)
 METRIC_RE = re.compile(r'([A-Z0-9_]+)\s*=\s*"([^"]+)",\s*"([^"]+)",\s*(\w+),\s*\[([^\]]*)\]')
 CONSTANT_RE = re.compile(r'^pub const \w+: &str = "([^"]+)";', re.MULTILINE)
+CONSTANT_DECLARATION_RE = re.compile(r"^pub const \w+\s*:\s*&(?:'static\s+)?str\b", re.MULTILINE)
 CODE_RE = re.compile(r"`([^`]+)`")
 SECTIONS = {"spans": "Spans", "fields": "Fields", "metrics": "Metrics"}
+VALUES_SECTION = "Fixed values"
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,10 @@ def read_names(source: str) -> Names:
     for kind, read in (("spans", spans), ("fields", fields), ("metrics", metrics)):
         if not declared[kind] or declared[kind] != len(read):
             raise ValueError(f"{kind}! declares {declared[kind]} names, and {len(read)} were read")
+    constants = CONSTANT_RE.findall(source)
+    declared_constants = len(CONSTANT_DECLARATION_RE.findall(source))
+    if declared_constants != len(constants):
+        raise ValueError(f"the module declares {declared_constants} string constants, and {len(constants)} were read")
     labels = dict(fields)
     return Names(
         spans={name for _, name in spans},
@@ -67,7 +73,7 @@ def read_names(source: str) -> Names:
             name: (kind.lower(), unit, frozenset(labels[label.strip()] for label in used.split(",") if label.strip()))
             for _, name, unit, kind, used in metrics
         },
-        constants=set(CONSTANT_RE.findall(source)),
+        constants=set(constants),
     )
 
 
@@ -91,13 +97,23 @@ def check(names: Names, page: str) -> list[str]:
     problems = []
     listed: dict[str, dict[str, list[str]]] = {}
     for kind, section in SECTIONS.items():
-        listed[kind] = {row[0].strip("`"): row for row in rows.get(section, [])}
+        listed[kind] = {}
+        for row in rows.get(section, []):
+            name = row[0].strip("`")
+            if name in listed[kind]:
+                problems.append(f"the {section} table has `{name}` twice")
+            listed[kind][name] = row
         declared = set(getattr(names, kind))
         problems += [f"the {section} table lacks `{name}`" for name in sorted(declared - set(listed[kind]))]
         problems += [
             f"the {section} table has `{name}`, which the module does not declare"
             for name in sorted(set(listed[kind]) - declared - names.constants)
         ]
+
+    problems += [
+        f"the {VALUES_SECTION} table has `{value}`, which the module does not declare"
+        for value in sorted({row[0].strip("`") for row in rows.get(VALUES_SECTION, [])} - names.constants)
+    ]
 
     in_tables = {row[0].strip("`") for section in rows.values() for row in section}
     problems += [f"no table has the value `{value}`" for value in sorted(names.constants - in_tables)]
