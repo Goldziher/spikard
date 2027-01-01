@@ -24,7 +24,7 @@ fn text_that_a_c_string_cannot_hold_is_an_error() {
     assert!(string.is_null());
     // SAFETY: neither function takes a pointer.
     let (code, context) = unsafe { (spikard_last_error_code(), spikard_last_error_context()) };
-    assert_ne!(code, 0);
+    assert_eq!(code, 1, "SpikardErrorCodeConversion");
     assert!(!context.is_null());
     // SAFETY: the last error is a string that lives until the next call on this thread.
     assert!(unsafe { CStr::from_ptr(context) }.to_string_lossy().contains("nul"));
@@ -41,6 +41,8 @@ fn a_null_pointer_is_an_error_unless_the_text_is_empty() {
     };
     assert!(!empty.is_null());
     assert!(missing.is_null());
+    // SAFETY: the function has no arguments.
+    assert_eq!(unsafe { spikard_last_error_code() }, 6, "SpikardErrorCodeInvalidArgument");
     // SAFETY: the library returned the string, and nothing uses it afterwards.
     unsafe { spikard_free_string(empty) };
 }
