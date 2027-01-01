@@ -1,3 +1,5 @@
+//! HTTP methods, route metadata and the configuration of a route.
+
 use crate::security::{ApiKeyConfig, JwtConfig};
 use crate::tool::ToolInfo;
 use serde::{Deserialize, Serialize};
@@ -8,19 +10,29 @@ use std::time::Duration;
 /// HTTP method
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum Method {
+    /// `GET`
     #[default]
     Get,
+    /// `POST`
     Post,
+    /// `PUT`
     Put,
+    /// `PATCH`
     Patch,
+    /// `DELETE`
     Delete,
+    /// `HEAD`
     Head,
+    /// `OPTIONS`
     Options,
+    /// `CONNECT`
     Connect,
+    /// `TRACE`
     Trace,
 }
 
 impl Method {
+    /// The name of the method in upper case, such as `GET`.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
@@ -98,14 +110,20 @@ impl std::str::FromStr for Method {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CorsConfig {
+    /// Origins that may make cross-origin requests. `*` allows every origin
     pub allowed_origins: Vec<String>,
+    /// Methods that a cross-origin request may use. `*` allows every method
     pub allowed_methods: Vec<String>,
+    /// Request headers that a cross-origin request may send
     #[serde(default)]
     pub allowed_headers: Vec<String>,
+    /// Response headers that the client script may read
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expose_headers: Option<Vec<String>>,
+    /// Seconds that a client may cache the answer to a preflight request
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_age: Option<u32>,
+    /// Whether a cross-origin request may carry credentials, such as cookies
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_credentials: Option<bool>,
 
@@ -179,17 +197,27 @@ impl Default for CorsConfig {
 /// Route metadata extracted from bindings
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RouteMetadata {
+    /// The HTTP method, such as `GET`
     pub method: String,
+    /// The path pattern, such as `/items/{id:uuid}`
     pub path: String,
+    /// The name of the handler
     pub handler_name: String,
+    /// JSON Schema of the request body
     pub request_schema: Option<Value>,
+    /// JSON Schema of a 2xx JSON response
     pub response_schema: Option<Value>,
+    /// JSON Schema of the path, query, header and cookie parameters
     pub parameter_schema: Option<Value>,
+    /// Description of the files that a multipart request carries
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_params: Option<Value>,
+    /// Whether the handler is asynchronous
     #[serde(default)]
     pub is_async: bool,
+    /// CORS configuration of this route
     pub cors: Option<CorsConfig>,
+    /// Optional per-route compression configuration
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compression: Option<CompressionConfig>,
     /// Optional per-route maximum request body size in bytes, overriding the server-global default. 0 turns the limit off

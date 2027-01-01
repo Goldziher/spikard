@@ -324,6 +324,7 @@ impl Handler for StaticResponseHandler {
 /// Validated parameters from request (path, query, headers, cookies)
 #[derive(Debug, Clone)]
 pub struct ValidatedParams {
+    /// The parameters by name, converted to the types of their schema
     pub params: HashMap<String, Value>,
 }
 

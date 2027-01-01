@@ -29,7 +29,7 @@ use tokio::sync::RwLock;
 ///
 /// # Examples
 ///
-/// ```ignore
+/// ```
 /// use spikard_core::di::{DependencyContainer, ValueDependency};
 /// use std::sync::Arc;
 ///
@@ -68,7 +68,7 @@ impl DependencyContainer {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::DependencyContainer;
     ///
     /// let container = DependencyContainer::new();
@@ -104,7 +104,7 @@ impl DependencyContainer {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::{DependencyContainer, ValueDependency};
     /// use std::sync::Arc;
     ///
@@ -148,8 +148,9 @@ impl DependencyContainer {
     ///
     /// # Examples
     ///
-    /// ```ignore
-    /// use spikard_core::di::{DependencyContainer, ValueDependency, FactoryDependency};
+    /// ```
+    /// use spikard_core::RequestData;
+    /// use spikard_core::di::{DependencyContainer, FactoryDependency, ValueDependency};
     /// use std::sync::Arc;
     ///
     /// # tokio_test::block_on(async {
@@ -162,20 +163,18 @@ impl DependencyContainer {
     /// let db = FactoryDependency::builder("database")
     ///     .depends_on(vec!["config".to_string()])
     ///     .factory(|_request, resolved| {
+    ///         let config: Arc<String> = resolved.get("config").unwrap();
     ///         Box::pin(async move {
-    ///             let config: Arc<String> = resolved.get("config").unwrap();
     ///             let db = format!("DB connected to {}", *config);
     ///             Ok(Arc::new(db) as Arc<dyn std::any::Any + Send + Sync>)
     ///         })
     ///     })
-    ///     .build().unwrap();
+    ///     .build()
+    ///     .unwrap();
     /// container.register("database".to_string(), Arc::new(db)).unwrap();
     ///
     /// // Resolve for handler
-    /// use spikard_core::RequestData;
-    ///
     /// let request = RequestData::default();
-    ///
     /// let resolved = container
     ///     .resolve_for_handler(&["database".to_string()], &request)
     ///     .await
@@ -268,7 +267,7 @@ impl DependencyContainer {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::{DependencyContainer, ValueDependency};
     /// use std::sync::Arc;
     ///
@@ -288,7 +287,7 @@ impl DependencyContainer {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::DependencyContainer;
     ///
     /// let container = DependencyContainer::new();
@@ -303,7 +302,7 @@ impl DependencyContainer {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::{DependencyContainer, ValueDependency};
     /// use std::sync::Arc;
     ///
@@ -332,7 +331,7 @@ impl DependencyContainer {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::DependencyContainer;
     ///
     /// # tokio_test::block_on(async {
