@@ -302,8 +302,8 @@ class ReleaseFlowTests(unittest.TestCase):
                 if not any("/setup-gradle@" in step.get("uses", "") for step in steps):
                     without.append(f"{file.name}: {name}")
 
-        self.assertGreater(checked, 0)
-        self.assertEqual(without, [])
+        assert checked > 0
+        assert without == []
 
     def test_the_gems_are_published_with_the_ruby_of_mise(self) -> None:
         """The job has no checkout, so it cannot read the version from mise.toml."""
