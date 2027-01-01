@@ -1,3 +1,5 @@
+//! Bodies of `multipart/form-data` for tests.
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// File part metadata for multipart/form-data payloads.

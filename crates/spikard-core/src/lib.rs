@@ -6,6 +6,8 @@
 //! This crate declares no Cargo features. Every item, dependency injection included, is always
 //! compiled.
 
+#![warn(missing_docs)]
+
 mod claims;
 pub mod di;
 mod error;
