@@ -174,8 +174,14 @@ test("a route option of another type is refused with its name", () => {
     [{ middleware: { requestId: "false" } }, 'route option "middleware.requestId" must be a boolean'],
     [{ middleware: { jwtAuth: "a-secret-value" } }, 'route option "middleware.jwtAuth" must be an object'],
     [{ middleware: { apiKeyAuth: null } }, 'route option "middleware.apiKeyAuth" must be an object'],
-    [{ middleware: { authorization: { requiredRoles: "admin" } } }, 'route option "middleware.authorization.requiredRoles" must be an array'],
-    [{ middleware: { authorization: { requiredRole: ["admin"] } } }, "unknown route options: middleware.authorization.requiredRole"],
+    [
+      { middleware: { authorization: { requiredRoles: "admin" } } },
+      'route option "middleware.authorization.requiredRoles" must be an array',
+    ],
+    [
+      { middleware: { authorization: { requiredRole: ["admin"] } } },
+      "unknown route options: middleware.authorization.requiredRole",
+    ],
     [{ body: { type: "object" } }, 'route option "body" must be a zod schema'],
     [{ middleware: null }, 'route option "middleware" must be an object'],
   ]) {

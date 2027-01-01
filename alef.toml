@@ -584,6 +584,8 @@ ${1}### App
 
 Every TypeScript program starts here: create the application, register a handler for each route, and start the server.
 
+Application that registers routes with typed handlers.
+
 A complete program:
 
 ```typescript
@@ -776,6 +778,17 @@ export interface WebSocketConnection extends ConnectionContext, AsyncIterable<st
 }
 ```
 
+#### AppOptions
+
+Options of `new App()`.
+
+```typescript
+export interface AppOptions {
+  /** Server configuration, as `App.config()` takes it. */
+  config?: ServerConfig;
+}
+```
+
 #### RouteMiddleware
 
 The `middleware` route option: middleware and security settings of one route. Each overrides the server-wide setting.
@@ -823,17 +836,6 @@ export interface ConnectionContext {
   cookies: Record<string, string>;
   /** Claims of the verified JWT; `null` without JWT authentication. */
   claims: Record<string, JsonValue> | null;
-}
-```
-
-#### AppOptions
-
-Options of `new App()`.
-
-```typescript
-export interface AppOptions {
-  /** Server configuration, as `App.config()` takes it. */
-  config?: ServerConfig;
 }
 ```
 
