@@ -661,13 +661,12 @@ jobs:
         with:
           toolchain: "1.101.0"
           target: ${{ matrix.platform.target }}
-      - uses: xberg-io/actions/build-php-extension@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          crate-name: spikard-php
-          lib-name: spikard_php
-          php-version: ${{ matrix.php }}
-          php-ts: nts
-          rewrite-native-deps: "false"
+      # ~keep The crate is excluded from the workspace, so `cargo build --package` at the root does not find it, which is
+      # ~keep what xberg-io/actions/build-php-extension runs. package-php-pie reads the library from target/release.
+      - name: Build the extension
+        run: >-
+          cargo build --release --locked --manifest-path crates/spikard-php/Cargo.toml --target-dir target
+          --features extension-module
       # ~keep `alef publish package` refuses a manifest with path dependencies. The extension is already built.
       - uses: xberg-io/actions/rewrite-native-deps@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
