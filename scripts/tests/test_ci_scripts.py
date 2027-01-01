@@ -442,6 +442,20 @@ class RepositoryWorkflowTests(unittest.TestCase):
         folders = tuple(entry.removesuffix("**") for entry in filters if entry.endswith("/**"))
         assert [name for name in sorted(inputs) if name not in filters and not f"{name}/".startswith(folders)] == []
 
+    def test_the_required_rust_test_job_compares_the_allocations(self) -> None:
+        """The budget test is ignored outside release builds, so the other test steps of the job skip it on Linux."""
+        jobs = self.read("ci-rust.yaml")["jobs"]
+        steps = jobs["test"]["steps"]
+        budget = next(step for step in steps if step.get("id") == "budget")
+        assert budget["run"] == "mise run bench:allocations"
+        assert budget["if"] == "${{ !cancelled() && runner.os == 'Linux' }}"
+        assert "ubuntu-latest" in jobs["test"]["strategy"]["matrix"]["os"]
+        assert "test" in jobs["ci-ok"]["needs"]
+
+        task = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["bench:allocations"]
+        assert "--release" in task["run"]
+        assert "--test allocation_budget" in task["run"]
+
     def test_a_failed_api_check_offers_the_snapshots_and_still_fails(self) -> None:
         """Taking them needs a build with the pinned toolchain, which not every contributor has."""
         steps = self.read("ci-rust.yaml")["jobs"]["api"]["steps"]

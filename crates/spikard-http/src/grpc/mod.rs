@@ -228,22 +228,6 @@ impl TryFrom<&GrpcConfig> for Http2Settings {
 /// Maps service and method names to their handlers and RPC modes. Used by the
 /// server to route incoming gRPC requests to the appropriate handler method based
 /// on the parsed gRPC path.
-///
-/// # Example
-///
-/// ```ignore
-/// use spikard_http::grpc::{GrpcRegistry, RpcMode};
-/// use std::sync::Arc;
-///
-/// let mut registry = GrpcRegistry::new();
-/// registry.register("mypackage.UserService", "GetUser", Arc::new(user_handler), RpcMode::Unary);
-/// registry.register(
-///     "mypackage.StreamService",
-///     "StreamUsers",
-///     Arc::new(stream_handler),
-///     RpcMode::ServerStreaming,
-/// );
-/// ```
 type GrpcHandlerEntry = (Arc<dyn GrpcHandler>, RpcMode);
 const WILDCARD_METHOD: &str = "*";
 

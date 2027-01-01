@@ -431,17 +431,24 @@ fn instance_location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
 /// Validation error containing one or more validation failures
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ValidationError {
+    /// The reported failures. `SchemaValidator::validate` limits their number and size, so a value with many errors
+    /// is not listed in full
     pub errors: Vec<ValidationErrorDetail>,
 }
 
 /// Individual validation error detail (FastAPI-compatible format)
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ValidationErrorDetail {
+    /// What kind of failure this is, such as `missing`
     #[serde(rename = "type")]
     pub error_type: String,
+    /// Where the value is, such as `["body", "name"]`
     pub loc: Vec<String>,
+    /// A message for a person
     pub msg: String,
+    /// The value that was rejected
     pub input: Value,
+    /// Details of the constraint, such as its limit
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ctx: Option<Value>,
 }
