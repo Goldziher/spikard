@@ -17,7 +17,7 @@
 //! - `spikard_app_start(owner)` binds the address and returns a server handle, or 0 with the last error
 //!   set. It uses up `owner`, also when it fails.
 //! - `spikard_server_wait(server, timeout_ms)` blocks until the server has ended; `UINT64_MAX` has no
-//!   limit. It and `spikard_server_stop(server, timeout_ms)` return 0 for a clean end and 6 for a server
+//!   limit. It and `spikard_server_stop(server, timeout_ms)` return 0 for a clean end and 9 for a server
 //!   that has stopped but aborted requests at the shutdown timeout, which is an error.
 //!   `spikard_server_stop` returns 8 for a server that was stopped before, which is not.
 
