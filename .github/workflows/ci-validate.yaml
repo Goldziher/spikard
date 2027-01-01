@@ -219,6 +219,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run adr:check
 
+      - name: Check the observability page against the telemetry names
+        if: ${{ !cancelled() }}
+        run: mise run docs:observability:check
+
       - name: Check the task names in the contributor docs
         if: ${{ !cancelled() }}
         run: mise run docs:tasks:check

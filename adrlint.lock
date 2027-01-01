@@ -160,3 +160,8 @@ blake3 = "e697775531c4a7fa21b474064088285b9f92e9b43787a811fdb141bbfa362b55"
 number = 47
 status = "accepted"
 blake3 = "687a2c285555c9b9e6b03ec1d1d7d11d699b45c02f501cb7b5e5cba3e5e2e6a3"
+
+[adrs."docs/adr/0048-restate-the-code-references-of-the-pre-1-0-decisions.md"]
+number = 48
+status = "accepted"
+blake3 = "393db714080147d27b7f333fe39ae61cfd5fcfde86275e86adc665d863d35cdc"
