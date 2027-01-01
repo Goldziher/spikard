@@ -146,11 +146,6 @@ const REFERENCE: &[Reference] = &[
         fix: "Look in the log of the server for the dependency. It is not registered, its factory failed, or the dependencies form a cycle.",
     },
     Reference {
-        code: "configuration_error",
-        detail: "The server is not configured to process this request",
-        fix: "Look in the log of the server for the setting and correct it. The client cannot do anything.",
-    },
-    Reference {
         code: "response_validation_failed",
         detail: "The response does not match its schema",
         fix: "Look in the log of the server for the location of each failure, then correct the handler or the response schema.",

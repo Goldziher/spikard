@@ -561,7 +561,6 @@ pub const spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON: &str
 pub mod spikard_core::problem_code
 #[non_exhaustive] pub enum spikard_core::problem_code::ProblemCode
 pub spikard_core::problem_code::ProblemCode::BadRequest
-pub spikard_core::problem_code::ProblemCode::ConfigurationError
 pub spikard_core::problem_code::ProblemCode::Conflict
 pub spikard_core::problem_code::ProblemCode::ContentLengthMismatch
 pub spikard_core::problem_code::ProblemCode::DependencyError
@@ -1440,7 +1439,6 @@ impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::Method
 pub fn spikard_core::http::Method::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum spikard_core::ProblemCode
 pub spikard_core::ProblemCode::BadRequest
-pub spikard_core::ProblemCode::ConfigurationError
 pub spikard_core::ProblemCode::Conflict
 pub spikard_core::ProblemCode::ContentLengthMismatch
 pub spikard_core::ProblemCode::DependencyError

@@ -282,6 +282,8 @@ fn measure_case(runtime: &Runtime, router: &Router, case: &Case) -> Allocations 
     if let Some((target, body)) = &case.refused {
         let (status, body) = send(runtime, router.clone(), build_request(target, body.as_ref()));
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{}: {body:?}", case.name);
+        let problem: Value = serde_json::from_slice(&body).expect("a problem document");
+        assert_eq!(problem["code"], "validation_error", "{}", case.name);
     }
     for _ in 0..WARM_UP {
         check(send(

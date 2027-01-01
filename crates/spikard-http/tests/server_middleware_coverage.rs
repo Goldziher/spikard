@@ -142,7 +142,10 @@ fn request((method, path, body): (&str, &str, &'static str), key: Option<&str>) 
 }
 
 async fn send(router: &axum::Router, request: Request<Body>) -> Response<Body> {
-    router.clone().oneshot(request).await.expect("response")
+    problems::checked(router.clone())
+        .oneshot(request)
+        .await
+        .expect("response")
 }
 
 fn static_dir() -> tempfile::TempDir {

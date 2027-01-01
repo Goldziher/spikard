@@ -1,5 +1,8 @@
 //! One authentication setting behaves the same for the whole server and for one route.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use serde::de::DeserializeOwned;
@@ -68,7 +71,7 @@ fn both_scopes(
 
 /// Status and JSON body of one request.
 async fn send(app: axum::Router, path: &str, headers: &[(&str, &str)]) -> (StatusCode, Value) {
-    let server = axum_test::TestServer::new(app);
+    let server = problems::server(app);
     let mut request = server.get(path);
     for (name, value) in headers {
         request = request.add_header(*name, *value);

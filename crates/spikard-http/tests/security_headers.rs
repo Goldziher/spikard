@@ -1,5 +1,8 @@
 //! `X-Content-Type-Options: nosniff` on every response, and the optional security headers.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode, header};
 use spikard_http::server::build_router_with_handlers_and_config;
@@ -103,7 +106,10 @@ fn request(method: &str, path: &str, body: &'static str) -> Request<Body> {
 }
 
 async fn send(router: &axum::Router, request: Request<Body>) -> (StatusCode, HeaderMap) {
-    let response = router.clone().oneshot(request).await.expect("response");
+    let response = problems::checked(router.clone())
+        .oneshot(request)
+        .await
+        .expect("response");
     (response.status(), response.headers().clone())
 }
 

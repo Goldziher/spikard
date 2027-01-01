@@ -250,13 +250,6 @@ problem_codes! {
         title: "Dependency Resolution Failed",
         description: "A dependency of the route could not be resolved.",
     },
-    ConfigurationError {
-        code: "configuration_error",
-        status: INTERNAL_SERVER_ERROR,
-        slug: "configuration-error",
-        title: "Configuration Error",
-        description: "The server configuration does not allow the request to be processed.",
-    },
     ResponseValidationFailed {
         code: "response_validation_failed",
         status: INTERNAL_SERVER_ERROR,
@@ -292,7 +285,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const REGISTERED_CODES: usize = 28;
+    const REGISTERED_CODES: usize = 27;
 
     #[test]
     fn every_code_has_an_error_status_and_a_type_uri() {

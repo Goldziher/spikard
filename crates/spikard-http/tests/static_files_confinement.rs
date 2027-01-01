@@ -35,7 +35,7 @@ fn try_router(static_files: StaticFilesConfig) -> Result<Router, String> {
 }
 
 fn router(static_files: StaticFilesConfig) -> Router {
-    try_router(static_files).expect("router")
+    problems::checked(try_router(static_files).expect("router"))
 }
 
 async fn send(router: &Router, method: Method, uri: &str) -> (StatusCode, HeaderMap, String) {

@@ -2,6 +2,9 @@
 
 #![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use proptest::prelude::*;
@@ -90,7 +93,7 @@ fn app(routes: Vec<Route>) -> axum::Router {
         .enumerate()
         .map(|(index, route)| (route, Arc::new(Identify(index)) as Arc<dyn Handler>))
         .collect();
-    Server::with_handlers(ServerConfig::default(), routes).expect("router builds")
+    problems::checked(Server::with_handlers(ServerConfig::default(), routes).expect("router builds"))
 }
 
 fn get_route(path: String) -> Route {

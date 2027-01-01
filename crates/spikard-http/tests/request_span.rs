@@ -2,6 +2,9 @@
 //!
 //! The tests share one global subscriber, so each request has a path of its own.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderName, Request, StatusCode};
@@ -149,7 +152,10 @@ fn router(config: ServerConfig, path: &str, answer: Answer) -> Router {
 }
 
 async fn send(router: &Router, request: Request<Body>) -> Response {
-    router.clone().oneshot(request).await.expect("the router cannot fail")
+    problems::checked(router.clone())
+        .oneshot(request)
+        .await
+        .expect("the router cannot fail")
 }
 
 fn get(uri: &str) -> Request<Body> {

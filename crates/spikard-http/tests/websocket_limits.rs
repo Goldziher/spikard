@@ -1,5 +1,8 @@
 //! A WebSocket route refuses foreign origins, too many connections, and frames and messages over their limits.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 #[path = "common/raw_http.rs"]
 mod raw_http;
 
@@ -189,7 +192,7 @@ async fn a_route_with_its_own_settings_uses_none_of_the_server() {
     socket.send_message(WsMessage::Binary(vec![0; 17].into())).await;
     assert_eq!(socket.receive_bytes().await.len(), 17);
 
-    let address = serve(router).await;
+    let address = serve(problems::checked(router)).await;
     for (origin, status) in [("https://api.example.com", "101"), ("https://app.example.com", "403")] {
         let connection = Connection::open(address, &handshake(Some(origin))).await;
         assert_eq!(connection.status(), status, "{origin}");
@@ -198,7 +201,7 @@ async fn a_route_with_its_own_settings_uses_none_of_the_server() {
 
 #[tokio::test]
 async fn a_handshake_is_refused_for_a_foreign_origin_only() {
-    let address = serve(default_router()).await;
+    let address = serve(problems::checked(default_router())).await;
 
     for origin in [None, Some("https://api.example.com"), Some("http://api.example.com")] {
         let connection = Connection::open(address, &handshake(origin)).await;
@@ -255,7 +258,7 @@ async fn a_handshake_follows_the_configured_origins_and_then_the_cors_policy() {
     ];
 
     for (rule, router, accepted) in cases {
-        let address = serve(router).await;
+        let address = serve(problems::checked(router)).await;
         for origin in [SERVER, ROUTE, CORS, "https://api.example.com"] {
             let connection = Connection::open(address, &handshake(Some(origin))).await;
             let expected = if origin == accepted { "101" } else { "403" };
@@ -293,7 +296,7 @@ async fn each_combination_of_allowed_origins_and_cors_policy_has_its_rule() {
         if let Some(cors) = cors {
             route = route.cors(cors_for(cors));
         }
-        let address = serve(router(server_with(config), route)).await;
+        let address = serve(problems::checked(router(server_with(config), route))).await;
 
         for origin in all {
             let connection = Connection::open(address, &handshake(origin)).await;
@@ -355,7 +358,7 @@ async fn a_connection_over_the_maximum_gets_503_until_one_ends() {
         router(server_with(at_most(1)), echo("/ws")),
         router(ServerConfig::default(), echo("/ws").config(at_most(1))),
     ] {
-        let address = serve(router).await;
+        let address = serve(problems::checked(router)).await;
         let request = handshake(None);
         let first = Connection::open(address, &request).await;
         assert_eq!(first.status(), "101");
@@ -375,7 +378,10 @@ async fn a_connection_over_the_maximum_gets_503_until_one_ends() {
 async fn each_route_counts_its_own_connections() {
     let mut builder = RouterBuilder::new(server_with(at_most(1)));
     builder.websocket(echo("/first")).websocket(echo("/second"));
-    let address = serve(builder.build().expect("a valid application").into_router()).await;
+    let address = serve(problems::checked(
+        builder.build().expect("a valid application").into_router(),
+    ))
+    .await;
 
     let first = Connection::open(address, &handshake_at("/first", None)).await;
     let refused = Connection::open(address, &handshake_at("/first", None)).await;
@@ -395,7 +401,7 @@ async fn a_refused_handshake_does_not_reach_the_factory() {
         counter.fetch_add(1, Ordering::SeqCst);
         async { Ok(Echo) }
     });
-    let address = serve(router(server_with(at_most(1)), route)).await;
+    let address = serve(problems::checked(router(server_with(at_most(1)), route))).await;
 
     let foreign = Connection::open(address, &handshake(Some("https://evil.example"))).await;
     assert_eq!(foreign.status(), "403");
@@ -414,7 +420,7 @@ async fn a_connection_that_the_factory_refuses_gives_its_place_back() {
             detail: "no such room".to_string(),
         })
     });
-    let address = serve(router(server_with(at_most(1)), route)).await;
+    let address = serve(problems::checked(router(server_with(at_most(1)), route))).await;
 
     for _ in 0..3 {
         let refused = Connection::open(address, &handshake(None)).await;

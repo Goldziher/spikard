@@ -2,6 +2,9 @@
 //!
 //! The tests over a real connection have short limits. The tests of the defaults pause the clock and call the router.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
@@ -272,7 +275,7 @@ async fn the_default_time_to_the_response_headers_is_30_seconds() {
     let start = Instant::now();
     let request = Request::get("/items").body(Body::empty()).expect("a valid request");
 
-    let response = router(items(config(), Answer::Hangs, None))
+    let response = problems::checked(router(items(config(), Answer::Hangs, None)))
         .oneshot(request)
         .await
         .expect("the router is infallible");

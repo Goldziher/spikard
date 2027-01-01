@@ -37,9 +37,10 @@ async fn a_connection_over_the_maximum_is_logged_as_a_warning() {
     let first = Connection::open(address, REQUEST).await;
     assert_eq!(first.status(), "200");
 
-    let refused = Connection::open(address, REQUEST).await;
+    let mut refused = Connection::open(address, REQUEST).await;
 
     assert_eq!(refused.status(), "503");
+    refused.read_until("\"code\":\"too_many_connections\"").await;
     let event = logs
         .wait_for(|event| event.field("code") == Some("too_many_connections"))
         .await;

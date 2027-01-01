@@ -92,7 +92,10 @@ fn take(steps: &Mutex<Vec<Step>>) -> Vec<Step> {
 }
 
 async fn send(router: &axum::Router, request: Request<Body>) -> Response<Body> {
-    router.clone().oneshot(request).await.expect("response")
+    problems::checked(router.clone())
+        .oneshot(request)
+        .await
+        .expect("response")
 }
 
 fn get(path: &str) -> Request<Body> {
