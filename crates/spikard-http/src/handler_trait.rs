@@ -12,7 +12,6 @@ use axum::{
     },
 };
 use bytes::Bytes;
-use serde_json::Value;
 use spikard_core::{HttpResponse, ResponseBody};
 use std::collections::HashMap;
 use std::future::Future;
@@ -321,28 +320,10 @@ impl Handler for StaticResponseHandler {
     }
 }
 
-/// Validated parameters from request (path, query, headers, cookies)
-#[derive(Debug, Clone)]
-pub struct ValidatedParams {
-    /// The parameters by name, converted to the types of their schema
-    pub params: HashMap<String, Value>,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_validated_params_basic_creation() {
-        let mut params = HashMap::new();
-        params.insert("id".to_string(), Value::String("123".to_string()));
-        params.insert("active".to_string(), Value::Bool(true));
-
-        let validated = ValidatedParams { params };
-
-        assert_eq!(validated.params.get("id").unwrap(), &Value::String("123".to_string()));
-        assert_eq!(validated.params.get("active").unwrap(), &Value::Bool(true));
-    }
+    use serde_json::Value;
 
     #[test]
     fn test_static_response_handler_new() {

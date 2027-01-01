@@ -669,12 +669,6 @@ pub fn spikard_http::handler_trait::StaticResponseHandler::new(spikard_http::han
 impl spikard_http::handler_trait::Handler for spikard_http::handler_trait::StaticResponseHandler
 pub fn spikard_http::handler_trait::StaticResponseHandler::call(&self, spikard_core::request_data::RequestData) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = spikard_http::handler_trait::HandlerResult> + core::marker::Send + '_)>>
 pub fn spikard_http::handler_trait::StaticResponseHandler::capabilities(&self) -> spikard_http::handler_trait::HandlerCapabilities
-pub struct spikard_http::handler_trait::ValidatedParams
-pub spikard_http::handler_trait::ValidatedParams::params: std::collections::hash::map::HashMap<alloc::string::String, serde_json::value::Value>
-impl core::clone::Clone for spikard_http::handler_trait::ValidatedParams
-pub fn spikard_http::handler_trait::ValidatedParams::clone(&self) -> Self
-impl core::fmt::Debug for spikard_http::handler_trait::ValidatedParams
-pub fn spikard_http::handler_trait::ValidatedParams::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub trait spikard_http::handler_trait::Handler: core::marker::Send + core::marker::Sync
 pub fn spikard_http::handler_trait::Handler::call(&self, spikard_core::request_data::RequestData) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = spikard_http::handler_trait::HandlerResult> + core::marker::Send + '_)>>
 pub fn spikard_http::handler_trait::Handler::capabilities(&self) -> spikard_http::handler_trait::HandlerCapabilities
@@ -2433,12 +2427,6 @@ impl core::fmt::Debug for spikard_http::asyncapi::ValidateRequest
 pub fn spikard_http::asyncapi::ValidateRequest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'de> serde_core::de::Deserialize<'de> for spikard_http::asyncapi::ValidateRequest
 pub fn spikard_http::asyncapi::ValidateRequest::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_http::ValidatedParams
-pub spikard_http::ValidatedParams::params: std::collections::hash::map::HashMap<alloc::string::String, serde_json::value::Value>
-impl core::clone::Clone for spikard_http::handler_trait::ValidatedParams
-pub fn spikard_http::handler_trait::ValidatedParams::clone(&self) -> Self
-impl core::fmt::Debug for spikard_http::handler_trait::ValidatedParams
-pub fn spikard_http::handler_trait::ValidatedParams::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct spikard_http::ValidationResponse
 pub spikard_http::ValidationResponse::errors: alloc::vec::Vec<alloc::string::String>
 pub spikard_http::ValidationResponse::valid: bool
