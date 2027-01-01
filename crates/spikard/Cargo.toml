@@ -14,6 +14,11 @@ documentation = "https://docs.rs/spikard"
 readme = "README.md"
 include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*"]
 
+# tracing-subscriber: a dev-dependency of tests/{handler_errors,startup_logging}.rs, which include
+# ../spikard-http/tests/common/log_capture.rs. cargo-machete does not read a file outside the package.
+[package.metadata.cargo-machete]
+ignored = ["tracing-subscriber"]
+
 [lib]
 name = "spikard"
 path = "src/lib.rs"
@@ -43,7 +48,6 @@ tracing.workspace = true
 async-graphql = "7"
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
-# tests/{handler_errors,startup_logging}.rs include ../spikard-http/tests/common/log_capture.rs, which uses it. ~keep
 tracing-subscriber.workspace = true
 
 [lints]

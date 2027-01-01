@@ -14,6 +14,11 @@ documentation = "https://docs.rs/spikard-http"
 readme = "README.md"
 include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*", "!/src/handler_trait_tests.rs"]
 
+# getrandom: no source names it. The wasm32 dependency turns on its "wasm_js" feature for the crates that use
+# getrandom 0.4, such as jsonwebtoken, ahash and uuid.
+[package.metadata.cargo-machete]
+ignored = ["getrandom"]
+
 [features]
 default = []
 # Fetch the public keys of a JWT issuer from a JWKS URL. It has no effect on wasm32.
