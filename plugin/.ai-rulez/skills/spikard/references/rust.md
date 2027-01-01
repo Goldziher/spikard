@@ -216,7 +216,8 @@ pub fn build_app() -> Result<App, AppError> {
 }
 ```
 
-`TestServer` calls it in process, with validation and middleware:
+`TestServer` calls it in process, with validation and middleware. It needs the Cargo feature `testing`, so run
+`cargo add --dev spikard --features testing`:
 
 <!-- example: rust/testing/in-process -->
 

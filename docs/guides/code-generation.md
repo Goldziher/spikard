@@ -725,7 +725,7 @@ The files have two owners: Spikard replaces its own files on every run, and it c
 
 The routes file declares what your handlers have to provide, with one function for every operation. After you add an operation to the specification and generate again, your handler file is unchanged and the checks above point to the function to add. An operation that you remove from the specification leaves its handler behind; delete it yourself.
 
-For Rust, Python, TypeScript and Ruby, the directory also has a typed client and one test for every operation. The tests call your application through the client and fail until you write the handlers. An operation that the client or a test cannot cover gets a warning.
+For Rust, Python, TypeScript and Ruby, the directory also has a typed client and one test for every operation. The Rust tests need the feature [`testing`](testing.md#enable-the-test-client-in-rust) of `spikard` among your `[dev-dependencies]`. The tests call your application through the client and fail until you write the handlers. An operation that the client or a test cannot cover gets a warning.
 
 Every generated file starts with a header that names Spikard and the specification and says not to edit the file. JSON has no comments, so a JSON file has the members `x-generated-by` and `x-generated-from` instead. The `handlers.json` and `openapi.json` of `generate sql` have neither; `spikard-sql.json` beside them does.
 

@@ -15,6 +15,10 @@
 //! - `unstable-grpc`, off by default: adds the module `grpc` and `App::grpc_service`, which serve gRPC
 //!   services. This is a preview: it can change in any release.
 //!
+//! - `testing`, off by default: adds the module `testing`, the in-process test client, and re-exports
+//!   `TestClient`, `ResponseSnapshot`, `SnapshotError`, `WebSocketConnection`, `WebSocketMessage` and
+//!   `GraphQLSubscriptionSnapshot`. Enable it in `[dev-dependencies]`.
+//!
 //! `jwks` does not add or remove an item of this crate.
 
 pub mod upload;
@@ -137,7 +141,9 @@ fn http_response(response: Response) -> Result<HttpResponse, InvalidResponse> {
     })
 }
 
+#[cfg(feature = "testing")]
 pub mod testing;
+#[cfg(feature = "testing")]
 pub use testing::{
     GraphQLSubscriptionSnapshot, ResponseSnapshot, SnapshotError, TestClient, WebSocketConnection, WebSocketMessage,
 };

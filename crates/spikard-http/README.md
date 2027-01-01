@@ -4,6 +4,9 @@ High-performance HTTP server for Spikard with a tower-http middleware stack (com
 
 Most users should depend on [`spikard`](https://crates.io/crates/spikard) instead — it re-exports the HTTP runtime with sensible defaults.
 
+The in-process test client, module `testing`, needs the Cargo feature `testing`, which is off by default. Enable it
+in `[dev-dependencies]`.
+
 For framework documentation, see the [Spikard repository](https://github.com/Goldziher/spikard).
 
 ## License

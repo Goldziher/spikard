@@ -35,7 +35,7 @@ pyo3 = { version = "0.30", features = ["py-clone"] }
 pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-spikard.workspace = true
+spikard = { workspace = true, features = ["testing"] }
 spikard-core.workspace = true
 spikard-graphql.workspace = true
 spikard-http.workspace = true

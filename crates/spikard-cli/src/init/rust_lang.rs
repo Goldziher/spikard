@@ -99,6 +99,7 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 
 [dev-dependencies]
+{spikard} = {{ version = "{PACKAGE_VERSION}", features = ["testing"] }}
 "#
         )
     }

@@ -21,6 +21,8 @@ ignored = ["getrandom"]
 
 [features]
 default = []
+# The in-process test client, module `testing`. It has no effect on wasm32.
+testing = ["dep:axum-test", "dep:tokio-tungstenite", "dep:tungstenite"]
 # Fetch the public keys of a JWT issuer from a JWKS URL. It has no effect on wasm32.
 jwks = ["dep:ureq"]
 # Preview of gRPC, outside the stability policy (ADR 0037). It has no effect on wasm32.
@@ -30,7 +32,7 @@ unstable-grpc = ["dep:tonic", "hyper/http2"]
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum = { workspace = true, features = ["ws"] }
-axum-test = { version = "21", features = ["ws"] }
+axum-test = { version = "21", features = ["ws"], optional = true }
 dashmap = "6.2"
 governor = { version = "0.10", default-features = false, features = ["std"] }
 hyper = { version = "1", features = ["http1", "client", "server"] }
@@ -38,7 +40,7 @@ hyper-util = { version = "0.1", features = ["service", "tokio"] }
 metrics = "0.25"
 tokio = { workspace = true, features = ["full"] }
 # The client of `testing::live`. The version is the one that axum uses.
-tokio-tungstenite = "0.30"
+tokio-tungstenite = { version = "0.30", optional = true }
 tokio-util = { version = "0.7", features = ["rt"] }
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"], optional = true }
 tower-http = { workspace = true }
@@ -47,7 +49,7 @@ tower-http = { workspace = true }
 # tokio-tungstenite 0.30, so this tracks 0.30. Do not bump independently of
 # axum/axum-test: axum-test 21.0 was still on tokio-tungstenite 0.29, and resolving
 # both at once fails with "perhaps two different versions of crate `tungstenite`".
-tungstenite = "0.30"
+tungstenite = { version = "0.30", optional = true }
 # Blocking client for the `jwks` feature. Without the `gzip` feature, the size limit applies to the bytes on the wire.
 ureq = { version = "3.6", default-features = false, features = ["rustls"], optional = true }
 
@@ -116,8 +118,13 @@ doc-comment = "0.3"
 # The version axum pins, so that the instruction-count gate measures the lookup that serves requests. ~keep
 matchit = "=0.8.4"
 proptest.workspace = true
+# The integration tests use the module `testing`. ~keep
+spikard-http = { path = ".", features = ["testing"] }
 tempfile = "3.27"
 tracing-subscriber.workspace = true
+
+[package.metadata.docs.rs]
+features = ["testing"]
 
 [[test]]
 name = "grpc_server_integration"

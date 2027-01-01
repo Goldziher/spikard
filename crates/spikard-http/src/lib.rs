@@ -11,11 +11,14 @@
 //! - `jwks`, off by default: fetches the public keys of a JWT issuer from the URL in
 //!   [`JwtKeySource::Jwks`]. It has no effect when the target is `wasm32`. Without it, a JWKS key
 //!   source is an error when the router is built.
+//! - `testing`, off by default: adds the module `testing`, the in-process test client, and re-exports
+//!   `ResponseSnapshot` and `SnapshotError`. Enable it in `[dev-dependencies]`. It has no effect when the target
+//!   is `wasm32`.
 //! - `unstable-grpc`, off by default: adds the module `grpc` and `RouterBuilder::grpc`, which serve gRPC
 //!   services. This is a preview: it can change in any release. It has no effect when the target is
 //!   `wasm32`.
 //!
-//! The server, health, telemetry, SSE, WebSocket, background task and testing modules are left out only when the
+//! The server, health, telemetry, SSE, WebSocket and background task modules are left out only when the
 //! target is `wasm32`.
 
 pub mod asyncapi;
@@ -56,7 +59,7 @@ pub mod telemetry;
 mod telemetry {
     pub mod names;
 }
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 pub mod testing;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod websocket;
@@ -121,8 +124,8 @@ pub use spikard_core::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use sse::{SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory, SseRoute};
-#[cfg(not(target_arch = "wasm32"))]
-pub use testing::{ResponseSnapshot, SnapshotError, snapshot_response};
+#[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
+pub use testing::{ResponseSnapshot, SnapshotError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use websocket::{
     CloseFrame, CloseReason, InvalidCloseFrame, MessageFormat, WebSocketConfig, WebSocketContext, WebSocketHandler,

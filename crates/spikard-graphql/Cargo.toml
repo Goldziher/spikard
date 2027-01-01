@@ -26,6 +26,7 @@ spikard-http = { workspace = true }
 thiserror.workspace = true
 
 [dev-dependencies]
+spikard-http = { workspace = true, features = ["testing"] }
 # Not inherited: the workspace entry turns on "full", and a member cannot turn a feature off. ~keep
 tokio = { version = "1", features = ["macros", "rt"] }
 

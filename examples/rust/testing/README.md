@@ -1,6 +1,7 @@
 # Testing
 
-`build_app` returns the application, so a test can call it in process with `spikard::testing::TestServer`. A second test
+`build_app` returns the application, so a test can call it in process with `spikard::testing::TestServer`, which needs
+the Cargo feature `testing` of `spikard`. A second test
 runs the program on a free port. Both are in `test.rs`.
 
 Run it from the repository root:

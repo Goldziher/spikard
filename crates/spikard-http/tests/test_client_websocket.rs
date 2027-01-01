@@ -2,27 +2,24 @@
 mod websocket;
 
 use axum::routing::get;
-use axum_test::TestServer;
-use spikard_http::testing::{WebSocketMessage, connect_websocket};
+use spikard_http::testing::{TestClient, WebSocketMessage};
 use spikard_http::{CloseFrame as ReceivedClose, CloseReason, ServerConfig, WebSocketRoute};
 use tokio::sync::mpsc::UnboundedReceiver;
-use websocket::{Echo, reported, server, within};
+use websocket::{Echo, reported, router, within};
 
 /// Build a test server with an echo WebSocket handler at "/ws" that reports how each connection ended.
-fn echo_server() -> (TestServer, UnboundedReceiver<CloseReason>) {
+fn echo_server() -> (TestClient, UnboundedReceiver<CloseReason>) {
     let (factory, reasons) = reported(|| Echo);
-    (
-        server(ServerConfig::default(), WebSocketRoute::new("/ws", factory)),
-        reasons,
-    )
+    let router = router(ServerConfig::default(), WebSocketRoute::new("/ws", factory));
+    (TestClient::from_router(router).expect("client"), reasons)
 }
 
 /// Test: `close_with(1001, Some("going away"))` reaches `on_close` with its code and reason.
 #[tokio::test]
 async fn close_with_going_away_triggers_on_close() {
-    let (server, mut reasons) = echo_server();
+    let (client, mut reasons) = echo_server();
 
-    let conn = connect_websocket(&server, "/ws").await;
+    let conn = client.connect_websocket("/ws").await.expect("connect");
     conn.close_with(1001, Some("going away".to_string()))
         .await
         .expect("close_with should not fail");
@@ -34,9 +31,9 @@ async fn close_with_going_away_triggers_on_close() {
 /// Test: default `close()` sends code 1000 (Normal Closure).
 #[tokio::test]
 async fn close_default_triggers_on_close() {
-    let (server, mut reasons) = echo_server();
+    let (client, mut reasons) = echo_server();
 
-    let conn = connect_websocket(&server, "/ws").await;
+    let conn = client.connect_websocket("/ws").await.expect("connect");
     conn.close().await.expect("close should not fail");
 
     let frame = ReceivedClose::new(ReceivedClose::NORMAL, "").expect("a valid frame");
@@ -55,15 +52,9 @@ async fn server_close_without_frame_maps_to_code_1005() {
         }),
     );
 
-    let server = axum_test::TestServer::new_with_config(
-        app,
-        axum_test::TestServerConfig {
-            transport: Some(axum_test::Transport::HttpRandomPort),
-            ..axum_test::TestServerConfig::default()
-        },
-    );
+    let client = TestClient::from_router(app).expect("client");
 
-    let mut conn = connect_websocket(&server, "/ws").await;
+    let mut conn = client.connect_websocket("/ws").await.expect("connect");
     let msg = conn.receive_message().await;
 
     assert!(msg.is_close(), "expected close message");
@@ -90,15 +81,9 @@ async fn server_close_with_code_1000_round_trips() {
         }),
     );
 
-    let server = axum_test::TestServer::new_with_config(
-        app,
-        axum_test::TestServerConfig {
-            transport: Some(axum_test::Transport::HttpRandomPort),
-            ..axum_test::TestServerConfig::default()
-        },
-    );
+    let client = TestClient::from_router(app).expect("client");
 
-    let mut conn = connect_websocket(&server, "/ws").await;
+    let mut conn = client.connect_websocket("/ws").await.expect("connect");
     let msg = conn.receive_message().await;
 
     assert!(msg.is_close(), "expected close message");

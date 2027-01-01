@@ -9,7 +9,7 @@
 
 use super::{ResponseSnapshot, SnapshotError, snapshot_response};
 use crate::TestingError;
-use axum::http::{HeaderName, HeaderValue, Method};
+use axum::http::{HeaderName, HeaderValue, Method, Request};
 use axum_test::TestServer;
 use bytes::Bytes;
 use serde_json::Value;
@@ -74,7 +74,7 @@ impl TestClient {
     }
 
     /// Get or initialize the underlying socket-backed test server for WebSocket traffic.
-    pub fn http_server(&self) -> Result<Arc<TestServer>, SnapshotError> {
+    pub(crate) fn http_server(&self) -> Result<Arc<TestServer>, SnapshotError> {
         let mut guard = self
             .http_server
             .lock()
@@ -98,6 +98,49 @@ impl TestClient {
         );
         *guard = Some(Arc::clone(&server));
         Ok(server)
+    }
+
+    /// Send a request that the caller has built, with its method, path, query, headers and body.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`SnapshotError`] when a header of the response is not text or its body cannot be decoded.
+    pub async fn send(&self, request: Request<Bytes>) -> Result<ResponseSnapshot, SnapshotError> {
+        let (parts, body) = request.into_parts();
+
+        let mut path = parts.uri.path().to_string();
+        if let Some(query) = parts.uri.query()
+            && !query.is_empty()
+        {
+            path.push('?');
+            path.push_str(query);
+        }
+
+        let mut test_request = self.mock_server.method(parts.method, &path);
+        for (name, value) in &parts.headers {
+            test_request = test_request.add_header(name.clone(), value.clone());
+        }
+        if !body.is_empty() {
+            test_request = test_request.bytes(body);
+        }
+
+        snapshot_response(test_request.await).await
+    }
+
+    /// Open a WebSocket connection to a path.
+    ///
+    /// The server listens on a free local port, which the first connection starts.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`SnapshotError`] when the server cannot be started, which needs a Tokio runtime.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the server refuses the WebSocket upgrade.
+    pub async fn connect_websocket(&self, path: &str) -> Result<super::WebSocketConnection, SnapshotError> {
+        let server = self.http_server()?;
+        Ok(super::connect_websocket(&server, path).await)
     }
 
     /// Make a GET request
