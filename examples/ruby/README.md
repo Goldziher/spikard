@@ -11,6 +11,7 @@ Small applications that use the public API of the `spikard` gem. Each directory 
 | [openapi](openapi/) | A project that `spikard generate openapi` wrote, with its own handler |
 | [error-handling](error-handling/) | RFC 9457 problem details |
 | [testing](testing/) | A handler test and a test over a socket |
+| [streaming](streaming/) | A WebSocket route and a server-sent events route |
 
 Test all of them with `mise run examples:ruby`. The task also compiles the native extension and installs the gems in
 `Gemfile`, which the commands in each README need once.
@@ -21,6 +22,4 @@ Test all of them with `mise run examples:ruby`. The task also compiles the nativ
 | --- | --- | --- |
 | Lifecycle hooks | Hooks can be registered only in Rust | [#235](https://github.com/Goldziher/spikard/issues/235) |
 | Dependency injection | Dependencies can be registered only in Rust | [#236](https://github.com/Goldziher/spikard/issues/236) |
-| SSE | Event producers can be written only in Rust | [#237](https://github.com/Goldziher/spikard/issues/237) |
-| WebSocket | WebSocket handlers can be written only in Rust | [#238](https://github.com/Goldziher/spikard/issues/238) |
 | Agent tool server | The gem cannot serve routes as MCP tools yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |

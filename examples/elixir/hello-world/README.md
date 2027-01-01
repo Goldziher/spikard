@@ -1,8 +1,5 @@
 # Hello world
 
-> [!WARNING]
-> This program does not work with the current source. See [Elixir examples](../README.md).
-
 One route that reads a path parameter and returns JSON.
 
 Run it from the repository root, after the [setup](../README.md#setup):

@@ -11,6 +11,7 @@ tests (`tests/`) and a README with the command to run it and the expected output
 | [openapi](openapi/) | A project that `spikard generate openapi` wrote, with its own handler |
 | [error-handling](error-handling/) | RFC 9457 problem details |
 | [testing](testing/) | A handler test and a test over a socket |
+| [streaming](streaming/) | A WebSocket route and a server-sent events route |
 
 Test all of them with `mise run examples:python`.
 
@@ -20,6 +21,4 @@ Test all of them with `mise run examples:python`.
 | --- | --- | --- |
 | Lifecycle hooks | Hooks can be registered only in Rust | [#235](https://github.com/Goldziher/spikard/issues/235) |
 | Dependency injection | Dependencies can be registered only in Rust | [#236](https://github.com/Goldziher/spikard/issues/236) |
-| SSE | Event producers can be written only in Rust | [#237](https://github.com/Goldziher/spikard/issues/237) |
-| WebSocket | WebSocket handlers can be written only in Rust | [#238](https://github.com/Goldziher/spikard/issues/238) |
 | Agent tool server | The package cannot serve routes as MCP tools yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |
