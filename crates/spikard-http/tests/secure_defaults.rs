@@ -5,6 +5,11 @@
 //! one request cannot show. `defaults` pins the values behind it, and `config` shortens a time that is too long for a
 //! test.
 
+#[path = "common/problems.rs"]
+mod problems;
+
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, StatusCode};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use serde::Deserialize;
@@ -349,6 +354,18 @@ impl Response {
             .is_some_and(|length: usize| self.body.len() >= length)
     }
 
+    /// Assert that an error response keeps the contract of `common/problems.rs`.
+    fn assert_problem(&self) {
+        let status = StatusCode::from_u16(self.status).expect("a status");
+        let mut headers = HeaderMap::new();
+        if let Some(content_type) = self.headers.get("content-type") {
+            headers.insert(CONTENT_TYPE, content_type.parse().expect("a header value"));
+        }
+        if let Err(reason) = problems::parse_problem(status, &headers, self.body.as_bytes()) {
+            panic!("{reason}");
+        }
+    }
+
     fn json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or_else(|error| panic!("{error}: {}", self.body))
     }
@@ -392,7 +409,12 @@ async fn send(address: SocketAddr, request: &[u8]) -> Response {
         Response::parse(received).is_some_and(|response| response.is_complete())
     })
     .await;
-    Response::parse(&received).unwrap_or_else(|| panic!("no response: {}", String::from_utf8_lossy(&received)))
+    let response =
+        Response::parse(&received).unwrap_or_else(|| panic!("no response: {}", String::from_utf8_lossy(&received)));
+    if response.status >= 400 {
+        response.assert_problem();
+    }
+    response
 }
 
 fn head(address: SocketAddr, request_line: &str, headers: &[(&str, &str)]) -> Vec<u8> {

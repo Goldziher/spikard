@@ -1,5 +1,6 @@
 //! Route management and handler registration
 
+use crate::Error;
 use crate::http::{AuthorizationConfig, LifecycleHooksConfig, MultipartConfig, RequestIdConfig};
 use crate::parameters::ParameterValidator;
 use crate::schema_registry::SchemaRegistry;
@@ -169,11 +170,13 @@ impl Route {
     /// Explicit `parameter_schema` overrides auto-generated schemas.
     ///
     /// # Errors
-    /// Returns an error if the schema compilation fails or metadata is invalid.
+    /// Returns [`Error::UnknownMethod`] for a method that is not an HTTP method,
+    /// [`Error::InvalidJsonRpcMethod`] for JSON-RPC metadata that cannot be read, and the errors of
+    /// [`SchemaRegistry::get_or_compile`] and [`ParameterValidator::new`] for a schema that is refused.
     ///
     /// The schema registry ensures each unique schema is compiled only once, improving
     /// startup performance and memory usage for applications with many routes.
-    pub fn from_metadata(metadata: RouteMetadata, registry: &SchemaRegistry) -> Result<Self, String> {
+    pub fn from_metadata(metadata: RouteMetadata, registry: &SchemaRegistry) -> Result<Self, Error> {
         let method = metadata.method.parse()?;
 
         let request_validator = metadata
@@ -218,7 +221,9 @@ impl Route {
             .filter(|value| !value.is_null())
             .map(serde_json::from_value::<JsonRpcMethodInfo>)
             .transpose()
-            .map_err(|error| format!("the JSON-RPC method of the route is not valid: {error}"))?;
+            .map_err(|error| Error::InvalidJsonRpcMethod {
+                reason: error.to_string(),
+            })?;
 
         Ok(Self {
             method,
@@ -605,6 +610,32 @@ mod tests {
     }
 
     #[test]
+    fn an_invalid_route_is_an_error_of_its_own_variant() {
+        let metadata = |method: &str, request_schema: Value| {
+            serde_json::from_value::<RouteMetadata>(json!({
+                "method": method,
+                "path": "/users",
+                "handler_name": "create_user",
+                "is_async": true,
+                "request_schema": request_schema,
+            }))
+            .unwrap()
+        };
+
+        let unknown_method = Route::from_metadata(metadata("FETCH", Value::Null), &SchemaRegistry::new()).err();
+        assert!(
+            matches!(&unknown_method, Some(Error::UnknownMethod { method }) if method == "FETCH"),
+            "{unknown_method:?}"
+        );
+
+        let bad_schema = Route::from_metadata(metadata("POST", json!({"type": 1})), &SchemaRegistry::new()).err();
+        assert!(
+            matches!(bad_schema, Some(Error::InvalidSchema { .. })),
+            "{bad_schema:?}"
+        );
+    }
+
+    #[test]
     fn a_route_with_invalid_jsonrpc_metadata_is_an_error() {
         let metadata = |jsonrpc_method: Value| {
             serde_json::from_value::<RouteMetadata>(json!({
@@ -623,7 +654,10 @@ mod tests {
         let error = Route::from_metadata(metadata(json!({"name": "user.create"})), &SchemaRegistry::new())
             .err()
             .unwrap();
-        assert!(error.contains("missing field `method_name`"), "{error}");
+        assert!(
+            matches!(&error, Error::InvalidJsonRpcMethod { reason } if reason.contains("missing field `method_name`")),
+            "{error}"
+        );
     }
 
     #[test]

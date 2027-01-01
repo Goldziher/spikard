@@ -3282,14 +3282,12 @@ dependencies = [
  "spikard-graphql",
  "spikard-http",
  "thiserror",
- "tracing",
 ]
 
 [[package]]
 name = "spikard-core"
 version = "0.18.0"
 dependencies = [
- "anyhow",
  "bytes",
  "futures-core",
  "http",

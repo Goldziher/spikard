@@ -198,14 +198,23 @@ class CheckTests(RepositoryTestCase):
         """The rules that are not enforced print their findings."""
         string_error = f"pub fn krate::App::run() -> {RESULT}<(), {STRING}>"
         untracked = "pub use krate::SchemaConfig = spikard_graphql::schema::SchemaConfig"
-        everything = f"{GOOD_LINE}\n{string_error}\n{untracked}"
-        self.repository.commit_api("spikard", f"{GOOD_LINE}\n{string_error}", everything)
+        everything = f"{GOOD_LINE}\n{untracked}"
+        self.repository.commit_api("spikard", GOOD_LINE, everything)
         self.repository.write("crates/spikard/src/lib.rs", "#[doc(hidden)]\npub struct App;\n")
         result = self.repository.run("check", "--no-build")
         assert (result.returncode, result.stderr) == (0, "")
-        for rule in ("string-error", "doc-hidden", "untracked-crate"):
+        for rule in ("doc-hidden", "untracked-crate"):
             assert f"  {rule} (report only): 1 found" in result.stdout
         assert "    crates/spikard/src/lib.rs:1\n" in result.stdout
+
+    def test_rejects_an_error_that_is_a_string(self) -> None:
+        """A public error is a type, not its message."""
+        string_error = f"pub fn krate::App::run() -> {RESULT}<(), {STRING}>"
+        self.repository.commit_api("spikard", f"{GOOD_LINE}\n{string_error}")
+        result = self.repository.run("check", "--no-build")
+        assert result.returncode == 1
+        assert "  string-error (enforced): 1 found" in result.stdout
+        assert "string-error" in result.stderr
 
     def test_rejects_an_item_that_all_features_remove(self) -> None:
         """A Cargo feature may add items, but not remove or change one."""

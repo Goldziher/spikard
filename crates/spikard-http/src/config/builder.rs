@@ -337,13 +337,15 @@ impl ServerConfigBuilder {
     /// # Example
     ///
     /// ```ignorerust
-    /// use spikard_http::ServerConfig;
+    /// use spikard_http::{DependencyError, ServerConfig};
     /// use std::sync::Arc;
     ///
     /// let config = ServerConfig::builder()
     ///     .provide_value("db_url", "postgresql://localhost/mydb".to_string())
     ///     .provide_factory("db_pool", |resolved| async move {
-    ///         let url: Arc<String> = resolved.get("db_url").ok_or("Missing db_url")?;
+    ///         let url: Arc<String> = resolved.get("db_url").ok_or_else(|| DependencyError::NotFound {
+    ///             key: "db_url".to_string(),
+    ///         })?;
     ///         // Create database pool...
     ///         Ok(format!("Pool: {}", url))
     ///     })
@@ -353,7 +355,7 @@ impl ServerConfigBuilder {
     pub fn provide_factory<F, Fut, T>(mut self, key: impl Into<String>, factory: F) -> Self
     where
         F: Fn(&spikard_core::di::ResolvedDependencies) -> Fut + Send + Sync + Clone + 'static,
-        Fut: std::future::Future<Output = Result<T, String>> + Send + 'static,
+        Fut: std::future::Future<Output = Result<T, DependencyError>> + Send + 'static,
         T: Send + Sync + 'static,
     {
         use futures::future::BoxFuture;
@@ -366,9 +368,7 @@ impl ServerConfigBuilder {
                 move |_request: &spikard_core::RequestData, resolved: &spikard_core::di::ResolvedDependencies| {
                     let factory_result = factory(resolved);
                     Box::pin(async move {
-                        let result = factory_result
-                            .await
-                            .map_err(|e| DependencyError::ResolutionFailed { message: e })?;
+                        let result = factory_result.await?;
                         Ok(Arc::new(result) as Arc<dyn std::any::Any + Send + Sync>)
                     })
                         as BoxFuture<'static, Result<Arc<dyn std::any::Any + Send + Sync>, DependencyError>>

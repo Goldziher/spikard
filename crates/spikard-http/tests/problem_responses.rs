@@ -845,5 +845,5 @@ fn jwt_authentication_without_a_secret_is_a_startup_error() {
 
     let error = build_router_with_handlers_and_config(routes, config, Vec::new()).expect_err("the router is not built");
 
-    assert!(error.starts_with("server.jwt_auth"), "{error}");
+    assert!(error.to_string().starts_with("server.jwt_auth"), "{error}");
 }

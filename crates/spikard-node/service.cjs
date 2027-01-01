@@ -23,7 +23,7 @@ class App {
     this._app = new NativeApp();
   }
   /**
-   * Set the server configuration.
+   * Set the server configuration, which replaces the one that the application had.
    *
    * The hooks registered on the application stay. They run after those of [`ServerConfig
    */
@@ -38,8 +38,9 @@ class App {
    *
    * # Errors
    *
-   * Returns an error if route construction fails, or if the route has tool metadata that is not valid or
-   * that the route cannot carry. Two routes with the same tool name are an error when the router is built.
+   * Returns an error if route construction fails, if a schema of the builder cannot be serialized to JSON,
+   * or if the route has tool metadata that is not valid or that the route cannot carry. Two routes with the same
+   * tool name are an error when the router is built.
    */
   route(builder) {
     return (fn) => {

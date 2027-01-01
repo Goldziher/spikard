@@ -8,6 +8,7 @@ mod cases;
 use cases::{Case, document, generation_cases, json_args, report_cases, reset, run_cli};
 use serde_json::Value;
 use spikard_cli::operations::{OPERATIONS, schemas};
+use spikard_core::SchemaValidator;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tempfile::{TempDir, tempdir};
@@ -24,8 +25,8 @@ fn schema(name: &str) -> Value {
 }
 
 fn assert_valid(context: &str, name: &str, document: &Value) {
-    let validator = jsonschema::validator_for(&schema(name)).expect("the published schema is valid");
-    let errors: Vec<String> = validator.iter_errors(document).map(|error| error.to_string()).collect();
+    let validator = SchemaValidator::new(schema(name)).expect("the published schema is valid");
+    let errors = validator.violations(document);
     assert!(
         errors.is_empty(),
         "{context} does not match {name}: {errors:?}\n{document}"

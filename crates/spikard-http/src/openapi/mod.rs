@@ -177,12 +177,16 @@ pub fn security_scheme_info_to_openapi(info: &SecuritySchemeInfo) -> SecuritySch
 }
 
 /// Generate OpenAPI specification from routes with auto-detection of security schemes
+///
+/// # Errors
+///
+/// Returns the errors of [`spec_generation::assemble_openapi_spec`].
 pub fn generate_openapi_spec(
     routes: &[crate::RouteMetadata],
     config: &OpenApiConfig,
     _schema_registry: &SchemaRegistry,
     server_config: Option<&crate::ServerConfig>,
-) -> Result<utoipa::openapi::OpenApi, String> {
+) -> Result<utoipa::openapi::OpenApi, crate::OpenApiError> {
     spec_generation::assemble_openapi_spec(routes, config, server_config)
 }
 

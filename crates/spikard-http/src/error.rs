@@ -1,8 +1,9 @@
 //! The error types of the server.
 //!
 //! Each enum has one job: [`Error`] ends a request, [`ConfigError`] reports an invalid setting,
-//! [`BuildError`] a route table that cannot be built, and `ServerError` a server that cannot bind,
-//! serve or drain.
+//! [`BuildError`] a route table that cannot be built, `ServerError` a server that cannot bind,
+//! serve or drain, [`OpenApiError`] routes that an `OpenAPI` document cannot describe, and
+//! [`TestingError`] a failure of the test client.
 
 use crate::telemetry::names;
 use axum::body::Body;
@@ -711,6 +712,73 @@ pub enum BuildError {
     /// A setting is invalid.
     #[error(transparent)]
     Config(#[from] ConfigError),
+}
+
+/// Routes or schemas that an `OpenAPI` document cannot describe.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum OpenApiError {
+    /// `OpenAPI` has no operation for the method of a route.
+    #[error("Unsupported HTTP method: {method}")]
+    UnsupportedMethod {
+        /// Method of the route
+        method: String,
+    },
+    /// A parameter schema has no `properties` object.
+    #[error("Parameter schema missing 'properties' field")]
+    MissingProperties,
+    /// A schema has a `type` that the conversion does not know.
+    #[error("Unsupported schema type: {schema_type}")]
+    UnsupportedSchemaType {
+        /// The `type` of the schema
+        schema_type: String,
+    },
+}
+
+/// A failure of the test client, its WebSocket connection or its server-sent events.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum TestingError {
+    /// The test server cannot be created.
+    #[error("Failed to create test server: {reason}")]
+    CreateServer {
+        /// Why it cannot be created
+        reason: String,
+    },
+    /// A value cannot be encoded as `application/x-www-form-urlencoded`.
+    #[error("{reason}")]
+    FormEncoding {
+        /// Why it cannot be encoded
+        reason: String,
+    },
+    /// A WebSocket message that has to be text is not.
+    #[error("Message is not text")]
+    NotText,
+    /// A message or an event is not valid JSON.
+    #[error("Failed to parse JSON: {0}")]
+    InvalidJson(#[source] serde_json::Error),
+    /// A response body is not valid UTF-8.
+    #[error("Failed to read response body: {0}")]
+    InvalidUtf8(#[source] std::string::FromUtf8Error),
+    /// The server did not accept the request for a stream or a WebSocket.
+    #[error("the server answered {status}{}", body.as_ref().map_or_else(String::new, |body| format!(": {body}")))]
+    Refused {
+        /// The status of the response
+        status: u16,
+        /// The body of the response, where the client reads it
+        body: Option<String>,
+    },
+    /// The connection is closed.
+    #[error("the connection is closed")]
+    Closed,
+    /// An event of a stream is larger than the client keeps.
+    #[error("an event is too large")]
+    EventTooLarge,
+    /// The connection fails, or the request cannot be built.
+    #[error("{0}")]
+    Connection(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
 /// A server that cannot start, serve or stop.

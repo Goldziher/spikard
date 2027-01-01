@@ -2,13 +2,17 @@
 
 #![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use spikard_core::type_hints::auto_generate_parameter_schema;
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, Server, ServerConfig,
+    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, ServerConfig,
 };
 use std::fmt::Write as _;
 use std::future::Future;
@@ -90,7 +94,9 @@ fn app(routes: Vec<Route>) -> axum::Router {
         .enumerate()
         .map(|(index, route)| (route, Arc::new(Identify(index)) as Arc<dyn Handler>))
         .collect();
-    Server::with_handlers(ServerConfig::default(), routes).expect("router builds")
+    problems::checked(
+        build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new()).expect("router builds"),
+    )
 }
 
 fn get_route(path: String) -> Route {

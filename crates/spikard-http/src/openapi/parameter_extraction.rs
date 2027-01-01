@@ -1,14 +1,20 @@
 //! Parameter extraction from routes and schemas for OpenAPI generation
 
+use crate::OpenApiError;
 use utoipa::openapi::RefOr;
 use utoipa::openapi::path::Parameter;
 use utoipa::openapi::path::{ParameterBuilder, ParameterIn};
 
 /// Extract parameters from JSON Schema parameter_schema
+///
+/// # Errors
+///
+/// Returns [`OpenApiError::MissingProperties`] for a schema without `properties`, and
+/// [`OpenApiError::UnsupportedSchemaType`] for a parameter of an unknown type.
 pub fn extract_parameters_from_schema(
     param_schema: &serde_json::Value,
     route_path: &str,
-) -> Result<Vec<RefOr<Parameter>>, String> {
+) -> Result<Vec<RefOr<Parameter>>, OpenApiError> {
     let mut parameters = Vec::new();
 
     let path_params = extract_path_param_names(route_path);
@@ -16,7 +22,7 @@ pub fn extract_parameters_from_schema(
     let properties = param_schema
         .get("properties")
         .and_then(|p| p.as_object())
-        .ok_or_else(|| "Parameter schema missing 'properties' field".to_string())?;
+        .ok_or(OpenApiError::MissingProperties)?;
 
     let required = param_schema
         .get("required")
@@ -185,9 +191,7 @@ mod tests {
 
         let result = extract_parameters_from_schema(&param_schema, "/users");
         assert!(result.is_err());
-        if let Err(err) = result {
-            assert!(err.contains("properties"));
-        }
+        assert!(matches!(result, Err(OpenApiError::MissingProperties)));
     }
 
     #[test]

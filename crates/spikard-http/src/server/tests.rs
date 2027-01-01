@@ -248,7 +248,7 @@ fn test_server_config_builder_pattern() {
 fn build_router_for_tests(
     routes: Vec<(crate::Route, Arc<dyn Handler>)>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
-) -> Result<AxumRouter, String> {
+) -> Result<AxumRouter, crate::BuildError> {
     let config = ServerConfig {
         lifecycle_hooks: hooks,
         ..ServerConfig::default()
@@ -734,7 +734,10 @@ async fn a_route_that_is_registered_twice_is_an_error() {
     let error = build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
         .expect_err("one of the handlers would never run");
 
-    assert_eq!(error, "the route GET /orders is registered twice");
+    assert!(
+        matches!(&error, crate::BuildError::DuplicateRoute { method, path } if method == "GET" && path == "/orders"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

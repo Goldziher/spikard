@@ -35,7 +35,6 @@ const PUBLISHED: &[(&str, u16, &str)] = &[
     ("headers_too_large", 431, "headers-too-large"),
     ("internal_server_error", 500, "internal-server-error"),
     ("dependency_error", 500, "dependency-error"),
-    ("configuration_error", 500, "configuration-error"),
     ("response_validation_failed", 500, "response-validation-failed"),
     ("service_unavailable", 503, "service-unavailable"),
     ("too_many_connections", 503, "too-many-connections"),

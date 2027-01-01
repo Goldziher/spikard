@@ -215,9 +215,11 @@ async fn a_stopping_server_is_alive_and_not_ready() {
     let mut new = Connection::open(address, READINESS).await;
     assert_eq!(new.status(), "503");
     new.read_until("The server is stopping").await;
+    new.read_until("\"code\":\"service_unavailable\"").await;
     let not_ready = exchange(&mut open, READINESS).await;
     assert!(not_ready.starts_with("HTTP/1.1 503 "), "{not_ready}");
     assert!(not_ready.contains("The server is stopping"), "{not_ready}");
+    assert!(not_ready.contains("\"code\":\"service_unavailable\""), "{not_ready}");
     let alive = exchange(&mut open, LIVENESS).await;
     assert!(alive.starts_with("HTTP/1.1 200 "), "{alive}");
 
@@ -254,7 +256,9 @@ async fn a_server_that_stops_during_the_checks_is_not_ready() {
     server.stop();
     release.notify_one();
 
-    assert_eq!(probe.await.expect("the client").status(), "503");
+    let mut refused = probe.await.expect("the client");
+    assert_eq!(refused.status(), "503");
+    refused.read_until("\"code\":\"service_unavailable\"").await;
     server.wait().await.expect("nothing is in progress");
 }
 

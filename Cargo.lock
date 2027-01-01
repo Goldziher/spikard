@@ -568,7 +568,6 @@ dependencies = [
  "hyper",
  "hyper-util",
  "inferno",
- "jsonschema",
  "jsonwebtoken",
  "rustix",
  "serde",
@@ -4553,7 +4552,6 @@ dependencies = [
  "getrandom 0.4.4",
  "graphql-parser",
  "heck",
- "jsonschema",
  "openapiv3",
  "predicates",
  "prost-reflect",
@@ -4599,7 +4597,6 @@ dependencies = [
 name = "spikard-core"
 version = "0.18.0"
 dependencies = [
- "anyhow",
  "bytes",
  "criterion",
  "futures-core",
@@ -4628,7 +4625,6 @@ dependencies = [
  "async-graphql",
  "axum",
  "heck",
- "jsonschema",
  "minijinja",
  "serde",
  "serde_json",
