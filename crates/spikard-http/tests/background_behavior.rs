@@ -1,4 +1,3 @@
-#![allow(clippy::pedantic, clippy::nursery, clippy::all)]
 //! Behavioral tests for background task execution in spikard-http.
 //!
 //! These tests focus on observable behavior: task completion, timing, resource cleanup,
@@ -43,7 +42,7 @@ async fn test_graceful_shutdown_drains_all_spawned_tasks() {
         let count = completion_count.clone();
         handle
             .spawn(move || {
-                let c = count.clone();
+                let c = count;
                 async move {
                     tokio::time::sleep(Duration::from_millis(10)).await;
                     c.fetch_add(1, Ordering::SeqCst);
@@ -89,7 +88,7 @@ async fn test_graceful_shutdown_processes_both_inflight_and_queued_tasks() {
         let count = completion_count.clone();
         handle
             .spawn(move || {
-                let c = count.clone();
+                let c = count;
                 async move {
                     tokio::time::sleep(Duration::from_millis(5)).await;
                     c.fetch_add(1, Ordering::SeqCst);
@@ -131,7 +130,7 @@ async fn test_shutdown_timeout_with_long_running_task() {
 
     handle
         .spawn(move || {
-            let c = completed_clone.clone();
+            let c = completed_clone;
             async move {
                 tokio::time::sleep(Duration::from_secs(10)).await;
                 c.store(true, Ordering::SeqCst);
@@ -155,7 +154,7 @@ async fn test_shutdown_timeout_with_long_running_task() {
 }
 
 /// Verifies shutdown respects drain timeout duration.
-/// Observable behavior: shutdown duration is approximately the drain_timeout_secs.
+/// Observable behavior: shutdown duration is approximately the `drain_timeout_secs`.
 #[tokio::test]
 async fn test_shutdown_timeout_duration_respected() {
     let drain_timeout_secs = 2;
@@ -205,7 +204,7 @@ async fn test_task_success_completes_cleanly() {
 
     handle
         .spawn(move || {
-            let f = flag_clone.clone();
+            let f = flag_clone;
             async move {
                 tokio::time::sleep(Duration::from_millis(10)).await;
                 f.store(true, Ordering::SeqCst);
@@ -240,7 +239,7 @@ async fn test_task_failure_doesnt_crash_runtime() {
         let f = failure_count.clone();
         handle
             .spawn(move || {
-                let fail = f.clone();
+                let fail = f;
                 async move {
                     fail.fetch_add(1, Ordering::SeqCst);
                     Err(BackgroundJobError::from("task error"))
@@ -255,7 +254,7 @@ async fn test_task_failure_doesnt_crash_runtime() {
         let s = success_count.clone();
         handle
             .spawn(move || {
-                let succ = s.clone();
+                let succ = s;
                 async move {
                     succ.fetch_add(1, Ordering::SeqCst);
                     Ok(())
@@ -303,7 +302,7 @@ async fn test_shutdown_drains_mixed_success_and_failure_tasks() {
             let s = success_count.clone();
             handle
                 .spawn(move || {
-                    let succ = s.clone();
+                    let succ = s;
                     async move {
                         succ.fetch_add(1, Ordering::SeqCst);
                         Ok(())
@@ -314,7 +313,7 @@ async fn test_shutdown_drains_mixed_success_and_failure_tasks() {
             let f = failure_count.clone();
             handle
                 .spawn(move || {
-                    let fail = f.clone();
+                    let fail = f;
                     async move {
                         fail.fetch_add(1, Ordering::SeqCst);
                         Err(BackgroundJobError::from("intentional failure"))
@@ -343,7 +342,7 @@ async fn test_shutdown_drains_mixed_success_and_failure_tasks() {
 /// Observable behavior: 10K tasks all complete within drain timeout.
 #[tokio::test]
 async fn test_high_volume_queue_10k_tasks() {
-    let task_count = 10_000;
+    let task_count = 10_000_u64;
     let config = BackgroundTaskConfig {
         enabled: true,
         max_queue_size: 15_000,
@@ -359,7 +358,7 @@ async fn test_high_volume_queue_10k_tasks() {
     for _ in 0..task_count {
         let count = completion_count.clone();
         let result = handle.spawn(move || {
-            let c = count.clone();
+            let c = count;
             async move {
                 c.fetch_add(1, Ordering::SeqCst);
                 Ok(())
@@ -373,13 +372,13 @@ async fn test_high_volume_queue_10k_tasks() {
 
     assert_eq!(
         completion_count.load(Ordering::SeqCst),
-        task_count as u64,
+        task_count,
         "all 10K tasks must execute"
     );
 }
 
 /// Verifies queue full behavior under high spawn rate.
-/// Observable behavior: QueueFull errors when queue capacity exceeded.
+/// Observable behavior: `QueueFull` errors when queue capacity exceeded.
 #[tokio::test]
 async fn test_high_volume_queue_overflow_behavior() {
     let config = BackgroundTaskConfig {
@@ -400,8 +399,8 @@ async fn test_high_volume_queue_overflow_behavior() {
         let counter = blocking_counter.clone();
         let spawned = spawned_count.clone();
         let result = handle.spawn(move || {
-            let c = counter.clone();
-            let s = spawned.clone();
+            let c = counter;
+            let s = spawned;
             async move {
                 s.fetch_add(1, Ordering::SeqCst);
                 tokio::time::sleep(Duration::from_millis(100)).await;
@@ -410,7 +409,7 @@ async fn test_high_volume_queue_overflow_behavior() {
             }
         });
 
-        if let Err(BackgroundSpawnError::QueueFull) = result {
+        if matches!(result, Err(BackgroundSpawnError::QueueFull)) {
             overflow_error_count += 1;
         }
     }
@@ -438,7 +437,7 @@ async fn test_task_execution_order_all_complete() {
         let log = execution_log.clone();
         handle
             .spawn(move || {
-                let l = log.clone();
+                let l = log;
                 async move {
                     l.lock().await.push(i);
                     Ok(())
@@ -455,8 +454,9 @@ async fn test_task_execution_order_all_complete() {
 
     for i in 0..task_count {
         let count = log.iter().filter(|&&x| x == i).count();
-        assert_eq!(count, 1, "task {} should execute exactly once", i);
+        assert_eq!(count, 1, "task {i} should execute exactly once");
     }
+    drop(log);
 
     runtime.shutdown().await.expect("shutdown should succeed");
 }
@@ -482,7 +482,7 @@ async fn test_sequential_execution_with_single_concurrency() {
         let order = execution_order.clone();
         handle
             .spawn(move || {
-                let o = order.clone();
+                let o = order;
                 async move {
                     o.lock().await.push(i);
                     tokio::time::sleep(Duration::from_millis(5)).await;
@@ -524,8 +524,8 @@ async fn test_concurrent_execution_respects_limit() {
 
         handle
             .spawn(move || {
-                let a = active.clone();
-                let p = peak.clone();
+                let a = active;
+                let p = peak;
 
                 async move {
                     let current = a.fetch_add(1, Ordering::SeqCst) + 1;
@@ -552,11 +552,7 @@ async fn test_concurrent_execution_respects_limit() {
 
     let peak = peak_count.load(Ordering::SeqCst);
 
-    assert!(
-        peak <= 5,
-        "peak concurrent tasks ({}) should not exceed limit of 5",
-        peak
-    );
+    assert!(peak <= 5, "peak concurrent tasks ({peak}) should not exceed limit of 5");
 
     runtime.shutdown().await.expect("shutdown should succeed");
 }
@@ -576,13 +572,13 @@ async fn test_concurrent_tasks_safe_interaction() {
     let handle = runtime.handle();
 
     let shared_value = Arc::new(AtomicU64::new(0));
-    let task_count = 50;
+    let task_count = 50_u64;
 
     for _ in 0..task_count {
         let val = shared_value.clone();
         handle
             .spawn(move || {
-                let v = val.clone();
+                let v = val;
                 async move {
                     v.fetch_add(1, Ordering::SeqCst);
                     Ok(())
@@ -595,7 +591,7 @@ async fn test_concurrent_tasks_safe_interaction() {
 
     assert_eq!(
         shared_value.load(Ordering::SeqCst),
-        task_count as u64,
+        task_count,
         "concurrent increments should all complete"
     );
 
@@ -610,13 +606,11 @@ async fn test_spawn_fails_after_shutdown_initiated() {
     let runtime = BackgroundRuntime::start(config).await;
     let handle = runtime.handle();
 
-    let handle_clone = handle.clone();
-
     runtime.shutdown().await.expect("shutdown should succeed");
 
     tokio::time::sleep(Duration::from_millis(50)).await;
 
-    let result = handle_clone.spawn(|| async { Ok(()) });
+    let result = handle.spawn(|| async { Ok(()) });
     assert!(result.is_err(), "spawn after shutdown should fail");
 }
 
@@ -641,8 +635,8 @@ async fn test_incomplete_task_cancelled_on_timeout() {
 
     handle
         .spawn(move || {
-            let s = started.clone();
-            let c = completed.clone();
+            let s = started;
+            let c = completed;
             async move {
                 s.store(true, Ordering::SeqCst);
                 tokio::time::sleep(Duration::from_secs(10)).await;
@@ -687,7 +681,7 @@ async fn test_task_cancellation_doesnt_affect_others() {
         let c = short_task_completed.clone();
         handle
             .spawn(move || {
-                let completed = c.clone();
+                let completed = c;
                 async move {
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     completed.store(true, Ordering::SeqCst);
@@ -701,7 +695,7 @@ async fn test_task_cancellation_doesnt_affect_others() {
         let s = long_task_started.clone();
         handle
             .spawn(move || {
-                let started = s.clone();
+                let started = s;
                 async move {
                     started.store(true, Ordering::SeqCst);
                     tokio::time::sleep(Duration::from_secs(30)).await;
@@ -789,7 +783,7 @@ async fn test_multiple_handle_clones_spawn_independently() {
         let c = count.clone();
         handle1
             .spawn(move || {
-                let counter = c.clone();
+                let counter = c;
                 async move {
                     counter.fetch_add(1, Ordering::SeqCst);
                     Ok(())
@@ -802,7 +796,7 @@ async fn test_multiple_handle_clones_spawn_independently() {
         let c = count.clone();
         handle2
             .spawn(move || {
-                let counter = c.clone();
+                let counter = c;
                 async move {
                     counter.fetch_add(1, Ordering::SeqCst);
                     Ok(())
