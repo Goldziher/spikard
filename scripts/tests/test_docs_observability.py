@@ -136,7 +136,7 @@ class DocsObservabilityTests(unittest.TestCase):
     def test_hidden_text_documents_nothing(self) -> None:
         """A row in a comment or in a code fence is not on the page."""
         row = "| `route` | The route |"
-        for hidden in (f"<!--\n{row}\n-->", f"```\n{row}\n```"):
+        for hidden in (f"<!--\n{row}\n-->", f"```\n{row}\n```", f"````md\n```\n{row}\n````"):
             assert problems(page=PAGE.replace(row, hidden)) == ["the Fields table lacks `route`"]
 
     def test_a_fixed_value_row_may_sit_in_the_spans_table(self) -> None:

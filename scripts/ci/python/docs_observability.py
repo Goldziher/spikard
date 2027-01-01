@@ -33,7 +33,7 @@ CONSTANT_DECLARATION_RE = re.compile(r"^pub const \w+\s*:\s*&(?:'static\s+)?str\
 # ~keep A string can hold `=` and a comment can hold an entry, and neither declares a name.
 NOT_CODE_RE = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\n]*')
 # ~keep The page does not show these, so a table in them documents nothing.
-HIDDEN_RE = re.compile(r"<!--.*?(?:-->|\Z)|^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\Z)", re.DOTALL | re.MULTILINE)
+HIDDEN_RE = re.compile(r"<!--.*?(?:-->|\Z)|^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1[ \t]*$|\Z)", re.DOTALL | re.MULTILINE)
 CODE_RE = re.compile(r"`([^`]+)`")
 SECTIONS = {"spans": "Spans", "fields": "Fields", "metrics": "Metrics"}
 VALUES_SECTION = "Fixed values"
