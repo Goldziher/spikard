@@ -375,8 +375,6 @@ impl ElixirGenerator {
                 if object.properties.is_empty() {
                     "map()".to_string()
                 } else {
-                    // Two properties, such as `user-id` and `user_id`, can make the same atom.
-                    let mut keys = Scope::new(Language::Elixir);
                     let fields = object
                         .properties
                         .iter()
@@ -387,7 +385,7 @@ impl ElixirGenerator {
                             } else {
                                 "optional"
                             };
-                            let key_type = format!("{presence}(:{})", keys.claim(name, IdentifierKind::Variable));
+                            let key_type = format!("{presence}({})", property_atom(name));
                             format!("{key_type} => {field_type}")
                         })
                         .collect::<Vec<_>>()
@@ -1259,6 +1257,17 @@ fn numeric_bounds(mut schema: Value) -> Value {
     schema
 }
 
+/// The atom of a property name. It keeps the name, because the placeholders and the runtime schemas use it.
+fn property_atom(name: &str) -> String {
+    let plain = name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+        && name.chars().all(|next| next.is_ascii_alphanumeric() || next == '_');
+    if plain {
+        format!(":{name}")
+    } else {
+        format!(":{}", elixir::string_literal(name))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1491,8 +1500,8 @@ mod tests {
             "def get_user(_request) do",
             "def get_user2(_request) do",
             "&Handlers.get_user2/1",
+            r#"optional(:"user-id") =>"#,
             "optional(:user_id) =>",
-            "optional(:user_id2) =>",
         ] {
             assert!(code.contains(expected), "`{expected}` is not in\n{code}");
         }

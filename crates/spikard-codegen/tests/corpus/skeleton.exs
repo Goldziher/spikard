@@ -32,6 +32,9 @@ defmodule Shape do
   def of({:__aliases__, _, _}), do: "Alias"
   def of({name, _, context}) when is_atom(name) and is_atom(context), do: "var"
 
+  # The key of a map type keeps the name of its property, and the atoms of `true`, `false` and `nil` are those literals.
+  def of({presence, _, [key]}) when presence in [:required, :optional] and is_atom(key), do: "call(atom)"
+
   def of({name, _, arguments}) when is_atom(name) do
     head = if name in @forms, do: Atom.to_string(name), else: "call"
     head <> "(" <> joined(arguments) <> ")"
