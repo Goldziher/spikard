@@ -186,10 +186,15 @@ impl<'a> ErrorContext<'a> {
 /// for `on_response` can never be silently picked up by a route asking for `on_request`. ~keep
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LifecycleHookPhase {
+    /// When a request arrives
     OnRequest,
+    /// Before the request is validated
     PreValidation,
+    /// Before the handler runs
     PreHandler,
+    /// After the handler returned a response
     OnResponse,
+    /// When the request failed
     OnError,
 }
 

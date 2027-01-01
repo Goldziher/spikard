@@ -60,6 +60,10 @@ impl ProjectScaffolder for RubyScaffolder {
         files.push(ScaffoldedFile::new(PathBuf::from(".rspec"), self.generate_rspec()));
 
         files.push(ScaffoldedFile::new(PathBuf::from("Rakefile"), self.generate_rakefile()));
+        files.push(ScaffoldedFile::new(
+            PathBuf::from("Steepfile"),
+            self.generate_steepfile(),
+        ));
 
         Ok(files)
     }
@@ -212,6 +216,7 @@ my-app/
 ├── spec/              # RSpec tests
 ├── Gemfile            # Ruby dependencies
 ├── Rakefile           # Rake tasks
+├── Steepfile          # Static type checking
 └── README.md
 ```
 
@@ -292,6 +297,18 @@ module {module_name}
 end
 "
         )
+    }
+
+    fn generate_steepfile(&self) -> String {
+        r#"# frozen_string_literal: true
+
+target :lib do
+  check "lib"
+  signature "sig"
+  library "spikard", "time", "json"
+end
+"#
+        .to_string()
     }
 
     fn generate_app_rbs(&self, snake_name: &str, module_name: &str) -> String {
@@ -409,6 +426,7 @@ mod tests {
         assert!(file_paths.iter().any(|p| p == "spec/spec_helper.rb"));
         assert!(file_paths.iter().any(|p| p == ".rspec"));
         assert!(file_paths.iter().any(|p| p == "Rakefile"));
+        assert!(file_paths.iter().any(|p| p == "Steepfile"));
 
         Ok(())
     }

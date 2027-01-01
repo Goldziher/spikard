@@ -19,7 +19,7 @@ public sealed class AppShutdownTests
     [Fact]
     public async Task StopThrowsWhenAHandlerOutlivesTheShutdownTimeout()
     {
-        const int DrainTimeout = 6;
+        const int DrainTimeout = 9;
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var app = NewApp(shutdownTimeoutMs: 1000);

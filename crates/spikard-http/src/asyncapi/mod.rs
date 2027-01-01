@@ -95,11 +95,17 @@ pub struct ParsedMessage {
 /// Full parse result returned by `POST /asyncapi/parse`
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ParseResult {
+    /// Version of the `AsyncAPI` specification that the document declares
     pub spec_version: String,
+    /// Title of the API
     pub title: String,
+    /// Version of the API
     pub api_version: String,
+    /// Channels of the document
     pub channels: Vec<ParsedChannel>,
+    /// Operations of the document
     pub operations: Vec<ParsedOperation>,
+    /// Messages of the document
     pub messages: Vec<ParsedMessage>,
 }
 
@@ -375,6 +381,7 @@ fn normalize_schema_ref_value(value: Value) -> Value {
 /// Request body for `POST /asyncapi/parse`
 #[derive(Debug, Deserialize)]
 pub struct ParseRequest {
+    /// The `AsyncAPI` document
     #[serde(flatten)]
     pub spec: serde_json::Value,
 }
@@ -382,7 +389,9 @@ pub struct ParseRequest {
 /// Response body for `POST /asyncapi/validate`
 #[derive(Debug, Serialize)]
 pub struct ValidationResponse {
+    /// Whether the payload matches the schema of the message
     pub valid: bool,
+    /// Why the payload does not match
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
 }
@@ -390,9 +399,13 @@ pub struct ValidationResponse {
 /// Request body for `POST /asyncapi/validate`
 #[derive(Debug, Deserialize)]
 pub struct ValidateRequest {
+    /// The `AsyncAPI` document
     pub spec: serde_json::Value,
+    /// Name of the channel
     pub channel: String,
+    /// Name of the message
     pub message: String,
+    /// The payload to check
     pub payload: serde_json::Value,
 }
 

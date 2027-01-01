@@ -1266,9 +1266,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Write the version the package publishes
         run: python3 scripts/ci/release/tier_versions.py write kotlin_android
-      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tools: java
+      # ~keep Installs the gradle of mise.toml, the one that CI tests with; the runner's own is another version.
+      - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       # ~keep The Android SDK stays on its setup action (org toolchain policy).
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       # ~keep build.gradle.kts refuses a release build unless each ABI directory holds libspikard_jni.so.
@@ -1992,9 +1991,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Write the version the package publishes
         run: python3 scripts/ci/release/tier_versions.py write kotlin_android
-      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          tools: java
+      # ~keep Installs the gradle of mise.toml, the one that CI tests with; the runner's own is another version.
+      - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       # ~keep The Android SDK stays on its setup action (org toolchain policy).
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       # ~keep build.gradle.kts refuses a release build unless each ABI directory holds libspikard_jni.so.
