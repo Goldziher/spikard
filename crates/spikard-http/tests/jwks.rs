@@ -109,7 +109,7 @@ impl Handler for OkHandler {
     }
 }
 
-fn build(algorithm: JwtAlgorithm, key: JwtKeySource) -> Result<axum::Router, String> {
+fn build(algorithm: JwtAlgorithm, key: JwtKeySource) -> Result<axum::Router, spikard_http::BuildError> {
     let route = Route {
         method: Method::Get,
         path: "/protected".to_string(),
@@ -340,7 +340,7 @@ fn a_jwks_setting_that_cannot_work_is_a_startup_error() {
     ] {
         let error = build(algorithm, key).expect_err(expected);
 
-        assert!(error.starts_with(expected), "{error}");
+        assert!(error.to_string().starts_with(expected), "{error}");
     }
     assert!(build(JwtAlgorithm::Es256, source(valid, None, None)).is_ok());
 }

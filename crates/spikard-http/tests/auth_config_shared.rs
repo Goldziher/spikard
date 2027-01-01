@@ -37,7 +37,7 @@ fn setting<T: DeserializeOwned>(fixture: &Value, name: &str) -> T {
     serde_json::from_value(value).expect("the setting parses")
 }
 
-fn router(server: ServerConfig, route: Route) -> Result<axum::Router, String> {
+fn router(server: ServerConfig, route: Route) -> Result<axum::Router, spikard_http::BuildError> {
     let handler: Arc<dyn Handler> = Arc::new(OkHandler);
     build_router_with_handlers_and_config(vec![(route, handler)], server, Vec::new())
 }
@@ -47,7 +47,7 @@ fn both_scopes(
     path: &str,
     jwt_auth: Option<&JwtConfig>,
     api_key_auth: Option<&ApiKeyConfig>,
-) -> [Result<axum::Router, String>; 2] {
+) -> [Result<axum::Router, spikard_http::BuildError>; 2] {
     let plain_route = || Route {
         path: path.to_string(),
         handler_name: "ok".to_string(),
@@ -207,7 +207,7 @@ fn a_setting_that_accepts_nobody_is_rejected_in_both_scopes() {
             .zip(both_scopes("/data", Some(&config), None))
         {
             let error = app.expect_err("the router is not built");
-            assert!(error.starts_with(&format!("{field}{reason}")), "{error}");
+            assert!(error.to_string().starts_with(&format!("{field}{reason}")), "{error}");
         }
     }
 
@@ -217,6 +217,9 @@ fn a_setting_that_accepts_nobody_is_rejected_in_both_scopes() {
         .zip(both_scopes("/data", None, Some(&no_keys)))
     {
         let error = app.expect_err("the router is not built");
-        assert!(error.starts_with(&format!("{field}the list is empty; ")), "{error}");
+        assert!(
+            error.to_string().starts_with(&format!("{field}the list is empty; ")),
+            "{error}"
+        );
     }
 }

@@ -32,7 +32,7 @@ impl Handler for OkHandler {
     }
 }
 
-fn build(route_limit: Option<RateLimitConfig>, config: ServerConfig) -> Result<Router, String> {
+fn build(route_limit: Option<RateLimitConfig>, config: ServerConfig) -> Result<Router, spikard_http::BuildError> {
     let route = Route {
         method: "GET".parse().expect("method"),
         path: "/limited".to_string(),
@@ -185,7 +185,10 @@ fn an_ipv6_prefix_length_out_of_range_does_not_build() {
             ..Default::default()
         };
         let error = build(None, config).expect_err("an unusable prefix length");
-        assert!(error.starts_with("rate_limit.ipv6_prefix_length: "), "{error}");
+        assert!(
+            error.to_string().starts_with("rate_limit.ipv6_prefix_length: "),
+            "{error}"
+        );
     }
 }
 
@@ -288,11 +291,13 @@ fn an_unusable_configuration_does_not_build() {
         ..Default::default()
     };
     let error = build(None, global).expect_err("server-wide limit of zero");
-    assert!(error.starts_with("rate_limit.requests: "), "{error}");
+    assert!(error.to_string().starts_with("rate_limit.requests: "), "{error}");
 
     let error = build(Some(zero), ServerConfig::default()).expect_err("route limit of zero");
     assert!(
-        error.starts_with("routes[GET /limited].rate_limit.requests: "),
+        error
+            .to_string()
+            .starts_with("routes[GET /limited].rate_limit.requests: "),
         "{error}"
     );
 
@@ -301,5 +306,5 @@ fn an_unusable_configuration_does_not_build() {
         ..Default::default()
     };
     let error = build(None, proxies).expect_err("a host name is not an address");
-    assert!(error.starts_with("trusted_proxies[0]: "), "{error}");
+    assert!(error.to_string().starts_with("trusted_proxies[0]: "), "{error}");
 }
