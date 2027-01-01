@@ -832,6 +832,8 @@ pub use spikard_http::lifecycle::ResponseHook = spikard_core::lifecycle::Respons
 pub use spikard_http::lifecycle::error_hook = spikard_core::lifecycle::error_hook
 pub use spikard_http::lifecycle::request_hook = spikard_core::lifecycle::request_hook
 pub use spikard_http::lifecycle::response_hook = spikard_core::lifecycle::response_hook
+pub mod spikard_http::mcp
+pub const spikard_http::mcp::PROTOCOL_REVISION: &str
 pub mod spikard_http::openapi
 pub mod spikard_http::openapi::parameter_extraction
 pub fn spikard_http::openapi::parameter_extraction::extract_parameters_from_schema(&serde_json::value::Value, &str) -> core::result::Result<alloc::vec::Vec<utoipa::openapi::RefOr<utoipa::openapi::path::Parameter>>, spikard_http::error::OpenApiError>

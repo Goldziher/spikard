@@ -11,13 +11,16 @@ use crate::operations::{
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Json},
-    model::{ErrorData, Implementation, InitializeResult, ServerCapabilities, ServerConfig, ToolsCapability},
+    model::{
+        ErrorData, Implementation, InitializeResult, ProtocolVersion, ServerCapabilities, ServerConfig, ToolsCapability,
+    },
     service::NotificationContext,
     tool, tool_handler, tool_router,
     transport::stdio,
 };
 
 use crate::workspace::{Workspace, WorkspaceError};
+use std::borrow::Cow;
 use std::sync::Arc;
 use tokio::sync::{Notify, watch};
 
@@ -343,6 +346,11 @@ impl ServerHandler for SpikardMcp {
     async fn on_initialized(&self, _context: NotificationContext<RoleServer>) {
         tracing::info!("client initialized");
         self.initialized.notify_one();
+    }
+
+    /// Stops at the pinned revision, so that an update of rmcp cannot add a newer one.
+    fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
+        Cow::Borrowed(ProtocolVersion::known_up_to(&ProtocolVersion::V_2026_07_28))
     }
 
     fn get_info(&self) -> ServerConfig {

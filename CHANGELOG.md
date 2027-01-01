@@ -7,6 +7,10 @@ before you upgrade: each entry links its section of a
 [migration guide](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/). Internal holds what changes nothing for
 users, such as build, test and generator work. Older releases keep the form they were published in.
 
+A release that changes the [MCP protocol revision](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision)
+has a line for it, under Changed, or under Breaking if a client can break:
+`MCP protocol revision: <old> to <new>. Tool schemas: unchanged, or what changed.`
+
 Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -182,6 +186,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- MCP protocol revision 2026-07-28 is pinned: `spikard_http::mcp::PROTOCOL_REVISION` names it, and `spikard mcp` serves no newer one, whatever its MCP library knows. The [stability policy](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision) states how it changes ([#371](https://github.com/Goldziher/spikard/issues/371)).
 - Rust: `spikard::head` and `spikard::options` build HEAD and OPTIONS routes, like `spikard::get`.
 - C#: `Request` has a public constructor that takes a method, a path and optionally a route, a query, headers, path parameters and a body, so a unit test can call a handler without a server. A constructed request does not parse a form or multipart body ([#462](https://github.com/Goldziher/spikard/issues/462)).
 - A handler over the C ABI gets the claims of the verified JSON Web Token. The request JSON that `callback` receives holds them in `claims`, which is null for a route without JWT authentication; the C header says so. A Zig handler reads them with `Request.claims` and `Request.claimsAs`. The Go and C# requests have `Claims`, which needs the request view of [#253](https://github.com/Goldziher/spikard/issues/253) like the rest of their server APIs. ([#463](https://github.com/Goldziher/spikard/issues/463))

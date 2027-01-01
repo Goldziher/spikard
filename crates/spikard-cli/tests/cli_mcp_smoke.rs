@@ -12,9 +12,12 @@ use std::path::Path;
 use std::process::Stdio;
 use tempfile::TempDir;
 use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::Command as TokioCommand,
     time::{Duration, timeout},
 };
+
+const STABILITY_POLICY: &str = include_str!("../../../docs/concepts/versioning.md");
 
 #[derive(Debug, Clone, Default)]
 struct DummyClientHandler;
@@ -315,5 +318,106 @@ async fn spikard_mcp_stdio_init_project_creates_expected_structures_for_each_bin
     }
 
     shutdown_client(&mut client, &mut child).await?;
+    Ok(())
+}
+
+/// The revision that the stability policy names. A test of `spikard-http` holds it equal to the constant.
+fn documented_revision() -> &'static str {
+    STABILITY_POLICY
+        .split_once("The supported revision is `")
+        .and_then(|(_, rest)| rest.split_once('`'))
+        .map(|(revision, _)| revision)
+        .expect("the stability policy names the revision")
+}
+
+/// Send the messages to a new server and return its answer to each request, as the protocol has it on the wire.
+async fn exchange(messages: &[serde_json::Value]) -> anyhow::Result<Vec<serde_json::Value>> {
+    let tmp = TempDir::new()?;
+    let mut child = TokioCommand::new(assert_cmd::cargo::cargo_bin!("spikard"))
+        .args(["mcp", "--root"])
+        .arg(tmp.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let mut stdin = child.stdin.take().expect("child stdin should be piped");
+    let mut lines = BufReader::new(child.stdout.take().expect("child stdout should be piped")).lines();
+
+    let mut answers = Vec::new();
+    for message in messages {
+        stdin.write_all(format!("{message}\n").as_bytes()).await?;
+        let line = timeout(Duration::from_secs(10), lines.next_line())
+            .await??
+            .ok_or_else(|| anyhow::anyhow!("the server closed its output"))?;
+        answers.push(serde_json::from_str::<serde_json::Value>(&line)?);
+    }
+    Ok(answers)
+}
+
+fn initialize(revision: &str) -> serde_json::Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": { "protocolVersion": revision, "capabilities": {}, "clientInfo": { "name": "test", "version": "0" } }
+    })
+}
+
+/// A request that names its revision itself, without a handshake.
+fn inline_request(id: u32, method: &str, revision: &str) -> serde_json::Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": method,
+        "params": { "_meta": {
+            "io.modelcontextprotocol/protocolVersion": revision,
+            "io.modelcontextprotocol/clientCapabilities": {}
+        } }
+    })
+}
+
+#[tokio::test]
+async fn an_older_revision_is_served_over_its_handshake() -> anyhow::Result<()> {
+    let answers = exchange(&[initialize("2025-11-25")]).await?;
+
+    assert_eq!(answers[0]["result"]["protocolVersion"], "2025-11-25", "{answers:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_pinned_revision_is_discovered_and_served() -> anyhow::Result<()> {
+    let pinned = documented_revision();
+    let answers = exchange(&[
+        inline_request(1, "server/discover", pinned),
+        inline_request(2, "tools/list", pinned),
+    ])
+    .await?;
+
+    let supported = answers[0]["result"]["supportedVersions"]
+        .as_array()
+        .expect("supported versions");
+    assert_eq!(supported.last(), Some(&json!(pinned)), "{answers:?}");
+    assert!(answers[1]["result"]["tools"].is_array(), "{answers:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_newer_revision_is_refused_with_the_supported_ones() -> anyhow::Result<()> {
+    let answers = exchange(&[inline_request(1, "tools/list", "2099-01-01")]).await?;
+
+    let error = &answers[0]["error"];
+    assert_eq!(error["code"], -32022, "{answers:?}");
+    assert_eq!(error["data"]["requested"], "2099-01-01");
+    let supported = error["data"]["supported"].as_array().expect("supported versions");
+    assert_eq!(supported.last(), Some(&json!(documented_revision())), "{answers:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_newer_revision_in_the_handshake_gets_the_newest_one_with_a_handshake() -> anyhow::Result<()> {
+    let answers = exchange(&[initialize("2099-01-01")]).await?;
+
+    assert_eq!(answers[0]["result"]["protocolVersion"], "2025-11-25", "{answers:?}");
     Ok(())
 }

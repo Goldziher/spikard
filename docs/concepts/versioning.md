@@ -111,6 +111,41 @@ Some registries read the version from the release tag, so a package there has th
 
 A binding moves up a tier through a pull request that shows every criterion of the higher tier met in CI.
 
+## MCP protocol revision
+
+The [Model Context Protocol](https://modelcontextprotocol.io/specification) is published in dated revisions, and a
+client names the one it speaks. The supported revision is `2026-07-28`. It is the constant
+`spikard_http::mcp::PROTOCOL_REVISION`, pinned by
+[ADR 0031](../adr/0031-expose-every-spikard-app-to-agents-through-mcp-and-tool-schemas.md).
+
+| Spikard | Newest supported revision |
+| --- | --- |
+| 1.0 | `2026-07-28` |
+
+### Upgrades
+
+- A newer revision is adopted in a minor or major release, never in a patch release. The table above gets a row, and
+  the [changelog](../changelog.md) an entry.
+- If the new revision changes the input or output schema of a tool, that entry says so. A change that breaks a client
+  of a tool needs a major release, like every break of a [covered surface](#covered-surfaces).
+
+### Earlier and newer revisions
+
+The MCP server of the CLI, `spikard mcp`, answers a client as follows:
+
+| The client names | Outcome |
+| --- | --- |
+| `2024-11-05`, `2025-03-26`, `2025-06-18` or `2025-11-25` in `initialize` | The server answers with the same revision. |
+| `2026-07-28` in the `_meta` of a request | The server serves the request. Its discovery answer lists the revision. |
+| A newer revision in the `_meta` of a request | Error `-32022`. Its `data.supported` lists the revisions of the server. |
+| A newer revision in `initialize` | The server answers with `2025-11-25`, the newest revision that has this handshake. |
+
+Adopting a newer revision does not remove an earlier one from `spikard mcp`. Removing one is a breaking change.
+
+Applications cannot serve MCP yet ([#322](https://github.com/Goldziher/spikard/issues/322) tracks it). Whether their
+endpoint also answers the handshake of the previous revision is decided when it is implemented, and recorded in an
+amendment to ADR 0031.
+
 ## Deprecation
 
 An item is deprecated for at least one minor release, with a migration note, before the next major release removes

@@ -39,6 +39,11 @@ There are binaries for Linux with glibc 2.28 or later (x86-64 and arm64), macOS 
 published binaries use the default features, so they include both transports after 0.17. A build with
 `--no-default-features --features mcp` serves stdio only.
 
+### Protocol revision
+
+The server supports MCP revision `2026-07-28` and the earlier revisions with an `initialize` handshake. See
+[MCP protocol revision](concepts/versioning.md#mcp-protocol-revision) in the stability policy.
+
 ### Project root
 
 The server reads and writes files below one directory, the project root. It uses the first of these:
