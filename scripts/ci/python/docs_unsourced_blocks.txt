@@ -41,7 +41,6 @@ docs/snippets/ruby/path_params.md a6876be8cf09
 docs/snippets/ruby/request_data.md 0153410d6c97
 docs/snippets/ruby/response_basic.md 420f476c1562
 docs/snippets/ruby/routing_basic.md 325211132659
-docs/snippets/rust/background_testing.md 707c62d04767
 docs/snippets/rust/config_environment.md 53e8837f615a
 docs/snippets/rust/config_server.md 88e78b3d3006
 docs/snippets/rust/dependency_injection.md a4e05122eb8f

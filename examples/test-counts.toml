@@ -3,8 +3,10 @@
 [rust]
 asyncapi = 2
 auth = 5
+background = 2
 dependency-injection = 1
 error-handling = 3
+grpc = 2
 hello-world = 2
 lifecycle-hooks = 3
 openapi = 4

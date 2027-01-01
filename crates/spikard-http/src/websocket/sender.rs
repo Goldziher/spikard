@@ -27,6 +27,7 @@ pub(super) enum Outbound {
 /// when the client is slow.
 #[derive(Clone)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct WebSocketSender {
     id: ConnectionId,
     queue: mpsc::Sender<Outbound>,

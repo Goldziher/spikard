@@ -16,6 +16,7 @@ use std::sync::{Arc, RwLock};
 ///
 /// Thread-safe registry that ensures each unique schema is compiled exactly once.
 /// Uses `RwLock` for concurrent read access with occasional writes during startup.
+#[non_exhaustive]
 pub struct SchemaRegistry {
     /// Map from schema JSON string to compiled validator
     schemas: RwLock<HashMap<String, Arc<SchemaValidator>>>,

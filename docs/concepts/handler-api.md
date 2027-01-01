@@ -20,8 +20,8 @@ dependency injection, streams, SSE or WebSocket, which the table shows as "none"
 | GET route | `@app.get(path)` | `app.get(path, options?, handler)` | `app.get(path) { }` | `$app->get($path, $handler)` | `App.get(app, path, handler)` | available |
 | Declared body | parameter annotation or `Body` | `{ body: schema }` | `body: Type` | `body: Type::class` | `body: schema` | available |
 | Any method | `@app.route(method, path)` | `app.route(method, path, options, handler)` | `app.route(method, path) { }` | `$app->route($method, $path, $handler)` | `App.route(app, method, path, handler)` | available |
-| Route middleware | `middleware={...}` | `{ middleware: { ... } }` | `middleware: { ... }` | `middleware: [...]` | `middleware: [...]` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| Server configuration | `App(config)` | `new App({ config })` | `App.new(config: config)` | `new App($config)` | `App.new(config: config)` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
+| Route middleware | `middleware={...}` | `{ middleware: { ... } }` | `middleware: { ... }` | `middleware: [...]` | `middleware: [...]` | available |
+| Server configuration | `App(config)` | `new App({ config })` | `App.new(config: config)` | `new App($config)` | `App.new(config: config)` | available |
 | Request object | parameter annotated `Request` | the argument | the last positional argument | parameter typed `Request` | the argument, a `Spikard.Request` | planned ([#232](https://github.com/Goldziher/spikard/issues/232)) |
 | Path and query | `path_params`, `query_params` | `params`, `query` | `path_params`, `query_params` | `pathParams()`, `queryParams()` | `path_params`, `query_params` | planned ([#232](https://github.com/Goldziher/spikard/issues/232)) |
 | Headers and cookies | `headers`, `cookies` | `headers`, `cookies` | `headers`, `cookies` | `headers()`, `cookies()` | `headers`, `cookies` | planned ([#232](https://github.com/Goldziher/spikard/issues/232)) |
@@ -102,8 +102,6 @@ The bindings use these names for the planned rows above that have a counterpart 
 
 | Concept | Python | Node | Ruby | PHP | Elixir |
 | --- | --- | --- | --- | --- | --- |
-| Route middleware | `middleware={...}` | one route option for each setting, such as `{ cors }` | `middleware: { ... }` | `middleware: [...]` | `middleware: [...]` |
-| Server configuration | `App(config)` | `app.config(config)` | `App.new(config: config)` | `new App($config)` | `App.new(config: config)` |
 | Request object | none | the argument | a Hash, the last positional argument | an array, with `registerRoute($builder, $handler)` | the argument, a `Spikard.Request` |
 | Path and query | one parameter for each value | `params`, `query` | one keyword for each value | `path_params` and `query_params` of the array | `path_params`, `query_params` |
 | Headers and cookies | `Header()` and `Cookie()` parameters | `headers`, `cookies` | `Spikard::Header` and `Spikard::Cookie` in `params:`, or `headers` and `cookies` of the Hash | `headers` and `cookies` of the array | `headers`, `cookies` |
