@@ -9,9 +9,12 @@ const { SyntaxKind } = ts;
 const DECLARATIONS = new Set([
   SyntaxKind.ClassDeclaration,
   SyntaxKind.ClassExpression,
+  SyntaxKind.ClassStaticBlockDeclaration,
+  SyntaxKind.Constructor,
   SyntaxKind.EnumDeclaration,
   SyntaxKind.EnumMember,
   SyntaxKind.FunctionDeclaration,
+  SyntaxKind.GetAccessor,
   SyntaxKind.ImportDeclaration,
   SyntaxKind.InterfaceDeclaration,
   SyntaxKind.MethodDeclaration,
@@ -19,6 +22,7 @@ const DECLARATIONS = new Set([
   SyntaxKind.ModuleDeclaration,
   SyntaxKind.PropertyDeclaration,
   SyntaxKind.PropertySignature,
+  SyntaxKind.SetAccessor,
   SyntaxKind.TypeAliasDeclaration,
   SyntaxKind.VariableDeclaration,
 ]);

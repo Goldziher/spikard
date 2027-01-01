@@ -540,6 +540,7 @@ fn check_syntax(backend: Backend, directory: &str, sources: &[String]) -> Result
 
 mod rust {
     use syn::punctuated::Punctuated;
+    use syn::visit::Visit;
     use syn::{Attribute, Block, Expr, Field, FnArg, Item, ItemFn, Lit, Meta, Pat, Stmt, Token};
 
     use super::Report;
@@ -572,20 +573,24 @@ mod rust {
         Ok(report)
     }
 
-    /// The kind of every item and the number of its members.
+    /// The kind of every item and the number of its members, with the statements and items inside bodies.
     pub fn skeleton(items: &[Item], found: &mut Vec<String>) {
+        let mut visitor = Skeleton(found);
         for item in items {
+            visitor.visit_item(item);
+        }
+    }
+
+    struct Skeleton<'a>(&'a mut Vec<String>);
+
+    impl<'ast> Visit<'ast> for Skeleton<'_> {
+        fn visit_item(&mut self, item: &'ast Item) {
             let entry = match item {
                 Item::Struct(item) => format!("struct of {}", item.fields.len()),
                 Item::Enum(item) => format!("enum of {}", item.variants.len()),
                 Item::Impl(item) => format!("impl of {}", item.items.len()),
                 Item::Trait(item) => format!("trait of {}", item.items.len()),
-                Item::Mod(item) => {
-                    if let Some((_, items)) = &item.content {
-                        skeleton(items, found);
-                    }
-                    "mod".to_owned()
-                }
+                Item::Mod(_) => "mod".to_owned(),
                 Item::Fn(_) => "fn".to_owned(),
                 Item::Use(_) => "use".to_owned(),
                 Item::Const(_) => "const".to_owned(),
@@ -594,7 +599,13 @@ mod rust {
                 Item::Macro(_) => "macro".to_owned(),
                 _ => "other item".to_owned(),
             };
-            found.push(entry);
+            self.0.push(entry);
+            syn::visit::visit_item(self, item);
+        }
+
+        fn visit_stmt(&mut self, statement: &'ast Stmt) {
+            self.0.push("statement".to_owned());
+            syn::visit::visit_stmt(self, statement);
         }
     }
 
