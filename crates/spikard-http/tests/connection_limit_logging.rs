@@ -2,6 +2,8 @@
 
 #[path = "common/log_capture.rs"]
 mod log_capture;
+#[path = "common/problems.rs"]
+mod problems;
 #[path = "common/raw_http.rs"]
 #[allow(dead_code, reason = "no test here repeats a request")]
 mod raw_http;
@@ -33,7 +35,8 @@ async fn a_connection_over_the_maximum_is_logged_as_a_warning() {
         ..ServerConfig::default()
     });
     builder.sse(SseRoute::new("/events", |_: SseContext| async { Ok(Silent) }));
-    let address = serve(builder.build().expect("a valid application").into_router()).await;
+    let router = builder.build().expect("a valid application").into_router();
+    let address = serve(problems::checked(router)).await;
     let first = Connection::open(address, REQUEST).await;
     assert_eq!(first.status(), "200");
 
