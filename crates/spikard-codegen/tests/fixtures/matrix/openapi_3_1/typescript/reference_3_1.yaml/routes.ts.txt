@@ -77,7 +77,9 @@ export function createApp(handlers: Handlers, security: Security): App {
     "/shipments",
     {
       query: ListShipmentsQuerySchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.listShipments(request),
   );
@@ -85,7 +87,9 @@ export function createApp(handlers: Handlers, security: Security): App {
     "/shipments",
     {
       body: models.NewShipmentSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     async (request) =>
       refusal(await handlers.authorizeApiKeyAuth(request, [])) ??

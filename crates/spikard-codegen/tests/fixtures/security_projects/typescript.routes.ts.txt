@@ -96,22 +96,28 @@ export function createApp(handlers: Handlers, security: Security): App {
   app.get(
     "/me",
     {
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     (request) => handlers.me(request),
   );
   app.get(
     "/admin",
     {
-      jwtAuth: security.bearerAuth,
-      authorization: { requiredRoles: ["admin"], requireAll: true },
+      middleware: {
+        jwtAuth: security.bearerAuth,
+        authorization: { requiredRoles: ["admin"], requireAll: true },
+      },
     },
     (request) => handlers.admin(request),
   );
   app.get(
     "/reports",
     {
-      apiKeyAuth: { keys: security.apiKey, headerName: "X-Reports-Key" },
+      middleware: {
+        apiKeyAuth: { keys: security.apiKey, headerName: "X-Reports-Key" },
+      },
     },
     (request) => handlers.reports(request),
   );
@@ -120,8 +126,10 @@ export function createApp(handlers: Handlers, security: Security): App {
     {
       body: models.ReplySchema,
       params: ReplaceReportParamsSchema,
-      jwtAuth: security.bearerAuth,
-      apiKeyAuth: { keys: security.apiKey, headerName: "X-Reports-Key" },
+      middleware: {
+        jwtAuth: security.bearerAuth,
+        apiKeyAuth: { keys: security.apiKey, headerName: "X-Reports-Key" },
+      },
     },
     (request) => handlers.replaceReport(request),
   );
@@ -134,7 +142,9 @@ export function createApp(handlers: Handlers, security: Security): App {
   app.get(
     "/either",
     {
-      apiKeyAuth: { keys: security.apiKey, headerName: "X-Reports-Key" },
+      middleware: {
+        apiKeyAuth: { keys: security.apiKey, headerName: "X-Reports-Key" },
+      },
     },
     (request) => handlers.either(request),
   );

@@ -227,7 +227,9 @@ export function createApp(): App {
     "/shipments",
     {
       query: ListShipmentsQuerySchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     listShipments,
   );
@@ -235,7 +237,9 @@ export function createApp(): App {
     "/shipments",
     {
       body: NewShipmentSchema,
-      jwtAuth: security.bearerAuth,
+      middleware: {
+        jwtAuth: security.bearerAuth,
+      },
     },
     async (request) =>
       refusal(await authorizeApiKeyAuth(request, [])) ??

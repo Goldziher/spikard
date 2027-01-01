@@ -686,9 +686,11 @@ export interface TypedResponse<Content = unknown> {
 Schemas, middleware and security settings of a route that cannot declare a request body.
 
 ```typescript
-export interface BodylessRouteOptions<Query = QueryParams, Params = PathParams> extends RouteMiddleware {
+export interface BodylessRouteOptions<Query = QueryParams, Params = PathParams> {
   /** Only a `POST`, `PUT`, `PATCH` or `DELETE` route takes a body schema. */
   body?: never;
+  /** Middleware and security settings of the route. */
+  middleware?: RouteMiddleware;
   /** Schema of the query string: an object schema with one property for each parameter. */
   query?: z.ZodType<Query>;
   /** Schema of the path parameters: an object schema with one property for each parameter. */
@@ -701,9 +703,11 @@ export interface BodylessRouteOptions<Query = QueryParams, Params = PathParams> 
 Schemas, middleware and security settings of a route.
 
 ```typescript
-export interface RouteOptions<Body = unknown, Query = QueryParams, Params = PathParams> extends RouteMiddleware {
+export interface RouteOptions<Body = unknown, Query = QueryParams, Params = PathParams> {
   /** Schema of the request body. */
   body?: z.ZodType<Body>;
+  /** Middleware and security settings of the route. */
+  middleware?: RouteMiddleware;
   /** Schema of the query string: an object schema with one property for each parameter. */
   query?: z.ZodType<Query>;
   /** Schema of the path parameters: an object schema with one property for each parameter. */
@@ -774,7 +778,7 @@ export interface WebSocketConnection extends ConnectionContext, AsyncIterable<st
 
 #### RouteMiddleware
 
-Middleware and security settings of one route. Each overrides the server-wide setting.
+The `middleware` route option: middleware and security settings of one route. Each overrides the server-wide setting.
 An unknown name or a value of another type is a `TypeError` when the route is registered.
 
 ```typescript
@@ -822,10 +826,23 @@ export interface ConnectionContext {
 }
 ```
 
-#### App()
+#### AppOptions
+
+Options of `new App()`.
 
 ```typescript
-constructor()
+export interface AppOptions {
+  /** Server configuration, as `App.config()` takes it. */
+  config?: ServerConfig;
+}
+```
+
+#### App()
+
+An unknown option or server setting, or a value of another type, is a `TypeError`.
+
+```typescript
+constructor(options?: AppOptions)
 ```
 
 #### App.websocket()
