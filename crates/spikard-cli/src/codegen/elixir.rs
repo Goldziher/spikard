@@ -344,10 +344,6 @@ impl ElixirGenerator {
         }
     }
 
-    fn safe_required_key(&self, name: &str) -> String {
-        format!(":{}", elixir::identifier(name, IdentifierKind::Variable))
-    }
-
     /// The type of a schema inside another one. A component has a type of its own, so a schema that
     /// contains itself ends here.
     fn nested_typespec(&self, schema_ref: &ReferenceOr<Box<Schema>>, nullable: bool) -> String {
@@ -379,16 +375,19 @@ impl ElixirGenerator {
                 if object.properties.is_empty() {
                     "map()".to_string()
                 } else {
+                    // Two properties, such as `user-id` and `user_id`, can make the same atom.
+                    let mut keys = Scope::new(Language::Elixir);
                     let fields = object
                         .properties
                         .iter()
                         .map(|(name, schema_ref)| {
                             let field_type = self.nested_typespec(schema_ref, !object.required.contains(name));
-                            let key_type = if object.required.contains(name) {
-                                format!("required({})", self.safe_required_key(name))
+                            let presence = if object.required.contains(name) {
+                                "required"
                             } else {
-                                format!("optional({})", self.safe_required_key(name))
+                                "optional"
                             };
+                            let key_type = format!("{presence}(:{})", keys.claim(name, IdentifierKind::Variable));
                             format!("{key_type} => {field_type}")
                         })
                         .collect::<Vec<_>>()
@@ -949,12 +948,15 @@ impl ElixirGenerator {
              alias Spikard.Response\n\n"
         ));
 
+        // Two operations with the same function name would be clauses of one function.
+        let mut functions = Scope::new(Language::Elixir);
         self.iter_paths(|path, method, operation| {
-            let operation_id = elixir::identifier(
-                &self.generate_operation_id(path, method, operation),
-                IdentifierKind::Function,
-            )
-            .to_string();
+            let operation_id = functions
+                .claim(
+                    &self.generate_operation_id(path, method, operation),
+                    IdentifierKind::Function,
+                )
+                .to_string();
             let parameters = self.route_parameters(path, method, operation)?;
             let (prelude, options) = self.route_options(&operation_id, operation, &parameters)?;
             if !prelude.is_empty() {
@@ -1465,6 +1467,35 @@ mod tests {
             body_schema(outside, &json!({})),
             Err("the reference `elsewhere.json` does not lead to a component schema".to_string())
         );
+    }
+
+    #[test]
+    fn names_that_become_the_same_identifier_are_numbered() {
+        let spec = serde_json::from_value(json!({
+            "openapi": "3.0.3",
+            "info": { "title": "Users", "version": "1.0.0" },
+            "paths": {
+                "/a": { "get": { "operationId": "get-user", "responses": {} } },
+                "/b": { "get": { "operationId": "get_user", "responses": {} } }
+            },
+            "components": { "schemas": { "User": {
+                "type": "object",
+                "properties": { "user-id": { "type": "string" }, "user_id": { "type": "string" } }
+            } } }
+        }))
+        .expect("a valid document");
+        let code = ElixirGenerator::new(spec, ElixirDtoStyle::Typespecs)
+            .generate()
+            .expect("generated code");
+        for expected in [
+            "def get_user(_request) do",
+            "def get_user2(_request) do",
+            "&Handlers.get_user2/1",
+            "optional(:user_id) =>",
+            "optional(:user_id2) =>",
+        ] {
+            assert!(code.contains(expected), "`{expected}` is not in\n{code}");
+        }
     }
 
     #[test]
