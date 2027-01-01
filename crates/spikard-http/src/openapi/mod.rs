@@ -124,16 +124,22 @@ pub struct ServerInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum SecuritySchemeInfo {
+    /// HTTP authentication, such as a bearer token
     #[serde(rename = "http")]
     Http {
+        /// The HTTP authentication scheme, such as `bearer`
         scheme: String,
+        /// Format of the bearer token, such as `JWT`
         #[serde(rename = "bearerFormat")]
         bearer_format: Option<String>,
     },
+    /// A key that the client sends with each request
     #[serde(rename = "apiKey")]
     ApiKey {
+        /// Where the key is: `header`, `query` or `cookie`
         #[serde(rename = "in")]
         location: String,
+        /// Name of the header, query parameter or cookie
         name: String,
     },
 }

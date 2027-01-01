@@ -62,6 +62,8 @@ enum SpikardErrorCode
   SpikardErrorCodeCancelled = 5,
   SpikardErrorCodeInvalidArgument = 6,
   SpikardErrorCodeInvalidJson = 7,
+  SpikardErrorCodeAlreadyStopped = 8,
+  SpikardErrorCodeDrainTimeout = 9,
   SpikardAppErrorRoute = 100,
   SpikardAppErrorServer = 101,
   SpikardAppErrorDecode = 102,
@@ -4765,7 +4767,8 @@ SpikardHandle spikard_app_start(SpikardHandle owner);
  * `timeout_ms` is how long to wait for the requests in flight. 0 waits as long as the configured
  * `shutdown_timeout_ms` allows.
  *
- * Returns 0, 6 when the timeout ended first, 8 when the server was stopped before, or the code that
+ * Returns 0, `SpikardErrorCodeDrainTimeout` when the timeout ended first,
+ * `SpikardErrorCodeAlreadyStopped` when the server was stopped before, or the code that
  * `spikard_last_error_code` reports.
  */
 int32_t spikard_server_stop(SpikardHandle server,
@@ -4774,8 +4777,8 @@ int32_t spikard_server_stop(SpikardHandle server,
 /**
  * Block the calling thread until the server has ended, for at most `timeout_ms`. Does not stop the server.
  *
- * Returns 0 once the server has ended, 6 when `timeout_ms` or the shutdown timeout of the server ended
- * first, or the code that `spikard_last_error_code` reports.
+ * Returns 0 once the server has ended, `SpikardErrorCodeDrainTimeout` when `timeout_ms` or the shutdown
+ * timeout of the server ended first, or the code that `spikard_last_error_code` reports.
  */
 int32_t spikard_server_wait(SpikardHandle server,
                             uint64_t timeout_ms);
