@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 use tokio::time::{Duration, timeout};
 
 #[tokio::test]
-async fn the_task_finishes_after_the_response() -> TestResult {
+async fn the_task_finishes_after_the_response() -> Result<(), Box<dyn std::error::Error>> {
     let (done, mut finished) = mpsc::channel(1);
     let server = TestServer::from_app(build_app(done)?)?;
     let request = Request::post("/reports")
