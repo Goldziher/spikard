@@ -4165,6 +4165,7 @@ types = [
   "ServerHandle",
   "ServerState",
   "RouterBuilder",
+  "RouteHandlerPair",
   "ReadinessCheck",
   "Step",
   "ErrorContext",
