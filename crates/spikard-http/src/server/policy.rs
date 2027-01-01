@@ -445,6 +445,27 @@ mod tests {
     }
 
     #[test]
+    fn the_credential_verifiers_are_built_once_and_shared() {
+        let config = ServerConfig {
+            jwt_auth: Some(JwtConfig::from_secret("a-test-secret-that-has-32-bytes!")),
+            ..protected()
+        };
+        let mut resolver = resolver(&config);
+
+        let first = resolve(&mut resolver, &route("/first"));
+        let second = resolve(&mut resolver, &route("/second"));
+
+        let (Some(first_jwt), Some(second_jwt)) = (&first.jwt, &second.jwt) else {
+            panic!("both routes have the token check of the server");
+        };
+        assert!(Arc::ptr_eq(first_jwt, second_jwt));
+        let (Some(first_key), Some(second_key)) = (&first.api_key, &second.api_key) else {
+            panic!("both routes have the key check of the server");
+        };
+        assert!(Arc::ptr_eq(first_key, second_key));
+    }
+
+    #[test]
     fn a_limit_of_0_on_a_route_turns_the_one_of_the_server_off() {
         let mut resolver = resolver(&ServerConfig::default());
         let unlimited = Route {
