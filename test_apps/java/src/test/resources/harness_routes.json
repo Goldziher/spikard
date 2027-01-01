@@ -382,6 +382,28 @@
     "route": "/protected/user"
   },
   {
+    "behaviour": { "body_json": "{\"id\":1}", "headers": {}, "kind": "fixed", "status": 201 },
+    "id": "body_kind_json",
+    "method": "GET",
+    "middleware": {},
+    "route": "/body-kinds/json"
+  },
+  {
+    "behaviour": { "body_json": "\"plain words\"", "headers": {}, "kind": "fixed", "status": 202 },
+    "id": "body_kind_text",
+    "method": "GET",
+    "middleware": {},
+    "route": "/body-kinds/text"
+  },
+  {
+    "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
+    "id": "negative_control_body_kinds",
+    "method": "GET",
+    "middleware": {},
+    "params_schema_json": "{\"properties\":{\"X-API-Key\":{\"source\":\"header\",\"type\":\"string\"}},\"required\":[\"X-API-Key\"],\"type\":\"object\"}",
+    "route": "/body-kinds/control"
+  },
+  {
     "behaviour": { "body_json": "{\"handler\":\"reached\"}", "headers": {}, "kind": "fixed", "status": 200 },
     "id": "body_over_limit_returns_413",
     "method": "POST",

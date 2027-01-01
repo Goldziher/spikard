@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":"raw bytes","headers":{"content-type":"application/octet-stream"},"status_code":200},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/body-kinds/bytes"},"request":{"path":"/body-kinds/bytes"}}}

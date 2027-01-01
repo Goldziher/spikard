@@ -2915,6 +2915,66 @@
     "validation_messages": [],
     "warmup": 0
   },
+  "body_kind_byte_stream": {
+    "body": null,
+    "headers": {},
+    "method": "GET",
+    "partial_body": null,
+    "path": "/fixtures/body_kind_byte_stream/body-kinds/byte-stream",
+    "response_body": "one,two,three",
+    "response_headers": { "content-type": "application/octet-stream" },
+    "status": 200,
+    "validation_messages": [],
+    "warmup": 0
+  },
+  "body_kind_bytes": {
+    "body": null,
+    "headers": {},
+    "method": "GET",
+    "partial_body": null,
+    "path": "/fixtures/body_kind_bytes/body-kinds/bytes",
+    "response_body": "raw bytes",
+    "response_headers": { "content-type": "application/octet-stream" },
+    "status": 200,
+    "validation_messages": [],
+    "warmup": 0
+  },
+  "body_kind_events": {
+    "body": null,
+    "headers": {},
+    "method": "GET",
+    "partial_body": null,
+    "path": "/fixtures/body_kind_events/body-kinds/events",
+    "response_body": null,
+    "response_headers": { "cache-control": "no-cache", "content-type": "text/event-stream" },
+    "status": 200,
+    "validation_messages": [],
+    "warmup": 0
+  },
+  "body_kind_json": {
+    "body": null,
+    "headers": {},
+    "method": "GET",
+    "partial_body": null,
+    "path": "/fixtures/body_kind_json/body-kinds/json",
+    "response_body": { "id": 1 },
+    "response_headers": { "content-type": "application/json" },
+    "status": 201,
+    "validation_messages": [],
+    "warmup": 0
+  },
+  "body_kind_text": {
+    "body": null,
+    "headers": {},
+    "method": "GET",
+    "partial_body": null,
+    "path": "/fixtures/body_kind_text/body-kinds/text",
+    "response_body": "plain words",
+    "response_headers": { "content-type": "text/plain; charset=utf-8" },
+    "status": 202,
+    "validation_messages": [],
+    "warmup": 0
+  },
   "body_over_limit_returns_413": {
     "body": "{\"note\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
     "headers": { "content-type": "application/json" },
@@ -5951,6 +6011,25 @@
     "response_body": { "status": "queued", "task_id": "task-001" },
     "response_headers": { "x-replayed-expectation": "<<absent>>" },
     "status": 202,
+    "validation_messages": [],
+    "warmup": 0
+  },
+  "negative_control_body_kinds": {
+    "body": null,
+    "headers": {},
+    "method": "GET",
+    "partial_body": null,
+    "path": "/fixtures/negative_control_body_kinds/body-kinds/control",
+    "response_body": {
+      "code": "validation_error",
+      "detail": "1 validation error in request",
+      "errors": [{ "input": null, "loc": ["headers", "x-api-key"], "msg": "Field required", "type": "missing" }],
+      "status": 422,
+      "title": "Request Validation Failed",
+      "type": "https://goldziher.github.io/spikard/errors/validation-error"
+    },
+    "response_headers": { "x-replayed-expectation": "<<absent>>" },
+    "status": 422,
     "validation_messages": [],
     "warmup": 0
   },

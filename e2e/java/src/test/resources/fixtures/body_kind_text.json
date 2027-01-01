@@ -1,0 +1,1 @@
+{"http":{"expected_response":{"body":"plain words","headers":{"content-type":"text/plain; charset=utf-8"},"status_code":202},"handler":{"body_schema":null,"method":"GET","middleware":null,"route":"/body-kinds/text"},"request":{"path":"/body-kinds/text"}}}
