@@ -624,7 +624,7 @@ mod tests {
         let registrations: Vec<_> = exports
             .iter()
             // ~keep `spikard_request_on_cancel` takes a callback too, but it registers no handler.
-            .filter(|signature| signature.contains("fn spikard_app_"))
+            .filter(|signature| signature.contains("fn spikard_app_") && signature.contains("callback:"))
             .collect();
         assert_eq!(registrations.len(), 2);
         for signature in registrations {
@@ -643,9 +643,11 @@ mod tests {
     fn an_export_is_unsafe_exactly_when_it_takes_a_pointer() {
         let service = render_service(&service_surface()).unwrap();
         for signature in exports(&service) {
+            // ~keep A function that only returns a pointer is safe to call.
+            let params = signature.split(") ->").next().unwrap_or(signature);
             assert_eq!(
                 signature.starts_with("pub unsafe extern"),
-                ["*mut ", "*const ", ": Slice"].iter().any(|kind| signature.contains(kind)),
+                ["*mut ", "*const ", ": Slice"].iter().any(|kind| params.contains(kind)),
                 "{signature}"
             );
         }

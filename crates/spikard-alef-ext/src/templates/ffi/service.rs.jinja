@@ -710,7 +710,7 @@ pub extern "C" fn spikard_request_is_cancelled(token: u64) -> i32 {
         Ok(call) => i32::from(lock(&call.state).cancelled),
         Err(failure) => {
             failure.report();
-            0
+            i32::from(false)
         }
     })
 }
