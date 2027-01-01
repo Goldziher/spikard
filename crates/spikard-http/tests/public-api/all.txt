@@ -1271,6 +1271,7 @@ pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::serializ
 #[non_exhaustive] pub struct spikard_http::testing::test_client::TestClient
 impl spikard_http::testing::test_client::TestClient
 pub async fn spikard_http::testing::test_client::TestClient::connect_websocket(&self, &str) -> core::result::Result<spikard_http::testing::WebSocketConnection, spikard_http::testing::SnapshotError>
+pub async fn spikard_http::testing::test_client::TestClient::connect_websocket_with_headers(&self, &str, &http::header::map::HeaderMap) -> core::result::Result<spikard_http::testing::WebSocketConnection, spikard_http::testing::SnapshotError>
 pub fn spikard_http::testing::test_client::TestClient::from_router(axum::routing::Router) -> core::result::Result<Self, spikard_http::error::TestingError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
@@ -1373,6 +1374,7 @@ pub fn spikard_http::testing::SseStream::fmt(&self, &mut core::fmt::Formatter<'_
 #[non_exhaustive] pub struct spikard_http::testing::TestClient
 impl spikard_http::testing::test_client::TestClient
 pub async fn spikard_http::testing::test_client::TestClient::connect_websocket(&self, &str) -> core::result::Result<spikard_http::testing::WebSocketConnection, spikard_http::testing::SnapshotError>
+pub async fn spikard_http::testing::test_client::TestClient::connect_websocket_with_headers(&self, &str, &http::header::map::HeaderMap) -> core::result::Result<spikard_http::testing::WebSocketConnection, spikard_http::testing::SnapshotError>
 pub fn spikard_http::testing::test_client::TestClient::from_router(axum::routing::Router) -> core::result::Result<Self, spikard_http::error::TestingError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>

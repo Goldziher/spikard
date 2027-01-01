@@ -1,7 +1,7 @@
 //! Test clients and helpers for a Spikard server.
 
 use axum::body::Body;
-use axum_test::{TestResponse as AxumTestResponse, TestServer, TestWebSocket, WsMessage};
+use axum_test::{TestResponse as AxumTestResponse, TestWebSocket, WsMessage};
 
 pub mod multipart;
 pub use multipart::{MultipartFilePart, build_multipart_body};
@@ -390,6 +390,11 @@ impl WebSocketMessage {
         match self {
             Self::Text(text) => WsMessage::Text(text.into()),
             Self::Binary(data) => WsMessage::Binary(data.into()),
+            // 1005 stands for a close frame without a status code, and RFC 6455 forbids sending it. ~keep
+            Self::Close {
+                code: 1005,
+                reason: None,
+            } => WsMessage::Close(None),
             Self::Close { code, reason } => WsMessage::Close(Some(close_frame(code, reason))),
             Self::Ping(data) => WsMessage::Ping(data.into()),
             Self::Pong(data) => WsMessage::Pong(data.into()),
@@ -450,11 +455,6 @@ impl WebSocketMessage {
             _ => None,
         }
     }
-}
-
-async fn connect_websocket(server: &TestServer, path: &str) -> WebSocketConnection {
-    let ws = server.get_websocket(path).await.into_websocket().await;
-    WebSocketConnection::new(ws)
 }
 
 /// Server-Sent Events (SSE) stream for testing.

@@ -40,6 +40,60 @@ async fn close_default_triggers_on_close() {
     assert_eq!(within(reasons.recv()).await, Some(CloseReason::Client(Some(frame))));
 }
 
+/// Test: a received close without a code is sent back without one, not with the reserved code 1005.
+#[tokio::test]
+async fn close_without_a_code_is_sent_without_one() {
+    let (client, mut reasons) = echo_server();
+
+    let mut conn = client.connect_websocket("/ws").await.expect("connect");
+    conn.send_message(WebSocketMessage::Close {
+        code: 1005,
+        reason: None,
+    })
+    .await;
+
+    assert_eq!(within(reasons.recv()).await, Some(CloseReason::Client(None)));
+}
+
+/// Test: the headers of `connect_websocket_with_headers` reach the handshake request.
+#[tokio::test]
+async fn handshake_headers_reach_the_server() {
+    use axum::extract::ws::{Message, WebSocketUpgrade};
+    use axum::http::{HeaderMap, HeaderValue, header};
+
+    let app = axum::Router::new().route(
+        "/ws",
+        get(|headers: HeaderMap, ws: WebSocketUpgrade| async move {
+            let authorization = headers
+                .get(header::AUTHORIZATION)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_owned();
+            ws.protocols(["chat"]).on_upgrade(|mut socket| async move {
+                let protocol = socket
+                    .protocol()
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned();
+                let _ = socket.send(Message::Text(authorization.into())).await;
+                let _ = socket.send(Message::Text(protocol.into())).await;
+            })
+        }),
+    );
+    let client = TestClient::from_router(app).expect("client");
+
+    let mut headers = HeaderMap::new();
+    headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer token"));
+    headers.insert(header::SEC_WEBSOCKET_PROTOCOL, HeaderValue::from_static("chat"));
+    let mut conn = client
+        .connect_websocket_with_headers("/ws", &headers)
+        .await
+        .expect("connect");
+
+    assert_eq!(conn.receive_text().await, "Bearer token");
+    assert_eq!(conn.receive_text().await, "chat");
+}
+
 /// Test: `Message::Close(None)` from server maps to client-side `Close { code: 1005, reason: None }`.
 #[tokio::test]
 async fn server_close_without_frame_maps_to_code_1005() {

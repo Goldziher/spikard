@@ -9,7 +9,7 @@
 
 use super::{ResponseSnapshot, SnapshotError, snapshot_response};
 use crate::TestingError;
-use axum::http::{HeaderName, HeaderValue, Method, Request};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, Request};
 use axum_test::TestServer;
 use bytes::Bytes;
 use serde_json::Value;
@@ -153,8 +153,32 @@ impl TestClient {
     ///
     /// Panics when the server refuses the WebSocket upgrade.
     pub async fn connect_websocket(&self, path: &str) -> Result<super::WebSocketConnection, SnapshotError> {
+        self.connect_websocket_with_headers(path, &HeaderMap::new()).await
+    }
+
+    /// Open a WebSocket connection to a path, with more headers on the handshake request.
+    ///
+    /// Use it for credentials such as `authorization`, or to offer subprotocols with `sec-websocket-protocol`.
+    /// The server listens on a free local port, which the first connection starts.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`SnapshotError`] when the server cannot be started, which needs a Tokio runtime.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the server refuses the WebSocket upgrade.
+    pub async fn connect_websocket_with_headers(
+        &self,
+        path: &str,
+        headers: &HeaderMap,
+    ) -> Result<super::WebSocketConnection, SnapshotError> {
         let server = self.http_server()?;
-        Ok(super::connect_websocket(&server, path).await)
+        let mut request = server.get_websocket(path);
+        for (name, value) in headers {
+            request = request.add_header(name.clone(), value.clone());
+        }
+        Ok(super::WebSocketConnection::new(request.await.into_websocket().await))
     }
 
     /// Make a GET request

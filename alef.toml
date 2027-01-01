@@ -4050,6 +4050,7 @@ methods = [
   "TestClient.from_router",
   "TestClient.send",
   "TestClient.connect_websocket",
+  "TestClient.connect_websocket_with_headers",
   "WebSocketConnection.new",
   "WebSocketConnection.send_json",
   "WebSocketConnection.receive_json",

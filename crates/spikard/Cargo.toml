@@ -50,7 +50,7 @@ thiserror.workspace = true
 [dev-dependencies]
 async-graphql = "7"
 # The integration tests use the module `testing`. ~keep
-spikard = { path = ".", features = ["testing"] }
+spikard = { path = ".", default-features = false, features = ["testing"] }
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
