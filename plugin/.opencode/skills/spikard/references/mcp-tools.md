@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:addc994fdccb335fd6eb298b2b83c9c55198199d9acce7d31e5b1fdc7c28170d
-Source-Hash: blake3:54ce1c1a0bb4b22757ca1bbaa28edde7a153eb4a1e548d7306c08c3582b8fc75
+Content-Hash: blake3:0824d00ab1233d41db33a39fa827414f86bfd3fdcab603b104f242044e379f16
+Source-Hash: blake3:1a7dbb87febdae07d39ea4396d5d963e8463d8baea665e5acca7d877280d00ba
 Schema-Version: v1
 -->
 
@@ -107,6 +107,12 @@ Finds the language tools of a project, runs its type checks, linters and builds,
 
 - `directory`: the default is the project root
 - `languages`: list of languages. The default is every language found in the directory
+
+## `export_tools`
+
+Returns the MCP tool definitions of an application, read from an OpenAPI 3.1 document. An operation is a tool if it has `x-spikard-tool` with a `name` and a `description`. It writes nothing. No format of a model provider exists.
+
+- `spec` (required): path of the OpenAPI document
 
 ## `explain_error`
 

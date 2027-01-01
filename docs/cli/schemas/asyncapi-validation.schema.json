@@ -27,5 +27,11 @@
       "type": "string"
     }
   },
-  "required": ["spec_version", "title", "api_version", "primary_protocol", "channel_count"]
+  "required": [
+    "spec_version",
+    "title",
+    "api_version",
+    "primary_protocol",
+    "channel_count"
+  ]
 }

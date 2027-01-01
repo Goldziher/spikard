@@ -1,6 +1,6 @@
 # AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-# Content-Hash: blake3:cf9bef7d5941b97ca9ed8c012ed65fc0eb6baec39d89680c272278c2a5dc59dc
-# Source-Hash: blake3:54ce1c1a0bb4b22757ca1bbaa28edde7a153eb4a1e548d7306c08c3582b8fc75
+# Content-Hash: blake3:5c63e7383b332e857c1c15163993668ab238a6f1c546ae52356f726974526d69
+# Source-Hash: blake3:1a7dbb87febdae07d39ea4396d5d963e8463d8baea665e5acca7d877280d00ba
 # Schema-Version: v1
 
 """Register product skills and a local MCP tool bridge with Hermes."""
@@ -35,6 +35,7 @@ TOOL_NAMES = [
     "generate_protobuf",
     "generate_sql",
     "validate",
+    "export_tools",
     "doctor",
     "get_features",
     "explain_error",

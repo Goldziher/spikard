@@ -9,7 +9,9 @@
       "$ref": "#/$defs/ErrorReport"
     }
   },
-  "required": ["error"],
+  "required": [
+    "error"
+  ],
   "$defs": {
     "ErrorCode": {
       "description": "Kind of a failure. The names are part of the output format and do not change.",
@@ -32,13 +34,19 @@
       "properties": {
         "column": {
           "description": "Column in the line, starting at 1, if it is known",
-          "type": ["integer", "null"],
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint64",
           "minimum": 0
         },
         "line": {
           "description": "Line in the file, starting at 1, if it is known",
-          "type": ["integer", "null"],
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint64",
           "minimum": 0
         },
@@ -48,10 +56,18 @@
         },
         "pointer": {
           "description": "JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line",
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
-      "required": ["path", "line", "column", "pointer"]
+      "required": [
+        "path",
+        "line",
+        "column",
+        "pointer"
+      ]
     },
     "ErrorReport": {
       "description": "A failure, in the form that an agent can act on.",
@@ -70,7 +86,10 @@
         },
         "hint": {
           "description": "What to do about it",
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "location": {
           "description": "Where the failure is, if it is in a file",
@@ -88,7 +107,13 @@
           "type": "string"
         }
       },
-      "required": ["code", "message", "causes", "location", "hint"]
+      "required": [
+        "code",
+        "message",
+        "causes",
+        "location",
+        "hint"
+      ]
     }
   }
 }

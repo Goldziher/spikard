@@ -256,6 +256,14 @@ Explain an error code that a Spikard tool or command returned: what it means, ho
 |---|---|---|---|
 | `code` | `usage_error`, `path_outside_root`, `path_unresolvable`, `no_project_root`, `input_not_found`, `invalid_input`, `stale_output`, `write_conflict`, `internal_error` | required | The `code` of an error report |
 
+#### `export_tools`
+
+Return the MCP tool definitions of the operations of an OpenAPI 3.1 document that have the x-spikard-tool extension, sorted by name, and write nothing. Read-only.
+
+| Parameter | Type or values | Default | Description |
+|---|---|---|---|
+| `spec` | path | required | Path to an `OpenAPI` 3.1 document, in JSON or YAML, whose operations with `x-spikard-tool` are the tools |
+
 #### `generate_asyncapi_handlers`
 
 Generate models, routes, handlers and a test of every channel from an AsyncAPI schema, for Rust, Python, TypeScript or Ruby. Not read-only.

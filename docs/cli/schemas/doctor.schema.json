@@ -16,7 +16,10 @@
       "type": "string"
     }
   },
-  "required": ["project_dir", "languages"],
+  "required": [
+    "project_dir",
+    "languages"
+  ],
   "$defs": {
     "CheckReport": {
       "description": "One toolchain check and its result.",
@@ -37,7 +40,9 @@
               "const": "passed"
             }
           },
-          "required": ["status"]
+          "required": [
+            "status"
+          ]
         },
         {
           "description": "The tool ran and reported problems, or could not be started",
@@ -52,7 +57,10 @@
               "const": "failed"
             }
           },
-          "required": ["status", "output"]
+          "required": [
+            "status",
+            "output"
+          ]
         },
         {
           "description": "The check did not run",
@@ -67,15 +75,27 @@
               "const": "not_run"
             }
           },
-          "required": ["status", "reason"]
+          "required": [
+            "status",
+            "reason"
+          ]
         }
       ],
-      "required": ["command"]
+      "required": [
+        "command"
+      ]
     },
     "Language": {
       "description": "A language that the CLI scaffolds projects and generates code for.",
       "type": "string",
-      "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"]
+      "enum": [
+        "python",
+        "typescript",
+        "rust",
+        "ruby",
+        "php",
+        "elixir"
+      ]
     },
     "LanguageReport": {
       "description": "Tools and checks of one language.",
@@ -100,7 +120,11 @@
           }
         }
       },
-      "required": ["language", "tools", "checks"]
+      "required": [
+        "language",
+        "tools",
+        "checks"
+      ]
     },
     "ToolStatus": {
       "description": "A tool the doctor looked for.",
@@ -112,10 +136,16 @@
         },
         "path": {
           "description": "Where it was found, or `None` if it is not available",
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
-      "required": ["name", "path"]
+      "required": [
+        "name",
+        "path"
+      ]
     }
   }
 }
