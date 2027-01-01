@@ -151,14 +151,21 @@ mod tests {
             ..HttpExtensionConfig::default()
         };
         for file in emit(&surface(&["get"]), &cfg).unwrap() {
-            assert!(!file.content.contains("//go:build spikard_server_abi"), "{:?}", file.path);
+            assert!(
+                !file.content.contains("//go:build spikard_server_abi"),
+                "{:?}",
+                file.path
+            );
         }
         for test in [
             include_str!("../../../../packages/go/claims_test.go"),
             include_str!("../../../../packages/go/request_test.go"),
             include_str!("../../../../packages/go/server_test.go"),
         ] {
-            assert!(!test.contains("spikard_server_abi"), "a test of the server API is behind a tag");
+            assert!(
+                !test.contains("spikard_server_abi"),
+                "a test of the server API is behind a tag"
+            );
         }
     }
 

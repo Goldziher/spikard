@@ -2,7 +2,7 @@
 #define SPIKARD_H
 
 /* The version of this C ABI. Compare it with spikard_abi_version() before any other call. */
-#define SPIKARD_ABI_VERSION 1
+#define SPIKARD_ABI_VERSION 2
 
 /* The release that this header belongs to. */
 #define SPIKARD_VERSION_MAJOR 0
@@ -97,6 +97,128 @@ typedef int32_t SpikardErrorCode;
 typedef uint64_t SpikardHandle;
 
 /**
+ * A run of bytes. `data` is null when `len` is 0. It is not null-terminated and can contain NUL bytes.
+ */
+typedef struct SPIKARDSlice {
+  /**
+   * The first byte, or null.
+   */
+  const uint8_t *data;
+  /**
+   * The number of bytes.
+   */
+  uintptr_t len;
+} SPIKARDSlice;
+
+/**
+ * A header or a path parameter.
+ */
+typedef struct SPIKARDHeader {
+  /**
+   * The name. A header name is in lower case.
+   */
+  struct SPIKARDSlice name;
+  /**
+   * The value, as the bytes that the client sent.
+   */
+  struct SPIKARDSlice value;
+} SPIKARDHeader;
+
+/**
+ * One request, as `callback` receives it. The library owns everything it points to.
+ */
+typedef struct SPIKARDRequestView {
+  /**
+   * The size of this structure. A later release can add members at the end.
+   */
+  uintptr_t struct_size;
+  /**
+   * The method in upper case.
+   */
+  struct SPIKARDSlice method;
+  /**
+   * The path of the URL, without the query.
+   */
+  struct SPIKARDSlice path;
+  /**
+   * The query as the client sent it, without the question mark.
+   */
+  struct SPIKARDSlice query;
+  /**
+   * The path template that matched, such as `/users/{id}`.
+   */
+  struct SPIKARDSlice route;
+  /**
+   * Every header. A repeated header has one entry for each value.
+   */
+  const struct SPIKARDHeader *headers;
+  /**
+   * The number of `headers`.
+   */
+  uintptr_t headers_len;
+  /**
+   * The path parameters as they were matched.
+   */
+  const struct SPIKARDHeader *path_params;
+  /**
+   * The number of `path_params`.
+   */
+  uintptr_t path_params_len;
+  /**
+   * The declared parameters after validation, as a JSON object. Empty without a parameter schema.
+   */
+  struct SPIKARDSlice validated_params_json;
+  /**
+   * The bytes of the body, as the server read them.
+   */
+  struct SPIKARDSlice body;
+  /**
+   * The request ID. Empty when request IDs are off.
+   */
+  struct SPIKARDSlice request_id;
+  /**
+   * The body as JSON: the bytes of a JSON body, and the fields of a form or a multipart body. Empty
+   * for any other body.
+   */
+  struct SPIKARDSlice body_json;
+  /**
+   * The claims of the verified JSON Web Token, with the subject in `sub`. Empty without JWT
+   * authentication.
+   */
+  struct SPIKARDSlice claims_json;
+} SPIKARDRequestView;
+
+/**
+ * The answer to one request, for `spikard_respond`.
+ */
+typedef struct SPIKARDResponseView {
+  /**
+   * `sizeof(SPIKARDResponseView)`.
+   */
+  uintptr_t struct_size;
+  /**
+   * The HTTP status.
+   */
+  int32_t status;
+  /**
+   * 0 for no body, 1 for JSON text, 2 for bytes, 3 for UTF-8 text.
+   */
+  int32_t body_kind;
+  /**
+   * The headers of the response. A name can repeat. Null when `headers_len` is 0.
+   */
+  const struct SPIKARDHeader *headers;
+  /**
+   * The number of `headers`.
+   */
+  uintptr_t headers_len;
+  /**
+   * The body, as `body_kind` says.
+   */
+  struct SPIKARDSlice body;
+} SPIKARDResponseView;
+
+/**
  * Return the last error code (0 means no error).
  * # Safety
  * Caller must ensure all pointer arguments are valid or null.
@@ -159,8 +281,7 @@ const char *spikard_last_error_error_type(void);
 /**
  * Copy `len` bytes of text into a string that `spikard_free_string` frees.
  *
- * A handler callback can return such a string, with `spikard_free_string` as its `response_free`
- * function. Returns null and sets the last error if the text contains a NUL byte.
+ * Returns null and sets the last error if the text contains a NUL byte.
  * # Safety
  * `data` must point to `len` readable bytes. It may be null if `len` is 0.
  */
@@ -4378,35 +4499,33 @@ void spikard_app_free(SpikardHandle handle);
  * `owner` is a handle from `spikard_app_new`. `builder` is a handle from `spikard_route_builder_new`;
  * this function copies its value, so free the handle afterwards.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_register_route(SpikardHandle owner,
-                                   char *(*callback)(void *context,
-                                                     const char *request),
-                                   void (*response_free)(char *response),
+                                   SpikardHandle builder,
+                                   void (*callback)(void *context,
+                                                    const struct SPIKARDRequestView *request,
+                                                    uint64_t token),
                                    void *context,
-                                   void (*context_free)(void *context),
-                                   SpikardHandle builder);
+                                   void (*context_free)(void *context));
 
 /**
  * Register a GET route at the given path.
@@ -4414,35 +4533,33 @@ int32_t spikard_app_register_route(SpikardHandle owner,
  * `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
  * function copies it.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_get(SpikardHandle owner,
-                        char *(*callback)(void *context,
-                                          const char *request),
-                        void (*response_free)(char *response),
+                        const char *path,
+                        void (*callback)(void *context,
+                                         const struct SPIKARDRequestView *request,
+                                         uint64_t token),
                         void *context,
-                        void (*context_free)(void *context),
-                        const char *path);
+                        void (*context_free)(void *context));
 
 /**
  * Register a POST route at the given path.
@@ -4450,35 +4567,33 @@ int32_t spikard_app_get(SpikardHandle owner,
  * `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
  * function copies it.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_post(SpikardHandle owner,
-                         char *(*callback)(void *context,
-                                           const char *request),
-                         void (*response_free)(char *response),
+                         const char *path,
+                         void (*callback)(void *context,
+                                          const struct SPIKARDRequestView *request,
+                                          uint64_t token),
                          void *context,
-                         void (*context_free)(void *context),
-                         const char *path);
+                         void (*context_free)(void *context));
 
 /**
  * Register a PUT route at the given path.
@@ -4486,35 +4601,33 @@ int32_t spikard_app_post(SpikardHandle owner,
  * `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
  * function copies it.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_put(SpikardHandle owner,
-                        char *(*callback)(void *context,
-                                          const char *request),
-                        void (*response_free)(char *response),
+                        const char *path,
+                        void (*callback)(void *context,
+                                         const struct SPIKARDRequestView *request,
+                                         uint64_t token),
                         void *context,
-                        void (*context_free)(void *context),
-                        const char *path);
+                        void (*context_free)(void *context));
 
 /**
  * Register a PATCH route at the given path.
@@ -4522,35 +4635,33 @@ int32_t spikard_app_put(SpikardHandle owner,
  * `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
  * function copies it.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_patch(SpikardHandle owner,
-                          char *(*callback)(void *context,
-                                            const char *request),
-                          void (*response_free)(char *response),
+                          const char *path,
+                          void (*callback)(void *context,
+                                           const struct SPIKARDRequestView *request,
+                                           uint64_t token),
                           void *context,
-                          void (*context_free)(void *context),
-                          const char *path);
+                          void (*context_free)(void *context));
 
 /**
  * Register a DELETE route at the given path.
@@ -4558,35 +4669,33 @@ int32_t spikard_app_patch(SpikardHandle owner,
  * `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
  * function copies it.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_delete(SpikardHandle owner,
-                           char *(*callback)(void *context,
-                                             const char *request),
-                           void (*response_free)(char *response),
+                           const char *path,
+                           void (*callback)(void *context,
+                                            const struct SPIKARDRequestView *request,
+                                            uint64_t token),
                            void *context,
-                           void (*context_free)(void *context),
-                           const char *path);
+                           void (*context_free)(void *context));
 
 /**
  * Register a HEAD route at the given path.
@@ -4594,35 +4703,33 @@ int32_t spikard_app_delete(SpikardHandle owner,
  * `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
  * function copies it.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_head(SpikardHandle owner,
-                         char *(*callback)(void *context,
-                                           const char *request),
-                         void (*response_free)(char *response),
+                         const char *path,
+                         void (*callback)(void *context,
+                                          const struct SPIKARDRequestView *request,
+                                          uint64_t token),
                          void *context,
-                         void (*context_free)(void *context),
-                         const char *path);
+                         void (*context_free)(void *context));
 
 /**
  * Register an OPTIONS route at the given path.
@@ -4630,35 +4737,33 @@ int32_t spikard_app_head(SpikardHandle owner,
  * `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
  * function copies it.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_options(SpikardHandle owner,
-                            char *(*callback)(void *context,
-                                              const char *request),
-                            void (*response_free)(char *response),
+                            const char *path,
+                            void (*callback)(void *context,
+                                             const struct SPIKARDRequestView *request,
+                                             uint64_t token),
                             void *context,
-                            void (*context_free)(void *context),
-                            const char *path);
+                            void (*context_free)(void *context));
 
 /**
  * Register a CONNECT route at the given path.
@@ -4666,35 +4771,33 @@ int32_t spikard_app_options(SpikardHandle owner,
  * `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
  * function copies it.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_connect(SpikardHandle owner,
-                            char *(*callback)(void *context,
-                                              const char *request),
-                            void (*response_free)(char *response),
+                            const char *path,
+                            void (*callback)(void *context,
+                                             const struct SPIKARDRequestView *request,
+                                             uint64_t token),
                             void *context,
-                            void (*context_free)(void *context),
-                            const char *path);
+                            void (*context_free)(void *context));
 
 /**
  * Register a TRACE route at the given path.
@@ -4702,35 +4805,97 @@ int32_t spikard_app_connect(SpikardHandle owner,
  * `owner` is a handle from `spikard_app_new`. `path` is a null-terminated UTF-8 string, and this
  * function copies it.
  *
- * `callback` answers one request: it takes `context` and the request as JSON, and returns the
- * response as JSON, or null for a failure. Several threads can call it at the same time.
- * `response_free` releases a response that `callback` returned.
- *
- * The `claims` member of the request holds the claims of the JSON Web Token that the server verified, as
- * an object with the subject in `sub`. It is null for a route without JWT authentication. The library
- * owns the request text, the claims included, and it is valid only until `callback` returns: copy what
- * you keep, and do not free or change it.
+ * `callback` starts one request: it takes `context`, a view of the request and a token. It returns
+ * nothing. Answer the token exactly once with `spikard_respond` or `spikard_respond_error`, from any
+ * thread and at any later time, also when the request was cancelled. The view and everything it points
+ * to stay valid until the token is answered, and you must not change or free any of it. Calls run on
+ * the threads of the library, several at the same time: `callback` must return promptly and must not
+ * block. Hand slow work to a thread, a task or a queue of your own.
  *
  * `context_free` releases `context` and can be null. The library calls it exactly once for each call
  * of this function, also when the function fails: after the server has stopped or the application is
- * freed, and after the last running `callback` has returned. That can happen on any thread, and
- * shortly after `spikard_app_ep_run` has returned. Release `context` only from `context_free`.
+ * freed, after the last running `callback` has returned and after every token it was given has been
+ * answered. That can happen on any thread, and on the thread that calls `spikard_respond`. Release
+ * `context` only from `context_free`.
  *
  * Returns 0, or the code that `spikard_last_error_code` reports.
  *
  * # Safety
- * `callback`, `response_free` and `context_free` must be null or functions with the declared
- * signatures that do not unwind. They and `context` must stay valid until `context_free` is called, or
- * until the process ends when it is null.
- * `callback` must return null or a null-terminated string that `response_free` accepts.
+ * `callback` and `context_free` must be null or functions with the declared signatures that do not
+ * unwind. They and `context` must stay valid until `context_free` is called, or until the process ends
+ * when it is null.
  */
 int32_t spikard_app_trace(SpikardHandle owner,
-                          char *(*callback)(void *context,
-                                            const char *request),
-                          void (*response_free)(char *response),
+                          const char *path,
+                          void (*callback)(void *context,
+                                           const struct SPIKARDRequestView *request,
+                                           uint64_t token),
                           void *context,
-                          void (*context_free)(void *context),
-                          const char *path);
+                          void (*context_free)(void *context));
+
+/**
+ * Answer the request of `token`, from any thread.
+ *
+ * The library copies what it needs, so the host keeps the ownership of `response`. A request that was
+ * cancelled takes its answer and drops it. Afterwards the view of the request is no longer valid.
+ *
+ * Returns 0. Returns `SpikardErrorCodeInvalidHandle` for a token that was answered before or never
+ * existed, and `SpikardErrorCodeInvalidArgument` or `SpikardErrorCodeInvalidJson` for a response that
+ * cannot be sent. In the last two cases the token still waits for an answer.
+ *
+ * # Safety
+ * `response` must be null or point to a `SPIKARDResponseView` whose pointers are valid for this call.
+ */
+int32_t spikard_respond(uint64_t token,
+                        const struct SPIKARDResponseView *response);
+
+/**
+ * Answer the request of `token` with a 500 problem, from any thread.
+ *
+ * The client does not receive `type_name` and `message`; the library logs them.
+ *
+ * Returns 0, or `SpikardErrorCodeInvalidHandle` for a token that was answered before or never existed.
+ *
+ * # Safety
+ * Each non-empty slice must point to `len` readable bytes.
+ */
+int32_t spikard_respond_error(uint64_t token,
+                              struct SPIKARDSlice type_name,
+                              struct SPIKARDSlice message);
+
+/**
+ * Whether the request of `token` was cancelled: the client disconnected, the request timed out or the
+ * server aborted it. The token still needs its answer.
+ *
+ * Returns 1 if it was cancelled and 0 if not. It returns 0 and sets the last error for a token that was
+ * answered before or never existed.
+ */
+int32_t spikard_request_is_cancelled(uint64_t token);
+
+/**
+ * Call `callback(context)` once if the request of `token` is cancelled before it is answered, or at once
+ * if it has been cancelled already. A second call for one token replaces the callback.
+ *
+ * The callback runs on a thread of the library and must not block. It can still run while, or just after,
+ * another thread answers the token, so `context` must be safe to use then, as a number is.
+ *
+ * Returns 0, or `SpikardErrorCodeInvalidHandle` for a token that was answered before or never existed.
+ *
+ * # Safety
+ * `callback` must be a function with the declared signature that does not unwind, and it must be safe to
+ * call with `context` from any thread.
+ */
+int32_t spikard_request_on_cancel(uint64_t token,
+                                  void (*callback)(void *context),
+                                  void *context);
+
+/**
+ * The whole request of `token` as JSON, for a host that prefers it to the view. Free it with
+ * `spikard_free_string`. It holds the same members as the view, and the parsed query and cookies.
+ *
+ * Returns null and sets the last error for a token that was answered before or never existed.
+ */
+char *spikard_request_json(uint64_t token);
 
 /**
  * Set the server configuration. Returns `owner`, or 0 on failure.

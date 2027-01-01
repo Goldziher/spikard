@@ -482,9 +482,7 @@ extern \"C\" fn spikard_server_free(server: AlefHandle) {
             .iter()
             .filter(|field| {
                 let (_, value) = field.split_once(" = ").unwrap();
-                ["link(\"", "AppLib.link(\""]
-                    .iter()
-                    .any(|call| value.starts_with(call))
+                ["link(\"", "AppLib.link(\""].iter().any(|call| value.starts_with(call))
             })
             .count();
         let calls = source.matches("link(\"").count();
