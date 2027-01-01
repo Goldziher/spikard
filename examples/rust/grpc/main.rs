@@ -1,8 +1,8 @@
 //! A gRPC service. A preview behind the feature `unstable-grpc` of the `spikard` crate.
 
+// region: handler
 mod messages;
 
-// region: handler
 use messages::{GetUserRequest, User};
 use prost::Message;
 use spikard::grpc::{GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData};

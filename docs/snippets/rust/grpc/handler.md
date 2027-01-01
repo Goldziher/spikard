@@ -1,4 +1,6 @@
 ```rust
+mod messages;
+
 use messages::{GetUserRequest, User};
 use prost::Message;
 use spikard::grpc::{GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData};

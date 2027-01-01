@@ -424,6 +424,7 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
 status=0
 python3 scripts/ci/python/rust_tests.py --workspace --release {{vars.alef_excludes}} || status=$?
 cargo test --locked --no-fail-fast --doc --workspace --release {{vars.alef_excludes}} || status=$?
+cargo test --locked --no-fail-fast --release -p spikard -p spikard-http || status=$?
 exit "$status"
 """
 
