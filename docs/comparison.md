@@ -18,7 +18,7 @@ Spikard is worth a try when both of these are true:
 It does not fit when one of these is true:
 
 - You write services in one language only. A framework made for that language fits it more closely.
-- You need WebSocket, Server-Sent Events, lifecycle hooks or dependency injection outside Rust. No binding has them yet
+- You need WebSocket, Server-Sent Events, or lifecycle hooks outside Rust, or dependency injection outside Rust and Python. No binding has these yet
   ([#213](https://github.com/Goldziher/spikard/issues/213)).
 - You need generated code that runs without changes. Several generators cannot do that yet: see the
   [code generation guide](guides/code-generation.md).

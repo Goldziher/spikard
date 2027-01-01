@@ -933,8 +933,8 @@ server names the dependency.
 **Solution:**
 
 Register the key with `provide_value` or `provide_factory`, and name the same key in `handler_dependencies`. See
-[Dependency Injection](guides/dependency-injection.md). The language bindings have no dependency injection API:
-create shared objects at module level there.
+[Dependency Injection](guides/dependency-injection.md). Python has `app.provide`. The other bindings have no dependency
+injection API: create shared objects at module level there.
 
 **Prevention Tips:**
 

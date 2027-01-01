@@ -90,7 +90,7 @@ The Kotlin-Android package has codecs, validation and configuration, and no serv
 The fourteenth binding is the C FFI, which several of the others use: [header](https://github.com/Goldziher/spikard/blob/main/crates/spikard-ffi/include/spikard.h),
 [reference](reference/api-c.md).
 
-No binding exposes WebSocket, Server-Sent Events, lifecycle hooks, dependency injection or an HTTP test client.
+No binding exposes WebSocket, Server-Sent Events, lifecycle hooks or an HTTP test client. Only Python exposes dependency injection.
 [#213](https://github.com/Goldziher/spikard/issues/213) tracks them for the Tier 1 bindings.
 
 ## Command line
