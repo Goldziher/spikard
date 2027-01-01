@@ -17,8 +17,9 @@ use bytes::Bytes;
 use counting_allocator::{Allocations, measure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, SchemaValidator, Server,
+    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, SchemaValidator,
     ServerConfig,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -169,7 +170,7 @@ fn build_router() -> Router {
         .into_iter()
         .map(|(route, reply)| (route, Arc::new(ReplyHandler { reply }) as Arc<dyn Handler>))
         .collect();
-    Server::with_handlers(ServerConfig::default(), routes).expect("the routes are valid")
+    build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new()).expect("the routes are valid")
 }
 
 fn query_case() -> Case {
