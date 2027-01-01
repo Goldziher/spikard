@@ -466,7 +466,7 @@ impl TestServer {
         let pairs = headers(pairs)?;
         let address = server.server.local_addr();
         let socket = wait(ruby, &server.handle, LiveSocket::connect(address, &path, &pairs))?
-            .map_err(|message| runtime_error(ruby, message))?;
+            .map_err(|message| runtime_error(ruby, message.to_string()))?;
         Ok(TestSocket {
             socket,
             runtime: server.handle.clone(),
@@ -478,7 +478,7 @@ impl TestServer {
         let pairs = headers(pairs)?;
         let address = server.server.local_addr();
         let stream = wait(ruby, &server.handle, LiveSse::connect(address, &path, &pairs))?
-            .map_err(|message| runtime_error(ruby, message))?;
+            .map_err(|message| runtime_error(ruby, message.to_string()))?;
         Ok(TestEvents {
             stream,
             runtime: server.handle.clone(),
@@ -508,13 +508,13 @@ impl TestSocket {
             Outgoing::Text(text) => wait(ruby, &client.runtime, client.socket.send_text(text))?,
             Outgoing::Binary(bytes) => wait(ruby, &client.runtime, client.socket.send_binary(bytes))?,
         };
-        sent.map_err(|message| runtime_error(ruby, message))
+        sent.map_err(|message| runtime_error(ruby, message.to_string()))
     }
 
     /// The next message. `nil` when the server closed the connection.
     fn receive(ruby: &Ruby, client: &Self) -> Result<Option<RString>, Error> {
         let message =
-            wait(ruby, &client.runtime, client.socket.receive())?.map_err(|message| runtime_error(ruby, message))?;
+            wait(ruby, &client.runtime, client.socket.receive())?.map_err(|message| runtime_error(ruby, message.to_string()))?;
         Ok(match message {
             LiveMessage::Text(text) => Some(ruby.str_new(&text)),
             LiveMessage::Binary(data) => Some(ruby.str_from_slice(&data)),
@@ -544,7 +544,7 @@ impl TestEvents {
     /// `[data, event, id, retry]` of the next event, or `nil` at the end.
     fn next_event(ruby: &Ruby, events: &Self) -> Result<Option<RArray>, Error> {
         let event =
-            wait(ruby, &events.runtime, events.stream.next_event())?.map_err(|message| runtime_error(ruby, message))?;
+            wait(ruby, &events.runtime, events.stream.next_event())?.map_err(|message| runtime_error(ruby, message.to_string()))?;
         let Some(event) = event else {
             return Ok(None);
         };

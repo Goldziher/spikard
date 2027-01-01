@@ -762,6 +762,23 @@ pub enum TestingError {
     /// A response body is not valid UTF-8.
     #[error("Failed to read response body: {0}")]
     InvalidUtf8(#[source] std::string::FromUtf8Error),
+    /// The server did not accept the request for a stream or a WebSocket.
+    #[error("the server answered {status}{}", body.as_ref().map_or_else(String::new, |body| format!(": {body}")))]
+    Refused {
+        /// The status of the response
+        status: u16,
+        /// The body of the response, where the client reads it
+        body: Option<String>,
+    },
+    /// The connection is closed.
+    #[error("the connection is closed")]
+    Closed,
+    /// An event of a stream is larger than the client keeps.
+    #[error("an event is too large")]
+    EventTooLarge,
+    /// The connection fails, or the request cannot be built.
+    #[error("{0}")]
+    Connection(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
 /// A server that cannot start, serve or stop.
