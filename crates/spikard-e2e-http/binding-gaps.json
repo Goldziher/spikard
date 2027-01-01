@@ -9,6 +9,12 @@
   },
   "gaps": [
     {
+      "capability": "claims",
+      "categories": ["auth"],
+      "bindings": ["elixir", "kotlin", "python"],
+      "reason": "The request that a handler receives has no accessor for the claims of the verified token."
+    },
+    {
       "capability": "background_tasks",
       "categories": ["background", "background_tasks", "server_config"],
       "bindings": ["csharp", "dart", "elixir", "go", "java", "kotlin", "node", "php", "python", "ruby", "swift"],

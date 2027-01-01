@@ -135,6 +135,7 @@ public sealed class FixtureServer : IAsyncLifetime
         "body" => Json(request.BodyJson),
         "validated_params" => Json(request.ValidatedParams),
         "path_params" => JsonSerializer.SerializeToElement(request.PathParams),
+        "claims" => request.Claims,
         _ => throw new InvalidOperationException($"unknown request part {name}"),
     };
 

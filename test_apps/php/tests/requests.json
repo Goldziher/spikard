@@ -5194,6 +5194,20 @@
     "validation_messages": [],
     "warmup": 0
   },
+  "jwt_handler_reads_verified_subject": {
+    "body": null,
+    "headers": {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLWFiYzEyMyIsImV4cCI6MjYyNjc4Mzk0NiwiaWF0IjoxNzYyNzgzOTQ2fQ.dz9MpteUEYfW0GWZcDJDB--QF3aWBPnFOH7BQSLnBEo"
+    },
+    "method": "GET",
+    "partial_body": null,
+    "path": "/fixtures/jwt_handler_reads_verified_subject/api/claims",
+    "response_body": { "exp": 2626783946, "iat": 1762783946, "sub": "user-abc123" },
+    "response_headers": {},
+    "status": 200,
+    "validation_messages": [],
+    "warmup": 0
+  },
   "jwt_invalid_issuer": {
     "body": null,
     "headers": {

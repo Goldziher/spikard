@@ -33,6 +33,8 @@ pub enum EchoSource {
     Headers,
     /// Request cookies.
     Cookies,
+    /// Claims of the verified JSON Web Token.
+    Claims,
 }
 
 impl EchoSource {
@@ -46,6 +48,7 @@ impl EchoSource {
             Self::QueryParams => "query_params",
             Self::Headers => "headers",
             Self::Cookies => "cookies",
+            Self::Claims => "claims",
         }
     }
 }

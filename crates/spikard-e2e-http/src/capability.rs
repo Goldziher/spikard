@@ -30,6 +30,8 @@ pub enum Capability {
     Authorization,
     BackgroundTasks,
     BodyLimit,
+    /// The handler can read the claims of the verified JSON Web Token.
+    Claims,
     Compression,
     Cors,
     DependencyInjection,
@@ -74,6 +76,7 @@ impl fmt::Display for Capability {
             Self::Authorization => "authorization",
             Self::BackgroundTasks => "background_tasks",
             Self::BodyLimit => "body_limit",
+            Self::Claims => "claims",
             Self::Compression => "compression",
             Self::Cors => "cors",
             Self::DependencyInjection => "dependency_injection",
@@ -148,6 +151,7 @@ pub fn drives(language: &str, capability: Capability) -> bool {
         // The public `App` of the Python binding derives everything from the handler's signature. ~keep
         Capability::RawRequest => language != "python",
         Capability::ValidatedParams => language != "elixir",
+        Capability::Claims => !matches!(language, "elixir" | "kotlin" | "python"),
         Capability::HandlerError => language != "swift",
         Capability::BackgroundTasks
         | Capability::DependencyInjection
@@ -177,6 +181,10 @@ const fn behaviour_needs(behaviour: &Behaviour) -> Option<Capability> {
             from: EchoSource::QueryParams | EchoSource::Headers | EchoSource::Cookies,
             ..
         } => Some(Capability::RawRequest),
+        Behaviour::Echo {
+            from: EchoSource::Claims,
+            ..
+        } => Some(Capability::Claims),
         Behaviour::Raise { .. } => Some(Capability::HandlerError),
         Behaviour::Stream { .. } => Some(Capability::Streaming),
         Behaviour::RecordHook { .. } => Some(Capability::LifecycleHooks),
