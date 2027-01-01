@@ -153,6 +153,7 @@ nav = [
     { "ADR 0046 - Count the C smoke test with the Go and C# suites for the C ABI" = "adr/0046-count-the-c-smoke-test-with-the-go-and-csharp-suites-for-the-c-abi.md" },
     { "ADR 0047 - Link the Go native library dynamically only" = "adr/0047-link-the-go-native-library-dynamically-only.md" },
     { "ADR 0048 - Restate the code references of the pre-1.0 decisions" = "adr/0048-restate-the-code-references-of-the-pre-1-0-decisions.md" },
+    { "ADR 0049 - Serve only the newest MCP protocol revision" = "adr/0049-serve-only-the-newest-mcp-protocol-revision.md" },
   ] },
 
   { "Troubleshooting" = "troubleshooting.md" },

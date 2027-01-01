@@ -7,6 +7,10 @@ before you upgrade: each entry links its section of a
 [migration guide](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/). Internal holds what changes nothing for
 users, such as build, test and generator work. Older releases keep the form they were published in.
 
+A release that changes the [MCP protocol revision](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision)
+has a line for it, under Changed, or under Breaking if a client can break:
+`MCP protocol revision: <old> to <new>. Tool schemas: unchanged, or what changed.`
+
 Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -15,6 +19,9 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 ### Breaking
 
 - Rust: no public function of `spikard`, `spikard-core` or `spikard-http` returns a `String` as its error. `Method::from_str`, route building, schema compilation, the OpenAPI, AsyncAPI and testing helpers, `validate_jsonrpc_method_name` and the closure of `provide_factory` have typed errors. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-types))
+- MCP protocol revision: every revision that `rmcp` knows (`2024-11-05` to `2025-11-25`) to `2026-07-28` only. Tool schemas: unchanged. `spikard mcp` refuses an `initialize` handshake and every earlier revision with error `-32022`, over stdio and HTTP, and HTTP has no sessions. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-protocol-revision))
+- `spikard mcp` over stdio without a project root starts for every client. It asks a client with MCP roots for them during a tool call, and a call from a client without them fails with `no_project_root`; before, such a server did not start. `McpServerError::Workspace` is gone. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-project-root))
+- Rust: no public function of `spikard`, `spikard-core` or `spikard-http` returns a `String` as its error. `Method::from_str`, route building, schema compilation, the OpenAPI, AsyncAPI and testing helpers, `RouterBuilder`, `validate_jsonrpc_method_name` and the closure of `provide_factory` have typed errors. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-types))
 - `spikard generate graphql` names its file after `--target`: `types`, `resolvers` or `schema`. Only `all` and `rbs` still write `graphql_schema`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-file-names))
 - `spikard generate jsonrpc` writes an RFC 9457 problem document with a registered `code` as the `data` of every error that the dispatcher makes, and the `-32602` document lists what failed in `errors`. The generated Rust code needs `tracing` among the dependencies of your crate, and logs a result that cannot be serialized. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#json-rpc-error-data))
 - The Rust code of `spikard generate asyncapi` creates one handler for each connection from its `WebSocketContext` or `SseContext`. `Handlers` has an associated type and a factory for each channel, and a trait for each channel replaces its method. A WebSocket handler gets the `WebSocketSender`, and every SSE client gets all events of its own handler. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#generated-rust-asyncapi-handlers))
@@ -181,6 +188,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- MCP protocol revision 2026-07-28 is pinned: `spikard_http::mcp::PROTOCOL_REVISION` names it. The [stability policy](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision) states how it changes ([#371](https://github.com/Goldziher/spikard/issues/371)).
 - `spikard init --lang ruby` now writes a `Steepfile` that loads the gem's RBS signatures.
 - Rust: `spikard::head` and `spikard::options` build HEAD and OPTIONS routes, like `spikard::get`.
 - C#: `Request` has a public constructor that takes a method, a path and optionally a route, a query, headers, path parameters and a body, so a unit test can call a handler without a server. A constructed request does not parse a form or multipart body ([#462](https://github.com/Goldziher/spikard/issues/462)).

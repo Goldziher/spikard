@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "source_hash": "blake3:8b4dc1e2006585863d522d9aa11c94976716de45897e0436dbd016ddc2352e1a",
+  "source_hash": "blake3:54ce1c1a0bb4b22757ca1bbaa28edde7a153eb4a1e548d7306c08c3582b8fc75",
   "outputs": {
     ".claude-plugin/plugin.json": {
       "content_hash": "blake3:e6ff952cf64dde227c3d49fee42a2a72897c93baae72cc9e5b57ad9b5f7f2390",
@@ -55,7 +55,7 @@
       "mode": "0644"
     },
     ".hermes/package/pyproject.toml": {
-      "content_hash": "blake3:1d3d61699b7aa5d0a4af8759498e5561a03f27affb34b3dcd1739bf3a0c358dd",
+      "content_hash": "blake3:e4e4eeedafe781fc3eff983a6bf2d0f76d45c5ec8da7455972e3e2cd19d7709b",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/__init__.py": {
@@ -63,11 +63,11 @@
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/hermes.py": {
-      "content_hash": "blake3:cf895e6295700e95fd399a37defba7d97eb842d1bc115ee3e44d6283cc0dfa26",
+      "content_hash": "blake3:cf9bef7d5941b97ca9ed8c012ed65fc0eb6baec39d89680c272278c2a5dc59dc",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/plugin.yaml": {
-      "content_hash": "blake3:77567eb8b9e4a331de5650330923d7dbcf8c1c09ab371545ca956ad6f03e7f48",
+      "content_hash": "blake3:a79004a4e7df3c30c74ee81f18b7158d6ce914161d0a11487471b65e4f97ddcf",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/SKILL.md": {
@@ -111,11 +111,11 @@
       "mode": "0644"
     },
     ".hermes/plugins/spikard/hermes.py": {
-      "content_hash": "blake3:cf895e6295700e95fd399a37defba7d97eb842d1bc115ee3e44d6283cc0dfa26",
+      "content_hash": "blake3:cf9bef7d5941b97ca9ed8c012ed65fc0eb6baec39d89680c272278c2a5dc59dc",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/plugin.yaml": {
-      "content_hash": "blake3:77567eb8b9e4a331de5650330923d7dbcf8c1c09ab371545ca956ad6f03e7f48",
+      "content_hash": "blake3:a79004a4e7df3c30c74ee81f18b7158d6ce914161d0a11487471b65e4f97ddcf",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/SKILL.md": {

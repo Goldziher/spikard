@@ -1,6 +1,6 @@
 # AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-# Content-Hash: blake3:cf895e6295700e95fd399a37defba7d97eb842d1bc115ee3e44d6283cc0dfa26
-# Source-Hash: blake3:8b4dc1e2006585863d522d9aa11c94976716de45897e0436dbd016ddc2352e1a
+# Content-Hash: blake3:cf9bef7d5941b97ca9ed8c012ed65fc0eb6baec39d89680c272278c2a5dc59dc
+# Source-Hash: blake3:54ce1c1a0bb4b22757ca1bbaa28edde7a153eb4a1e548d7306c08c3582b8fc75
 # Schema-Version: v1
 
 """Register product skills and a local MCP tool bridge with Hermes."""
@@ -11,14 +11,11 @@ import asyncio
 import json
 import os
 import shutil
-from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import yaml
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
-from mcp.shared.exceptions import McpError
+from mcp import Client, MCPError, StdioServerParameters
 
 if TYPE_CHECKING:
     from hermes_cli.plugins import PluginContext
@@ -80,19 +77,17 @@ async def call_tool(arguments: dict[str, object], **_kwargs: object) -> dict[str
     server = StdioServerParameters(command=command[0], args=[*command[1:], *SERVER_ARGUMENTS], env=os.environ.copy())
     try:
         async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
-            async with (
-                stdio_client(server) as (read, write),
-                ClientSession(read, write, read_timeout_seconds=timedelta(seconds=REQUEST_TIMEOUT_SECONDS)) as session,
-            ):
-                await session.initialize()
+            # The client probes with server/discover. A CLI without it, up to 0.18, gets the initialize handshake.
+            async with Client(server, read_timeout_seconds=REQUEST_TIMEOUT_SECONDS) as client:
                 if tool == DISCOVERY_TOOL:
-                    result = await session.list_tools()
+                    result = await client.list_tools()
                 else:
-                    result = await session.call_tool(tool, parameters)
-                return result.model_dump(mode="json", exclude_none=True)
+                    result = await client.call_tool(tool, parameters)
+                # The wire names, such as inputSchema and isError, are the contract of this tool.
+                return result.model_dump(mode="json", by_alias=True, exclude_none=True)
     except TimeoutError:
         return {"error": f"{CLI_COMMAND} MCP request timed out; prepare models or reduce the workload."}
-    except (McpError, OSError, ExceptionGroup, ValueError) as error:
+    except (MCPError, OSError, ExceptionGroup, ValueError) as error:
         return {"error": f"{CLI_COMMAND} MCP request failed: {error_details(error)}"}
 
 

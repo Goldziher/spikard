@@ -38,6 +38,7 @@ pub mod handler_trait;
 pub mod health;
 pub mod jsonrpc;
 pub mod lifecycle;
+pub mod mcp;
 pub(crate) mod middleware;
 pub mod openapi;
 pub(crate) mod query_parser;

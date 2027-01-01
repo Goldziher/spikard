@@ -9,6 +9,7 @@ mod cases;
 
 use cases::{document, reset, run_cli};
 use serde_json::{Value, json};
+use spikard_http::mcp::PROTOCOL_REVISION;
 use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -141,6 +142,15 @@ struct Request {
     body: Value,
 }
 
+/// The `_meta` of a request that names `revision`.
+fn request_meta(revision: &str) -> Value {
+    json!({
+        "io.modelcontextprotocol/protocolVersion": revision,
+        "io.modelcontextprotocol/clientInfo": { "name": "http-test", "version": "0.0.0" },
+        "io.modelcontextprotocol/clientCapabilities": {}
+    })
+}
+
 impl Request {
     const fn new(body: Value) -> Self {
         Self {
@@ -150,6 +160,24 @@ impl Request {
         }
     }
 
+    /// A request as `revision` has it: the headers repeat what the body says.
+    fn rpc(revision: &str, id: u32, method: &str, mut params: Value) -> Self {
+        params["_meta"] = request_meta(revision);
+        let name = params["name"].as_str().map(str::to_string);
+        let request = Self::new(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+            .header("MCP-Protocol-Version", revision)
+            .header("Mcp-Method", method);
+        match name {
+            Some(name) => request.header("Mcp-Name", &name),
+            None => request,
+        }
+    }
+
+    fn discover() -> Self {
+        Self::rpc(PROTOCOL_REVISION, 1, "server/discover", json!({}))
+    }
+
+    /// The handshake of the earlier revisions.
     fn initialize() -> Self {
         Self::new(json!({
             "jsonrpc": "2.0",
@@ -261,33 +289,30 @@ fn a_client_with_the_token_can_use_the_tools() {
     let (_directory, work) = project();
     let server = HttpServer::start(&work, Some(TOKEN));
 
-    let response = server.send(&Request::initialize().token(TOKEN));
-    assert_eq!(response.result()["serverInfo"]["name"], "spikard-mcp");
-    let session = response.header("mcp-session-id").expect("a session").to_string();
-    let send = |body: Value| {
-        let request = Request::new(body)
-            .token(TOKEN)
-            .header("Mcp-Session-Id", &session)
-            .header("MCP-Protocol-Version", "2025-06-18");
-        server.send(&request)
+    let response = server.send(&Request::discover().token(TOKEN));
+    let discovered = response.result();
+    assert_eq!(
+        discovered["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+        "spikard-mcp"
+    );
+    assert_eq!(discovered["supportedVersions"], json!([PROTOCOL_REVISION]));
+    assert_eq!(response.header("mcp-session-id"), None);
+    let send = |id: u32, method: &str, params: Value| {
+        server.send(&Request::rpc(PROTOCOL_REVISION, id, method, params).token(TOKEN))
     };
 
-    let initialized = send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
-    assert_eq!(initialized.status, 202, "{}", initialized.body);
-
-    let listed = send(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).result();
+    let listed = send(2, "tools/list", json!({})).result();
     let count = listed["tools"].as_array().map(Vec::len);
     assert_eq!(count, Some(spikard_cli::operations::OPERATIONS.len()));
 
-    let called = send(json!({
-        "jsonrpc": "2.0",
-        "id": 3,
-        "method": "tools/call",
-        "params": {
+    let called = send(
+        3,
+        "tools/call",
+        json!({
             "name": "generate_openapi",
             "arguments": { "schema": "openapi.yaml", "language": "python", "out": "code" }
-        }
-    }))
+        }),
+    )
     .result();
     assert_eq!(called["structuredContent"]["files"][0]["action"], "create", "{called}");
     assert!(work.join("code/handlers.py").is_file());
@@ -300,19 +325,51 @@ fn a_client_with_the_token_can_use_the_tools() {
 }
 
 #[test]
+fn only_the_pinned_revision_is_served() {
+    let (_directory, work) = project();
+    let server = HttpServer::start(&work, Some(TOKEN));
+    let refused = |response: &Response, requested: &str| {
+        let error = &response.json()["error"];
+        assert_eq!(error["code"], -32022, "{}", response.body);
+        assert_eq!(error["data"]["requested"], requested, "{}", response.body);
+        assert_eq!(
+            error["data"]["supported"],
+            json!([PROTOCOL_REVISION]),
+            "{}",
+            response.body
+        );
+        assert_eq!(response.header("mcp-session-id"), None);
+    };
+
+    refused(&server.send(&Request::initialize().token(TOKEN)), "2025-06-18");
+    for revision in ["2025-06-18", "2025-11-25", "2099-01-01"] {
+        let response = server.send(&Request::rpc(revision, 1, "tools/list", json!({})).token(TOKEN));
+        assert_eq!(response.status, 400, "{revision}: {}", response.body);
+        refused(&response, revision);
+    }
+
+    // A request that names no revision would otherwise count as one of an earlier revision.
+    let bare = Request::new(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).token(TOKEN);
+    let response = server.send(&bare);
+    assert_eq!(response.status, 400, "{}", response.body);
+    assert_eq!(response.json()["error"]["code"], -32020, "{}", response.body);
+    server.stop();
+}
+
+#[test]
 fn a_request_without_the_token_is_unauthorized() {
     let (_directory, work) = project();
     let server = HttpServer::start(&work, Some(TOKEN));
 
     let wrong = format!("{}x", &TOKEN[..TOKEN.len() - 1]);
     let requests = [
-        Request::initialize(),
-        Request::initialize().token(&wrong),
-        Request::initialize().header("Authorization", &format!("Basic {TOKEN}")),
-        Request::initialize().header("Mcp-Session-Id", "guessed"),
+        Request::discover(),
+        Request::discover().token(&wrong),
+        Request::discover().header("Authorization", &format!("Basic {TOKEN}")),
+        Request::discover().header("Mcp-Session-Id", "guessed"),
         Request {
             path: "/",
-            ..Request::initialize()
+            ..Request::discover()
         },
     ];
     for request in requests {
@@ -329,7 +386,7 @@ fn a_request_without_the_token_is_unauthorized() {
         assert_eq!(response.json()["code"], "unauthorized", "{context}");
     }
 
-    let accepted = server.send(&Request::initialize().token(TOKEN));
+    let accepted = server.send(&Request::discover().token(TOKEN));
     assert_eq!(accepted.status, 200, "{}", accepted.body);
     server.stop();
 }
@@ -346,7 +403,7 @@ fn a_foreign_origin_is_rejected() {
         ("null", 403),
         (own.as_str(), 200),
     ] {
-        let response = server.send(&Request::initialize().token(TOKEN).header("Origin", origin));
+        let response = server.send(&Request::discover().token(TOKEN).header("Origin", origin));
         assert_eq!(response.status, status, "{origin}: {}", response.body);
     }
     server.stop();
@@ -361,10 +418,10 @@ fn a_server_on_another_loopback_address_accepts_its_own_name() {
     assert!(server.address.starts_with("127.0.0.2:"), "{}", server.address);
     let own = format!("http://{}", server.address);
 
-    let accepted = server.send(&Request::initialize().token(TOKEN).header("Origin", &own));
+    let accepted = server.send(&Request::discover().token(TOKEN).header("Origin", &own));
     assert_eq!(accepted.status, 200, "{}", accepted.body);
     let foreign = server.send(
-        &Request::initialize()
+        &Request::discover()
             .token(TOKEN)
             .header("Origin", "https://evil.example"),
     );
@@ -385,8 +442,8 @@ fn a_generated_token_is_shown_once_on_stderr() {
         .to_string();
     assert_eq!(token.len(), 64);
 
-    assert_eq!(server.send(&Request::initialize()).status, 401);
-    assert_eq!(server.send(&Request::initialize().token(&token)).status, 200);
+    assert_eq!(server.send(&Request::discover()).status, 401);
+    assert_eq!(server.send(&Request::discover().token(&token)).status, 200);
 
     let (stdout, log) = server.stop();
     assert_eq!(stdout, "");

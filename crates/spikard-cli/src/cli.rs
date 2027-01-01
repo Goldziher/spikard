@@ -267,11 +267,6 @@ impl CliError {
     pub fn report(&self) -> ErrorReport {
         let code = match self {
             Self::Operation(error) => return error.report(),
-            #[cfg(feature = "mcp")]
-            Self::Serve {
-                source: McpServerError::Workspace(_),
-                ..
-            } => ErrorCode::NoProjectRoot,
             Self::Arguments(_) => ErrorCode::UsageError,
             Self::InvalidSpec(_) => ErrorCode::InvalidInput,
             #[cfg(feature = "mcp")]
@@ -283,9 +278,6 @@ impl CliError {
             _ => ErrorCode::InternalError,
         };
         let hint = match self {
-            _ if code == ErrorCode::NoProjectRoot => {
-                Some("Pass --root <directory>, or create an empty spikard.toml in the root of the project.")
-            }
             Self::Arguments(_) => Some("`spikard <command> --help` lists the arguments."),
             #[cfg(feature = "mcp")]
             Self::NonLoopbackHost(_) => Some("Pass --allow-non-loopback if other machines should reach the server."),

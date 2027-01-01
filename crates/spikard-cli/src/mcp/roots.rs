@@ -1,57 +1,72 @@
 //! The project root that an MCP client names.
+//!
+//! A server of revision 2026-07-28 sends no requests. It answers a tool call with an `InputRequiredResult` that
+//! asks for the roots, and the client repeats the call with them.
 
+use super::contract::ToolError;
+use crate::operations::OperationError;
 use crate::workspace::{Workspace, WorkspaceError};
-use rmcp::RoleServer;
-use rmcp::service::Peer;
-use std::path::PathBuf;
-use std::time::Duration;
-use tokio::sync::Notify;
-
-/// How long a client that supports roots may take to name them.
-const ROOTS_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// Ask the client for its roots and use the first one that is a directory on this machine.
-///
-/// The request goes out after `initialized`, because the protocol allows none before it.
-///
-/// # Errors
-///
-/// Returns an error if the client does not support roots, does not answer or names no usable directory.
-/// There is no fallback to the working directory, which belongs to whatever started the server.
+use rmcp::model::{ClientCapabilities, ErrorData, InputRequest, InputRequests, InputRequiredResult, InputResponses};
 #[allow(
     deprecated,
     reason = "SEP-2577 deprecates roots, and clients still use them to name the project"
 )]
-pub async fn workspace_of_client(peer: &Peer<RoleServer>, initialized: &Notify) -> Result<Workspace, WorkspaceError> {
-    let no_root = || WorkspaceError::NoProjectRoot {
-        start: std::env::current_dir().unwrap_or_default(),
+use rmcp::model::{ListRootsRequest, ListRootsResult};
+use std::path::PathBuf;
+
+/// Key of the request for the roots among the input requests of a result.
+const ROOTS_REQUEST: &str = "roots";
+
+/// What the client told about the project root so far.
+#[derive(Debug)]
+pub enum ClientRoot {
+    /// It named a usable directory.
+    Named(Workspace),
+    /// It has to be asked: this is the result of the call.
+    Ask(InputRequiredResult),
+}
+
+/// Use the first root of the client that is a directory on this machine, or ask for the roots.
+///
+/// # Errors
+///
+/// Returns an error if the client does not support roots or names no usable directory, or if its answer is not a
+/// list of roots. There is no fallback to the working directory, which belongs to whatever started the server.
+#[allow(
+    deprecated,
+    reason = "SEP-2577 deprecates roots, and clients still use them to name the project"
+)]
+pub fn workspace_of_client(
+    responses: Option<&InputResponses>,
+    capabilities: Option<&ClientCapabilities>,
+) -> Result<ClientRoot, ToolError> {
+    let no_root = || {
+        ToolError::from(&OperationError::from(WorkspaceError::NoProjectRoot {
+            start: std::env::current_dir().unwrap_or_default(),
+        }))
     };
-    let supports_roots = peer
-        .peer_info()
-        .is_some_and(|client| client.capabilities.roots.is_some());
-    if !supports_roots {
+    if capabilities.is_none_or(|client| client.roots.is_none()) {
         return Err(no_root());
     }
-
-    let request = async {
-        initialized.notified().await;
-        peer.list_roots().await
+    let Some(response) = responses.and_then(|responses| responses.get(ROOTS_REQUEST)) else {
+        let requests = InputRequests::from([(
+            ROOTS_REQUEST.to_string(),
+            InputRequest::ListRoots(ListRootsRequest::default()),
+        )]);
+        return Ok(ClientRoot::Ask(InputRequiredResult::from_input_requests(requests)));
     };
-    let roots = match tokio::time::timeout(ROOTS_TIMEOUT, request).await {
-        Ok(Ok(result)) => result.roots,
-        Ok(Err(error)) => {
-            tracing::warn!(%error, "the client did not list its roots");
-            return Err(no_root());
-        }
-        Err(_) => {
-            tracing::warn!("the client did not list its roots in time");
-            return Err(no_root());
-        }
-    };
-    roots
+    let listed: ListRootsResult = serde_json::from_value(response.clone()).map_err(|error| {
+        ToolError::Protocol(ErrorData::invalid_params(
+            format!("the input response '{ROOTS_REQUEST}' is not a list of roots: {error}"),
+            None,
+        ))
+    })?;
+    listed
+        .roots
         .iter()
         .filter_map(|root| path_of_file_uri(&root.uri))
         .find_map(|path| Workspace::at(&path).ok())
+        .map(ClientRoot::Named)
         .ok_or_else(no_root)
 }
 
@@ -87,6 +102,48 @@ fn percent_decode(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn with_roots() -> ClientCapabilities {
+        serde_json::from_value(serde_json::json!({ "roots": {} })).expect("capabilities")
+    }
+
+    fn answer(response: serde_json::Value) -> InputResponses {
+        InputResponses::from([(ROOTS_REQUEST.to_string(), response)])
+    }
+
+    #[test]
+    fn a_client_with_roots_is_asked_for_them() {
+        let asked = workspace_of_client(None, Some(&with_roots())).expect("a request");
+
+        let ClientRoot::Ask(result) = asked else {
+            panic!("{asked:?}");
+        };
+        let wire = serde_json::to_value(result).expect("a result");
+        assert_eq!(wire["resultType"], "input_required", "{wire}");
+        assert_eq!(wire["inputRequests"][ROOTS_REQUEST]["method"], "roots/list", "{wire}");
+    }
+
+    #[test]
+    fn an_answer_that_is_no_list_of_roots_is_a_protocol_error() {
+        let responses = answer(serde_json::json!({ "action": "accept" }));
+
+        let error = workspace_of_client(Some(&responses), Some(&with_roots())).expect_err("not a list");
+
+        assert!(
+            matches!(&error, ToolError::Protocol(error) if error.code == rmcp::model::ErrorCode::INVALID_PARAMS),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn a_client_without_roots_is_not_asked() {
+        let error = workspace_of_client(None, Some(&ClientCapabilities::default())).expect_err("no root");
+
+        assert!(
+            matches!(&error, ToolError::Operation(document) if document["error"]["code"] == "no_project_root"),
+            "{error:?}"
+        );
+    }
 
     #[cfg(unix)]
     #[test]
