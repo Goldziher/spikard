@@ -18,6 +18,7 @@ use tokio::sync::watch;
 /// first server that stops.
 #[derive(Clone)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct AppService {
     router: AxumRouter,
     resources: Arc<AppResources>,

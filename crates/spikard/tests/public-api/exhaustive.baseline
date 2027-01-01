@@ -1,0 +1,4 @@
+# Public structs and enums without #[non_exhaustive], which ADR 0027 requires. This list can only shrink.
+# `mise run rust:api:snapshot` removes the entries that no longer apply; it never adds one.
+struct spikard::UploadFile
+struct spikard::upload::UploadFile

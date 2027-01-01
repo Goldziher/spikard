@@ -43,6 +43,7 @@ use std::sync::Arc;
 /// assert_eq!(*value, "postgresql://localhost/mydb");
 /// # });
 /// ```
+#[non_exhaustive]
 pub struct ValueDependency<T: Clone + Send + Sync + 'static> {
     key: String,
     value: Arc<T>,

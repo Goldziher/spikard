@@ -183,6 +183,7 @@ pub struct ToolAnnotations {
 
 /// The tool of one route: its definition and the way back from arguments to a request.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct RouteTool {
     route: String,
     definition: ToolDefinition,

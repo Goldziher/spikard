@@ -8,7 +8,7 @@ auto trait impls. cargo-public-api does not say where a re-export comes from, so
 
 Commands:
 
-  snapshot   build the API and write the snapshots; remove fixed entries from the baseline of foreign paths
+  snapshot   build the API and write the snapshots; remove fixed entries from the baselines
   check      build the API, compare it with the snapshots and apply the rules; --no-build applies only the rules
   semver     compare the crates with the last published release through cargo-semver-checks
 
@@ -19,6 +19,7 @@ Rules on the snapshots:
   doc-hidden         no #[doc(hidden)] outside a `__private` module; read from the source, not from the snapshot
   feature-superset   every default item exists with all features
   untracked-crate    no path from a Spikard crate outside CRATES, because no snapshot shows a change to such an item
+  exhaustive         every public struct and enum is #[non_exhaustive], except the entries in exhaustive.baseline
 
 Only the rules in ENFORCED fail the check; the others print what they find. A baseline can only shrink: a new
 violation fails, and so does an entry that no longer applies. `check --base REF` also fails when the baseline has an
@@ -61,18 +62,40 @@ ALLOWED_CRATES = frozenset(
         "tower_service",
     }
 )
-RULES = ("foreign-path", "string-error", "doc-hidden", "feature-superset", "untracked-crate")
-ENFORCED = frozenset({"foreign-path", "string-error", "feature-superset"})
+RULES = ("foreign-path", "string-error", "doc-hidden", "feature-superset", "untracked-crate", "exhaustive")
+ENFORCED = frozenset({"foreign-path", "string-error", "feature-superset", "exhaustive"})
 
 PUBLIC_API_VERSION = "0.53.0"
 PUBLIC_API_INSTALL = f"cargo install --locked cargo-public-api@{PUBLIC_API_VERSION}"
 UPDATE_COMMAND = "mise run rust:api:snapshot"
 SEMVER_VIOLATION = 100
 
-BASELINE_NAME = "foreign-paths.baseline"
-BASELINE_HEADER = (
-    "# Foreign types in the public API that ADR 0027 does not allow. This list can only shrink.\n"
-    f"# `{UPDATE_COMMAND}` removes the entries that no longer apply; it never adds one.\n"
+
+class Baseline(NamedTuple):
+    """A list of the violations of one rule that existed before the rule. It can only shrink."""
+
+    name: str
+    header: str
+    violation: str
+
+
+def baseline_header(subject: str) -> str:
+    """Return the comment at the top of a baseline."""
+    return (
+        f"# {subject} This list can only shrink.\n"
+        f"# `{UPDATE_COMMAND}` removes the entries that no longer apply; it never adds one.\n"
+    )
+
+
+FOREIGN_PATHS = Baseline(
+    "foreign-paths.baseline",
+    baseline_header("Foreign types in the public API that ADR 0027 does not allow."),
+    "new foreign type in the public API",
+)
+EXHAUSTIVE = Baseline(
+    "exhaustive.baseline",
+    baseline_header("Public structs and enums without #[non_exhaustive], which ADR 0027 requires."),
+    "new public type without #[non_exhaustive]",
 )
 
 ANNOTATIONS = re.compile(r'(?:#\[(?:"[^"]*"|[^\]"])*\]\s+)+')
@@ -270,18 +293,29 @@ def read_snapshots(root: Path, crate: str) -> Snapshots:
     return {name: read_lines(spec_dir(root, crate) / f"{name}.txt") for name in FEATURE_SETS}
 
 
-def baseline_errors(root: Path, crate: str, found: set[str], base: str | None) -> list[str]:
+def exhaustive_entries(snapshots: Snapshots) -> set[str]:
+    """Return one baseline entry for each struct and enum that a later release could not extend."""
+    entries = set()
+    for line in {line for snapshot in snapshots.values() for line in snapshot}:
+        annotations = ANNOTATIONS.match(line)
+        item = line[annotations.end() :] if annotations else line
+        if item.startswith(("pub struct ", "pub enum ")) and "#[non_exhaustive]" not in line.removesuffix(item):
+            entries.add(item_name(item))
+    return entries
+
+
+def baseline_errors(root: Path, crate: str, baseline: Baseline, found: set[str], base: str | None) -> list[str]:
     """Return why the baseline does not match what was found, or grew since the base commit."""
-    path = spec_dir(root, crate) / BASELINE_NAME
+    path = spec_dir(root, crate) / baseline.name
     known = set(read_lines(path))
-    errors = [f"new foreign type in the public API: {entry}" for entry in sorted(found - known)]
+    errors = [f"{baseline.violation}: {entry}" for entry in sorted(found - known)]
     errors += [
-        f"fixed entry still in {BASELINE_NAME}, run `{UPDATE_COMMAND}`: {entry}" for entry in sorted(known - found)
+        f"fixed entry still in {baseline.name}, run `{UPDATE_COMMAND}`: {entry}" for entry in sorted(known - found)
     ]
     if base:
         before = baseline_at(root, base, path)
         if before is not None:
-            errors += [f"{BASELINE_NAME} grew since {base}: {entry}" for entry in sorted(known - before)]
+            errors += [f"{baseline.name} grew since {base}: {entry}" for entry in sorted(known - before)]
     return errors
 
 
@@ -422,15 +456,19 @@ def check_crate(root: Path, crate: str, *, build: bool, base: str | None) -> tup
     if not files:
         errors.append("no source file found")
     findings = {
-        "foreign-path": baseline_errors(root, crate, foreign_entries(current), base),
+        "foreign-path": baseline_errors(root, crate, FOREIGN_PATHS, foreign_entries(current), base),
         "string-error": string_errors(current),
         "doc-hidden": hidden,
         "feature-superset": missing_with_all_features(current),
         "untracked-crate": untracked_items(current),
+        "exhaustive": baseline_errors(root, crate, EXHAUSTIVE, exhaustive_entries(current), base),
     }
     counts = ", ".join(f"{len(current[name])} items with {name} features" for name in FEATURE_SETS)
-    known = len(read_lines(spec_dir(root, crate) / BASELINE_NAME))
-    print(f"{crate}: examined {counts} and {files} source files; {known} known foreign types")
+    foreign, exhaustive = (len(read_lines(spec_dir(root, crate) / b.name)) for b in (FOREIGN_PATHS, EXHAUSTIVE))
+    print(
+        f"{crate}: examined {counts} and {files} source files; "
+        f"{foreign} known foreign types, {exhaustive} known exhaustive types"
+    )
     return findings, errors
 
 
@@ -462,21 +500,23 @@ def print_all(prefix: str, lines: Iterable[str]) -> None:
 
 
 def write_snapshots(root: Path, crate: str, built: Snapshots) -> list[str]:
-    """Write the snapshots and shrink the baseline; return the foreign types that are not in the baseline."""
+    """Write the snapshots and shrink the baselines; return the violations that are not in a baseline."""
     directory = spec_dir(root, crate)
     directory.mkdir(parents=True, exist_ok=True)
     for name in FEATURE_SETS:
         (directory / f"{name}.txt").write_text("\n".join(built[name]) + "\n", encoding="utf-8")
-    baseline = directory / BASELINE_NAME
-    found = foreign_entries(built)
-    # The first snapshot accepts what exists. `check --base` stops a deleted baseline from growing this way. ~keep
-    known = set(read_lines(baseline)) if baseline.is_file() else found
-    baseline.write_text(BASELINE_HEADER + "".join(f"{entry}\n" for entry in sorted(found & known)), encoding="utf-8")
-    return sorted(found - known)
+    added = []
+    for baseline, found in ((FOREIGN_PATHS, foreign_entries(built)), (EXHAUSTIVE, exhaustive_entries(built))):
+        path = directory / baseline.name
+        # The first snapshot accepts what exists. `check --base` stops a deleted baseline from growing this way. ~keep
+        known = set(read_lines(path)) if path.is_file() else found
+        path.write_text(baseline.header + "".join(f"{entry}\n" for entry in sorted(found & known)), encoding="utf-8")
+        added += [f"{baseline.violation}: {entry}" for entry in sorted(found - known)]
+    return added
 
 
 def snapshot(root: Path) -> int:
-    """Build and write the snapshots of every crate; fail when a crate has a new foreign type."""
+    """Build and write the snapshots of every crate; fail when a crate has a new violation."""
     require_public_api()
     added = 0
     for crate in CRATES:
@@ -486,9 +526,9 @@ def snapshot(root: Path) -> int:
         new = write_snapshots(root, crate, built)
         added += len(new)
         print(f"{crate}: wrote {len(built['default'])} default items and {len(built['all'])} items with all features")
-        for entry in new:
-            print(f"::error::{crate}: new foreign type in the public API: {entry}", file=sys.stderr)
-    print(f"wrote {len(CRATES)} crates, {added} new foreign types")
+        for error in new:
+            print(f"::error::{crate}: {error}", file=sys.stderr)
+    print(f"wrote {len(CRATES)} crates, {added} new violations")
     return 1 if added else 0
 
 

@@ -54,6 +54,7 @@ pub type FactoryFn = dyn Fn(&RequestData, &ResolvedDependencies) -> BoxFuture<'s
 ///
 /// assert_eq!(factory.key(), "counter");
 /// ```
+#[non_exhaustive]
 pub struct FactoryDependency {
     key: String,
     factory: Arc<FactoryFn>,
@@ -150,6 +151,7 @@ impl std::fmt::Debug for FactoryDependency {
 ///     .build()
 ///     .unwrap();
 /// ```
+#[non_exhaustive]
 pub struct FactoryDependencyBuilder {
     key: String,
     factory: Option<Arc<FactoryFn>>,
