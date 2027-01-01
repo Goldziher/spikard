@@ -1387,7 +1387,9 @@ mod tests {
         let mut app = App::new();
 
         let error = app
-            .route(builder, |_: RequestContext| async { Ok(HttpResponse::text("unvalidated")) })
+            .route(builder, |_: RequestContext| async {
+                Ok(HttpResponse::text("unvalidated"))
+            })
             .err()
             .expect("the route is not registered");
 
@@ -1450,7 +1452,8 @@ mod tests {
         let meta = get("items")
             .rate_limit(RateLimitConfig::per_second(42).with_burst(7))
             .request_id(true)
-            .into_metadata().expect("metadata");
+            .into_metadata()
+            .expect("metadata");
 
         assert_eq!(meta.rate_limit, Some(RateLimitConfig::per_second(42).with_burst(7)));
         assert_eq!(meta.request_id, Some(RequestIdConfig { enabled: true }));
@@ -1461,7 +1464,8 @@ mod tests {
         let meta = get("items")
             .jwt_auth(JwtConfig::from_secret("s3cr3t").with_algorithm(JwtAlgorithm::Hs512))
             .api_key_auth(ApiKeyConfig::from_keys(["k1"]))
-            .into_metadata().expect("metadata");
+            .into_metadata()
+            .expect("metadata");
 
         let jwt_auth = meta.jwt_auth.expect("jwt_auth is set");
         assert_eq!(jwt_auth.algorithm, JwtAlgorithm::Hs512);
@@ -1490,7 +1494,8 @@ mod tests {
         let meta = get("items")
             .authorization(authorization.clone())
             .lifecycle_hooks(lifecycle_hooks.clone())
-            .into_metadata().expect("metadata");
+            .into_metadata()
+            .expect("metadata");
 
         assert_eq!(meta.authorization, Some(authorization));
         assert_eq!(meta.lifecycle_hooks, Some(lifecycle_hooks));
@@ -1515,7 +1520,10 @@ mod tests {
     #[test]
     fn route_builder_openrpc_spec_accepts_literal_document() {
         let spec = json!({ "name": "user.create", "params": [] });
-        let meta = post("items").openrpc_spec(spec.clone()).into_metadata().expect("metadata");
+        let meta = post("items")
+            .openrpc_spec(spec.clone())
+            .into_metadata()
+            .expect("metadata");
         assert_eq!(meta.openrpc_spec, Some(spec));
     }
 

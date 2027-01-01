@@ -19,8 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, SchemaValidator,
-    ServerConfig,
+    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, SchemaValidator, ServerConfig,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
