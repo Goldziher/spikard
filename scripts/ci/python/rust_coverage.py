@@ -148,7 +148,10 @@ def main(argv: list[str]) -> int:
         print(f"::error::{rust_tests.INSTALL}", file=sys.stderr)
         return 1
     selection = ["--locked", "--tests", *packages, "--features", ",".join(FEATURES)]
-    report_to = ["--lcov", "--output-path", str(output)]
+    # In CI one profile file of the several that a test run leaves has a corrupt header, and by default cargo llvm-cov ~keep
+    # then writes no report. With `all`, llvm-profdata warns about each file it skips, and the checks below still fail ~keep
+    # on a core crate or a feature without a covered line. ~keep
+    report_to = ["--failure-mode", "all", "--lcov", "--output-path", str(output)]
     status = rust_tests.run(["cargo", "llvm-cov", "nextest", "--no-fail-fast", *selection, *report_to])
     # `--no-report` keeps the instrumented build, so the list compiles nothing again. ~keep
     status = status or rust_tests.check("Core crates", ["cargo", "llvm-cov", "test", "--no-report", *selection])
