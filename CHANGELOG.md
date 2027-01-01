@@ -432,6 +432,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Internal
 
+- The mutation check reports a suite in which no test passes as one that did not build or start, instead of blaming each category. `CONTRIBUTING.md` describes the check and its proof run. ([#221](https://github.com/Goldziher/spikard/issues/221))
 - `spikard-core`, `spikard-http` and `spikard` warn on a public item without documentation, and the Rust doc examples of `spikard-core` and `spikard-http` that were fenced `ignore` are now compiled. Examples of items that no other crate can reach are removed. ([#178](https://github.com/Goldziher/spikard/issues/178))
 - The C# e2e fixture server implements the `IAsyncLifetime` of xUnit v3, which returns `ValueTask`. The suite did not compile.
 - A pull request fails when a registry has no package with the name that `spikard init` writes as a dependency. The exact version is checked after a release. ([#469](https://github.com/Goldziher/spikard/issues/469))
