@@ -363,12 +363,12 @@ sealed class AppError with _$AppError {
   const factory AppError.decode({required String field0}) = AppError_Decode;
 }
 
-/// AsyncAPI HTTP endpoint configuration
+/// `AsyncAPI` HTTP endpoint configuration
 class AsyncApiConfig {
   /// Serve GET /asyncapi.json (default: false)
   final bool enabled;
 
-  /// Pre-registered AsyncAPI spec to serve from GET /asyncapi.json
+  /// Pre-registered `AsyncAPI` spec to serve from GET /asyncapi.json
   final String? spec;
 
   /// Also serve POST /asyncapi/parse and POST /asyncapi/validate (default: false)
@@ -1359,9 +1359,9 @@ class MultipartConfig {
           maxFilenameLength == other.maxFilenameLength;
 }
 
-/// OpenAPI configuration
+/// `OpenAPI` configuration
 class OpenApiConfig {
-  /// Enable OpenAPI generation (default: false for zero overhead)
+  /// Enable `OpenAPI` generation (default: false for zero overhead)
   final bool enabled;
 
   /// API title
@@ -1379,7 +1379,7 @@ class OpenApiConfig {
   /// Path to serve Redoc (default: "/redoc")
   final String redocPath;
 
-  /// Path to serve OpenAPI JSON spec (default: "/openapi.json")
+  /// Path to serve `OpenAPI` JSON spec (default: "/openapi.json")
   final String openapiJsonPath;
 
   /// Contact information
@@ -1480,7 +1480,7 @@ class ParseResult {
           messages == other.messages;
 }
 
-/// A single channel extracted from an AsyncAPI spec
+/// A single channel extracted from an `AsyncAPI` spec
 class ParsedChannel {
   /// Channel key from the spec (e.g. "chat/messages")
   final String name;
@@ -1538,7 +1538,7 @@ class ParsedMessage {
           schema == other.schema;
 }
 
-/// A single operation extracted from an AsyncAPI spec
+/// A single operation extracted from an `AsyncAPI` spec
 class ParsedOperation {
   /// Operation name
   final String name;
@@ -2189,10 +2189,10 @@ class ServerConfig {
   /// Stop the server on SIGINT and SIGTERM (default: true). Turn it off when the application handles signals itself
   final bool handleSignals;
 
-  /// AsyncAPI HTTP endpoint configuration
+  /// `AsyncAPI` HTTP endpoint configuration
   final AsyncApiConfig? asyncapi;
 
-  /// OpenAPI documentation configuration
+  /// `OpenAPI` documentation configuration
   final OpenApiConfig? openapi;
 
   /// JSON-RPC configuration
