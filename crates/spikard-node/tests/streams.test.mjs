@@ -218,3 +218,17 @@ test("a path without a route does not upgrade", async () => {
   await serve(new App());
   await assert.rejects(client.websocket("/echo"));
 });
+
+test("the client sends requests and gets problem responses", async () => {
+  const app = new App();
+  app.get("/greeting", async () => ({ message: "hello" }));
+  const running = await serve(app);
+
+  const found = await running.get("/greeting");
+  const missing = await running.get("/missing");
+
+  assert.equal(found.status, 200);
+  assert.deepEqual(await found.json(), { message: "hello" });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get("content-type"), "application/problem+json");
+});

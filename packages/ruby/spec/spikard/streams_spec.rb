@@ -180,4 +180,18 @@ RSpec.describe "The stream routes of Spikard::App" do
       expect(supervisors.map(&:alive?)).to(eq([false]))
     end
   end
+
+  it "sends requests and gets problem responses from the test client" do
+    app = Spikard::App.new
+    app.get("/greeting") { {message: "hello"} }
+
+    Spikard::TestClient.from_app(app) do |client|
+      found = client.get("/greeting")
+      missing = client.get("/missing")
+
+      expect([found.status, found.json]).to eq([200, {"message" => "hello"}])
+      expect(missing.status).to eq(404)
+      expect(missing.headers["content-type"]).to eq("application/problem+json")
+    end
+  end
 end

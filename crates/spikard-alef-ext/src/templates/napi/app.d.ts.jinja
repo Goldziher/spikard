@@ -201,12 +201,28 @@ export interface TestEventStream extends AsyncIterableIterator<SseEvent> {
   close(): Promise<void>;
 }
 
+/** What a request of a `TestClient` sends. */
+export interface TestRequestOptions {
+  headers?: Record<string, string>;
+  json?: unknown;
+  body?: string | Uint8Array;
+}
+
 /** A server of an application on a free local port, and connections to it. */
 export declare class TestClient {
   private constructor();
   /** Start the server of `app`. An application can be served once. */
   static fromApp(app: App): Promise<TestClient>;
   readonly baseUrl: string;
+  /** Send one HTTP request. An error status is a response, not an exception. */
+  request(method: string, path: string, options?: TestRequestOptions): Promise<Response>;
+  get(path: string, options?: TestRequestOptions): Promise<Response>;
+  head(path: string, options?: TestRequestOptions): Promise<Response>;
+  options(path: string, options?: TestRequestOptions): Promise<Response>;
+  post(path: string, options?: TestRequestOptions): Promise<Response>;
+  put(path: string, options?: TestRequestOptions): Promise<Response>;
+  patch(path: string, options?: TestRequestOptions): Promise<Response>;
+  delete(path: string, options?: TestRequestOptions): Promise<Response>;
   websocket(path: string, headers?: Record<string, string>): Promise<TestWebSocket>;
   sse(path: string, headers?: Record<string, string>): TestEventStream;
   /** Close the connections and stop the server. */

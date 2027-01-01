@@ -1,8 +1,40 @@
 # Testing
 
-The Rust crate ships an in-process test client for HTTP, WebSocket and SSE routes. The `TestClient` that
-Python and TypeScript export cannot be created from an `App`, and the PHP and Ruby `App` classes have no in-process
-HTTP client. In those languages, start the application and send it requests with any HTTP client.
+The Rust crate ships an in-process test client for HTTP, WebSocket and SSE routes. In Python, TypeScript and Ruby,
+`TestClient.from_app` (`TestClient.fromApp`) serves the application on a free local port of the test process, and
+requests go through the same pipeline as any other. PHP and Elixir have no test client yet: start the application and
+send it requests with any HTTP client.
+
+The client has `get`, `head`, `options`, `post`, `put`, `patch`, `delete` and `request`, next to `websocket` and `sse`.
+An error status is a response with an `application/problem+json` body, not an exception. An application can be served
+once.
+
+=== "Python"
+
+    ```python
+    with TestClient.from_app(app) as client:
+        response = client.post("/items", json={"name": "pen"})
+        assert response.status_code == 201
+        assert response.json() == {"name": "pen"}
+    ```
+
+=== "TypeScript"
+
+    ```typescript
+    const client = await TestClient.fromApp(app);
+    const response = await client.post("/items", { json: { name: "pen" } });
+    expect(await response.json()).toEqual({ name: "pen" });
+    await client.close();
+    ```
+
+=== "Ruby"
+
+    ```ruby
+    Spikard::TestClient.from_app(app) do |client|
+      response = client.post('/items', json: { name: 'pen' })
+      expect(response.json).to eq({ 'name' => 'pen' })
+    end
+    ```
 
 ## Quick Start
 
