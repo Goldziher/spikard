@@ -1,5 +1,3 @@
-#![allow(clippy::pedantic, clippy::nursery)]
-#![cfg_attr(test, allow(clippy::all))]
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 //! Spikard HTTP Server
 //!
@@ -21,6 +19,8 @@
 //! The server, health, telemetry, SSE, WebSocket and background task modules are left out only when the
 //! target is `wasm32`.
 
+#![warn(missing_docs)]
+
 pub mod asyncapi;
 pub mod auth;
 #[cfg(not(target_arch = "wasm32"))]
@@ -38,6 +38,7 @@ pub mod handler_trait;
 pub mod health;
 pub mod jsonrpc;
 pub mod lifecycle;
+pub mod mcp;
 pub(crate) mod middleware;
 pub mod openapi;
 pub(crate) mod query_parser;
@@ -132,5 +133,5 @@ pub use websocket::{
     WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute, WebSocketSendError, WebSocketSender,
 };
 
-/// Reexport from spikard_core for convenience
+/// Reexport from `spikard_core` for convenience
 pub use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;

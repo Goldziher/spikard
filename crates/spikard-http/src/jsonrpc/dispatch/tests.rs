@@ -146,7 +146,7 @@ fn build(routes: Vec<Route>) -> Result<JsonRpcDispatcher, BuildError> {
     dispatcher(runtimes, &JsonRpcConfig::default(), policy())
 }
 
-fn call(name: &str, params: Value, id: u16) -> Value {
+fn call(name: &str, params: &Value, id: u16) -> Value {
     json!({"jsonrpc": "2.0", "method": name, "params": params, "id": id})
 }
 
@@ -205,6 +205,7 @@ fn duplicate_method_is_a_build_error() {
 }
 
 #[test]
+#[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 fn a_method_that_no_call_can_reach_is_a_build_error() {
     for (path, name, text) in [
         ("/a", "", "empty"),
@@ -322,7 +323,7 @@ async fn params_that_are_not_an_array_or_an_object_are_an_invalid_request() {
     let dispatcher = setup.build();
 
     for params in [json!(5), json!("text"), json!(true)] {
-        let body = call("pay", params, 7);
+        let body = call("pay", &params, 7);
         let single = answer(&dispatcher, &RequestData::default(), &body).await;
         let batch = answer(&dispatcher, &RequestData::default(), &json!([body])).await;
 
@@ -356,7 +357,7 @@ async fn a_notification_gets_no_answer_even_if_it_fails() {
     }
     assert_eq!(calls.load(Ordering::SeqCst), 4);
 
-    let mixed = json!([notify("pay", json!([1])), call("pay", json!([2]), 2)]);
+    let mixed = json!([notify("pay", json!([1])), call("pay", &json!([2]), 2)]);
     let answers = answer(&dispatcher, &carrier, &mixed).await;
     assert_eq!(answers, json!([{"jsonrpc": "2.0", "result": [2], "id": 2}]));
 }
@@ -386,7 +387,7 @@ async fn a_body_that_is_not_json_is_a_parse_error() {
 
 #[tokio::test]
 async fn a_batch_that_is_refused_as_a_whole_gets_one_error() {
-    let batch_of = |size: u16| Value::from((0..size).map(|id| call("pay", json!({}), id)).collect::<Vec<_>>());
+    let batch_of = |size: u16| Value::from((0..size).map(|id| call("pay", &json!({}), id)).collect::<Vec<_>>());
     let limited = JsonRpcConfig {
         max_batch_size: 2,
         ..JsonRpcConfig::default()
@@ -428,7 +429,7 @@ async fn a_batch_that_is_refused_as_a_whole_gets_one_error() {
 
 #[tokio::test]
 async fn mixed_batch_reports_per_item() {
-    let body = json!([1, call("pay", json!([1]), 1), {"jsonrpc": "1.0", "method": "pay", "id": 2}]);
+    let body = json!([1, call("pay", &json!([1]), 1), {"jsonrpc": "1.0", "method": "pay", "id": 2}]);
 
     let answers = answer(&Setup::default().build(), &RequestData::default(), &body).await;
 
@@ -450,7 +451,7 @@ async fn an_unknown_method_needs_the_credentials_of_the_server() {
         ..Setup::default()
     };
     let dispatcher = setup.build();
-    let unknown = call("rpc.discover", json!({}), 1);
+    let unknown = call("rpc.discover", &json!({}), 1);
 
     let refused = answer(&dispatcher, &RequestData::default(), &unknown).await;
     let accepted = answer(&dispatcher, &with_key(), &json!([unknown])).await;
@@ -472,7 +473,7 @@ async fn public_rpc_endpoint_does_not_expose_protected_method() {
     };
     let calls = Arc::clone(&setup.handler.calls);
     let dispatcher = setup.build();
-    let pay = call("pay", json!({"amount": 1}), 1);
+    let pay = call("pay", &json!({"amount": 1}), 1);
 
     let single = answer(&dispatcher, &RequestData::default(), &pay).await;
     let batch = answer(&dispatcher, &RequestData::default(), &json!([pay, pay])).await;
@@ -516,7 +517,7 @@ async fn the_token_and_the_roles_of_the_route_are_checked_for_each_call() {
             .insert(AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
         carrier
     };
-    let pay = call("pay", json!({"amount": 1}), 1);
+    let pay = call("pay", &json!({"amount": 1}), 1);
     let batch = json!([pay, pay]);
 
     for (carrier, code, problem_code) in [
@@ -563,7 +564,7 @@ async fn the_parameter_schema_of_the_route_does_not_apply_to_a_call() {
     let answer = answer(
         &setup.build(),
         &RequestData::default(),
-        &call("pay", json!({"amount": 1}), 1),
+        &call("pay", &json!({"amount": 1}), 1),
     )
     .await;
 
@@ -592,10 +593,10 @@ async fn the_schema_checks_the_params() {
         };
         let calls = Arc::clone(&setup.handler.calls);
         let body = json!([
-            call("pay", json!({}), 1),
-            call("pay", json!([1]), 2),
+            call("pay", &json!({}), 1),
+            call("pay", &json!([1]), 2),
             {"jsonrpc": "2.0", "method": "pay", "id": 3},
-            call("pay", json!({"amount": 1}), 4)
+            call("pay", &json!({"amount": 1}), 4)
         ]);
 
         let answers = answer(&setup.build(), &RequestData::default(), &body).await;
@@ -619,10 +620,10 @@ async fn internal_error_has_no_exception_text() {
         .request_id("req-1")
         .build();
     let body = json!([
-        call("pay", json!({"do": "panic"}), 1),
-        call("pay", json!({"do": "fail"}), 2),
-        call("pay", json!({"do": "stream"}), 3),
-        call("pay", json!({"amount": 1}), 4)
+        call("pay", &json!({"do": "panic"}), 1),
+        call("pay", &json!({"do": "fail"}), 2),
+        call("pay", &json!({"do": "stream"}), 3),
+        call("pay", &json!({"amount": 1}), 4)
     ]);
 
     let answers = answer(&Setup::default().build(), &carrier, &body).await;
@@ -643,9 +644,9 @@ async fn internal_error_has_no_exception_text() {
 #[tokio::test]
 async fn the_body_of_an_answer_becomes_the_result() {
     let body = json!([
-        call("pay", json!({"do": "text"}), 1),
-        call("pay", json!({"do": "nothing"}), 2),
-        call("pay", json!({"do": "binary"}), 3),
+        call("pay", &json!({"do": "text"}), 1),
+        call("pay", &json!({"do": "nothing"}), 2),
+        call("pay", &json!({"do": "binary"}), 3),
         {"jsonrpc": "2.0", "method": "pay", "id": 4}
     ]);
 
@@ -663,9 +664,9 @@ async fn a_call_is_a_request_to_its_route_with_the_context_of_the_carrier() {
     let mut carrier = RequestData::builder(Method::POST, Uri::from_static("/rpc?page=2"))
         .query(
             json!({"page": 2}),
-            [("page".to_string(), vec!["2".to_string()])].into_iter().collect(),
+            std::iter::once(("page".to_string(), vec!["2".to_string()])).collect(),
         )
-        .cookies([("session".to_string(), "s1".to_string())].into_iter().collect())
+        .cookies(std::iter::once(("session".to_string(), "s1".to_string())).collect())
         .request_id("req-1")
         .build();
     carrier
@@ -675,7 +676,7 @@ async fn a_call_is_a_request_to_its_route_with_the_context_of_the_carrier() {
     let answer = answer(
         &Setup::default().build(),
         &carrier,
-        &call("pay", json!({"do": "describe"}), 1),
+        &call("pay", &json!({"do": "describe"}), 1),
     )
     .await;
 
@@ -698,7 +699,7 @@ async fn the_calls_of_a_batch_overlap_and_keep_their_order() {
     let setup = Setup::default();
     let most_running = Arc::clone(&setup.handler.most_running);
     let calls: Vec<_> = (0..20)
-        .map(|id| call("pay", json!({"do": "sleep", "ms": 100 - id}), id))
+        .map(|id| call("pay", &json!({"do": "sleep", "ms": 100 - id}), id))
         .collect();
 
     let answers = answer(&setup.build(), &RequestData::default(), &Value::from(calls)).await;
@@ -725,10 +726,10 @@ async fn the_status_of_an_answer_decides_between_result_and_error() {
     let respond = request_hook("answer", |request| async move {
         let status = request.json().ok().and_then(|params| params["status"].as_u64());
         let status = status.map(|status| StatusCode::from_u16(status.try_into().unwrap()).unwrap());
-        Ok(match status {
-            Some(status) => HookOutcome::Respond(HttpResponse::json(json!("the answer")).with_status(status)),
-            None => HookOutcome::Continue(request),
-        })
+        Ok(status.map_or_else(
+            || HookOutcome::Continue(request),
+            |status| HookOutcome::Respond(HttpResponse::json(json!("the answer")).with_status(status)),
+        ))
     });
     let hooks = LifecycleHooks::builder()
         .pre_handler(respond)
@@ -741,7 +742,7 @@ async fn the_status_of_an_answer_decides_between_result_and_error() {
         ..Setup::default()
     };
     let calls = Arc::clone(&setup.handler.calls);
-    let pay = |status: u16| call("pay", json!({"status": status}), status);
+    let pay = |status: u16| call("pay", &json!({"status": status}), status);
     let batch = json!([pay(202), pay(400), pay(401), pay(403), pay(404), pay(409), pay(503)]);
 
     let answers = answer(&setup.build(), &RequestData::default(), &batch).await;
@@ -786,12 +787,12 @@ async fn the_error_hooks_run_for_each_call_that_fails() {
         ..Setup::default()
     };
     let dispatcher = setup.build();
-    let invalid = call("pay", json!({}), 1);
+    let invalid = call("pay", &json!({}), 1);
 
     answer(&dispatcher, &RequestData::default(), &invalid).await;
     answer(&dispatcher, &with_key(), &invalid).await;
     let limited = answer(&dispatcher, &with_key(), &invalid).await;
-    answer(&dispatcher, &with_key(), &call("unknown", json!({}), 1)).await;
+    answer(&dispatcher, &with_key(), &call("unknown", &json!({}), 1)).await;
 
     let problem = assert_error(&limited, error_codes::RATE_LIMITED, ProblemCode::RateLimited);
     assert!(
@@ -823,7 +824,7 @@ async fn a_panic_in_an_error_hook_does_not_end_the_batch() {
         },
         ..Setup::default()
     };
-    let batch = json!([call("pay", json!({"do": "fail"}), 1), call("pay", json!([2]), 2)]);
+    let batch = json!([call("pay", &json!({"do": "fail"}), 1), call("pay", &json!([2]), 2)]);
 
     let answers = answer(&setup.build(), &RequestData::default(), &batch).await;
 
@@ -851,7 +852,7 @@ async fn the_rate_limit_of_the_route_counts_each_item_of_a_batch() {
         ..Setup::default()
     };
     let calls = Arc::clone(&setup.handler.calls);
-    let batch = json!([call("pay", json!([1]), 1), call("pay", json!([2]), 2)]);
+    let batch = json!([call("pay", &json!([1]), 1), call("pay", &json!([2]), 2)]);
 
     let answers = answer(&setup.build(), &RequestData::default(), &batch).await;
 
@@ -867,7 +868,7 @@ async fn a_failure_of_the_server_is_reported_to_the_carrier() {
         let report = FailureReport::default();
         carrier.extensions_mut().insert(report.clone());
 
-        answer(&Setup::default().build(), &carrier, &call("pay", params, 1)).await;
+        answer(&Setup::default().build(), &carrier, &call("pay", &params, 1)).await;
 
         assert_eq!(format!("{report:?}").contains("true"), reported, "{report:?}");
     }

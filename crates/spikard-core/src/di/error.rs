@@ -7,7 +7,7 @@
 ///
 /// # Examples
 ///
-/// ```ignore
+/// ```
 /// use spikard_core::di::DependencyError;
 ///
 /// let error = DependencyError::NotFound {
@@ -23,13 +23,13 @@ pub enum DependencyError {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::DependencyError;
     ///
     /// let error = DependencyError::CircularDependency {
     ///     cycle: vec!["A".to_string(), "B".to_string(), "A".to_string()],
     /// };
-    /// println!("{}", error); // "Circular dependency detected: ["A", "B", "A"]"
+    /// assert_eq!(error.to_string(), r#"Circular dependency detected: ["A", "B", "A"]"#);
     /// ```
     #[error("Circular dependency detected: {cycle:?}")]
     CircularDependency {
@@ -41,7 +41,7 @@ pub enum DependencyError {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::DependencyError;
     ///
     /// let error = DependencyError::NotFound {
@@ -61,13 +61,13 @@ pub enum DependencyError {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::DependencyError;
     ///
     /// let error = DependencyError::TypeMismatch {
     ///     key: "config".to_string(),
     /// };
-    /// println!("{}", error); // "Type mismatch for dependency: config"
+    /// assert_eq!(error.to_string(), "Type mismatch for dependency: config");
     /// ```
     #[error("Type mismatch for dependency: {key}")]
     TypeMismatch {
@@ -82,7 +82,7 @@ pub enum DependencyError {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::DependencyError;
     ///
     /// let error = DependencyError::ResolutionFailed {
@@ -102,13 +102,13 @@ pub enum DependencyError {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```
     /// use spikard_core::di::DependencyError;
     ///
     /// let error = DependencyError::DuplicateKey {
     ///     key: "logger".to_string(),
     /// };
-    /// println!("{}", error); // "Duplicate dependency key: logger"
+    /// assert_eq!(error.to_string(), "Duplicate dependency key: logger");
     /// ```
     #[error("Duplicate dependency key: {key}")]
     DuplicateKey {

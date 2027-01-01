@@ -123,6 +123,10 @@ impl JwksCache {
     }
 
     /// Find the key that the header of a token names.
+    #[allow(
+        clippy::significant_drop_tightening,
+        reason = "the lock stays held until the fetch task owns it"
+    )]
     pub(super) async fn key_for(&self, token: &str) -> Result<Arc<DecodingKey>, JwtRejection> {
         let header = decode_header(token).map_err(|error| JwtRejection::from(error.kind()))?;
         // ~keep Before the lookup, so that a token the server cannot accept does not cause a fetch.

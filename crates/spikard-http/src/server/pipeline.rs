@@ -37,7 +37,7 @@ use tracing::{Instrument, Span, info_span};
 
 /// Everything that steps 10 to 13 need for one route. Built once, with the router.
 #[derive(Clone)]
-pub(crate) struct RouteRuntime {
+pub struct RouteRuntime {
     pub(crate) route: Route,
     /// The path without type hints, for `RequestData::route`
     pub(crate) template: Arc<str>,
@@ -91,7 +91,7 @@ impl RouteRuntime {
     }
 
     /// Whether a body that is declared as JSON is parsed before the hooks and the handler run.
-    pub(super) fn parses_json(&self) -> bool {
+    pub(super) const fn parses_json(&self) -> bool {
         self.route.expects_json_body
             || self.route.request_validator.is_some()
             || (self.capabilities.parsed_body && self.capabilities.static_response.is_none())
@@ -103,7 +103,7 @@ impl RouteRuntime {
 /// Takes the `RequestData` that step 7 put in the extensions, reads the body with
 /// [`body_step::read`], calls [`execute`] and renders the result. An error keeps its
 /// `FailureInfo`, for the boundary in step 7. [`ResponseHooksRan`] marks a response of the `on_response` hooks.
-pub(crate) async fn serve(runtime: Arc<RouteRuntime>, request: Request) -> Response {
+pub async fn serve(runtime: Arc<RouteRuntime>, request: Request) -> Response {
     match answer(&runtime, request).await {
         Ok(response) => {
             let mut response = into_axum(response);
@@ -161,7 +161,7 @@ fn observe_stream(response: HttpResponse, extensions: &Extensions, route: &str) 
 }
 
 /// The span of a stream of server-sent events. Its end is recorded with [`EventsEnd::record`].
-pub(crate) fn sse_connection_span(id: ConnectionId) -> Span {
+pub fn sse_connection_span(id: ConnectionId) -> Span {
     info_span!(
         names::SSE_CONNECTION_SPAN.name,
         { names::CONNECTION_ID.name } = %id,
@@ -172,7 +172,7 @@ pub(crate) fn sse_connection_span(id: ConnectionId) -> Span {
 
 /// Why a stream of server-sent events ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum EventsEnd {
+pub enum EventsEnd {
     /// The producer had no more events
     Completed,
     /// The producer failed or panicked
@@ -229,11 +229,10 @@ impl<T> Stream for ObservedStream<T> {
         let this = self.get_mut();
         let polled = this.span.in_scope(|| this.items.as_mut().poll_next(context));
         match &polled {
-            Poll::Pending => {}
             Poll::Ready(Some(Ok(_))) => this.sent += 1,
             Poll::Ready(Some(Err(_))) => this.end = EventsEnd::HandlerFailed,
             Poll::Ready(None) if this.end == EventsEnd::Dropped => this.end = EventsEnd::Completed,
-            Poll::Ready(None) => {}
+            Poll::Pending | Poll::Ready(None) => {}
         }
         polled
     }
@@ -264,7 +263,7 @@ impl<T> Drop for ObservedStream<T> {
 /// # Errors
 ///
 /// Returns the failure of the step. The `on_response` hooks do not run for it.
-pub(crate) async fn execute(runtime: &RouteRuntime, mut request: RequestData) -> Result<HttpResponse, Error> {
+pub async fn execute(runtime: &RouteRuntime, mut request: RequestData) -> Result<HttpResponse, Error> {
     let hooks = runtime.policy.hooks.as_ref();
     request.set_route(Arc::clone(&runtime.template));
 
@@ -326,7 +325,7 @@ async fn run_phase(
 }
 
 /// Run the `on_response` hooks in their span, if there are any.
-pub(crate) async fn run_on_response(
+pub async fn run_on_response(
     hooks: &[Arc<dyn ResponseHook>],
     response: HttpResponse,
     request: &RequestData,
@@ -340,7 +339,7 @@ pub(crate) async fn run_on_response(
 }
 
 /// The span around the hooks of one phase. The caller opens it only when the phase has a hook.
-pub(crate) fn hook_span(phase: LifecycleHookPhase) -> Span {
+pub fn hook_span(phase: LifecycleHookPhase) -> Span {
     let phase = match phase {
         LifecycleHookPhase::OnRequest => "on_request",
         LifecycleHookPhase::PreValidation => "pre_validation",
@@ -518,7 +517,7 @@ async fn call_handler(runtime: &RouteRuntime, mut request: RequestData) -> Handl
 /// # Errors
 ///
 /// Returns [`Error::RateLimited`], [`Error::Unauthorized`] or [`Error::Forbidden`].
-pub(crate) async fn admit(policy: &RoutePolicy, request: &mut RequestData) -> Result<(), Error> {
+pub async fn admit(policy: &RoutePolicy, request: &mut RequestData) -> Result<(), Error> {
     rate_limit::check_call(policy, request.extensions())?;
 
     match auth::authenticate(policy, request.headers(), request.uri()).await? {
@@ -531,7 +530,7 @@ pub(crate) async fn admit(policy: &RoutePolicy, request: &mut RequestData) -> Re
 
 /// Routes for the tests of the inner steps.
 #[cfg(test)]
-pub(crate) mod testing {
+pub mod testing {
     use super::*;
     use crate::server::route_table::RouteFamily;
     use serde_json::json;
@@ -539,7 +538,7 @@ pub(crate) mod testing {
     use std::pin::Pin;
 
     /// A policy without any setting.
-    pub(crate) fn policy() -> RoutePolicy {
+    pub fn policy() -> RoutePolicy {
         RoutePolicy {
             family: RouteFamily::User,
             public: false,
@@ -559,11 +558,11 @@ pub(crate) mod testing {
         }
     }
 
-    pub(crate) fn runtime(route: Route, handler: Arc<dyn Handler>) -> RouteRuntime {
+    pub fn runtime(route: Route, handler: Arc<dyn Handler>) -> RouteRuntime {
         runtime_with(route, handler, policy(), StepProbe::default())
     }
 
-    pub(crate) fn runtime_with(
+    pub fn runtime_with(
         route: Route,
         handler: Arc<dyn Handler>,
         policy: RoutePolicy,
@@ -581,7 +580,7 @@ pub(crate) mod testing {
 
     /// Answers with what it receives.
     #[derive(Default)]
-    pub(crate) struct Echo {
+    pub struct Echo {
         pub(crate) capabilities: HandlerCapabilities,
     }
 
@@ -866,6 +865,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
     async fn the_handler_gets_the_parameters_and_the_template_of_the_route() {
         let schema = json!({
             "type": "object",

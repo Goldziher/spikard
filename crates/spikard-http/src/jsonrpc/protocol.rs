@@ -21,7 +21,7 @@ const MAX_METHOD_NAME_LENGTH: usize = 255;
 
 /// Validates a JSON-RPC method name for security and correctness
 ///
-/// This function prevents DoS attacks through method name validation by enforcing:
+/// This function prevents `DoS` attacks through method name validation by enforcing:
 /// - Maximum length of 255 characters to prevent resource exhaustion
 /// - Only allowed characters: alphanumeric (a-z, A-Z, 0-9), dot (.), underscore (_), hyphen (-)
 /// - No control characters (0x00-0x1F, 0x7F) to prevent injection attacks
@@ -36,24 +36,9 @@ const MAX_METHOD_NAME_LENGTH: usize = 255;
 /// * `Ok(())` - If the method name is valid
 /// * `Err(String)` - If the method name is invalid with a descriptive error message
 ///
-/// # Example
+/// # Errors
 ///
-/// ```ignore
-/// use spikard_http::jsonrpc::validate_method_name;
-///
-/// // Valid method names
-/// assert!(validate_method_name("user.getById").is_ok());
-/// assert!(validate_method_name("calculate_sum").is_ok());
-/// assert!(validate_method_name("api-v1-handler").is_ok());
-/// assert!(validate_method_name("rpc1").is_ok());
-///
-/// // Invalid method names
-/// assert!(validate_method_name("").is_err());  // Empty
-/// assert!(validate_method_name(" method").is_err());  // Leading whitespace
-/// assert!(validate_method_name("method ").is_err());  // Trailing whitespace
-/// assert!(validate_method_name("method\x00name").is_err());  // Control character
-/// assert!(validate_method_name("a".repeat(256)).is_err());  // Too long
-/// ```
+/// Returns a message that says why the name is not valid.
 pub fn validate_method_name(method_name: &str) -> Result<(), String> {
     if method_name.is_empty() {
         return Err("Method name cannot be empty".to_string());
@@ -73,21 +58,19 @@ pub fn validate_method_name(method_name: &str) -> Result<(), String> {
 
     for ch in method_name.chars() {
         match ch {
-            'a'..='z' | 'A'..='Z' | '0'..='9' => {}
-            '.' => {}
-            '_' => {}
-            '-' => {}
-            c if (c as u32) < 0x20 || (c as u32) == 0x7F => {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '.' | '_' | '-' => {}
+            c if u32::from(c) < 0x20 || u32::from(c) == 0x7F => {
                 return Err(format!(
                     "Method name contains invalid control character: 0x{:02X}",
-                    c as u32
+                    u32::from(c)
                 ));
             }
             c => {
                 return Err(format!(
                     "Method name contains invalid character: '{}' (0x{:02X}). \
                      Only alphanumeric, dot (.), underscore (_), and hyphen (-) are allowed",
-                    c, c as u32
+                    c,
+                    u32::from(c)
                 ));
             }
         }
@@ -108,21 +91,6 @@ pub fn validate_method_name(method_name: &str) -> Result<(), String> {
 ///   The order of the objects in the Array is significant to the method.
 /// * `id` - A value which is used to match the response with the request that it is replying to.
 ///   Can be a string, number, or NULL. Notifications MUST NOT include an "id".
-///
-/// # Example
-///
-/// ```ignore
-/// use serde_json::json;
-/// use spikard_http::jsonrpc::JsonRpcRequest;
-///
-/// // Request with parameters and ID
-/// let req = JsonRpcRequest::new("add", Some(json!([1, 2])), Some(json!(1)));
-/// assert!(!req.is_notification());
-///
-/// // Notification (no ID)
-/// let notif = JsonRpcRequest::new("notify", Some(json!({})), None);
-/// assert!(notif.is_notification());
-/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcRequest {
     /// JSON-RPC version, must be "2.0"
@@ -140,20 +108,16 @@ pub struct JsonRpcRequest {
     pub id: Option<Value>,
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl JsonRpcRequest {
     /// Checks if this request is a notification
     ///
     /// A notification is a JSON-RPC request without an "id" field.
     /// The server MUST NOT reply to a notification.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// use spikard_http::jsonrpc::JsonRpcRequest;
-    ///
-    /// let notif = JsonRpcRequest { jsonrpc: "2.0".to_string(), method: "notify".to_string(), params: None, id: None };
-    /// assert!(notif.is_notification());
-    /// ```
+    #[must_use]
     pub fn is_notification(&self) -> bool {
         self.id.is_none()
     }
@@ -174,6 +138,10 @@ impl JsonRpcRequest {
     ///
     /// An `id` of null is an identifier, so only a request without the member is a notification. `params` of null are the
     /// same as none, because clients send them for a method without parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidRequest`] when the value is not a request object.
     pub fn parse(value: Value) -> Result<Self, InvalidRequest> {
         let Value::Object(mut members) = value else {
             return Err(InvalidRequest {
@@ -229,6 +197,7 @@ fn params_of(members: &mut Map<String, Value>) -> Result<Option<Value>, String> 
 #[cfg(test)]
 impl JsonRpcRequest {
     /// Creates a new JSON-RPC 2.0 request (test helper)
+    #[must_use]
     pub fn new(method: impl Into<String>, params: Option<Value>, id: Option<Value>) -> Self {
         Self {
             jsonrpc: "2.0".to_string(),
@@ -248,16 +217,6 @@ impl JsonRpcRequest {
 /// * `jsonrpc` - A String specifying the JSON-RPC version. MUST be exactly "2.0"
 /// * `result` - The result of the method invocation. This MUST be null in case of an error.
 /// * `id` - This MUST be the same id as the request it is responding to
-///
-/// # Example
-///
-/// ```ignore
-/// use serde_json::json;
-/// use spikard_http::jsonrpc::JsonRpcResponse;
-///
-/// let response = JsonRpcResponse::success(json!(19), json!(1));
-/// assert_eq!(response.jsonrpc, "2.0");
-/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcResponse {
     /// JSON-RPC version, must be "2.0"
@@ -277,16 +236,7 @@ impl JsonRpcResponse {
     ///
     /// * `result` - The result value from the method invocation
     /// * `id` - The request identifier from the original request
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// use serde_json::json;
-    /// use spikard_http::jsonrpc::JsonRpcResponse;
-    ///
-    /// let response = JsonRpcResponse::success(json!({"sum": 7}), json!("abc"));
-    /// assert_eq!(response.jsonrpc, "2.0");
-    /// ```
+    #[must_use]
     pub fn success(result: Value, id: Value) -> Self {
         Self {
             jsonrpc: "2.0".to_string(),
@@ -314,18 +264,6 @@ impl JsonRpcResponse {
 /// - `-32602`: Invalid params
 /// - `-32603`: Internal error
 /// - `-32099 to -32000`: Server error (reserved)
-///
-/// # Example
-///
-/// ```ignore
-/// use spikard_http::jsonrpc::{JsonRpcError, error_codes};
-///
-/// let err = JsonRpcError {
-///     code: error_codes::INVALID_PARAMS,
-///     message: "Invalid method parameters".to_string(),
-///     data: None,
-/// };
-/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcError {
     /// Numeric error code
@@ -348,20 +286,6 @@ pub struct JsonRpcError {
 /// * `jsonrpc` - A String specifying the JSON-RPC version. MUST be exactly "2.0"
 /// * `error` - An Error Object with error information
 /// * `id` - This MUST be the same id as the request it is responding to
-///
-/// # Example
-///
-/// ```ignore
-/// use serde_json::json;
-/// use spikard_http::jsonrpc::{JsonRpcErrorResponse, error_codes};
-///
-/// let err_response = JsonRpcErrorResponse::error(
-///     error_codes::METHOD_NOT_FOUND,
-///     "Method not found",
-///     json!(1)
-/// );
-/// assert_eq!(err_response.jsonrpc, "2.0");
-/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcErrorResponse {
     /// JSON-RPC version, must be "2.0"
@@ -382,21 +306,8 @@ impl JsonRpcErrorResponse {
     /// * `code` - The numeric error code
     /// * `message` - The error message
     /// * `id` - The request identifier from the original request
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// use serde_json::json;
-    /// use spikard_http::jsonrpc::{JsonRpcErrorResponse, error_codes};
-    ///
-    /// let response = JsonRpcErrorResponse::error(
-    ///     error_codes::METHOD_NOT_FOUND,
-    ///     "Unknown method",
-    ///     json!(null)
-    /// );
-    /// assert_eq!(response.jsonrpc, "2.0");
-    /// ```
     #[cfg(test)]
+    #[must_use]
     pub fn error(code: i32, message: impl Into<String>, id: Value) -> Self {
         Self {
             jsonrpc: "2.0".to_string(),
@@ -417,22 +328,7 @@ impl JsonRpcErrorResponse {
     /// * `message` - The error message
     /// * `data` - Additional context about the error
     /// * `id` - The request identifier from the original request
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// use serde_json::json;
-    /// use spikard_http::jsonrpc::{JsonRpcErrorResponse, error_codes};
-    ///
-    /// let response = JsonRpcErrorResponse::error_with_data(
-    ///     error_codes::INVALID_PARAMS,
-    ///     "Invalid method parameters",
-    ///     json!({"reason": "Missing required field 'name'"}),
-    ///     json!(1)
-    /// );
-    /// assert_eq!(response.jsonrpc, "2.0");
-    /// assert!(response.error.data.is_some());
-    /// ```
+    #[must_use]
     pub fn error_with_data(code: i32, message: impl Into<String>, data: Value, id: Value) -> Self {
         Self {
             jsonrpc: "2.0".to_string(),
@@ -455,21 +351,6 @@ impl JsonRpcErrorResponse {
 ///
 /// * `Success(JsonRpcResponse)` - A successful response with a result
 /// * `Error(JsonRpcErrorResponse)` - An error response with error details
-///
-/// # Example
-///
-/// ```ignore
-/// use serde_json::json;
-/// use spikard_http::jsonrpc::{JsonRpcResponseType, JsonRpcResponse, JsonRpcErrorResponse, error_codes};
-///
-/// let success = JsonRpcResponseType::Success(
-///     JsonRpcResponse::success(json!(42), json!(1))
-/// );
-///
-/// let error = JsonRpcResponseType::Error(
-///     JsonRpcErrorResponse::error(error_codes::INVALID_PARAMS, "Bad params", json!(1))
-/// );
-/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum JsonRpcResponseType {
@@ -542,6 +423,7 @@ pub mod error_codes {
 
     /// Check if a code falls in the reserved server error range (-32099 to -32000).
     #[cfg(test)]
+    #[must_use]
     pub fn is_server_error(code: i32) -> bool {
         (SERVER_ERROR_END..=SERVER_ERROR).contains(&code)
     }
@@ -683,7 +565,7 @@ mod tests {
     fn test_notification_serialization() {
         let notif = JsonRpcRequest::new("notify", Some(json!({})), None);
         let json = serde_json::to_value(&notif).unwrap();
-        assert!(!json.get("id").is_some() || json["id"].is_null());
+        assert!(json.get("id").is_none() || json["id"].is_null());
     }
 
     #[test]

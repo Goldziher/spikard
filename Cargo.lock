@@ -4564,6 +4564,7 @@ dependencies = [
  "similar",
  "spikard-codegen",
  "spikard-core",
+ "spikard-http",
  "subtle",
  "tempfile",
  "thiserror 2.0.24",

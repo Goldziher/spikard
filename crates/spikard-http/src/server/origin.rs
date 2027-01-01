@@ -19,7 +19,7 @@ const NULL: &str = "null";
 ///
 /// A request without `Origin` does not come from a browser page and always passes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum OriginPolicy {
+pub enum OriginPolicy {
     /// Every origin, `null` included.
     Any,
     /// Only the listed origins. The origin of the server itself has to be listed too.
@@ -141,7 +141,7 @@ fn single_value(headers: &HeaderMap, name: HeaderName) -> Option<&str> {
 
 /// A scheme, a host and a port, in a form that `==` compares as RFC 6454 requires.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Origin {
+pub struct Origin {
     scheme: String,
     host: String,
     port: Option<u16>,

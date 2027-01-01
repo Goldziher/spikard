@@ -77,6 +77,7 @@ jobs:
               - "alef.toml"
               - "config.m4"
               - "docs/adr/0030-ship-secure-defaults-and-reject-unsafe-configuration.md"
+              - "docs/concepts/versioning.md"
               - "docs/cli/schemas/**"
               - "docs/errors.md"
               - "docs/errors/**"
@@ -221,10 +222,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run rust:deny
 
-  # ~keep Both legs run every Rust test but one. The Linux leg runs those of the core crates once, under coverage in the dev
+  # ~keep Both legs run every Rust test. The Linux leg runs those of the core crates once, under coverage in the dev
   # ~keep profile, and then the rest. The macOS leg runs them all in the release profile, after clippy: a macOS runner is
-  # ~keep the scarcest one, so its checks share it. Neither leg runs the allocation budget, which needs a release build
-  # ~keep on x86_64 Linux and runs in ci-bench.yaml.
+  # ~keep the scarcest one, so its checks share it. The allocation budget needs a release build on x86_64 Linux, so both
+  # ~keep runs skip it and the Linux leg runs it on its own at the end.
   test:
     name: Rust test (${{ matrix.os }})
     needs: changes
@@ -239,6 +240,14 @@ jobs:
         os: [ubuntu-latest, macos-26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # ~keep The release build of the allocation budget comes on top of the coverage build.
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        uses: xberg-io/actions/free-disk-space-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          show-initial: "false"
+          show-final: "true"
 
       # ~keep mise.toml pins poly, so the quality gates of spikard-cli lint with the release that runs locally.
       - name: Setup mise
@@ -349,6 +358,29 @@ jobs:
           disable_search: "true"
           fail_ci_if_error: ${{ !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' }}
           token: ${{ secrets.CODECOV_TOKEN }}
+
+      # ~keep bench:allocations sets the release profile, over the LTO settings of this workflow.
+      - name: Compare allocations with the budget
+        id: budget
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: mise run bench:allocations
+
+      # ~keep The job still fails, because nothing was compared. These two steps give the first budget to whoever reads the
+      # ~keep failure: unpack the artifact into crates/spikard-http/tests/ and commit it. A budget that exists is not
+      # ~keep measured again here: the log of the step above names every difference.
+      - name: Measure the missing budget
+        id: measure
+        if: ${{ failure() && steps.budget.outcome == 'failure' && hashFiles('crates/spikard-http/tests/allocation_budget.json') == '' }}
+        run: mise run bench:allocations:update
+
+      - name: Upload the measured budget
+        if: ${{ failure() && steps.measure.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allocation-budget
+          path: crates/spikard-http/tests/allocation_budget.json
+          if-no-files-found: error
+          retention-days: 14
 
   # ~keep The test job compares the generated code with the same snapshot on Linux and macOS.
   determinism:

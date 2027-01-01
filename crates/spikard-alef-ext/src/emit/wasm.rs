@@ -22,7 +22,7 @@ pub fn name_reachable_crates(files: &mut [GeneratedFile]) -> Result<()> {
         lib,
         "spikard::secret::SecretString",
         "spikard_core::SecretString",
-        1,
+        2,
     )?;
     replace_exactly(files, lib, "<spikard::", "<spikard_http::", 3)
 }

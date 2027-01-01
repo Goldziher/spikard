@@ -227,22 +227,6 @@ impl TryFrom<&GrpcConfig> for Http2Settings {
 /// Maps service and method names to their handlers and RPC modes. Used by the
 /// server to route incoming gRPC requests to the appropriate handler method based
 /// on the parsed gRPC path.
-///
-/// # Example
-///
-/// ```ignore
-/// use spikard_http::grpc::{GrpcRegistry, RpcMode};
-/// use std::sync::Arc;
-///
-/// let mut registry = GrpcRegistry::new();
-/// registry.register("mypackage.UserService", "GetUser", Arc::new(user_handler), RpcMode::Unary);
-/// registry.register(
-///     "mypackage.StreamService",
-///     "StreamUsers",
-///     Arc::new(stream_handler),
-///     RpcMode::ServerStreaming,
-/// );
-/// ```
 type GrpcHandlerEntry = (Arc<dyn GrpcHandler>, RpcMode);
 const WILDCARD_METHOD: &str = "*";
 
@@ -253,6 +237,7 @@ pub(crate) struct GrpcRegistry {
 
 impl GrpcRegistry {
     /// Create a new empty gRPC handler registry
+    #[must_use]
     pub fn new() -> Self {
         Self {
             handlers: Arc::new(HashMap::new()),
@@ -275,6 +260,7 @@ impl GrpcRegistry {
     ///
     /// Returns both the handler and the RPC mode it was registered with. Exact
     /// method matches take precedence over service-level wildcard handlers.
+    #[must_use]
     pub fn get(&self, service_name: &str, method_name: &str) -> Option<(Arc<dyn GrpcHandler>, RpcMode)> {
         self.handlers
             .get(&(service_name.to_owned(), method_name.to_owned()))
@@ -286,6 +272,7 @@ impl GrpcRegistry {
     }
 
     /// Check if a service has any registered handlers.
+    #[must_use]
     pub fn contains_service(&self, service_name: &str) -> bool {
         self.handlers
             .keys()
@@ -296,6 +283,7 @@ impl GrpcRegistry {
 #[cfg(test)]
 impl GrpcRegistry {
     /// Check if the registry is empty
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.handlers.is_empty()
     }
@@ -311,6 +299,7 @@ impl GrpcRegistry {
     }
 
     /// Get all registered service names (test helper)
+    #[must_use]
     pub fn service_names(&self) -> Vec<String> {
         self.handlers
             .keys()
@@ -321,6 +310,7 @@ impl GrpcRegistry {
     }
 
     /// Get all explicitly registered method names for a service (test helper)
+    #[must_use]
     pub fn method_names(&self, service_name: &str) -> Vec<String> {
         self.handlers
             .keys()
@@ -332,12 +322,14 @@ impl GrpcRegistry {
     }
 
     /// Check if a specific service method is registered (test helper)
+    #[must_use]
     pub fn contains(&self, service_name: &str, method_name: &str) -> bool {
         self.handlers
             .contains_key(&(service_name.to_owned(), method_name.to_owned()))
     }
 
     /// Get the number of registered services (test helper)
+    #[must_use]
     pub fn len(&self) -> usize {
         self.handlers.len()
     }
@@ -623,7 +615,7 @@ mod tests {
                 })
             }
 
-            fn service_name(&self) -> &str {
+            fn service_name(&self) -> &'static str {
                 "test.Service"
             }
         }

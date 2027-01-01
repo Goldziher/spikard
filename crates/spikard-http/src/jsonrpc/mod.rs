@@ -39,11 +39,11 @@ fn default_endpoint_path() -> String {
     "/rpc".to_string()
 }
 
-fn default_true() -> bool {
+const fn default_true() -> bool {
     true
 }
 
-fn default_max_batch_size() -> usize {
+const fn default_max_batch_size() -> usize {
     100
 }
 

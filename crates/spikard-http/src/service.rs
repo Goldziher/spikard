@@ -26,7 +26,7 @@ pub struct AppService {
 
 /// The part of the configuration that the server needs and the router does not.
 #[derive(Debug)]
-pub(crate) struct ServeSettings {
+pub struct ServeSettings {
     pub(crate) host: String,
     pub(crate) port: u16,
     pub(crate) limits: ServerLimits,
@@ -80,7 +80,7 @@ impl AppService {
 }
 
 /// What runs beside the requests of an application, for as long as its router lives.
-pub(crate) struct AppResources {
+pub struct AppResources {
     background: Option<BackgroundRuntime>,
     state: watch::Sender<ServerState>,
 }
@@ -204,7 +204,7 @@ mod tests {
         })
         .expect("a runtime");
         let handle = resources.background_handle().expect("background tasks are enabled");
-        handle.spawn(|| std::future::pending()).expect("the queue has room");
+        handle.spawn(std::future::pending).expect("the queue has room");
 
         assert!(resources.drain().await.is_err());
     }

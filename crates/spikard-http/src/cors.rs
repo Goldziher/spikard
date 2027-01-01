@@ -11,22 +11,20 @@ use axum::http::{HeaderMap, HeaderValue, Response, StatusCode};
 use axum::middleware::Next;
 use spikard_core::ProblemCode;
 
-fn origin_not_allowed(origin: &str) -> Box<Response<Body>> {
+fn origin_not_allowed(origin: &str) -> Response<Body> {
     let rejection = Error::Rejected {
         code: ProblemCode::OriginNotAllowed,
         detail: Some(format!("CORS request from origin '{origin}' not allowed")),
         retry_after: None,
     };
-    Box::new(rejection.into_axum())
+    rejection.into_axum()
 }
 
-fn preflight_rejected(detail: &str) -> Box<Response<Body>> {
-    Box::new(
-        Error::Forbidden {
-            detail: detail.to_string(),
-        }
-        .into_axum(),
-    )
+fn preflight_rejected(detail: &str) -> Response<Body> {
+    Error::Forbidden {
+        detail: detail.to_string(),
+    }
+    .into_axum()
 }
 
 /// Check if an origin is allowed by the CORS configuration
@@ -35,7 +33,7 @@ fn preflight_rejected(detail: &str) -> Box<Response<Body>> {
 /// Empty origins always return false for security.
 ///
 /// # Arguments
-/// * `origin` - The origin string from the HTTP request (e.g., "https://example.com")
+/// * `origin` - The origin string from the HTTP request (e.g., `https://example.com`)
 /// * `allowed_origins` - List of allowed origins configured for CORS
 ///
 /// # Returns
@@ -127,11 +125,16 @@ fn are_headers_allowed(requested: impl IntoIterator<Item = impl AsRef<str>>, all
 /// # Returns
 /// * `Ok(Response)` - 204 No Content with CORS headers
 /// * `Err(Response)` - 403 Forbidden or 500 Internal Server Error
+///
+/// # Errors
+///
+/// Returns the response to send when the origin, the method or a header is not allowed, or the response cannot be
+/// built.
 pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result<Response<Body>, Box<Response<Body>>> {
     let origin = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
 
     if origin.is_empty() || !is_origin_allowed(origin, &cors_config.allowed_origins) {
-        return Err(origin_not_allowed(origin));
+        return Err(Box::new(origin_not_allowed(origin)));
     }
 
     let requested_method = headers
@@ -140,7 +143,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
         .unwrap_or("");
 
     if !requested_method.is_empty() && !is_method_allowed(requested_method, &cors_config.allowed_methods) {
-        return Err(preflight_rejected("The requested method is not allowed"));
+        return Err(Box::new(preflight_rejected("The requested method is not allowed")));
     }
 
     let requested_headers_str = headers
@@ -148,20 +151,17 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
         .and_then(|v| v.to_str().ok());
 
     if let Some(req_headers) = requested_headers_str
-        && !are_headers_allowed(req_headers.split(',').map(|h| h.trim()), &cors_config.allowed_headers)
+        && !are_headers_allowed(req_headers.split(',').map(str::trim), &cors_config.allowed_headers)
     {
-        return Err(preflight_rejected("A requested header is not allowed"));
+        return Err(Box::new(preflight_rejected("A requested header is not allowed")));
     }
 
     let mut response = Response::builder().status(StatusCode::NO_CONTENT);
 
-    let headers_mut = match response.headers_mut() {
-        Some(headers) => headers,
-        None => {
-            return Err(Box::new(
-                Error::internal("Failed to construct response headers").into_axum(),
-            ));
-        }
+    let Some(headers_mut) = response.headers_mut() else {
+        return Err(Box::new(
+            Error::internal("Failed to construct response headers").into_axum(),
+        ));
     };
 
     headers_mut.insert(
@@ -187,7 +187,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
         headers_mut.insert("access-control-max-age", header_val);
     }
 
-    if let Some(true) = cors_config.allow_credentials {
+    if cors_config.allow_credentials == Some(true) {
         headers_mut.insert("access-control-allow-credentials", HeaderValue::from_static("true"));
     }
 
@@ -231,9 +231,15 @@ fn vary_by_origin(headers: &mut HeaderMap) {
 ///
 /// # Example
 ///
-/// ```ignore
+/// ```
+/// use axum::body::Body;
+/// use axum::http::Response;
+/// use spikard_http::CorsConfig;
+/// use spikard_http::cors::add_cors_headers;
+///
 /// let mut response = Response::new(Body::empty());
-/// add_cors_headers(&mut response, "https://example.com", &cors_config);
+/// add_cors_headers(&mut response, "https://example.com", &CorsConfig::default());
+/// assert_eq!(response.headers()["access-control-allow-origin"], "https://example.com");
 /// ```
 pub fn add_cors_headers(response: &mut Response<Body>, origin: &str, cors_config: &CorsConfig) {
     let headers = response.headers_mut();
@@ -258,7 +264,7 @@ pub fn add_cors_headers(response: &mut Response<Body>, origin: &str, cors_config
         }
     }
 
-    if let Some(true) = cors_config.allow_credentials {
+    if cors_config.allow_credentials == Some(true) {
         headers.insert("access-control-allow-credentials", HeaderValue::from_static("true"));
     }
 }
@@ -285,11 +291,15 @@ pub fn add_cors_headers(response: &mut Response<Body>, origin: &str, cors_config
 ///
 /// This function is for actual requests, not OPTIONS preflight requests.
 /// Use `handle_preflight` for OPTIONS requests.
+///
+/// # Errors
+///
+/// Returns the response to send when the request has an `Origin` header that is not allowed.
 pub fn validate_cors_request(headers: &HeaderMap, cors_config: &CorsConfig) -> Result<(), Box<Response<Body>>> {
     let origin = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
 
     if !origin.is_empty() && !is_origin_allowed(origin, &cors_config.allowed_origins) {
-        return Err(origin_not_allowed(origin));
+        return Err(Box::new(origin_not_allowed(origin)));
     }
     Ok(())
 }
@@ -376,17 +386,17 @@ mod tests {
     #[test]
     fn test_are_headers_allowed_case_insensitive() {
         let allowed = vec!["Content-Type".to_string(), "Authorization".to_string()];
-        assert!(are_headers_allowed(&["content-type"], &allowed));
-        assert!(are_headers_allowed(&["AUTHORIZATION"], &allowed));
-        assert!(are_headers_allowed(&["content-type", "authorization"], &allowed));
-        assert!(!are_headers_allowed(&["x-custom"], &allowed));
+        assert!(are_headers_allowed(["content-type"], &allowed));
+        assert!(are_headers_allowed(["AUTHORIZATION"], &allowed));
+        assert!(are_headers_allowed(["content-type", "authorization"], &allowed));
+        assert!(!are_headers_allowed(["x-custom"], &allowed));
     }
 
     #[test]
     fn test_are_headers_allowed_wildcard() {
         let allowed = vec!["*".to_string()];
-        assert!(are_headers_allowed(&["any-header"], &allowed));
-        assert!(are_headers_allowed(&["multiple", "headers"], &allowed));
+        assert!(are_headers_allowed(["any-header"], &allowed));
+        assert!(are_headers_allowed(["multiple", "headers"], &allowed));
     }
 
     #[test]
@@ -578,15 +588,15 @@ mod tests {
             let resp_headers = response.headers();
             let has_credentials = resp_headers
                 .get("access-control-allow-credentials")
-                .map(|v| v == "true")
-                .unwrap_or(false);
+                .is_some_and(|v| v == "true");
             let origin_header = resp_headers.get("access-control-allow-origin");
 
-            if has_credentials && origin_header.is_some() {
-                let origin_val = origin_header.unwrap().to_str().unwrap_or("");
-                if origin_val == "*" {
-                    panic!("SECURITY VULNERABILITY: credentials=true with origin=* allowed");
-                }
+            if has_credentials && let Some(origin_header) = origin_header {
+                let origin_val = origin_header.to_str().unwrap_or("");
+                assert!(
+                    origin_val != "*",
+                    "SECURITY VULNERABILITY: credentials=true with origin=* allowed"
+                );
             }
         }
     }
@@ -637,7 +647,7 @@ mod tests {
     }
 
     /// SECURITY TEST: Protocol exact matching required
-    /// http://example.com must NOT match https://example.com
+    /// `http://example.com` must NOT match `https://example.com`
     #[test]
     fn test_protocol_downgrade_attack_blocked() {
         let config = CorsConfig {
@@ -678,7 +688,7 @@ mod tests {
     }
 
     /// SECURITY TEST: Trailing slash normalization
-    /// https://example.com/ should be treated differently from https://example.com
+    /// `https://example.com/` should be treated differently from `https://example.com`
     #[test]
     fn test_trailing_slash_origin_not_normalized() {
         let config = CorsConfig {
@@ -896,9 +906,9 @@ mod tests {
             let result = handle_preflight(&headers, &config);
 
             if origin == "https://trusted.com" {
-                assert!(result.is_ok(), "Valid origin {} should be allowed", origin);
+                assert!(result.is_ok(), "Valid origin {origin} should be allowed");
             } else {
-                assert!(result.is_err(), "Invalid origin {} should be rejected", origin);
+                assert!(result.is_err(), "Invalid origin {origin} should be rejected");
             }
         }
     }
@@ -938,20 +948,18 @@ mod tests {
             if should_pass {
                 assert!(
                     result.is_ok(),
-                    "Preflight with valid headers '{}' should pass",
-                    headers_str
+                    "Preflight with valid headers '{headers_str}' should pass"
                 );
             } else {
                 assert!(
                     result.is_err(),
-                    "Preflight with invalid headers '{}' should fail",
-                    headers_str
+                    "Preflight with invalid headers '{headers_str}' should fail"
                 );
             }
         }
     }
 
-    /// SECURITY TEST: add_cors_headers should respect origin validation
+    /// SECURITY TEST: `add_cors_headers` should respect origin validation
     #[test]
     fn test_add_cors_headers_respects_origin() {
         let config = CorsConfig {
@@ -977,7 +985,7 @@ mod tests {
         assert_eq!(headers.get("access-control-allow-credentials").unwrap(), "true");
     }
 
-    /// SECURITY TEST: validate_cors_request respects allowed origins
+    /// SECURITY TEST: `validate_cors_request` respects allowed origins
     #[test]
     fn test_validate_cors_request_origin_must_match() {
         let config = CorsConfig {
@@ -1034,11 +1042,7 @@ mod tests {
             headers.insert("access-control-request-method", HeaderValue::from_str(method).unwrap());
 
             let result = handle_preflight(&headers, &config);
-            assert!(
-                result.is_ok(),
-                "Method '{}' should be allowed (case-insensitive)",
-                method
-            );
+            assert!(result.is_ok(), "Method '{method}' should be allowed (case-insensitive)");
         }
     }
 
@@ -1086,7 +1090,7 @@ mod tests {
         assert!(is_origin_allowed("*.example.com", &config.allowed_origins));
     }
 
-    /// Fixture 08_cors_max_age: OPTIONS preflight with max_age=3600.
+    /// Fixture `08_cors_max_age`: OPTIONS preflight with `max_age`=3600.
     /// Expects 204 with Access-Control-Max-Age: 3600, correct origin/methods/headers echo.
     #[test]
     fn test_fixture_08_cors_max_age() {
@@ -1137,7 +1141,7 @@ mod tests {
         );
     }
 
-    /// Fixture 10_cors_origin_null: GET with Origin: null must be rejected with 403
+    /// Fixture `10_cors_origin_null`: GET with Origin: null must be rejected with 403
     /// when CORS middleware is active with a specific-origin allowlist.
     ///
     /// Note: in the e2e scenario the fixture handler itself returns the expected 403
@@ -1169,7 +1173,7 @@ mod tests {
         );
     }
 
-    /// Fixture cors_safelisted_headers_without_preflight: simple POST request with
+    /// Fixture `cors_safelisted_headers_without_preflight`: simple POST request with
     /// safe-listed headers — response must include Vary: Origin.
     #[test]
     fn test_fixture_cors_safelisted_headers_without_preflight() {
@@ -1200,7 +1204,7 @@ mod tests {
         );
     }
 
-    /// Fixture cors_restricted_methods_post_get_only: GET response must include
+    /// Fixture `cors_restricted_methods_post_get_only`: GET response must include
     /// Access-Control-Allow-Methods header listing the route's allowed methods.
     #[test]
     fn test_fixture_cors_restricted_methods_post_get_only() {

@@ -29,6 +29,7 @@ const RESERVED_HEADERS: [&str; 6] = [
 /// Whether the content type is the one of gRPC, with or without the format of the messages.
 ///
 /// gRPC-Web is another protocol, although its content type starts with the same text.
+#[must_use]
 pub fn is_grpc(headers: &HeaderMap) -> bool {
     headers
         .get(CONTENT_TYPE)
@@ -42,6 +43,7 @@ pub fn is_grpc(headers: &HeaderMap) -> bool {
 /// Answer with the metadata as headers, then the messages, then the status as trailers.
 ///
 /// An error of the stream ends the response. The client has the messages before it, and gets its status.
+#[must_use]
 pub fn message_response(metadata: MetadataMap, messages: MessageStream) -> Response<Body> {
     let mut headers = metadata.into_headers();
     for name in RESERVED_HEADERS {
@@ -57,6 +59,7 @@ pub fn message_response(metadata: MetadataMap, messages: MessageStream) -> Respo
 /// Turn `response` into one that has only a status: HTTP 200, no body, and the status in the headers.
 ///
 /// The other headers and the extensions of `response` stay, such as the ID of the request.
+#[must_use]
 pub fn status_response(status: &Status, response: Response<Body>) -> Response<Body> {
     let (mut parts, _) = response.into_parts();
     parts.status = StatusCode::OK;
@@ -108,6 +111,7 @@ fn grpc_success_trailers() -> HeaderMap {
 }
 
 /// The trailers of a response that ends with `status`.
+#[must_use]
 pub fn grpc_status_trailers(status: &Status) -> HeaderMap {
     let mut trailers = HeaderMap::new();
     add_status(status, &mut trailers);

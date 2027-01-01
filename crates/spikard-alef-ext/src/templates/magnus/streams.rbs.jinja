@@ -23,16 +23,8 @@ module Spikard
     def initialize: (Hash[String, untyped] meta) -> void
   end
 
-  module WebSocketMessages : _Connection
+  module WebSocketMessages
     include Enumerable[String]
-
-    interface _Connection
-      def receive: () -> String?
-
-      def close_status: () -> [ Integer, String ]?
-
-      def transmit: (String message, bool binary) -> self
-    end
 
     def each: () { (String message) -> void } -> self
             | () -> Enumerator[String, self]
@@ -54,6 +46,15 @@ module Spikard
     def close_code: () -> Integer?
 
     def close_reason: () -> String?
+
+    # The class that includes this module defines these.
+    def receive: () -> String?
+
+    private
+
+    def close_status: () -> [ Integer, String ]?
+
+    def transmit: (String message, bool binary) -> self
   end
 
   class WebSocket < SseContext

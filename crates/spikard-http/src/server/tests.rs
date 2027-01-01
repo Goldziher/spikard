@@ -89,7 +89,7 @@ fn build_test_route_with_cors(
 /// `route_to_metadata()` must carry every per-route middleware field through, not just the
 /// ones that existed before this field set grew — a dropped field here silently disables
 /// per-route middleware for anything that rebuilds `RouteMetadata` from a live `Route` (e.g.
-/// OpenAPI spec generation). This round-trips `Route -> RouteMetadata -> Route` and asserts
+/// `OpenAPI` spec generation). This round-trips `Route -> RouteMetadata -> Route` and asserts
 /// every new field survives both hops.
 #[test]
 fn should_round_trip_new_per_route_middleware_fields_through_route_to_metadata() {
@@ -119,7 +119,7 @@ fn should_round_trip_new_per_route_middleware_fields_through_route_to_metadata()
     // The auth types do not implement `PartialEq`, because `==` on a secret is not constant-time.
     let assert_auth_matches = |jwt: &Option<JwtConfig>, api_key: &Option<ApiKeyConfig>| {
         let jwt = jwt.as_ref().expect("jwt_auth survives the round trip");
-        assert!(matches!(&jwt.key, Some(JwtKeySource::Secret { secret }) if secret == "s3cr3t"));
+        assert!(matches!(&jwt.key, Some(JwtKeySource::Secret { secret }) if secret.expose_secret() == "s3cr3t"));
         assert_eq!(jwt.issuer.as_deref(), Some("issuer"));
         let api_key = api_key.as_ref().expect("api_key_auth survives the round trip");
         let keys: Vec<&str> = api_key.keys.iter().map(crate::SecretString::expose_secret).collect();
@@ -549,7 +549,7 @@ fn test_large_number_of_routes() {
     let mut routes = vec![];
 
     for i in 0..50 {
-        let route = build_test_route(&format!("/route{}", i), "GET", &format!("handler_{}", i), false);
+        let route = build_test_route(&format!("/route{i}"), "GET", &format!("handler_{i}"), false);
         routes.push((route, handler.clone()));
     }
 
@@ -576,7 +576,7 @@ fn test_all_http_methods_on_same_path() {
     let mut routes = vec![];
     for method in methods {
         let expects_body = matches!(method, "POST" | "PUT" | "PATCH");
-        let route = build_test_route("/resource", method, &format!("handler_{}", method), expects_body);
+        let route = build_test_route("/resource", method, &format!("handler_{method}"), expects_body);
         routes.push((route, handler.clone()));
     }
 
@@ -709,11 +709,11 @@ async fn a_wrong_method_has_no_setting_of_the_other_methods_of_the_path() {
             ),
             (protected, Arc::new(TestHandler) as Arc<dyn Handler>),
         ];
-        let router = build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
-            .expect("the router builds");
+        let app =
+            build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new()).expect("the app builds");
 
         let origin = ("origin", "https://trusted.example.com");
-        let response = send_with_header(&router, "DELETE", "/orders", origin).await;
+        let response = send_with_header(&app, "DELETE", "/orders", origin).await;
         assert!(!response.headers().contains_key("access-control-allow-origin"));
         assert_problem(response, 405, "method_not_allowed").await;
     }
@@ -856,8 +856,8 @@ async fn a_static_response_answers_the_method_and_path_of_its_route_only() {
             response(201, r#""created""#),
         ),
     ];
-    let router =
-        build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new()).expect("the router builds");
+    let app =
+        build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new()).expect("the app builds");
 
     for (method, path, status, expected) in [
         ("GET", "/health", StatusCode::OK, r#""OK""#),
@@ -865,7 +865,7 @@ async fn a_static_response_answers_the_method_and_path_of_its_route_only() {
         ("GET", "/ready", StatusCode::OK, r#""ready""#),
         ("POST", "/health", StatusCode::CREATED, r#""created""#),
     ] {
-        let response = send(&router, method, path).await;
+        let response = send(&app, method, path).await;
         assert_eq!(response.status(), status, "{method} {path}");
         assert_eq!(response.headers()["x-custom"], "value");
         assert_eq!(response.headers()[CONTENT_TYPE], "application/json");
@@ -875,6 +875,6 @@ async fn a_static_response_answers_the_method_and_path_of_its_route_only() {
         assert_eq!(body, expected);
     }
 
-    assert_problem(send(&router, "DELETE", "/health").await, 405, "method_not_allowed").await;
-    assert_problem(send(&router, "GET", "/missing").await, 404, "not_found").await;
+    assert_problem(send(&app, "DELETE", "/health").await, 405, "method_not_allowed").await;
+    assert_problem(send(&app, "GET", "/missing").await, 404, "not_found").await;
 }

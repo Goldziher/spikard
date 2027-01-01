@@ -93,6 +93,7 @@ impl WebSocketSender {
     /// # Errors
     ///
     /// Returns [`WebSocketSendError::Encode`] when the value cannot be JSON, and the errors of [`send`](Self::send).
+    #[allow(clippy::future_not_send, reason = "a `Sync` bound would narrow the public signature")]
     pub async fn send_json<T: Serialize + ?Sized>(&self, value: &T) -> Result<(), WebSocketSendError> {
         let text = serde_json::to_string(value).map_err(WebSocketSendError::Encode)?;
         self.send(WebSocketPayload::Text(text)).await

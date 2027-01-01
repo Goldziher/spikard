@@ -21,6 +21,8 @@
 //!
 //! `jwks` does not add or remove an item of this crate.
 
+#![warn(missing_docs)]
+
 pub mod upload;
 pub mod validation;
 
@@ -537,7 +539,7 @@ impl App {
     /// let config = ServerConfig::builder().port(0).build()?;
     /// let server = App::new().config(config).start().await?;
     ///
-    /// println!("listening on {}", server.local_addr());
+    /// assert_ne!(server.local_addr().port(), 0, "the system assigned a port");
     /// server.shutdown().await?;
     /// # Ok(())
     /// # }
@@ -1477,7 +1479,7 @@ mod tests {
 
         let jwt_auth = meta.jwt_auth.expect("jwt_auth is set");
         assert_eq!(jwt_auth.algorithm, JwtAlgorithm::Hs512);
-        assert!(matches!(jwt_auth.key, Some(JwtKeySource::Secret { secret }) if secret == "s3cr3t"));
+        assert!(matches!(jwt_auth.key, Some(JwtKeySource::Secret { secret }) if secret.expose_secret() == "s3cr3t"));
         let api_key_auth = meta.api_key_auth.expect("api_key_auth is set");
         let keys: Vec<&str> = api_key_auth.keys.iter().map(SecretString::expose_secret).collect();
         assert_eq!(keys, ["k1"]);

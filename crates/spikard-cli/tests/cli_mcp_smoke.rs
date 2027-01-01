@@ -3,15 +3,17 @@
 use assert_cmd::Command;
 use predicates::prelude::*;
 use rmcp::{
-    ClientHandler, RoleClient, ServiceExt,
-    model::{CallToolRequestParams, ClientConfig},
-    service::RunningService,
+    ClientHandler, RoleClient,
+    model::{CallToolRequestParams, ClientConfig, ProtocolVersion},
+    service::{ClientLifecycleMode, ClientServiceExt, RunningService},
 };
 use serde_json::json;
+use spikard_http::mcp::PROTOCOL_REVISION;
 use std::path::Path;
 use std::process::Stdio;
 use tempfile::TempDir;
 use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::Command as TokioCommand,
     time::{Duration, timeout},
 };
@@ -39,7 +41,12 @@ async fn spawn_stdio_client(
 
     let stdout = child.stdout.take().expect("child stdout should be piped");
     let stdin = child.stdin.take().expect("child stdin should be piped");
-    let client = DummyClientHandler.serve((stdout, stdin)).await?;
+    let lifecycle = ClientLifecycleMode::Discover {
+        preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+    };
+    let client = DummyClientHandler
+        .serve_with_lifecycle((stdout, stdin), lifecycle)
+        .await?;
     Ok((client, child))
 }
 
@@ -315,5 +322,110 @@ async fn spikard_mcp_stdio_init_project_creates_expected_structures_for_each_bin
     }
 
     shutdown_client(&mut client, &mut child).await?;
+    Ok(())
+}
+
+/// Send the messages to a new server and return its answer to each request, as the protocol has it on the wire.
+async fn exchange(messages: &[serde_json::Value]) -> anyhow::Result<Vec<serde_json::Value>> {
+    let tmp = TempDir::new()?;
+    let mut child = TokioCommand::new(assert_cmd::cargo::cargo_bin!("spikard"))
+        .args(["mcp", "--root"])
+        .arg(tmp.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let mut stdin = child.stdin.take().expect("child stdin should be piped");
+    let mut lines = BufReader::new(child.stdout.take().expect("child stdout should be piped")).lines();
+
+    let mut answers = Vec::new();
+    for message in messages {
+        stdin.write_all(format!("{message}\n").as_bytes()).await?;
+        let line = timeout(Duration::from_secs(10), lines.next_line())
+            .await??
+            .ok_or_else(|| anyhow::anyhow!("the server closed its output"))?;
+        answers.push(serde_json::from_str::<serde_json::Value>(&line)?);
+    }
+    Ok(answers)
+}
+
+fn initialize(revision: &str) -> serde_json::Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": { "protocolVersion": revision, "capabilities": {}, "clientInfo": { "name": "test", "version": "0" } }
+    })
+}
+
+/// A request that names its revision itself, without a handshake.
+fn inline_request(id: u32, method: &str, revision: &str) -> serde_json::Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": method,
+        "params": { "_meta": {
+            "io.modelcontextprotocol/protocolVersion": revision,
+            "io.modelcontextprotocol/clientCapabilities": {}
+        } }
+    })
+}
+
+/// The revisions before the supported one, which rmcp knows.
+const EARLIER_REVISIONS: [&str; 4] = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+
+fn assert_unsupported(answer: &serde_json::Value, requested: &str) {
+    let error = &answer["error"];
+    assert_eq!(error["code"], -32022, "{answer}");
+    assert_eq!(error["data"]["requested"], requested, "{answer}");
+    assert_eq!(error["data"]["supported"], json!([PROTOCOL_REVISION]), "{answer}");
+}
+
+#[tokio::test]
+async fn the_initialize_handshake_is_refused_for_every_revision() -> anyhow::Result<()> {
+    for revision in EARLIER_REVISIONS.into_iter().chain([PROTOCOL_REVISION, "2099-01-01"]) {
+        let answers = exchange(&[initialize(revision)]).await?;
+
+        assert_unsupported(&answers[0], revision);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_earlier_revision_in_a_request_is_refused() -> anyhow::Result<()> {
+    for revision in EARLIER_REVISIONS {
+        let answers = exchange(&[inline_request(1, "tools/list", revision)]).await?;
+
+        assert_unsupported(&answers[0], revision);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_pinned_revision_is_discovered_and_served() -> anyhow::Result<()> {
+    let answers = exchange(&[
+        inline_request(1, "server/discover", PROTOCOL_REVISION),
+        inline_request(2, "tools/list", PROTOCOL_REVISION),
+        inline_request(3, "tools/list", "2025-11-25"),
+    ])
+    .await?;
+
+    assert_eq!(
+        answers[0]["result"]["supportedVersions"],
+        json!([PROTOCOL_REVISION]),
+        "{answers:?}"
+    );
+    assert!(answers[1]["result"]["tools"].is_array(), "{answers:?}");
+    // The session that opened on the supported revision refuses an earlier one as well.
+    assert_unsupported(&answers[2], "2025-11-25");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_newer_revision_is_refused_with_the_supported_one() -> anyhow::Result<()> {
+    let answers = exchange(&[inline_request(1, "tools/list", "2099-01-01")]).await?;
+
+    assert_unsupported(&answers[0], "2099-01-01");
     Ok(())
 }

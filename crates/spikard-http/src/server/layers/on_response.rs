@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 /// Marks a response that went through the `on_response` hooks in step 13.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct ResponseHooksRan;
+pub struct ResponseHooksRan;
 
 /// The trailers of a body, from the moment when its last chunk was read. A hook sees only the chunks.
 type Trailers = Arc<Mutex<Option<HeaderMap>>>;

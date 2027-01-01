@@ -14,7 +14,7 @@ use axum::response::Response;
 /// is the one of the method that it asks for, see
 /// [`PolicyTable::for_request`](crate::server::policy::PolicyTable::for_request). A preflight ends here, so it needs
 /// no credentials and takes no token of the rate limit.
-pub(crate) async fn apply(State(state): State<LayerState>, request: Request, next: Next) -> Response {
+pub async fn apply(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::Cors);
     let policy = state.policy_of(request.extensions());
     let Some(config) = &policy.cors else {

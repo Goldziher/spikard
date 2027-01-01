@@ -22,7 +22,7 @@ use uuid::Uuid;
 /// the rules of `server/request_id.rs`. Leaves the ID in the request header, in
 /// [`RequestIdCell`](super::RequestIdCell) and on the response. With `request_id` off in the policy, see
 /// [`run_without_request_id`].
-pub(crate) async fn identify(State(state): State<LayerState>, request: Request, next: Next) -> Response {
+pub async fn identify(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::RequestId);
     if !state.policy_of(request.extensions()).request_id {
         return run_without_request_id(&state.telemetry, request, next).await;

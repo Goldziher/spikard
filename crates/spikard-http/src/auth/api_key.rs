@@ -155,10 +155,8 @@ pub async fn api_key_auth_middleware(
 ///
 /// Empty when neither the server nor a route authenticates requests. A name that is not a valid header name
 /// is left out, because [`ApiKeyVerifier::new`] rejects it.
-pub(crate) fn credential_headers<'a>(
-    config: &ServerConfig,
-    routes: impl Iterator<Item = &'a Route>,
-) -> Vec<HeaderName> {
+#[must_use]
+pub fn credential_headers<'a>(config: &ServerConfig, routes: impl Iterator<Item = &'a Route>) -> Vec<HeaderName> {
     let mut uses_jwt = config.jwt_auth.is_some();
     let mut api_key_headers: Vec<&str> = config
         .api_key_auth
