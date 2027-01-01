@@ -24,8 +24,6 @@ pub(super) struct Streams {
     pub(super) reserved_types: &'static [&'static str],
     /// Functions and variables that the template declares or imports.
     pub(super) reserved_functions: &'static [&'static str],
-    /// Whether the released package has the interface that the template uses.
-    pub(super) is_available: bool,
     /// Whether a channel with security requirements has code, whose handler has to check them.
     pub(super) has_request: bool,
     /// Whether a WebSocket handler can send a message that answers none.
@@ -98,16 +96,6 @@ pub(super) fn views(
     let mut functions = Scope::new(profile.language);
     for name in streams.reserved_functions {
         functions.reserve(name);
-    }
-    if !streams.is_available && !api.streams.is_empty() {
-        diagnostics.push(
-            DiagnosticKind::Unsupported,
-            "/channels",
-            format!(
-                "the {} package has no `app.websocket` and no `app.sse` yet, so the generated application does not start",
-                profile.language.as_str()
-            ),
-        );
     }
     let mut builder = Builder {
         api,

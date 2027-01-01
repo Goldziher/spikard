@@ -124,7 +124,6 @@ pub(super) const PROFILE: Profile = Profile {
             "models",
             "timeout",
         ],
-        is_available: true,
         has_request: false,
         has_push: false,
     },

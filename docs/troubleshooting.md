@@ -955,7 +955,7 @@ not match the schemas of the `SseRoute` is not sent, and the server logs its fai
 **Solution:**
 
 Return `None` only when the stream is over, and make each event match the schema. If the events are further apart than 60
-seconds, raise `stream_idle_timeout_ms` in `ServerConfig`. Server-Sent Events are available in Rust only; see [Streaming](concepts/streaming.md).
+seconds, raise `stream_idle_timeout_ms` in `ServerConfig`. Rust, Python, TypeScript and Ruby register Server-Sent Events; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 
@@ -983,7 +983,7 @@ default, and answers `503` above that.
 - Keep the state of a client in its handler, which is dropped with the connection, and stop your own tasks with
   `WebSocketContext::cancellation`
 
-WebSocket is available in Rust only; see [Streaming](concepts/streaming.md).
+WebSocket routes are available in Rust, Python, TypeScript and Ruby; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 

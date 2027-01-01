@@ -65,9 +65,6 @@ The generators below import names that the published packages do not export, so 
 
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Python     | AsyncAPI                  | `WebSocket` and `SseContext`, `App.websocket` and `App.sse`, and `from_app`, `websocket` and `sse` of `TestClient` |
-| TypeScript | AsyncAPI                  | `WebSocketConnection` and `SseContext`, `App.websocket` and `App.sse`, and `fromApp`, `websocket` and `sse` of `TestClient` |
-| Ruby       | AsyncAPI                  | `App#websocket` and `App#sse`, and `from_app`, `websocket` and `sse` of `TestClient`                            |
 | Elixir     | OpenAPI, GraphQL          | `Spikard.Router`                                                                                                |
 | Elixir     | Protobuf                  | `Spikard.Grpc`                                                                                                  |
 
@@ -308,10 +305,6 @@ the application sends one, it fails until you implement the handler of its chann
 
 The protocol of a server decides how its channels are served: `ws` and `wss` are WebSocket, `http` and `https` are SSE.
 Any other protocol fails with an error that names the channel.
-
-Only the Rust output runs today. The Python, TypeScript and Ruby packages have no WebSocket or SSE routes, so
-`spikard generate` warns about their output. See
-[Generated code that does not run](#generated-code-that-does-not-run).
 
 ### WebSocket Example
 
