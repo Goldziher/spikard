@@ -189,7 +189,7 @@ mod tests {
 
         let mut count = 0;
         while let Some(item) = limited.next().await {
-            assert!(item.is_ok(), "expected Ok but got error: {:?}", item);
+            assert!(item.is_ok(), "expected Ok but got error: {item:?}");
             count += 1;
         }
         assert_eq!(count, 4, "all four messages should pass through when limit is None");
@@ -202,7 +202,7 @@ mod tests {
 
         let mut count = 0;
         while let Some(item) = limited.next().await {
-            assert!(item.is_ok(), "expected Ok but got error: {:?}", item);
+            assert!(item.is_ok(), "expected Ok but got error: {item:?}");
             count += 1;
         }
         assert_eq!(count, 4, "all four messages should pass when limit == total size");

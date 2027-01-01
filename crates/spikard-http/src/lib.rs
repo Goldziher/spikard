@@ -1,5 +1,3 @@
-#![allow(clippy::pedantic, clippy::nursery)]
-#![cfg_attr(test, allow(clippy::all))]
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 //! Spikard HTTP Server
 //!
@@ -129,5 +127,5 @@ pub use websocket::{
     WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute, WebSocketSendError, WebSocketSender,
 };
 
-/// Reexport from spikard_core for convenience
+/// Reexport from `spikard_core` for convenience
 pub use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;

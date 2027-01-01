@@ -62,7 +62,7 @@ impl fmt::Display for ConnectionId {
 }
 
 /// A request that asks for a connection, before the factory of its route runs.
-pub(crate) struct Handshake {
+pub struct Handshake {
     pub(crate) request: RequestData,
     pub(crate) id: ConnectionId,
     pub(crate) cancellation: Cancellation,
@@ -97,7 +97,7 @@ impl Handshake {
 }
 
 /// The capacity of a channel for `configured` items. A channel panics above the maximum, which 32-bit targets can reach.
-pub(crate) fn buffer_size(configured: u32) -> usize {
+pub fn buffer_size(configured: u32) -> usize {
     usize::try_from(configured).map_or(Semaphore::MAX_PERMITS, |size| size.min(Semaphore::MAX_PERMITS))
 }
 

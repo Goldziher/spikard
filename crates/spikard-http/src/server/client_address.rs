@@ -17,7 +17,7 @@ const IPV4_MAPPED_PREFIX: u8 = IPV6_BITS - IPV4_BITS;
 
 /// The reverse proxies whose `X-Forwarded-For` header is believed. Empty by default.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct TrustedProxies {
+pub struct TrustedProxies {
     networks: Vec<IpNetwork>,
 }
 
@@ -129,7 +129,7 @@ impl IpNetwork {
         })
     }
 
-    fn contains(self, address: IpAddr) -> bool {
+    const fn contains(self, address: IpAddr) -> bool {
         match (self, address) {
             (Self::V4 { network, mask }, IpAddr::V4(address)) => address.to_bits() & mask == network,
             (Self::V6 { network, mask }, IpAddr::V6(address)) => address.to_bits() & mask == network,

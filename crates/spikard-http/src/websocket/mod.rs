@@ -128,6 +128,7 @@ struct RouteOptions {
 
 impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
     /// Describe a route. [`RouterBuilder::build`](crate::RouterBuilder::build) checks the path.
+    #[must_use]
     pub fn new(path: impl Into<String>, factory: F) -> Self {
         Self {
             path: path.into(),
@@ -139,6 +140,10 @@ impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
     /// Set what the server does with a message before the handler gets it. The schemas of [`schemas`](Self::schemas)
     /// need [`MessageFormat::Json`], so this has no effect on a route that has them.
     #[must_use]
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "`const` on a public function is a promise to keep it"
+    )]
     pub fn format(mut self, format: MessageFormat) -> Self {
         self.options.format = format;
         self
@@ -169,7 +174,7 @@ impl<F: WebSocketHandlerFactory> WebSocketRoute<F> {
         self
     }
 
-    /// Check the messages with the schemas that an AsyncAPI document declares for `channel`.
+    /// Check the messages with the schemas that an `AsyncAPI` document declares for `channel`.
     ///
     /// # Errors
     ///

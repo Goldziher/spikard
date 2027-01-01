@@ -21,7 +21,7 @@ const MAX_METHOD_NAME_LENGTH: usize = 255;
 
 /// Validates a JSON-RPC method name for security and correctness
 ///
-/// This function prevents DoS attacks through method name validation by enforcing:
+/// This function prevents `DoS` attacks through method name validation by enforcing:
 /// - Maximum length of 255 characters to prevent resource exhaustion
 /// - Only allowed characters: alphanumeric (a-z, A-Z, 0-9), dot (.), underscore (_), hyphen (-)
 /// - No control characters (0x00-0x1F, 0x7F) to prevent injection attacks
@@ -54,6 +54,10 @@ const MAX_METHOD_NAME_LENGTH: usize = 255;
 /// assert!(validate_method_name("method\x00name").is_err());  // Control character
 /// assert!(validate_method_name("a".repeat(256)).is_err());  // Too long
 /// ```
+///
+/// # Errors
+///
+/// Returns a message that says why the name is not valid.
 pub fn validate_method_name(method_name: &str) -> Result<(), String> {
     if method_name.is_empty() {
         return Err("Method name cannot be empty".to_string());
@@ -73,21 +77,19 @@ pub fn validate_method_name(method_name: &str) -> Result<(), String> {
 
     for ch in method_name.chars() {
         match ch {
-            'a'..='z' | 'A'..='Z' | '0'..='9' => {}
-            '.' => {}
-            '_' => {}
-            '-' => {}
-            c if (c as u32) < 0x20 || (c as u32) == 0x7F => {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '.' | '_' | '-' => {}
+            c if u32::from(c) < 0x20 || u32::from(c) == 0x7F => {
                 return Err(format!(
                     "Method name contains invalid control character: 0x{:02X}",
-                    c as u32
+                    u32::from(c)
                 ));
             }
             c => {
                 return Err(format!(
                     "Method name contains invalid character: '{}' (0x{:02X}). \
                      Only alphanumeric, dot (.), underscore (_), and hyphen (-) are allowed",
-                    c, c as u32
+                    c,
+                    u32::from(c)
                 ));
             }
         }
@@ -140,6 +142,10 @@ pub struct JsonRpcRequest {
     pub id: Option<Value>,
 }
 
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "`const` on a public function is a promise to keep it"
+)]
 impl JsonRpcRequest {
     /// Checks if this request is a notification
     ///
@@ -154,6 +160,7 @@ impl JsonRpcRequest {
     /// let notif = JsonRpcRequest { jsonrpc: "2.0".to_string(), method: "notify".to_string(), params: None, id: None };
     /// assert!(notif.is_notification());
     /// ```
+    #[must_use]
     pub fn is_notification(&self) -> bool {
         self.id.is_none()
     }
@@ -174,6 +181,10 @@ impl JsonRpcRequest {
     ///
     /// An `id` of null is an identifier, so only a request without the member is a notification. `params` of null are the
     /// same as none, because clients send them for a method without parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidRequest`] when the value is not a request object.
     pub fn parse(value: Value) -> Result<Self, InvalidRequest> {
         let Value::Object(mut members) = value else {
             return Err(InvalidRequest {
@@ -229,6 +240,7 @@ fn params_of(members: &mut Map<String, Value>) -> Result<Option<Value>, String> 
 #[cfg(test)]
 impl JsonRpcRequest {
     /// Creates a new JSON-RPC 2.0 request (test helper)
+    #[must_use]
     pub fn new(method: impl Into<String>, params: Option<Value>, id: Option<Value>) -> Self {
         Self {
             jsonrpc: "2.0".to_string(),
@@ -287,6 +299,7 @@ impl JsonRpcResponse {
     /// let response = JsonRpcResponse::success(json!({"sum": 7}), json!("abc"));
     /// assert_eq!(response.jsonrpc, "2.0");
     /// ```
+    #[must_use]
     pub fn success(result: Value, id: Value) -> Self {
         Self {
             jsonrpc: "2.0".to_string(),
@@ -397,6 +410,7 @@ impl JsonRpcErrorResponse {
     /// assert_eq!(response.jsonrpc, "2.0");
     /// ```
     #[cfg(test)]
+    #[must_use]
     pub fn error(code: i32, message: impl Into<String>, id: Value) -> Self {
         Self {
             jsonrpc: "2.0".to_string(),
@@ -433,6 +447,7 @@ impl JsonRpcErrorResponse {
     /// assert_eq!(response.jsonrpc, "2.0");
     /// assert!(response.error.data.is_some());
     /// ```
+    #[must_use]
     pub fn error_with_data(code: i32, message: impl Into<String>, data: Value, id: Value) -> Self {
         Self {
             jsonrpc: "2.0".to_string(),
@@ -542,6 +557,7 @@ pub mod error_codes {
 
     /// Check if a code falls in the reserved server error range (-32099 to -32000).
     #[cfg(test)]
+    #[must_use]
     pub fn is_server_error(code: i32) -> bool {
         (SERVER_ERROR_END..=SERVER_ERROR).contains(&code)
     }
@@ -683,7 +699,7 @@ mod tests {
     fn test_notification_serialization() {
         let notif = JsonRpcRequest::new("notify", Some(json!({})), None);
         let json = serde_json::to_value(&notif).unwrap();
-        assert!(!json.get("id").is_some() || json["id"].is_null());
+        assert!(json.get("id").is_none() || json["id"].is_null());
     }
 
     #[test]

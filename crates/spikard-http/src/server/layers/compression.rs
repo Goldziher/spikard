@@ -27,20 +27,20 @@ const MAX_GZIP_QUALITY: u32 = 9;
 const MAX_BROTLI_QUALITY: u32 = 11;
 
 /// Compresses a response from the minimum size on, but no gRPC message, image, event stream or failure.
-pub(crate) type CompressionPredicate = And<
+pub type CompressionPredicate = And<
     And<And<And<SizeAbove, NotForContentType>, NotForContentType>, NotForContentType>,
     fn(StatusCode, Version, &HeaderMap, &Extensions) -> bool,
 >;
 
 /// Compresses a response, after a function that marks one with a known length.
-pub(crate) type ResponseLayer = (
+pub type ResponseLayer = (
     CompressionLayer<CompressionPredicate>,
     MapResponseLayer<fn(Response) -> Response>,
 );
 
 /// What [`decompress`] needs to know about its endpoint.
 #[derive(Debug, Clone)]
-pub(crate) struct DecompressionState {
+pub struct DecompressionState {
     /// Largest body after decompression, from `RoutePolicy::body_limit`
     pub(crate) limit: Option<usize>,
     pub(crate) probe: StepProbe,
@@ -87,7 +87,7 @@ impl Coding {
 /// cannot expand without bound, and removes `Content-Encoding` and `Content-Length`. Any other encoding gets 415.
 ///
 /// Whoever reads the body gets the error of `http_body_util::Limited`, as for a body without a coding.
-pub(crate) async fn decompress(State(state): State<DecompressionState>, mut request: Request, next: Next) -> Response {
+pub async fn decompress(State(state): State<DecompressionState>, mut request: Request, next: Next) -> Response {
     state.probe.record(Step::Compression);
 
     let coding = match Coding::of(request.headers()) {
@@ -139,7 +139,7 @@ fn unsupported_coding() -> Response {
 /// # Errors
 ///
 /// Returns [`ConfigError::InvalidValue`] for a quality that no enabled encoding has.
-pub(crate) fn check(field: &str, config: &CompressionConfig) -> Result<(), ConfigError> {
+pub fn check(field: &str, config: &CompressionConfig) -> Result<(), ConfigError> {
     let (maximum, encoding) = if config.gzip && !config.brotli {
         (MAX_GZIP_QUALITY, "gzip")
     } else {
@@ -161,7 +161,7 @@ pub(crate) fn check(field: &str, config: &CompressionConfig) -> Result<(), Confi
 ///
 /// The metrics count a body without a known length as an open stream, so the inner layer marks a response that has a
 /// length before the compression removes it.
-pub(crate) fn response_layer(config: &CompressionConfig) -> ResponseLayer {
+pub fn response_layer(config: &CompressionConfig) -> ResponseLayer {
     let min_size = u64::try_from(config.min_size).unwrap_or(u64::MAX);
     let predicate = SizeAbove::new(min_size)
         .and(NotForContentType::GRPC)

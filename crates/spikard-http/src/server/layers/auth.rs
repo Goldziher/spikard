@@ -17,7 +17,7 @@ use tracing::{Instrument, info_span};
 ///
 /// Records [`Step::Authentication`]. Puts the claims in the extensions of the request
 /// and in the `RequestData` that step 7 left there.
-pub(crate) async fn enforce(State(state): State<LayerState>, request: Request, next: Next) -> Response {
+pub async fn enforce(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::Authentication);
     let policy = state.policy_of(request.extensions());
     let (mut parts, body) = request.into_parts();
@@ -44,11 +44,7 @@ pub(crate) async fn enforce(State(state): State<LayerState>, request: Request, n
 /// # Errors
 ///
 /// Returns [`Error::Unauthorized`] or [`Error::Forbidden`].
-pub(crate) async fn authenticate(
-    policy: &RoutePolicy,
-    headers: &HeaderMap,
-    uri: &Uri,
-) -> Result<Option<Arc<Claims>>, Error> {
+pub async fn authenticate(policy: &RoutePolicy, headers: &HeaderMap, uri: &Uri) -> Result<Option<Arc<Claims>>, Error> {
     let scheme = match (&policy.jwt, &policy.api_key) {
         (Some(_), Some(_)) => Some("jwt, api_key"),
         (Some(_), None) => Some("jwt"),
@@ -98,6 +94,7 @@ mod tests {
         }
     }
 
+    #[allow(clippy::unnecessary_wraps, reason = "the policy field is an `Option`")]
     fn admins() -> Option<AuthorizationConfig> {
         Some(AuthorizationConfig {
             required_roles: vec!["admin".to_string()],

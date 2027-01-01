@@ -48,7 +48,7 @@ impl InnerSteps {
 }
 
 /// The status and the body that the client receives for an error
-fn rendered(error: Error) -> (StatusCode, String) {
+fn rendered(error: &Error) -> (StatusCode, String) {
     let body = error.to_problem().to_json().expect("a problem serializes");
     (error.status(), body)
 }
@@ -64,14 +64,14 @@ fn multipart_content_type(boundary: &str) -> HeaderValue {
     HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}")).expect("a header value")
 }
 
-/// Create a minimal RequestData for testing
+/// Create a minimal `RequestData` for testing
 fn create_request_data(body: Value) -> RequestData {
     RequestData::builder(Method::POST, Uri::from_static("/test"))
         .json(body)
         .build()
 }
 
-/// Create RequestData with raw body bytes
+/// Create `RequestData` with raw body bytes
 fn create_request_data_with_raw_body(raw_body: Vec<u8>) -> RequestData {
     RequestData::builder(Method::POST, Uri::from_static("/test"))
         .body(Bytes::from(raw_body))
@@ -216,7 +216,7 @@ async fn test_request_body_validation_invalid() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err(), "Invalid request should fail validation");
-    let (status, body) = rendered(result.unwrap_err());
+    let (status, body) = rendered(&result.unwrap_err());
     assert_eq!(
         status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -266,7 +266,7 @@ async fn test_json_parsing_error() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err(), "Invalid JSON should fail");
-    let (status, body) = rendered(result.unwrap_err());
+    let (status, body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(
         body.contains("Invalid JSON"),
@@ -274,7 +274,7 @@ async fn test_json_parsing_error() {
     );
 }
 
-/// Test 6: Raw body parsing - Body is parsed on-demand from raw_body
+/// Test 6: Raw body parsing - Body is parsed on-demand from `raw_body`
 #[tokio::test]
 async fn test_raw_body_parsing() {
     let schema = json!({
@@ -341,7 +341,7 @@ async fn test_multiple_validation_errors() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err());
-    let (status, body) = rendered(result.unwrap_err());
+    let (status, body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
     let problem: serde_json::Value = serde_json::from_str(&body).expect("Should parse as JSON");
@@ -383,7 +383,7 @@ async fn test_type_mismatch_validation() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err());
-    let (status, body) = rendered(result.unwrap_err());
+    let (status, body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
     let problem: serde_json::Value = serde_json::from_str(&body).expect("Should parse as JSON");
@@ -445,7 +445,7 @@ async fn test_parameter_validation_empty() {
     assert!(result.is_ok());
 }
 
-/// Test 11: Request body is null when raw_body is None
+/// Test 11: Request body is null when `raw_body` is None
 #[tokio::test]
 async fn test_null_body_with_no_raw_body() {
     let schema = json!({
@@ -478,7 +478,7 @@ async fn test_null_body_with_no_raw_body() {
     assert!(result.is_err(), "Null body with no raw_body should fail");
 }
 
-/// Test 13: Handler receives request and request_data unchanged
+/// Test 13: Handler receives request and `request_data` unchanged
 #[tokio::test]
 async fn test_handler_receives_correct_data() {
     let route = spikard_core::Route {
@@ -501,7 +501,7 @@ async fn test_handler_receives_correct_data() {
     assert_eq!(response.status(), StatusCode::OK);
 }
 
-/// Test 14: Raw body parsing when body is null and raw_body exists
+/// Test 14: Raw body parsing when body is null and `raw_body` exists
 #[tokio::test]
 async fn test_raw_body_parsing_when_body_null() {
     let schema = json!({
@@ -567,7 +567,7 @@ async fn test_validation_error_status_code() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err());
-    let (status, _body) = rendered(result.unwrap_err());
+    let (status, _body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
@@ -594,7 +594,7 @@ async fn test_invalid_json_parsing_status() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err());
-    let (status, _body) = rendered(result.unwrap_err());
+    let (status, _body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
@@ -651,7 +651,7 @@ async fn test_validation_error_body_is_json() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err());
-    let (_status, body) = rendered(result.unwrap_err());
+    let (_status, body) = rendered(&result.unwrap_err());
 
     let parsed: serde_json::Value = serde_json::from_str(&body).expect("Validation error body must be valid JSON");
     assert!(parsed.is_object(), "Validation error body should be a JSON object");
@@ -733,7 +733,7 @@ async fn test_valid_json_invalid_schema() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err(), "Should fail schema validation");
-    let (status, _body) = rendered(result.unwrap_err());
+    let (status, _body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
@@ -763,7 +763,7 @@ async fn test_empty_raw_body_bytes() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err(), "Empty raw body should fail JSON parsing");
-    let (status, _body) = rendered(result.unwrap_err());
+    let (status, _body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
@@ -790,7 +790,7 @@ async fn test_json_parsing_error_message() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err());
-    let (_status, body) = rendered(result.unwrap_err());
+    let (_status, body) = rendered(&result.unwrap_err());
     assert!(
         body.contains("Invalid JSON"),
         "Error message should mention invalid JSON"
@@ -834,7 +834,7 @@ async fn test_nested_object_validation() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err());
-    let (status, body) = rendered(result.unwrap_err());
+    let (status, body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
     let problem: serde_json::Value = serde_json::from_str(&body).expect("Should parse as JSON");
@@ -909,7 +909,7 @@ async fn test_array_wrong_item_type() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err(), "Array with wrong item type should fail");
-    let (status, _body) = rendered(result.unwrap_err());
+    let (status, _body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
@@ -1095,7 +1095,7 @@ async fn test_malformed_multipart_returns_400() {
 
     let result = validator_handler.call(request_data).await;
     assert!(result.is_err(), "malformed multipart should fail");
-    let (status, _body) = rendered(result.unwrap_err());
+    let (status, _body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
@@ -1131,11 +1131,12 @@ async fn a_truncated_multipart_body_is_malformed() {
     }
 }
 
-/// Fixture: path_parameter_type_syntax_invalid_uuid
+/// Fixture: `path_parameter_type_syntax_invalid_uuid`
 /// Route /type-syntax/items/{id:uuid}, GET /type-syntax/items/not-a-uuid → 422
-/// Asserts UUID error type is "uuid_parsing" and message is exactly
+/// Asserts UUID error type is "`uuid_parsing`" and message is exactly
 /// "Input should be a valid UUID" (no appended verbose detail).
 #[tokio::test]
+#[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 async fn test_path_parameter_type_syntax_invalid_uuid() {
     use spikard_core::type_hints::auto_generate_parameter_schema;
 
@@ -1163,7 +1164,7 @@ async fn test_path_parameter_type_syntax_invalid_uuid() {
 
     let result = handler.call(request_data).await;
     assert!(result.is_err(), "invalid UUID path param should be rejected");
-    let (status, body) = rendered(result.unwrap_err());
+    let (status, body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
     let problem: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
@@ -1181,10 +1182,10 @@ async fn test_path_parameter_type_syntax_invalid_uuid() {
     assert_eq!(errors[0]["input"], "not-a-uuid");
 }
 
-/// Fixture: problem_details_400_bad_request
-/// POST /parse with body_schema {type: object}, raw body that is syntactically invalid JSON
-/// (not a valid JSON object — bare text bytes) → 400 ProblemDetails
-/// Asserts the response is RFC 9457 ProblemDetails with type bad-request.
+/// Fixture: `problem_details_400_bad_request`
+/// POST /parse with `body_schema` {type: object}, raw body that is syntactically invalid JSON
+/// (not a valid JSON object — bare text bytes) → 400 `ProblemDetails`
+/// Asserts the response is RFC 9457 `ProblemDetails` with type bad-request.
 #[tokio::test]
 async fn test_problem_details_400_bad_request_problem_format() {
     let schema = json!({"type": "object"});
@@ -1211,7 +1212,7 @@ async fn test_problem_details_400_bad_request_problem_format() {
 
     let result = handler.call(request_data).await;
     assert!(result.is_err(), "invalid JSON body should fail");
-    let (status, body) = rendered(result.unwrap_err());
+    let (status, body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     let problem: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
@@ -1224,9 +1225,9 @@ async fn test_problem_details_400_bad_request_problem_format() {
     assert_eq!(problem["detail"], "Invalid JSON in request body");
 }
 
-/// Fixture: problem_details_400_bad_request (no-validator path)
-/// POST with content-type application/json, no request_validator, raw body = invalid JSON
-/// → 400 ProblemDetails (a route without a schema)
+/// Fixture: `problem_details_400_bad_request` (no-validator path)
+/// POST with content-type application/json, no `request_validator`, raw body = invalid JSON
+/// → 400 `ProblemDetails` (a route without a schema)
 #[tokio::test]
 async fn test_problem_details_400_no_validator_path() {
     let route = spikard_core::Route {
@@ -1248,7 +1249,7 @@ async fn test_problem_details_400_no_validator_path() {
 
     let result = handler.call(request_data).await;
     assert!(result.is_err(), "invalid JSON body without validator should fail");
-    let (status, body) = rendered(result.unwrap_err());
+    let (status, body) = rendered(&result.unwrap_err());
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     let problem: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
@@ -1291,7 +1292,7 @@ async fn test_problem_details_status_code_mapping() {
     let result = validator_handler.call(request_data).await;
 
     assert!(result.is_err());
-    let (status, body) = rendered(result.unwrap_err());
+    let (status, body) = rendered(&result.unwrap_err());
 
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 

@@ -1,4 +1,4 @@
-//! OpenRPC 1.3.2 document of the JSON-RPC methods in the route table.
+//! `OpenRPC` 1.3.2 document of the JSON-RPC methods in the route table.
 
 use crate::{JsonRpcMethodInfo, Route, SchemaValidator};
 use serde::Serialize;
@@ -102,12 +102,23 @@ struct OpenRpcComponents {
 }
 
 /// Describe the methods of `routes`, in their order.
+///
+/// # Errors
+///
+/// Returns a message when the specification cannot be built from the routes.
 pub fn generate_openrpc_spec<'a>(
     routes: impl Iterator<Item = &'a Route>,
     server_config: &crate::ServerConfig,
 ) -> Result<Value, String> {
-    let info = if let Some(openapi) = server_config.openapi.as_ref() {
-        OpenRpcInfo {
+    let info = server_config.openapi.as_ref().map_or_else(
+        || OpenRpcInfo {
+            title: "Spikard JSON-RPC API".to_string(),
+            version: "1.0.0".to_string(),
+            description: None,
+            contact: None,
+            license: None,
+        },
+        |openapi| OpenRpcInfo {
             title: openapi.title.clone(),
             version: openapi.version.clone(),
             description: openapi.description.clone(),
@@ -120,22 +131,13 @@ pub fn generate_openrpc_spec<'a>(
                 name: license.name.clone(),
                 url: license.url.clone(),
             }),
-        }
-    } else {
-        OpenRpcInfo {
-            title: "Spikard JSON-RPC API".to_string(),
-            version: "1.0.0".to_string(),
-            description: None,
-            contact: None,
-            license: None,
-        }
-    };
+        },
+    );
 
     let endpoint_path = server_config
         .jsonrpc
         .as_ref()
-        .map(|config| config.endpoint_path.as_str())
-        .unwrap_or("/rpc");
+        .map_or("/rpc", |config| config.endpoint_path.as_str());
     let servers = openrpc_servers(server_config, endpoint_path);
 
     let spec = OpenRpcSpec {
@@ -240,8 +242,7 @@ fn extract_params_from_schema(schema: &Value) -> Vec<OpenRpcParam> {
     let required: HashSet<&str> = schema_obj
         .get("required")
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
+        .map_or_default(|items| items.iter().filter_map(Value::as_str).collect());
 
     let mut params: Vec<_> = properties
         .iter()
