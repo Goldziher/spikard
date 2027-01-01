@@ -285,7 +285,20 @@ fn apps(directory: &Path, arguments: &[&str]) -> AppSet {
     AppSet::read_available(&path).expect("a valid list")
 }
 
-async fn run(arguments: &[&str], workloads: &[&str], output: &Path) -> Result<ResultFile, Error> {
+/// The cores of this host, or `None` on a system other than Linux once it has refused to list them. The
+/// workloads cannot run there, because [`Options`] needs the cores.
+fn cores() -> Option<Cores> {
+    match Cores::detect() {
+        Ok(cores) if cfg!(target_os = "linux") => Some(cores),
+        Err(Error::Host(message)) if !cfg!(target_os = "linux") => {
+            assert!(message.contains("only on Linux"), "{message}");
+            None
+        }
+        other => panic!("expected cores on Linux and a refusal elsewhere, got {other:?}"),
+    }
+}
+
+async fn run(cores: &Cores, arguments: &[&str], workloads: &[&str], output: &Path) -> Result<ResultFile, Error> {
     // Every test of this process shares its limit with the connections of this one.
     process::raise_open_file_limit().expect("a limit that can be raised");
     let groups = ProcessGroups::new();
@@ -293,7 +306,7 @@ async fn run(arguments: &[&str], workloads: &[&str], output: &Path) -> Result<Re
         workloads: workloads.iter().map(ToString::to_string).collect(),
         runs: 1,
         duration: Duration::from_secs(1),
-        cores: Cores::detect().expect("a core for the driver and one for the app"),
+        cores: cores.clone(),
         output: output.to_path_buf(),
     };
     let origin = Origin {
@@ -336,8 +349,13 @@ fn assert_correct_app(sample: &Sample) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn should_report_the_first_event_and_the_memory_of_1000_streams() {
+    let Some(cores) = cores() else {
+        return;
+    };
     let directory = tempfile::tempdir().expect("a temporary directory");
-    let file = run(&[], &["sse-1000"], directory.path()).await.expect("a correct app");
+    let file = run(&cores, &[], &["sse-1000"], directory.path())
+        .await
+        .expect("a correct app");
 
     let text = std::fs::read_to_string(directory.path().join("streams.json")).expect("the result file");
     assert_eq!(ResultFile::parse(&text).expect("a valid file"), file);
@@ -362,8 +380,11 @@ async fn should_report_the_first_event_and_the_memory_of_1000_streams() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn should_invalidate_the_run_of_an_app_that_drops_events() {
+    let Some(cores) = cores() else {
+        return;
+    };
     let directory = tempfile::tempdir().expect("a temporary directory");
-    let file = run(&["drop-event"], &["sse-100"], directory.path())
+    let file = run(&cores, &["drop-event"], &["sse-100"], directory.path())
         .await
         .expect("an app that is correct for a few events");
     let sample = &file.results[0].samples[0];
@@ -374,8 +395,11 @@ async fn should_invalidate_the_run_of_an_app_that_drops_events() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn should_list_what_is_not_supported() {
+    let Some(cores) = cores() else {
+        return;
+    };
     let directory = tempfile::tempdir().expect("a temporary directory");
-    let file = run(&[], &["mcp-tools-call"], directory.path())
+    let file = run(&cores, &[], &["mcp-tools-call"], directory.path())
         .await
         .expect("a file that says why there are no results");
     assert!(file.results.is_empty());
@@ -387,7 +411,7 @@ async fn should_list_what_is_not_supported() {
             .all(|entry| entry.reason.contains("does not serve MCP"))
     );
 
-    let file = run(&[], &["sse-disconnect"], directory.path())
+    let file = run(&cores, &[], &["sse-disconnect"], directory.path())
         .await
         .expect("a correct app");
     assert_correct_app(&file.results[0].samples[0]);

@@ -25,8 +25,14 @@ impl Cores {
     /// Divide the cores this process may use. Call it before [`Cores::pin_driver`].
     ///
     /// # Errors
-    /// [`Error::Host`] if there are fewer than two, or if the kernel does not list them.
+    /// [`Error::Host`] on a system other than Linux, which has neither the list of cores in `/proc` nor
+    /// `taskset`, if there are fewer than two cores, or if the kernel does not list them.
     pub fn detect() -> Result<Self, Error> {
+        if !cfg!(target_os = "linux") {
+            return Err(Error::Host(
+                "the load driver and the app can be pinned to cores only on Linux".to_string(),
+            ));
+        }
         let status = std::fs::read_to_string(STATUS).map_err(|source| Error::File {
             path: STATUS.into(),
             source,
@@ -115,6 +121,18 @@ mod tests {
             .expect("a list of cores")
     }
 
+    /// The cores of this host, or `None` on a system other than Linux once it has refused to list them.
+    fn detected() -> Option<Cores> {
+        match Cores::detect() {
+            Ok(cores) if cfg!(target_os = "linux") => Some(cores),
+            Err(Error::Host(message)) if !cfg!(target_os = "linux") => {
+                assert!(message.contains("only on Linux"), "{message}");
+                None
+            }
+            other => panic!("expected cores on Linux and a refusal elsewhere, got {other:?}"),
+        }
+    }
+
     #[test]
     fn should_read_ranges_and_single_cores() {
         assert_eq!(parse("\t0-3,8\n"), Some(vec![0, 1, 2, 3, 8]));
@@ -136,7 +154,9 @@ mod tests {
 
     #[test]
     fn should_start_the_app_on_its_cores() {
-        let cores = Cores::detect().expect("two cores");
+        let Some(cores) = detected() else {
+            return;
+        };
         let command = ["grep", ALLOWED_CORES, STATUS].map(str::to_string);
         let line = process::output(&cores.pin_app(&command), Path::new("/")).expect("taskset is installed");
         assert_eq!(line.strip_prefix(ALLOWED_CORES).and_then(parse), Some(cores.app));
@@ -145,7 +165,9 @@ mod tests {
     #[test]
     fn should_move_a_running_process() {
         // Not this process, whose other tests need their cores.
-        let cores = Cores::detect().expect("two cores");
+        let Some(cores) = detected() else {
+            return;
+        };
         let mut child = Command::new("sleep").arg("30").spawn().expect("a process");
         let result = pin(child.id(), &cores.driver);
         let pinned = allowed(child.id());
