@@ -3892,6 +3892,58 @@
     "validation_messages": [],
     "warmup": 0
   },
+  "float_query_param_infinity_rejected": {
+    "body": null,
+    "headers": {},
+    "method": "GET",
+    "partial_body": null,
+    "path": "/fixtures/float_query_param_infinity_rejected/query/float?value=inf",
+    "response_body": {
+      "code": "validation_error",
+      "detail": "1 validation error in request",
+      "errors": [
+        {
+          "input": "inf",
+          "loc": ["query", "value"],
+          "msg": "Input should be a valid number, unable to parse string as a number",
+          "type": "float_parsing"
+        }
+      ],
+      "status": 422,
+      "title": "Request Validation Failed",
+      "type": "https://goldziher.github.io/spikard/errors/validation-error"
+    },
+    "response_headers": {},
+    "status": 422,
+    "validation_messages": [],
+    "warmup": 0
+  },
+  "float_query_param_nan_rejected": {
+    "body": null,
+    "headers": {},
+    "method": "GET",
+    "partial_body": null,
+    "path": "/fixtures/float_query_param_nan_rejected/query/float?value=NaN",
+    "response_body": {
+      "code": "validation_error",
+      "detail": "1 validation error in request",
+      "errors": [
+        {
+          "input": "NaN",
+          "loc": ["query", "value"],
+          "msg": "Input should be a valid number, unable to parse string as a number",
+          "type": "float_parsing"
+        }
+      ],
+      "status": 422,
+      "title": "Request Validation Failed",
+      "type": "https://goldziher.github.io/spikard/errors/validation-error"
+    },
+    "response_headers": {},
+    "status": 422,
+    "validation_messages": [],
+    "warmup": 0
+  },
   "float_query_param_with_ge_constraint_success": {
     "body": null,
     "headers": {},
