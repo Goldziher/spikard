@@ -240,6 +240,8 @@ impl<'de> Deserialize<'de> for JwtKeySource {
         )]
         enum Fields {
             Secret {
+                // ~keep `deserialize_with` makes serde report a missing field as missing, not as a value of another type.
+                #[serde(deserialize_with = "SecretString::deserialize")]
                 secret: SecretString,
             },
             PublicKeyPem {
