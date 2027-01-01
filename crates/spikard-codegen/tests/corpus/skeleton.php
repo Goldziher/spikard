@@ -45,9 +45,32 @@ function statements(array $tokens, int &$next): array
     return $statements;
 }
 
+/**
+ * Fail for a class, interface, trait or enum that a file declares twice, which `php -l` accepts.
+ *
+ * @param list<PhpToken> $tokens
+ */
+function reject_duplicate_classes(array $tokens, string $path): void
+{
+    $namespace = '';
+    $seen = [];
+    foreach ($tokens as $index => $token) {
+        $name = $tokens[$index + 1] ?? null;
+        if ($token->is(T_NAMESPACE)) {
+            $namespace = $name !== null && $name->is([T_STRING, T_NAME_QUALIFIED]) ? $name->text . '\\' : '';
+        } elseif ($token->is([T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM]) && $name !== null && $name->is(T_STRING)) {
+            $declared = strtolower($namespace . $name->text);
+            if (isset($seen[$declared])) {
+                throw new RuntimeException("{$path}: declared twice: {$declared}");
+            }
+            $seen[$declared] = true;
+        }
+    }
+}
+
 $skeletons = [];
 foreach (array_slice($argv, 1) as $path) {
-    // The parser accepts declarations that only the compiler refuses, such as a class that is declared twice.
+    // The parser accepts declarations that only the compiler refuses, such as a method that is declared twice.
     $output = [];
     exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($path) . ' 2>&1', $output, $status);
     if ($status !== 0) {
@@ -57,6 +80,7 @@ foreach (array_slice($argv, 1) as $path) {
         PhpToken::tokenize((string) file_get_contents($path), TOKEN_PARSE),
         static fn(PhpToken $token): bool => !$token->isIgnorable(),
     ));
+    reject_duplicate_classes($tokens, $path);
     $next = 0;
     $skeletons[] = statements($tokens, $next);
 }
