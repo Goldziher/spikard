@@ -9,7 +9,7 @@
 
 use super::{ResponseSnapshot, SnapshotError, snapshot_response};
 use crate::TestingError;
-use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, Request};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode};
 use axum_test::TestServer;
 use bytes::Bytes;
 use serde_json::Value;
@@ -147,11 +147,8 @@ impl TestClient {
     ///
     /// # Errors
     ///
-    /// Returns a [`SnapshotError`] when the server cannot be started, which needs a Tokio runtime.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the server refuses the WebSocket upgrade.
+    /// Returns a [`SnapshotError`] when the server cannot be started, which needs a Tokio runtime, or when the server
+    /// refuses the WebSocket upgrade.
     pub async fn connect_websocket(&self, path: &str) -> Result<super::WebSocketConnection, SnapshotError> {
         self.connect_websocket_with_headers(path, &HeaderMap::new()).await
     }
@@ -163,11 +160,8 @@ impl TestClient {
     ///
     /// # Errors
     ///
-    /// Returns a [`SnapshotError`] when the server cannot be started, which needs a Tokio runtime.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the server refuses the WebSocket upgrade.
+    /// Returns a [`SnapshotError`] when the server cannot be started, which needs a Tokio runtime, or when the server
+    /// refuses the WebSocket upgrade.
     pub async fn connect_websocket_with_headers(
         &self,
         path: &str,
@@ -178,7 +172,14 @@ impl TestClient {
         for (name, value) in headers {
             request = request.add_header(name.clone(), value.clone());
         }
-        Ok(super::WebSocketConnection::new(request.await.into_websocket().await))
+        let response = request.await;
+        let status = response.status_code();
+        if status != StatusCode::SWITCHING_PROTOCOLS {
+            return Err(SnapshotError::Decompression(format!(
+                "the server refused the WebSocket upgrade with status {status}"
+            )));
+        }
+        Ok(super::WebSocketConnection::new(response.into_websocket().await))
     }
 
     /// Make a GET request

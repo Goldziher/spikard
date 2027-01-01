@@ -170,3 +170,14 @@ fn websocket_message_close_code_and_reason_helpers() {
     assert_eq!(text_msg.close_code(), None);
     assert_eq!(text_msg.close_reason(), None);
 }
+
+/// Test: an upgrade that the server refuses is an error of the connection, not a panic.
+#[tokio::test]
+async fn a_refused_upgrade_is_an_error() {
+    let app = axum::Router::new().route("/private", get(|| async { axum::http::StatusCode::UNAUTHORIZED }));
+    let client = TestClient::from_router(app).expect("client");
+
+    let error = client.connect_websocket("/private").await.err().expect("a refusal");
+
+    assert!(error.to_string().contains("401"), "{error}");
+}
