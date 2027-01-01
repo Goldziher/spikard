@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.21.0'
 scope = 'all'
-tree = 'sha256:2d75bf4354609ab21042ef429e4763b480adc813aca99cad1d695039e5b6a15f'
+tree = 'sha256:0bd340b16cdd078aca68faf6d2125ce684a3eb599449f4759a0cac4cfe94122b'
 
 [[include]]
 name = 'xberg-bindings'
@@ -101,7 +101,7 @@ digest = 'sha256:fbb459dca3be6c91a4fe1944e844728c53e8856b517c5b122b8b2aeac566f66
 name = 'common-task-commands'
 source = '.ai-rulez/skills/common-task-commands/SKILL.md'
 commit = ''
-digest = 'sha256:ab54e8596cdc52836ab99dd684ac59d14ca10823897ccdee7983a00f47e27f2a'
+digest = 'sha256:1f91e8b1ec6e0a256acd1067e74218ff4ae35dbb8e752535fa3c544fa5637989'
 
 [[served]]
 name = 'config-placement'
@@ -461,7 +461,7 @@ digest = 'sha256:5d08af23dde8332252df76ae0f23932f23fd423966213f60dc6bfdeecce9fa4
 kind = 'skill'
 id = 'common-task-commands'
 path = 'skills/common-task-commands'
-digest = 'sha256:8f4e380c86bb585e7467b2bc04803a54a94aae2fc606079cfd46cc17367f31f7'
+digest = 'sha256:376bc84681ba8cff082cc0e531a429c36fdaade92b5ce0d6a45ad3339292b4ea'
 
 [[item]]
 kind = 'skill'

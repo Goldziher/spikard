@@ -1158,6 +1158,48 @@ pub const spikard_http::telemetry::names::WEBSOCKET_CLOSE_CODE: spikard_http::te
 pub const spikard_http::telemetry::names::WEBSOCKET_CONNECTION_SPAN: spikard_http::telemetry::names::SpanName
 pub mod spikard_http::testing
 pub mod spikard_http::testing::form
+pub mod spikard_http::testing::live
+pub enum spikard_http::testing::live::LiveMessage
+pub spikard_http::testing::live::LiveMessage::Binary(alloc::vec::Vec<u8>)
+pub spikard_http::testing::live::LiveMessage::Close
+pub spikard_http::testing::live::LiveMessage::Close::code: u16
+pub spikard_http::testing::live::LiveMessage::Close::reason: alloc::string::String
+pub spikard_http::testing::live::LiveMessage::Text(alloc::string::String)
+impl core::clone::Clone for spikard_http::testing::live::LiveMessage
+pub fn spikard_http::testing::live::LiveMessage::clone(&self) -> Self
+impl core::cmp::Eq for spikard_http::testing::live::LiveMessage
+impl core::cmp::PartialEq for spikard_http::testing::live::LiveMessage
+pub fn spikard_http::testing::live::LiveMessage::eq(&self, &Self) -> bool
+impl core::fmt::Debug for spikard_http::testing::live::LiveMessage
+pub fn spikard_http::testing::live::LiveMessage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for spikard_http::testing::live::LiveMessage
+pub struct spikard_http::testing::live::LiveSocket
+impl spikard_http::testing::live::LiveSocket
+pub async fn spikard_http::testing::live::LiveSocket::close(&self, u16, alloc::string::String)
+pub async fn spikard_http::testing::live::LiveSocket::connect(core::net::socket_addr::SocketAddr, &str, &[(alloc::string::String, alloc::string::String)]) -> core::result::Result<Self, alloc::string::String>
+pub async fn spikard_http::testing::live::LiveSocket::receive(&self) -> core::result::Result<spikard_http::testing::live::LiveMessage, alloc::string::String>
+pub async fn spikard_http::testing::live::LiveSocket::send_binary(&self, alloc::vec::Vec<u8>) -> core::result::Result<(), alloc::string::String>
+pub async fn spikard_http::testing::live::LiveSocket::send_text(&self, alloc::string::String) -> core::result::Result<(), alloc::string::String>
+pub struct spikard_http::testing::live::LiveSse
+impl spikard_http::testing::live::LiveSse
+pub async fn spikard_http::testing::live::LiveSse::close(&self)
+pub async fn spikard_http::testing::live::LiveSse::connect(core::net::socket_addr::SocketAddr, &str, &[(alloc::string::String, alloc::string::String)]) -> core::result::Result<Self, alloc::string::String>
+pub async fn spikard_http::testing::live::LiveSse::next_event(&self) -> core::result::Result<core::option::Option<spikard_http::testing::live::LiveSseEvent>, alloc::string::String>
+pub struct spikard_http::testing::live::LiveSseEvent
+pub spikard_http::testing::live::LiveSseEvent::data: alloc::string::String
+pub spikard_http::testing::live::LiveSseEvent::event: core::option::Option<alloc::string::String>
+pub spikard_http::testing::live::LiveSseEvent::id: core::option::Option<alloc::string::String>
+pub spikard_http::testing::live::LiveSseEvent::retry: core::option::Option<u64>
+impl core::clone::Clone for spikard_http::testing::live::LiveSseEvent
+pub fn spikard_http::testing::live::LiveSseEvent::clone(&self) -> Self
+impl core::cmp::Eq for spikard_http::testing::live::LiveSseEvent
+impl core::cmp::PartialEq for spikard_http::testing::live::LiveSseEvent
+pub fn spikard_http::testing::live::LiveSseEvent::eq(&self, &Self) -> bool
+impl core::default::Default for spikard_http::testing::live::LiveSseEvent
+pub fn spikard_http::testing::live::LiveSseEvent::default() -> Self
+impl core::fmt::Debug for spikard_http::testing::live::LiveSseEvent
+pub fn spikard_http::testing::live::LiveSseEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for spikard_http::testing::live::LiveSseEvent
 pub mod spikard_http::testing::multipart
 pub mod spikard_http::testing::test_client
 pub struct spikard_http::testing::test_client::GraphQLSubscriptionSnapshot
