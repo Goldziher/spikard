@@ -79,18 +79,22 @@ module Spikard
     # Send a binary String as a binary message and another String as a text message.
     def write(message)
       transmit(message, message.encoding == Encoding::BINARY)
+      self
     end
 
     def send_text(text)
       transmit(text.encode(Encoding::UTF_8), false)
+      self
     end
 
     def send_binary(data)
       transmit(data.b, true)
+      self
     end
 
     def send_json(value)
       transmit(JSON.generate(value), false)
+      self
     end
 
     # The close code, after the connection is over.
