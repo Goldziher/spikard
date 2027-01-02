@@ -3,7 +3,7 @@
 use crate::secret::{REDACTED, SecretString};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::fmt;
 
 /// Leaves a field out of every serialized value.
@@ -13,13 +13,8 @@ const fn omit_secret<T>(_: &T) -> bool {
 }
 
 /// Stands in for the `Serialize` that [`SecretString`] does not have. [`omit_secret`] keeps serde from calling it.
-fn serialize_no_keys<S: Serializer>(_: &[SecretString], serializer: S) -> Result<S::Ok, S::Error> {
+fn serialize_nothing<T: ?Sized, S: Serializer>(_: &T, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_none()
-}
-
-/// Writes the text of a secret, for the one type that hands it on.
-fn serialize_secret<S: Serializer>(secret: &SecretString, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(secret.expose_secret())
 }
 
 /// JWT bearer authentication. A server or a route that has this value requires a valid token.
@@ -196,9 +191,8 @@ impl JwtAlgorithm {
 /// Each algorithm needs a matching source. The server does not start when the source cannot verify the
 /// configured algorithm.
 ///
-/// Unlike [`JwtConfig`], this type does serialize the secret: the language bindings move the key
-/// into the core as JSON. `Debug` redacts it.
-// ~keep The bindings serialize this enum through the core type, and `SecretString` has no `Serialize`, so the field names `serialize_secret`.
+/// `Debug` redacts the secret and serialization omits it, so a serialized [`JwtKeySource::Secret`]
+/// cannot be read back. [`JwtKeySource::expose_json`] returns the complete value.
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
@@ -206,7 +200,7 @@ pub enum JwtKeySource {
     /// A secret that the issuer and the server share, for HS256, HS384 and HS512
     Secret {
         /// The secret, at least 32 bytes
-        #[serde(serialize_with = "serialize_secret")]
+        #[serde(skip_serializing_if = "omit_secret", serialize_with = "serialize_nothing")]
         #[cfg_attr(alef, alef(sensitive))]
         secret: SecretString,
     },
@@ -226,6 +220,31 @@ pub enum JwtKeySource {
         #[serde(default)]
         min_refresh_interval_ms: Option<u64>,
     },
+}
+
+impl JwtKeySource {
+    /// The JSON form that deserializes into this value, **with the shared secret in plain text**.
+    ///
+    /// Serialization omits the secret. The language bindings use this to hand a key to the core.
+    /// Do not log or store the result.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn expose_json(&self) -> Value {
+        match self {
+            Self::Secret { secret } => json!({ "type": "secret", "secret": secret.expose_secret() }),
+            Self::PublicKeyPem { pem } => json!({ "type": "public_key_pem", "pem": pem }),
+            Self::Jwks {
+                url,
+                cache_ttl_ms,
+                min_refresh_interval_ms,
+            } => json!({
+                "type": "jwks",
+                "url": url,
+                "cache_ttl_ms": cache_ttl_ms,
+                "min_refresh_interval_ms": min_refresh_interval_ms,
+            }),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for JwtKeySource {
@@ -292,7 +311,7 @@ impl fmt::Debug for JwtKeySource {
 #[serde(default, deny_unknown_fields)]
 pub struct ApiKeyConfig {
     /// Accepted keys. With an empty list the server does not start
-    #[serde(skip_serializing_if = "omit_secret", serialize_with = "serialize_no_keys")]
+    #[serde(skip_serializing_if = "omit_secret", serialize_with = "serialize_nothing")]
     #[cfg_attr(alef, alef(sensitive))]
     pub keys: Vec<SecretString>,
     /// Header that carries the key, `X-API-Key` when unset
@@ -381,7 +400,6 @@ impl ApiKeyConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     const MARKER: &str = "do-not-print";
 
@@ -408,12 +426,29 @@ mod tests {
     }
 
     #[test]
-    fn a_shared_secret_serializes_for_the_bindings() {
+    fn serialization_omits_the_shared_secret_of_a_key_source() {
         let source = JwtKeySource::Secret { secret: MARKER.into() };
-        assert_eq!(
-            serde_json::to_value(source).unwrap(),
-            json!({ "type": "secret", "secret": MARKER })
-        );
+        assert_eq!(serde_json::to_value(source).unwrap(), json!({ "type": "secret" }));
+    }
+
+    #[test]
+    fn the_exposed_json_of_a_key_source_deserializes_into_the_same_key() {
+        let sources = [
+            JwtKeySource::Secret { secret: MARKER.into() },
+            JwtKeySource::PublicKeyPem { pem: "PEM".to_owned() },
+            JwtKeySource::Jwks {
+                url: "https://issuer.example/keys".to_owned(),
+                cache_ttl_ms: Some(1),
+                min_refresh_interval_ms: None,
+            },
+        ];
+        for source in sources {
+            let exposed = source.expose_json();
+            let read: JwtKeySource = serde_json::from_value(exposed.clone()).unwrap();
+            assert_eq!(read.expose_json(), exposed);
+        }
+        let secret = JwtKeySource::Secret { secret: MARKER.into() };
+        assert_eq!(secret.expose_json(), json!({ "type": "secret", "secret": MARKER }));
     }
 
     #[test]

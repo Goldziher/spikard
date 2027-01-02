@@ -87,9 +87,11 @@ const ALEF_SERVICE_GLUE: &str = "crates/spikard-py/src/service.rs";
 /// The last function `lib.rs` registers from the `service` module.
 const REGISTRATION: &str = "m.add_function(wrap_pyfunction!(service::app_into_router, m)?)?;";
 
-/// [`REGISTRATION`] and the function of `spikard.TestClient`, which alef does not know about.
+/// [`REGISTRATION`] and the functions that alef does not know about: the one of `spikard.TestClient`
+/// and the one that reads a JWT key with its secret.
 const REGISTRATIONS: &str = "m.add_function(wrap_pyfunction!(service::app_into_router, m)?)?;\n    \
-    m.add_function(wrap_pyfunction!(service::test_server_start, m)?)?;";
+    m.add_function(wrap_pyfunction!(service::test_server_start, m)?)?;\n    \
+    m.add_function(wrap_pyfunction!(service::jwt_key_source_json, m)?)?;";
 
 /// Rewrite the Python bindings.
 ///
@@ -213,7 +215,10 @@ mod tests {
             .skip(1)
             .filter_map(|rest| rest.split(',').next())
             .collect();
-        assert_eq!(registered, ["app_run", "app_into_router", "test_server_start"]);
+        assert_eq!(
+            registered,
+            ["app_run", "app_into_router", "test_server_start", "jwt_key_source_json"]
+        );
         let glue = glue();
         for name in registered {
             assert_eq!(glue.matches(&format!("pub fn {name}(")).count(), 1, "{name}");

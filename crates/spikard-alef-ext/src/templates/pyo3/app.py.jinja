@@ -505,6 +505,10 @@ def _config_value(value: Any) -> Any:
         return {key: _config_value(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_config_value(item) for item in value]
+    if isinstance(value, _native.JwtKeySource):
+        # ``to_json`` leaves the shared secret out, and the Rust core needs it.
+        key_source_json: Callable[..., str] = _native.jwt_key_source_json
+        return {name: item for name, item in json.loads(key_source_json(value)).items() if item is not None}
     if hasattr(value, "to_json"):
         native = json.loads(value.to_json())
         if isinstance(native, dict):
