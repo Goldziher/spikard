@@ -28,6 +28,7 @@ DOCS = "# Spikard\n\nCall app.run() to start.\n"
 WORKFLOW = ROOT / ".github/workflows/agent-eval.yaml"
 TOPICS = ("auth", "error-handling", "hello-world", "streaming", "testing", "validation")
 EXCLUDED = ("openapi",)
+LANGUAGE_EXCLUDED = {"python": ("dependency-injection",)}
 WORKS, BROKEN = "print('ok')\n", "print('broken')\n"
 
 # Stands for examples/run_tests.py, with the names that the evaluation uses. ~keep
@@ -144,7 +145,7 @@ class EvalCase(unittest.TestCase):
         self.root = Path(directory.name).resolve()
         self.work = self.root / "work"
         self.write("examples/run_tests.py", RUNNER)
-        self.write("examples/counts.json", json.dumps(dict.fromkeys((*TOPICS, *EXCLUDED), 1)))
+        self.write("examples/counts.json", json.dumps(dict.fromkeys((*TOPICS, *EXCLUDED, *LANGUAGE_EXCLUDED["python"]), 1)))
         self.write("examples/python/support.txt", "")
         self.write("check.py", CHECK)
         self.write("llms-full.txt", DOCS)
@@ -443,14 +444,15 @@ class GradeTests(EvalCase):
 
     def test_an_example_without_a_task_is_an_error(self):
         """An example without a task is an error."""
-        self.write("examples/counts.json", json.dumps(dict.fromkeys((*TOPICS, *EXCLUDED, "sse"), 1)))
+        topics = (*TOPICS, *EXCLUDED, *LANGUAGE_EXCLUDED["python"], "sse")
+        self.write("examples/counts.json", json.dumps(dict.fromkeys(topics, 1)))
         status, output = self.evaluate()
         assert status == agent_eval.EXIT_NO_RESULT
         assert "do not have the same topics: sse\n" in output
 
     def test_an_excluded_topic_without_an_example_is_an_error(self):
         """An excluded topic without an example is an error."""
-        self.write("examples/counts.json", json.dumps(dict.fromkeys(TOPICS, 1)))
+        self.write("examples/counts.json", json.dumps(dict.fromkeys((*TOPICS, *LANGUAGE_EXCLUDED["python"]), 1)))
         status, output = self.evaluate()
         assert status == agent_eval.EXIT_NO_RESULT
         assert "excludes topics that are no python example: openapi" in output
@@ -473,7 +475,7 @@ class RepositoryTests(unittest.TestCase):
                 tasks = eval_tasks.load_tasks(ROOT, language)
                 assert [task.topic for task in tasks] == list(TOPICS)
                 examples = eval_tasks.example_runner(ROOT).expected_counts(ROOT / eval_tasks.EXAMPLES, language)
-                assert examples.keys() - TOPICS == set(EXCLUDED)
+                assert examples.keys() - TOPICS == set(EXCLUDED) | set(LANGUAGE_EXCLUDED.get(language, ()))
                 assert language in eval_grade.COMMANDS
                 assert language in eval_tasks.example_runner(ROOT).LANGUAGES
                 for task in tasks:

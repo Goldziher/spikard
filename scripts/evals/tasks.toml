@@ -65,6 +65,9 @@ Python 3.11 or later with the packages `spikard` and `msgspec`. `python app.py` 
 must not start it.
 """
 
+[languages.python.excluded]
+dependency-injection = "Only Python has this example so far, and a task is asked in every language."
+
 [languages.python.details]
 streaming = """
 The application is the module variable `app`. Importing the file must not start it.
