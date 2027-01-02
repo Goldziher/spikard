@@ -32,6 +32,7 @@ use serde_json::{Map, Value, json};
 /// assert_eq!(schema["items"]["minLength"], 8);
 /// # Ok::<(), serde_json::Error>(())
 /// ```
+#[cfg_attr(alef, alef(skip))]
 pub trait Schema {
     /// The JSON Schema of the type, as a document of its own.
     ///
@@ -43,8 +44,9 @@ pub trait Schema {
 
 /// Implement [`Schema`] for types that implement `schemars::JsonSchema`.
 ///
-/// The macro calls `::schemars::schema_for!`, so `schemars` must be a dependency of your crate. Every version of
-/// `schemars` that has this macro works. It takes concrete types, separated by commas.
+/// The macro calls `::schemars::schema_for!`, so `schemars` must be a dependency of your crate. Only `schemars` 1 is
+/// tested. `schemars` 0.8 writes a tuple field as a draft-07 `items` array, which JSON Schema 2020-12 does not allow,
+/// so registering a route with such a model fails. The macro takes concrete types, separated by commas.
 ///
 /// # Examples
 ///
@@ -126,6 +128,14 @@ fn embed<T: Schema>() -> serde_json::Result<Embedded> {
             title = found;
         }
         object.remove("$schema");
+        // A schema with an `$id` is a resource of its own: its references resolve inside it, so it stays whole.
+        if object.contains_key("$id") {
+            return Ok(Embedded {
+                title,
+                schema,
+                definitions,
+            });
+        }
         for keyword in DEFINITIONS {
             if let Some(found @ Value::Object(_)) = object.remove(keyword) {
                 definitions.insert(keyword.to_owned(), found);
@@ -272,7 +282,7 @@ fn nullable(schema: Value) -> Map<String, Value> {
         return object;
     }
 
-    if ["if", "allOf", "anyOf", "oneOf", "$ref"]
+    if ["if", "not", "allOf", "anyOf", "oneOf", "$ref"]
         .iter()
         .any(|keyword| object.contains_key(*keyword))
     {
@@ -289,7 +299,9 @@ fn nullable(schema: Value) -> Map<String, Value> {
         _ => {}
     }
     if let Some(constant) = object.remove("const") {
-        if !constant.is_null() {
+        if constant.is_null() {
+            object.insert("const".to_owned(), constant);
+        } else {
             object.insert("enum".to_owned(), json!([constant, null]));
         }
     } else if let Some(Value::Array(values)) = object.get_mut("enum")
@@ -495,6 +507,39 @@ mod tests {
                 }
             }))
         }
+    }
+
+    struct Resource;
+
+    impl Schema for Resource {
+        fn json_schema() -> serde_json::Result<Value> {
+            Ok(json!({
+                "$id": "https://example.invalid/model",
+                "type": "object",
+                "properties": { "name": { "$ref": "#/$defs/Name" } },
+                "$defs": { "Name": { "type": "string" } }
+            }))
+        }
+    }
+
+    #[test]
+    fn a_schema_with_an_id_keeps_its_definitions() {
+        let schema = of::<Vec<Resource>>();
+
+        assert_eq!(schema["items"]["$defs"]["Name"], json!({ "type": "string" }));
+        assert!(schema.get("$defs").is_none());
+    }
+
+    #[test]
+    fn an_option_keeps_a_null_constant_and_widens_a_not() {
+        assert_eq!(
+            Value::Object(nullable(json!({ "const": null }))),
+            json!({ "const": null })
+        );
+        assert_eq!(
+            Value::Object(nullable(json!({ "not": { "type": "null" } }))),
+            json!({ "anyOf": [{ "not": { "type": "null" } }, { "type": "null" }] })
+        );
     }
 
     #[test]
