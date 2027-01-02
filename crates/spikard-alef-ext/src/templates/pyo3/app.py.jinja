@@ -42,6 +42,7 @@ from spikard._internal.runtime import HandlerRuntime
 from spikard._spikard import Method as _Method
 from spikard._spikard import RouteBuilder as _RouteBuilder
 from spikard.api import _coerce_enum
+from spikard.http_error import HTTPError, problem_envelope
 from spikard.introspection import _is_structured_type
 from spikard.options import AsyncApiConfig
 from spikard.params import Body, Cookie, Header, ParamBase, Path, Query
@@ -379,6 +380,13 @@ def _to_envelope(result: Any) -> dict[str, Any]:
     return {"content": _jsonable(result), "status_code": 200, "headers": {}}
 
 
+def _error_envelope(error: HTTPError) -> dict[str, Any]:
+    """The wire response envelope of an :class:`HTTPError` that a handler raised."""
+    envelope = problem_envelope(error)
+    envelope["content"] = _jsonable(envelope["content"])
+    return envelope
+
+
 def _build_kwargs(request_dict: dict[str, Any], spec: _RouteSpec) -> dict[str, Any]:
     """Split ``request_dict`` by source and hydrate each handler kwarg into its Python type."""
     validated = request_dict.get("validated_params") or {}
@@ -425,13 +433,16 @@ def _make_adapter(
 
     It is a coroutine function exactly when the handler is one: the bridge runs a coroutine function
     on the event loop of the application, and anything else on a worker thread. The log is the only
-    place that shows an exception of the handler: the client gets a fixed problem.
+    place that shows an exception of the handler: the client gets a fixed problem. An :class:`HTTPError` is the exception to that: it
+    is the problem that the handler chose.
     """
     handler = spec.handler
 
     async def async_adapter(request_dict: dict[str, Any]) -> dict[str, Any]:
         try:
             return _to_envelope(await handler(**_build_kwargs(request_dict, spec)))
+        except HTTPError as error:
+            return _error_envelope(error)
         except Exception:
             _logger.exception("a request handler failed")
             raise
@@ -439,6 +450,8 @@ def _make_adapter(
     def sync_adapter(request_dict: dict[str, Any]) -> dict[str, Any]:
         try:
             return _to_envelope(handler(**_build_kwargs(request_dict, spec)))
+        except HTTPError as error:
+            return _error_envelope(error)
         except Exception:
             _logger.exception("a request handler failed")
             raise

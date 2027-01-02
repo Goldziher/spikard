@@ -21,6 +21,7 @@
 # This library neither requires nor loads it.
 
 require "json"
+require_relative "http_error"
 require_relative "params"
 require_relative "introspection"
 require_relative "streams"
@@ -253,7 +254,8 @@ module Spikard
     # responses, unless +handle_signals+ is off in the configuration. An exception raised in this
     # thread, for example by +Timeout.timeout+, stops it at once.
     #
-    # A handler that raises gives a 500 response without the message; the exception goes to +warn+.
+    # A handler that raises Spikard::HTTPError gives its problem. Any other exception gives a 500 response
+    # without the message, and goes to +warn+.
     #
     # The handlers run in +workers+ threads that this method starts. Code that they share must be
     # thread-safe.
@@ -400,7 +402,7 @@ module Spikard
     # It is called as adapter.call(request_data_hash) and returns { status_code:, content:, headers: }.
     #
     # Validation errors are caught by Rust core (via attached JSON schemas) before
-    # the adapter is called, so only unexpected errors are handled here.
+    # the adapter is called. An HTTPError becomes its problem; #answer handles any other error.
     def make_adapter(spec)
       handler = spec.handler
 
@@ -408,6 +410,8 @@ module Spikard
         positional, kwargs = build_call_args(request_dict, spec)
         result = handler.call(*positional, **kwargs)
         to_envelope(result)
+      rescue HTTPError => e
+        to_envelope(e.to_envelope)
       end
     end
 

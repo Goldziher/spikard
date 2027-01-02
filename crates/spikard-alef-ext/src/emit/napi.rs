@@ -10,9 +10,9 @@
 //! The package root is `entry.cjs`, `entry.mjs` and `entry.d.ts`, which export this one `App` and the
 //! problem codes of [`problem_codes`].
 
-use super::problem_codes;
 use super::rewrite::replace_exactly;
 use super::service_api::SERVICE_FILE;
+use super::{problem, problem_codes};
 use crate::config::HttpExtensionConfig;
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
@@ -183,7 +183,7 @@ const PACKAGE_JSON_EDITS: &[(&str, &str)] = &[
     ),
     (
         "  \"files\": [\n    \"index.js\",\n    \"binding.cjs\",\n    \"index.mjs\",\n    \"index-wrapper.cjs\",\n    \"index.d.ts\",\n    \"service.cjs\",\n",
-        "  \"files\": [\n    \"app.cjs\",\n    \"app.d.ts\",\n    \"entry.cjs\",\n    \"entry.d.ts\",\n    \"entry.mjs\",\n    \"problem-code.cjs\",\n    \"problem-code.d.ts\",\n    \"index.js\",\n    \"binding.cjs\",\n    \"index.d.ts\",\n    \"service.cjs\",\n    \"service.d.cts\",\n    \"service.mjs\",\n",
+        "  \"files\": [\n    \"app.cjs\",\n    \"app.d.ts\",\n    \"entry.cjs\",\n    \"entry.d.ts\",\n    \"entry.mjs\",\n    \"http-error.cjs\",\n    \"http-error.d.ts\",\n    \"problem-code.cjs\",\n    \"problem-code.d.ts\",\n    \"index.js\",\n    \"binding.cjs\",\n    \"index.d.ts\",\n    \"service.cjs\",\n    \"service.d.cts\",\n    \"service.mjs\",\n",
     ),
     (
         "  \"optionalDependencies\": {\n",
@@ -244,6 +244,7 @@ pub fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<Generat
         files.push(file(name, content));
     }
     files.extend(problem_codes::node()?);
+    files.extend(problem::node()?);
     Ok(files)
 }
 
@@ -427,10 +428,10 @@ mod tests {
         }
         assert_eq!(
             files["entry.mjs"].matches("export const ").count(),
-            // `App`, `TestClient`, `ProblemCode` and `problemCodeDetails` besides the native names.
-            VALUE_EXPORTS.len() + 4
+            // `App`, `TestClient`, `HttpError`, `ProblemCode` and `problemCodeDetails` besides the native names.
+            VALUE_EXPORTS.len() + 5
         );
-        for name in ["ProblemCode", "problemCodeDetails"] {
+        for name in ["HttpError", "ProblemCode", "problemCodeDetails"] {
             assert!(
                 files["entry.mjs"].contains(&format!("\nexport const {name} = entry.{name};\n")),
                 "{name}"

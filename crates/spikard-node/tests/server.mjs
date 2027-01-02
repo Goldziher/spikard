@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { z } from "zod";
 import { API_KEY, JWT_SECRET } from "./credentials.mjs";
 
-const { App } = createRequire(import.meta.url)("../entry.cjs");
+const { App, HttpError } = createRequire(import.meta.url)("../entry.cjs");
 
 const Order = z.object({ sku: z.string(), quantity: z.number().int(), note: z.string().default("none") });
 
@@ -61,6 +61,14 @@ app.get("/teapot", () => ({ statusCode: 418, headers: { "x-kind": "teapot" }, co
 
 app.get("/throw", () => {
   throw new Error("refused");
+});
+
+app.get("/http-error", () => {
+  throw new HttpError(404, "no such item", { extensions: { itemId: 7, status: 200 } });
+});
+
+app.get("/http-error-async", async () => {
+  throw new HttpError(418);
 });
 
 app.get("/reject", async () => {

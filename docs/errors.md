@@ -118,7 +118,17 @@ A `type` that is also in the list of problem codes has the same meaning, but `co
 
 ## Send a problem from a handler
 
-A Rust handler fails with a `ProblemDetails`. A handler in another language returns the document as a response and sets the status and the content type itself; there is no exception class for problems yet.
+A Rust handler fails with a `ProblemDetails`. In other languages a handler raises an exception with a status, an optional detail that the client receives, and optional extension members:
+
+| Language | Exception |
+|---|---|
+| Python | `raise spikard.HTTPError(404, "no such item", extensions={"item_id": 7})` |
+| TypeScript | `throw new HttpError(404, "no such item", { extensions: { itemId: 7 } })` |
+| Ruby | `raise Spikard::HTTPError.new(404, "no such item", extensions: {item_id: 7})` |
+| Go | `return nil, spikard.NewHTTPError(404, "no such item")` |
+| C# | `throw new SpikardHttpException(404, "no such item")` |
+
+The status gives the `code`, `title` and `type`; a status without a general code is `about:blank`. In PHP and Elixir a handler returns the document as a response and sets the status and the content type itself.
 
 === "Python"
 

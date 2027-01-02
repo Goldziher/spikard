@@ -13,7 +13,7 @@
 
 use crate::config::HttpExtensionConfig;
 use crate::emit::rewrite::replace_exactly;
-use crate::emit::{problem_codes, service_api};
+use crate::emit::{problem, problem_codes, service_api};
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
@@ -143,6 +143,7 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
         })
         .collect();
     files.extend(problem_codes::python()?);
+    files.extend(problem::python()?);
 
     Ok(files)
 }

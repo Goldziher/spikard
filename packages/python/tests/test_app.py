@@ -329,6 +329,26 @@ def test_an_exception_in_a_handler_is_a_fixed_problem_and_the_server_keeps_runni
     assert client.send("GET", "/items/7?tags=a").status == 200
 
 
+def test_an_http_error_is_the_problem_of_its_status(client: Client) -> None:
+    reply = client.send("GET", "/http-error")
+    assert reply.status == ProblemCode.NOT_FOUND.status
+    assert reply.headers["content-type"].startswith("application/problem+json")
+    assert reply.json == {
+        "type": ProblemCode.NOT_FOUND.type_uri,
+        "title": "Resource Not Found",
+        "status": 404,
+        "code": ProblemCode.NOT_FOUND,
+        "detail": "no such item",
+        "item_id": 7,
+    }
+
+
+def test_an_http_error_without_a_registered_status_is_about_blank(client: Client) -> None:
+    reply = client.send("GET", "/http-error-async")
+    assert (reply.status, reply.json["code"], reply.json["type"]) == (418, "about_blank", "about:blank")
+    assert "detail" not in reply.json
+
+
 class Point(NamedTuple):
     """A NamedTuple with one default."""
 

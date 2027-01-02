@@ -14,10 +14,12 @@ require("./service.cjs");
 const native = require("./binding.cjs")(require("./index.js"));
 const { App, TestClient } = require("./app.cjs");
 const { ProblemCode, problemCodeDetails } = require("./problem-code.cjs");
+const { HttpError } = require("./http-error.cjs");
 
 module.exports = {
   App,
   TestClient,
+  HttpError,
   ProblemCode,
   problemCodeDetails,
 {% for name in values %}

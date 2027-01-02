@@ -1,0 +1,62 @@
+"""The exception that a handler raises to answer with an RFC 9457 problem."""
+
+from __future__ import annotations
+
+from http import HTTPStatus
+from typing import Any
+
+__all__ = ["HTTPError"]
+
+_PROBLEM_CONTENT_TYPE = "{{ problem_content_type }}"
+_FIRST_ERROR_STATUS = 400
+_LAST_ERROR_STATUS = 599
+
+# status: (code, type URI, title)
+_PROBLEMS: dict[int, tuple[str, str, str]] = {
+{% for problem in problems %}
+    {{ problem.status }}: ("{{ problem.code }}", "{{ problem.type_uri }}", "{{ problem.title }}"),
+{% endfor %}
+}
+
+
+class HTTPError(Exception):
+    """Makes an HTTP handler answer with an RFC 9457 problem of ``status``.
+
+    The client receives ``detail`` and ``extensions``, also with a 5xx status. ``extensions`` cannot
+    replace a standard member of the problem.
+    """
+
+    def __init__(self, status: int, detail: str | None = None, *, extensions: dict[str, Any] | None = None) -> None:
+        """Create the error.
+
+        Raises:
+            ValueError: ``status`` is not from 400 to 599.
+        """
+        if not _FIRST_ERROR_STATUS <= status <= _LAST_ERROR_STATUS:
+            msg = f"status {status} of an HTTPError is not between {_FIRST_ERROR_STATUS} and {_LAST_ERROR_STATUS}"
+            raise ValueError(msg)
+        super().__init__(status, detail)
+        self.status = int(status)
+        self.detail = detail
+        self.extensions = dict(extensions or {})
+
+    def __str__(self) -> str:
+        """The status and the detail."""
+        return f"HTTP {self.status}" if self.detail is None else f"HTTP {self.status}: {self.detail}"
+
+
+def problem_envelope(error: HTTPError) -> dict[str, Any]:
+    """The wire response envelope of ``error``."""
+    registered = _PROBLEMS.get(error.status)
+    if registered is None:
+        try:
+            title = HTTPStatus(error.status).phrase
+        except ValueError:
+            title = f"HTTP {error.status}"
+        registered = ("about_blank", "about:blank", title)
+    code, type_uri, title = registered
+    problem = {**error.extensions, "type": type_uri, "title": title, "status": error.status, "code": code}
+    problem.pop("detail", None)
+    if error.detail is not None:
+        problem["detail"] = error.detail
+    return {"content": problem, "status_code": error.status, "headers": {"content-type": _PROBLEM_CONTENT_TYPE}}

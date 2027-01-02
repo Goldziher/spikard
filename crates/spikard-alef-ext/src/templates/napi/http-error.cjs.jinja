@@ -1,0 +1,49 @@
+/** The error that a handler throws to answer with an RFC 9457 problem. */
+
+"use strict";
+
+const { STATUS_CODES } = require("node:http");
+
+const PROBLEM_CONTENT_TYPE = "{{ problem_content_type }}";
+const FIRST_ERROR_STATUS = 400;
+const LAST_ERROR_STATUS = 599;
+
+// status: [code, type URI, title]
+const PROBLEMS = Object.freeze({
+{% for problem in problems %}
+  {{ problem.status }}: ["{{ problem.code }}", "{{ problem.type_uri }}", "{{ problem.title }}"],
+{% endfor %}
+});
+
+class HttpError extends Error {
+  constructor(status, detail, options = {}) {
+    if (!Number.isInteger(status) || status < FIRST_ERROR_STATUS || status > LAST_ERROR_STATUS) {
+      throw new RangeError(
+        `status ${status} of an HttpError is not between ${FIRST_ERROR_STATUS} and ${LAST_ERROR_STATUS}`,
+      );
+    }
+    super(detail ?? `HTTP ${status}`, options);
+    this.name = "HttpError";
+    this.status = status;
+    this.detail = detail;
+    this.extensions = { ...options.extensions };
+  }
+}
+
+/** The wire response envelope of an `HttpError`. Throws when an extension has no JSON form. */
+function problemEnvelope(error) {
+  const [code, type, title] = PROBLEMS[error.status] ?? [
+    "about_blank",
+    "about:blank",
+    STATUS_CODES[error.status] ?? `HTTP ${error.status}`,
+  ];
+  const problem = { ...error.extensions, type, title, status: error.status, code, detail: error.detail };
+  return {
+    status_code: error.status,
+    // The round trip drops `undefined`, such as an absent detail.
+    content: JSON.parse(JSON.stringify(problem)),
+    headers: { "content-type": PROBLEM_CONTENT_TYPE },
+  };
+}
+
+module.exports = { HttpError, problemEnvelope };
