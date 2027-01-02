@@ -11,7 +11,18 @@ In Rust, install both before you run the application:
 - **Spans.** Install a `tracing` subscriber, for example with `tracing_subscriber::fmt::init()`. An OpenTelemetry layer of your choice works too: the request span has the fields `otel.name` and `otel.kind` for it.
 - **Metrics.** Install a recorder of the [`metrics`](https://docs.rs/metrics) facade, such as a Prometheus exporter. The server looks for it once, when it builds the router.
 
-The language bindings cannot install a subscriber or a recorder. Spikard has no OTLP exporter yet ([#205](https://github.com/Goldziher/spikard/issues/205)) and no log sink that a binding can register ([#206](https://github.com/Goldziher/spikard/issues/206)).
+The language bindings cannot install a subscriber or a recorder. Spikard has no OTLP exporter yet ([#205](https://github.com/Goldziher/spikard/issues/205)), and the bindings cannot register a log sink yet ([#206](https://github.com/Goldziher/spikard/issues/206)).
+
+## Log sink
+
+A Rust application that wants the events in a logging system of its own, and no `tracing` subscriber, calls `spikard_http::telemetry::log_sink::install` before it runs. The function installs the subscriber of the process and hands each event of the Spikard crates to your function, as a `LogRecord` with the level, the target, the message, the other fields and the request ID. It fails when the process already has a subscriber. Nothing calls it for you.
+
+- **Level.** `LogSinkConfig::min_level` is `Info` by default. A less severe event is not built. The request ID is on the records at every level.
+- **Queue.** The function of the application runs on a thread of its own, and events wait for it in a queue of `LogSinkConfig::queue_capacity`, 1024 by default. A slow function never holds up a request.
+- **Drop policy.** When the queue is full, the new event is dropped and the waiting ones are kept. `LogSinkHandle::dropped_events` counts the dropped events.
+- **Shutdown.** The events that still wait when the process ends are lost.
+
+The fields of a record hold the cause of a failure, which the client does not receive. Treat the records like any server log.
 
 ## Spans of a request
 

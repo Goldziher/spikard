@@ -42,6 +42,8 @@ tokio-tungstenite = "0.30"
 tokio-util = { version = "0.7", features = ["rt"] }
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"], optional = true }
 tower-http = { workspace = true }
+# The registry that holds the spans under the log sink
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 # ~keep Pinned to match axum-test's transitive tokio-tungstenite; testing.rs passes a
 # CloseFrame into axum_test::WsMessage, so the versions must unify. axum-test 21.1 ->
 # tokio-tungstenite 0.30, so this tracks 0.30. Do not bump independently of

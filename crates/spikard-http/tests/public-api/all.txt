@@ -1097,6 +1097,79 @@ impl<F, Fut, P> spikard_http::sse::SseProducerFactory for F where F: core::ops::
 pub type F::Producer = P
 pub fn F::connect(&self, spikard_http::SseContext) -> impl core::future::future::Future<Output = core::result::Result<Self::Producer, spikard_http::error::Error>> + core::marker::Send
 pub mod spikard_http::telemetry
+pub mod spikard_http::telemetry::log_sink
+#[non_exhaustive] pub enum spikard_http::telemetry::log_sink::LogLevel
+pub spikard_http::telemetry::log_sink::LogLevel::Debug
+pub spikard_http::telemetry::log_sink::LogLevel::Error
+pub spikard_http::telemetry::log_sink::LogLevel::Info
+pub spikard_http::telemetry::log_sink::LogLevel::Trace
+pub spikard_http::telemetry::log_sink::LogLevel::Warn
+impl core::clone::Clone for spikard_http::telemetry::log_sink::LogLevel
+pub fn spikard_http::telemetry::log_sink::LogLevel::clone(&self) -> Self
+impl core::cmp::Eq for spikard_http::telemetry::log_sink::LogLevel
+impl core::cmp::PartialEq for spikard_http::telemetry::log_sink::LogLevel
+pub fn spikard_http::telemetry::log_sink::LogLevel::eq(&self, &Self) -> bool
+impl core::default::Default for spikard_http::telemetry::log_sink::LogLevel
+pub fn spikard_http::telemetry::log_sink::LogLevel::default() -> Self
+impl core::fmt::Debug for spikard_http::telemetry::log_sink::LogLevel
+pub fn spikard_http::telemetry::log_sink::LogLevel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for spikard_http::telemetry::log_sink::LogLevel
+pub fn spikard_http::telemetry::log_sink::LogLevel::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for spikard_http::telemetry::log_sink::LogLevel
+impl core::marker::StructuralPartialEq for spikard_http::telemetry::log_sink::LogLevel
+#[non_exhaustive] pub enum spikard_http::telemetry::log_sink::LogSinkError
+pub spikard_http::telemetry::log_sink::LogSinkError::SubscriberAlreadySet
+pub spikard_http::telemetry::log_sink::LogSinkError::Thread(core::io::error::Error)
+pub spikard_http::telemetry::log_sink::LogSinkError::ZeroCapacity
+impl core::error::Error for spikard_http::telemetry::log_sink::LogSinkError
+pub fn spikard_http::telemetry::log_sink::LogSinkError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for spikard_http::telemetry::log_sink::LogSinkError
+pub fn spikard_http::telemetry::log_sink::LogSinkError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for spikard_http::telemetry::log_sink::LogSinkError
+pub fn spikard_http::telemetry::log_sink::LogSinkError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct spikard_http::telemetry::log_sink::LogRecord
+pub spikard_http::telemetry::log_sink::LogRecord::fields: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub spikard_http::telemetry::log_sink::LogRecord::level: spikard_http::telemetry::log_sink::LogLevel
+pub spikard_http::telemetry::log_sink::LogRecord::message: alloc::string::String
+pub spikard_http::telemetry::log_sink::LogRecord::request_id: core::option::Option<alloc::string::String>
+pub spikard_http::telemetry::log_sink::LogRecord::target: alloc::string::String
+impl core::clone::Clone for spikard_http::telemetry::log_sink::LogRecord
+pub fn spikard_http::telemetry::log_sink::LogRecord::clone(&self) -> Self
+impl core::cmp::Eq for spikard_http::telemetry::log_sink::LogRecord
+impl core::cmp::PartialEq for spikard_http::telemetry::log_sink::LogRecord
+pub fn spikard_http::telemetry::log_sink::LogRecord::eq(&self, &Self) -> bool
+impl core::fmt::Debug for spikard_http::telemetry::log_sink::LogRecord
+pub fn spikard_http::telemetry::log_sink::LogRecord::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for spikard_http::telemetry::log_sink::LogRecord
+#[non_exhaustive] pub struct spikard_http::telemetry::log_sink::LogSinkConfig
+pub spikard_http::telemetry::log_sink::LogSinkConfig::min_level: spikard_http::telemetry::log_sink::LogLevel
+pub spikard_http::telemetry::log_sink::LogSinkConfig::queue_capacity: usize
+impl spikard_http::telemetry::log_sink::LogSinkConfig
+pub const fn spikard_http::telemetry::log_sink::LogSinkConfig::with_min_level(self, spikard_http::telemetry::log_sink::LogLevel) -> Self
+pub const fn spikard_http::telemetry::log_sink::LogSinkConfig::with_queue_capacity(self, usize) -> Self
+impl core::clone::Clone for spikard_http::telemetry::log_sink::LogSinkConfig
+pub fn spikard_http::telemetry::log_sink::LogSinkConfig::clone(&self) -> Self
+impl core::cmp::Eq for spikard_http::telemetry::log_sink::LogSinkConfig
+impl core::cmp::PartialEq for spikard_http::telemetry::log_sink::LogSinkConfig
+pub fn spikard_http::telemetry::log_sink::LogSinkConfig::eq(&self, &Self) -> bool
+impl core::default::Default for spikard_http::telemetry::log_sink::LogSinkConfig
+pub fn spikard_http::telemetry::log_sink::LogSinkConfig::default() -> Self
+impl core::fmt::Debug for spikard_http::telemetry::log_sink::LogSinkConfig
+pub fn spikard_http::telemetry::log_sink::LogSinkConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for spikard_http::telemetry::log_sink::LogSinkConfig
+impl core::marker::StructuralPartialEq for spikard_http::telemetry::log_sink::LogSinkConfig
+#[non_exhaustive] pub struct spikard_http::telemetry::log_sink::LogSinkHandle
+impl spikard_http::telemetry::log_sink::LogSinkHandle
+pub fn spikard_http::telemetry::log_sink::LogSinkHandle::dropped_events(&self) -> u64
+impl core::clone::Clone for spikard_http::telemetry::log_sink::LogSinkHandle
+pub fn spikard_http::telemetry::log_sink::LogSinkHandle::clone(&self) -> Self
+impl core::fmt::Debug for spikard_http::telemetry::log_sink::LogSinkHandle
+pub fn spikard_http::telemetry::log_sink::LogSinkHandle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub trait spikard_http::telemetry::log_sink::LogSink: core::marker::Send + 'static
+pub fn spikard_http::telemetry::log_sink::LogSink::log(&self, spikard_http::telemetry::log_sink::LogRecord)
+impl<F: core::ops::function::Fn(spikard_http::telemetry::log_sink::LogRecord) + core::marker::Send + 'static> spikard_http::telemetry::log_sink::LogSink for F
+pub fn F::log(&self, spikard_http::telemetry::log_sink::LogRecord)
+pub fn spikard_http::telemetry::log_sink::install(spikard_http::telemetry::log_sink::LogSinkConfig, impl spikard_http::telemetry::log_sink::LogSink) -> core::result::Result<spikard_http::telemetry::log_sink::LogSinkHandle, spikard_http::telemetry::log_sink::LogSinkError>
 pub mod spikard_http::telemetry::names
 #[non_exhaustive] pub enum spikard_http::telemetry::names::MetricKind
 pub spikard_http::telemetry::names::MetricKind::Counter
