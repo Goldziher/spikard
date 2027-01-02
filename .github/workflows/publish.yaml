@@ -672,15 +672,13 @@ jobs:
         with:
           toolchain: "1.101.0"
           target: ${{ matrix.platform.target }}
-      # ~keep The crate is outside the root workspace, so `cargo -p` cannot select it. Without `extension-module`
-      # ~keep the library is empty. Packaging looks for it in target/<triple>/release of the repository root.
-      - name: Build the PHP extension
-        env:
-          TARGET: ${{ matrix.platform.target }}
-        shell: bash
-        run: >-
-          cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module
-          --target "$TARGET" --target-dir target
+      - uses: xberg-io/actions/build-php-extension@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          crate-name: spikard-php
+          lib-name: spikard_php
+          php-version: ${{ matrix.php }}
+          php-ts: nts
+          rewrite-native-deps: "false"
       # ~keep `alef publish package` refuses a manifest with path dependencies. The extension is already built.
       - uses: xberg-io/actions/rewrite-native-deps@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
