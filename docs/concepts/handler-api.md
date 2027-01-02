@@ -207,7 +207,15 @@ These follow from the host languages and are not gaps:
 
 ## Minimum runtimes
 
-The [support matrix](../reference/support-matrix.md#bindings) shows the oldest runtime version of each binding.
+| Binding | Minimum | Manifest |
+| --- | --- | --- |
+| Python | 3.11 | `packages/python/pyproject.toml` |
+| Node | 22 | `crates/spikard-node/package.json` |
+| Ruby | 3.3 | `packages/ruby/spikard.gemspec` |
+| PHP | 8.3 | `composer.json`, `packages/php/composer.json` |
+| Elixir | 1.17 | `packages/elixir/mix.exs` |
+
+The [support matrix](../reference/support-matrix.md#bindings) also covers the other bindings.
 
 ## See also
 
