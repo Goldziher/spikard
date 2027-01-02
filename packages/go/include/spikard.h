@@ -4890,8 +4890,11 @@ int32_t spikard_request_on_cancel(uint64_t token,
                                   void *context);
 
 /**
- * The whole request of `token` as JSON, for a host that prefers it to the view. Free it with
- * `spikard_free_string`. It holds the same members as the view, and the parsed query and cookies.
+ * The request of `token` as JSON, for a host that prefers it to the view. Free it with
+ * `spikard_free_string`. Its members are `method`, `path`, `path_params`, `query_params`,
+ * `raw_query_params`, `headers`, `headers_multi`, `cookies`, `body` (the body as JSON, or null),
+ * `raw_body` (an array of bytes, or null), `validated_params`, `claims`, `request_id` and `trace_context`.
+ * The matched route and the query string as it was sent are only in the view.
  *
  * Returns null and sets the last error for a token that was answered before or never existed.
  */

@@ -804,8 +804,12 @@ static void check_slow_requests(uint16_t port) {
     CHECK(atomic_load(&slow_count) == SLOW_REQUESTS);
     after = thread_count();
     CHECK(after > 0 && after - before < 100);
-    for (i = 0; i < SLOW_REQUESTS && i < atomic_load(&slow_count); i++) {
-        answered += reply(atomic_load(&slow_tokens[i]), 200, BODY_TEXT, slice_of("late")) == 0;
+    /* After a timeout the filled slots need not be the first ones, so look at each. An empty slot is 0. */
+    for (i = 0; i < SLOW_REQUESTS; i++) {
+        uint64_t token = atomic_load(&slow_tokens[i]);
+        if (token != 0) {
+            answered += reply(token, 200, BODY_TEXT, slice_of("late")) == 0;
+        }
     }
     CHECK(answered == SLOW_REQUESTS);
     for (i = 0; i < SLOW_REQUESTS; i++) {
