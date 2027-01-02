@@ -26,7 +26,7 @@ The npm package is not in the registry yet.
 
 Each of them installs a prebuilt binary, so none compiles Rust. The [releases page](https://github.com/Goldziher/spikard/releases)
 has the same binaries as archives named `spikard-cli-<version>-<target>`: unpack one and put `spikard` on your `PATH`.
-There are binaries for Linux with glibc 2.28 or later (x86-64 and arm64), macOS on Apple silicon and Windows on x86-64.
+[Platform support](reference/platform-support.md) lists the platforms that have a binary and the oldest glibc.
 
 ### Transports
 

@@ -215,6 +215,8 @@ These follow from the host languages and are not gaps:
 | PHP | 8.3 | `composer.json`, `packages/php/composer.json` |
 | Elixir | 1.17 | `packages/elixir/mix.exs` |
 
+The [support matrix](../reference/support-matrix.md#bindings) also covers the other bindings.
+
 ## See also
 
 - [Requests & Responses](../guides/requests.md) has examples of handlers.
