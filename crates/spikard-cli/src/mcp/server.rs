@@ -152,7 +152,7 @@ impl SpikardMcp {
 
     /// Generate `OpenAPI` server handlers.
     #[tool(
-        description = "Generate Spikard server handlers from an OpenAPI schema.",
+        description = "Generate Spikard server handlers from an OpenAPI schema. PHP and Elixir output is a preview, outside the stability policy.",
         output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate OpenAPI",
@@ -192,7 +192,7 @@ impl SpikardMcp {
 
     /// Generate JSON-RPC handlers from an `OpenRPC` schema.
     #[tool(
-        description = "Generate JSON-RPC handlers from an OpenRPC schema.",
+        description = "Generate JSON-RPC handlers from an OpenRPC schema. PHP and Elixir output is a preview, outside the stability policy.",
         output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate JSON-RPC",
@@ -232,7 +232,7 @@ impl SpikardMcp {
 
     /// Generate Protobuf code.
     #[tool(
-        description = "Generate Protobuf messages and gRPC services for a target language.",
+        description = "Generate Protobuf messages and gRPC services for a target language. The generator is a preview, outside the stability policy.",
         output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate Protobuf",
