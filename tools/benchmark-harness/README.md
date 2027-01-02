@@ -145,8 +145,12 @@ mise run bench:streams -- --workload sse-1000
 ```
 
 It reads `stream-apps.json`, or `--apps FILE` in the same format, and writes one file for all apps,
-`benchmark-results/streams/<run id>/streams.json`. The list may lack a language. It has only the Rust app
-today, `examples/stream_app.rs`: the bindings do not expose SSE producers or WebSocket handlers.
+`benchmark-results/streams/<run id>/streams.json`. The list may lack a language.
+
+The apps are written by hand: `examples/stream_app.rs` for Rust, and `streams/app.py`, `streams/app.cjs` and
+`streams/app.rb` for the bindings. The binding apps run with the packages installed for the generated apps, so
+run `mise run bench:apps:build` first. They serve SSE and WebSocket; JSON-RPC is listed as not supported for
+them. To run the Rust app only, pass `--apps` a list that has only its entry.
 
 | Workload | Load | Latency |
 | --- | --- | --- |
@@ -175,7 +179,7 @@ today, `examples/stream_app.rs`: the bindings do not expose SSE producers or Web
 - A workload an app does not serve is in `not_supported` with the reason, never left out.
 - No verdict is given on the ratios between apps, because the noise floor is that of the HTTP workloads.
 
-An app serves these endpoints:
+An app serves these endpoints, the last only if it lists `json_rpc`:
 
 - `GET /streams/sse?stream=S&events=N&interval_ms=M&bytes=B` streams `N` events with the data
   `{"stream": S, "sequence": 0, "text": "xx..."}`. The sequence counts up from 0, the text is `B` times `x`,

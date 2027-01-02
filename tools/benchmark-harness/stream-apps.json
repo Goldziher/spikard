@@ -9,6 +9,36 @@
       "tool_versions": { "rustc": ["rustc", "--version"] },
       "cold_import": null,
       "protocols": ["sse", "websocket", "json_rpc"]
+    },
+    {
+      "language": "python",
+      "directory": "../../e2e/bench/python",
+      "command": [".venv/bin/python", "../../../tools/benchmark-harness/streams/app.py"],
+      "workers": 1,
+      "package": ".venv/lib/python3.15/site-packages/spikard",
+      "tool_versions": { "python": [".venv/bin/python", "--version"] },
+      "cold_import": [".venv/bin/python", "cold_import.py"],
+      "protocols": ["sse", "websocket"]
+    },
+    {
+      "language": "typescript",
+      "directory": "../../e2e/bench/typescript",
+      "command": ["node", "../../../tools/benchmark-harness/streams/app.cjs"],
+      "workers": 1,
+      "package": "../../../crates/spikard-node",
+      "tool_versions": { "node": ["node", "--version"] },
+      "cold_import": ["node", "cold_import.js"],
+      "protocols": ["sse", "websocket"]
+    },
+    {
+      "language": "ruby",
+      "directory": "../../e2e/bench/ruby",
+      "command": ["ruby", "-rbundler/setup", "../../../tools/benchmark-harness/streams/app.rb"],
+      "workers": 1,
+      "package": "../../../packages/ruby/lib",
+      "tool_versions": { "ruby": ["ruby", "--version"] },
+      "cold_import": ["ruby", "-rbundler/setup", "cold_import.rb"],
+      "protocols": ["sse", "websocket"]
     }
   ]
 }
