@@ -138,8 +138,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # ~keep mise.ci.toml locks the matrix Pythons except 3.14, which mise installs unlocked. UV_PYTHON makes uv use
-      # ~keep that interpreter and never fall back to downloading another one.
+      # ~keep mise.ci.toml locks every Python of the matrix. UV_PYTHON makes uv use that interpreter and never fall back
+      # ~keep to downloading another one.
       - name: Install uv and Python
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:

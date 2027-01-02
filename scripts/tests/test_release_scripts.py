@@ -590,6 +590,25 @@ class HomebrewFormulaTests(unittest.TestCase):
         assert tags == ["arm64_sequoia", "x86_64_linux", "arm64_linux"]
 
 
+class PublishedPythonLockTests(unittest.TestCase):
+    """mise installs a Python that no lock entry names without checking its download."""
+
+    def test_every_python_of_the_published_test_is_locked(self) -> None:
+        """Each matrix version has a pin in mise.ci.toml and a checksum for it in mise.ci.lock."""
+        workflow = yaml.safe_load((ROOT / check_platforms.VERIFY).read_text(encoding="utf-8"))
+        matrix = workflow["jobs"]["test-python"]["strategy"]["matrix"]["python-version"]
+        pins = tomllib.loads((ROOT / "mise.ci.toml").read_text(encoding="utf-8"))["tools"]["python"]
+        lock = tomllib.loads((ROOT / "mise.ci.lock").read_text(encoding="utf-8"))["tools"]["python"]
+        assert sorted(matrix) == sorted(pin.rsplit(".", 1)[0] for pin in pins)
+        locked = {entry["version"]: entry for entry in lock}
+        assert sorted(pins) == sorted(locked)
+        for version in pins:
+            with self.subTest(version=version):
+                platform_entries = [value for key, value in locked[version].items() if key.startswith("platforms.")]
+                assert platform_entries
+                assert all(entry["checksum"].startswith("sha256:") for entry in platform_entries)
+
+
 class ReleaseReportTests(unittest.TestCase):
     """The summary job."""
 
