@@ -3520,6 +3520,13 @@ void spikard_server_free(SpikardHandle server)
 ${2}'''
 # ~keep End of the rules of docs_reference.py.
 
+# alef reads the key variable `__alef_key` in this map encoder, which `mix compile --warnings-as-errors` rejects. No
+# extension hook reaches the file. `alef generate` applies the rule; after `alef all`, run `alef sync-versions`. ~keep
+[[workspace.sync.text_replacements]]
+path = "packages/elixir/lib/spikard/open_api_config.ex"
+search = '(?:__)?alef_key'
+replace = 'alef_key'
+
 [workspace.opaque_types]
 RequestData = "spikard_core::request_data::RequestData"
 HandlerResult = "spikard_http::handler_trait::HandlerResult"
