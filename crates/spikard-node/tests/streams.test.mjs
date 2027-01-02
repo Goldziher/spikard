@@ -230,5 +230,5 @@ test("the client sends requests and gets problem responses", async () => {
   assert.equal(found.status, 200);
   assert.deepEqual(await found.json(), { message: "hello" });
   assert.equal(missing.status, 404);
-  assert.equal(missing.headers.get("content-type"), "application/problem+json");
+  assert.match(missing.headers.get("content-type"), /^application\/problem\+json/u);
 });

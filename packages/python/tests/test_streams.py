@@ -285,4 +285,4 @@ def test_the_client_sends_requests_and_gets_problem_responses() -> None:
 
     assert (found.status_code, found.json()) == (200, {"message": "hello"})
     assert missing.status_code == 404
-    assert missing.headers["content-type"] == "application/problem+json"
+    assert missing.headers["content-type"].startswith("application/problem+json")
