@@ -20,7 +20,6 @@ Test all of them with `mise run examples:python`.
 | Topic | Why | Tracking issue |
 | --- | --- | --- |
 | Lifecycle hooks | Hooks can be registered only in Rust | [#235](https://github.com/Goldziher/spikard/issues/235) |
-| Dependency injection | Dependencies can be registered only in Rust | [#236](https://github.com/Goldziher/spikard/issues/236) |
 | SSE | Event producers can be written only in Rust | [#237](https://github.com/Goldziher/spikard/issues/237) |
 | WebSocket | WebSocket handlers can be written only in Rust | [#238](https://github.com/Goldziher/spikard/issues/238) |
 | Agent tool server | The package cannot serve routes as MCP tools yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |

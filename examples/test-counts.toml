@@ -3,6 +3,7 @@
 [rust]
 asyncapi = 2
 auth = 5
+dependency-injection = 1
 background = 2
 dependency-injection = 1
 error-handling = 3
