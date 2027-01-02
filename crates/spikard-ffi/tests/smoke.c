@@ -617,6 +617,8 @@ enum { SLOW_REQUESTS = 1000 };
 static atomic_uint_fast64_t waiting_token;
 static atomic_int cancel_calls;
 static atomic_uint_fast64_t slow_tokens[SLOW_REQUESTS];
+static atomic_int slow_reserved;
+/* Counts a request after its token is stored. */
 static atomic_int slow_count;
 
 static void count_cancel(void *data) {
@@ -634,10 +636,11 @@ static void keep_token(void *data, const SPIKARDRequestView *request, uint64_t t
     int index;
     (void)data;
     (void)request;
-    index = atomic_fetch_add(&slow_count, 1);
+    index = atomic_fetch_add(&slow_reserved, 1);
     if (index < SLOW_REQUESTS) {
         atomic_store(&slow_tokens[index], token);
     }
+    atomic_fetch_add(&slow_count, 1);
 }
 
 /* The number of threads of this process, or -1. */
@@ -767,6 +770,10 @@ static void check_disconnect(uint16_t port) {
         pause_briefly();
     }
     CHECK(spikard_request_is_cancelled(token) == 1);
+    /* The library marks the token as cancelled before it calls the callback. */
+    for (i = 0; i < attempts && atomic_load(&cancel_calls) == 0; i++) {
+        pause_briefly();
+    }
     CHECK(atomic_load(&cancel_calls) == 1);
     CHECK(reply(token, 200, BODY_EMPTY, slice_of("")) == 0);
     CHECK(reply(token, 200, BODY_EMPTY, slice_of("")) == SpikardErrorCodeInvalidHandle);

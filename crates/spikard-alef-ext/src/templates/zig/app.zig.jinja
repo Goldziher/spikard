@@ -217,12 +217,12 @@ fn lastError(rejected: App.Error) App.Error {
 fn Bridge(comptime handler: App.Handler) type {
     return struct {
         /// The core must not be blocked, so the handler runs on a thread of its own, which answers the
-        /// token. Without a thread the handler answers here.
+        /// token. Without a thread the request fails, and the handler does not run.
         fn call(_: ?*anyopaque, _: [*c]const c.SPIKARDRequestView, token: u64) callconv(.c) void {
             if (std.Thread.spawn(.{}, serve, .{token})) |thread| {
                 thread.detach();
-            } else |_| {
-                serve(token);
+            } else |err| {
+                fail(token, err);
             }
         }
 

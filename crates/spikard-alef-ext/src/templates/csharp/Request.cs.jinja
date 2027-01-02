@@ -81,6 +81,11 @@ public sealed class Request
         _body = Bytes(view->Body);
         _mayBeJson = IsJsonContentType(Header("content-type"));
         _bodyJson = Bytes(view->BodyJson);
+        // The library leaves out JSON that is nested deeper than its parser reads.
+        if (_bodyJson.Length == 0 && _mayBeJson && _body.Length > 0 && IsJson(_body))
+        {
+            _bodyJson = _body;
+        }
         _validatedParams = Bytes(view->ValidatedParamsJson);
         _claims = Bytes(view->ClaimsJson);
     }

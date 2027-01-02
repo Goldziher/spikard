@@ -188,6 +188,23 @@ public sealed class AppTests
     }
 
     [Fact]
+    public async Task ReadBodyReadsDeeplyNestedJsonWithoutAContentType()
+    {
+        await using var app = NewApp();
+        app.Post("/items", request =>
+        {
+            request.ReadBody<JsonElement>(new JsonSerializerOptions { MaxDepth = 256 });
+            return Json("ok");
+        });
+        using var client = await StartAsync(app);
+
+        var body = new string('[', 200) + new string(']', 200);
+        using var content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+        using var response = await client.PostAsync("/items", content);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task HttpExceptionAnswersWithItsProblem()
     {
         await using var app = NewApp();
@@ -211,7 +228,13 @@ public sealed class AppTests
         { "cancelled task", (_, _) => Task.FromCanceled<Response>(new CancellationToken(canceled: true)) },
         { "null response", (_, _) => Task.FromResult<Response>(null!) },
         { "invalid status", (_, _) => Task.FromResult(new Response { StatusCode = 99 }) },
+        { "null message", (_, _) => throw new NullMessageException() },
     };
+
+    private sealed class NullMessageException : Exception
+    {
+        public override string Message => null!;
+    }
 
     [Theory]
     [MemberData(nameof(FailingHandlers))]
