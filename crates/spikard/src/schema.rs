@@ -79,6 +79,10 @@ macro_rules! impl_schema {
 }
 
 /// Serialize a root schema, and take the schema out of a document that wraps it.
+///
+/// # Errors
+///
+/// Returns the error of a schema that cannot be serialized to JSON.
 pub fn schema_value(root: impl serde::Serialize) -> serde_json::Result<Value> {
     let value = serde_json::to_value(root)?;
     Ok(value.get("schema").cloned().unwrap_or(value))
@@ -441,7 +445,7 @@ mod tests {
     #[allow(dead_code, reason = "only the schema is used")]
     struct Node {
         tag: Tag,
-        children: Vec<Node>,
+        children: Vec<Self>,
     }
 
     crate::impl_schema!(Tag, Node);
@@ -494,6 +498,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::zero_sized_map_values, reason = "only the schema of the map is used")]
     fn a_name_that_is_taken_gets_a_number() {
         let schema = of::<BTreeMap<String, Draft7>>();
 

@@ -51,8 +51,8 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Post, "/orders")
             .handler_name("createOrder")
-            .request_body::<models::Order>()
-            .response_body::<models::Receipt>(),
+.request_body::<models::Order>()
+.response_body::<models::Receipt>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {

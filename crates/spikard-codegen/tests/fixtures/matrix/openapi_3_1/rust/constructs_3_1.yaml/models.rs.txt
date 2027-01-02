@@ -59,3 +59,10 @@ pub struct Payment {
 pub struct Problem {
     pub title: String,
 }
+
+spikard::impl_schema!(PaymentKind);
+spikard::impl_schema!(Party);
+spikard::impl_schema!(PaymentStatus);
+spikard::impl_schema!(PaymentReference);
+spikard::impl_schema!(Payment);
+spikard::impl_schema!(Problem);

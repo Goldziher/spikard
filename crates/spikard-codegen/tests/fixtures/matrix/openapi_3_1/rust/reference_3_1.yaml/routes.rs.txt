@@ -123,7 +123,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
         RouteBuilder::new(Method::Get, "/shipments")
             .handler_name("listShipments")
             .params_schema_json(parameter_schema("{\"properties\":{\"X-Trace-Id\":{\"maxLength\":64,\"source\":\"header\",\"type\":\"string\"},\"page-size\":{\"enum\":[10,50,100],\"source\":\"query\",\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"}")?)
-            .response_body::<Vec<models::Shipment>>()
+.response_body::<Vec<models::Shipment>>()
             .jwt_auth(security.bearer_auth.clone()),
         {
             let handlers = Arc::clone(&handlers);
@@ -137,8 +137,8 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
         RouteBuilder::new(Method::Post, "/shipments")
             .handler_name("createShipment")
             .params_schema_json(parameter_schema("{\"properties\":{\"X-Trace-Id\":{\"maxLength\":64,\"source\":\"header\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"}")?)
-            .request_body::<models::NewShipment>()
-            .response_body::<models::Shipment>()
+.request_body::<models::NewShipment>()
+.response_body::<models::Shipment>()
             .jwt_auth(security.bearer_auth.clone()),
         {
             let handlers = Arc::clone(&handlers);

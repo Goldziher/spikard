@@ -201,3 +201,21 @@ pub struct UploadLabelRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<String>>,
 }
+
+spikard::impl_schema!(ShipmentState);
+spikard::impl_schema!(Address);
+spikard::impl_schema!(NewShipmentPriority);
+spikard::impl_schema!(NewShipment);
+spikard::impl_schema!(ShipmentDimensions);
+spikard::impl_schema!(ScanEvent);
+spikard::impl_schema!(Event);
+spikard::impl_schema!(Shipment);
+spikard::impl_schema!(Resource);
+spikard::impl_schema!(DelayEventReasonVariant1);
+spikard::impl_schema!(DelayEventReasonVariant2);
+spikard::impl_schema!(DelayEventReason);
+spikard::impl_schema!(DelayEvent);
+spikard::impl_schema!(ListShipmentsFilter);
+spikard::impl_schema!(PageSize);
+spikard::impl_schema!(Problem);
+spikard::impl_schema!(UploadLabelRequest);

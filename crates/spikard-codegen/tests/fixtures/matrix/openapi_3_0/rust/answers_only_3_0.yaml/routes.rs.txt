@@ -48,7 +48,7 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Get, "/status")
             .handler_name("getStatus")
-            .response_body::<models::Status>(),
+.response_body::<models::Status>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {

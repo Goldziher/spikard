@@ -101,6 +101,18 @@ pub struct Mixed(pub serde_json::Value);
 #[schemars(extend("enum" = [[null, true], { "name": "a", "size": 2 }]))]
 pub struct Structured(pub serde_json::Value);
 
+spikard::impl_schema!(Forest);
+spikard::impl_schema!(Tree);
+spikard::impl_schema!(Reading);
+spikard::impl_schema!(Limits);
+spikard::impl_schema!(Chain);
+spikard::impl_schema!(Empty);
+spikard::impl_schema!(Scale);
+spikard::impl_schema!(Always);
+spikard::impl_schema!(Switch);
+spikard::impl_schema!(Mixed);
+spikard::impl_schema!(Structured);
+
 /// Store a reading
 ///
 /// # Parameters
@@ -202,41 +214,41 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Put, "/readings/{id}")
             .handler_name("storeReading")
             .params_schema_json(parameter_schema("{\"properties\":{\"day\":{\"format\":\"date\",\"source\":\"query\",\"type\":\"string\"},\"draft\":{\"source\":\"query\",\"type\":\"boolean\"},\"dry\":{\"source\":\"query\",\"type\":\"boolean\"},\"id\":{\"minimum\":1,\"source\":\"path\",\"type\":\"integer\"},\"ratio\":{\"exclusiveMaximum\":1,\"multipleOf\":0.25,\"source\":\"query\",\"type\":\"number\"},\"session\":{\"source\":\"cookie\",\"type\":\"string\"},\"theme\":{\"source\":\"cookie\",\"type\":\"string\"},\"verbose\":{\"source\":\"query\",\"type\":\"boolean\"}},\"required\":[\"id\",\"day\",\"ratio\",\"verbose\",\"draft\"],\"type\":\"object\"}")?)
-            .request_body::<Reading>()
-            .response_body::<Reading>(),
+.request_body::<Reading>()
+.response_body::<Reading>(),
         store_reading,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/readings/{id}/raw")
             .handler_name("storeRawReading")
             .params_schema_json(parameter_schema("{\"properties\":{\"id\":{\"source\":\"path\",\"type\":\"integer\"}},\"required\":[\"id\"],\"type\":\"object\"}")?)
-            .request_body::<Vec<String>>(),
+.request_body::<Vec<String>>(),
         store_raw_reading,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/marks")
             .handler_name("listMarks")
-            .response_body::<std::collections::BTreeMap<String, bool>>(),
+.response_body::<std::collections::BTreeMap<String, bool>>(),
         list_marks,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/marks")
             .handler_name("addMarks")
-            .request_body::<Vec<String>>()
-            .response_body::<i64>(),
+.request_body::<Vec<String>>()
+.response_body::<i64>(),
         add_marks,
     )?;
     app.route(
         RouteBuilder::new(Method::Put, "/marks")
             .handler_name("replaceMarks")
-            .request_body::<Vec<serde_json::Value>>()
-            .response_body::<()>(),
+.request_body::<Vec<serde_json::Value>>()
+.response_body::<()>(),
         replace_marks,
     )?;
     app.route(
         RouteBuilder::new(Method::Patch, "/marks")
             .handler_name("resetMarks")
-            .request_body::<()>(),
+.request_body::<()>(),
         reset_marks,
     )?;
     Ok(app)

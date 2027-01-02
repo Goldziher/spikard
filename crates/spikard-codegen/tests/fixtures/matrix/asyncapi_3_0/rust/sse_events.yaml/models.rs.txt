@@ -231,3 +231,22 @@ pub struct StatusUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<chrono::DateTime<chrono::Utc>>,
 }
+
+spikard::impl_schema!(User);
+spikard::impl_schema!(Event);
+spikard::impl_schema!(NotificationType);
+spikard::impl_schema!(NotificationCategory);
+spikard::impl_schema!(NotificationPriority);
+spikard::impl_schema!(Notification);
+spikard::impl_schema!(SystemStatusStatus);
+spikard::impl_schema!(SystemStatus);
+spikard::impl_schema!(OrderStatus);
+spikard::impl_schema!(OrderItemsItem);
+spikard::impl_schema!(Order);
+spikard::impl_schema!(AnalyticsData);
+spikard::impl_schema!(NotificationEvent);
+spikard::impl_schema!(SystemEventSeverity);
+spikard::impl_schema!(SystemEvent);
+spikard::impl_schema!(AnalyticsEvent);
+spikard::impl_schema!(OrderStatusEvent);
+spikard::impl_schema!(StatusUpdate);

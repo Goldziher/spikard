@@ -340,6 +340,34 @@ pub struct LoginRequest {
     pub remember_me: Option<bool>,
 }
 
+spikard::impl_schema!(UserRole);
+spikard::impl_schema!(UserStatus);
+spikard::impl_schema!(User);
+spikard::impl_schema!(UserProfileSocialLinks);
+spikard::impl_schema!(UserProfilePreferencesPrivacyLevel);
+spikard::impl_schema!(UserProfilePreferencesTheme);
+spikard::impl_schema!(UserProfilePreferences);
+spikard::impl_schema!(UserProfile);
+spikard::impl_schema!(CreateUserInputRole);
+spikard::impl_schema!(CreateUserInput);
+spikard::impl_schema!(UpdateUserInputRole);
+spikard::impl_schema!(UpdateUserInputStatus);
+spikard::impl_schema!(UpdateUserInput);
+spikard::impl_schema!(UpdateProfileInputSocialLinks);
+spikard::impl_schema!(UpdateProfileInputPreferencesPrivacyLevel);
+spikard::impl_schema!(UpdateProfileInputPreferencesTheme);
+spikard::impl_schema!(UpdateProfileInputPreferences);
+spikard::impl_schema!(UpdateProfileInput);
+spikard::impl_schema!(AuthTokenTokenType);
+spikard::impl_schema!(AuthToken);
+spikard::impl_schema!(Pagination);
+spikard::impl_schema!(ValidationError);
+spikard::impl_schema!(ListUsersRole);
+spikard::impl_schema!(ListUsersStatus);
+spikard::impl_schema!(ListUsersSortBy);
+spikard::impl_schema!(ListUsersResponse200);
+spikard::impl_schema!(LoginRequest);
+
 /// List all users
 ///
 /// Retrieve a paginated list of all users with optional filtering
@@ -528,15 +556,15 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Get, "/users")
             .handler_name("listUsers")
             .params_schema_json(parameter_schema("{\"properties\":{\"page\":{\"minimum\":1,\"source\":\"query\",\"type\":\"integer\"},\"pageSize\":{\"maximum\":100,\"minimum\":1,\"source\":\"query\",\"type\":\"integer\"},\"role\":{\"enum\":[\"admin\",\"moderator\",\"user\"],\"source\":\"query\",\"type\":\"string\"},\"sortBy\":{\"enum\":[\"createdAt\",\"name\",\"email\"],\"source\":\"query\",\"type\":\"string\"},\"status\":{\"enum\":[\"active\",\"inactive\",\"suspended\"],\"source\":\"query\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"}")?)
-            .response_body::<ListUsersResponse200>()
+.response_body::<ListUsersResponse200>()
             .jwt_auth(security.bearer_auth.clone()),
         list_users,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/users")
             .handler_name("createUser")
-            .request_body::<CreateUserInput>()
-            .response_body::<User>()
+.request_body::<CreateUserInput>()
+.response_body::<User>()
             .jwt_auth(security.bearer_auth.clone()),
         create_user,
     )?;
@@ -544,7 +572,7 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Get, "/users/{userId}")
             .handler_name("getUserById")
             .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
-            .response_body::<User>()
+.response_body::<User>()
             .jwt_auth(security.bearer_auth.clone()),
         get_user_by_id,
     )?;
@@ -552,8 +580,8 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Put, "/users/{userId}")
             .handler_name("updateUser")
             .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
-            .request_body::<UpdateUserInput>()
-            .response_body::<User>()
+.request_body::<UpdateUserInput>()
+.response_body::<User>()
             .jwt_auth(security.bearer_auth.clone()),
         update_user,
     )?;
@@ -568,7 +596,7 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Get, "/users/{userId}/profile")
             .handler_name("getUserProfile")
             .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
-            .response_body::<UserProfile>()
+.response_body::<UserProfile>()
             .jwt_auth(security.bearer_auth.clone()),
         get_user_profile,
     )?;
@@ -576,16 +604,16 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Patch, "/users/{userId}/profile")
             .handler_name("updateUserProfile")
             .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
-            .request_body::<UpdateProfileInput>()
-            .response_body::<UserProfile>()
+.request_body::<UpdateProfileInput>()
+.response_body::<UserProfile>()
             .jwt_auth(security.bearer_auth.clone()),
         update_user_profile,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/auth/login")
             .handler_name("login")
-            .request_body::<LoginRequest>()
-            .response_body::<AuthToken>(),
+.request_body::<LoginRequest>()
+.response_body::<AuthToken>(),
         login,
     )?;
     app.route(

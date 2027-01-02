@@ -205,6 +205,24 @@ pub struct UploadLabelRequest {
     pub notes: Option<Vec<String>>,
 }
 
+spikard::impl_schema!(ShipmentState);
+spikard::impl_schema!(Address);
+spikard::impl_schema!(NewShipmentPriority);
+spikard::impl_schema!(NewShipment);
+spikard::impl_schema!(ShipmentDimensions);
+spikard::impl_schema!(ScanEvent);
+spikard::impl_schema!(Event);
+spikard::impl_schema!(Shipment);
+spikard::impl_schema!(Resource);
+spikard::impl_schema!(DelayEventReasonVariant1);
+spikard::impl_schema!(DelayEventReasonVariant2);
+spikard::impl_schema!(DelayEventReason);
+spikard::impl_schema!(DelayEvent);
+spikard::impl_schema!(ListShipmentsFilter);
+spikard::impl_schema!(PageSize);
+spikard::impl_schema!(Problem);
+spikard::impl_schema!(UploadLabelRequest);
+
 /// Shipment collection
 ///
 /// # Parameters
@@ -361,7 +379,7 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Get, "/shipments")
             .handler_name("listShipments")
             .params_schema_json(parameter_schema("{\"properties\":{\"X-Trace-Id\":{\"maxLength\":64,\"source\":\"header\",\"type\":\"string\"},\"page-size\":{\"enum\":[10,50,100],\"source\":\"query\",\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"}")?)
-            .response_body::<Vec<Shipment>>()
+.response_body::<Vec<Shipment>>()
             .jwt_auth(security.bearer_auth.clone()),
         list_shipments,
     )?;
@@ -369,8 +387,8 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Post, "/shipments")
             .handler_name("createShipment")
             .params_schema_json(parameter_schema("{\"properties\":{\"X-Trace-Id\":{\"maxLength\":64,\"source\":\"header\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"}")?)
-            .request_body::<NewShipment>()
-            .response_body::<Shipment>()
+.request_body::<NewShipment>()
+.response_body::<Shipment>()
             .jwt_auth(security.bearer_auth.clone()),
         |context: RequestContext| async move {
             let credentials = Credentials::of(&context);

@@ -7,3 +7,5 @@ use serde::{Deserialize, Serialize};
 pub struct Status {
     pub healthy: bool,
 }
+
+spikard::impl_schema!(Status);

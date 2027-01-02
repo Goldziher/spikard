@@ -11,6 +11,8 @@ pub struct Reply {
     pub ok: bool,
 }
 
+spikard::impl_schema!(Reply);
+
 /// # Errors
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
@@ -232,20 +234,20 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Get, "/health")
             .handler_name("health")
-            .response_body::<Reply>(),
+.response_body::<Reply>(),
         health,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/me")
             .handler_name("me")
-            .response_body::<Reply>()
+.response_body::<Reply>()
             .jwt_auth(security.bearer_auth.clone()),
         me,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/admin")
             .handler_name("admin")
-            .response_body::<Reply>()
+.response_body::<Reply>()
             .jwt_auth(security.bearer_auth.clone())
             .authorization(spikard::AuthorizationConfig {
                 required_roles: vec!["admin".to_owned()],
@@ -257,7 +259,7 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Get, "/reports")
             .handler_name("reports")
-            .response_body::<Reply>()
+.response_body::<Reply>()
             .api_key_auth(api_key("X-Reports-Key", &security.api_key)),
         reports,
     )?;
@@ -265,8 +267,8 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Put, "/reports/{reportId}")
             .handler_name("replaceReport")
             .params_schema_json(parameter_schema("{\"properties\":{\"reportId\":{\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"reportId\"],\"type\":\"object\"}")?)
-            .request_body::<Reply>()
-            .response_body::<Reply>()
+.request_body::<Reply>()
+.response_body::<Reply>()
             .jwt_auth(security.bearer_auth.clone())
             .api_key_auth(api_key("X-Reports-Key", &security.api_key)),
         replace_report,
@@ -274,13 +276,13 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Get, "/feed")
             .handler_name("feed")
-            .response_body::<Reply>(),
+.response_body::<Reply>(),
         feed,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/either")
             .handler_name("either")
-            .response_body::<Reply>()
+.response_body::<Reply>()
             .api_key_auth(api_key("X-Reports-Key", &security.api_key)),
         either,
     )?;
@@ -288,8 +290,8 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Post, "/oauth/{id}")
             .handler_name("withOauth")
             .params_schema_json(parameter_schema("{\"properties\":{\"id\":{\"source\":\"path\",\"type\":\"string\"},\"page\":{\"source\":\"query\",\"type\":\"integer\"}},\"required\":[\"id\",\"page\"],\"type\":\"object\"}")?)
-            .request_body::<Reply>()
-            .response_body::<Reply>(),
+.request_body::<Reply>()
+.response_body::<Reply>(),
         |context: RequestContext| async move {
             let credentials = Credentials::of(&context);
             if let Some(refusal) = refusal(authorize_oauth(credentials, &["read", "write"]).await) {
@@ -301,7 +303,7 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Get, "/oidc")
             .handler_name("withOidc")
-            .response_body::<Reply>(),
+.response_body::<Reply>(),
         |context: RequestContext| async move {
             let credentials = Credentials::of(&context);
             if let Some(refusal) = refusal(authorize_oidc(credentials, &["profile"]).await) {
@@ -317,7 +319,7 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Get, "/mtls")
             .handler_name("withMtls")
-            .response_body::<Reply>(),
+.response_body::<Reply>(),
         |context: RequestContext| async move {
             let credentials = Credentials::of(&context);
             if let Some(refusal) = refusal(authorize_client_certificate(credentials, &[]).await) {
@@ -329,7 +331,7 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Get, "/basic")
             .handler_name("withBasic")
-            .response_body::<Reply>(),
+.response_body::<Reply>(),
         |context: RequestContext| async move {
             let credentials = Credentials::of(&context);
             if let Some(refusal) = refusal(authorize_basic_auth(credentials, &[]).await) {

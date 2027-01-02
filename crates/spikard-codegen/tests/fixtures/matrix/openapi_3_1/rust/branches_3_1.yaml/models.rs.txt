@@ -97,3 +97,15 @@ pub struct Mixed(pub serde_json::Value);
 #[serde(transparent)]
 #[schemars(extend("enum" = [[null, true], { "name": "a", "size": 2 }]))]
 pub struct Structured(pub serde_json::Value);
+
+spikard::impl_schema!(Forest);
+spikard::impl_schema!(Tree);
+spikard::impl_schema!(Reading);
+spikard::impl_schema!(Limits);
+spikard::impl_schema!(Chain);
+spikard::impl_schema!(Empty);
+spikard::impl_schema!(Scale);
+spikard::impl_schema!(Always);
+spikard::impl_schema!(Switch);
+spikard::impl_schema!(Mixed);
+spikard::impl_schema!(Structured);

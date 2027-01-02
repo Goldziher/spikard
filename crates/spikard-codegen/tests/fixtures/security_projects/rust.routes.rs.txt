@@ -150,7 +150,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
     app.route(
         RouteBuilder::new(Method::Get, "/health")
             .handler_name("health")
-            .response_body::<models::Reply>(),
+.response_body::<models::Reply>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -162,7 +162,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
     app.route(
         RouteBuilder::new(Method::Get, "/me")
             .handler_name("me")
-            .response_body::<models::Reply>()
+.response_body::<models::Reply>()
             .jwt_auth(security.bearer_auth.clone()),
         {
             let handlers = Arc::clone(&handlers);
@@ -175,7 +175,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
     app.route(
         RouteBuilder::new(Method::Get, "/admin")
             .handler_name("admin")
-            .response_body::<models::Reply>()
+.response_body::<models::Reply>()
             .jwt_auth(security.bearer_auth.clone())
             .authorization(spikard::AuthorizationConfig {
                 required_roles: vec!["admin".to_owned()],
@@ -193,7 +193,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
     app.route(
         RouteBuilder::new(Method::Get, "/reports")
             .handler_name("reports")
-            .response_body::<models::Reply>()
+.response_body::<models::Reply>()
             .api_key_auth(api_key("X-Reports-Key", &security.api_key)),
         {
             let handlers = Arc::clone(&handlers);
@@ -207,8 +207,8 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
         RouteBuilder::new(Method::Put, "/reports/{reportId}")
             .handler_name("replaceReport")
             .params_schema_json(parameter_schema("{\"properties\":{\"reportId\":{\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"reportId\"],\"type\":\"object\"}")?)
-            .request_body::<models::Reply>()
-            .response_body::<models::Reply>()
+.request_body::<models::Reply>()
+.response_body::<models::Reply>()
             .jwt_auth(security.bearer_auth.clone())
             .api_key_auth(api_key("X-Reports-Key", &security.api_key)),
         {
@@ -222,7 +222,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
     app.route(
         RouteBuilder::new(Method::Get, "/feed")
             .handler_name("feed")
-            .response_body::<models::Reply>(),
+.response_body::<models::Reply>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -234,7 +234,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
     app.route(
         RouteBuilder::new(Method::Get, "/either")
             .handler_name("either")
-            .response_body::<models::Reply>()
+.response_body::<models::Reply>()
             .api_key_auth(api_key("X-Reports-Key", &security.api_key)),
         {
             let handlers = Arc::clone(&handlers);
@@ -248,8 +248,8 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
         RouteBuilder::new(Method::Post, "/oauth/{id}")
             .handler_name("withOauth")
             .params_schema_json(parameter_schema("{\"properties\":{\"id\":{\"source\":\"path\",\"type\":\"string\"},\"page\":{\"source\":\"query\",\"type\":\"integer\"}},\"required\":[\"id\",\"page\"],\"type\":\"object\"}")?)
-            .request_body::<models::Reply>()
-            .response_body::<models::Reply>(),
+.request_body::<models::Reply>()
+.response_body::<models::Reply>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -268,7 +268,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
     app.route(
         RouteBuilder::new(Method::Get, "/oidc")
             .handler_name("withOidc")
-            .response_body::<models::Reply>(),
+.response_body::<models::Reply>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -292,7 +292,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
     app.route(
         RouteBuilder::new(Method::Get, "/mtls")
             .handler_name("withMtls")
-            .response_body::<models::Reply>(),
+.response_body::<models::Reply>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -311,7 +311,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
     app.route(
         RouteBuilder::new(Method::Get, "/basic")
             .handler_name("withBasic")
-            .response_body::<models::Reply>(),
+.response_body::<models::Reply>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {

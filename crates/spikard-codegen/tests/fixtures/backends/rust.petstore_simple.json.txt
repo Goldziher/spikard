@@ -211,6 +211,22 @@ pub struct ListUsersResponse200 {
     pub data: Option<Vec<User>>,
 }
 
+spikard::impl_schema!(PetSpecies);
+spikard::impl_schema!(PetStatus);
+spikard::impl_schema!(UserRole);
+spikard::impl_schema!(User);
+spikard::impl_schema!(Pet);
+spikard::impl_schema!(CreatePetRequestSpecies);
+spikard::impl_schema!(CreatePetRequestStatus);
+spikard::impl_schema!(CreatePetRequest);
+spikard::impl_schema!(UpdatePetRequestStatus);
+spikard::impl_schema!(UpdatePetRequest);
+spikard::impl_schema!(CreateUserRequestRole);
+spikard::impl_schema!(CreateUserRequest);
+spikard::impl_schema!(ListPetsStatus);
+spikard::impl_schema!(ListPetsResponse200);
+spikard::impl_schema!(ListUsersResponse200);
+
 /// List all pets
 ///
 /// Retrieve a list of all pets in the store
@@ -362,29 +378,29 @@ pub fn build_app() -> Result<App, AppError> {
         RouteBuilder::new(Method::Get, "/pets")
             .handler_name("listPets")
             .params_schema_json(parameter_schema("{\"properties\":{\"limit\":{\"format\":\"int32\",\"maximum\":100,\"minimum\":1,\"source\":\"query\",\"type\":\"integer\"},\"status\":{\"enum\":[\"available\",\"adopted\",\"reserved\"],\"source\":\"query\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"}")?)
-            .response_body::<ListPetsResponse200>(),
+.response_body::<ListPetsResponse200>(),
         list_pets,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/pets")
             .handler_name("createPet")
-            .request_body::<CreatePetRequest>()
-            .response_body::<Pet>(),
+.request_body::<CreatePetRequest>()
+.response_body::<Pet>(),
         create_pet,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/pets/{petId}")
             .handler_name("getPetById")
             .params_schema_json(parameter_schema("{\"properties\":{\"petId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"petId\"],\"type\":\"object\"}")?)
-            .response_body::<Pet>(),
+.response_body::<Pet>(),
         get_pet_by_id,
     )?;
     app.route(
         RouteBuilder::new(Method::Put, "/pets/{petId}")
             .handler_name("updatePet")
             .params_schema_json(parameter_schema("{\"properties\":{\"petId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"petId\"],\"type\":\"object\"}")?)
-            .request_body::<UpdatePetRequest>()
-            .response_body::<Pet>(),
+.request_body::<UpdatePetRequest>()
+.response_body::<Pet>(),
         update_pet,
     )?;
     app.route(
@@ -396,21 +412,21 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Get, "/users")
             .handler_name("listUsers")
-            .response_body::<ListUsersResponse200>(),
+.response_body::<ListUsersResponse200>(),
         list_users,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/users")
             .handler_name("createUser")
-            .request_body::<CreateUserRequest>()
-            .response_body::<User>(),
+.request_body::<CreateUserRequest>()
+.response_body::<User>(),
         create_user,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/users/{userId}")
             .handler_name("getUserById")
             .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
-            .response_body::<User>(),
+.response_body::<User>(),
         get_user_by_id,
     )?;
     Ok(app)

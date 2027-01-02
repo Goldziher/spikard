@@ -59,7 +59,7 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Post, "/payments")
             .handler_name("createPayment")
-            .request_body::<models::Payment>(),
+.request_body::<models::Payment>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -72,7 +72,7 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
         RouteBuilder::new(Method::Get, "/payments/{paymentId}")
             .handler_name("getPayment")
             .params_schema_json(parameter_schema("{\"properties\":{\"paymentId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"paymentId\"],\"type\":\"object\"}")?)
-            .response_body::<models::Payment>(),
+.response_body::<models::Payment>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
