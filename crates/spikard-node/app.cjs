@@ -765,6 +765,49 @@ class TestClient {
     return `http://${this.server.address}`;
   }
 
+  /**
+   * Send one HTTP request. `json` is sent as a JSON body, `body` as it is.
+   * An error status is a response, not an exception.
+   */
+  request(method, path, { headers, json, body } = {}) {
+    const sent = new Headers(headers);
+    if (json !== undefined && !sent.has("content-type")) sent.set("content-type", "application/json");
+    return fetch(`${this.baseUrl}${path}`, {
+      method,
+      headers: sent,
+      body: json === undefined ? body : JSON.stringify(json),
+      redirect: "manual",
+    });
+  }
+
+  get(path, options) {
+    return this.request("GET", path, options);
+  }
+
+  head(path, options) {
+    return this.request("HEAD", path, options);
+  }
+
+  options(path, options) {
+    return this.request("OPTIONS", path, options);
+  }
+
+  post(path, options) {
+    return this.request("POST", path, options);
+  }
+
+  put(path, options) {
+    return this.request("PUT", path, options);
+  }
+
+  patch(path, options) {
+    return this.request("PATCH", path, options);
+  }
+
+  delete(path, options) {
+    return this.request("DELETE", path, options);
+  }
+
   /** Open a WebSocket to `path`. */
   async websocket(path, headers = {}) {
     const socket = testWebSocket(await this.server.websocket(path, Object.entries(headers)));

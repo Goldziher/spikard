@@ -189,9 +189,9 @@ RSpec.describe "The stream routes of Spikard::App" do
       found = client.get("/greeting")
       missing = client.get("/missing")
 
-      expect([found.status, found.json]).to eq([200, {"message" => "hello"}])
-      expect(missing.status).to eq(404)
-      expect(missing.headers["content-type"]).to eq("application/problem+json")
+      expect([found.status, found.json]).to(eq([200, {"message" => "hello"}]))
+      expect(missing.status).to(eq(404))
+      expect(missing.headers["content-type"]).to(eq("application/problem+json"))
     end
   end
 end
