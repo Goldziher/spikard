@@ -49,6 +49,7 @@ app.get("/api-key", { middleware: { apiKeyAuth } }, protectedHandler);
 
 app.getServiceApp().registerRoute(new RouteBuilder(Method.Post, "/raw"), (_error, { raw_body }) => ({
   status_code: 200,
+  headers: {},
   content: {
     isArray: Array.isArray(raw_body),
     length: raw_body.length,
