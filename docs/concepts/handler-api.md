@@ -146,8 +146,9 @@ lifecycle hooks there, as `lifecycle_hooks` or `lifecycleHooks`, but none can re
 ([#235](https://github.com/Goldziher/spikard/issues/235)).
 
 The request of Node and Elixir has `method` and `path`, and that of Node `contentType`. The Hash of Ruby and the array of
-PHP have the keys `method`, `path` and `validated_params`. No binding has another member of the [Request](#request)
-table yet.
+PHP have the keys `method`, `path` and `validated_params`. The request of Elixir also has `validated_params`, `claims`,
+`request_id` and `headers_multi`, which lists every value of each header. No binding has another member of the
+[Request](#request) table yet.
 
 ## Rules
 

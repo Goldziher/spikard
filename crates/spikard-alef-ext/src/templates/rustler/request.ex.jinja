@@ -12,19 +12,29 @@ defmodule Spikard.Request do
             body: nil,
             raw_body: nil,
             method: "GET",
-            path: "/"
+            path: "/",
+            headers_multi: %{},
+            validated_params: nil,
+            claims: nil,
+            request_id: nil
 
   @typedoc """
   The HTTP request.
 
   - `path_params`: the parameters from the path, by name
   - `query_params`: the parameters from the query string, by name
-  - `headers`: the request headers, by lower-case name
+  - `headers`: the request headers, by lower-case name; the values of a repeated header are joined
   - `cookies`: the request cookies, by name
   - `body`: the parsed body, or `nil`
   - `raw_body`: the bytes of the body, or `nil` when the core did not keep them
   - `method`: the HTTP method in upper case
   - `path`: the request path
+  - `headers_multi`: every value of each header, by lower-case name
+  - `validated_params`: the parameters that passed the parameter schema of the route, by name, or
+    `nil` without one
+  - `claims`: the claims of the verified JSON Web Token, with the subject in `"sub"`, or `nil`
+    without JWT authentication
+  - `request_id`: the request ID, or `nil` when request IDs are off
   """
   @type t :: %__MODULE__{
           path_params: %{optional(String.t()) => term()},
@@ -34,7 +44,11 @@ defmodule Spikard.Request do
           body: term(),
           raw_body: binary() | nil,
           method: String.t(),
-          path: String.t()
+          path: String.t(),
+          headers_multi: %{optional(String.t()) => [String.t()]},
+          validated_params: %{optional(String.t()) => term()} | nil,
+          claims: %{optional(String.t()) => term()} | nil,
+          request_id: String.t() | nil
         }
 
   @doc """
@@ -72,7 +86,11 @@ defmodule Spikard.Request do
       body: args["body"],
       raw_body: raw_body(args["raw_body"]),
       method: args["method"] || "GET",
-      path: args["path"] || "/"
+      path: args["path"] || "/",
+      headers_multi: args["headers_multi"] || %{},
+      validated_params: args["validated_params"],
+      claims: args["claims"],
+      request_id: args["request_id"]
     }
   end
 
