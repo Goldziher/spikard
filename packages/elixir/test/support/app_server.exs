@@ -78,7 +78,12 @@ app =
     params: parameters_schema,
     middleware: [jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")}]
   )
-  |> App.get("/role", show_request, middleware: [authorization: %AuthorizationConfig{required_roles: ["admin"]}])
+  |> App.get("/role", show_request,
+    middleware: [
+      jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")},
+      authorization: %AuthorizationConfig{required_roles: ["admin"]}
+    ]
+  )
   |> App.get("/rate", show_request, middleware: [rate_limit: %RateLimitConfig{requests: 1, period_ms: 60_000, burst: 1}])
   |> App.get("/cors", show_request, middleware: [cors: %CorsConfig{allowed_origins: ["https://example.com"]}])
   |> App.get("/compressed", show_request, middleware: [compression: %CompressionConfig{min_size: 0}])
