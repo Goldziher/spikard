@@ -6,8 +6,8 @@
 //! This parser handles multiple values for the same key and auto-converts types.
 
 use regex::Regex;
-use rustc_hash::FxHashMap;
-use serde_json::{Value, from_str};
+use rustc_hash::FxHashSet;
+use serde_json::{Map, Value, from_str};
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
@@ -183,32 +183,27 @@ fn parse_boolean(s: &str) -> Result<bool, ()> {
 /// while avoiding a second URL-decoding pass.
 #[inline]
 pub fn parse_query_pairs_to_json(pairs: &[(String, String)], parse_numbers: bool) -> Value {
-    let mut array_map: FxHashMap<String, Vec<Value>> = FxHashMap::default();
+    // Built in place: a map and a list per name would allocate for every parameter, repeated or not. ~keep
+    let mut object = Map::new();
+    let mut repeated: FxHashSet<&str> = FxHashSet::default();
 
     for (key, value) in pairs {
-        match array_map.get_mut(key) {
-            Some(entry) => {
-                entry.push(decode_value(value, parse_numbers));
-            }
+        let value = decode_value(value, parse_numbers);
+        // `get_mut` first: the name is cloned only for its first value. ~keep
+        match object.get_mut(key) {
             None => {
-                array_map.insert(key.clone(), vec![decode_value(value, parse_numbers)]);
+                object.insert(key.clone(), value);
+            }
+            // A single value can be an array too, such as `a=[1]`, so the names decide.
+            Some(Value::Array(values)) if repeated.contains(key.as_str()) => values.push(value),
+            Some(first) => {
+                repeated.insert(key);
+                *first = Value::Array(vec![first.take(), value]);
             }
         }
     }
 
-    array_map
-        .into_iter()
-        .map(|(key, mut values)| {
-            let value = match values.pop() {
-                Some(only) if values.is_empty() => only,
-                last => {
-                    values.extend(last);
-                    Value::Array(values)
-                }
-            };
-            (key, value)
-        })
-        .collect::<Value>()
+    Value::Object(object)
 }
 
 #[cfg(test)]
@@ -223,6 +218,15 @@ mod tests {
 
     fn eq_str(value: &Value, string: &str) {
         assert_eq!(&to_string(value).unwrap_or_default(), string);
+    }
+
+    #[test]
+    fn a_repeated_name_does_not_merge_with_an_array_value() {
+        assert_eq!(parse_query_string_to_json(b"a=[1,2]", true), json!({"a": [1, 2]}));
+        assert_eq!(
+            parse_query_string_to_json(b"a=[1,2]&a=3&a=[4]", true),
+            json!({"a": [[1, 2], 3, [4]]})
+        );
     }
 
     #[test]

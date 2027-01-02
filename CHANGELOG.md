@@ -318,6 +318,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The README and the plugin guide list the coding agents with an install command, and those that have only a manifest.
 - `Response.set_cookie` percent-encodes a semicolon, a control character or a character that is not ASCII in every part of the cookie, and `=`, `,`, `"` and a space in its name.
 - A request with a query string or a body that fails its schema costs less work: query values are converted without extra copies, and a small validation report is no longer serialized only to check its size limit. The results are the same.
+- A query string allocates less: its JSON object is built directly, and a list is made only for a name that repeats ([#473](https://github.com/Goldziher/spikard/issues/473)).
 
 ### Fixed
 
