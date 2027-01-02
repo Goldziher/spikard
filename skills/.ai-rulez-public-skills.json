@@ -2,14 +2,14 @@
   "source": "plugin/skills",
   "skill_count": 1,
   "files": {
-    "spikard/SKILL.md": "bac15b78d22983416f37d64d07054f166a185dd0b4bbbfae0079ef371855f484",
-    "spikard/index.md": "369f485969a4abf2db20643fa9e911a7d35c634e97d12b6bdaee30cf9b712196",
-    "spikard/references/codegen.md": "e2bdf52f2ab922732eb72e9e333056a32303f1c0c9098d26cdbc63f4d92d9b8f",
-    "spikard/references/mcp-tools.md": "0b01b81387c4dd13c2636e173e152b3defca6c2571e28e490dcf2a0c4df44af1",
-    "spikard/references/other-languages.md": "cf5557da42c9c0aff05b64e2d53ea353eac275f43563b699ab82190ef91a2628",
-    "spikard/references/python.md": "74efcc33725b618467c25c02ddc617d89a5c6d7d944a403cb467a1d602cae3ea",
-    "spikard/references/ruby.md": "735f175d9ed6586d395c889c86192ac06877a666110dfa4f90d66ef501a1c024",
-    "spikard/references/rust.md": "512568624ac934413967c75f6690cb498c774875b0001c8a5cb832402354f037",
-    "spikard/references/typescript.md": "6d1247a92f577c92dedda78d68d47dbb457ee6b985c0cbfc945bd94c999c11be"
+    "spikard/SKILL.md": "2117a7ed37e918fa44bc90ffbddf6d13fd10d5322dfc75a7fcd5ee97342ec800",
+    "spikard/index.md": "4b51cf19d4bcf20a1b6fb208c9baccfed5beda8ead7a92c88771e159d807c803",
+    "spikard/references/codegen.md": "b235cf9713e0144834f1e5e8d5dad905aa6c13cef63fcae8426ae6b41c02e64f",
+    "spikard/references/mcp-tools.md": "f9f51498bd01c92877c67aaf83eb5b94f90c733af10425fa4de2897298561d1f",
+    "spikard/references/other-languages.md": "2dd3744953073a62996c584a421cfea44173892cdc8b77a59d337aa86b49d4b8",
+    "spikard/references/python.md": "854d21b72ece35f75ac506e8fc1807a83fd0b6e940ef65b09dbe7184a3440086",
+    "spikard/references/ruby.md": "6316551ba209fbd721a6ccbc4a048ca2e68dfdcaecdba8bd539aa515b7681544",
+    "spikard/references/rust.md": "a7496453b4487ae9ab425f2709f6dcb6ddc1b37efcdfb11f91cb257873d4ab43",
+    "spikard/references/typescript.md": "eb0c8f763dfd7b84be0e678c73308b3a0b383d87443f403ab8fc8f543c90c6ba"
   }
 }
