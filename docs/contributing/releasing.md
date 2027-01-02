@@ -62,10 +62,11 @@ Run **Publish Release** by hand on any branch. It builds everything, runs the ga
 **Release Rehearsal** goes further. It runs every Monday on `main`, and by hand on any branch. It starts **Publish Release**
 as above, counts the files of each registry, and verifies the attestation of every file except a Swift bundle that it built
 itself. Then it installs the packages from these files, through a registry on the runner where one exists, and runs the
-published-package tests. A failure opens an issue, or adds a comment to the open one.
+published-package tests. For Homebrew it only writes the formula into an empty tap and parses it.
+A failure opens an issue, or adds a comment to the open one.
 
 It has no secret and no identity token, so it cannot publish. The run summary says for each registry whether it is
-rehearsed locally, as a dry run or not at all. This prints the same table:
+rehearsed locally or as a dry run only. No registry is staged. This prints the same table:
 
 ```bash
 python3 scripts/ci/release/rehearsal.py plan

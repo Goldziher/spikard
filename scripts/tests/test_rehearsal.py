@@ -87,6 +87,16 @@ class RehearsalTests(unittest.TestCase):
         assert code == 1
         assert "disagree about other" in output
 
+    def test_every_registry_is_staged_locally_or_dry_run(self) -> None:
+        """Homebrew has no staging registry, so its formula is written into an empty tap and parsed."""
+        assert {entry.mode for entry in rehearsal.REHEARSALS.values()} == {rehearsal.LOCAL, rehearsal.DRY_RUN}
+        assert rehearsal.REHEARSALS["homebrew"].mode == rehearsal.DRY_RUN
+        workflow = (ROOT / ".github/workflows/release-rehearsal.yaml").read_text(encoding="utf-8")
+        job = workflow.split("\n  dry-run-homebrew:\n")[1].split("\n  report:\n")[0]
+        assert "bash scripts/publish/update-homebrew-formula.sh" in job
+        assert 'ruby -c "$TAP_DIR/Formula/spikard.rb"' in job
+        assert "repository:" not in job
+
     def state(self, status: str, conclusion: str = "", title: str = "Publish main (id-1)", sha: str = COMMIT) -> dict:
         """A run of publish.yaml."""
         return {
@@ -233,7 +243,7 @@ class RehearsalTests(unittest.TestCase):
 
     def test_the_report_fails_unless_every_job_succeeded(self) -> None:
         """A skipped or missing job is not a pass."""
-        jobs = {entry.job for entry in rehearsal.REHEARSALS.values() if entry.job} | {"build", "artifacts"}
+        jobs = {entry.job for entry in rehearsal.REHEARSALS.values()} | {"build", "artifacts"}
         results = {name: {"result": "success"} for name in jobs}
         assert self.run_script("report", NEEDS=json.dumps(results))[0] == 0
         for result in ("failure", "skipped", "cancelled"):

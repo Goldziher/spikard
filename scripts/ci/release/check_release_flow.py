@@ -283,7 +283,7 @@ def check_rehearsal(root: Path) -> tuple[int, list[str]]:
             continue
         writes = {(name, scope) for scope, access in permissions.items() if access == "write"}
         errors += [f"{path}: job {name} can write {scope}" for _, scope in sorted(writes - REHEARSAL_WRITES)]
-    wanted = {entry.job for entry in rehearsal.REHEARSALS.values() if entry.job}
+    wanted = {entry.job for entry in rehearsal.REHEARSALS.values()}
     errors += [f"{path}: has no job {name}" for name in sorted(wanted - jobs.keys())]
     ignored = jobs.keys() - {"report"} - set(needs_of(jobs.get("report", {})))
     errors += [f"{path}: the report does not wait for {name}" for name in sorted(ignored)]

@@ -665,6 +665,29 @@ jobs:
           cargo build --release --manifest-path e2e/rust/Cargo.toml --bin mock-server
           mise run test-apps:swift
 
+  dry-run-homebrew:
+    name: Dry-run the Homebrew formula
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep The tap is an empty directory: publish.yaml needs a token to check out the real one.
+      - name: Write the formula and parse it
+        env:
+          TAP_DIR: ${{ runner.temp }}/homebrew-tap
+        run: |
+          mkdir -p "$TAP_DIR/Formula"
+          touch "$TAP_DIR/Formula/spikard.rb"
+          TAG="v$VERSION" REVISION="$GITHUB_SHA" bash scripts/publish/update-homebrew-formula.sh
+          ruby -c "$TAP_DIR/Formula/spikard.rb"
+          grep --fixed-strings "version \"$VERSION\"" "$TAP_DIR/Formula/spikard.rb"
+          grep --fixed-strings "revision: \"$GITHUB_SHA\"" "$TAP_DIR/Formula/spikard.rb"
+
   report:
     name: Report the result
     needs:
@@ -684,6 +707,7 @@ jobs:
       - install-dart
       - install-zig
       - install-swift
+      - dry-run-homebrew
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
