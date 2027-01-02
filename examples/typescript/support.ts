@@ -48,10 +48,18 @@ export async function start(directory: string, variables: Record<string, string>
   });
   const exited = once(app, "exit");
   onTestFinished(async () => {
-    const timer = setTimeout(() => app.kill("SIGKILL"), STOP_MS);
+    let stuck = false;
+    // Only so that a stuck example does not outlive the test, which then fails.
+    const timer = setTimeout(() => {
+      stuck = true;
+      app.kill("SIGKILL");
+    }, STOP_MS);
     app.kill();
     await exited;
     clearTimeout(timer);
+    if (stuck) {
+      throw new Error("the example did not stop on SIGTERM");
+    }
   });
 
   const deadline = Date.now() + STARTUP_MS;

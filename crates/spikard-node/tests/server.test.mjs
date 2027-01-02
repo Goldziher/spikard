@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, test } from "vitest";
+import { afterAll, beforeAll, onTestFinished, test } from "vitest";
 import { API_KEY, JWT_SECRET } from "./credentials.mjs";
 
 const SERVER = fileURLToPath(new URL("server.mjs", import.meta.url));
@@ -63,7 +63,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const server of servers) {
-    if (server.exitCode === null) {
+    if (server.exitCode === null && server.signalCode === null) {
       const exited = once(server, "exit");
       server.kill("SIGKILL");
       await exited;
@@ -254,3 +254,20 @@ test("jwtAuth in the server configuration needs a valid token", async () => {
 test("apiKeyAuth in the server configuration needs the key", async () => {
   await assertAccess(configured.apiKeyAuth, "/protected", apiKeyCases());
 });
+
+// Windows has no signals to send: `kill` ends the process there.
+test.skipIf(process.platform === "win32").each(["SIGTERM", "SIGINT"])(
+  "%s stops the server and the process ends by itself",
+  async (signal) => {
+    await startServer();
+    const server = servers.at(-1);
+    // A server that ignores the signal spins, so the failed test must not leave it behind.
+    onTestFinished(() => {
+      if (server.exitCode === null && server.signalCode === null) server.kill("SIGKILL");
+    });
+    const exited = once(server, "exit");
+    server.kill(signal);
+    assert.deepEqual(await exited, [0, null]);
+  },
+  30_000,
+);
