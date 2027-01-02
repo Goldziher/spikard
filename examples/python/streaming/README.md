@@ -15,6 +15,23 @@ The server listens on `http://127.0.0.1:8000`. In another terminal:
 curl --no-buffer http://127.0.0.1:8000/count -H 'last-event-id: 4'
 ```
 
+The server sends the three events after event 4 and ends the response:
+
+```text
+data: {"number":5}
+event: count
+id: 5
+
+data: {"number":6}
+event: count
+id: 6
+
+data: {"number":7}
+event: count
+id: 7
+
+```
+
 Run only the tests of this example:
 
 ```bash
