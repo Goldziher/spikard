@@ -10,12 +10,22 @@ on:
         description: "Released version (e.g., 0.19.0)"
         required: true
         type: string
+      homebrew:
+        description: "Check Homebrew too. A release candidate has no formula."
+        required: false
+        default: true
+        type: boolean
   workflow_dispatch:
     inputs:
       version:
         description: "Released version (e.g., 0.19.0)"
         required: true
         type: string
+      homebrew:
+        description: "Check Homebrew too. A release candidate has no formula."
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -38,10 +48,6 @@ jobs:
           - channel: npm
             image: node:22-trixie-slim
             command: 'npm install --global "@spikard/cli@$VERSION" && sh "$CHECK" "$VERSION" spikard'
-          - channel: Homebrew
-            image: homebrew/brew:latest
-            # ~keep Without a bottle, Homebrew would install Rust and compile the CLI.
-            command: 'brew install --force-bottle goldziher/tap/spikard && sh "$CHECK" "$VERSION" spikard'
           - channel: the plugin launcher
             image: node:22-trixie-slim
             command: 'node /src/scripts/plugin_launchers.mjs "$VERSION"'
@@ -62,6 +68,31 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
           INSTALL: ${{ matrix.command }}
+        run: |
+          docker run --rm --volume "$PWD:/src:ro" --env VERSION --env INSTALL \
+            --env CHECK=/src/crates/spikard-cli/scripts/check_installation.sh "$IMAGE" sh -euc '
+              if command -v cargo || command -v rustc; then
+                echo "the image has a Rust toolchain" >&2
+                exit 1
+              fi
+              eval "$INSTALL"
+            '
+
+  # ~keep A job of its own, because a release candidate gets no formula and must skip this channel only.
+  homebrew:
+    name: Install from Homebrew
+    if: ${{ inputs.homebrew }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ inputs.version }}
+      - name: Install and list the MCP tools in a clean container
+        env:
+          IMAGE: homebrew/brew:latest
+          # ~keep Without a bottle, Homebrew would install Rust and compile the CLI.
+          INSTALL: brew install --force-bottle goldziher/tap/spikard && sh "$CHECK" "$VERSION" spikard
         run: |
           docker run --rm --volume "$PWD:/src:ro" --env VERSION --env INSTALL \
             --env CHECK=/src/crates/spikard-cli/scripts/check_installation.sh "$IMAGE" sh -euc '
