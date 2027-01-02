@@ -181,6 +181,11 @@ pub struct ServerConfig {
     pub openapi: Option<crate::openapi::OpenApiConfig>,
     /// JSON-RPC configuration
     pub jsonrpc: Option<crate::jsonrpc::JsonRpcConfig>,
+    /// MCP endpoint, which serves the routes with tool metadata as tools (default: none). It needs the cargo feature
+    /// `mcp`. It is set in code: a serialized configuration cannot name it.
+    #[serde(skip)]
+    #[cfg_attr(alef, alef(skip))]
+    pub mcp: Option<crate::mcp::McpConfig>,
     /// Lifecycle hooks for request/response processing
     #[serde(skip)]
     #[cfg_attr(alef, alef(skip))]
@@ -251,6 +256,7 @@ impl Default for ServerConfig {
             asyncapi: None,
             openapi: None,
             jsonrpc: None,
+            mcp: None,
             lifecycle_hooks: None,
             #[cfg(not(target_arch = "wasm32"))]
             background_tasks: BackgroundTaskConfig::default(),

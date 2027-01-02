@@ -103,6 +103,8 @@ fn application(config: ServerConfig, files: &Path) -> AxumRouter {
             ..OpenApiConfig::default()
         }),
         jsonrpc: Some(JsonRpcConfig::default()),
+        #[cfg(feature = "mcp")]
+        mcp: Some(crate::McpConfig::default()),
         health: Some(HealthConfig::default()),
         static_files: vec![StaticFilesConfig {
             directory: files.to_string_lossy().into_owned(),
@@ -155,6 +157,18 @@ fn request(family: RouteFamily) -> Request<Body> {
         RouteFamily::JsonRpc => Request::post("/rpc")
             .header(CONTENT_TYPE, "application/json")
             .body(Body::from(r#"{"jsonrpc":"2.0","method":"user.read","id":"call-1"}"#)),
+        #[cfg(feature = "mcp")]
+        RouteFamily::Mcp => Request::post("/mcp")
+            .header(CONTENT_TYPE, "application/json")
+            .header("mcp-protocol-version", crate::mcp::PROTOCOL_REVISION)
+            .header("mcp-method", "server/discover")
+            .body(Body::from(
+                json!({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": {
+                    "io.modelcontextprotocol/protocolVersion": crate::mcp::PROTOCOL_REVISION,
+                    "io.modelcontextprotocol/clientCapabilities": {}
+                }}})
+                .to_string(),
+            )),
         RouteFamily::Documentation => get("/openapi.json"),
         RouteFamily::Health => get("/livez"),
         RouteFamily::StaticFiles => get("/static/hello.txt"),
@@ -187,6 +201,8 @@ fn answer(family: RouteFamily) -> (StatusCode, &'static str) {
         RouteFamily::User => (StatusCode::OK, "from the user handler"),
         RouteFamily::StaticResponse => (StatusCode::OK, "from the static response"),
         RouteFamily::JsonRpc => (StatusCode::OK, r#""result":"from the user handler""#),
+        #[cfg(feature = "mcp")]
+        RouteFamily::Mcp => (StatusCode::OK, "supportedVersions"),
         RouteFamily::Documentation => (StatusCode::OK, "from the document"),
         RouteFamily::Health => (StatusCode::OK, r#""status":"ok""#),
         RouteFamily::StaticFiles => (StatusCode::OK, "from the file"),

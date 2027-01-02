@@ -10,6 +10,7 @@ use crate::http::Method;
 use crate::parameters::ParameterSource;
 use crate::problem::ProblemFieldError;
 use crate::router::Route;
+use crate::security::ApiKeyConfig;
 use crate::type_hints::path_placeholders;
 use arguments::InputPlan;
 use schema::Credentials;
@@ -233,6 +234,32 @@ impl RouteTool {
             plan: input.plan,
             wraps_output,
         })
+    }
+
+    /// The tool of `route`, or `None` if the route has no [`ToolInfo`].
+    ///
+    /// `server_api_key` is the API key setting of the server. Neither its header and query parameter nor those of the
+    /// route are arguments of the tool.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`RouteTool::from_route`].
+    #[cfg_attr(alef, alef(skip))]
+    pub fn for_route(route: &Route, server_api_key: Option<&ApiKeyConfig>) -> Result<Option<Self>, ToolError> {
+        let Some(info) = &route.tool else {
+            return Ok(None);
+        };
+        let api_keys: Vec<&ApiKeyConfig> = server_api_key.into_iter().chain(route.api_key_auth.as_ref()).collect();
+        let headers: Vec<String> = api_keys
+            .iter()
+            .map(|config| config.effective_header_name().to_ascii_lowercase())
+            .collect();
+        let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+        let query: Vec<&str> = api_keys
+            .iter()
+            .filter_map(|config| config.query_parameter.as_deref())
+            .collect();
+        Self::from_route(route, info, &headers, &query).map(Some)
     }
 
     /// The tool as a listing shows it.

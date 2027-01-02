@@ -180,6 +180,51 @@ With `jsonrpc` set, `POST /rpc` answers JSON-RPC 2.0 calls; `endpoint_path` chan
 `Content-Type` `application/json`, with or without parameters such as `charset=utf-8`. A request with another content
 type, or with none, answers 415 `unsupported_media_type`, and no method runs.
 
+## MCP endpoint
+
+In Rust, set `ServerConfig::mcp` to serve routes as tools of the [Model Context Protocol](https://modelcontextprotocol.io).
+The language bindings and a serialized configuration cannot set it yet. It needs the cargo feature `mcp`, which `spikard` enables by default and
+`spikard-http` does not; without it, an enabled setting is an error at startup.
+
+To serve them with the defaults, use `ServerConfig { mcp: Some(McpConfig::default()), ..ServerConfig::default() }`. Both
+types are in `spikard`.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Serve the endpoint |
+| `endpoint_path` | `/mcp` | Path of the endpoint |
+| `server_name` | `spikard` | Name that a client gets |
+| `server_version` | Version of `spikard-http` | Version that a client gets |
+
+The tools are the routes that have tool metadata (`.tool(ToolInfo::new(name, description))`); a route without it is
+not a tool. A route that cannot be a tool, or two tools of one name, stop the server at startup.
+
+The endpoint speaks revision `2026-07-28` over streamable HTTP: `server/discover`, `tools/list`, sorted by name with 50
+tools a page, and `tools/call`. It has no `initialize` handshake, no sessions and no batches. It refuses a request
+whose `Origin` header names another host or port than the `Host` of the request.
+This is not a full same-origin check: it does not compare the scheme, so a page served over `http` passes for a server
+reached over `https` on the same host and port. The same is true for a `Host` without a port, which takes the default
+port of the scheme of the `Origin`. It also does not protect against DNS rebinding. Set `api_key_auth` or
+`jwt_auth`, also on a server that listens only on localhost.
+
+The endpoint is a route, so the server settings apply to a request to it, such as `jwt_auth`, `api_key_auth` and
+`rate_limit`. A `tools/call` then runs through the rate limit, the lifecycle hooks, the authentication and
+authorization, the body limit, the timeout and the validation of the route of the tool, with the headers of the request
+to the endpoint. The token of that request pays for the call if both have the same rate limit. A call whose
+`arguments` cannot become a request only runs the rate limit, the built-in authentication and the timeout: no hook of the
+route runs, so do not use a hook to admit or to audit such calls.
+
+A call that the route answers with a 4xx or 5xx is a result with `isError: true`. Its `structuredContent` is the body
+if that is a JSON object, such as the problem document of an error from the server. If such a response also has a numeric
+`Retry-After` header, the endpoint adds its seconds to `structuredContent` as `retry_after`, and replaces a field of that
+name from the body. The endpoint does not read the content type: a body that is a JSON object is also the
+`structuredContent`, and any other text is only in `content`. A route that answers with a stream, or with a body that is
+not UTF-8, cannot be used as a tool.
+
+For a route with a response schema, the endpoint checks every successful result against the output schema of the tool,
+whatever `response_validation` says and after the `on_response` hooks. A result that does not match, or that has no JSON
+body, is a result with `isError: true` and the problem `response_validation_failed`.
+
 ## Request spans
 
 The server opens one `tracing` span for every request, at `info` level and with the target `spikard_http::request`. There

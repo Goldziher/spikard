@@ -53,6 +53,7 @@ pub use spikard::LifecycleHookRef = spikard_core::http::LifecycleHookRef
 pub use spikard::LifecycleHooks = spikard_core::lifecycle::LifecycleHooks
 pub use spikard::LifecycleHooksBuilder = spikard_core::lifecycle::LifecycleHooksBuilder
 pub use spikard::LifecycleHooksConfig = spikard_core::http::LifecycleHooksConfig
+pub use spikard::McpConfig = spikard_http::mcp::McpConfig
 pub use spikard::MessageFormat = spikard_http::websocket::message::MessageFormat
 pub use spikard::Method = spikard_core::http::Method
 pub use spikard::MultipartConfig = spikard_core::http::MultipartConfig

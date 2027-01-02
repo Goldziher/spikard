@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use spikard_core::JwtKeySource;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, BackgroundTaskConfig, CompressionConfig, ContactInfo, CorsConfig, HealthConfig,
-    HstsConfig, JsonRpcConfig, JwtConfig, LicenseInfo, MultipartConfig, OpenApiConfig, RateLimitConfig,
+    HstsConfig, JsonRpcConfig, JwtConfig, LicenseInfo, McpConfig, MultipartConfig, OpenApiConfig, RateLimitConfig,
     SecurityHeadersConfig, SecuritySchemeInfo, ServerConfig, ServerInfo, SseConfig, StaticFilesConfig, WebSocketConfig,
 };
 use std::collections::{BTreeSet, HashMap};
@@ -50,6 +50,7 @@ fn cases() -> Vec<Case> {
         case!(JwtKeySource, { "type": "public_key_pem", "pem": "PEM" }),
         case!(JwtKeySource, { "type": "jwks", "url": "https://issuer.example/keys" }),
         case!(LicenseInfo, { "name": "MIT" }),
+        case!(McpConfig, {}),
         case!(MultipartConfig, {}),
         case!(OpenApiConfig, { "enabled": true, "title": "API", "version": "1" }),
         case!(RateLimitConfig, {}),
@@ -97,7 +98,9 @@ fn collect_types(directory: &Path, types: &mut HashMap<String, Vec<String>>) {
     }
 }
 
-/// The types that a server or a CORS configuration can hold, without the enums whose variants have no fields.
+/// The types that a server, a CORS or an MCP configuration can hold, without the enums whose variants have no fields.
+///
+/// `ServerConfig::mcp` is set in code only, so the MCP configuration is a root of its own.
 fn configuration_types() -> BTreeSet<String> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut types = HashMap::new();
@@ -105,7 +108,7 @@ fn configuration_types() -> BTreeSet<String> {
     collect_types(&manifest.join("../spikard-core/src"), &mut types);
 
     let mut found = BTreeSet::new();
-    let mut pending = vec!["ServerConfig".to_owned(), "CorsConfig".to_owned()];
+    let mut pending = ["ServerConfig", "CorsConfig", "McpConfig"].map(str::to_owned).to_vec();
     while let Some(name) = pending.pop() {
         let body = &types[&name];
         let has_fields = body.iter().any(|line| line.contains(':') || line.contains('{'));

@@ -4,6 +4,7 @@
 //! pipeline of ADR 0028 once. A route that is not in the table does not exist. The routes of an attached Axum router
 //! are the exception: axum does not list them, so the table keeps the router itself.
 
+use super::layers::LayerState;
 use super::pipeline::RouteRuntime;
 use super::policy::RoutePolicy;
 use crate::error::{BuildError, Error};
@@ -19,7 +20,7 @@ use std::sync::Arc;
 const MAX_PARAMETERS: usize = 25;
 
 macro_rules! route_families {
-    ($($(#[$doc:meta])* $family:ident),+ $(,)?) => {
+    ($($(#[doc = $doc:expr])* $(#[cfg($cfg:meta)])? $family:ident),+ $(,)?) => {
         /// What registered a route.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         #[cfg_attr(
@@ -27,13 +28,13 @@ macro_rules! route_families {
             allow(dead_code, reason = "only a test names the families that have no entry in the table")
         )]
         pub enum RouteFamily {
-            $($(#[$doc])* $family,)+
+            $($(#[doc = $doc])* $(#[cfg($cfg)])? $family,)+
         }
 
         impl RouteFamily {
             /// Every family, for the coverage test.
             #[cfg(test)]
-            pub(crate) const ALL: &[Self] = &[$(Self::$family),+];
+            pub(crate) const ALL: &[Self] = &[$($(#[cfg($cfg)])? Self::$family),+];
         }
     };
 }
@@ -45,6 +46,9 @@ route_families! {
     StaticResponse,
     /// The JSON-RPC endpoint
     JsonRpc,
+    /// The MCP endpoint
+    #[cfg(feature = "mcp")]
+    Mcp,
     /// An `OpenAPI`, `AsyncAPI` or `OpenRPC` document, or a page that shows one
     Documentation,
     /// The liveness or the readiness endpoint, which every client reaches without credentials
@@ -63,6 +67,18 @@ route_families! {
     Fallback,
 }
 
+impl RouteFamily {
+    /// Whether the endpoint makes calls of other routes, so that the token of its request pays for the first of them.
+    pub(crate) const fn carries_calls(self) -> bool {
+        match self {
+            Self::JsonRpc => true,
+            #[cfg(feature = "mcp")]
+            Self::Mcp => true,
+            _ => false,
+        }
+    }
+}
+
 /// The position of a route in its [`RouteTable`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RouteId(usize);
@@ -75,6 +91,10 @@ pub enum Endpoint {
     Upgrade(MethodRouter),
     /// A service that reads the request itself. Step 9 applies to it.
     Service(MethodRouter),
+    /// A service that calls other routes through their steps, so it is built with the state of the steps. Step 9
+    /// applies to it.
+    #[cfg_attr(not(feature = "mcp"), allow(dead_code, reason = "only the MCP endpoint is one"))]
+    Deferred(Box<dyn FnOnce(&LayerState) -> MethodRouter + Send>),
 }
 
 /// One method of one path.
@@ -184,7 +204,7 @@ impl RouteTable {
                     endpoint: Endpoint::Handler(Arc::clone(runtime)),
                     policy: Arc::clone(&entry.policy),
                 }),
-                Endpoint::Upgrade(_) | Endpoint::Service(_) => None,
+                Endpoint::Upgrade(_) | Endpoint::Service(_) | Endpoint::Deferred(_) => None,
             })
             .collect();
         for twin in twins {
@@ -212,7 +232,7 @@ impl RouteTable {
     pub(crate) fn runtime(&self, id: RouteId) -> Option<&Arc<RouteRuntime>> {
         match &self.entries.get(id.0)?.endpoint {
             Endpoint::Handler(runtime) => Some(runtime),
-            Endpoint::Upgrade(_) | Endpoint::Service(_) => None,
+            Endpoint::Upgrade(_) | Endpoint::Service(_) | Endpoint::Deferred(_) => None,
         }
     }
 
@@ -278,7 +298,7 @@ impl RouteTable {
 fn placeholder(template: &str, method: Option<&Method>, endpoint: &Endpoint) -> AxumRouter {
     let service = match endpoint {
         Endpoint::Upgrade(service) | Endpoint::Service(service) => service.clone(),
-        Endpoint::Handler(_) => method
+        Endpoint::Handler(_) | Endpoint::Deferred(_) => method
             .and_then(|method| MethodFilter::try_from(method.clone()).ok())
             .map_or_else(|| any(|| async {}), |filter| on(filter, || async {})),
     };

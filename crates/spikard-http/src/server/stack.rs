@@ -9,6 +9,8 @@ use super::layers::{
     timeout,
 };
 use super::pipeline;
+#[cfg(feature = "mcp")]
+use super::pipeline::RouteRuntime;
 use super::policy::RoutePolicy;
 use super::route_table::{Endpoint, RouteEntry, RouteTable};
 use super::security_headers::SecurityHeaders;
@@ -107,7 +109,7 @@ fn register(table: RouteTable, state: &LayerState) -> AxumRouter {
     let mut by_template: BTreeMap<Arc<str>, MethodRouter> = BTreeMap::new();
     for entry in entries {
         let template = Arc::clone(&entry.template);
-        let service = endpoint(entry, &state.probe);
+        let service = endpoint(entry, state);
         // The table refuses a method that a path has already, which is what `merge` would panic on. ~keep
         let service = match by_template.remove(&template) {
             Some(existing) => existing.merge(service),
@@ -129,11 +131,24 @@ fn register(table: RouteTable, state: &LayerState) -> AxumRouter {
         .method_not_allowed_fallback(method_not_allowed)
 }
 
+/// Steps 7, 8 and 10 to 13 of one route, for a call that an endpoint makes of it. The endpoint applies step 6 with
+/// [`rate_limit::check_call`] and puts the [`SelectedPolicy`](super::layers::SelectedPolicy) of the route in the
+/// request.
+#[cfg(feature = "mcp")]
+pub fn call_stack(runtime: Arc<RouteRuntime>, state: &LayerState) -> AxumRouter {
+    let template = Arc::clone(&runtime.template);
+    let service = any(move |request: Request| pipeline::serve(runtime, request))
+        .layer(from_fn_with_state(state.clone(), auth::enforce))
+        .layer(from_fn_with_state(state.clone(), hooks::run));
+    AxumRouter::new().route(&template, service)
+}
+
 /// The endpoint of an entry, in step 9.
-fn endpoint(entry: RouteEntry, probe: &StepProbe) -> MethodRouter {
+fn endpoint(entry: RouteEntry, state: &LayerState) -> MethodRouter {
     let service = match entry.endpoint {
         Endpoint::Upgrade(service) => return service,
         Endpoint::Service(service) => service,
+        Endpoint::Deferred(build) => build(state),
         Endpoint::Handler(runtime) => {
             let serve = move |request: Request| pipeline::serve(runtime, request);
             // Every method of `spikard_core::Method` has a filter. ~keep
@@ -145,7 +160,7 @@ fn endpoint(entry: RouteEntry, probe: &StepProbe) -> MethodRouter {
     };
 
     let service: MethodRouter = service.layer(from_fn_with_state(
-        decompression(&entry.policy, probe),
+        decompression(&entry.policy, &state.probe),
         compression::decompress,
     ));
     match &entry.policy.compression {

@@ -24,9 +24,11 @@ name = "spikard"
 path = "src/lib.rs"
 
 [features]
-default = ["jwks"]
+default = ["jwks", "mcp"]
 # Verify JWTs with the public keys of a JWKS URL
 jwks = ["spikard-http/jwks"]
+# Serve the routes with tool metadata as MCP tools, with `ServerConfig::mcp`
+mcp = ["spikard-http/mcp"]
 # Preview of gRPC services, outside the stability policy (ADR 0037)
 unstable-grpc = ["spikard-http/unstable-grpc"]
 
