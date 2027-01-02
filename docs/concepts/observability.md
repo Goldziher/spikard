@@ -18,15 +18,15 @@ The language bindings cannot install a subscriber or a recorder. Spikard has no 
 The request span has the target `spikard_http::request`, the value of `names::REQUEST_TARGET`, and the level `info`. The other spans are below it, and each one exists only when the request uses its step:
 
 - `http.server.request`
-  - `spikard.auth`
-  - `spikard.hook`, one for each lifecycle phase that has a hook
-  - `spikard.validation`
-  - `spikard.dependencies`
-  - `spikard.handler`
-  - `spikard.jsonrpc.call`, one for each call, with the spans of its steps below it
-  - `spikard.grpc.call`
-  - `spikard.sse.connection`
-  - `spikard.websocket.connection`
+    - `spikard.auth`
+    - `spikard.hook`, one for each lifecycle phase that has a hook
+    - `spikard.validation`
+    - `spikard.dependencies`
+    - `spikard.handler`
+    - `spikard.jsonrpc.call`, one for each call, with the spans of its steps below it
+    - `spikard.grpc.call`
+    - `spikard.sse.connection`
+    - `spikard.websocket.connection`
 
 The connection span of server-sent events or of a WebSocket stays open until the connection ends, and the request span
 closes after it. Another streamed response body has no connection span, so its request span can close before the body

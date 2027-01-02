@@ -320,18 +320,28 @@ async fn only_the_pinned_revision_is_served() {
 #[tokio::test]
 async fn a_batch_is_refused_and_runs_no_tool() {
     let app = app();
-    let one = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "read_secret"}});
-    let request = Request::post("/mcp")
-        .header("content-type", "application/json")
-        .header("mcp-protocol-version", PROTOCOL_REVISION)
-        .body(Body::from(json!([one]).to_string()))
-        .expect("a valid request");
+    // A call that runs when it is sent alone, so only the batch can stop it. ~keep
+    let valid = || {
+        let mut request = rpc(PROTOCOL_REVISION, "tools/call", json!({"name": "read_secret"}));
+        request
+            .headers_mut()
+            .insert("x-api-key", KEY.parse().expect("a header value"));
+        request
+    };
+    let (_, answer) = send(&app, valid()).await;
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    assert_eq!(app.calls.load(Ordering::SeqCst), 1);
 
-    let (status, answer) = send(&app, request).await;
+    let (head, body) = valid().into_parts();
+    let bytes = body.collect().await.expect("the body reads").to_bytes();
+    let one: Value = serde_json::from_slice(&bytes).expect("a JSON message");
+    let batch = Request::from_parts(head, Body::from(json!([one]).to_string()));
+
+    let (status, answer) = send(&app, batch).await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(answer["error"]["code"], -32600, "{answer}");
-    assert_eq!(app.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(app.calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]

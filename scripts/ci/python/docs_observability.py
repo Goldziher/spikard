@@ -58,9 +58,7 @@ def read_names(source: str) -> Names:
             raise ValueError(f"no {kind}! block")
         blocks[kind] = found[1]
     # ~keep An entry that a pattern does not match would leave a name unchecked, so the counts must agree.
-    declared = {
-        kind: len(re.findall(r"\b[A-Z0-9_]+\s*=", NOT_CODE_RE.sub("", block))) for kind, block in blocks.items()
-    }
+    declared = {kind: len(re.findall(r"\b[A-Z0-9_]+\s*=", NOT_CODE_RE.sub("", block))) for kind, block in blocks.items()}
     spans = ENTRY_RE.findall(blocks["spans"])
     fields = ENTRY_RE.findall(blocks["fields"])
     metrics = METRIC_RE.findall(blocks["metrics"])

@@ -173,12 +173,7 @@ class CheckPlatformsTests(unittest.TestCase):
         """Such rows do not cross with the axis, so that a version lacks a target."""
 
         def include(job: str) -> str:
-            return re.sub(
-                r"(\n( +)matrix:\n)( +)",
-                r"\1\3include: [{target: x86_64-unknown-linux-gnu, os: ubuntu-24.04}]\n\3",
-                job,
-                count=1,
-            )
+            return re.sub(r"(\n( +)matrix:\n)( +)", r"\1\3include: [{target: x86_64-unknown-linux-gnu, os: ubuntu-24.04}]\n\3", job, count=1)
 
         self.assert_rejects(
             check_platforms.PUBLISH,
