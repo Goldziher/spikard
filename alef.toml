@@ -387,12 +387,14 @@ A handler gets the dependency in the parameter called `name`. Register it before
 that use it. A callable is a factory that takes no arguments; to inject a callable itself, return
 it from a factory. `scope="singleton"` calls the factory once for the application, on the first
 request that needs it. `scope="request"` calls it for each request. An `async def` factory
-needs an `async def` handler. A factory that raises gives a 500 problem response.
+needs an `async def` handler. An `async def` handler calls a `def` factory on the event loop,
+so the factory must not block. A factory that raises gives a 500 problem response.
 
 Raises:
 
 ```python
-ValueError: If `scope` is unknown or `name` is already registered.
+ValueError: If `scope` is unknown, or `name` is already registered or is `self`, `cls`,
+    `request` or `req`, which are never injected.
 ```
 
 ```python
