@@ -104,18 +104,6 @@ pub fn wire_nif_source_lint_scope(files: &mut [GeneratedFile]) {
     }
 }
 
-/// Rename the key variable of the map encoders that alef writes.
-///
-/// alef names it `__alef_key` and reads it again, which Elixir warns about, and the package compiles
-/// with `--warnings-as-errors`.
-pub fn name_map_keys(files: &mut [GeneratedFile]) {
-    for file in files.iter_mut() {
-        if file.path.extension().is_some_and(|extension| extension == "ex") {
-            file.content = file.content.replace("__alef_key", "alef_key");
-        }
-    }
-}
-
 /// The library root of the NIF crate.
 const NIF_LIB: &str = "packages/elixir/native/spikard_nif/src/lib.rs";
 
@@ -262,10 +250,11 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
 #[cfg(test)]
 mod tests {
     use super::{
-        ALEF_SERVICE_MODULE, NIF_LIB, SERVICE_TEMPLATE, VERBS, VERBS_WITH_BODY, emit_app, name_map_keys,
-        rewrite_mix_project, transform, wire_nif_source_lint_scope,
+        ALEF_SERVICE_MODULE, NIF_LIB, SERVICE_TEMPLATE, VERBS, VERBS_WITH_BODY, emit_app, rewrite_mix_project,
+        transform, wire_nif_source_lint_scope,
     };
     use crate::emit::service_api::{SERVICE_FILE, crate_config, render_named};
+    use alef::cli::pipeline::diff_files_with_sync;
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
     use alef::core::ir::{ApiSurface, EntrypointDef, EntrypointKind, MethodDef, ServiceDef, TypeRef};
@@ -310,18 +299,33 @@ mod tests {
         assert_eq!(wire("packages/elixir/.credo.exs", &stock), COMMITTED_CREDO);
     }
 
+    /// alef reads the key variable `__alef_key` in the map encoder of a struct, which Elixir warns about. It writes
+    /// the struct modules in a stage that no extension hook reaches, so a text replacement of `alef.toml` renames it.
     #[test]
-    fn map_key_variables_lose_the_leading_underscores() {
-        let mut files = vec![GeneratedFile {
-            path: PathBuf::from("packages/elixir/lib/spikard/open_api_config.ex"),
-            content: "fn {__alef_key, alef_item} -> {__alef_key, alef_item} end".to_owned(),
-            generated_header: false,
-        }];
-        name_map_keys(&mut files);
-        assert_eq!(
-            files[0].content,
-            "fn {alef_key, alef_item} -> {alef_key, alef_item} end"
-        );
+    fn the_replacements_of_alef_toml_name_the_map_keys() {
+        const MODULE: &str = "packages/elixir/lib/spikard/open_api_config.ex";
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for entry in std::fs::read_dir(root.join("packages/elixir/lib/spikard")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|extension| extension == "ex") {
+                let content = std::fs::read_to_string(&path).unwrap();
+                assert!(!content.contains("__alef_key"), "{}", path.display());
+            }
+        }
+
+        let committed = std::fs::read_to_string(root.join(MODULE)).unwrap();
+        let rendered = committed.replace("alef_key", "__alef_key");
+        assert_ne!(rendered, committed, "{MODULE} no longer encodes a map");
+        let files = [(
+            Language::Elixir,
+            vec![GeneratedFile {
+                path: PathBuf::from(MODULE),
+                content: rendered,
+                generated_header: false,
+            }],
+        )];
+        let config = crate_config(ALEF_TOML, "spikard").unwrap();
+        assert_eq!(diff_files_with_sync(&files, &root, &config).unwrap(), Vec::<String>::new());
     }
 
     #[test]

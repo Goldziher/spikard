@@ -280,7 +280,6 @@ impl Extension for HttpExtension {
             }
             Language::Elixir => {
                 emit::rustler::transform(api, files)?;
-                emit::rustler::name_map_keys(files);
                 emit::panics::remove_from_elixir(files)?;
             }
             Language::Jni => {
