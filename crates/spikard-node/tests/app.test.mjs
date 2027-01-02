@@ -380,7 +380,7 @@ test("config takes every setting of index.d.ts and names a wrong one", () => {
 test("a route takes every middleware setting of the types and names a wrong one", () => {
   const types = declarations("index.d.ts");
   const options = declarations("app.d.ts").interfaces.get("RouteMiddleware");
-  assert.equal(options.length, 11);
+  assert.equal(options.length, 13);
   for (const [option, type] of options) {
     for (let variant = 0; variant < VARIANTS; variant += 1) {
       app.get("/all", { middleware: { [option]: sample(types, type, variant) } }, () => ({}));

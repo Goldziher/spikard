@@ -97,13 +97,27 @@ mod tests {
         assert_eq!(table.len(), ROUTE_OPTIONS.len(), "a setter is listed twice");
     }
 
+    /// The body of the `MIDDLEWARE_SHAPES` table of the Node template.
+    fn node_middleware_shapes(template: &str) -> &str {
+        let (_, rest) = template
+            .split_once("const MIDDLEWARE_SHAPES = {")
+            .expect("MIDDLEWARE_SHAPES");
+        rest.split_once("\n};").expect("the end of MIDDLEWARE_SHAPES").0
+    }
+
     #[test]
     fn each_template_matches_the_table() {
         for (setter, support) in ROUTE_OPTIONS {
             for ((binding, template), support) in BINDINGS.iter().zip(support) {
                 match support {
                     Support::Offered(text) => {
-                        assert!(template.contains(text), "{binding} does not offer `{setter}`");
+                        // The Node server settings repeat route keys, so a route key must be in its own table.
+                        let searched = if text.starts_with("\n  ") && text.ends_with(": ") {
+                            node_middleware_shapes(template)
+                        } else {
+                            template
+                        };
+                        assert!(searched.contains(text), "{binding} does not offer `{setter}`");
                     }
                     Support::Missing(reason) => assert!(!reason.is_empty(), "{binding} `{setter}` has no reason"),
                 }

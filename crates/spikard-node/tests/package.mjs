@@ -26,6 +26,7 @@ const nativeError = () =>
 const SETTERS = [
   "requestSchemaJson", "paramsSchemaJson", "cors", "compression", "bodyLimit", "requestTimeout",
   "rateLimit", "requestId", "jwtAuth", "apiKeyAuth", "authorization", "lifecycleHooks", "openrpcSpec",
+  "multipart", "streamIdleTimeoutMs",
 ];
 class RouteBuilder {
   constructor(method, path, settings = {}) {

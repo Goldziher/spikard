@@ -273,7 +273,11 @@ final class App
                 'compression' => $builder->compression($value),
                 'bodyLimit' => $builder->bodyLimit((int) $value),
                 'multipart' => $builder->multipart($value),
-                'streamIdleTimeoutMs' => $builder->streamIdleTimeoutMs((int) $value),
+                'streamIdleTimeoutMs' => $builder->streamIdleTimeoutMs(
+                    is_int($value) ? $value : throw new \InvalidArgumentException(
+                        'route option "streamIdleTimeoutMs" must be an int',
+                    ),
+                ),
                 'requestTimeout' => $builder->requestTimeout((int) $value),
                 'rateLimit' => $builder->rateLimit($value),
                 'requestId' => $builder->requestId((bool) $value),

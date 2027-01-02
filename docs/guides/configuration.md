@@ -106,10 +106,13 @@ A limit that you do not set has its default, and `0` turns it off:
 `ServerConfig::development()` has larger limits, sends the cause of a failure to the client and logs a warning at startup.
 It does not turn GraphQL introspection on: use [`SchemaConfig::development()`](graphql.md) for the schema as well.
 
-- `multipart` – limits for `multipart/form-data` bodies. A limit that you do not set has its default; `0` turns it
-  off. A route can override each limit: `RouteBuilder::multipart` in Rust, the route option `multipart` in Python,
-  TypeScript, Ruby, PHP and Elixir. The route option for `stream_idle_timeout_ms` is named the same, and
-  `streamIdleTimeoutMs` in TypeScript and PHP.
+- A route can override `stream_idle_timeout_ms` for its response stream with the route option of the same name,
+  `streamIdleTimeoutMs` in TypeScript and PHP. The `sse` and `websocket` registrations of the bindings take no route
+  options, so those connections use the server's value.
+- `multipart` – limits for `multipart/form-data` bodies. `0` turns a limit off. A route can override each limit:
+  `RouteBuilder::multipart` in Rust, the route option `multipart` in Python, TypeScript, Ruby, PHP and Elixir. For each
+  limit the route's value applies, then the server's, then the default below. A route that sets only `max_part_size`
+  keeps the `max_parts` of the server.
 
 | Limit | Default | Answer when exceeded |
 | --- | --- | --- |
