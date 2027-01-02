@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:6d9aec5507bc8d6880648ea1c6abc08818dff20e3b2607809d4349227ca1aaaa
-Source-Hash: blake3:bbbae6f8cff0e0879619c08be0d7b95961549c646961e85f77cfbb04aa264ef7
+Content-Hash: blake3:9bbc1d9874fe8049b99b74270ceb5472505b4a68ad09a99520e15984615eef33
+Source-Hash: blake3:051cb61099efe6e16e7a123b380aab28f8a49c84df257aaa0e1b27ba96cbb1ec
 Schema-Version: v1
 -->
 
@@ -199,8 +199,9 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { App, TestClient } from "@spikard/node";
 import { expect, onTestFinished, test } from "vitest";
-import { add } from "./handlers.ts";
+import { add, Numbers } from "./handlers.ts";
 
 test("the handler adds the numbers", async () => {
   expect(await add({ body: { numbers: [1, 2, 3] } })).toEqual({ content: { sum: 6 } });

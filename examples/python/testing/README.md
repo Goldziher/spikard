@@ -1,7 +1,7 @@
 # Testing
 
 A route decorator returns the handler unchanged, so a test can await the handler without a server. A second test runs
-the program on a free port. Both are in `tests/test_testing.py`.
+the program on a free port. A third sends a request with `TestClient`. All are in `tests/test_testing.py`.
 
 Run it from the repository root:
 
@@ -27,5 +27,4 @@ Run only the tests of this example:
 uv run pytest examples/python/testing
 ```
 
-The summary line reports `2 passed`. The package has no in-process test client for an application yet, see
-[#239](https://github.com/Goldziher/spikard/issues/239).
+The summary line reports `3 passed`.

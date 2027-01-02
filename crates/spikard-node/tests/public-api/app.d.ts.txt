@@ -98,10 +98,23 @@ close(code?:number,reason?:string):Promise<void>;
 export interface TestEventStream extends AsyncIterableIterator<SseEvent>{
 close():Promise<void>;
 }
+export interface TestRequestOptions{
+headers?:Record<string,string>;
+json?:unknown;
+body?:string|Uint8Array;
+}
 export declare class TestClient{
 private constructor();
 static fromApp(app:App):Promise<TestClient>;
 readonly baseUrl:string;
+request(method:string,path:string,options?:TestRequestOptions):Promise<Response>;
+get(path:string,options?:TestRequestOptions):Promise<Response>;
+head(path:string,options?:TestRequestOptions):Promise<Response>;
+options(path:string,options?:TestRequestOptions):Promise<Response>;
+post(path:string,options?:TestRequestOptions):Promise<Response>;
+put(path:string,options?:TestRequestOptions):Promise<Response>;
+patch(path:string,options?:TestRequestOptions):Promise<Response>;
+delete(path:string,options?:TestRequestOptions):Promise<Response>;
 websocket(path:string,headers?:Record<string,string>):Promise<TestWebSocket>;
 sse(path:string,headers?:Record<string,string>):TestEventStream;
 close():Promise<void>;

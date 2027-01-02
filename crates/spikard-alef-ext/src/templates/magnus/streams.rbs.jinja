@@ -115,7 +115,27 @@ module Spikard
     def self.from_app: [T] (App app) { (LiveTestClient) -> T } -> T
   end
 
+  class TestResponse
+    attr_accessor status: Integer
+    attr_accessor headers: Hash[String, String]
+    attr_accessor body: String
+
+    def initialize: (status: Integer, headers: Hash[String, String], body: String) -> void
+
+    def json: () -> untyped
+  end
+
   class LiveTestClient
+    def request: (String method, String path, ?headers: Hash[untyped, String], ?json: untyped, ?body: String?) -> TestResponse
+
+    def get: (String path, ?headers: Hash[untyped, String], ?json: untyped, ?body: String?) -> TestResponse
+    def head: (String path, ?headers: Hash[untyped, String], ?json: untyped, ?body: String?) -> TestResponse
+    def options: (String path, ?headers: Hash[untyped, String], ?json: untyped, ?body: String?) -> TestResponse
+    def post: (String path, ?headers: Hash[untyped, String], ?json: untyped, ?body: String?) -> TestResponse
+    def put: (String path, ?headers: Hash[untyped, String], ?json: untyped, ?body: String?) -> TestResponse
+    def patch: (String path, ?headers: Hash[untyped, String], ?json: untyped, ?body: String?) -> TestResponse
+    def delete: (String path, ?headers: Hash[untyped, String], ?json: untyped, ?body: String?) -> TestResponse
+
     class Socket
       include WebSocketMessages
 

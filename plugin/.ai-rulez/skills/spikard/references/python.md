@@ -224,6 +224,7 @@ import sys
 import time
 
 import pytest
+from spikard import TestClient
 
 
 def load_app(path):

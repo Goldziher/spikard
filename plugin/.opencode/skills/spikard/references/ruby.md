@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:cfc22f7f6c013263b2cba5bbed627f4e6c6bc5e6495caf7e87e8f5f151d90bc1
-Source-Hash: blake3:bbbae6f8cff0e0879619c08be0d7b95961549c646961e85f77cfbb04aa264ef7
+Content-Hash: blake3:db11106678809b0da1ecc8d005b5bab9642273697619725ee527fdc832980d2f
+Source-Hash: blake3:051cb61099efe6e16e7a123b380aab28f8a49c84df257aaa0e1b27ba96cbb1ec
 Schema-Version: v1
 -->
 
@@ -239,6 +239,18 @@ RSpec.describe Calculator do
 
       expect(response.code).to(eq('200'))
       expect(JSON.parse(response.body)).to(eq({ 'sum' => 9 }))
+    end
+  end
+
+  it 'answers a request of the test client' do
+    app = Spikard::App.new
+    app.post('/sum', body: Numbers, &Calculator.method(:add))
+
+    Spikard::TestClient.from_app(app) do |client|
+      response = client.post('/sum', json: { numbers: [4, 5] })
+
+      expect(response.status).to(eq(200))
+      expect(response.json).to(eq({ 'sum' => 9 }))
     end
   end
 end

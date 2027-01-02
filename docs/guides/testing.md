@@ -1,8 +1,26 @@
 # Testing
 
-The Rust crate ships an in-process test client for HTTP, WebSocket and SSE routes. The `TestClient` that
-Python and TypeScript export cannot be created from an `App`, and the PHP and Ruby `App` classes have no in-process
-HTTP client. In those languages, start the application and send it requests with any HTTP client.
+The Rust crate ships an in-process test client for HTTP, WebSocket and SSE routes. In Python, TypeScript and Ruby,
+`TestClient.from_app` (`TestClient.fromApp`) serves the application on a free local port of the test process, and
+requests go through the same pipeline as any other. PHP and Elixir have no test client yet: start the application and
+send it requests with any HTTP client.
+
+The client has `get`, `head`, `options`, `post`, `put`, `patch`, `delete` and `request`, next to `websocket` and `sse`.
+An error status is a response, not an exception. The errors that Spikard generates, such as for a missing route or a
+failed validation, have an `application/problem+json` body, except in the answer to `head`. In TypeScript, an application
+can be served once, and the client cannot send `TRACE`, or a body with `GET` or `HEAD`, because it uses `fetch`.
+
+=== "Python"
+
+    --8<-- "snippets/python/testing/client.md"
+
+=== "TypeScript"
+
+    --8<-- "snippets/typescript/testing/client.md"
+
+=== "Ruby"
+
+    --8<-- "snippets/ruby/testing/client.md"
 
 ## Quick Start
 

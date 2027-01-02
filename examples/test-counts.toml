@@ -21,7 +21,7 @@ error-handling = 3
 hello-world = 2
 openapi = 4
 streaming = 2
-testing = 2
+testing = 3
 validation = 3
 
 [typescript]
@@ -30,7 +30,7 @@ error-handling = 3
 hello-world = 2
 openapi = 4
 streaming = 2
-testing = 2
+testing = 3
 validation = 3
 
 [ruby]
@@ -39,7 +39,7 @@ error-handling = 3
 hello-world = 2
 openapi = 4
 streaming = 2
-testing = 2
+testing = 3
 validation = 3
 
 [php]

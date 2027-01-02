@@ -270,3 +270,19 @@ def test_a_close_returns_when_the_native_runtime_is_gone() -> None:
 
     assert not stopping.is_alive()
     assert closed.is_set()
+
+
+def test_the_client_sends_requests_and_gets_problem_responses() -> None:
+    app = App()
+
+    @app.get("/greeting")
+    def greeting() -> dict[str, str]:
+        return {"message": "hello"}
+
+    with TestClient.from_app(app) as client:
+        found = client.get("/greeting")
+        missing = client.get("/missing")
+
+    assert (found.status_code, found.json()) == (200, {"message": "hello"})
+    assert missing.status_code == 404
+    assert missing.headers["content-type"].startswith("application/problem+json")
