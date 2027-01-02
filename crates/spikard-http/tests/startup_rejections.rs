@@ -3,8 +3,6 @@
 //! They stop the build of the application, before a socket is bound. The exception is `field_unsupported_by_binding`: it
 //! tests the check alone, which no binding calls yet.
 
-#![allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
-
 #[path = "common/log_capture.rs"]
 mod log_capture;
 
@@ -199,6 +197,7 @@ async fn the_development_settings_are_logged_when_the_application_is_built() {
 }
 
 #[test]
+#[allow(clippy::literal_string_with_formatting_args, reason = "route templates have braces")]
 fn settings_of_a_connection_route_that_cannot_work() {
     let mut events = RouterBuilder::new(ServerConfig::default());
     events.sse(

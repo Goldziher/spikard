@@ -2,7 +2,6 @@
 //!
 //! Time is paused, so a test controls the refill exactly. The number of tracked addresses is not
 //! visible from outside; the unit tests in `src/rate_limiter.rs` cover it.
-#![allow(clippy::pedantic, clippy::nursery)]
 
 #[path = "common/problems.rs"]
 mod problems;
@@ -84,7 +83,8 @@ async fn statuses(router: &Router, count: usize) -> Vec<StatusCode> {
 #[tokio::test(start_paused = true)]
 async fn n_plus_one_requests_in_a_second_give_exactly_one_429() {
     const LIMIT: usize = 5;
-    let router = server(RateLimitConfig::per_second(LIMIT as u32), &[]);
+    let per_second = u32::try_from(LIMIT).expect("a small limit");
+    let router = server(RateLimitConfig::per_second(per_second), &[]);
 
     let mut expected = vec![StatusCode::OK; LIMIT];
     expected.push(StatusCode::TOO_MANY_REQUESTS);

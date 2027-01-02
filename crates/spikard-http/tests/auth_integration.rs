@@ -1,4 +1,3 @@
-#![allow(clippy::pedantic, clippy::nursery, clippy::all)]
 //! Comprehensive integration tests for JWT and API key authentication middleware
 //!
 //! Tests the observable behavior of authentication middleware covering:
@@ -40,7 +39,7 @@ static LOGS: LazyLock<CapturedLogs> = LazyLock::new(CapturedLogs::install_global
 
 /// Test 1: Valid JWT token allows access
 ///
-/// Fixture: jwt_authentication_valid_token
+/// Fixture: `jwt_authentication_valid_token`
 /// Expected: 200 OK with handler response
 #[tokio::test]
 async fn test_jwt_valid_token_allows_access() {
@@ -348,7 +347,8 @@ async fn the_log_has_the_reason_for_a_rejected_jwt_fixture() {
 #[tokio::test]
 async fn a_wrong_issuer_is_rejected_without_naming_the_expected_one() {
     let secret = "a-test-secret-that-has-32-bytes!";
-    let issued_at = SystemTime::now().duration_since(UNIX_EPOCH).expect("time").as_secs() as usize;
+    let issued_at = SystemTime::now().duration_since(UNIX_EPOCH).expect("time").as_secs();
+    let issued_at = usize::try_from(issued_at).expect("a time that fits");
     let mut claims = Claims::new("user-1", issued_at + 3600);
     claims.iat = Some(issued_at);
     claims.aud = vec!["spikard-clients".to_string()];
@@ -405,7 +405,7 @@ async fn status_of_request_with_query_key(config: ApiKeyConfig) -> StatusCode {
     server.get("/data?api_key=top-secret").await.status_code()
 }
 
-/// Behavioral test: api_key_auth_middleware reads the query only when it is enabled
+/// Behavioral test: `api_key_auth_middleware` reads the query only when it is enabled
 #[tokio::test]
 async fn test_api_key_auth_middleware_reads_query_only_when_enabled() {
     let config = ApiKeyConfig::from_keys(["top-secret"]);
@@ -421,7 +421,7 @@ async fn test_api_key_auth_middleware_reads_query_only_when_enabled() {
 
 /// Test 2: Valid API key allows access
 ///
-/// Fixture: api_key_authentication_valid_key
+/// Fixture: `api_key_authentication_valid_key`
 /// Expected: 200 OK with handler response
 #[tokio::test]
 async fn test_api_key_valid_allows_access() {
@@ -508,7 +508,7 @@ fn test_api_key_missing_fixture_structure() {
     let fixture =
         load_fixture("fixtures/auth.json#api_key_authentication_missing_header").expect("Failed to load fixture");
 
-    assert!(!fixture["request"]["headers"].is_object() || !fixture["request"]["headers"].get("X-API-Key").is_some());
+    assert!(!fixture["request"]["headers"].is_object() || fixture["request"]["headers"].get("X-API-Key").is_none());
     assert_eq!(fixture["expected_response"]["status_code"], 401);
     assert!(fixture["expected_response"]["body"]["detail"].is_string());
 }
@@ -562,7 +562,7 @@ fn test_api_key_error_response_format() {
 /// Verify all JWT fixtures use consistent error type URIs
 #[test]
 fn test_jwt_fixtures_consistent_error_types() {
-    let fixtures = vec![
+    let fixtures = [
         "fixtures/auth.json#jwt_authentication_missing_authorization_header",
         "fixtures/auth.json#jwt_authentication_expired_token",
         "fixtures/auth.json#jwt_authentication_invalid_signature",
@@ -574,14 +574,13 @@ fn test_jwt_fixtures_consistent_error_types() {
     ];
 
     for fixture_path in fixtures {
-        let fixture = load_fixture(fixture_path).unwrap_or_else(|_| panic!("Failed to load fixture: {}", fixture_path));
+        let fixture = load_fixture(fixture_path).unwrap_or_else(|_| panic!("Failed to load fixture: {fixture_path}"));
 
         if fixture["expected_response"]["status_code"] == 401 {
             let error_type = fixture["expected_response"]["body"]["type"].as_str().unwrap();
             assert_eq!(
                 error_type, "https://goldziher.github.io/spikard/errors/unauthorized",
-                "Fixture {} has inconsistent error type",
-                fixture_path
+                "Fixture {fixture_path} has inconsistent error type"
             );
         }
     }
@@ -590,21 +589,20 @@ fn test_jwt_fixtures_consistent_error_types() {
 /// Verify all API key fixtures use consistent error type URIs
 #[test]
 fn test_api_key_fixtures_consistent_error_types() {
-    let fixtures = vec![
+    let fixtures = [
         "fixtures/auth.json#api_key_authentication_invalid_key",
         "fixtures/auth.json#api_key_authentication_missing_header",
         "fixtures/auth.json#api_key_in_query_parameter",
     ];
 
     for fixture_path in fixtures {
-        let fixture = load_fixture(fixture_path).unwrap_or_else(|_| panic!("Failed to load fixture: {}", fixture_path));
+        let fixture = load_fixture(fixture_path).unwrap_or_else(|_| panic!("Failed to load fixture: {fixture_path}"));
 
         if fixture["expected_response"]["status_code"] == 401 {
             let error_type = fixture["expected_response"]["body"]["type"].as_str().unwrap();
             assert_eq!(
                 error_type, "https://goldziher.github.io/spikard/errors/unauthorized",
-                "Fixture {} has inconsistent error type",
-                fixture_path
+                "Fixture {fixture_path} has inconsistent error type"
             );
         }
     }
