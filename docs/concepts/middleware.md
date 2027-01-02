@@ -76,6 +76,6 @@ Register a hook on `App` with `on_request`, `pre_validation`, `pre_handler`, `on
 
 ## Custom Tower layers in Rust
 
-`App::into_router()` returns an Axum router. You can add Tower layers to it, but they and the routes that you add there are outside the pipeline: no authentication, limit or hook applies to them. Attach a router with `App::attach_axum_router` instead, so that the settings of the server apply to its routes.
+With the feature `unstable-axum`, `App::into_router()?.into_router()` is the Axum router of the application. The feature is outside the [stability policy](versioning.md#exemptions). You can add Tower layers to the router, but they and the routes that you add there are outside the pipeline: no authentication, limit or hook applies to them. Attach a router with `App::attach_axum_router`, of the same feature, instead, so that the settings of the server apply to its routes.
 
 [ADR 0028](../adr/0028-define-the-request-pipeline-order.md) records the reasons for the order. [Observability](observability.md) lists the spans of these steps.

@@ -49,7 +49,7 @@ async fn status(router: &axum::Router, path: &str, key: Option<&str>) -> StatusC
 
 #[tokio::test]
 async fn attached_routes_require_the_credentials_of_the_server() {
-    let router = app().into_router().expect("router");
+    let router = app().into_router().expect("router").into_router();
     let (router_with_config, _config) = app().into_router_and_config().expect("router");
 
     for router in [router, router_with_config] {

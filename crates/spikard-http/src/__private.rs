@@ -4,11 +4,13 @@
 //! builds its server with `App` of the `spikard` crate.
 
 pub use crate::router_builder::RouterBuilder;
+pub use crate::testing::harness::{call_test_server, connect_websocket, snapshot_response};
 
-use crate::error::BuildError;
+use crate::error::{BuildError, TestingError};
 use crate::handler_trait::Handler;
 use crate::server::route_to_metadata;
 use crate::service::AppService;
+use crate::testing::TestClient;
 use crate::{Route, RouteMetadata, ServerConfig};
 use axum::Router as AxumRouter;
 use std::sync::Arc;
@@ -36,5 +38,22 @@ pub fn build_router_with_handlers_and_config(
         let metadata = route_metadata.next().unwrap_or_else(|| route_to_metadata(&route));
         builder.route(route, metadata, handler)?;
     }
-    builder.build().map(AppService::into_router)
+    builder.build().map(AppService::into_axum)
+}
+
+/// The axum router of an application, whether or not the feature `unstable-axum` is on.
+#[cfg_attr(alef, alef(skip))]
+#[must_use]
+pub fn axum_router(app: AppService) -> AxumRouter {
+    app.into_axum()
+}
+
+/// A client that sends requests to an application in process.
+///
+/// # Errors
+///
+/// Returns [`TestingError::CreateServer`] when the test server cannot be created.
+#[cfg_attr(alef, alef(skip))]
+pub fn test_client(app: AppService) -> Result<TestClient, TestingError> {
+    TestClient::over_router(app.into_axum())
 }

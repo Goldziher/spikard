@@ -1,7 +1,8 @@
 # Rust
 
 ```bash
-cargo add spikard axum schemars serde_json
+cargo add spikard --features unstable-schemars
+cargo add axum schemars serde_json
 cargo add serde --features derive
 cargo add tokio --features full
 ```

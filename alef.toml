@@ -261,6 +261,18 @@ replace = '''
 // The tests in server/ need no setup from this file.
 '''
 
+# `App::into_router` returns an `AppService`. The generated tests drive the axum router of it, which needs the
+# feature `unstable-axum`, and alef has no option for either. ~keep
+[[workspace.sync.text_replacements]]
+path = "e2e/rust/tests/*_test.rs"
+search = 'let router = app\.into_router\(\)\.unwrap\(\)(?:\.into_router\(\))?;'
+replace = 'let router = app.into_router().unwrap().into_router();'
+
+[[workspace.sync.text_replacements]]
+path = "e2e/rust/Cargo.toml"
+search = 'spikard = \{ path = "\.\./\.\./crates/spikard"(?:, features = \["unstable-axum"\])? \}'
+replace = 'spikard = { path = "../../crates/spikard", features = ["unstable-axum"] }'
+
 # alef writes handlers that return an `axum` response, which `App::route` does not take. ~keep
 [[workspace.sync.text_replacements]]
 path = "e2e/rust/tests/*_test.rs"

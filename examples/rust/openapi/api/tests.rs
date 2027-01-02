@@ -4,7 +4,7 @@
 // One test for every operation. The request holds the examples of the document, or values that fit its
 // schemas. The answer has to be a documented one with the documented body, and not a refusal.
 
-use axum::body::{Body, Bytes};
+use axum::body::Bytes;
 use axum::http::{Request, Response, StatusCode};
 use serde::de::DeserializeOwned;
 use spikard::testing::{SnapshotError, TestServer};
@@ -19,7 +19,7 @@ impl Transport for Application {
     type Error = SnapshotError;
 
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, Self::Error> {
-        let answer = self.0.call(request.map(Body::from)).await?;
+        let answer = self.0.call(request).await?;
         let mut response = Response::new(Bytes::from(answer.body));
         *response.status_mut() = StatusCode::from_u16(answer.status).expect("a status");
         Ok(response)

@@ -31,6 +31,7 @@ async fn send(app: App, request: Request<Body>) -> Response<Body> {
     LazyLock::force(&LOGS);
     app.into_router()
         .expect("router")
+        .into_router()
         .oneshot(request)
         .await
         .expect("the router answers every request")

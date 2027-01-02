@@ -130,7 +130,15 @@ fn are_headers_allowed(requested: impl IntoIterator<Item = impl AsRef<str>>, all
 ///
 /// Returns the response to send when the origin, the method or a header is not allowed, or the response cannot be
 /// built.
+///
+/// Needs the feature `unstable-axum`.
+#[cfg(feature = "unstable-axum")]
 pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result<Response<Body>, Box<Response<Body>>> {
+    preflight(headers, cors_config)
+}
+
+/// The response to a preflight request, as `handle_preflight` describes it.
+pub(crate) fn preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result<Response<Body>, Box<Response<Body>>> {
     let origin = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
 
     if origin.is_empty() || !is_origin_allowed(origin, &cors_config.allowed_origins) {
@@ -241,7 +249,7 @@ fn vary_by_origin(headers: &mut HeaderMap) {
 /// add_cors_headers(&mut response, "https://example.com", &CorsConfig::default());
 /// assert_eq!(response.headers()["access-control-allow-origin"], "https://example.com");
 /// ```
-pub fn add_cors_headers(response: &mut Response<Body>, origin: &str, cors_config: &CorsConfig) {
+pub fn add_cors_headers<B>(response: &mut Response<B>, origin: &str, cors_config: &CorsConfig) {
     let headers = response.headers_mut();
 
     if let Ok(origin_value) = HeaderValue::from_str(origin) {
@@ -295,7 +303,15 @@ pub fn add_cors_headers(response: &mut Response<Body>, origin: &str, cors_config
 /// # Errors
 ///
 /// Returns the response to send when the request has an `Origin` header that is not allowed.
+///
+/// Needs the feature `unstable-axum`.
+#[cfg(feature = "unstable-axum")]
 pub fn validate_cors_request(headers: &HeaderMap, cors_config: &CorsConfig) -> Result<(), Box<Response<Body>>> {
+    check_origin(headers, cors_config)
+}
+
+/// The check of `validate_cors_request`.
+fn check_origin(headers: &HeaderMap, cors_config: &CorsConfig) -> Result<(), Box<Response<Body>>> {
     let origin = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
 
     if !origin.is_empty() && !is_origin_allowed(origin, &cors_config.allowed_origins) {
@@ -312,7 +328,7 @@ pub(crate) async fn run_with_cors(config: &CorsConfig, request: Request, next: N
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
 
-    if let Err(rejection) = validate_cors_request(request.headers(), config) {
+    if let Err(rejection) = check_origin(request.headers(), config) {
         let mut rejection = *rejection;
         vary_by_origin(rejection.headers_mut());
         return rejection;

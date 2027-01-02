@@ -307,7 +307,7 @@ use spikard::testing::{TestServer, WebSocketConnection};
 {% endif %}
 {% if tested_events %}
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpStream;
 {% endif %}
 use tokio::time::timeout;
 
@@ -336,11 +336,10 @@ async fn connect(path: &str) -> (TestServer, WebSocketConnection) {
 
 /// The data of the first event at `path`.
 async fn first_event(path: &str) -> Value {
-    let router = handlers::app().and_then(spikard::App::into_router).expect("an application");
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
-    let address = listener.local_addr().expect("an address");
-    let server = tokio::spawn(async move { axum::serve(listener, router).await });
-    let mut stream = TcpStream::connect(address).await.expect("a connection");
+    let config = spikard::ServerConfig::builder().port(0).build().expect("a configuration");
+    let app = handlers::app().expect("an application").config(config);
+    let server = app.start().await.expect("a server");
+    let mut stream = TcpStream::connect(server.local_addr()).await.expect("a connection");
     // An answer to HTTP/1.0 is not split into chunks, so each line is a line of the event stream.
     let request = format!("GET {path} HTTP/1.0\r\nhost: localhost\r\naccept: text/event-stream\r\n\r\n");
     stream.write_all(request.as_bytes()).await.expect("a request");
@@ -353,7 +352,7 @@ async fn first_event(path: &str) -> Value {
             break;
         }
     }
-    server.abort();
+    server.stop();
     assert!(!data.is_empty(), "the stream ended without an event");
     serde_json::from_str(&data).expect("an event that fits the schema of the channel")
 }

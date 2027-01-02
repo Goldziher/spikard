@@ -39,6 +39,12 @@ pub struct ServeSettings {
     pub(crate) http2: Option<Http2Settings>,
 }
 
+impl std::fmt::Debug for AppService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppService").finish_non_exhaustive()
+    }
+}
+
 impl AppService {
     /// `router` holds `resources` in the state of its layers. `route_count` is for the log.
     pub(crate) fn new(
@@ -73,9 +79,16 @@ impl AppService {
 
     /// The application as an axum router.
     ///
+    /// Needs the feature `unstable-axum`, which is outside the stability policy.
+    ///
     /// A route or a layer that is added to the result is outside the pipeline: it has no authentication, no limits
     /// and no hooks. Register it with the application instead.
+    #[cfg(feature = "unstable-axum")]
     pub fn into_router(self) -> AxumRouter {
+        self.into_axum()
+    }
+
+    pub(crate) fn into_axum(self) -> AxumRouter {
         self.router
     }
 }
@@ -105,6 +118,7 @@ impl AppResources {
     }
 
     /// The resources of a router that was built elsewhere: no background tasks.
+    #[cfg(feature = "unstable-axum")]
     pub(crate) fn none() -> Self {
         Self::new(None)
     }

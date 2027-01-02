@@ -7,7 +7,8 @@
 //! The core client handles all HTTP method dispatch, query params, header management,
 //! body encoding (JSON, form-data, multipart), and response snapshot capture.
 
-use super::{ResponseSnapshot, SnapshotError, snapshot_response};
+use super::harness::snapshot_response;
+use super::{ResponseSnapshot, SnapshotError};
 use crate::TestingError;
 use axum::http::{HeaderName, HeaderValue, Method};
 use axum_test::TestServer;
@@ -64,10 +65,17 @@ pub struct TestClient {
 impl TestClient {
     /// Create a new test client from an Axum router
     ///
+    /// Needs the feature `unstable-axum`.
+    ///
     /// # Errors
     ///
     /// Returns [`TestingError::CreateServer`] when the test server cannot be created.
+    #[cfg(feature = "unstable-axum")]
     pub fn from_router(router: axum::Router) -> Result<Self, TestingError> {
+        Self::over_router(router)
+    }
+
+    pub(crate) fn over_router(router: axum::Router) -> Result<Self, TestingError> {
         let mock_server =
             TestServer::try_new(router.clone()).map_err(|e| TestingError::CreateServer { reason: e.to_string() })?;
 
@@ -80,15 +88,22 @@ impl TestClient {
 
     /// Get or initialize the underlying socket-backed test server for WebSocket traffic.
     ///
+    /// Needs the feature `unstable-axum`.
+    ///
     /// # Errors
     ///
     /// Returns [`SnapshotError::Decompression`] when there is no Tokio runtime, the server cannot be created, or
     /// its lock is poisoned.
+    #[cfg(feature = "unstable-axum")]
+    pub fn http_server(&self) -> Result<Arc<TestServer>, SnapshotError> {
+        self.socket_server()
+    }
+
     #[allow(
         clippy::significant_drop_tightening,
         reason = "the lock is held so that only one server is created"
     )]
-    pub fn http_server(&self) -> Result<Arc<TestServer>, SnapshotError> {
+    fn socket_server(&self) -> Result<Arc<TestServer>, SnapshotError> {
         let mut guard = self
             .http_server
             .lock()
@@ -439,7 +454,7 @@ impl TestClient {
         operation_name: Option<&str>,
     ) -> Result<GraphQLSubscriptionSnapshot, SnapshotError> {
         let operation_id = "spikard-subscription-1".to_string();
-        let http_server = self.http_server()?;
+        let http_server = self.socket_server()?;
         let upgrade = http_server
             .get_websocket(endpoint)
             .add_header("sec-websocket-protocol", "graphql-transport-ws")
@@ -452,7 +467,7 @@ impl TestClient {
             )));
         }
 
-        let mut websocket = super::WebSocketConnection::new(upgrade.into_websocket().await);
+        let mut websocket = super::WebSocketConnection::wrap(upgrade.into_websocket().await);
 
         websocket
             .send_json(&serde_json::json!({"type": "connection_init"}))

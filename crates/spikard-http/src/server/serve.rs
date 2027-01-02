@@ -141,7 +141,7 @@ impl Listening {
         Ok(Self {
             listener,
             local_addr,
-            router: app.into_router(),
+            router: app.into_axum(),
             limits: settings.limits,
             shutdown: Shutdown::new(Arc::clone(&resources)),
             resources,

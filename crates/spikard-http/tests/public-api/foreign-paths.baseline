@@ -22,7 +22,6 @@ fn spikard_http::authorization_middleware => axum_core::response::Response
 fn spikard_http::background::BackgroundRuntime::start_on => tokio::runtime::handle::Handle
 fn spikard_http::build_server_runtime => tokio::runtime::runtime::Runtime
 fn spikard_http::config::build_server_runtime => tokio::runtime::runtime::Runtime
-fn spikard_http::cors::add_cors_headers => axum_core::body::Body
 fn spikard_http::cors::handle_preflight => axum_core::body::Body
 fn spikard_http::cors::validate_cors_request => axum_core::body::Body
 fn spikard_http::grpc::GrpcHandler::call_bidi_stream => tonic::status::Status

@@ -24,6 +24,8 @@ only.
 
 === "Rust"
 
+    `request_body`, `response_body` and `params` need the feature `unstable-schemars` of the `spikard` crate.
+
     --8<-- "snippets/rust/request_data.md"
 
 ## Return responses

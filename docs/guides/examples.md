@@ -53,6 +53,8 @@ handler does not run.
 
 === "Rust"
 
+    `request_body`, `response_body` and `params` need the feature `unstable-schemars` of the `spikard` crate.
+
     --8<-- "snippets/rust/validation/app.md"
 
 ## Authenticate a request

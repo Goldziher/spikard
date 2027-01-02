@@ -38,12 +38,20 @@ mod tests;
 pub use layers::Step;
 pub use shutdown::{ServerHandle, ServerState};
 
+#[cfg(feature = "unstable-axum")]
 use crate::ServerConfig;
-use crate::error::{BuildError, Error, ServerError};
-use crate::service::{AppResources, AppService};
+#[cfg(feature = "unstable-axum")]
+use crate::error::BuildError;
+use crate::error::{Error, ServerError};
+#[cfg(feature = "unstable-axum")]
+use crate::service::AppResources;
+use crate::service::AppService;
+#[cfg(feature = "unstable-axum")]
 use axum::Router as AxumRouter;
 use axum::http::header::ALLOW;
+#[cfg(feature = "unstable-axum")]
 use security_headers::SecurityHeaders;
+#[cfg(feature = "unstable-axum")]
 use std::sync::Arc;
 use tower_http::request_id::{MakeRequestId, RequestId};
 use uuid::Uuid;
@@ -124,7 +132,7 @@ impl Server {
     /// Emits one `info` event, `server started`, with the fields `server.address`, `server.port` and `route_count`. The
     /// server only emits `tracing` events. Installing a subscriber is the job of the application.
     ///
-    /// The server does not react to signals, whatever [`ServerConfig::handle_signals`] says. Stop it with the handle.
+    /// The server does not react to signals, whatever [`ServerConfig::handle_signals`](crate::ServerConfig::handle_signals) says. Stop it with the handle.
     ///
     /// # Errors
     ///
@@ -153,7 +161,7 @@ impl Server {
 
     /// Serve an application until SIGINT or SIGTERM stops it.
     ///
-    /// A second signal ends the open connections at once. With [`ServerConfig::handle_signals`] off, the server runs
+    /// A second signal ends the open connections at once. With [`ServerConfig::handle_signals`](crate::ServerConfig::handle_signals) off, the server runs
     /// until the returned future is dropped. It logs like [`Server::start`].
     ///
     /// # Errors
@@ -170,9 +178,12 @@ impl Server {
     /// Use it for the router of [`AppService::into_router`] after you added to it. The `server started` event has no
     /// `route_count`, and the server does not wait for the background tasks of the application when it stops.
     ///
+    /// Needs the feature `unstable-axum`, which is outside the stability policy.
+    ///
     /// # Errors
     ///
     /// Returns the errors of [`Server::run`], and [`ServerError::Build`] when `config` is not valid.
+    #[cfg(feature = "unstable-axum")]
     pub async fn run_with_config(app: AxumRouter, config: ServerConfig) -> Result<(), ServerError> {
         config.validate().map_err(BuildError::from)?;
         let headers = SecurityHeaders::try_from(&config.security_headers).map_err(BuildError::from)?;

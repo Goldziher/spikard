@@ -18,6 +18,7 @@ async fn send(app: App, path: &str, content_type: Option<&str>) -> (StatusCode, 
     let response = app
         .into_router()
         .expect("router")
+        .into_router()
         .oneshot(request)
         .await
         .expect("response");

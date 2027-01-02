@@ -1,7 +1,7 @@
 //! Step 3: cross-origin requests.
 
 use super::{LayerState, Step};
-use crate::cors::{handle_preflight, run_with_cors};
+use crate::cors::{preflight, run_with_cors};
 use axum::extract::{Request, State};
 use axum::http::Method;
 use axum::http::header::{ACCESS_CONTROL_REQUEST_METHOD, ORIGIN};
@@ -21,7 +21,7 @@ pub async fn apply(State(state): State<LayerState>, request: Request, next: Next
         return next.run(request).await;
     };
     if is_preflight(&request) {
-        return handle_preflight(request.headers(), config).unwrap_or_else(|rejection| *rejection);
+        return preflight(request.headers(), config).unwrap_or_else(|rejection| *rejection);
     }
     run_with_cors(config, request, next).await
 }

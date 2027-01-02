@@ -24,6 +24,8 @@ Define schemas to validate incoming data with strongly-typed structures. Let the
 
 === "Rust"
 
+    `request_body`, `response_body` and `params` need the feature `unstable-schemars` of the `spikard` crate.
+
     --8<-- "snippets/rust/validation_basic.md"
 
 ## Request body validation
