@@ -3,7 +3,6 @@
 [rust]
 asyncapi = 2
 auth = 5
-dependency-injection = 1
 background = 2
 dependency-injection = 1
 error-handling = 3
@@ -18,6 +17,7 @@ websocket = 2
 
 [python]
 auth = 5
+dependency-injection = 1
 error-handling = 3
 hello-world = 2
 openapi = 4
