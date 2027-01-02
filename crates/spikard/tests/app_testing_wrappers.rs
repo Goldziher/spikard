@@ -2,8 +2,8 @@ use axum::routing::get;
 use serde_json::{Value, json};
 use spikard::testing::{SseStream, TestServer, WebSocketMessage};
 use spikard::{
-    App, Body, ChannelSchemas, HandlerError, HttpResponse, Request, SseConfig, SseContext, SseEvent, SseEventProducer, SseRoute,
-    WebSocketConfig, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
+    App, Body, ChannelSchemas, HandlerError, HttpResponse, Request, SseConfig, SseContext, SseEvent, SseEventProducer,
+    SseRoute, WebSocketConfig, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
     get as spikard_get,
 };
 

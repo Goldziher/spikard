@@ -4,12 +4,12 @@
 //! It's completely language-agnostic - no Python, Node, or WASM knowledge.
 
 use crate::error::Error;
-#[cfg(feature = "unstable-axum")]
-use axum::{body::Body, http::Response};
 use axum::http::{
     HeaderValue, StatusCode,
     header::{CONTENT_TYPE, HeaderName},
 };
+#[cfg(feature = "unstable-axum")]
+use axum::{body::Body, http::Response};
 use bytes::Bytes;
 use serde_json::Value;
 use spikard_core::{HttpResponse, ResponseBody};

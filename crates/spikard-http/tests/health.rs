@@ -355,8 +355,7 @@ fn a_route_with_the_path_of_an_endpoint_is_an_error() {
     for path in ["/livez", "/readyz"] {
         let error = builder(with_health(), path, Arc::new(Reached))
             .build()
-            .err()
-            .expect("two routes have the path");
+            .expect_err("two routes have the path");
 
         assert!(
             matches!(&error, BuildError::DuplicateRoute { path: taken, .. } if taken == path),

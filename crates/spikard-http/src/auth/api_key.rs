@@ -18,6 +18,7 @@ use axum::{
 };
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
+#[cfg(feature = "unstable-axum")]
 use std::sync::Arc;
 use subtle::{Choice, ConstantTimeEq};
 

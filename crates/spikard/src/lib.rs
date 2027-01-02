@@ -56,7 +56,13 @@ pub use spikard_graphql::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use spikard_http::__private::RouterBuilder;
+#[cfg(not(target_arch = "wasm32"))]
+pub use spikard_http::AppService;
 use spikard_http::SchemaRegistry;
+#[cfg(not(target_arch = "wasm32"))]
+use spikard_http::ServerError;
+#[cfg(feature = "unstable-axum")]
+pub use spikard_http::cors::{handle_preflight, validate_cors_request};
 #[cfg(feature = "unstable-grpc")]
 pub use spikard_http::grpc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -74,12 +80,6 @@ pub use spikard_http::{
         request_hook, response_hook,
     },
 };
-#[cfg(feature = "unstable-axum")]
-pub use spikard_http::cors::{handle_preflight, validate_cors_request};
-#[cfg(not(target_arch = "wasm32"))]
-use spikard_http::ServerError;
-#[cfg(not(target_arch = "wasm32"))]
-pub use spikard_http::AppService;
 pub use spikard_http::{
     AsyncApiError, Cancellation, ChannelSchemas, CloseFrame, CloseReason, ConnectionId, InvalidCloseFrame,
     MessageFormat, SseConfig, SseContext, SseEventProducer, SseProducerFactory, SseRoute, WebSocketConfig,

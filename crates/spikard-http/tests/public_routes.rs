@@ -123,9 +123,7 @@ async fn a_listed_route_still_requires_its_own_credentials() {
 #[test]
 fn a_pattern_that_matches_no_route_does_not_build() {
     for pattern in ["/status", "/health/*", "health", "/heal*"] {
-        let error = build(&["/docs", pattern], vec![get_route("/health")])
-            .err()
-            .expect("the pattern matches no route");
+        let error = build(&["/docs", pattern], vec![get_route("/health")]).expect_err("the pattern matches no route");
 
         assert!(
             matches!(&error, BuildError::UnknownPublicRoute { pattern: unknown } if unknown == pattern),
@@ -165,7 +163,7 @@ fn an_attached_route_that_the_application_has_already_is_an_error() {
     builder.route(route, metadata, Arc::new(Ok200)).expect("a valid path");
     builder.attach(axum::Router::new().route("/orders", axum::routing::get(|| async { "attached" })));
 
-    let error = builder.build().err().expect("two routes for one method and path");
+    let error = builder.build().expect_err("two routes for one method and path");
 
     assert!(
         matches!(&error, BuildError::InvalidRoute { method, path, .. } if method == "GET" && path == "/orders"),

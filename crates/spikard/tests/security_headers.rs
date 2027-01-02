@@ -68,7 +68,10 @@ async fn assert_headers(router: &axum::Router, expected_frame_options: &[&str]) 
 
 #[tokio::test]
 async fn into_router_sends_nosniff_on_merged_routes() {
-    let router = app(SecurityHeadersConfig::default()).into_router().expect("router").into_router();
+    let router = app(SecurityHeadersConfig::default())
+        .into_router()
+        .expect("router")
+        .into_router();
 
     assert_headers(&router, &[]).await;
 }

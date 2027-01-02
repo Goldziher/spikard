@@ -8,10 +8,10 @@ use axum::http::HeaderValue;
 
 use crate::Error;
 
-pub(crate) use api_key::credential_headers;
 pub use api_key::ApiKeyVerifier;
 #[cfg(feature = "unstable-axum")]
 pub use api_key::api_key_auth_middleware;
+pub(crate) use api_key::credential_headers;
 #[cfg(feature = "unstable-axum")]
 pub use authorization::authorization_middleware;
 pub use spikard_core::Claims;

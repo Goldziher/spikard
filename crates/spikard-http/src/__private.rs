@@ -43,7 +43,6 @@ pub fn build_router_with_handlers_and_config(
 
 /// The axum router of an application, whether or not the feature `unstable-axum` is on.
 #[cfg_attr(alef, alef(skip))]
-#[must_use]
 pub fn axum_router(app: AppService) -> AxumRouter {
     app.into_axum()
 }

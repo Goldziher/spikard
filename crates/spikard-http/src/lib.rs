@@ -75,9 +75,9 @@ pub use asyncapi::{
     AsyncApiConfig, AsyncApiError, ChannelSchemas, ParseResult, ParsedChannel, ParsedMessage, ParsedOperation,
     ValidateRequest, ValidationResponse, parse_asyncapi_value, validate_message,
 };
+pub use auth::{ApiKeyVerifier, Claims};
 #[cfg(feature = "unstable-axum")]
 pub use auth::{api_key_auth_middleware, authorization_middleware};
-pub use auth::{ApiKeyVerifier, Claims};
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig};
 #[cfg(not(target_arch = "wasm32"))]
@@ -128,10 +128,10 @@ pub use spikard_core::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use sse::{SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory, SseRoute};
-#[cfg(not(target_arch = "wasm32"))]
-pub use testing::{ResponseSnapshot, SnapshotError};
 #[cfg(all(feature = "unstable-axum", not(target_arch = "wasm32")))]
 pub use testing::snapshot_response;
+#[cfg(not(target_arch = "wasm32"))]
+pub use testing::{ResponseSnapshot, SnapshotError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use websocket::{
     CloseFrame, CloseReason, InvalidCloseFrame, MessageFormat, WebSocketConfig, WebSocketContext, WebSocketHandler,
