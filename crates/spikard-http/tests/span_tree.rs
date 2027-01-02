@@ -15,12 +15,12 @@ use axum::response::Response;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use spikard_core::di::{DependencyContainer, ValueDependency};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::telemetry::names;
 use spikard_http::{
     ApiKeyConfig, Error, EventStream, Handler, HandlerResult, HookOutcome, HttpResponse, JsonRpcConfig,
-    JsonRpcMethodInfo, LifecycleHooks, Method, RequestData, Route, RouteMetadata, RouterBuilder, SchemaValidator,
-    ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, WebSocketRoute, error_hook, request_hook,
-    response_hook,
+    JsonRpcMethodInfo, LifecycleHooks, Method, RequestData, Route, RouteMetadata, SchemaValidator, ServerConfig,
+    SseContext, SseEvent, SseEventProducer, SseRoute, WebSocketRoute, error_hook, request_hook, response_hook,
 };
 use std::collections::BTreeMap;
 use std::fmt::Debug;

@@ -17,9 +17,10 @@ use raw_http::{Connection, serve};
 use serde_json::{Value, json};
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, ResolvedDependencies};
 use spikard_core::router::JsonRpcMethodInfo;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
     CloseReason, Error, Handler, HandlerResult, HookOutcome, HttpResponse, JsonRpcConfig, LifecycleHooks, Method,
-    RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute,
+    RequestData, Route, RouteMetadata, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute,
     WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender, request_hook,
 };
 use std::any::Any;

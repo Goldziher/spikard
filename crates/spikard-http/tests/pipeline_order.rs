@@ -8,10 +8,11 @@ use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN};
 use axum::http::{Request, Response, StatusCode};
 use problems::read_problem;
 use serde_json::json;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::server::Step;
 use spikard_http::{
     ApiKeyConfig, CorsConfig, Handler, HandlerResult, HttpResponse, ProblemCode, RateLimitConfig, RateLimitKey,
-    RequestData, Route, RouteMetadata, RouterBuilder, SchemaRegistry, ServerConfig,
+    RequestData, Route, RouteMetadata, SchemaRegistry, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;

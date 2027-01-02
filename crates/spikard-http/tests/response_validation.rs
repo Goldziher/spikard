@@ -11,7 +11,7 @@ use axum::http::{HeaderMap, HeaderValue, Request, StatusCode};
 use common::load_fixture;
 use common::problems::parse_problem;
 use serde_json::{Value, json};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     ByteStream, EventStream, Handler, HandlerCapabilities, HandlerResult, HttpResponse, JsonRpcConfig,
     JsonRpcMethodInfo, LifecycleHooks, Method, ProblemCode, RequestData, ResponseValidationMode, Route, RouteMetadata,

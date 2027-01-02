@@ -86,7 +86,7 @@ const HOOKS = list(
   object({ name: STRING, handler: STRING, dependencies: STRINGS, config: ANY, order: INTEGER }),
 );
 
-/** The shape of each route option that is a setting of `RouteBuilder`. */
+/** The shape of each key of the `middleware` route option. Each is the `RouteBuilder` method of the same name. */
 const MIDDLEWARE_SHAPES = {
   cors: object({
     allowedOrigins: STRINGS,
@@ -224,10 +224,10 @@ const SERVER_CONFIG_SHAPE = object({
 /** Route options that hold a zod schema. */
 const SCHEMA_OPTIONS = ['body', 'query', 'params'];
 
-/** Route options that set the `RouteBuilder` method of the same name. */
+/** The keys of the `middleware` route option. */
 const MIDDLEWARE_OPTIONS = Object.keys(MIDDLEWARE_SHAPES);
 
-const ROUTE_OPTIONS = new Set([...SCHEMA_OPTIONS, ...MIDDLEWARE_OPTIONS]);
+const ROUTE_OPTIONS = new Set([...SCHEMA_OPTIONS, 'middleware']);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -294,7 +294,10 @@ function checkRouteOptions(method, path, options) {
   // A misspelled option must not pass silently: it could be the one that protects the route.
   const unknown = Object.keys(options).filter((option) => !ROUTE_OPTIONS.has(option));
   if (unknown.length > 0) {
-    throw new TypeError(`${prefix}unknown route options: ${unknown.join(', ')}`);
+    const hint = unknown.some((option) => MIDDLEWARE_OPTIONS.includes(option))
+      ? '; middleware settings go in "middleware"'
+      : '';
+    throw new TypeError(`${prefix}unknown route options: ${unknown.join(', ')}${hint}`);
   }
   for (const [name, value] of Object.entries(options)) {
     if (value === undefined) continue;
@@ -305,7 +308,7 @@ function checkRouteOptions(method, path, options) {
       continue;
     }
     // The native module rejects a nested `null`, so it is a wrong type here.
-    checkShape(value, MIDDLEWARE_SHAPES[name], name, { prefix, kind: 'route option', nullable: false });
+    checkShape(value, object(MIDDLEWARE_SHAPES), name, { prefix, kind: 'route option', nullable: false });
   }
 }
 
@@ -466,11 +469,11 @@ function requestParser(options, coreSchema) {
   };
 }
 
-function applyMiddleware(builder, options) {
+function applyMiddleware(builder, middleware = {}) {
   let result = builder;
   for (const option of MIDDLEWARE_OPTIONS) {
-    if (options[option] !== undefined) {
-      result = result[option](options[option]);
+    if (middleware[option] !== undefined) {
+      result = result[option](middleware[option]);
     }
   }
   return result;
@@ -780,8 +783,17 @@ class TestClient {
 
 /** Application that registers routes with typed handlers. */
 class App {
-  constructor() {
+  /** `options.config` is the server configuration, checked as `config()` checks it. */
+  constructor(options = {}) {
+    if (!isObject(options)) {
+      throw new TypeError('the application options must be an object');
+    }
+    const unknown = Object.keys(options).filter((option) => option !== 'config');
+    if (unknown.length > 0) {
+      throw new TypeError(`unknown application options: ${unknown.join(', ')}`);
+    }
     this.serviceApp = new (getBindings().App)();
+    if (options.config !== undefined) this.config(options.config);
   }
 
   /** Register a GET route: `get(path, handler)` or `get(path, options, handler)`. */
@@ -853,7 +865,7 @@ class App {
     if (coreSchema !== null) {
       builder = builder.paramsSchemaJson(coreSchema);
     }
-    builder = applyMiddleware(builder, options);
+    builder = applyMiddleware(builder, options.middleware);
 
     const parseRequest = requestParser(options, coreSchema);
     const dispatch = (request, { values, errors }) => {

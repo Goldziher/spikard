@@ -9,7 +9,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use spikard_core::SchemaValidator;
 use spikard_core::router::JsonRpcMethodInfo;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     Handler, HandlerResult, HttpResponse, JsonRpcConfig, Method, ProblemCode, ProblemDetails, RequestData, Route,
     ServerConfig,

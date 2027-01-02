@@ -5,7 +5,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode};
 use brotli::Decompressor;
 use bytes::Bytes;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     CompressionConfig, Handler, HandlerResult, HttpResponse, Method, RateLimitConfig, RateLimitKey, RequestData,
     ResponseBody, Route, ServerConfig,

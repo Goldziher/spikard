@@ -10,7 +10,7 @@ mod problems;
 use axum::http::StatusCode;
 use log_capture::CapturedLogs;
 use serde_json::{Value, json};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     Error, Handler, HandlerResult, HookError, JsonRpcConfig, JsonRpcMethodInfo, LifecycleHooks, Method, RequestData,
     Route, ServerConfig, request_hook,

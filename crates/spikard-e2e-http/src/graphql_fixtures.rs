@@ -11,7 +11,7 @@ use axum::http::Method;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use spikard_graphql::{GraphQLExecutor, GraphQLHandler, SchemaConfig};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::testing::{ResponseSnapshot, TestClient};
 use spikard_http::{Handler, Route, RouteMetadata, SchemaRegistry, ServerConfig};
 

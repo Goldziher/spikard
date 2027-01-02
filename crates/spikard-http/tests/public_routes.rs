@@ -6,9 +6,10 @@ mod problems;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use problems::checked;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
     ApiKeyConfig, AppService, BuildError, Handler, HandlerResult, HttpResponse, OpenApiConfig, RequestData, Route,
-    RouteMetadata, RouterBuilder, SchemaRegistry, ServerConfig,
+    RouteMetadata, SchemaRegistry, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
