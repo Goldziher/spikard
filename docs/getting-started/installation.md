@@ -120,7 +120,7 @@ install only when you name the version. The commands below name it where that is
     .package(url: "https://github.com/Goldziher/spikard.git", from: "{{ version }}")
     ```
 
-    The [support matrix](../reference/support-matrix.md#bindings) lists what the package needs and is built for.
+    The [support matrix](../reference/support-matrix.md#bindings) lists what the package needs and is built for. The iOS simulator build is arm64 only, so it needs an Apple Silicon Mac.
 
 === "Zig"
 
