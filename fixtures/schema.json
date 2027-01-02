@@ -168,6 +168,9 @@
                 "max_header_size": {},
                 "max_nesting_depth": {},
                 "max_uri_length": {},
+                "multipart": {
+                  "description": "The multipart limits of the route. Read by a Rust test only."
+                },
                 "route_overrides": {},
                 "security": {}
               },
@@ -302,6 +305,7 @@
                     "max_header_size",
                     "max_nesting_depth",
                     "max_uri_length",
+                    "multipart",
                     "route_overrides",
                     "security"
                   ]

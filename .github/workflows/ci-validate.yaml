@@ -70,7 +70,7 @@ jobs:
               - "docs/**"
               - "examples/**"
               - "scripts/**"
-              - "testing_data/**"
+              - "specs/**"
               - "tools/**"
               - "fuzz/**"
 
@@ -218,6 +218,10 @@ jobs:
             echo "::error::Compile JSON Schemas with spikard_core::SchemaValidator. Compiled in: $found"
             exit 1
           fi
+
+      - name: Validate the fixtures against their schema
+        if: ${{ !cancelled() }}
+        run: mise run fixtures:validate
 
       - name: Lint the ADR log and check its lock
         if: ${{ !cancelled() }}

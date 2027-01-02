@@ -277,11 +277,13 @@ class MergeCorpusTests(MergeCorpusCase):
         """A document keeps its name and its bytes."""
         self.write("testing_data/schemas/todo.yaml", "openapi: 3.1.0\n")
         self.write("testing_data/schemas/README.md", "Old")
+        self.write("testing_data/bench/published/README.md", "Checklist")
         self.write("testing_data/json_bodies/schema.json", {})
         self.write("testing_data/scripts/loader.py", "")
         assert self.merge("--apply")[0] == 0
         assert (self.root / "specs/schemas/todo.yaml").read_text() == "openapi: 3.1.0\n"
         assert [path.name for path in (self.root / "specs/schemas").iterdir()] == ["todo.yaml"]
+        assert (self.root / "specs/bench/published/README.md").read_text() == "Checklist"
 
     def test_should_change_nothing_without_apply(self) -> None:
         """The dry run prints the same table."""
@@ -313,6 +315,35 @@ class MergeCorpusTests(MergeCorpusCase):
         self.write("testing_data/cors/02_late.json", old_case("Late", "/items"))
         assert self.merge("--apply")[0] == 0
         assert [case["id"] for case in self.read("fixtures/pending/_cors.json")] == ["late", "simple"]
+
+    def test_should_move_protobuf_documents_and_convert_their_cases(self) -> None:
+        """The .proto files sit between the cases of the same directory."""
+        self.write("testing_data/protobuf/schemas/map.proto", 'syntax = "proto3";\n')
+        self.write("testing_data/protobuf/01_unary.json", {"name": "unary", "protobuf": {}})
+        self.write("a.rs", 'read_dir("../../testing_data/protobuf/schemas");\n')
+        assert self.merge("--apply")[0] == 0
+        assert (self.root / "specs/protobuf/schemas/map.proto").read_text() == 'syntax = "proto3";\n'
+        assert (self.root / "a.rs").read_text() == 'read_dir("../../specs/protobuf/schemas");\n'
+        assert [case["category"] for case in self.read("fixtures/pending/_grpc.json")] == ["grpc"]
+
+    def test_should_decode_a_chunk_of_bytes_as_utf_8(self) -> None:
+        """A stream of the old format has the same content as the fixture that stays."""
+        chunks = [{"type": "bytes", "base64": "woDCgQ=="}, {"type": "text", "value": "end\\n"}]
+        stream = merge_corpus._stream({"streaming": {"content_type": "text/plain", "chunks": chunks}})  # noqa: SLF001
+        assert stream["stream"]["content"] == "\x80\x81end\n"
+
+    def test_should_move_multipart_limits_out_of_the_middleware(self) -> None:
+        """The harness has no middleware of that name, so the schema would refuse the block."""
+        case = old_case("Too large", "/items", 413)
+        case["handler"]["middleware"] = {"multipart": {"max_part_size": 16}}
+        self.write("testing_data/multipart/01_large.json", case)
+        assert self.merge("--apply")[0] == 0
+        (kept,) = self.read("fixtures/pending/_multipart.json")
+        assert kept["http"]["handler"] == {
+            "route": "/items",
+            "method": "POST",
+            "multipart": {"max_part_size": 16},
+        }
 
     def test_should_stop_at_a_file_it_does_not_know(self) -> None:
         """A new directory needs a decision, not a silent deletion."""

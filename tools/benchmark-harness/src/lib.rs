@@ -1,4 +1,4 @@
-//! Runs the workloads in `testing_data/bench/workloads.json` against a benchmark app.
+//! Runs the workloads in `specs/bench/workloads.json` against a benchmark app.
 //!
 //! [`run::verify`] sends a few requests of a workload and compares the responses with the expected ones.
 //! Load can only be generated for the [`run::VerifiedWorkload`] it returns, so an app that answers

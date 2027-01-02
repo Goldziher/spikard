@@ -36,7 +36,7 @@ fn read(path: &Path) -> String {
 }
 
 fn spec(name: &str) -> String {
-    read(&package_file(&format!("../../testing_data/asyncapi_schemas/{name}")))
+    read(&package_file(&format!("../../specs/asyncapi_schemas/{name}")))
 }
 
 fn project(backend: Backend, document: &str) -> Project {

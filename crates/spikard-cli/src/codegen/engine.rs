@@ -656,8 +656,8 @@ mod tests {
     #[test]
     fn generates_a_json_rpc_project() {
         let dir = tempdir().unwrap();
-        let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../testing_data/schemas/user-api.openrpc.json");
+        let schema_path =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/user-api.openrpc.json");
 
         let output_path = dir.path().join("rpc");
         let outcome = CodegenEngine::execute(CodegenRequest {
@@ -785,8 +785,8 @@ service UserService {
     #[test]
     fn generated_rust_openrpc_passes_quality_validation() {
         let dir = tempdir().unwrap();
-        let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../testing_data/schemas/user-api.openrpc.json");
+        let schema_path =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/user-api.openrpc.json");
         let output_path = dir.path().join("openrpc");
 
         let outcome = CodegenEngine::execute(CodegenRequest {
@@ -818,8 +818,8 @@ service UserService {
     #[test]
     fn generated_rust_asyncapi_passes_quality_validation() {
         let dir = tempdir().unwrap();
-        let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../testing_data/schemas/chat-service.asyncapi.yaml");
+        let schema_path =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/chat-service.asyncapi.yaml");
         let output_path = dir.path().join("events");
 
         let outcome = CodegenEngine::execute(CodegenRequest {
@@ -853,8 +853,8 @@ service UserService {
     #[test]
     fn generated_rust_openapi_passes_quality_validation() {
         let dir = tempdir().unwrap();
-        let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../testing_data/schemas/todo-api.openapi.yaml");
+        let schema_path =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/todo-api.openapi.yaml");
         let output_path = dir.path().join("openapi");
 
         let outcome = CodegenEngine::execute(CodegenRequest {

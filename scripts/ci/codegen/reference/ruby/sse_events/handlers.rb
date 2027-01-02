@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Handlers for testing_data/asyncapi_schemas/sse_events.yaml: every channel sends one event.
+# Handlers for specs/asyncapi_schemas/sse_events.yaml: every channel sends one event.
 
 require_relative 'routes'
 

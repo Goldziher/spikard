@@ -1,4 +1,4 @@
-//! Handlers for `testing_data/openrpc_schemas/user_service.json`: a service with one user.
+//! Handlers for `specs/openrpc_schemas/user_service.json`: a service with one user.
 
 use super::models;
 use super::routes::{Handlers, JsonRpcError};

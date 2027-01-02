@@ -27,7 +27,7 @@ fn codegen_dir() -> PathBuf {
 
 fn document(name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testing_data/openapi_schemas")
+        .join("../../specs/openapi_schemas")
         .join(name);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
     serde_json::from_str(&text).expect("a JSON document")

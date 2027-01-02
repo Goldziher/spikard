@@ -61,7 +61,6 @@ jobs:
             rust:
               - "crates/**"
               - "examples/rust/**"
-              - "testing_data/**"
               - "tools/**"
               - "Cargo.toml"
               - "Cargo.lock"
@@ -98,7 +97,7 @@ jobs:
               - "packages/ruby/lib/spikard/problem_codes.rb"
               - "packages/ruby/sig/problem_codes.rbs"
               - "plugin/.ai-rulez/skills/**"
-              - "testing_data/**"
+              - "specs/**"
               - "zensical.toml"
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/rust_coverage.py"
@@ -140,7 +139,7 @@ jobs:
               - ".github/workflows/ci-rust.yaml"
             determinism:
               - "crates/**"
-              - "testing_data/**"
+              - "specs/**"
               - "Cargo.toml"
               - "Cargo.lock"
               - "rust-toolchain.toml"

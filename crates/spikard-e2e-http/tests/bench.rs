@@ -1,4 +1,4 @@
-//! The benchmark apps generated from `testing_data/bench/workloads.json`.
+//! The benchmark apps generated from `specs/bench/workloads.json`.
 //!
 //! These tests check the generated text. `tools/benchmark-harness` starts the apps and compares what they
 //! answer with the workload file.
@@ -28,7 +28,7 @@ fn repository(path: &str) -> String {
 }
 
 fn workloads() -> Value {
-    serde_json::from_str(&repository("testing_data/bench/workloads.json")).expect("the workload file is JSON")
+    serde_json::from_str(&repository("specs/bench/workloads.json")).expect("the workload file is JSON")
 }
 
 /// The harness settings of `alef.toml` that the apps use.

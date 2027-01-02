@@ -6,7 +6,7 @@
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test matrix_snapshots` and review the diff.
 //!
 //! To add an input, add it to [`INPUTS`] with its front end and documents that reach every line of its
-//! templates. `tests/documents` has documents for the lines that those in `testing_data` do not reach.
+//! templates. `tests/documents` has documents for the lines that those in `specs` do not reach.
 //! `openapi_backends` compares the projects with credentials, because the tests of the packages read
 //! them. `openrpc_backends` compares the previews of JSON-RPC.
 
@@ -41,8 +41,8 @@ const INPUTS: &[Input] = &[
         version: "3.0.",
         parse: openapi::parse,
         documents: &[
-            "../../testing_data/openapi_schemas/constructs_3_0.yaml",
-            "../../testing_data/openapi_schemas/user_crud.yaml",
+            "../../specs/openapi_schemas/constructs_3_0.yaml",
+            "../../specs/openapi_schemas/user_crud.yaml",
             "tests/documents/answers_only_3_0.yaml",
             "tests/documents/inputs_only_3_0.yaml",
         ],
@@ -53,9 +53,9 @@ const INPUTS: &[Input] = &[
         version: "3.1.",
         parse: openapi::parse,
         documents: &[
-            "../../testing_data/openapi_schemas/constructs_3_1.yaml",
-            "../../testing_data/openapi_schemas/reference_3_1.yaml",
-            "../../testing_data/openapi_schemas/unions_3_1.yaml",
+            "../../specs/openapi_schemas/constructs_3_1.yaml",
+            "../../specs/openapi_schemas/reference_3_1.yaml",
+            "../../specs/openapi_schemas/unions_3_1.yaml",
             "tests/documents/branches_3_1.yaml",
             "tests/documents/no_operations_3_1.yaml",
         ],
@@ -66,8 +66,8 @@ const INPUTS: &[Input] = &[
         version: "3.0.",
         parse: asyncapi::parse,
         documents: &[
-            "../../testing_data/asyncapi_schemas/sse_events.yaml",
-            "../../testing_data/asyncapi_schemas/websocket_chat.json",
+            "../../specs/asyncapi_schemas/sse_events.yaml",
+            "../../specs/asyncapi_schemas/websocket_chat.json",
         ],
     },
     Input {
@@ -76,8 +76,8 @@ const INPUTS: &[Input] = &[
         version: "1.3.",
         parse: openrpc::parse,
         documents: &[
-            "../../testing_data/openrpc_schemas/calculator.json",
-            "../../testing_data/openrpc_schemas/user_service.json",
+            "../../specs/openrpc_schemas/calculator.json",
+            "../../specs/openrpc_schemas/user_service.json",
         ],
     },
 ];

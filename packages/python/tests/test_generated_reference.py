@@ -1,6 +1,6 @@
 """The tests that are generated with a project fail with its stubs and pass with real handlers.
 
-The project is the snapshot for `testing_data/openapi_schemas/user_crud.yaml`. Its tests call the
+The project is the snapshot for `specs/openapi_schemas/user_crud.yaml`. Its tests call the
 generated server through the generated client.
 """
 

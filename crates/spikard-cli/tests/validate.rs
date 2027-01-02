@@ -375,9 +375,9 @@ fn a_construct_that_is_left_out_is_a_warning() {
     assert!(has_head_warning, "{result}");
 }
 
-/// Schemas of this repository, by the directory in `testing_data` and the kind of its files.
+/// Schemas of this repository, by the directory in `specs` and the kind of its files.
 fn fixtures() -> Vec<(SpecInput, String)> {
-    let root = testing_data();
+    let root = specs_dir();
     let mut fixtures = Vec::new();
     for directory in ["openapi_schemas", "asyncapi_schemas", "openrpc_schemas", "schemas"] {
         for entry in std::fs::read_dir(root.join(directory)).expect("read fixtures") {
@@ -406,8 +406,8 @@ fn fixtures() -> Vec<(SpecInput, String)> {
     fixtures
 }
 
-fn testing_data() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data")
+fn specs_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs")
 }
 
 /// Whether `generate` and `validate` accept a schema for `language`.
@@ -444,7 +444,7 @@ fn a_schema_is_valid_if_and_only_if_code_can_be_generated_from_it() {
         }
     };
 
-    let root = testing_data();
+    let root = specs_dir();
     for (kind, spec) in fixtures() {
         let options: &[&str] = if kind == SpecInput::Sql {
             &["--schema", "sql_handlers/schema.sql"]

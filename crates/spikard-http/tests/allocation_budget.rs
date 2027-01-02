@@ -110,8 +110,8 @@ fn body_reply(request: &RequestData) -> HttpResponse {
 
 /// The schema of a route in the benchmark workloads, which measure the same requests over HTTP.
 fn workload_schema(route: &str, kind: &str) -> Value {
-    let workloads: Value = serde_json::from_str(include_str!("../../../testing_data/bench/workloads.json"))
-        .expect("the workload file is JSON");
+    let workloads: Value =
+        serde_json::from_str(include_str!("../../../specs/bench/workloads.json")).expect("the workload file is JSON");
     let schema = workloads["routes"]
         .as_array()
         .and_then(|routes| routes.iter().find(|candidate| candidate["id"] == route))

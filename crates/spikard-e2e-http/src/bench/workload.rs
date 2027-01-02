@@ -1,4 +1,4 @@
-//! The routes of `testing_data/bench/workloads.json`, as a closed vocabulary.
+//! The routes of `specs/bench/workloads.json`, as a closed vocabulary.
 //!
 //! The harness reads the same file for the requests it sends. A field or placeholder that is unknown here is
 //! an error, so an app cannot be generated without something the file asks of it.

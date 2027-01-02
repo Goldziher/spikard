@@ -10,16 +10,16 @@ x-ai-rulez:
 
 # Fixture-Driven Testing
 
-Every behaviour change needs a fixture. Two trees exist today:
+Every behaviour change needs a fixture. `fixtures/` is the only fixture tree, in the format of `fixtures/schema.json`:
 
-- `fixtures/<category>.json`: the only tree alef reads. It drives the generated suites under `e2e/<lang>/`.
-- `testing_data/<category>/`: read by the Rust crates' tests, with the spec documents in `testing_data/schemas/`, `testing_data/openapi_schemas/`, `testing_data/asyncapi_schemas/` and `testing_data/openrpc_schemas/`.
+- `fixtures/<category>.json`: alef generates the suites under `e2e/<lang>/` from these files, and the Rust crates' tests read them.
+- `fixtures/pending/_<category>.json`: cases that no generated suite runs, each with the reason in `pending`. alef skips a name that starts with `_`.
 
-When a case exists in both trees, change both; `mise run fixtures:parity` reports drift.
+`specs/` holds the inputs that are not cases: OpenAPI, AsyncAPI, OpenRPC, Protobuf and SQL documents and the benchmark workloads. `mise run fixtures:validate` checks the tree and prints the number of cases.
 
 ## Workflow
 
-1. Add or update the fixture, then run `mise run e2e:lint`.
+1. Add or update the fixture, then run `mise run fixtures:validate` and `mise run e2e:lint`.
 2. Run `mise run e2e:generate`. Never edit `e2e/<lang>/` by hand.
 3. Run `mise run test` for the Rust core.
 4. Run `mise run e2e:build`, then one suite, for example `mise run python:e2e`, or all of them with `mise run e2e:test`. `mise run e2e:all` generates, builds and tests.

@@ -14,7 +14,7 @@ on:
       - "crates/**"
       - "packages/**"
       - "fixtures/**"
-      - "testing_data/bench/published/**"
+      - "specs/bench/published/**"
       - "tools/benchmark-harness/**"
       - "Cargo.lock"
       - "zensical.toml"

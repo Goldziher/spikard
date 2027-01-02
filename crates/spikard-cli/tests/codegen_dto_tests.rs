@@ -358,8 +358,7 @@ fn typescript_integer_path_and_optional_boolean_parameters_are_converted() -> Re
 
 #[test]
 fn typescript_openapi_auth_service_example_validates() -> Result<()> {
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
+    let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/auth-service.openapi.yaml");
 
     let dto = DtoConfig {
         node: NodeDtoStyle::Zod,
@@ -379,8 +378,7 @@ fn typescript_openapi_auth_service_example_validates() -> Result<()> {
 
 #[test]
 fn typescript_openapi_array_items_and_inline_union_bodies_get_named_schemas() -> Result<()> {
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
+    let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/auth-service.openapi.yaml");
 
     let dto = DtoConfig {
         node: NodeDtoStyle::Zod,
@@ -471,8 +469,7 @@ fn ruby_openapi_generated_code_validates() -> Result<()> {
 
 #[test]
 fn ruby_openapi_auth_service_example_validates() -> Result<()> {
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
+    let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/auth-service.openapi.yaml");
 
     let dto = DtoConfig {
         ruby: RubyDtoStyle::DrySchema,
@@ -620,8 +617,7 @@ fn elixir_openapi_generated_code_validates() -> Result<()> {
 
 #[test]
 fn rust_openapi_inline_union_bodies_get_a_named_enum() -> Result<()> {
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
+    let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/auth-service.openapi.yaml");
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?.code;
 
@@ -645,8 +641,7 @@ fn rust_openapi_inline_union_bodies_get_a_named_enum() -> Result<()> {
 
 #[test]
 fn rust_openapi_array_items_get_named_models() -> Result<()> {
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
+    let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/auth-service.openapi.yaml");
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?.code;
 
@@ -664,8 +659,7 @@ fn rust_openapi_array_items_get_named_models() -> Result<()> {
 
 #[test]
 fn rust_openapi_auth_service_example_validates() -> Result<()> {
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
+    let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/schemas/auth-service.openapi.yaml");
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?.code;
     let report = QualityValidator::new(TargetLanguage::Rust).validate_all(&code);

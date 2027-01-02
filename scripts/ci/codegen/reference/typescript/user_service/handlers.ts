@@ -1,4 +1,4 @@
-// Handlers for `testing_data/openrpc_schemas/user_service.json`: a service with one user.
+// Handlers for `specs/openrpc_schemas/user_service.json`: a service with one user.
 
 import { createApp, type Handlers, JsonRpcError } from "./routes.js";
 

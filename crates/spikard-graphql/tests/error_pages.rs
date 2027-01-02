@@ -325,17 +325,12 @@ fn the_types_in_the_fixtures_are_types_of_graphql_errors() {
         .collect();
 
     let mut files = Vec::new();
-    for tree in ["fixtures", "testing_data"] {
-        json_files(&repository_path(tree), &mut files);
-    }
+    json_files(&repository_path("fixtures"), &mut files);
 
     let mut examined = 0;
     for file in &files {
         let text = fs::read_to_string(file).expect("a fixture file is readable");
-        // ~keep testing_data can hold documents that are invalid on purpose.
-        let Ok(document) = serde_json::from_str::<Value>(&text) else {
-            continue;
-        };
+        let document = serde_json::from_str::<Value>(&text).expect("a fixture file is JSON");
         visit_extensions(&document, &mut |extensions| {
             examined += 1;
             let code = extensions["code"].as_str().unwrap_or_default();

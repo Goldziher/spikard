@@ -615,7 +615,7 @@ fn a_path_template_that_disagrees_with_its_parameters_is_reported() {
 /// itself and `PaymentKind`, a `const` that 3.0 can only write as an enum with one value.
 fn constructs(version: &str) -> (Api, Shape, Vec<String>) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testing_data/openapi_schemas")
+        .join("../../specs/openapi_schemas")
         .join(format!("constructs_{version}.yaml"));
     let text = fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
     let Parsed { mut api, diagnostics } = openapi::parse(&text).unwrap_or_else(|error| panic!("{error}"));
@@ -889,7 +889,7 @@ fn strict_turns_every_diagnostic_into_one_error() {
 /// `expected_openapi.json` is what `spikard generate sql` writes for the documented example.
 #[test]
 fn the_document_of_generate_sql_is_fully_supported() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/sql_handlers/expected_openapi.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/sql_handlers/expected_openapi.json");
     let text = fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
     let parsed = openapi::parse(&text)
         .map(|parsed| parsed.supported_by(&JSON_ONLY))

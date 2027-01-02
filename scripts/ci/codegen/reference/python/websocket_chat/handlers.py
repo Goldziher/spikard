@@ -1,4 +1,4 @@
-"""Handlers for testing_data/asyncapi_schemas/websocket_chat.json: every channel sends back what a client sends."""
+"""Handlers for specs/asyncapi_schemas/websocket_chat.json: every channel sends back what a client sends."""
 
 from __future__ import annotations
 

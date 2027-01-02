@@ -45,4 +45,4 @@ Not all of this has shipped. ADR 0032: one intermediate representation in `spika
 Check a change of a generator by running the real command or the library function, not only by comparing the text of a snapshot. Keep the AsyncAPI fixtures and the generated test applications in step with their schema.
 
 - `crates/spikard-cli/tests/` covers the CLI, the engine and the generators.
-- Spec inputs: `testing_data/schemas/`, `testing_data/openapi_schemas/`, `testing_data/asyncapi_schemas/`, `testing_data/openrpc_schemas/` and `testing_data/sql_handlers/`.
+- Spec inputs: `specs/schemas/`, `specs/openapi_schemas/`, `specs/asyncapi_schemas/`, `specs/openrpc_schemas/` and `specs/sql_handlers/`.

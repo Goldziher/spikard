@@ -11,7 +11,7 @@ use tempfile::tempdir;
 const LANGUAGES: [&str; 6] = ["rust", "python", "typescript", "ruby", "php", "elixir"];
 
 fn openapi_schemas() -> Vec<PathBuf> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/openapi_schemas");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/openapi_schemas");
     let mut schemas: Vec<PathBuf> = std::fs::read_dir(dir)
         .expect("openapi schema directory")
         .map(|entry| entry.expect("directory entry").path())

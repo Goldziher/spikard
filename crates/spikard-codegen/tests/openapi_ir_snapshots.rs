@@ -1,4 +1,4 @@
-//! Builds the representation of every document in `testing_data/openapi_schemas`.
+//! Builds the representation of every document in `specs/openapi_schemas`.
 //!
 //! The snapshots are in `tests/fixtures/ir/openapi`. After an intended change, rewrite them with
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openapi_ir_snapshots` and review
@@ -14,7 +14,7 @@ use serde_json::Value;
 use spikard_codegen::frontend::{Parsed, openapi};
 use spikard_codegen::ir::{Api, HttpMethod, OperationBinding, ParameterLocation, ResponseCondition, Shape};
 
-const SPECS: &str = "../../testing_data/openapi_schemas";
+const SPECS: &str = "../../specs/openapi_schemas";
 const SNAPSHOTS: &str = "tests/fixtures/ir/openapi";
 const REFERENCE: &str = "reference_3_1.yaml";
 const METHODS: [&str; 8] = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];

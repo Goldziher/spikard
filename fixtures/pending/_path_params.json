@@ -1,0 +1,163 @@
+[
+  {
+    "id": "22_uuid_v4_rejects_v3",
+    "category": "path_params",
+    "description": "Path parameter expecting UUID v4 should reject UUID v3",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It was disabled there.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/{id}",
+        "method": "GET",
+        "parameters": {
+          "path": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "uuidVersion": "4",
+              "required": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/items/e8b5a51d-11c8-3310-a6ab-367563f20686"
+      },
+      "expected_response": {
+        "status_code": 422,
+        "validation_errors": [
+          {
+            "type": "validation_error",
+            "loc": [
+              "path",
+              "id"
+            ],
+            "msg": "UUID must be version 4",
+            "ctx": {
+              "expected_version": "4",
+              "actual_version": "3",
+              "value": "e8b5a51d-11c8-3310-a6ab-367563f20686"
+            }
+          }
+        ]
+      }
+    },
+    "tags": [
+      "path_params",
+      "uuid",
+      "version",
+      "validation",
+      "error"
+    ]
+  },
+  {
+    "id": "23_uuid_v4_rejects_v5",
+    "category": "path_params",
+    "description": "Path parameter expecting UUID v4 should reject UUID v5",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It was disabled there.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/{id}",
+        "method": "GET",
+        "parameters": {
+          "path": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "uuidVersion": "4",
+              "required": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/items/630eb68f-e0fa-5ecc-887a-7c7a62614681"
+      },
+      "expected_response": {
+        "status_code": 422,
+        "validation_errors": [
+          {
+            "type": "validation_error",
+            "loc": [
+              "path",
+              "id"
+            ],
+            "msg": "UUID must be version 4",
+            "ctx": {
+              "expected_version": "4",
+              "actual_version": "5",
+              "value": "630eb68f-e0fa-5ecc-887a-7c7a62614681"
+            }
+          }
+        ]
+      }
+    },
+    "tags": [
+      "path_params",
+      "uuid",
+      "version",
+      "validation",
+      "error"
+    ]
+  },
+  {
+    "id": "26_time_format_path_param_success",
+    "category": "path_params",
+    "description": "Path parameter with valid time format should be accepted",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. It was disabled there.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "time": "14:30:00"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/schedule/{time}",
+        "method": "GET",
+        "parameters": {
+          "path": {
+            "time": {
+              "type": "string",
+              "format": "time"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/schedule/14:30:00"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "time": "14:30:00"
+        }
+      }
+    },
+    "tags": [
+      "path_params",
+      "time",
+      "format",
+      "iso8601",
+      "validation",
+      "success"
+    ]
+  }
+]

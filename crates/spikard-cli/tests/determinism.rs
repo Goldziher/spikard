@@ -87,10 +87,10 @@ fn text(path: &Path) -> String {
 }
 
 fn write_inputs(work: &Path) {
-    let testing_data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data");
+    let specs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs");
     for specification in SPECIFICATIONS {
         let (_, name) = specification.split_once('/').expect("a file in a directory");
-        std::fs::write(work.join(name), text(&testing_data.join(specification))).expect("write specification");
+        std::fs::write(work.join(name), text(&specs.join(specification))).expect("write specification");
     }
     for (name, content) in [
         ("spikard.toml", ""),

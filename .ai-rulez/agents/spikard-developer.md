@@ -31,7 +31,7 @@ The Ruby, Elixir, Dart and Swift native crates live in their packages: `packages
 - **Handler trait**: bindings implement `Handler` from `crates/spikard-http/src/handler_trait.rs` as `Arc<dyn Handler>`.
 - **Tiers**: Python, Node and Ruby are Tier 1 in ADR 0026. Finish a feature there before the other bindings.
 - **extension-module**: never a default feature of spikard-py.
-- **Fixtures**: `fixtures/` drives the generated e2e suites; `testing_data/` feeds the Rust tests.
+- **Fixtures**: `fixtures/` drives the generated e2e suites and the Rust tests; `specs/` holds spec documents and benchmark workloads.
 
 ## Workflow
 

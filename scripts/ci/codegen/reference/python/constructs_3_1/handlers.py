@@ -1,4 +1,4 @@
-"""Handlers for the Payments API of `testing_data/openapi_schemas`: every payment exists."""
+"""Handlers for the Payments API of `specs/openapi_schemas`: every payment exists."""
 
 # The methods have the signatures of the generated protocol, which documents them.
 # ruff: noqa: ARG002, D101, D102, TC003

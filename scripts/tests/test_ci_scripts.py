@@ -434,7 +434,7 @@ class RepositoryWorkflowTests(unittest.TestCase):
 
     def test_a_file_that_the_rust_tests_read_starts_the_rust_job(self) -> None:
         """A path literal that leaves crates/ names an input of the tests, which `crates/**` does not cover."""
-        literal = re.compile(r'"(?:\.\./){2,}((?:docs|examples|fixtures|testing_data)/?[^"]*|alef\.toml|config\.m4)"')
+        literal = re.compile(r'"(?:\.\./){2,}((?:docs|examples|fixtures|specs)/?[^"]*|alef\.toml|config\.m4)"')
         sources = [path for folder in ("src", "tests") for path in ROOT.glob(f"crates/*/{folder}/**/*.rs")]
         inputs = {name for path in sources for name in literal.findall(path.read_text(encoding="utf-8"))}
         assert {"alef.toml", "docs/mcp.md", "examples/sql/get-user"} <= inputs

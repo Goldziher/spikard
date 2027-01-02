@@ -116,7 +116,7 @@ jobs:
           mise run bench:page -- --results "$RUNNER_TEMP/published"
           cat benchmark-results/page/results.md >> "$GITHUB_STEP_SUMMARY"
 
-      # ~keep Nothing is published from here. testing_data/bench/published/README.md lists what to check first.
+      # ~keep Nothing is published from here. specs/bench/published/README.md lists what to check first.
       - name: Upload the result files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

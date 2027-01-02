@@ -1,4 +1,4 @@
-"""The user's file of the project for `testing_data/openapi_schemas/user_crud.yaml`.
+"""The user's file of the project for `specs/openapi_schemas/user_crud.yaml`.
 
 Every operation is implemented, so the tests of the project have to pass with it.
 """

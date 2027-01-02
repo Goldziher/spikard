@@ -1,0 +1,340 @@
+[
+  {
+    "id": "binary_response_application_octet_stream",
+    "category": "content_types",
+    "description": "Tests binary data response",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "application/octet-stream",
+        "content-disposition": "attachment; filename=file.bin"
+      },
+      "body": "binary_data_placeholder"
+    },
+    "http": {
+      "handler": {
+        "route": "/download/file.bin",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/download/file.bin"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/octet-stream",
+          "content-disposition": "attachment; filename=file.bin"
+        },
+        "body": "binary_data_placeholder"
+      }
+    },
+    "notes": "Binary file download with application/octet-stream"
+  },
+  {
+    "id": "csv_response_text_csv",
+    "category": "content_types",
+    "description": "Tests CSV file response",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": "attachment; filename=data.csv"
+      },
+      "body": "id,name,price\n1,Item A,10.0\n2,Item B,20.0"
+    },
+    "http": {
+      "handler": {
+        "route": "/export/data.csv",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/export/data.csv"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": "attachment; filename=data.csv"
+        },
+        "body": "id,name,price\n1,Item A,10.0\n2,Item B,20.0"
+      }
+    },
+    "notes": "CSV export with text/csv content type"
+  },
+  {
+    "id": "html_response_text_html",
+    "category": "content_types",
+    "description": "Tests HTML response",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<html><body><h1>Hello</h1></body></html>"
+    },
+    "http": {
+      "handler": {
+        "route": "/html",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/html"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "text/html; charset=utf-8"
+        },
+        "body": "<html><body><h1>Hello</h1></body></html>"
+      }
+    },
+    "notes": "HTML response with text/html content type"
+  },
+  {
+    "id": "jpeg_image_response_image_jpeg",
+    "category": "content_types",
+    "description": "Tests JPEG image response",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "image/jpeg"
+      },
+      "body": "jpeg_binary_data"
+    },
+    "http": {
+      "handler": {
+        "route": "/images/photo.jpg",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/images/photo.jpg"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "image/jpeg"
+        },
+        "body": "jpeg_binary_data"
+      }
+    },
+    "notes": "JPEG image with image/jpeg content type"
+  },
+  {
+    "id": "json_response_application_json",
+    "category": "content_types",
+    "description": "Tests JSON response with correct Content-Type header",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "name": "Item",
+        "price": 42.0
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/json",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/items/json"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "Item",
+          "price": 42.0
+        }
+      }
+    },
+    "notes": "Standard JSON response with application/json content type"
+  },
+  {
+    "id": "json_with_utf_8_charset",
+    "category": "content_types",
+    "description": "Tests JSON response with explicit UTF-8 charset",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "name": "Café",
+        "emoji": "☕"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/unicode",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/items/unicode"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "name": "Café",
+          "emoji": "☕"
+        }
+      }
+    },
+    "notes": "JSON with UTF-8 characters and explicit charset"
+  },
+  {
+    "id": "pdf_response_application_pdf",
+    "category": "content_types",
+    "description": "Tests PDF file response",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "attachment; filename=document.pdf"
+      },
+      "body": "pdf_binary_data"
+    },
+    "http": {
+      "handler": {
+        "route": "/download/document.pdf",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/download/document.pdf"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/pdf",
+          "content-disposition": "attachment; filename=document.pdf"
+        },
+        "body": "pdf_binary_data"
+      }
+    },
+    "notes": "PDF file download with application/pdf content type"
+  },
+  {
+    "id": "plain_text_response_text_plain",
+    "category": "content_types",
+    "description": "Tests plain text response",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": "Hello, World!"
+    },
+    "http": {
+      "handler": {
+        "route": "/text",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/text"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "text/plain; charset=utf-8"
+        },
+        "body": "Hello, World!"
+      }
+    },
+    "notes": "Plain text response with text/plain content type"
+  },
+  {
+    "id": "png_image_response_image_png",
+    "category": "content_types",
+    "description": "Tests PNG image response",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "image/png"
+      },
+      "body": "png_binary_data"
+    },
+    "http": {
+      "handler": {
+        "route": "/images/logo.png",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/images/logo.png"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "image/png"
+        },
+        "body": "png_binary_data"
+      }
+    },
+    "notes": "PNG image with image/png content type"
+  },
+  {
+    "id": "xml_response_application_xml",
+    "category": "content_types",
+    "description": "Tests XML response",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "content-type": "application/xml"
+      },
+      "body": "<?xml version=\"1.0\"?><item><name>Item</name><price>42.0</price></item>"
+    },
+    "http": {
+      "handler": {
+        "route": "/xml",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/xml"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/xml"
+        },
+        "body": "<?xml version=\"1.0\"?><item><name>Item</name><price>42.0</price></item>"
+      }
+    },
+    "notes": "XML response with application/xml content type"
+  }
+]

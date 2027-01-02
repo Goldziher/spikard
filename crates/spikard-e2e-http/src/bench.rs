@@ -1,6 +1,6 @@
 //! The benchmark apps: one app for the Rust core and one for each Tier 1 binding.
 //!
-//! All four serve the routes of `testing_data/bench/workloads.json`. Unlike the e2e harnesses they do not
+//! All four serve the routes of `specs/bench/workloads.json`. Unlike the e2e harnesses they do not
 //! interpret the routes when they run, because that would be measured as well: each route becomes a handler
 //! as a user would write it, on the same public API and with the same `[crates.e2e.harness]` settings.
 //!
@@ -36,7 +36,7 @@ const APP_LIST: &str = "apps.json";
 const RUST_APP: &str = "spikard-bench-app";
 /// Server processes of each app. The harness compares only apps with the same number.
 const WORKERS: u32 = 1;
-const WORKLOADS: &str = include_str!("../../../testing_data/bench/workloads.json");
+const WORKLOADS: &str = include_str!("../../../specs/bench/workloads.json");
 
 /// Emit the four apps and the list of them.
 ///

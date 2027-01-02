@@ -36,4 +36,4 @@ The server follows that order. `server/stack.rs` assembles the outer steps and `
 - Authentication is configured server-wide or per route; authorization is per route.
 - Missing or invalid credentials answer 401, insufficient permissions 403, both as problem details.
 - Headers, query, path and cookies are validated before the handler runs.
-- CORS behaviour is covered by `fixtures/cors.json` and `testing_data/cors/`.
+- CORS behaviour is covered by `fixtures/cors.json` and `fixtures/pending/_cors.json`.

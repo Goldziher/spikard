@@ -1,4 +1,4 @@
-// Handlers for the Payments API of `testing_data/openapi_schemas`: every payment exists.
+// Handlers for the Payments API of `specs/openapi_schemas`: every payment exists.
 
 import { createApp, type Handlers } from "./routes.js";
 

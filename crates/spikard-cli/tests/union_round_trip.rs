@@ -194,7 +194,7 @@ mod round_trip {
 "#;
 
 fn schema() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/openapi_schemas/unions_3_1.yaml")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/openapi_schemas/unions_3_1.yaml")
 }
 
 fn assert_round_trip(language: TargetLanguage, dto: DtoConfig, script: &str) {

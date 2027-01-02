@@ -15,14 +15,14 @@ use spikard_codegen::error::CodegenError;
 use spikard_codegen::frontend::openapi;
 
 const SPECS: [&str; 9] = [
-    "../../testing_data/openapi_schemas/complex_nested.json",
-    "../../testing_data/openapi_schemas/constructs_3_0.yaml",
-    "../../testing_data/openapi_schemas/constructs_3_1.yaml",
-    "../../testing_data/openapi_schemas/petstore_simple.json",
-    "../../testing_data/openapi_schemas/reference_3_1.yaml",
-    "../../testing_data/openapi_schemas/security_3_1.yaml",
-    "../../testing_data/openapi_schemas/unions_3_1.yaml",
-    "../../testing_data/openapi_schemas/user_crud.yaml",
+    "../../specs/openapi_schemas/complex_nested.json",
+    "../../specs/openapi_schemas/constructs_3_0.yaml",
+    "../../specs/openapi_schemas/constructs_3_1.yaml",
+    "../../specs/openapi_schemas/petstore_simple.json",
+    "../../specs/openapi_schemas/reference_3_1.yaml",
+    "../../specs/openapi_schemas/security_3_1.yaml",
+    "../../specs/openapi_schemas/unions_3_1.yaml",
+    "../../specs/openapi_schemas/user_crud.yaml",
     "tests/documents/branches_3_1.yaml",
 ];
 
@@ -87,7 +87,7 @@ fn project(backend: Backend, document: &str) -> Project {
 /// The tests of the Python, Ruby and Node packages start these projects and send requests to them.
 #[test]
 fn every_secured_project_matches_its_snapshot() {
-    let source = read("../../testing_data/openapi_schemas/security_3_1.yaml");
+    let source = read("../../specs/openapi_schemas/security_3_1.yaml");
     let mut actual = Files::new();
     for backend in Backend::ALL {
         for file in project(backend, &source).files {
@@ -172,7 +172,7 @@ fn a_name_in_the_document_does_not_hide_a_name_of_the_generated_code() {
 
 #[test]
 fn output_does_not_depend_on_the_run() {
-    let source = read("../../testing_data/openapi_schemas/reference_3_1.yaml");
+    let source = read("../../specs/openapi_schemas/reference_3_1.yaml");
     for backend in Backend::ALL {
         assert_eq!(generate(backend, &source), generate(backend, &source), "{backend:?}");
     }

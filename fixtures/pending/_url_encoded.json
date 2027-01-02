@@ -1,0 +1,62 @@
+[
+  {
+    "id": "url_encoded_oauth2_password_grant_flow",
+    "category": "url_encoded",
+    "description": "Tests OAuth2 password grant with form data",
+    "pending": "fixtures/url_encoded.json has the active version, `oauth2_password_grant_flow`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "http": {
+      "handler": {
+        "route": "/token",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "required": [
+            "username",
+            "password",
+            "grant_type"
+          ],
+          "properties": {
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "grant_type": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/token",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "form_data": {
+          "username": "johndoe",
+          "password": "secret",
+          "grant_type": "password",
+          "scope": ""
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "username": "johndoe",
+          "password": "secret",
+          "grant_type": "password"
+        }
+      }
+    },
+    "notes": "OAuth2 password grant requires grant_type, username, password fields"
+  }
+]

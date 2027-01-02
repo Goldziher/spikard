@@ -64,6 +64,9 @@ const WITHOUT_BODY: &[&str] = &[
     "negative_control_response",
     "negative_control_response_validation",
     "negative_control_server_config",
+    // ~keep Two pending cases that state only the status. No suite runs them.
+    "22_uuid_v4_rejects_v3",
+    "23_uuid_v4_rejects_v5",
 ];
 
 fn repository_dir(name: &str) -> PathBuf {
@@ -177,33 +180,27 @@ fn the_registry_follows_the_status_mapping() {
 
 #[test]
 fn every_problem_in_the_fixtures_matches_the_registry() {
-    for tree in ["fixtures", "testing_data"] {
-        let mut files = Vec::new();
-        json_files(&repository_dir(tree), &mut files);
+    let mut files = Vec::new();
+    json_files(&repository_dir("fixtures"), &mut files);
 
-        let mut examined = 0;
-        let mut wrong = Vec::new();
-        for file in &files {
-            let text = fs::read_to_string(file).expect("a fixture file is readable");
-            // ~keep testing_data holds a few documents that are invalid on purpose.
-            let Ok(document) = serde_json::from_str::<Value>(&text) else {
-                continue;
-            };
-            visit_problems(&document, &mut |problem, type_uri| {
-                examined += 1;
-                let code = ProblemCode::from_type_uri(type_uri);
-                let matches = code.is_some_and(|code| {
-                    problem["code"] == code.as_str() && problem["status"] == code.status().as_u16()
-                });
-                if !matches {
-                    wrong.push(format!("{}: {problem}", file.display()));
-                }
-            });
-        }
-
-        assert!(examined > 0, "{tree} has no problem document");
-        assert!(wrong.is_empty(), "{tree}:\n{}", wrong.join("\n"));
+    let mut examined = 0;
+    let mut wrong = Vec::new();
+    for file in &files {
+        let text = fs::read_to_string(file).expect("a fixture file is readable");
+        let document = serde_json::from_str::<Value>(&text).expect("a fixture file is JSON");
+        visit_problems(&document, &mut |problem, type_uri| {
+            examined += 1;
+            let code = ProblemCode::from_type_uri(type_uri);
+            let matches = code
+                .is_some_and(|code| problem["code"] == code.as_str() && problem["status"] == code.status().as_u16());
+            if !matches {
+                wrong.push(format!("{}: {problem}", file.display()));
+            }
+        });
     }
+
+    assert!(examined > 0, "no fixture has a problem document");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]

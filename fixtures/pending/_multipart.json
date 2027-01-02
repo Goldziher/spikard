@@ -1,0 +1,780 @@
+[
+  {
+    "id": "multipart_17_file_magic_number_png_success",
+    "category": "multipart",
+    "description": "File with correct PNG magic number and matching MIME type should be accepted",
+    "pending": "fixtures/multipart.json has the active version, `17_file_magic_number_png_success`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
+    "http": {
+      "handler": {
+        "route": "/upload",
+        "method": "POST",
+        "parameters": {
+          "files": {
+            "image": {
+              "required": true,
+              "content_type": [
+                "image/png"
+              ],
+              "validate_magic_numbers": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/upload",
+        "files": [
+          {
+            "field_name": "image",
+            "filename": "test.png",
+            "content_type": "image/png",
+            "magic_bytes": "89504e470d0a1a0a"
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 201
+      }
+    },
+    "tags": [
+      "multipart",
+      "file",
+      "magic_number",
+      "png",
+      "security",
+      "validation",
+      "success"
+    ]
+  },
+  {
+    "id": "multipart_18_file_magic_number_jpeg_success",
+    "category": "multipart",
+    "description": "File with correct JPEG magic number and matching MIME type should be accepted",
+    "pending": "fixtures/multipart.json has the active version, `18_file_magic_number_jpeg_success`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
+    "http": {
+      "handler": {
+        "route": "/upload",
+        "method": "POST",
+        "parameters": {
+          "files": {
+            "image": {
+              "required": true,
+              "content_type": [
+                "image/jpeg"
+              ],
+              "validate_magic_numbers": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/upload",
+        "files": [
+          {
+            "field_name": "image",
+            "filename": "test.jpg",
+            "content_type": "image/jpeg",
+            "magic_bytes": "ffd8ffe0"
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 201
+      }
+    },
+    "tags": [
+      "multipart",
+      "file",
+      "magic_number",
+      "jpeg",
+      "security",
+      "validation",
+      "success"
+    ]
+  },
+  {
+    "id": "multipart_19_file_mime_spoofing_png_as_jpeg",
+    "category": "multipart",
+    "description": "File with PNG magic number but JPEG MIME type should be rejected (spoofing detection)",
+    "pending": "fixtures/multipart.json has the active version, `19_file_mime_spoofing_png_as_jpeg`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/upload",
+        "method": "POST",
+        "parameters": {
+          "files": {
+            "image": {
+              "required": true,
+              "content_type": [
+                "image/jpeg"
+              ],
+              "validate_magic_numbers": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/upload",
+        "files": [
+          {
+            "field_name": "image",
+            "filename": "fake.jpg",
+            "content_type": "image/jpeg",
+            "magic_bytes": "89504e470d0a1a0a"
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "validation_error",
+              "loc": [
+                "files",
+                "image"
+              ],
+              "msg": "File type mismatch: MIME type is image/jpeg but magic numbers indicate image/png",
+              "ctx": {
+                "declared_mime": "image/jpeg",
+                "detected_type": "image/png",
+                "magic_bytes": "89504e470d0a1a0a"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "tags": [
+      "multipart",
+      "file",
+      "magic_number",
+      "spoofing",
+      "security",
+      "validation",
+      "error"
+    ]
+  },
+  {
+    "id": "multipart_20_file_mime_spoofing_jpeg_as_png",
+    "category": "multipart",
+    "description": "File with JPEG magic number but PNG MIME type should be rejected (spoofing detection)",
+    "pending": "fixtures/multipart.json has the active version, `20_file_mime_spoofing_jpeg_as_png`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/upload",
+        "method": "POST",
+        "parameters": {
+          "files": {
+            "image": {
+              "required": true,
+              "content_type": [
+                "image/png"
+              ],
+              "validate_magic_numbers": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/upload",
+        "files": [
+          {
+            "field_name": "image",
+            "filename": "fake.png",
+            "content_type": "image/png",
+            "magic_bytes": "ffd8ffe0"
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "validation_error",
+              "loc": [
+                "files",
+                "image"
+              ],
+              "msg": "File type mismatch: MIME type is image/png but magic numbers indicate image/jpeg",
+              "ctx": {
+                "declared_mime": "image/png",
+                "detected_type": "image/jpeg",
+                "magic_bytes": "ffd8ffe0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "tags": [
+      "multipart",
+      "file",
+      "magic_number",
+      "spoofing",
+      "security",
+      "validation",
+      "error"
+    ]
+  },
+  {
+    "id": "multipart_21_file_pdf_magic_number_success",
+    "category": "multipart",
+    "description": "File with correct PDF magic number should be accepted",
+    "pending": "fixtures/multipart.json has the active version, `21_file_pdf_magic_number_success`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
+    "http": {
+      "handler": {
+        "route": "/upload",
+        "method": "POST",
+        "parameters": {
+          "files": {
+            "document": {
+              "required": true,
+              "content_type": [
+                "application/pdf"
+              ],
+              "validate_magic_numbers": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/upload",
+        "files": [
+          {
+            "field_name": "document",
+            "filename": "test.pdf",
+            "content_type": "application/pdf",
+            "magic_bytes": "25504446"
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 201
+      }
+    },
+    "tags": [
+      "multipart",
+      "file",
+      "magic_number",
+      "pdf",
+      "security",
+      "validation",
+      "success"
+    ]
+  },
+  {
+    "id": "multipart_22_file_empty_buffer",
+    "category": "multipart",
+    "description": "File with empty buffer should fail validation",
+    "pending": "fixtures/multipart.json has the active version, `22_file_empty_buffer`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/upload",
+        "method": "POST",
+        "parameters": {
+          "files": {
+            "file": {
+              "required": true,
+              "validate_magic_numbers": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/upload",
+        "files": [
+          {
+            "field_name": "file",
+            "filename": "empty.txt",
+            "content_type": "text/plain",
+            "magic_bytes": ""
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "validation_error",
+              "loc": [
+                "files",
+                "file"
+              ],
+              "msg": "File buffer is empty",
+              "ctx": {
+                "buffer_size": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    "tags": [
+      "multipart",
+      "file",
+      "empty",
+      "edge_case",
+      "validation",
+      "error"
+    ]
+  },
+  {
+    "id": "multipart_field_too_large",
+    "category": "multipart",
+    "description": "A text field larger than the limit of the route",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 413,
+      "headers": {
+        "content-type": "application/problem+json; charset=utf-8"
+      },
+      "body": {
+        "type": "https://goldziher.github.io/spikard/errors/multipart-field-too-large",
+        "title": "Multipart Field Too Large",
+        "status": 413,
+        "detail": "A text field is larger than 16 bytes",
+        "code": "multipart_field_too_large"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/uploads",
+        "method": "POST",
+        "body_schema": {
+          "type": "object"
+        },
+        "multipart": {
+          "max_field_size": 16
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/uploads",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        },
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"bio\"\r\n\r\nxxxxxxxxxxxxxxxxx\r\n--alef-boundary--\r\n"
+      },
+      "expected_response": {
+        "status_code": 413,
+        "headers": {
+          "content-type": "application/problem+json; charset=utf-8"
+        },
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/multipart-field-too-large",
+          "title": "Multipart Field Too Large",
+          "status": 413,
+          "detail": "A text field is larger than 16 bytes",
+          "code": "multipart_field_too_large"
+        }
+      }
+    },
+    "tags": [
+      "multipart",
+      "limits"
+    ]
+  },
+  {
+    "id": "multipart_file_list_upload_array_of_files",
+    "category": "multipart",
+    "description": "Tests uploading multiple files as a list parameter",
+    "pending": "fixtures/multipart.json has the active version, `file_list_upload_array_of_files`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "http": {
+      "handler": {
+        "route": "/files/list",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "files"
+          ]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/files/list",
+        "files": [
+          {
+            "field_name": "files",
+            "filename": "file1.txt",
+            "content": "content of file 1",
+            "content_type": "text/plain"
+          },
+          {
+            "field_name": "files",
+            "filename": "file2.txt",
+            "content": "content of file 2",
+            "content_type": "text/plain"
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "files": [
+            {
+              "filename": "file1.txt",
+              "size": 15,
+              "content": "first file here",
+              "content_type": "text/plain"
+            },
+            {
+              "filename": "file2.txt",
+              "size": 24,
+              "content": "second file content here",
+              "content_type": "text/plain"
+            }
+          ]
+        }
+      }
+    },
+    "notes": "Multiple files with same field name treated as array"
+  },
+  {
+    "id": "multipart_image_file_upload",
+    "category": "multipart",
+    "description": "Tests uploading an image file (JPEG)",
+    "pending": "fixtures/multipart.json has the active version, `image_file_upload`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "http": {
+      "handler": {
+        "route": "/files/image",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "image"
+          ]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/files/image",
+        "files": [
+          {
+            "field_name": "image",
+            "filename": "photo.jpg",
+            "content": "fake_jpeg_content_here",
+            "content_type": "image/jpeg"
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "image": {
+            "filename": "photo.jpg",
+            "size": 29,
+            "content": "JPEG placeholder content here",
+            "content_type": "image/jpeg"
+          }
+        }
+      }
+    },
+    "notes": "Image file with image/jpeg content type"
+  },
+  {
+    "id": "multipart_optional_file_upload_provided",
+    "category": "multipart",
+    "description": "Tests optional file parameter when file is provided",
+    "pending": "fixtures/multipart.json has the active version, `optional_file_upload_provided`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "http": {
+      "handler": {
+        "route": "/files/optional",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/files/optional",
+        "files": [
+          {
+            "field_name": "file",
+            "filename": "optional.txt",
+            "content": "optional file content",
+            "content_type": "text/plain"
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "file": {
+            "filename": "optional.txt",
+            "size": 26,
+            "content": "optional file content here",
+            "content_type": "text/plain"
+          }
+        }
+      }
+    },
+    "notes": "Optional file parameter processes file when provided"
+  },
+  {
+    "id": "multipart_part_too_large",
+    "category": "multipart",
+    "description": "A file larger than the limit of the route",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 413,
+      "headers": {
+        "content-type": "application/problem+json; charset=utf-8"
+      },
+      "body": {
+        "type": "https://goldziher.github.io/spikard/errors/multipart-part-too-large",
+        "title": "Multipart Part Too Large",
+        "status": 413,
+        "detail": "A file is larger than 16 bytes",
+        "code": "multipart_part_too_large"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/uploads",
+        "method": "POST",
+        "multipart": {
+          "max_part_size": 16
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/uploads",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        },
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nxxxxxxxxxxxxxxxxx\r\n--alef-boundary--\r\n"
+      },
+      "expected_response": {
+        "status_code": 413,
+        "headers": {
+          "content-type": "application/problem+json; charset=utf-8"
+        },
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/multipart-part-too-large",
+          "title": "Multipart Part Too Large",
+          "status": 413,
+          "detail": "A file is larger than 16 bytes",
+          "code": "multipart_part_too_large"
+        }
+      }
+    },
+    "tags": [
+      "multipart",
+      "limits"
+    ]
+  },
+  {
+    "id": "multipart_pdf_file_upload",
+    "category": "multipart",
+    "description": "Tests uploading a PDF document",
+    "pending": "fixtures/multipart.json has the active version, `pdf_file_upload`, which lacks or contradicts what this case states in: request.body.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "http": {
+      "handler": {
+        "route": "/files/document",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "document": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "document"
+          ]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/files/document",
+        "files": [
+          {
+            "field_name": "document",
+            "filename": "report.pdf",
+            "content": "fake_pdf_content",
+            "content_type": "application/pdf"
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "document": {
+            "filename": "report.pdf",
+            "size": 20,
+            "content": "PDF placeholder here",
+            "content_type": "application/pdf"
+          }
+        }
+      }
+    },
+    "notes": "PDF file with application/pdf content type"
+  },
+  {
+    "id": "multipart_required_file_upload_missing",
+    "category": "multipart",
+    "description": "Tests required file parameter when no file is provided",
+    "pending": "fixtures/multipart.json has the active version, `required_file_upload_missing`, which lacks or contradicts what this case states in: expected_response.body.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/files/required",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/files/required",
+        "files": [],
+        "form_data": {}
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "missing",
+              "loc": [
+                "body",
+                "file"
+              ],
+              "msg": "Field required",
+              "input": []
+            }
+          ]
+        }
+      }
+    },
+    "notes": "Required file parameter returns 422 when not provided"
+  }
+]

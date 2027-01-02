@@ -320,10 +320,13 @@ async fn the_typed_body_mismatch_fixture_holds() {
         price: f64,
     }
 
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../testing_data/validation_errors/23_typed_body_mismatch_without_schema.json"
-    ))
-    .expect("the fixture is JSON");
+    let fixtures: Vec<Value> = serde_json::from_str(include_str!("../../../fixtures/pending/_validation_errors.json"))
+        .expect("the fixtures are JSON");
+    let fixture = fixtures
+        .iter()
+        .find(|fixture| fixture["id"] == "typed_body_mismatch_without_schema")
+        .map(|fixture| &fixture["http"])
+        .expect("the fixture");
     let path = fixture["request"]["path"].as_str().expect("path");
     let mut app = App::new();
     app.route(post(path), |ctx: RequestContext| async move {

@@ -86,13 +86,13 @@ class Result:
 
 
 INPUTS = {
-    "openapi-3.0": Input("openapi", ("testing_data/openapi_schemas/constructs_3_0.yaml",)),
-    "openapi-3.1": Input("openapi", ("testing_data/openapi_schemas/constructs_3_1.yaml",)),
+    "openapi-3.0": Input("openapi", ("specs/openapi_schemas/constructs_3_0.yaml",)),
+    "openapi-3.1": Input("openapi", ("specs/openapi_schemas/constructs_3_1.yaml",)),
     "asyncapi": Input(
         "asyncapi",
-        ("testing_data/asyncapi_schemas/websocket_chat.json", "testing_data/asyncapi_schemas/sse_events.yaml"),
+        ("specs/asyncapi_schemas/websocket_chat.json", "specs/asyncapi_schemas/sse_events.yaml"),
     ),
-    "openrpc": Input("jsonrpc", ("testing_data/openrpc_schemas/user_service.json",)),
+    "openrpc": Input("jsonrpc", ("specs/openrpc_schemas/user_service.json",)),
 }
 
 

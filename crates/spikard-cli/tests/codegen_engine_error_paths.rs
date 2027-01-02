@@ -45,7 +45,7 @@ fn asyncapi_handlers(schema_path: PathBuf, language: TargetLanguage, output: &Pa
 
 #[test]
 fn the_previews_have_no_asyncapi_handlers() {
-    let schema = workspace_root().join("testing_data/schemas/chat-service.asyncapi.yaml");
+    let schema = workspace_root().join("specs/schemas/chat-service.asyncapi.yaml");
     for language in [TargetLanguage::Php, TargetLanguage::Elixir] {
         let tmp = tempdir().unwrap();
         let output = tmp.path().join("events");
@@ -72,7 +72,7 @@ fn an_unknown_protocol_names_the_channel_and_writes_nothing() {
         }"#,
     )
     .unwrap();
-    let kafka = workspace_root().join("testing_data/asyncapi_schemas/pubsub_kafka.json");
+    let kafka = workspace_root().join("specs/asyncapi_schemas/pubsub_kafka.json");
     for (schema, channel, protocol) in [
         (kafka, "`user.events`", "`kafka`"),
         (unknown, "`letters`", "`carrier-pigeon`"),

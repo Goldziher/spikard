@@ -95,6 +95,7 @@ run = [
   { task = "docs:tasks:check" },
   { task = "adr:check" },
   { task = "ci:workflows:check" },
+  { task = "fixtures:validate" },
 ]
 
 [tasks.update]
@@ -140,9 +141,9 @@ run = [
   "python3 crates/spikard-cli/scripts/check_scaffold_registry.py --names-only target/debug/spikard",
 ]
 
-[tasks."fixtures:parity"]
-description = "Check fixtures/ and testing_data/ fixture trees for drift (not yet part of `mise run check`)"
-run = "python3 scripts/ci/python/fixture_parity_check.py"
+[tasks."fixtures:validate"]
+description = "Validate every case under fixtures/ against fixtures/schema.json and print the counts"
+run = "uv run --no-project --with jsonschema==4.26.0 python scripts/corpus/validate.py"
 
 [tasks."pre-commit:run"]
 description = "Run poly hooks on all files"
@@ -640,7 +641,7 @@ run = [
 ]
 
 [tasks."bench:apps:generate"]
-description = "Generate the benchmark apps in e2e/bench from testing_data/bench/workloads.json"
+description = "Generate the benchmark apps in e2e/bench from specs/bench/workloads.json"
 # alef's cache does not notice a change of the workload file or of the templates. ~keep
 run = ["{{vars.alef}} cache clear", { task = "e2e:generate" }]
 

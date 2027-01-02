@@ -1,4 +1,4 @@
-//! Generates code from every schema in `testing_data/protobuf/schemas`.
+//! Generates code from every schema in `specs/protobuf/schemas`.
 //!
 //! The snapshots are in `tests/fixtures/protobuf`: what the generators read (`<schema>.json`) and the
 //! code for each language. After an intended change, rewrite them with
@@ -34,7 +34,7 @@ const LANGUAGES: [(TargetLanguage, &str); 6] = [
 ];
 
 fn schema_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/protobuf/schemas")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/protobuf/schemas")
 }
 
 fn snapshot_dir() -> PathBuf {

@@ -1,0 +1,286 @@
+[
+  {
+    "id": "sse_notification_batch",
+    "category": "sse",
+    "description": "Test fixture for notificationBatch message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "channel": "/notifications",
+      "examples": [
+        [
+          {
+            "message": "example_message",
+            "timestamp": "2024-01-15T10:30:00Z",
+            "type": "example_type"
+          },
+          {
+            "message": "example_message",
+            "timestamp": "2024-01-15T10:30:00Z",
+            "type": "example_type"
+          }
+        ]
+      ],
+      "name": "notificationBatch",
+      "operations": [
+        {
+          "action": "send",
+          "name": "publishNotificationBatch",
+          "replies": []
+        }
+      ],
+      "protocol": "sse",
+      "schema": {
+        "items": {
+          "properties": {
+            "message": {
+              "description": "Human readable message",
+              "type": "string"
+            },
+            "timestamp": {
+              "description": "ISO timestamp of the originating event",
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": {
+              "description": "Event type contained within the batch",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "message",
+            "timestamp"
+          ],
+          "type": "object"
+        },
+        "minItems": 2,
+        "type": "array"
+      }
+    }
+  },
+  {
+    "id": "sse_status_update",
+    "category": "sse",
+    "description": "Test fixture for statusUpdate message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "channel": "/notifications",
+      "examples": [
+        {
+          "message": "All systems operational",
+          "metadata": {
+            "region": "us-east-1",
+            "uptime": 99.99
+          },
+          "service": "payment-gateway",
+          "status": "operational",
+          "timestamp": "2024-01-15T10:30:00Z",
+          "type": "status_update"
+        }
+      ],
+      "name": "statusUpdate",
+      "operations": [
+        {
+          "action": "send",
+          "name": "streamNotifications",
+          "replies": []
+        }
+      ],
+      "protocol": "sse",
+      "schema": {
+        "properties": {
+          "message": {
+            "description": "Status message or description",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "description": "Additional status metadata",
+            "type": "object"
+          },
+          "service": {
+            "description": "Service or component name",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "description": "Current service status",
+            "enum": [
+              "operational",
+              "degraded",
+              "outage",
+              "maintenance"
+            ],
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "ISO 8601 timestamp",
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "const": "status_update",
+            "description": "Message type identifier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "service",
+          "status",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "id": "sse_system_alert",
+    "category": "sse",
+    "description": "Test fixture for systemAlert message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "channel": "/notifications",
+      "examples": [
+        {
+          "level": "critical",
+          "message": "Database connection pool exhausted",
+          "source": "database-service",
+          "timestamp": "2024-01-15T10:30:00Z",
+          "type": "system_alert"
+        }
+      ],
+      "name": "systemAlert",
+      "operations": [
+        {
+          "action": "send",
+          "name": "streamNotifications",
+          "replies": []
+        }
+      ],
+      "protocol": "sse",
+      "schema": {
+        "properties": {
+          "level": {
+            "description": "Alert severity level",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "Alert message content",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "source": {
+            "description": "Source system or component",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "ISO 8601 timestamp",
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "const": "system_alert",
+            "description": "Message type identifier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "level",
+          "message",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "id": "sse_user_notification",
+    "category": "sse",
+    "description": "Test fixture for userNotification message",
+    "pending": "The case describes one message of an AsyncAPI channel, not an exchange that a suite could run.",
+    "channel": {
+      "channel": "/notifications",
+      "examples": [
+        {
+          "body": "You have received a new direct message",
+          "priority": "high",
+          "timestamp": "2024-01-15T10:30:00Z",
+          "title": "New message from John",
+          "type": "user_notification",
+          "userId": "user_12345"
+        }
+      ],
+      "name": "userNotification",
+      "operations": [
+        {
+          "action": "send",
+          "name": "streamNotifications",
+          "replies": []
+        }
+      ],
+      "protocol": "sse",
+      "schema": {
+        "properties": {
+          "body": {
+            "description": "Notification body text",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "priority": {
+            "default": "normal",
+            "description": "Notification priority",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ],
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "ISO 8601 timestamp",
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "description": "Notification title",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "const": "user_notification",
+            "description": "Message type identifier",
+            "type": "string"
+          },
+          "userId": {
+            "description": "Target user ID",
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "userId",
+          "title",
+          "body",
+          "timestamp"
+        ],
+        "type": "object"
+      }
+    }
+  }
+]

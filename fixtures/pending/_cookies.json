@@ -1,0 +1,754 @@
+[
+  {
+    "id": "cookies_24_cookie_samesite_strict",
+    "category": "cookies",
+    "description": "Cookie with SameSite=Strict attribute should be validated",
+    "pending": "fixtures/cookies.json has the active version, `24_cookie_samesite_strict`, which lacks or contradicts what this case states in: request.cookie_attributes.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
+    "http": {
+      "handler": {
+        "route": "/secure",
+        "method": "GET",
+        "parameters": {
+          "cookies": {
+            "session_id": {
+              "type": "string",
+              "required": true,
+              "samesite": "Strict"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/secure",
+        "cookies": {
+          "session_id": "abc123xyz789"
+        },
+        "cookie_attributes": {
+          "session_id": {
+            "SameSite": "Strict"
+          }
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "session_id": "abc123xyz789"
+        }
+      }
+    },
+    "tags": [
+      "cookies",
+      "samesite",
+      "strict",
+      "security",
+      "validation",
+      "success"
+    ]
+  },
+  {
+    "id": "cookies_25_cookie_samesite_lax",
+    "category": "cookies",
+    "description": "Cookie with SameSite=Lax attribute should be validated",
+    "pending": "fixtures/cookies.json has the active version, `25_cookie_samesite_lax`, which lacks or contradicts what this case states in: request.cookie_attributes.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
+    "http": {
+      "handler": {
+        "route": "/data",
+        "method": "GET",
+        "parameters": {
+          "cookies": {
+            "tracking": {
+              "type": "string",
+              "required": true,
+              "samesite": "Lax"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/data",
+        "cookies": {
+          "tracking": "track123"
+        },
+        "cookie_attributes": {
+          "tracking": {
+            "SameSite": "Lax"
+          }
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "tracking": "track123"
+        }
+      }
+    },
+    "tags": [
+      "cookies",
+      "samesite",
+      "lax",
+      "security",
+      "validation",
+      "success"
+    ]
+  },
+  {
+    "id": "cookies_26_cookie_secure_flag",
+    "category": "cookies",
+    "description": "Cookie with Secure flag should be validated for HTTPS",
+    "pending": "fixtures/cookies.json has the active version, `26_cookie_secure_flag`, which lacks or contradicts what this case states in: request.cookie_attributes.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
+    "http": {
+      "handler": {
+        "route": "/secure",
+        "method": "GET",
+        "parameters": {
+          "cookies": {
+            "auth_token": {
+              "type": "string",
+              "required": true,
+              "secure": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/secure",
+        "cookies": {
+          "auth_token": "secure_token_xyz"
+        },
+        "cookie_attributes": {
+          "auth_token": {
+            "Secure": true
+          }
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "auth_token": "secure_token_xyz"
+        }
+      }
+    },
+    "tags": [
+      "cookies",
+      "secure",
+      "security",
+      "validation",
+      "success"
+    ]
+  },
+  {
+    "id": "cookies_27_cookie_httponly_flag",
+    "category": "cookies",
+    "description": "Cookie with HttpOnly flag should prevent JavaScript access",
+    "pending": "fixtures/cookies.json has the active version, `27_cookie_httponly_flag`, which lacks or contradicts what this case states in: request.cookie_attributes.",
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
+    "http": {
+      "handler": {
+        "route": "/secure",
+        "method": "GET",
+        "parameters": {
+          "cookies": {
+            "session": {
+              "type": "string",
+              "required": true,
+              "httponly": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/secure",
+        "cookies": {
+          "session": "session_abc123"
+        },
+        "cookie_attributes": {
+          "session": {
+            "HttpOnly": true
+          }
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "session": "session_abc123"
+        }
+      }
+    },
+    "tags": [
+      "cookies",
+      "httponly",
+      "security",
+      "xss_protection",
+      "validation",
+      "success"
+    ]
+  },
+  {
+    "id": "cookies_apikey_cookie_authentication_missing",
+    "category": "cookies",
+    "description": "Tests APIKeyCookie authentication returns 403 when cookie missing",
+    "pending": "fixtures/cookies.json has the active version, `apikey_cookie_authentication_missing`, which lacks or contradicts what this case states in: handler.security.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/users/me/auth",
+        "method": "GET",
+        "parameters": {
+          "cookies": {
+            "key": {
+              "type": "string",
+              "required": true
+            }
+          }
+        },
+        "security": {
+          "type": "apiKey",
+          "in": "cookie",
+          "name": "key"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/users/me/auth"
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "missing",
+              "loc": [
+                "cookie",
+                "key"
+              ],
+              "msg": "Field required",
+              "input": null
+            }
+          ]
+        }
+      }
+    },
+    "notes": "Missing required API key cookie returns 403 Forbidden"
+  },
+  {
+    "id": "cookies_response_cookie_with_domain_attribute",
+    "category": "cookies",
+    "description": "Tests setting cookie with specific domain",
+    "pending": "fixtures/cookies.json has the active version, `response_cookie_with_domain_attribute`, which lacks or contradicts what this case states in: expected_response.cookies.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with domain"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookies/set-with-domain",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/cookies/set-with-domain",
+        "body": {
+          "value": "domain_test"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Cookie set with domain"
+        },
+        "cookies": {
+          "session": {
+            "value": "domain_test",
+            "domain": ".example.com"
+          }
+        }
+      }
+    },
+    "notes": "Cookie with domain attribute restricts to .example.com"
+  },
+  {
+    "id": "cookies_response_cookie_with_path_attribute",
+    "category": "cookies",
+    "description": "Tests setting cookie with specific path",
+    "pending": "fixtures/cookies.json has the active version, `response_cookie_with_path_attribute`, which lacks or contradicts what this case states in: expected_response.cookies.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with path"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookies/set-with-path",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/cookies/set-with-path",
+        "body": {
+          "value": "path_test"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Cookie set with path"
+        },
+        "cookies": {
+          "session": {
+            "value": "path_test",
+            "path": "/api"
+          }
+        }
+      }
+    },
+    "notes": "Cookie with path attribute restricts to /api"
+  },
+  {
+    "id": "cookies_response_cookie_with_samesite_lax",
+    "category": "cookies",
+    "description": "Tests setting cookie with SameSite lax attribute",
+    "pending": "fixtures/cookies.json has the active version, `response_cookie_with_samesite_lax`, which lacks or contradicts what this case states in: expected_response.cookies.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with SameSite=Lax"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookies/samesite-lax",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/cookies/samesite-lax",
+        "body": {
+          "value": "lax_cookie"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Cookie set with SameSite=Lax"
+        },
+        "cookies": {
+          "session": {
+            "value": "lax_cookie",
+            "samesite": "lax"
+          }
+        }
+      }
+    },
+    "notes": "SameSite=Lax allows cookie in top-level navigation"
+  },
+  {
+    "id": "cookies_response_cookie_with_samesite_none",
+    "category": "cookies",
+    "description": "Tests setting cookie with SameSite none (requires Secure)",
+    "pending": "fixtures/cookies.json has the active version, `response_cookie_with_samesite_none`, which lacks or contradicts what this case states in: expected_response.cookies.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with SameSite=None"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookies/samesite-none",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/cookies/samesite-none",
+        "body": {
+          "value": "none_cookie"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Cookie set with SameSite=None"
+        },
+        "cookies": {
+          "tracking": {
+            "value": "none_cookie",
+            "samesite": "none",
+            "secure": true
+          }
+        }
+      }
+    },
+    "notes": "SameSite=None allows cross-site, requires Secure flag"
+  },
+  {
+    "id": "cookies_response_cookie_with_samesite_strict",
+    "category": "cookies",
+    "description": "Tests setting cookie with SameSite strict attribute",
+    "pending": "fixtures/cookies.json has the active version, `response_cookie_with_samesite_strict`, which lacks or contradicts what this case states in: expected_response.cookies.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with SameSite=Strict"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookies/samesite-strict",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/cookies/samesite-strict",
+        "body": {
+          "value": "strict_cookie"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Cookie set with SameSite=Strict"
+        },
+        "cookies": {
+          "secure_session": {
+            "value": "strict_cookie",
+            "samesite": "strict",
+            "secure": true
+          }
+        }
+      }
+    },
+    "notes": "SameSite=Strict prevents cookie in cross-site requests"
+  },
+  {
+    "id": "cookies_response_delete_cookie",
+    "category": "cookies",
+    "description": "Tests deleting a cookie by setting max_age to 0",
+    "pending": "fixtures/cookies.json has the active version, `response_delete_cookie`, which lacks or contradicts what this case states in: expected_response.cookies.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie deleted"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookies/delete",
+        "method": "POST",
+        "parameters": {
+          "cookies": {
+            "session": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/cookies/delete",
+        "cookies": {
+          "session": "old_session_123"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Cookie deleted"
+        },
+        "cookies": {
+          "session": {
+            "value": "",
+            "max_age": 0
+          }
+        }
+      }
+    },
+    "notes": "Delete cookie by setting value to empty and max_age to 0"
+  },
+  {
+    "id": "cookies_response_multiple_cookies",
+    "category": "cookies",
+    "description": "Tests setting multiple cookies in single response",
+    "pending": "fixtures/cookies.json has the active version, `response_multiple_cookies`, which lacks or contradicts what this case states in: expected_response.cookies.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Multiple cookies set"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookies/multiple",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "user": {
+              "type": "string"
+            },
+            "session": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "user",
+            "session"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/cookies/multiple",
+        "body": {
+          "user": "john",
+          "session": "session123"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Multiple cookies set"
+        },
+        "cookies": {
+          "user": {
+            "value": "john",
+            "max_age": 3600
+          },
+          "session": {
+            "value": "session123",
+            "max_age": 7200,
+            "httponly": true
+          }
+        }
+      }
+    },
+    "notes": "Multiple Set-Cookie headers in single response"
+  },
+  {
+    "id": "cookies_response_session_cookie_no_max_age",
+    "category": "cookies",
+    "description": "Tests setting session cookie without max_age (expires with browser)",
+    "pending": "fixtures/cookies.json has the active version, `response_session_cookie_no_max_age`, which lacks or contradicts what this case states in: expected_response.cookies.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Session cookie set"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookies/session",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/cookies/session",
+        "body": {
+          "value": "session_abc123"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Session cookie set"
+        },
+        "cookies": {
+          "session": {
+            "value": "session_abc123"
+          }
+        }
+      }
+    },
+    "notes": "Session cookie without max_age expires when browser closes"
+  },
+  {
+    "id": "cookies_response_set_cookie_basic",
+    "category": "cookies",
+    "description": "Tests setting a cookie in the response",
+    "pending": "fixtures/cookies.json has the active version, `response_set_cookie_basic`, which lacks or contradicts what this case states in: expected_response.cookies.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Come to the dark side, we have cookies"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookie/",
+        "method": "POST"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/cookie/"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Come to the dark side, we have cookies"
+        },
+        "cookies": {
+          "fakesession": {
+            "value": "fake-cookie-session-value"
+          }
+        }
+      }
+    },
+    "notes": "Response sets a cookie using set_cookie()"
+  },
+  {
+    "id": "response_cookie_with_attributes",
+    "category": "cookies",
+    "description": "Tests setting a cookie with max_age, secure, httponly, and samesite attributes",
+    "pending": "The case comes from testing_data/, which no generator read. No suite has run it yet. Its handler block was derived from the request.",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/cookie/set",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/cookie/set"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Cookie set"
+        },
+        "cookies": {
+          "mycookie": {
+            "value": "myvalue",
+            "max_age": 3600,
+            "path": "/",
+            "domain": "example.com",
+            "secure": true,
+            "httponly": true,
+            "samesite": "strict"
+          }
+        }
+      }
+    },
+    "notes": "Cookie can be set with all standard attributes"
+  }
+]
