@@ -9,6 +9,8 @@
  * The low-level service `App`, which registers raw handlers, is `require('@spikard/node/service').App`.
  */
 
+const { HttpError, problemEnvelope } = require("./http-error.cjs");
+
 // Read the low-level primitives from their source modules, not from `entry.cjs`, which exports the
 // `App` below. They load lazily, and `service.cjs` before `index.js`, to avoid load-time cycles.
 let _cachedBindings = null;
@@ -372,6 +374,16 @@ const internalErrorProblem = (error) => {
   return problem(500, "internal-server-error", "Internal Server Error", {
     detail: "The server failed to process the request",
   });
+};
+
+/** The response for what a handler threw: the problem of an `HttpError`, otherwise a fixed 500. */
+const errorProblem = (error) => {
+  if (!(error instanceof HttpError)) return internalErrorProblem(error);
+  try {
+    return problemEnvelope(error);
+  } catch (serializationError) {
+    return internalErrorProblem(serializationError);
+  }
 };
 
 /** Map a handler's return value onto the wire form of `spikard::Response`. */
@@ -934,9 +946,9 @@ class App {
         const envelope = isPromiseLike(parsed)
           ? parsed.then((outcome) => dispatch(request, outcome))
           : dispatch(request, parsed);
-        return isPromiseLike(envelope) ? envelope.then(undefined, internalErrorProblem) : envelope;
+        return isPromiseLike(envelope) ? envelope.then(undefined, errorProblem) : envelope;
       } catch (error) {
-        return internalErrorProblem(error);
+        return errorProblem(error);
       }
     });
     return this;

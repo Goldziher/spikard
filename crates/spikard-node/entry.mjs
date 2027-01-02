@@ -4,6 +4,7 @@ import entry from "./entry.cjs";
 
 export const App = entry.App;
 export const TestClient = entry.TestClient;
+export const HttpError = entry.HttpError;
 export const ProblemCode = entry.ProblemCode;
 export const problemCodeDetails = entry.problemCodeDetails;
 export const FrameOptions = entry.FrameOptions;
