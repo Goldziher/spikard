@@ -31,23 +31,33 @@ internal static unsafe partial class NativeMethods
     [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int spikard_app_register_route(
         ulong owner,
-        delegate* unmanaged[Cdecl]<nint, byte*, byte*> callback,
-        delegate* unmanaged[Cdecl]<byte*, void> responseFree,
+        ulong builder,
+        delegate* unmanaged[Cdecl]<nint, NativeRequestView*, ulong, void> callback,
         nint context,
-        delegate* unmanaged[Cdecl]<nint, void> contextFree,
-        ulong builder);
+        delegate* unmanaged[Cdecl]<nint, void> contextFree);
 
 {% for route in routes %}
     [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int spikard_app_{{ route.name }}(
         ulong owner,
-        delegate* unmanaged[Cdecl]<nint, byte*, byte*> callback,
-        delegate* unmanaged[Cdecl]<byte*, void> responseFree,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        delegate* unmanaged[Cdecl]<nint, NativeRequestView*, ulong, void> callback,
         nint context,
-        delegate* unmanaged[Cdecl]<nint, void> contextFree,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+        delegate* unmanaged[Cdecl]<nint, void> contextFree);
 
 {% endfor %}
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_respond(ulong token, NativeResponseView* response);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_respond_error(ulong token, NativeSlice typeName, NativeSlice message);
+
+    [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int spikard_request_on_cancel(
+        ulong token,
+        delegate* unmanaged[Cdecl]<nint, void> callback,
+        nint context);
+
     [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern ulong spikard_app_start(ulong owner);
 
@@ -62,4 +72,52 @@ internal static unsafe partial class NativeMethods
 
     [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void spikard_server_free(ulong server);
+}
+
+/// <summary><c>SPIKARDSlice</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeSlice
+{
+    internal byte* Data;
+    internal nuint Length;
+}
+
+/// <summary><c>SPIKARDHeader</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeHeader
+{
+    internal NativeSlice Name;
+    internal NativeSlice Value;
+}
+
+/// <summary><c>SPIKARDRequestView</c>. The library owns it until the token is answered.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeRequestView
+{
+    internal nuint StructSize;
+    internal NativeSlice Method;
+    internal NativeSlice Path;
+    internal NativeSlice Query;
+    internal NativeSlice Route;
+    internal NativeHeader* Headers;
+    internal nuint HeadersLength;
+    internal NativeHeader* PathParams;
+    internal nuint PathParamsLength;
+    internal NativeSlice ValidatedParamsJson;
+    internal NativeSlice Body;
+    internal NativeSlice RequestId;
+    internal NativeSlice BodyJson;
+    internal NativeSlice ClaimsJson;
+}
+
+/// <summary><c>SPIKARDResponseView</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeResponseView
+{
+    internal nuint StructSize;
+    internal int Status;
+    internal int BodyKind;
+    internal NativeHeader* Headers;
+    internal nuint HeadersLength;
+    internal NativeSlice Body;
 }

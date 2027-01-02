@@ -434,9 +434,9 @@ fn is_used(declaration: &str, pointees: &BTreeSet<String>) -> Result<bool> {
 mod tests {
     use super::{
         BUILD, CBINDGEN, ERROR_CODES, LAST_BUILTIN_CODE, LIB, LOCAL_LINTS, MANIFEST, NEUTRAL_RUNTIME_COMMENT,
-        RUNTIME_COMMENT, RUNTIME_CONSTANT, SERVER_CODES, UNCHECKED_UNSAFE, add_server_codes, assign_error_codes,
-        check_unsafe_code, drop_unused_declarations, hide_consuming_entrypoints, neutralize_runtime_comment,
-        pointee_types, render_service, require_error_codes, use_workspace_lints,
+        RUNTIME_COMMENT, RUNTIME_CONSTANT, SERVER_CODES, SERVICE_TEMPLATE, UNCHECKED_UNSAFE, add_server_codes,
+        assign_error_codes, check_unsafe_code, drop_unused_declarations, hide_consuming_entrypoints,
+        neutralize_runtime_comment, pointee_types, render_service, require_error_codes, use_workspace_lints,
     };
     use crate::emit::service_api::crate_config;
     use alef::cli::registry::try_get_backend;
@@ -614,10 +614,11 @@ mod tests {
     fn every_registration_takes_the_context_destructor_after_the_context() {
         let service = render_service(&service_surface()).unwrap();
         let exports = exports(&service);
-        assert_eq!(exports.len(), 11, "{exports:#?}");
+        assert_eq!(exports.len(), 16, "{exports:#?}");
         let registrations: Vec<_> = exports
             .iter()
-            .filter(|signature| signature.contains("callback:"))
+            // ~keep `spikard_request_on_cancel` takes a callback too, but it registers no handler.
+            .filter(|signature| signature.contains("fn spikard_app_") && signature.contains("callback:"))
             .collect();
         assert_eq!(registrations.len(), 2);
         for signature in registrations {
@@ -636,9 +637,11 @@ mod tests {
     fn an_export_is_unsafe_exactly_when_it_takes_a_pointer() {
         let service = render_service(&service_surface()).unwrap();
         for signature in exports(&service) {
+            // ~keep A function that only returns a pointer is safe to call.
+            let params = signature.split(") ->").next().unwrap_or(signature);
             assert_eq!(
                 signature.starts_with("pub unsafe extern"),
-                signature.contains("*mut ") || signature.contains("*const "),
+                ["*mut ", "*const ", ": Slice"].iter().any(|kind| params.contains(kind)),
                 "{signature}"
             );
         }
@@ -675,7 +678,11 @@ mod tests {
             assert!(value.trim_end_matches([';', ',']).parse::<i64>().is_err(), "{line:?}");
         }
         assert!(!service.contains("set_last_error(1") && !service.contains("set_last_error(2"));
-        for line in service.lines().filter(|line| line.starts_with("const ")) {
+        // ~keep The `BODY_` constants are the kinds of a response body and not codes.
+        let constants = service
+            .lines()
+            .filter(|line| line.starts_with("const ") && !line.starts_with("const BODY_"));
+        for line in constants {
             let numeric_code = line.contains(": i32 = ")
                 && line
                     .trim_end_matches(';')
@@ -785,6 +792,13 @@ mod tests {
                 .starts_with("no error code for spikard::AppError::New(..);")
         );
         assert!(require_error_codes(&[]).is_err());
+    }
+
+    #[test]
+    fn the_manifest_gets_the_http_dependency_of_the_service() {
+        let config = crate_config(ALEF_TOML, "spikard").unwrap();
+        assert!(config.extra_deps_for_language(Language::Ffi).contains_key("http"));
+        assert!(SERVICE_TEMPLATE.contains("http::"));
     }
 
     #[test]

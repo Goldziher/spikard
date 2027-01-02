@@ -325,6 +325,7 @@ extern \"C\" fn spikard_server_free(server: AlefHandle) {
     fn layout_of_rust_type(rust_type: &str) -> &'static str {
         match rust_type.trim() {
             "AlefHandle" | "u64" | "i64" | "usize" => "JAVA_LONG",
+            "Slice" => "SLICE",
             "i32" => "JAVA_INT",
             pointer
                 if ["*mut ", "*const ", "extern \"C\" fn(", "Option<unsafe extern \"C\" fn("]
@@ -358,26 +359,17 @@ extern \"C\" fn spikard_server_free(server: AlefHandle) {
             .replace("( ", "(")
     }
 
+    /// The descriptor that the verb registrations share, with its closing parenthesis.
+    fn registration(class: &str) -> String {
+        compact(class)
+            .split_once("REGISTRATION = ")
+            .and_then(|(_, value)| value.split_once(';'))
+            .map_or_else(String::new, |(value, _)| value.to_owned())
+    }
+
     /// The name and the layouts of each function that the class links, the layout of the result first.
     fn linked_functions(class: &str) -> Vec<(String, Vec<String>)> {
-        let mut class = compact(class);
-        for (shorthand, constant) in [
-            ("REGISTRATION", "REGISTRATION = "),
-            (
-                "LINKER.downcallHandle(FREE_STRING_ADDRESS",
-                "FREE_STRING_ADDRESS = find(",
-            ),
-        ] {
-            let Some((_, value)) = class.split_once(constant) else {
-                continue;
-            };
-            let (value, _) = value.split_once(';').unwrap();
-            class = if shorthand == "REGISTRATION" {
-                class.replace("\", REGISTRATION)", &format!("\", {value})"))
-            } else {
-                class.replace(shorthand, &format!("link({}", value.trim_end_matches(')')))
-            };
-        }
+        let class = compact(class).replace("\", REGISTRATION)", &format!("\", {}", registration(class)));
         class
             .split("link(\"")
             .skip(1)
@@ -474,10 +466,10 @@ extern \"C\" fn spikard_server_free(server: AlefHandle) {
             assert!(!source.contains("\"malloc\""), "{name}");
             assert!(!source.contains("\"free\""), "{name}");
             let linker_calls = source.matches("downcallHandle(").count();
-            // `AppLib.link`, and the field that also needs the address of the function. ~keep
-            assert_eq!(linker_calls, if name == "AppLib" { 2 } else { 0 }, "{name}");
+            // `AppLib.link`. ~keep
+            assert_eq!(linker_calls, usize::from(name == "AppLib"), "{name}");
         }
-        assert_eq!(count_links(APP_LIB), (19, 19, 19));
+        assert_eq!(count_links(APP_LIB), (22, 22, 22));
         assert_eq!(count_links(SERVER_LIB), (4, 4, 4));
     }
 
@@ -490,12 +482,10 @@ extern \"C\" fn spikard_server_free(server: AlefHandle) {
             .iter()
             .filter(|field| {
                 let (_, value) = field.split_once(" = ").unwrap();
-                ["link(\"", "AppLib.link(\"", "LINKER.downcallHandle(FREE_STRING_ADDRESS"]
-                    .iter()
-                    .any(|call| value.starts_with(call))
+                ["link(\"", "AppLib.link(\""].iter().any(|call| value.starts_with(call))
             })
             .count();
-        let calls = source.matches("link(\"").count() + source.matches("downcallHandle(FREE_STRING_ADDRESS").count();
+        let calls = source.matches("link(\"").count();
         (fields.len(), linked, calls)
     }
 

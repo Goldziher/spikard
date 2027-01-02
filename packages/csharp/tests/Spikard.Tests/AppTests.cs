@@ -131,14 +131,39 @@ public sealed class AppTests
     }
 
     [Fact]
-    public async Task ARouteOfABuilderHasNoRouteTemplate()
+    public async Task ARouteOfABuilderHasItsRouteTemplate()
     {
         await using var app = NewApp();
         using var builder = new RouteBuilder(Method.Get, "/users/{id}");
-        app.Route(builder, request => Json(request.Route is null));
+        app.Route(builder, request => Json(request.Route));
         using var client = await StartAsync(app);
 
-        Assert.Equal("true", await client.GetStringAsync("/users/7"));
+        Assert.Equal("/users/{id}", await client.GetStringAsync("/users/7"));
+    }
+
+    [Fact]
+    public async Task TheTokenOfAHandlerIsCancelledWhenTheClientDisconnects()
+    {
+        var limit = TimeSpan.FromSeconds(10);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var app = NewApp();
+        app.Get("/wait", async (_, cancellationToken) =>
+        {
+            using var registration = cancellationToken.Register(() => cancelled.TrySetResult());
+            started.TrySetResult();
+            await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken);
+            return new Response();
+        });
+        using var client = await StartAsync(app);
+        using var disconnect = new CancellationTokenSource();
+
+        var request = client.GetAsync("/wait", disconnect.Token);
+        await started.Task.WaitAsync(limit);
+        await disconnect.CancelAsync();
+
+        await cancelled.Task.WaitAsync(limit);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
     }
 
     [Theory]
@@ -160,6 +185,23 @@ public sealed class AppTests
             return;
         }
         await ReadProblemAsync(response, status);
+    }
+
+    [Fact]
+    public async Task ReadBodyReadsDeeplyNestedJsonWithoutAContentType()
+    {
+        await using var app = NewApp();
+        app.Post("/items", request =>
+        {
+            request.ReadBody<JsonElement>(new JsonSerializerOptions { MaxDepth = 256 });
+            return Json("ok");
+        });
+        using var client = await StartAsync(app);
+
+        var body = new string('[', 200) + new string(']', 200);
+        using var content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+        using var response = await client.PostAsync("/items", content);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -186,7 +228,13 @@ public sealed class AppTests
         { "cancelled task", (_, _) => Task.FromCanceled<Response>(new CancellationToken(canceled: true)) },
         { "null response", (_, _) => Task.FromResult<Response>(null!) },
         { "invalid status", (_, _) => Task.FromResult(new Response { StatusCode = 99 }) },
+        { "null message", (_, _) => throw new NullMessageException() },
     };
+
+    private sealed class NullMessageException : Exception
+    {
+        public override string Message => null!;
+    }
 
     [Theory]
     [MemberData(nameof(FailingHandlers))]

@@ -7,9 +7,14 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
+import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.StructLayout;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -23,9 +28,25 @@ final class AppLib {
     private static final Linker LINKER = Linker.nativeLinker();
     private static final SymbolLookup LOOKUP = nativeLookup();
 
-    /** The parameters are the app, the callback, response_free, the context, context_free and the path. */
+    /** The kinds of a response body in the C ABI. */
+    static final int NO_BODY = 0;
+
+    static final int JSON_BODY = 1;
+    static final int TEXT_BODY = 3;
+
+    /** {@code SPIKARDSlice}. */
+    private static final StructLayout SLICE = MemoryLayout.structLayout(ADDRESS, JAVA_LONG);
+
+    /** {@code SPIKARDHeader}: the name and the value, each a slice. */
+    private static final StructLayout HEADER = MemoryLayout.structLayout(SLICE, SLICE);
+
+    /** {@code SPIKARDResponseView}. */
+    private static final StructLayout RESPONSE =
+            MemoryLayout.structLayout(JAVA_LONG, JAVA_INT, JAVA_INT, ADDRESS, JAVA_LONG, SLICE);
+
+    /** The parameters are the app, the path, the callback, the context and context_free. */
     private static final FunctionDescriptor REGISTRATION =
-            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
 
     static final MethodHandle GET = link("spikard_app_get", REGISTRATION);
     static final MethodHandle POST = link("spikard_app_post", REGISTRATION);
@@ -39,7 +60,7 @@ final class AppLib {
 
     private static final MethodHandle REGISTER_ROUTE = link(
             "spikard_app_register_route",
-            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG));
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS));
     private static final MethodHandle NEW = link("spikard_app_new", FunctionDescriptor.of(JAVA_LONG));
     private static final MethodHandle FREE = link("spikard_app_free", FunctionDescriptor.ofVoid(JAVA_LONG));
     private static final MethodHandle CONFIG =
@@ -51,15 +72,16 @@ final class AppLib {
             link("spikard_server_config_free", FunctionDescriptor.ofVoid(JAVA_LONG));
     private static final MethodHandle LAST_ERROR_CONTEXT =
             link("spikard_last_error_context", FunctionDescriptor.of(ADDRESS));
-    // The function only copies the bytes, so the JVM may lend it the array itself.
-    private static final MethodHandle ALLOC_STRING = link(
-            "spikard_alloc_string",
-            FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_LONG),
-            Linker.Option.critical(true));
-
-    private static final MemorySegment FREE_STRING_ADDRESS = find("spikard_free_string");
+    private static final MethodHandle RESPOND =
+            link("spikard_respond", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS));
+    private static final MethodHandle RESPOND_ERROR =
+            link("spikard_respond_error", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, SLICE, SLICE));
+    private static final MethodHandle ON_CANCEL =
+            link("spikard_request_on_cancel", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, ADDRESS));
+    private static final MethodHandle REQUEST_JSON =
+            link("spikard_request_json", FunctionDescriptor.of(ADDRESS, JAVA_LONG));
     private static final MethodHandle FREE_STRING =
-            LINKER.downcallHandle(FREE_STRING_ADDRESS, FunctionDescriptor.ofVoid(ADDRESS));
+            link("spikard_free_string", FunctionDescriptor.ofVoid(ADDRESS));
 
     private AppLib() {}
 
@@ -147,20 +169,15 @@ final class AppLib {
         return call(() -> {
             try (Arena arena = Arena.ofConfined()) {
                 return (int) function.invokeExact(
-                        app,
-                        Handlers.CALLBACK,
-                        FREE_STRING_ADDRESS,
-                        context,
-                        Handlers.RELEASE,
-                        arena.allocateFrom(path));
+                        app, arena.allocateFrom(path), Handlers.CALLBACK, context, Handlers.RELEASE);
             }
         });
     }
 
     /** Registers a handler. The server releases {@code context} also when the registration fails. */
     static int registerRoute(final long app, final MemorySegment context, final long builder) {
-        return call(() -> (int) REGISTER_ROUTE.invokeExact(
-                app, Handlers.CALLBACK, FREE_STRING_ADDRESS, context, Handlers.RELEASE, builder));
+        return call(() ->
+                (int) REGISTER_ROUTE.invokeExact(app, builder, Handlers.CALLBACK, context, Handlers.RELEASE));
     }
 
     /** Serves until the server ends. The call uses up {@code app}. */
@@ -171,21 +188,74 @@ final class AppLib {
         }
     }
 
-    /**
-     * Copies UTF-8 text into a native string.
-     *
-     * @return the string, which {@code spikard_free_string} frees, or a null pointer if {@code utf8}
-     *     contains a NUL byte
-     */
-    static MemorySegment allocString(final byte[] utf8) {
-        return call(() -> (MemorySegment) ALLOC_STRING.invokeExact(MemorySegment.ofArray(utf8), (long) utf8.length));
+    /** Returns the whole request of {@code token} as JSON. */
+    static String requestJson(final long token) {
+        MemorySegment json = call(() -> (MemorySegment) REQUEST_JSON.invokeExact(token));
+        if (json.address() == 0) {
+            throw failure("read the request");
+        }
+        try {
+            return text(json);
+        } finally {
+            call(() -> {
+                FREE_STRING.invokeExact(json);
+                return null;
+            });
+        }
     }
 
-    static void freeString(final MemorySegment string) {
-        call(() -> {
-            FREE_STRING.invokeExact(string);
-            return null;
-        });
+    /** Calls {@code callback} with the token if the request is cancelled before it is answered. */
+    static void onCancel(final long token, final MemorySegment callback) {
+        // The token can be answered already, which leaves nothing to cancel.
+        call(() -> (int) ON_CANCEL.invokeExact(token, callback, MemorySegment.ofAddress(token)));
+    }
+
+    /** Answers the request of {@code token}. */
+    static void respond(
+            final long token,
+            final int status,
+            final List<Map.Entry<String, String>> headers,
+            final int bodyKind,
+            final byte[] body) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment pairs = headers.isEmpty() ? MemorySegment.NULL : arena.allocate(HEADER, headers.size());
+            for (int i = 0; i < headers.size(); i++) {
+                long offset = i * HEADER.byteSize();
+                slice(pairs, offset, arena, headers.get(i).getKey().getBytes(StandardCharsets.UTF_8));
+                slice(pairs, offset + SLICE.byteSize(), arena, headers.get(i).getValue().getBytes(StandardCharsets.UTF_8));
+            }
+            MemorySegment view = arena.allocate(RESPONSE);
+            view.set(JAVA_LONG, 0, RESPONSE.byteSize());
+            view.set(JAVA_INT, 8, status);
+            view.set(JAVA_INT, 12, bodyKind);
+            view.set(ADDRESS, 16, pairs);
+            view.set(JAVA_LONG, 24, headers.size());
+            slice(view, 32, arena, body);
+            if (call(() -> (int) RESPOND.invokeExact(token, view)) != 0) {
+                throw failure("send the response");
+            }
+        }
+    }
+
+    /** Answers 500. The server logs the type and the message and does not send them. */
+    static void respondError(final long token, final String type, final String message) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment typeName = arena.allocate(SLICE);
+            MemorySegment text = arena.allocate(SLICE);
+            slice(typeName, 0, arena, type.getBytes(StandardCharsets.UTF_8));
+            slice(text, 0, arena, message.getBytes(StandardCharsets.UTF_8));
+            // A token that was answered before refuses this, which leaves nothing to do.
+            call(() -> (int) RESPOND_ERROR.invokeExact(token, typeName, text));
+        }
+    }
+
+    /** Writes a slice that lends {@code bytes}, copied into {@code arena}, at {@code offset}. */
+    private static void slice(final MemorySegment target, final long offset, final Arena arena, final byte[] bytes) {
+        MemorySegment data = bytes.length == 0
+                ? MemorySegment.NULL
+                : arena.allocate(bytes.length).copyFrom(MemorySegment.ofArray(bytes));
+        target.set(ADDRESS, offset, data);
+        target.set(JAVA_LONG, offset + ADDRESS.byteSize(), bytes.length);
     }
 
     /** Reads a native string. A pointer that crosses the boundary has no size, so it gets one here. */

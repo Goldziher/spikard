@@ -8,12 +8,12 @@
 //!
 //! The templates rely on this contract of the C ABI:
 //!
-//! - `spikard_app_register_route(owner, callback, response_free, context, context_free, builder)` and
-//!   `spikard_app_<verb>(owner, callback, response_free, context, context_free, path)` register a route.
-//!   The library calls `context_free(context)` once for each of these calls, also for one that fails.
-//! - `callback(context, request)` answers one request on a thread that may block. The request is the JSON
-//!   form of `RequestData`, and the result is a `Response` as JSON, or null for a 500. The library hands
-//!   the result to `response_free`. It reports no cancellation.
+//! - `spikard_app_register_route(owner, builder, callback, context, context_free)` and
+//!   `spikard_app_<verb>(owner, path, callback, context, context_free)` register a route. The library calls
+//!   `context_free(context)` once for each of these calls, also for one that fails.
+//! - `callback(context, const SPIKARDRequestView *, token)` starts one request and must not block. The view
+//!   stays valid until the token is answered, by `spikard_respond` or `spikard_respond_error`, from any
+//!   thread. `spikard_request_on_cancel(token, callback, context)` reports a cancelled request.
 //! - `spikard_app_start(owner)` binds the address and returns a server handle, or 0 with the last error
 //!   set. It uses up `owner`, also when it fails.
 //! - `spikard_server_wait(server, timeout_ms)` blocks until the server has ended; `UINT64_MAX` has no
@@ -214,18 +214,16 @@ mod tests {
     }
 
     #[test]
-    fn a_registration_passes_the_json_callbacks_before_the_route() {
+    fn a_registration_passes_the_route_before_the_callbacks() {
         let native = rendered("AppNativeMethods.cs");
-        let callbacks = "        ulong owner,\n\
-                         \x20       delegate* unmanaged[Cdecl]<nint, byte*, byte*> callback,\n\
-                         \x20       delegate* unmanaged[Cdecl]<byte*, void> responseFree,\n\
+        let callbacks = "        delegate* unmanaged[Cdecl]<nint, NativeRequestView*, ulong, void> callback,\n\
                          \x20       nint context,\n\
-                         \x20       delegate* unmanaged[Cdecl]<nint, void> contextFree,\n";
-        for (name, last) in [
+                         \x20       delegate* unmanaged[Cdecl]<nint, void> contextFree);";
+        for (name, route) in [
             ("register_route", "ulong builder"),
             ("get", "[MarshalAs(UnmanagedType.LPUTF8Str)] string path"),
         ] {
-            let declaration = format!(" spikard_app_{name}(\n{callbacks}        {last});");
+            let declaration = format!(" spikard_app_{name}(\n        ulong owner,\n        {route},\n{callbacks}");
             assert!(native.contains(&declaration), "{name}");
         }
     }

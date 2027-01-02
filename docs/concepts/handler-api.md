@@ -92,10 +92,9 @@ and in Elixir the fields of the struct and the options of its functions. The sta
 | Bytes | `Response.bytes(value)` | `Response.bytes(value)` | `Response.bytes(value)` | `Response::bytes($value)` | `Response.bytes(value)` | planned ([#233](https://github.com/Goldziher/spikard/issues/233)) |
 | Stream | `Response.stream(chunks)` | `Response.stream(chunks)` | `Response.stream(chunks)` | none | none | planned ([#233](https://github.com/Goldziher/spikard/issues/233)) |
 
-The C ABI passes the claims of a verified JSON Web Token in the `claims` member of the request JSON, which is null for a
-route without JWT authentication. The `App.Request` of Zig has them as `claims`, and `claimsAs` decodes them. The Go and
-C# requests have `Claims`, but their `App` needs functions that the C ABI does not have yet
-([#253](https://github.com/Goldziher/spikard/issues/253)).
+The C ABI passes the claims of a verified JSON Web Token in the `claims_json` member of the request view, which is empty
+for a route without JWT authentication. The `App.Request` of Zig has them as `claims`, and `claimsAs` decodes them. The Go
+and C# requests have `Claims`.
 
 ## Names today
 

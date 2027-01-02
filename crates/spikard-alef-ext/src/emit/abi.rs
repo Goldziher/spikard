@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 /// Raise it in the same change that removes an export, or changes a signature, a struct layout, an error
 /// code or an ownership rule. A new export or a new error code does not change it. The rule for users is
 /// in `docs/concepts/versioning.md`.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 const LIB: &str = "crates/spikard-ffi/src/lib.rs";
 const BUILD: &str = "crates/spikard-ffi/build.rs";

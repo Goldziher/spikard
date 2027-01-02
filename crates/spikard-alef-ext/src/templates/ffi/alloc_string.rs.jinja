@@ -1,7 +1,6 @@
 /// Copy `len` bytes of text into a string that `spikard_free_string` frees.
 ///
-/// A handler callback can return such a string, with `spikard_free_string` as its `response_free`
-/// function. Returns null and sets the last error if the text contains a NUL byte.
+/// Returns null and sets the last error if the text contains a NUL byte.
 /// # Safety
 /// `data` must point to `len` readable bytes. It may be null if `len` is 0.
 #[unsafe(no_mangle)]
