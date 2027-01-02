@@ -186,6 +186,8 @@ impl Extension for HttpExtension {
     ///
     /// For Elixir, add the server NIFs that `Spikard.Server` uses; see [`emit::rustler::transform`].
     ///
+    /// For Node, pass the raw body of a request outside its JSON value; see [`emit::node_request`].
+    ///
     /// For Node, PHP, Ruby and Elixir, replace the panics in the Rust sources; see [`emit::panics`].
     ///
     /// For the C ABI, compile this extension's service glue, drop unused declarations and add the function
@@ -265,6 +267,7 @@ impl Extension for HttpExtension {
             Language::Python => emit::pyo3::transform(api, files)?,
             Language::Node => {
                 emit::service_api::take_over(api, Language::Node, files)?;
+                emit::node_request::pass_raw_body_apart(api, files)?;
                 emit::napi::add_stream_glue(api, files);
                 emit::panics::remove_from_node(files)?;
             }

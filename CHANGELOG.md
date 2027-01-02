@@ -321,6 +321,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Fixed
 
+- Node: a raw handler receives a request body of 1 MiB or more. The call failed with `Exceeded maximum JSON value count`, and the handler got that error and no request. `raw_body` is still an array of numbers.
 - PHP: a source build through `config.m4` finds the library when `CARGO_TARGET_DIR` or `build.target-dir` is set; it failed before.
 - Rust: `App::route` returns an error when a schema of `RouteBuilder::request_body`, `response_body` or `params` cannot be serialized to JSON. The route was registered with a `null` schema.
 - `spikard generate` no longer names an Elixir function after a `Kernel` function, such as `raise`, which did not compile.

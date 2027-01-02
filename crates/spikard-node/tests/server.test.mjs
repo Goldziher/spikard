@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -84,6 +84,22 @@ test("an asynchronous handler receives the parsed body", async () => {
   const response = await postOrder({ sku: "a-1", quantity: 2 });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { sku: "a-1", quantity: 2, note: "none" });
+});
+
+// napi converts at most 1,000,000 values of one JSON value, and a byte of the body was one.
+test("a raw handler receives a body of more than 1 MiB", async () => {
+  const body = Buffer.alloc(1024 * 1024 + 1, Buffer.from(Array.from({ length: 256 }, (_, byte) => byte)));
+  const response = await fetch(`${url}/raw`, {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body,
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    isArray: true,
+    length: body.length,
+    sha256: createHash("sha256").update(body).digest("hex"),
+  });
 });
 
 test("the core rejects a body that the derived schema excludes", async () => {

@@ -4,11 +4,14 @@
  * `app.config`, and no route has options of its own.
  */
 
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { z } from "zod";
 import { API_KEY, JWT_SECRET } from "./credentials.mjs";
 
-const { App } = createRequire(import.meta.url)("../entry.cjs");
+const require = createRequire(import.meta.url);
+const { App } = require("../entry.cjs");
+const { Method, RouteBuilder } = require("../service.cjs");
 
 const Order = z.object({ sku: z.string(), quantity: z.number().int(), note: z.string().default("none") });
 
@@ -35,13 +38,24 @@ if (serverWide !== undefined) {
   process.exit(0);
 }
 
-app.config({ port: Number(port) });
+// The default limit of a request body is 1 MiB, and `server.test.mjs` sends more to `/raw`.
+app.config({ port: Number(port), maxBodySize: 2 * 1024 * 1024 });
 
 const { jwtAuth, apiKeyAuth } = AUTHENTICATION;
 app.get("/calls", calls);
 app.get("/jwt", { middleware: { jwtAuth } }, protectedHandler);
 app.get("/admin", { middleware: { jwtAuth, authorization: { requiredRoles: ["admin"] } } }, protectedHandler);
 app.get("/api-key", { middleware: { apiKeyAuth } }, protectedHandler);
+
+app.getServiceApp().registerRoute(new RouteBuilder(Method.Post, "/raw"), (_error, { raw_body }) => ({
+  status_code: 200,
+  headers: {},
+  content: {
+    isArray: Array.isArray(raw_body),
+    length: raw_body.length,
+    sha256: createHash("sha256").update(Buffer.from(raw_body)).digest("hex"),
+  },
+}));
 
 app.post("/orders", { body: Order }, async ({ body }) => ({ content: body }));
 

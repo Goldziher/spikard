@@ -1,0 +1,36 @@
+
+/// A request on its way to a handler.
+///
+/// `raw_body` is apart from the other fields, because napi converts at most 1,000,000 values of one
+/// `serde_json::Value`, and each byte of the body is one.
+pub struct HandlerRequest {
+    fields: serde_json::Value,
+    raw_body: Vec<u8>,
+}
+
+impl HandlerRequest {
+    /// Take the bytes of the body out of `request` and serialize the rest.
+    fn new(mut request: spikard::RequestData) -> serde_json::Result<Self> {
+        let raw_body = request.body().to_vec();
+        // This parses the body before it drops the bytes, so `body` keeps its value.
+        request.discard_raw_body();
+        Ok(Self {
+            fields: serde_json::to_value(&request)?,
+            raw_body,
+        })
+    }
+}
+
+impl ToNapiValue for HandlerRequest {
+    unsafe fn to_napi_value(env: napi::sys::napi_env, request: Self) -> Result<napi::sys::napi_value> {
+        // SAFETY: the caller passes a valid `env`.
+        let value = unsafe { serde_json::Value::to_napi_value(env, request.fields)? };
+        if !request.raw_body.is_empty() {
+            // SAFETY: `value` belongs to `env`, and a request serializes to an object.
+            let mut object = unsafe { Object::from_napi_value(env, value)? };
+            // A `Vec` becomes an array of numbers, without the limit of a `serde_json::Value`.
+            object.set("raw_body", request.raw_body)?;
+        }
+        Ok(value)
+    }
+}
