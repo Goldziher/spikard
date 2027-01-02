@@ -37,7 +37,7 @@ pub struct McpConfig {
     pub enabled: bool,
     /// Path of the endpoint (default: "/mcp")
     pub endpoint_path: String,
-    /// Name that the server gives to a client (default: "spikard")
+    /// Name that the server gives to a client (default: the crate name)
     pub server_name: String,
     /// Version that the server gives to a client (default: the version of `spikard-http`)
     pub server_version: String,
