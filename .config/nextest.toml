@@ -21,6 +21,7 @@ package(=spikard-cli) & (
   | test(=openapi_rust_project_fits_together)
   | test(=rust_finds_a_missing_handler)
   | test(=rust_openapi_auth_service_example_validates)
+  | test(=rust_openapi_bodies_of_other_crates_take_their_schema_from_schemars)
   | test(=rust_projects_fit_together)
   | test(=rust_unions_round_trip)
   | test(=test_rust_generated_graphql_validates)
