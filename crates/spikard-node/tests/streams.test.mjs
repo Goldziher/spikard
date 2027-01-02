@@ -221,7 +221,7 @@ test("a path without a route does not upgrade", async () => {
 
 test("the client sends requests and gets problem responses", async () => {
   const app = new App();
-  app.get("/greeting", async () => ({ content: { message: "hello" } }));
+  app.get("/greeting", () => Promise.resolve({ content: { message: "hello" } }));
   const running = await serve(app);
 
   const found = await running.get("/greeting");
