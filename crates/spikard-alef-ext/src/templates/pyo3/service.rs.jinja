@@ -443,6 +443,12 @@ fn start_bridge(
     Ok((dispatcher, workers))
 }
 
+/// The JSON of a JWT key source with its secret, which `to_json` leaves out.
+#[pyfunction]
+pub fn jwt_key_source_json(source: &crate::JwtKeySource) -> String {
+    source.inner.expose_json().to_string()
+}
+
 /// Serve the registered routes until the server stops.
 ///
 /// `runtime` is the `HandlerRuntime` of `spikard._internal.runtime`: its `loop` is running, and its

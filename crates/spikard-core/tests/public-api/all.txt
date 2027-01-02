@@ -980,6 +980,8 @@ pub spikard_core::security::JwtKeySource::PublicKeyPem
 pub spikard_core::security::JwtKeySource::PublicKeyPem::pem: alloc::string::String
 pub spikard_core::security::JwtKeySource::Secret
 pub spikard_core::security::JwtKeySource::Secret::secret: spikard_core::secret::SecretString
+impl spikard_core::security::JwtKeySource
+pub fn spikard_core::security::JwtKeySource::expose_json(&self) -> serde_json::value::Value
 impl core::clone::Clone for spikard_core::security::JwtKeySource
 pub fn spikard_core::security::JwtKeySource::clone(&self) -> Self
 impl core::fmt::Debug for spikard_core::security::JwtKeySource
@@ -1405,6 +1407,8 @@ pub spikard_core::JwtKeySource::PublicKeyPem
 pub spikard_core::JwtKeySource::PublicKeyPem::pem: alloc::string::String
 pub spikard_core::JwtKeySource::Secret
 pub spikard_core::JwtKeySource::Secret::secret: spikard_core::secret::SecretString
+impl spikard_core::JwtKeySource
+pub fn spikard_core::JwtKeySource::expose_json(&self) -> serde_json::value::Value
 impl core::clone::Clone for spikard_core::security::JwtKeySource
 pub fn spikard_core::security::JwtKeySource::clone(&self) -> Self
 impl core::fmt::Debug for spikard_core::security::JwtKeySource

@@ -220,6 +220,9 @@ impl Extension for HttpExtension {
     /// For Swift, add an `App` whose server configuration takes effect, and fit the handler bridge to the
     /// `Handler` trait; see [`emit::swift`].
     ///
+    /// For Swift and WebAssembly, keep the JWT shared secret in the forms that hand a key back to the core;
+    /// see [`emit::swift::expose_jwt_secret`] and [`emit::wasm::expose_jwt_secret`].
+    ///
     /// # Errors
     ///
     /// Returns an error if alef output has a form a rewrite does not recognize, or if
@@ -238,7 +241,10 @@ impl Extension for HttpExtension {
                 emit::ffi::transform(api, files)?;
                 emit::ffi_string::export_alloc_string(files)?;
             }
-            Language::Wasm => emit::wasm::name_reachable_crates(files)?,
+            Language::Wasm => {
+                emit::wasm::name_reachable_crates(files)?;
+                emit::wasm::expose_jwt_secret(files)?;
+            }
             Language::Java => {
                 emit::java::accept_int_port(files)?;
                 emit::java_ffi::hide_ffi_class(files)?;
@@ -289,7 +295,10 @@ impl Extension for HttpExtension {
                 emit::jni::check_unsafe_code(files)?;
             }
             Language::Zig => emit::zig::transform(files)?,
-            Language::Swift => emit::swift::transform(api, files)?,
+            Language::Swift => {
+                emit::swift::transform(api, files)?;
+                emit::swift::expose_jwt_secret(files)?;
+            }
             Language::Dart => emit::dart::transform(api, files)?,
             _ => {}
         }

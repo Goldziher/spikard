@@ -201,7 +201,7 @@ fn negative_field(fields: &Map<String, Value>) -> Option<String> {
 /// Add the secrets that the core configuration leaves out when it is serialized.
 fn insert_auth_secrets(fields: &mut Map<String, Value>, config: &spikard::ServerConfig) -> Result<(), String> {
     if let (Some(Value::Object(jwt_auth)), Some(source)) = (fields.get_mut("jwt_auth"), &config.jwt_auth) {
-        let key = serde_json::to_value(&source.key).map_err(|error| error.to_string())?;
+        let key = source.key.as_ref().map_or(Value::Null, spikard::JwtKeySource::expose_json);
         jwt_auth.insert("key".to_owned(), key);
     }
     if let (Some(Value::Object(api_key_auth)), Some(source)) = (fields.get_mut("api_key_auth"), &config.api_key_auth) {

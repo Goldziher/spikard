@@ -24,6 +24,11 @@ const ALEF_APP_FILE: &str = "App.swift";
 const APP_FILE: &str = "ConfiguredApp.swift";
 
 const CALLBACKS: &str = "packages/swift/rust/src/extern_callbacks.rs";
+const LIB: &str = "packages/swift/rust/src/lib.rs";
+
+/// How alef writes `JwtKeySource::to_string`, and the text that keeps the shared secret in it.
+const ALEF_JWT_KEY_STRING: &str = r#"serde_json::to_string(&self.0).expect("serializable JwtKeySource")"#;
+const JWT_KEY_STRING: &str = "self.0.expose_json().to_string()";
 
 /// The argument that the handler bridge of alef declares whatever `dispatch_extra_params` in `alef.toml` says.
 const EXTRA_ARGUMENT: &str = "        _request: spikard::Request<spikard::Body>,\n";
@@ -128,6 +133,17 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
     repair_callbacks(files)
 }
 
+/// Keep the shared secret in the string form of `JwtKeySource`, which serialization leaves out.
+///
+/// The Swift package reads a key from that string, and `JwtConfig` passes its key to the core through it.
+///
+/// # Errors
+///
+/// Returns an error if `lib.rs` no longer writes the string that way.
+pub fn expose_jwt_secret(files: &mut [GeneratedFile]) -> Result<()> {
+    replace_exactly(files, Path::new(LIB), ALEF_JWT_KEY_STRING, JWT_KEY_STRING, 1)
+}
+
 fn configured_app(mut app: GeneratedFile) -> Result<GeneratedFile> {
     app.path.set_file_name(APP_FILE);
     let path = app.path.clone();
@@ -161,7 +177,10 @@ fn repair_callbacks(files: &mut [GeneratedFile]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ALEF_APP_FILE, APP_FILE, CALLBACKS, configured_app, repair_callbacks, transform};
+    use super::{
+        ALEF_APP_FILE, ALEF_JWT_KEY_STRING, APP_FILE, CALLBACKS, JWT_KEY_STRING, LIB, configured_app,
+        expose_jwt_secret, repair_callbacks, transform,
+    };
     use crate::emit::service_api::{crate_config, render_named, surface_with_route};
     use alef::cli::registry::try_get_backend;
     use alef::core::backend::GeneratedFile;
@@ -229,6 +248,21 @@ mod tests {
             generated_header: false,
         }];
         assert!(repair_callbacks(&mut files).is_err());
+    }
+
+    #[test]
+    fn the_string_form_of_a_jwt_key_keeps_the_secret() {
+        let library = |content: &str| {
+            [GeneratedFile {
+                path: LIB.into(),
+                content: content.to_owned(),
+                generated_header: false,
+            }]
+        };
+        let mut files = library(ALEF_JWT_KEY_STRING);
+        expose_jwt_secret(&mut files).unwrap();
+        assert_eq!(files[0].content, JWT_KEY_STRING);
+        assert!(expose_jwt_secret(&mut library("fn other() {}")).is_err());
     }
 
     #[test]
