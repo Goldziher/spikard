@@ -1,7 +1,7 @@
 # Dependency Injection
 
 The Rust crate resolves the dependencies that a route declares before its handler runs. It is always
-compiled in; no Cargo feature is needed. The language bindings have no dependency injection API.
+compiled in; no Cargo feature is needed. Python has `app.provide` (below). The other language bindings have no dependency injection API.
 
 ## Core Concepts
 
@@ -21,7 +21,17 @@ compiled in; no Cargo feature is needed. The language bindings have no dependenc
 
 --8<-- "snippets/rust/dependency_injection.md"
 
-## Notes
+## Example (Python)
+
+Call `app.provide(name, value_or_factory)` before you register the routes that use the dependency. A handler gets it
+in the parameter called `name`. A callable is a factory without arguments, called once for the application, or for
+each request with `scope="request"`. An `async def` factory needs an `async def` handler. A factory that raises gives
+a 500 problem response. A parameter whose name is not registered when the route is added is read from the request, by
+default from the query string.
+
+--8<-- "snippets/python/dependency-injection/app.md"
+
+## Notes (Rust)
 
 - Dependencies are resolved per-request (not cached globally unless you implement caching within the factory)
 - Circular or missing dependencies fail fast with clear errors

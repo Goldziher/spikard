@@ -189,6 +189,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- Python: `app.provide(name, value_or_factory, scope="singleton" | "request")` registers a dependency, and a handler gets it in the parameter of that name. A factory can be `async def` for an `async def` handler. ([#236](https://github.com/Goldziher/spikard/issues/236))
 - Kotlin: `HttpRequest.validatedParams` holds the parameters that the parameter schema of a route declares, converted to their declared types.
 - MCP protocol revision 2026-07-28 is pinned: `spikard_http::mcp::PROTOCOL_REVISION` names it. The [stability policy](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision) states how it changes ([#371](https://github.com/Goldziher/spikard/issues/371)).
 - `spikard init --lang ruby` now writes a `Steepfile` that loads the gem's RBS signatures.

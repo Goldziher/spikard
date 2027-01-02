@@ -64,7 +64,8 @@ def load_tasks(root: Path, language: str) -> list[Task]:
         expected = runner.expected_counts(root / EXAMPLES, language)
     except (runner.ExamplesError, OSError) as error:
         raise EvalError(f"cannot read the examples: {error}") from error
-    excluded = table["excluded"].keys()
+    # `[excluded]` holds for every language, `[languages.<name>.excluded]` for an example that only one has. ~keep
+    excluded = table["excluded"].keys() | settings.get("excluded", {}).keys()
     if unknown := sorted(excluded - expected.keys()):
         raise EvalError(f"{TASKS.name} excludes topics that are no {language} example: {', '.join(unknown)}")
     topics = expected.keys() - excluded
