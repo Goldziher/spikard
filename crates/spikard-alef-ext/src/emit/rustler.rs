@@ -325,7 +325,10 @@ mod tests {
             }],
         )];
         let config = crate_config(ALEF_TOML, "spikard").unwrap();
-        assert_eq!(diff_files_with_sync(&files, &root, &config).unwrap(), Vec::<String>::new());
+        assert_eq!(
+            diff_files_with_sync(&files, &root, &config).unwrap(),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

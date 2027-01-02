@@ -89,7 +89,7 @@ defmodule Spikard.AppRequestsTest do
   end
 
   test "the core refuses a request without the role of the route", %{url: url} do
-    assert {403, _headers, _body} = get(url <> "/role")
+    assert {403, _headers, _body} = get(url <> "/role", [{"authorization", "Bearer " <> token_without_role()}])
   end
 
   test "the core limits the rate of a route", %{url: url} do
@@ -152,6 +152,15 @@ defmodule Spikard.AppRequestsTest do
       refute body =~ "status_code"
       assert {200, _headers, _body} = get(url <> "/items/a-7")
     end
+  end
+
+  # An HS256 token that the server accepts and that names no role.
+  defp token_without_role do
+    encode = &Base.url_encode64(Jason.encode!(&1), padding: false)
+    signed = encode.(%{alg: "HS256", typ: "JWT"}) <> "." <> encode.(%{sub: "user", exp: System.os_time(:second) + 60})
+    signature = :crypto.mac(:hmac, :sha256, "a-secret-of-at-least-32-bytes-for-tests", signed)
+
+    signed <> "." <> Base.url_encode64(signature, padding: false)
   end
 
   defp get(url, headers \\ []) do
