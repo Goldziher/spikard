@@ -13,10 +13,14 @@ def apps(path: Path) -> dict[str, dict]:
 
 
 class StreamApps(unittest.TestCase):
+    """The list of stream apps and the generated benchmark apps agree."""
+
     def test_every_benchmarked_language_has_a_stream_app(self) -> None:
-        self.assertEqual(set(apps(HARNESS / "stream-apps.json")), set(apps(BENCH / "apps.json")))
+        """No language of the benchmarks is without a stream app."""
+        assert set(apps(HARNESS / "stream-apps.json")) == set(apps(BENCH / "apps.json"))
 
     def test_binding_apps_run_where_the_generated_app_is_built(self) -> None:
+        """A binding app uses the directory and the settings of the generated app."""
         streams = apps(HARNESS / "stream-apps.json")
         for language, generated in apps(BENCH / "apps.json").items():
             if language == "rust":
@@ -24,10 +28,10 @@ class StreamApps(unittest.TestCase):
             with self.subTest(language=language):
                 app = streams[language]
                 directory = (HARNESS / app["directory"]).resolve()
-                self.assertEqual(directory, BENCH / generated["directory"])
-                self.assertTrue((directory / app["command"][-1]).is_file())
+                assert directory == BENCH / generated["directory"]
+                assert (directory / app["command"][-1]).is_file()
                 for key in ("workers", "package", "tool_versions", "cold_import"):
-                    self.assertEqual(app[key], generated[key], key)
+                    assert app[key] == generated[key], key
 
 
 if __name__ == "__main__":

@@ -27,11 +27,13 @@ app.sse("/streams/sse", async function* events({ query }) {
   }
 });
 
-app.get("/streams/sse/open", {}, async () => ({
-  statusCode: 200,
-  content: openStreams,
-  headers: { "content-type": "application/json" },
-}));
+app.get("/streams/sse/open", {}, () =>
+  Promise.resolve({
+    statusCode: 200,
+    content: openStreams,
+    headers: { "content-type": "application/json" },
+  }),
+);
 
 app.websocket("/streams/websocket", async (socket) => {
   for await (const message of socket) {
@@ -43,7 +45,5 @@ const config = serverConfigDefault();
 config.host = "127.0.0.1";
 config.port = Number(process.env.PORT);
 app.config(config);
-app.run().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+// A rejection ends the process with its error. A CommonJS module has no top-level await.
+app.run();
