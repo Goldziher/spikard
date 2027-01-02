@@ -51,6 +51,15 @@ show_request = fn request ->
   })
 end
 
+show_context = fn request ->
+  json.(%{
+    claims: request.claims,
+    request_id: request.request_id,
+    validated_params: request.validated_params,
+    headers_multi: request.headers_multi
+  })
+end
+
 app =
   App.new(config: %ServerConfig{port: String.to_integer(port)})
   |> App.get("/items/{id}", show_request)
@@ -62,6 +71,11 @@ app =
     middleware: [api_key_auth: %ApiKeyConfig{keys: ["route-key"], header_name: "X-Route-Key"}, request_id: true]
   )
   |> App.get("/token", show_request,
+    middleware: [jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")}]
+  )
+  |> App.get("/context", show_context, middleware: [request_id: true])
+  |> App.get("/context/{id}", show_context,
+    params: parameters_schema,
     middleware: [jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")}]
   )
   |> App.get("/role", show_request, middleware: [authorization: %AuthorizationConfig{required_roles: ["admin"]}])

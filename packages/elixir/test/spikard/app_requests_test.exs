@@ -12,6 +12,7 @@ defmodule Spikard.AppRequestsTest do
   setup_all do
     # Mix takes OTP applications that the project does not list off the code path.
     Mix.ensure_application!(:inets)
+    Mix.ensure_application!(:crypto)
     {:ok, _started} = Application.ensure_all_started(:inets)
 
     port = free_port()
@@ -88,6 +89,27 @@ defmodule Spikard.AppRequestsTest do
     assert {401, _headers, _body} = get(url <> "/token")
   end
 
+  test "a handler reads the claims that the core verified and the validated parameters", %{url: url} do
+    claims = %{"sub" => "user-1", "exp" => System.os_time(:second) + 300, "tenant" => "acme"}
+    headers = [{"Authorization", "Bearer " <> token(claims)}, {"X-Request-Source", "cli"}, {"Cookie", "session=abc"}]
+
+    assert {200, _headers, body} = get(url <> "/context/7?limit=3", headers)
+
+    assert %{"claims" => ^claims, "request_id" => nil, "validated_params" => params} = Jason.decode!(body)
+    assert params == %{"id" => 7, "limit" => 3, "x_request_source" => "cli", "session" => "abc"}
+  end
+
+  test "a handler reads the request ID and every value of a header", %{url: url} do
+    headers = [{"X-Request-ID", "trace-1"}, {"X-Tag", "a"}, {"X-Tag", "b"}]
+
+    assert {200, _headers, body} = get(url <> "/context", headers)
+
+    assert %{"claims" => nil, "request_id" => "trace-1", "validated_params" => nil, "headers_multi" => multi} =
+             Jason.decode!(body)
+
+    assert Enum.sort(multi["x-tag"]) == ["a", "b"]
+  end
+
   test "the core refuses a request without the role of the route", %{url: url} do
     assert {403, _headers, _body} = get(url <> "/role")
   end
@@ -152,6 +174,15 @@ defmodule Spikard.AppRequestsTest do
       refute body =~ "status_code"
       assert {200, _headers, _body} = get(url <> "/items/a-7")
     end
+  end
+
+  # An HS256 token that is signed with the secret of the JWT routes in app_server.exs.
+  defp token(claims) do
+    encode = &Base.url_encode64(Jason.encode!(&1), padding: false)
+    signed = encode.(%{alg: "HS256", typ: "JWT"}) <> "." <> encode.(claims)
+    signature = :crypto.mac(:hmac, :sha256, "a-secret-of-at-least-32-bytes-for-tests", signed)
+
+    signed <> "." <> Base.url_encode64(signature, padding: false)
   end
 
   defp get(url, headers \\ []) do
