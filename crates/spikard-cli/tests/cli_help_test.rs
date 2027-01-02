@@ -66,3 +66,17 @@ fn generate_help_lists_sql_as_a_preview() {
         .expect("the help lists sql");
     assert!(sql.contains("Preview: "), "{sql}");
 }
+
+#[test]
+fn generate_help_labels_the_previews() {
+    for (target, label) in [
+        ("openapi", "PHP and Elixir are previews"),
+        ("jsonrpc", "PHP and Elixir are previews"),
+        ("graphql", "(preview, outside the stability policy)"),
+        ("protobuf", "(preview, outside the stability policy)"),
+    ] {
+        let help = generate_help(&[target]);
+        let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains(label), "{target} does not say {label:?}:\n{help}");
+    }
+}

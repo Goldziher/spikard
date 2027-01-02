@@ -136,15 +136,15 @@ fn parse_host(host: &str) -> Result<IpAddr, &'static str> {
 
 #[derive(Subcommand, Debug)]
 enum GenerateCommand {
-    /// Generate REST handlers from `OpenAPI` schemas
+    /// Generate REST handlers from `OpenAPI` schemas (PHP and Elixir are previews, outside the stability policy)
     Openapi(GenerateOpenapiRequest),
     /// Generate WebSocket and SSE handlers from an `AsyncAPI` schema (Rust, Python, TypeScript, Ruby)
     Asyncapi(GenerateAsyncapiHandlersRequest),
-    /// Generate JSON-RPC 2.0 handlers from `OpenRPC` schemas
+    /// Generate JSON-RPC 2.0 handlers from `OpenRPC` schemas (PHP and Elixir are previews, outside the stability policy)
     Jsonrpc(GenerateJsonrpcRequest),
     /// Generate GraphQL types, resolvers, or schema (preview, outside the stability policy)
     Graphql(GenerateGraphqlRequest),
-    /// Generate protobuf messages and gRPC services
+    /// Generate protobuf messages and gRPC services (preview, outside the stability policy)
     Protobuf(GenerateProtobufRequest),
     /// Preview: describe the routes of annotated SQL queries in JSON files, without handlers
     ///

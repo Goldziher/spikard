@@ -137,11 +137,11 @@ The server exposes twelve tools.
 | Tool | Read-only | What it does |
 |---|---|---|
 | `generate_project` | no | Generate everything that the `spikard.toml` of the project lists. |
-| `generate_openapi` | no | Generate Spikard server handlers from an OpenAPI schema. |
+| `generate_openapi` | no | Generate Spikard server handlers from an OpenAPI schema. PHP and Elixir output is a preview, outside the stability policy. |
 | `generate_asyncapi_handlers` | no | Generate models, routes, handlers and a test of every channel from an AsyncAPI schema, for Rust, Python, TypeScript or Ruby. |
-| `generate_jsonrpc` | no | Generate JSON-RPC handlers from an OpenRPC schema. |
+| `generate_jsonrpc` | no | Generate JSON-RPC handlers from an OpenRPC schema. PHP and Elixir output is a preview, outside the stability policy. |
 | `generate_graphql` | no | Generate GraphQL types, resolvers, or schema definitions for a target language. The generator is a preview, outside the stability policy. |
-| `generate_protobuf` | no | Generate Protobuf messages and gRPC services for a target language. |
+| `generate_protobuf` | no | Generate Protobuf messages and gRPC services for a target language. The generator is a preview, outside the stability policy. |
 | `validate` | yes | Check whether code can be generated from an OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf or SQL schema. Returns `valid` and diagnostics with their locations, and writes nothing. |
 
 #### SQL to HTTP
@@ -283,7 +283,7 @@ Generate GraphQL types, resolvers, or schema definitions for a target language. 
 
 #### `generate_jsonrpc`
 
-Generate JSON-RPC handlers from an OpenRPC schema. Not read-only.
+Generate JSON-RPC handlers from an OpenRPC schema. PHP and Elixir output is a preview, outside the stability policy. Not read-only.
 
 | Parameter | Type or values | Default | Description |
 |---|---|---|---|
@@ -297,7 +297,7 @@ Generate JSON-RPC handlers from an OpenRPC schema. Not read-only.
 
 #### `generate_openapi`
 
-Generate Spikard server handlers from an OpenAPI schema. Not read-only.
+Generate Spikard server handlers from an OpenAPI schema. PHP and Elixir output is a preview, outside the stability policy. Not read-only.
 
 | Parameter | Type or values | Default | Description |
 |---|---|---|---|
@@ -325,7 +325,7 @@ Generate everything that the spikard.toml of the project lists. Prefer this to t
 
 #### `generate_protobuf`
 
-Generate Protobuf messages and gRPC services for a target language. Not read-only.
+Generate Protobuf messages and gRPC services for a target language. The generator is a preview, outside the stability policy. Not read-only.
 
 | Parameter | Type or values | Default | Description |
 |---|---|---|---|
