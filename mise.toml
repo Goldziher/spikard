@@ -647,8 +647,8 @@ run = ["{{vars.alef}} cache clear", { task = "e2e:generate" }]
 [tasks."bench:apps:build"]
 description = "Build the benchmark apps against the bindings of this checkout"
 # The lock file of the workspace has the dependencies that the Python and TypeScript bindings are built with.
-# The crate of the Ruby binding is outside the workspace: it has its own lock file, and gets the release
-# profile of the workspace from these variables. ~keep
+# The crate of the Ruby binding is outside the workspace: it has its own lock file, and a copy of the release
+# profile of the workspace in its manifest. ~keep
 run = [
   "cp Cargo.lock e2e/bench/rust/Cargo.lock",
   "cargo build --release --manifest-path e2e/bench/rust/Cargo.toml",
@@ -656,9 +656,7 @@ run = [
   "pnpm install",
   "pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts",
   "pnpm --dir e2e/bench/typescript install --ignore-workspace",
-  """\
-  cd packages/ruby && bundle install && CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
-  CARGO_PROFILE_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_RELEASE_STRIP=true bundle exec rake compile""",
+  "cd packages/ruby && bundle install && bundle exec rake compile",
   "cd e2e/bench/ruby && bundle install",
 ]
 
@@ -1073,6 +1071,7 @@ run = [
   "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
   "uv run --no-project python scripts/tests/test_check_binding_panics.py",
   "uv run --no-project python scripts/tests/test_check_ffi.py",
+  "uv run --no-project python scripts/tests/test_release_profile.py",
   "uv run --no-project python scripts/tests/test_check_jvm_artifacts.py",
   "uv run --no-project python scripts/tests/test_merge_corpus.py",
   "uv run --no-project --with jsonschema==4.26.0 python scripts/tests/test_validate_corpus.py",

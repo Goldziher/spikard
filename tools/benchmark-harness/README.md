@@ -55,10 +55,7 @@ uv sync --project e2e/bench/python --reinstall-package spikard
 # The `build` script of the package does not write the index.js that the app imports.
 pnpm install && pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts
 pnpm --dir e2e/bench/typescript install --ignore-workspace
-# The crate of the Ruby binding is outside the workspace, so it does not get the release profile from there.
-(cd packages/ruby && bundle install &&
-  CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_OPT_LEVEL=3 \
-  CARGO_PROFILE_RELEASE_STRIP=true bundle exec rake compile)
+(cd packages/ruby && bundle install && bundle exec rake compile)
 (cd e2e/bench/ruby && bundle install)
 ```
 
@@ -68,7 +65,7 @@ What to know when you compare them:
 - The Python app cannot read a query parameter it does not declare, so its `raw` routes with a query declare one
   string. The other apps validate nothing there.
 - The Ruby binding has its own lock file, `packages/ruby/ext/spikard_rb/native/Cargo.lock`, so the versions of its
-  dependencies can differ from those of the other apps. The published gem is built without the profile above.
+  dependencies can differ from those of the other apps.
 - The Ruby binding runs handlers one at a time, so a wait in a handler holds up all other requests. Expect
   the runs of `wait-5ms` and `wait-50ms` with many connections to be slow, or invalid because requests time
   out.

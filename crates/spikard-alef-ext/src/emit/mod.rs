@@ -23,6 +23,7 @@ pub mod panics;
 pub mod php;
 pub mod problem;
 pub mod problem_codes;
+pub mod profile;
 pub mod pyo3;
 pub mod rewrite;
 pub mod rustler;

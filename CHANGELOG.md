@@ -270,6 +270,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Changed
 
+- The native code of the Ruby, PHP, Elixir and Dart packages is built with fat LTO, one codegen unit and stripped symbols, as that of the Python and Node packages is. A build from source, such as that of the source gem, takes longer and needs more memory.
 - PHP projects are analysed with [Mago](https://github.com/carthage-software/mago) in place of PHPStan. `spikard init` writes `mago.toml` and a `composer analyse` script instead of `phpstan.neon` and `composer phpstan`, and `spikard doctor` runs `mago analyze` when there is a `mago.toml`; it no longer runs PHPStan.
 - The rate limiter gives the IPv6 addresses of one /64 network one bucket, and an IPv4-mapped IPv6 address the bucket of its IPv4 address. `RateLimitConfig::ipv6_prefix_length` changes the length of the prefix; a length outside 1 to 128 stops the server at startup.
 

@@ -122,6 +122,9 @@ impl Extension for HttpExtension {
     ///
     /// For C#, the `.editorconfig` gets the naming rule of the package.
     ///
+    /// For Ruby, PHP, Elixir and Dart, copy the release profile into the manifest of the native crate; see
+    /// [`emit::profile`].
+    ///
     /// # Errors
     ///
     /// Returns an error if the scaffolded gemspec, Node entry files, `composer.json`, Elixir `mix.exs`, Java
@@ -155,7 +158,7 @@ impl Extension for HttpExtension {
             }
             _ => {}
         }
-        Ok(())
+        emit::profile::copy_release_profile(files, language)
     }
 
     /// For Kotlin, drop the bindings alef generates: the package is a hand-written extension of the Java
@@ -290,7 +293,11 @@ impl Extension for HttpExtension {
             }
             Language::Zig => emit::zig::transform(files)?,
             Language::Swift => emit::swift::transform(api, files)?,
-            Language::Dart => emit::dart::transform(api, files)?,
+            // alef writes the Dart crate in this pass, and the other native crates in the scaffold pass. ~keep
+            Language::Dart => {
+                emit::dart::transform(api, files)?;
+                emit::profile::copy_release_profile(files, language)?;
+            }
             _ => {}
         }
         emit::mutators::transform(api, language, files)?;
