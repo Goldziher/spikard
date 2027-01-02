@@ -1,8 +1,8 @@
 //! Ruby (magnus) emission for HTTP extension: ergonomic App layer and error classes.
 
 use crate::config::HttpExtensionConfig;
-use crate::emit::problem_codes;
 use crate::emit::rewrite::replace_exactly;
+use crate::emit::{problem, problem_codes};
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
@@ -387,6 +387,7 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
 
     files.extend(emit_signatures(&env, api, cfg));
     files.extend(problem_codes::ruby()?);
+    files.extend(problem::ruby()?);
 
     Ok(files)
 }

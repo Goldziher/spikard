@@ -1295,7 +1295,8 @@ Call it on the main thread. SIGINT and SIGTERM then stop it after the open reque
 responses, unless `handle_signals` is off in the configuration. An exception raised in this
 thread, for example by `Timeout.timeout`, stops it at once.
 
-A handler that raises gives a 500 response without the message; the exception goes to `warn`.
+A handler that raises Spikard::HTTPError gives its problem. Any other exception gives a 500 response
+without the message, and goes to `warn`.
 
 The handlers run in `workers` threads that this method starts. Code that they share must be
 thread-safe.

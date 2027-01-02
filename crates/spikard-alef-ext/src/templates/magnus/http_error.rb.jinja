@@ -1,0 +1,41 @@
+# frozen_string_literal: true
+
+module Spikard
+  # Raise it in an HTTP handler to answer with an RFC 9457 problem of +status+.
+  #
+  # The client receives +detail+ and +extensions+, also with a 5xx status. +extensions+ cannot replace a
+  # standard member of the problem.
+  class HTTPError < StandardError
+    CONTENT_TYPE = "{{ problem_content_type }}"
+    # status => [code, type URI, title] ~keep
+    PROBLEMS = {
+{% for problem in problems %}
+      {{ problem.status }} => ["{{ problem.code }}", "{{ problem.type_uri }}", "{{ problem.title }}"].freeze,
+{% endfor %}
+    }.freeze
+    private_constant :CONTENT_TYPE, :PROBLEMS
+
+    attr_reader :status, :detail, :extensions
+
+    # Raises ArgumentError when +status+ is not an Integer from 400 to 599.
+    def initialize(status, detail = nil, extensions: {})
+      unless status.is_a?(Integer) && status.between?(400, 599)
+        raise ArgumentError, "status #{status.inspect} of an HTTPError is not between 400 and 599"
+      end
+
+      super(detail.nil? ? "HTTP #{status}" : "HTTP #{status}: #{detail}")
+      @status = status
+      @detail = detail
+      @extensions = extensions.transform_keys(&:to_s)
+    end
+
+    # The response envelope, +{ status_code:, content:, headers: }+.
+    def to_envelope
+      code, type_uri, title = PROBLEMS.fetch(status) { ["about_blank", "about:blank", "HTTP #{status}"] }
+      problem = extensions.merge("type" => type_uri, "title" => title, "status" => status, "code" => code)
+      problem.delete("detail")
+      problem["detail"] = detail unless detail.nil?
+      {status_code: status, content: problem, headers: {"content-type" => CONTENT_TYPE}}
+    end
+  end
+end

@@ -29,6 +29,7 @@ RSpec.describe Spikard do
       GraphQLErrorInfo
       GraphQLRouteConfig
       GraphQLSubscriptionSnapshot
+      HTTPError
       Header
       HealthConfig
       HstsConfig

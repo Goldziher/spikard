@@ -7,7 +7,7 @@ from typing import Annotated, Any, NoReturn
 import msgspec
 from annotated_types import Ge
 
-from spikard import App, Body, Cookie, Header, Query, Response, ServerConfig
+from spikard import App, Body, Cookie, HTTPError, Header, Query, Response, ServerConfig
 
 
 class Address(msgspec.Struct):
@@ -126,6 +126,16 @@ def raise_sync() -> NoReturn:
 @app.get("/raise-async")
 async def raise_async() -> NoReturn:
     raise LookupError("refused by the handler")
+
+
+@app.get("/http-error")
+def http_error() -> NoReturn:
+    raise HTTPError(404, "no such item", extensions={"item_id": 7, "status": 200})
+
+
+@app.get("/http-error-async")
+async def http_error_async() -> NoReturn:
+    raise HTTPError(418)
 
 
 if __name__ == "__main__":

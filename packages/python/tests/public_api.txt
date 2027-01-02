@@ -48,6 +48,7 @@ GraphQLError
 GraphQLErrorInfo
 GraphQLRouteConfig
 GraphQLSubscriptionSnapshot
+HTTPError
 HandlerResult
 Header
 Header.__init__(self, default: 'Any' = Ellipsis, *, default_factory: 'Callable[[], Any] | None' = None, alias: 'str | None' = None, convert_underscores: 'bool' = True, schema: 'dict[str, Any] | None' = None) -> 'None'

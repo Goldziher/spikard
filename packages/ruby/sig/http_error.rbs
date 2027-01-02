@@ -1,0 +1,13 @@
+module Spikard
+  class HTTPError < StandardError
+    CONTENT_TYPE: String
+    PROBLEMS: Hash[Integer, [String, String, String]]
+
+    attr_reader status: Integer
+    attr_reader detail: String?
+    attr_reader extensions: Hash[String, untyped]
+
+    def initialize: (Integer status, ?String? detail, ?extensions: Hash[untyped, untyped]) -> void
+    def to_envelope: () -> Hash[Symbol, untyped]
+  end
+end

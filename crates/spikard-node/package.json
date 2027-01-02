@@ -29,6 +29,8 @@
     "entry.cjs",
     "entry.d.ts",
     "entry.mjs",
+    "http-error.cjs",
+    "http-error.d.ts",
     "problem-code.cjs",
     "problem-code.d.ts",
     "index.js",

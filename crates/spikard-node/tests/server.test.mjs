@@ -199,6 +199,24 @@ test("a handler that throws or rejects gives a fixed problem and the server keep
   }
 });
 
+test("a thrown HttpError is the problem of its status", async () => {
+  const missing = await fetch(`${url}/http-error`);
+  assert.equal(missing.status, 404);
+  assert.match(missing.headers.get("content-type"), /^application\/problem\+json/u);
+  assert.deepEqual(await missing.json(), {
+    type: "https://goldziher.github.io/spikard/errors/not-found",
+    title: "Resource Not Found",
+    status: 404,
+    code: "not_found",
+    detail: "no such item",
+    itemId: 7,
+  });
+
+  const unregistered = await (await fetch(`${url}/http-error-async`)).json();
+  assert.equal(unregistered.code, "about_blank");
+  assert.equal(Object.hasOwn(unregistered, "detail"), false);
+});
+
 const encode = (part) => Buffer.from(JSON.stringify(part)).toString("base64url");
 
 const bearer = (secret, ...roles) => {

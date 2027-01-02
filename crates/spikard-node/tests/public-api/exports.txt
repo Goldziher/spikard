@@ -1,6 +1,7 @@
 App
 FrameOptions
 GraphQLRouteConfig
+HttpError
 JwtAlgorithm
 LifecycleHookPhase
 ProblemCode
