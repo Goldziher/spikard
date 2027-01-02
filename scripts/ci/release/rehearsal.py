@@ -48,7 +48,7 @@ RUN_LIMIT = 50
 POLL_SECONDS = 60
 START_ATTEMPTS = 10
 WAIT_SECONDS = 330 * 60
-LOCAL, DRY_RUN, NONE = "local", "dry-run only", "not rehearsed"
+LOCAL, DRY_RUN = "local", "dry-run only"
 
 
 class RehearsalError(RuntimeError):
@@ -59,7 +59,7 @@ class Rehearsal(NamedTuple):
     """How a registry is rehearsed, and the job of release-rehearsal.yaml that does it."""
 
     mode: str
-    job: str | None
+    job: str
     how: str
 
 
@@ -80,7 +80,7 @@ REHEARSALS = {
     "pub": Rehearsal(DRY_RUN, "install-dart", "`dart pub publish --dry-run`, then the package by path"),
     "github-release": Rehearsal(LOCAL, "install-zig", "`zig fetch` from a local server with the release assets"),
     "swift": Rehearsal(LOCAL, "install-swift", "the checkout with the built bundle in place of its URL"),
-    "homebrew": Rehearsal(NONE, None, "the formula is written after the release and downloads from it"),
+    "homebrew": Rehearsal(DRY_RUN, "dry-run-homebrew", "the formula is written and parsed; no tap is read or written"),
 }
 MAVEN_FILES = {"maven-java": (".jar", ".pom"), "maven-kotlin": (".jar", ".pom"), "maven-android": (".aar", ".pom")}
 
@@ -156,8 +156,8 @@ def count(version: str, artifacts: Path) -> None:
     """Compare the files of every registry with platforms.toml."""
     expected = expected_counts(version)
     names = [path.relative_to(artifacts).as_posix() for path in artifacts.rglob("*") if path.is_file()]
-    # package-kotlin uploads nothing; its job builds the package and runs count-maven. ~keep
-    uncounted = {key for key, entry in REHEARSALS.items() if entry.mode == NONE} | {"maven-kotlin"}
+    # No build job uploads these. dry-run-homebrew writes the formula, and install-kotlin runs count-maven. ~keep
+    uncounted = {"homebrew", "maven-kotlin"}
     if missing := sorted(REHEARSALS.keys() - uncounted - expected.keys()):
         raise RehearsalError(f"no expected files are known for {', '.join(missing)}")
     rows, short = [], []
@@ -242,7 +242,7 @@ def use_local_swift_package(root: Path) -> None:
 def report() -> None:
     """Fail unless every job succeeded."""
     results = {name: job["result"] for name, job in json.loads(github.environment("NEEDS")).items()}
-    if missing := sorted({entry.job for entry in REHEARSALS.values() if entry.job} - results.keys()):
+    if missing := sorted({entry.job for entry in REHEARSALS.values()} - results.keys()):
         raise RehearsalError(f"the report does not wait for {', '.join(missing)}")
     failed = [f"{name} ({result})" for name, result in results.items() if result != "success"]
     print(f"{len(results) - len(failed)} of {len(results)} jobs succeeded")
