@@ -528,6 +528,10 @@ mod tests {
 
         assert_eq!(schema["items"]["$defs"]["Name"], json!({ "type": "string" }));
         assert!(schema.get("$defs").is_none());
+
+        let validator = spikard_core::SchemaValidator::new(schema).expect("the schema compiles");
+        assert!(validator.validate(&json!([{ "name": "ok" }])).is_ok());
+        assert!(validator.validate(&json!([{ "name": 1 }])).is_err());
     }
 
     #[test]
