@@ -191,6 +191,27 @@ defmodule Spikard.AppSupervisionTest do
     assert {200, _headers, "ready"} = get(port, "/")
   end
 
+  test "the timeout of the server ends a handler of a route that sets none" do
+    port = free_port()
+    test = self()
+
+    app =
+      App.get(App.new(config: %ServerConfig{port: port, response_headers_timeout_ms: 1_000}), "/never", fn _request ->
+        send(test, {:handler, self()})
+        Process.sleep(:infinity)
+      end)
+
+    server = start_supervised!({App, app: app})
+
+    request = Task.async(fn -> get(port, "/never") end)
+    assert_receive {:handler, pid}, @client_timeout_ms
+    monitor = Process.monitor(pid)
+
+    assert {408, _headers, _body} = Task.await(request, @client_timeout_ms)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :killed}, @client_timeout_ms
+    assert_no_open_request(server)
+  end
+
   test "a client that goes away ends the process of its request" do
     port = free_port()
     test = self()
