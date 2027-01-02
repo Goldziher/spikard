@@ -19,6 +19,7 @@ pub mod kotlin;
 pub mod magnus;
 pub mod mutators;
 pub mod napi;
+pub mod node_request;
 pub mod panics;
 pub mod php;
 pub mod problem;
