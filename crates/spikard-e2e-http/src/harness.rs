@@ -328,6 +328,7 @@ fn middleware_payload(middleware: &HttpMiddleware) -> Map<String, Value> {
         ("body_limit", &middleware.body_limit, "max_bytes"),
         ("request_timeout", &middleware.request_timeout, "seconds"),
         ("request_id", &middleware.request_id, "enabled"),
+        ("websocket", &middleware.websocket, "enabled"),
     ] {
         if let Some(value) = block.as_ref().and_then(|block| block.get(field)) {
             map.insert(name.to_owned(), value.clone());

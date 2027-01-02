@@ -86,7 +86,12 @@ module AppHarness
 
   def self.register(route)
     handler = ->(request) { run_behaviour(route["behaviour"], request) }
-    if needs_builder?(route)
+    if route["middleware"]["websocket"]
+      # The framework answers the upgrade itself, so the behaviour of the fixture does not apply.
+      APP.websocket("/fixtures/#{route['id']}#{route['route']}") do |socket|
+        socket.each { |message| socket.write(message) }
+      end
+    elsif needs_builder?(route)
       APP.send(:register_route, build(route), handler)
     else
       APP.add_route(

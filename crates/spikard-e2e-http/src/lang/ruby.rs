@@ -57,8 +57,8 @@ fn make_env() -> Environment<'static> {
     )
     .expect("built-in template parse failed");
     env.add_template_owned(
-        "ruby/http_101_skip.jinja".to_owned(),
-        include_str!("../../templates/ruby/http_101_skip.jinja").to_owned(),
+        "ruby/http_101_test.jinja".to_owned(),
+        include_str!("../../templates/ruby/http_101_test.jinja").to_owned(),
     )
     .expect("built-in template parse failed");
     env.add_template_owned(
@@ -330,6 +330,25 @@ fn synthesize_multipart_body(props: &serde_json::Map<String, serde_json::Value>)
     ruby_string_literal(&body)
 }
 
+/// The checks of the expected response headers, ordered by name.
+fn header_assertions(headers: &BTreeMap<String, String>) -> Vec<minijinja::Value> {
+    headers
+        .iter()
+        .map(|(name, value)| {
+            context! {
+                name => name,
+                assertion_type => match value.as_str() {
+                    "<<present>>" => "present",
+                    "<<absent>>" => "absent",
+                    "<<uuid>>" => "uuid",
+                    _ => "eq",
+                },
+                value => value,
+            }
+        })
+        .collect()
+}
+
 /// Render an `RSpec` example for an HTTP server-pattern test fixture (SUT harness).
 ///
 /// Ported verbatim from alef's `ruby/http.rs::render_http_example_sut`.
@@ -337,23 +356,6 @@ fn render_http_example_sut(out: &mut String, fixture: &Fixture, env: &Environmen
     let Some(http) = &fixture.http else {
         return;
     };
-
-    if http.expected_response.status_code == 101 {
-        let description_literal = ruby_string_literal(&fixture.description);
-        let method = http.request.method.to_uppercase();
-        let path = &http.request.path;
-        let rendered = render(
-            env,
-            "ruby/http_101_skip.jinja",
-            context! {
-                method => method,
-                path => path,
-                description => description_literal,
-            },
-        );
-        out.push_str(&rendered);
-        return;
-    }
 
     let fn_name = sanitize_ident(&fixture.id);
     let description = &fixture.description;
@@ -380,6 +382,24 @@ fn render_http_example_sut(out: &mut String, fixture: &Fixture, env: &Environmen
     let method = http.request.method.to_uppercase();
     let method_class = http_method_class(&method);
     let path = format!("/fixtures/{}{}", fixture.id, http.request.path);
+
+    // `Net::HTTP` reads past every 1xx response, so an upgrade is sent and read on a plain socket. ~keep
+    if http.expected_response.status_code == 101 {
+        let rendered = render(
+            env,
+            "ruby/http_101_test.jinja",
+            context! {
+                fn_name => fn_name,
+                description => description_literal,
+                method => method,
+                path => path,
+                headers_ruby => headers_ruby,
+                header_assertions => header_assertions(&http.expected_response.headers),
+            },
+        );
+        out.push_str(&rendered);
+        return;
+    }
 
     let content_type_lower = http
         .request
@@ -467,23 +487,7 @@ fn render_http_example_sut(out: &mut String, fixture: &Fixture, env: &Environmen
         (false, Vec::new())
     };
 
-    let mut header_assertions: Vec<minijinja::Value> = Vec::new();
-    let mut header_names: Vec<String> = http.expected_response.headers.keys().cloned().collect();
-    header_names.sort();
-
-    for name in header_names {
-        let value = &http.expected_response.headers[&name];
-        header_assertions.push(context! {
-            name => name,
-            assertion_type => match value.as_str() {
-                "<<present>>" => "present",
-                "<<absent>>" => "absent",
-                "<<uuid>>" => "uuid",
-                _ => "eq",
-            },
-            value => value,
-        });
-    }
+    let header_assertions = header_assertions(&http.expected_response.headers);
 
     let (has_validation_errors, validation_errors) = if http.expected_response.status_code == 422 {
         if let Some(body) = &http.expected_response.body {

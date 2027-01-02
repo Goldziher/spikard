@@ -104,7 +104,7 @@
       "capability": "websocket",
       "categories": ["websocket"],
       "bindings": ["csharp", "elixir", "go", "node", "python"],
-      "reason": "No binding exposes WebSocket registration. The fixtures are skipped for the other bindings."
+      "reason": "The harnesses of these bindings register no WebSocket route. The fixtures are skipped for the other bindings that do not drive one."
     }
   ]
 }

@@ -126,6 +126,7 @@ const fn location(capability: Capability) -> Option<Location> {
         Capability::RequestId => Location::Middleware("request_id"),
         Capability::RequestSchema => Location::Route("request_schema_json"),
         Capability::RequestTimeout => Location::Middleware("request_timeout"),
+        Capability::Websocket => Location::Middleware("websocket"),
         _ => return None,
     })
 }

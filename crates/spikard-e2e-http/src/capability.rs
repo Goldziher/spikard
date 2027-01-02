@@ -148,6 +148,7 @@ pub fn drives(language: &str, capability: Capability) -> bool {
         // The public `App` of the Python binding derives everything from the handler's signature. ~keep
         Capability::RawRequest => language != "python",
         Capability::ValidatedParams => language != "elixir",
+        Capability::Websocket => language == "ruby",
         Capability::HandlerError => language != "swift",
         Capability::BackgroundTasks
         | Capability::DependencyInjection
@@ -161,8 +162,7 @@ pub fn drives(language: &str, capability: Capability) -> bool {
         | Capability::Openrpc
         | Capability::ServerConfig
         | Capability::StaticFiles
-        | Capability::Streaming
-        | Capability::Websocket => false,
+        | Capability::Streaming => false,
     }
 }
 

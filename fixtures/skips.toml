@@ -400,9 +400,15 @@ reason = "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, pr
 
 [[skip]]
 fixtures = ["ws_upgrade_handshake", "negative_control_websocket"]
-languages = ["dart", "java", "kotlin", "ruby", "php", "swift", "python", "node", "wasm"]
+languages = ["dart", "java", "kotlin", "swift", "python", "node", "wasm"]
 how = "omitted"
 reason = "The suite's HTTP client cannot read a 101 Switching Protocols response."
+
+[[skip]]
+fixtures = ["ws_upgrade_handshake", "negative_control_websocket"]
+languages = ["php"]
+how = "omitted"
+reason = "WebSocket is outside the Tier 2 feature set (ADR 0026), and the suite's HTTP client cannot read a 101 Switching Protocols response."
 
 [[skip]]
 fixtures = ["ws_upgrade_handshake", "negative_control_websocket"]
