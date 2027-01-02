@@ -28,9 +28,9 @@ in the parameter called `name`. A callable is a factory without arguments, calle
 each request with `scope="request"`. An `async def` factory needs an `async def` handler. A factory that raises gives
 a 500 problem response.
 
---8<-- "snippets/python/dependency_injection.md"
+--8<-- "snippets/python/dependency-injection/app.md"
 
-## Notes
+## Notes (Rust)
 
 - Dependencies are resolved per-request (not cached globally unless you implement caching within the factory)
 - Circular or missing dependencies fail fast with clear errors

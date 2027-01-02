@@ -5,6 +5,7 @@ tests (`tests/`) and a README with the command to run it and the expected output
 
 | Topic | Shows |
 | --- | --- |
+| [dependency-injection](dependency-injection/) | Dependencies that a handler gets by parameter name |
 | [hello-world](hello-world/) | A route that returns JSON |
 | [validation](validation/) | A request body checked against a `msgspec.Struct` |
 | [auth](auth/) | JWT, role and API key checks per route |
