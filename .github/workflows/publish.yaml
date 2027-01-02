@@ -516,6 +516,9 @@ jobs:
       # ~keep Windows needs the MSYS2 and GNU Rust toolchains this action installs. It leaves the extension in lib/.
       - uses: xberg-io/actions/build-ruby-gem@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         if: runner.os == 'Windows'
+        # ~keep The action runs `bundle` in an MSYS2 login shell, which otherwise replaces PATH and loses Ruby.
+        env:
+          MSYS2_PATH_TYPE: inherit
         with:
           package-dir: packages/ruby
           rewrite-native-deps: "false"
