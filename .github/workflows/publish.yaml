@@ -786,6 +786,19 @@ jobs:
             sh /src/crates/spikard-cli/scripts/check_installation.sh "$VERSION" spikard
             node /src/scripts/plugin_launchers.mjs "$VERSION"
           '
+      - name: Generate every guaranteed matrix cell without a language toolchain
+        run: |
+          mkdir -p dist/release-cli
+          tar -xzf "dist/cli/spikard-cli-$VERSION-x86_64-unknown-linux-gnu.tar.gz" -C dist/release-cli
+          docker run --rm --volume "$PWD:/src:ro" debian:trixie-slim sh -euc '
+            for tool in cargo rustc python3 node ruby php elixir; do
+              if command -v "$tool"; then
+                echo "the image has a language toolchain: $tool" >&2
+                exit 1
+              fi
+            done
+            sh /src/crates/spikard-cli/scripts/check_generation.sh /src/testing_data/schemas /src/dist/release-cli/spikard
+          '
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-npm-cli

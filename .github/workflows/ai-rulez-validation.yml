@@ -31,6 +31,7 @@ jobs:
         run: |
           node --test scripts/tests/plugin-launchers.test.mjs
           bats crates/spikard-cli/scripts/tests/check_installation.bats
+          bats crates/spikard-cli/scripts/tests/check_generation.bats
           python3 crates/spikard-cli/scripts/tests/test_build_npm_packages.py
           python3 crates/spikard-cli/scripts/tests/test_check_scaffold_registry.py
           node --test crates/spikard-cli/npm/test/launcher.test.js
