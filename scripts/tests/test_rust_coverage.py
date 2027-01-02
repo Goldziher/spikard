@@ -51,6 +51,7 @@ def run_main(report: str | None, status: int = 0, ran: int = 2) -> tuple[int, st
                 assert "--no-report" in command, "the coverage report must not be written again"
                 return subprocess.CompletedProcess(command, 0, "first: test\nsecond: test\n")
             assert command[2] == "nextest"
+            assert command[command.index("--failure-mode") + 1] == "all", "one corrupt profile must not lose the report"
             cases = "".join(f'<testcase name="{name}"/>' for name in ("first", "second")[:ran])
             junit.write_text(f"<testsuites><testsuite>{cases}</testsuite></testsuites>", encoding="utf-8")
             if report is not None:
