@@ -39,6 +39,7 @@ thread_local! {
 /// The severity of an event, from the most severe to the least.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
 pub enum LogLevel {
     /// A failure
     Error,
@@ -78,6 +79,7 @@ impl LogLevel {
 /// One event, as the sink receives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
 pub struct LogRecord {
     /// The severity
     pub level: LogLevel,
@@ -95,6 +97,7 @@ pub struct LogRecord {
 ///
 /// It is called on one thread, one event at a time, in the order of the queue. A panic in it loses that event only.
 /// Events that it causes on its own thread do not reach it again.
+#[cfg_attr(alef, alef(skip))]
 pub trait LogSink: Send + 'static {
     /// Handle one event.
     fn log(&self, record: LogRecord);
@@ -109,6 +112,7 @@ impl<F: Fn(LogRecord) + Send + 'static> LogSink for F {
 /// What reaches a log sink, and how much of it can wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
 pub struct LogSinkConfig {
     /// The least severe level that reaches the sink, [`LogLevel::Info`] by default. A less severe event is not built.
     pub min_level: LogLevel,
@@ -146,6 +150,7 @@ impl Default for LogSinkConfig {
 /// Dropping it does not remove the sink, which stays until the process ends.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
 pub struct LogSinkHandle {
     dropped: Arc<AtomicU64>,
 }
@@ -161,6 +166,7 @@ impl LogSinkHandle {
 /// Why a log sink could not be installed.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
 pub enum LogSinkError {
     /// The queue cannot hold an event.
     #[error("the queue of a log sink needs a capacity of at least 1")]
@@ -184,6 +190,7 @@ pub enum LogSinkError {
 ///
 /// Returns [`LogSinkError::ZeroCapacity`] for a queue capacity of 0, [`LogSinkError::SubscriberAlreadySet`] when the
 /// process has a subscriber, this one included, and [`LogSinkError::Thread`] when the thread cannot start.
+#[cfg_attr(alef, alef(skip))]
 pub fn install(config: LogSinkConfig, sink: impl LogSink) -> Result<LogSinkHandle, LogSinkError> {
     if config.queue_capacity == 0 {
         return Err(LogSinkError::ZeroCapacity);
