@@ -6,8 +6,9 @@ requests go through the same pipeline as any other. PHP and Elixir have no test 
 send it requests with any HTTP client.
 
 The client has `get`, `head`, `options`, `post`, `put`, `patch`, `delete` and `request`, next to `websocket` and `sse`.
-An error status is a response with an `application/problem+json` body, not an exception. An application can be served
-once.
+An error status is a response, not an exception. The errors that Spikard generates, such as for a missing route or a
+failed validation, have an `application/problem+json` body, except in the answer to `head`. In TypeScript, an application
+can be served once, and the client cannot send `TRACE`, or a body with `GET` or `HEAD`, because it uses `fetch`.
 
 === "Python"
 
