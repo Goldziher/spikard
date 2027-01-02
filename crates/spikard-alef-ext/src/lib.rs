@@ -20,6 +20,8 @@
 pub mod config;
 pub mod emit;
 pub mod ir;
+#[cfg(test)]
+mod route_options;
 
 use alef::core::backend::GeneratedFile;
 use alef::core::config::Language;

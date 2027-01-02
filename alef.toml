@@ -814,8 +814,12 @@ export interface RouteMiddleware {
   compression?: CompressionConfig;
   /** Largest accepted request body, in bytes. */
   bodyLimit?: number;
+  /** Limits of `multipart/form-data` bodies. */
+  multipart?: MultipartConfig;
   /** Request timeout, in seconds. */
   requestTimeout?: number;
+  /** How long a response stream may stay silent, in milliseconds. 0 turns the limit off. */
+  streamIdleTimeoutMs?: number;
   /** Rate limit. */
   rateLimit?: RateLimitConfig;
   /** Whether to create and forward request IDs. */
@@ -1169,7 +1173,7 @@ def config(config)
 Register a handler for method and path and return it unchanged.
 
 `middleware` configures the per-route middleware (CORS, compression, rate limiting,
-auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec) — see
+auth, lifecycle hooks, body limit, multipart limits, request timeout, stream idle timeout, request id, OpenRPC spec) — see
 `ROUTE_MIDDLEWARE_KEYS` for the accepted keys.
 
 `handler` is called with the converted body when `body_type` is given, then with the request
@@ -1521,8 +1525,8 @@ public function trace(string $$path, callable $$handler, array $$middleware = []
 Register a route for any HTTP method.
 
 Middleware option keys are the names of the RouteBuilder setters: cors, compression, bodyLimit,
-requestTimeout, rateLimit, requestId, jwtAuth, apiKeyAuth, authorization, lifecycleHooks and
-openrpcSpec.
+requestTimeout, rateLimit, requestId, jwtAuth, apiKeyAuth, authorization, lifecycleHooks,
+openrpcSpec, multipart and streamIdleTimeoutMs.
 
 **Parameters:**
 
@@ -1699,7 +1703,8 @@ A JSON document: a map, or its JSON text.
 
 The configuration of one middleware of a route. An option set to `nil` counts as absent.
 
-`body_limit` is in bytes and `request_timeout` in seconds. `openrpc_spec` is the OpenRPC document of
+`body_limit` is in bytes, `request_timeout` in seconds and `stream_idle_timeout_ms` in milliseconds.
+`multipart` limits the `multipart/form-data` bodies of the route. `openrpc_spec` is the OpenRPC document of
 the JSON-RPC method.
 
 ```elixir
@@ -1710,10 +1715,12 @@ the JSON-RPC method.
         | {:compression, CompressionConfig.t() | json() | nil}
         | {:cors, CorsConfig.t() | json() | nil}
         | {:jwt_auth, JwtConfig.t() | nil}
+        | {:multipart, MultipartConfig.t() | nil}
         | {:openrpc_spec, json() | nil}
         | {:rate_limit, RateLimitConfig.t() | json() | nil}
         | {:request_id, boolean() | nil}
         | {:request_timeout, non_neg_integer() | nil}
+        | {:stream_idle_timeout_ms, non_neg_integer() | nil}
 ```
 
 #### Spikard.App.new()

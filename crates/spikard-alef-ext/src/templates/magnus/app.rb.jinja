@@ -94,7 +94,9 @@ module Spikard
       cors
       compression
       body_limit
+      multipart
       request_timeout
+      stream_idle_timeout_ms
       rate_limit
       request_id
       jwt_auth
@@ -141,7 +143,7 @@ module Spikard
     # Register a handler for method and path and return it unchanged.
     #
     # +middleware+ configures the per-route middleware (CORS, compression, rate limiting,
-    # auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec) — see
+    # auth, lifecycle hooks, body limit, multipart limits, request timeout, stream idle timeout, request id, OpenRPC spec) — see
     # +ROUTE_MIDDLEWARE_KEYS+ for the accepted keys.
     #
     # +handler+ is called with the converted body when +body_type+ is given, then with the request

@@ -50,6 +50,8 @@ option.
 | Compression | `compression` | `compression` | `compression` | `compression` | `compression` | available |
 | Largest body, in bytes | `body_limit` | `bodyLimit` | `body_limit` | `bodyLimit` | `body_limit` | available |
 | Timeout, in seconds | `request_timeout` | `requestTimeout` | `request_timeout` | `requestTimeout` | `request_timeout` | available |
+| Multipart limits | `multipart` | `multipart` | `multipart` | `multipart` | `multipart` | available |
+| Stream idle timeout, in milliseconds | `stream_idle_timeout_ms` | `streamIdleTimeoutMs` | `stream_idle_timeout_ms` | `streamIdleTimeoutMs` | `stream_idle_timeout_ms` | available |
 | Rate limit | `rate_limit` | `rateLimit` | `rate_limit` | `rateLimit` | `rate_limit` | available |
 | Request IDs | `request_id` | `requestId` | `request_id` | `requestId` | `request_id` | available |
 | JWT authentication | `jwt_auth` | `jwtAuth` | `jwt_auth` | `jwtAuth` | `jwt_auth` | available |

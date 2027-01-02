@@ -22,7 +22,9 @@ export interface RouteMiddleware{
 cors?:CorsConfig;
 compression?:CompressionConfig;
 bodyLimit?:number;
+multipart?:MultipartConfig;
 requestTimeout?:number;
+streamIdleTimeoutMs?:number;
 rateLimit?:RateLimitConfig;
 requestId?:boolean;
 jwtAuth?:JwtConfig;

@@ -69,6 +69,10 @@ const RATE_LIMIT = object(
   { requests: INTEGER, periodMs: INTEGER, burst: INTEGER, key: STRING, maxKeys: INTEGER, ipv6PrefixLength: INTEGER },
   ["burst", "maxKeys", "ipv6PrefixLength"],
 );
+const MULTIPART = object(
+  { maxParts: INTEGER, maxPartSize: INTEGER, maxFieldSize: INTEGER, maxFilenameLength: INTEGER },
+  ["maxParts", "maxPartSize", "maxFieldSize", "maxFilenameLength"],
+);
 const JWT = object(
   {
     algorithm: STRING,
@@ -101,7 +105,9 @@ const MIDDLEWARE_SHAPES = {
   }),
   compression: COMPRESSION,
   bodyLimit: INTEGER,
+  multipart: MULTIPART,
   requestTimeout: INTEGER,
+  streamIdleTimeoutMs: INTEGER,
   rateLimit: RATE_LIMIT,
   requestId: BOOLEAN,
   jwtAuth: JWT,
@@ -134,12 +140,7 @@ const SERVER_CONFIG_SHAPE = object(
     responseHeadersTimeoutMs: INTEGER,
     streamIdleTimeoutMs: INTEGER,
     maxConnections: INTEGER,
-    multipart: object({ maxParts: INTEGER, maxPartSize: INTEGER, maxFieldSize: INTEGER, maxFilenameLength: INTEGER }, [
-      "maxParts",
-      "maxPartSize",
-      "maxFieldSize",
-      "maxFilenameLength",
-    ]),
+    multipart: MULTIPART,
     compression: COMPRESSION,
     rateLimit: RATE_LIMIT,
     trustedProxies: STRINGS,
