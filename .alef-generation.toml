@@ -11,4 +11,4 @@
 # Do not hand-edit; it is rewritten by `alef generate`/`alef all` on every successful run.
 
 [crates]
-spikard = "3a884e3bb060d109c89e5e24565bc3439c3b608c4211521290162151d16ec87b"
+spikard = "323d3b4d5441c80d9b9f30c81a5fca318465dbb7c9eb559326add66b9f9fc870"
