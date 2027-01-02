@@ -64,6 +64,17 @@ install only when you name the version. The commands below name it where that is
     go get {{ package.go }}@v{{ published.go }}
     ```
 
+    The module links the `spikard-ffi` library, which it does not contain. In the directory of the package that imports
+    the module, download the library and write the linker flags, then build:
+
+    ```bash
+    go run {{ package.go }}/cmd/setup
+    go build
+    ```
+
+    `cmd/setup` writes `spikard_cgo_link.go`, which is specific to your machine, so do not commit it. Run the command
+    again after an upgrade.
+
 === "Java"
 
     Add to `pom.xml`:
@@ -109,7 +120,7 @@ install only when you name the version. The commands below name it where that is
     .package(url: "https://github.com/Goldziher/spikard.git", from: "{{ version }}")
     ```
 
-    On macOS and in the iOS simulator the package needs Apple Silicon.
+    The [support matrix](../reference/support-matrix.md#bindings) lists what the package needs and is built for.
 
 === "Zig"
 
@@ -119,7 +130,7 @@ install only when you name the version. The commands below name it where that is
     zig fetch --save=spikard https://github.com/Goldziher/spikard/releases/download/v{{ version }}/spikard-zig-v{{ version }}.tar.gz
     ```
 
-    The tarball bundles the C library for Linux, macOS on Apple Silicon and Windows.
+    The tarball bundles the C library. The [support matrix](../reference/support-matrix.md#bindings) lists the platforms.
 
 === "C"
 
@@ -165,7 +176,7 @@ The npm package is not in the registry yet.
 
 Each of them installs a prebuilt binary, so none compiles Rust. The [releases page](https://github.com/Goldziher/spikard/releases)
 has the same binaries as archives named `spikard-cli-<version>-<target>`: unpack one and put `spikard` on your `PATH`.
-There are binaries for Linux with glibc 2.28 or later (x86-64 and arm64), macOS on Apple silicon and Windows on x86-64.
+[Platform support](../reference/platform-support.md) lists the platforms that have a binary and the oldest glibc.
 
 ## Local repo setup
 
