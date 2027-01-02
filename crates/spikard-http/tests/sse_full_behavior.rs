@@ -16,9 +16,10 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use serde_json::{Value, json};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    EventStream, RouterBuilder, ServerConfig, SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory,
-    SseRoute, StreamError,
+    EventStream, ServerConfig, SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory, SseRoute,
+    StreamError,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -4,7 +4,7 @@ mod problems;
 use axum::http::StatusCode;
 use serde_json::Value;
 use spikard_core::router::JsonRpcMethodInfo;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     Handler, HandlerCapabilities, HandlerResult, HttpResponse, JsonRpcConfig, Method, OpenApiConfig, RateLimitConfig,
     RateLimitKey, RequestData, Route, RouteMetadata, ServerConfig, StaticFilesConfig,

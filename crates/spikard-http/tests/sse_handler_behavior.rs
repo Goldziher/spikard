@@ -11,9 +11,10 @@ use axum::http::{Request, Response, StatusCode};
 use log_capture::CapturedLogs;
 use problems::read_problem;
 use serde_json::{Value, json};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    AsyncApiError, ChannelSchemas, Error, ProblemDetails, RouterBuilder, ServerConfig, SseContext, SseEvent,
-    SseEventProducer, SseProducerFactory, SseRoute,
+    AsyncApiError, ChannelSchemas, Error, ProblemDetails, ServerConfig, SseContext, SseEvent, SseEventProducer,
+    SseProducerFactory, SseRoute,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};

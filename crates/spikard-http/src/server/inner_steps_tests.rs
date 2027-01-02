@@ -1308,9 +1308,12 @@ async fn concurrent_panics_of_a_handler_are_500_problems_without_the_text() {
         ..Default::default()
     };
     let handler: Arc<dyn Handler> = Arc::new(PanicHandlerImpl);
-    let router =
-        super::build_router_with_handlers_and_config(vec![(route, handler)], ServerConfig::default(), Vec::new())
-            .expect("the router builds");
+    let router = crate::__private::build_router_with_handlers_and_config(
+        vec![(route, handler)],
+        ServerConfig::default(),
+        Vec::new(),
+    )
+    .expect("the router builds");
 
     let requests: Vec<_> = (0..5)
         .map(|_| {

@@ -9,7 +9,7 @@ mod problems;
 
 use axum::http::StatusCode;
 use serde_json::json;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     BackgroundHandle, BackgroundTaskConfig, Error, Handler, HandlerResult, HttpResponse, Method, ProblemCode,
     RequestData, Route, ServerConfig,
