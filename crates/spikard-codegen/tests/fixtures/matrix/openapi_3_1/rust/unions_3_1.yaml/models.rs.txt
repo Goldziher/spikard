@@ -165,3 +165,16 @@ pub struct Adoption {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shelf: Option<AdoptionShelf>,
 }
+
+spikard::impl_schema!(Cat);
+spikard::impl_schema!(Dog);
+spikard::impl_schema!(Pet);
+spikard::impl_schema!(CardPayment);
+spikard::impl_schema!(CashPayment);
+spikard::impl_schema!(Payment);
+spikard::impl_schema!(Email);
+spikard::impl_schema!(Phone);
+spikard::impl_schema!(Contact);
+spikard::impl_schema!(Reference);
+spikard::impl_schema!(AdoptionShelf);
+spikard::impl_schema!(Adoption);

@@ -134,7 +134,7 @@ const DECLARATIONS_END: &str = "\n\"\"\"\n";
 
 /// Mark the return type of each consuming service entrypoint as one that no C function can return.
 ///
-/// `App::into_router` returns an `axum::Router`. alef resolves this foreign type to a string, so the
+/// `App::into_router` returns an `AppService`, which is not in the surface. alef resolves its type to a string, so the
 /// C ABI and the bindings on top of it export a function that consumes the app, drops the router and
 /// answers a status code. alef skips a consuming entrypoint whose return type cannot cross the C ABI,
 /// which is what [`TypeRef::Json`] states. The bindings that do not use the C ABI only ask whether

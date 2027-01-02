@@ -64,6 +64,13 @@ pub struct Problem {
     pub title: String,
 }
 
+spikard::impl_schema!(PaymentKind);
+spikard::impl_schema!(Party);
+spikard::impl_schema!(PaymentStatus);
+spikard::impl_schema!(PaymentReference);
+spikard::impl_schema!(Payment);
+spikard::impl_schema!(Problem);
+
 /// # Errors
 ///
 /// Always answers 501 until it is implemented. The documented status is 201.
@@ -121,14 +128,14 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Post, "/payments")
             .handler_name("createPayment")
-            .request_body::<Payment>(),
+.request_body::<Payment>(),
         create_payment,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/payments/{paymentId}")
             .handler_name("getPayment")
             .params_schema_json(parameter_schema("{\"properties\":{\"paymentId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"paymentId\"],\"type\":\"object\"}")?)
-            .response_body::<Payment>(),
+.response_body::<Payment>(),
         get_payment,
     )?;
     Ok(app)

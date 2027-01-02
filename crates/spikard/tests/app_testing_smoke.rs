@@ -1,14 +1,14 @@
-use axum::body::Body;
-use axum::http::Request;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use spikard::{App, HandlerError, HttpResponse, RequestContext, post};
+use spikard::{App, Body, HandlerError, HttpResponse, Request, RequestContext, post};
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 struct Greeting {
     message: String,
 }
+
+spikard::impl_schema!(Greeting);
 
 #[tokio::test]
 async fn app_builds_router_and_test_server_can_call_routes() {

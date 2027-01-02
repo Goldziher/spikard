@@ -165,8 +165,9 @@ Pings and keep-alive comments do not reset `stream_idle_timeout_ms`.
   has the cause of the failure under it
 - Every response has `X-Content-Type-Options: nosniff`. In Rust, `ServerConfig::security_headers` also sets
   `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive; all four are off
-  by default. A route that you merge into the router that `App::into_router()` returns gets them only when
-  `Server::run_with_config` serves that router; `App::merge_axum_router` adds it with the headers
+  by default. In Rust with the feature `unstable-axum`, a route that you merge into the router of
+  `AppService::into_router` gets them only when `Server::run_with_config` serves that router; `App::merge_axum_router`
+  adds it with the headers
 - Compression is configurable in ServerConfig or per route; CORS is configurable per route only. The server does
   not start with a policy that allows the origin `*` together with credentials; list the origins instead
 - The settings of ServerConfig apply to every route: also to static files, `/docs`, `/redoc`, `/openapi.json`,

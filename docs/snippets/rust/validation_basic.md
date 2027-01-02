@@ -9,6 +9,8 @@ struct Payment {
     amount: f64,
 }
 
+spikard::impl_schema!(Payment);
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();

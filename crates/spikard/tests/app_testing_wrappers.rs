@@ -1,11 +1,9 @@
-use axum::body::Body;
-use axum::http::Request;
 use axum::routing::get;
 use serde_json::{Value, json};
 use spikard::testing::{SseStream, TestServer, WebSocketMessage};
 use spikard::{
-    App, ChannelSchemas, HandlerError, HttpResponse, SseConfig, SseContext, SseEvent, SseEventProducer, SseRoute,
-    WebSocketConfig, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
+    App, Body, ChannelSchemas, HandlerError, HttpResponse, Request, SseConfig, SseContext, SseEvent, SseEventProducer,
+    SseRoute, WebSocketConfig, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
     get as spikard_get,
 };
 
@@ -64,7 +62,7 @@ impl SseEventProducer for Prepared {
 }
 
 fn request(path: &str) -> Request<Body> {
-    Request::builder().uri(path).body(Body::empty()).expect("request")
+    Request::builder().uri(path).body(Body::new()).expect("request")
 }
 
 async fn events(server: &TestServer, request: Request<Body>) -> Vec<Value> {
@@ -91,7 +89,8 @@ async fn app_testing_server_supports_http_sse_and_websocket_helpers() {
     let router = app
         .merge_axum_router(axum::Router::new().route("/extra", get(|| async { "extra" })))
         .into_router()
-        .expect("router");
+        .expect("router")
+        .into_router();
 
     let server = TestServer::from_router(router).expect("server");
 
@@ -174,7 +173,7 @@ async fn an_sse_client_resumes_after_its_last_event() {
         Request::builder()
             .uri("/count")
             .header("last-event-id", id)
-            .body(Body::empty())
+            .body(Body::new())
             .expect("request")
     };
 

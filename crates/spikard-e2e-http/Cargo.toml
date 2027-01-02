@@ -31,7 +31,7 @@ toml = "1.2"
 async-graphql = "7"
 axum.workspace = true
 spikard-graphql = { workspace = true }
-spikard-http = { workspace = true }
+spikard-http = { workspace = true, features = ["unstable-axum"] }
 tokio = { workspace = true, features = ["rt", "macros"] }
 
 [lints]

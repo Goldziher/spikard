@@ -169,6 +169,19 @@ pub struct Adoption {
     pub shelf: Option<AdoptionShelf>,
 }
 
+spikard::impl_schema!(Cat);
+spikard::impl_schema!(Dog);
+spikard::impl_schema!(Pet);
+spikard::impl_schema!(CardPayment);
+spikard::impl_schema!(CashPayment);
+spikard::impl_schema!(Payment);
+spikard::impl_schema!(Email);
+spikard::impl_schema!(Phone);
+spikard::impl_schema!(Contact);
+spikard::impl_schema!(Reference);
+spikard::impl_schema!(AdoptionShelf);
+spikard::impl_schema!(Adoption);
+
 /// # Errors
 ///
 /// Always answers 501 until it is implemented. The documented status is 201.
@@ -216,15 +229,15 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Post, "/pets")
             .handler_name("createPet")
-            .request_body::<Pet>()
-            .response_body::<Pet>(),
+.request_body::<Pet>()
+.response_body::<Pet>(),
         create_pet,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/adoptions")
             .handler_name("createAdoption")
-            .request_body::<Adoption>()
-            .response_body::<Adoption>(),
+.request_body::<Adoption>()
+.response_body::<Adoption>(),
         create_adoption,
     )?;
     Ok(app)

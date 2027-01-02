@@ -154,6 +154,12 @@ pub struct {{ type_.name }}(pub {{ type(type_.target) }});
 pub type {{ type_.name }} = {{ type(type_.target) }};
 {% endif %}
 {% endfor %}
+{% if schema_types %}
+
+{% for name in schema_types %}
+spikard::impl_schema!({{ name }});
+{% endfor %}
+{% endif %}
 {% endif %}
 {% if part == "sketch" %}
 {% for operation in operations %}
@@ -389,9 +395,9 @@ pub fn build_app({% if part == "routes" %}{% if not operations %}_{% endif %}han
 
             .params_schema_json(parameter_schema({{ operation.parameter_schema | string_literal }})?){% endif %}{% if operation.body is not none %}
 
-            .request_body::<{{ type(operation.body.ty) }}>(){% endif %}{% if operation.response is not none %}
+            {% if operation.body.foreign %}.request_schema_json(schemars::schema_for!({{ type(operation.body.ty) }}).to_value()){% else %}.request_body::<{{ type(operation.body.ty) }}>(){% endif %}{% endif %}{% if operation.response is not none %}
 
-            .response_body::<{{ type(operation.response) }}>(){% endif %}{% if operation.security.jwt %}
+            {% if operation.response_foreign %}.response_schema_json(schemars::schema_for!({{ type(operation.response) }}).to_value()){% else %}.response_body::<{{ type(operation.response) }}>(){% endif %}{% endif %}{% if operation.security.jwt %}
 
             .jwt_auth(security.{{ operation.security.jwt }}.clone()){% endif %}{% if operation.security.roles %}
 

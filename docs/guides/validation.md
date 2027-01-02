@@ -24,6 +24,9 @@ Define schemas to validate incoming data with strongly-typed structures. Let the
 
 === "Rust"
 
+    `request_body`, `response_body` and `params` take a type that implements `spikard::Schema`. `spikard::impl_schema!`
+    implements it for a type that derives `schemars::JsonSchema`.
+
     --8<-- "snippets/rust/validation_basic.md"
 
 ## Request body validation

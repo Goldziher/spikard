@@ -411,7 +411,7 @@ impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::StaticFiles
 pub fn spikard_http::config::StaticFilesConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub fn spikard_http::config::build_server_runtime(&spikard_http::config::ServerConfig) -> core::io::error::Result<tokio::runtime::runtime::Runtime>
 pub mod spikard_http::cors
-pub fn spikard_http::cors::add_cors_headers(&mut http::response::Response<axum_core::body::Body>, &str, &spikard_core::http::CorsConfig)
+pub fn spikard_http::cors::add_cors_headers<B>(&mut http::response::Response<B>, &str, &spikard_core::http::CorsConfig)
 pub fn spikard_http::cors::handle_preflight(&http::header::map::HeaderMap, &spikard_core::http::CorsConfig) -> core::result::Result<http::response::Response<axum_core::body::Body>, alloc::boxed::Box<http::response::Response<axum_core::body::Body>>>
 pub fn spikard_http::cors::validate_cors_request(&http::header::map::HeaderMap, &spikard_core::http::CorsConfig) -> core::result::Result<(), alloc::boxed::Box<http::response::Response<axum_core::body::Body>>>
 pub mod spikard_http::di_handler
@@ -1950,6 +1950,8 @@ impl spikard_http::AppService
 pub fn spikard_http::AppService::into_router(self) -> axum::routing::Router
 impl core::clone::Clone for spikard_http::AppService
 pub fn spikard_http::AppService::clone(&self) -> Self
+impl core::fmt::Debug for spikard_http::AppService
+pub fn spikard_http::AppService::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct spikard_http::AsyncApiConfig
 pub spikard_http::AsyncApiConfig::enable_dev_endpoints: bool
 pub spikard_http::AsyncApiConfig::enabled: bool

@@ -4,13 +4,12 @@
 //! It's completely language-agnostic - no Python, Node, or WASM knowledge.
 
 use crate::error::Error;
-use axum::{
-    body::Body,
-    http::{
-        HeaderValue, Response, StatusCode,
-        header::{CONTENT_TYPE, HeaderName},
-    },
+use axum::http::{
+    HeaderValue, StatusCode,
+    header::{CONTENT_TYPE, HeaderName},
 };
+#[cfg(feature = "unstable-axum")]
+use axum::{body::Body, http::Response};
 use bytes::Bytes;
 use serde_json::Value;
 use spikard_core::{HttpResponse, ResponseBody};
@@ -55,9 +54,8 @@ impl Default for StaticResponse {
 impl StaticResponse {
     /// Build an `axum::response::Response` from this static response.
     ///
-    /// This is the single canonical path for constructing HTTP responses from
-    /// static data — used by the `FastRouter` middleware, the Axum fallback
-    /// handler, and the `StaticResponseHandler::call` fallback.
+    /// Needs the feature `unstable-axum`.
+    #[cfg(feature = "unstable-axum")]
     #[must_use]
     pub fn to_response(&self) -> Response<Body> {
         let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::OK);

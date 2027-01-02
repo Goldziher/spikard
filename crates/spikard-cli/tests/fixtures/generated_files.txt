@@ -9,7 +9,7 @@ asyncapi/chat-service/ruby/models.rb 169 fcb2b29038338b2b
 asyncapi/chat-service/ruby/routes.rb 25 fb761139fc7ae80f
 asyncapi/chat-service/rust/handlers.rs 37 e07aac0a4d2b31e7
 asyncapi/chat-service/rust/mod.rs 10 c937401d3947f7ef
-asyncapi/chat-service/rust/models.rs 239 e65abbd89bbfd1f0
+asyncapi/chat-service/rust/models.rs 259 a552b48de37edecf
 asyncapi/chat-service/rust/routes.rs 148 3cba720df4f69c6c
 asyncapi/chat-service/rust/tests.rs 38 fac632ea8966356d
 asyncapi/chat-service/typescript/channels.test.ts 28 d93d52950b709b95
@@ -27,9 +27,9 @@ asyncapi/events-stream/ruby/models.rb 132 c6b6ca3140fe9d16
 asyncapi/events-stream/ruby/routes.rb 25 7d8f5affc51c7c7f
 asyncapi/events-stream/rust/handlers.rs 36 76de17d1987356a9
 asyncapi/events-stream/rust/mod.rs 10 1c06238844e26b97
-asyncapi/events-stream/rust/models.rs 217 c95e9d50a4220a26
+asyncapi/events-stream/rust/models.rs 233 7e6eece5afa01d80
 asyncapi/events-stream/rust/routes.rs 143 504d8b7173bcf85f
-asyncapi/events-stream/rust/tests.rs 49 3414ca7e68442097
+asyncapi/events-stream/rust/tests.rs 48 ef60426a805249e5
 asyncapi/events-stream/typescript/channels.test.ts 26 0a6bfffc5f482ccc
 asyncapi/events-stream/typescript/handlers.ts 50 5ea42fb8dfdfef5e
 asyncapi/events-stream/typescript/models.ts 132 8d60166793e3ba31
@@ -91,9 +91,9 @@ openapi-3.0/ruby/routes.rb 38 23f310f95705c769
 openapi-3.0/rust/client.rs 335 281ac8f369750b3b
 openapi-3.0/rust/handlers.rs 28 cd23c600a7e69c6d
 openapi-3.0/rust/mod.rs 11 9a63b6e232163741
-openapi-3.0/rust/models.rs 63 3ad61159f907728b
-openapi-3.0/rust/routes.rs 86 5364c52987f16a01
-openapi-3.0/rust/tests.rs 56 163a9c739ef73e91
+openapi-3.0/rust/models.rs 70 188a9cc1de7362a3
+openapi-3.0/rust/routes.rs 86 7cbf3d37bc5f5721
+openapi-3.0/rust/tests.rs 56 50f075094105bdac
 openapi-3.0/typescript/client.ts 174 ce0ced234a0c8d37
 openapi-3.0/typescript/handlers.ts 19 bb05d6e87d991704
 openapi-3.0/typescript/models.ts 40 212e7ba5198340a9
@@ -124,9 +124,9 @@ openapi/ruby/routes.rb 70 6a7feb38c149a949
 openapi/rust/client.rs 389 53c6d2f0a95c38c3
 openapi/rust/handlers.rs 59 44eb6182e0de859b
 openapi/rust/mod.rs 11 77c8234edd392337
-openapi/rust/models.rs 204 9d5688e46fcff944
-openapi/rust/routes.rs 184 12c5ff845b6c665f
-openapi/rust/tests.rs 65 b844cebc7ff72f5c
+openapi/rust/models.rs 222 a259748b3283c1ab
+openapi/rust/routes.rs 184 9ab34fb0ec5b4d5f
+openapi/rust/tests.rs 65 ad8ffa573c236e83
 openapi/typescript/client.ts 210 b1f2ba5af6327502
 openapi/typescript/handlers.ts 51 7c2981c6e4b58bff
 openapi/typescript/models.ts 115 227eff3f36938e7a
@@ -145,7 +145,7 @@ openrpc/ruby/models.rb 150 c256f6e4530ed24d
 openrpc/ruby/routes.rb 222 3eb46ec86277e40a
 openrpc/rust/handlers.rs 30 2d46d548e3c5d355
 openrpc/rust/mod.rs 8 7f5dfbdc5b0bbcaa
-openrpc/rust/models.rs 236 7e91ce3b920816d5
+openrpc/rust/models.rs 260 75bdebec34555bc2
 openrpc/rust/routes.rs 331 2d6cada72e0c5d43
 openrpc/typescript/handlers.ts 70 307d403bf31b0f86
 openrpc/typescript/models.ts 156 22f2d704b31c4888

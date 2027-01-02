@@ -476,6 +476,43 @@ pub enum ListTasksPriority {
     Critical,
 }
 
+spikard::impl_schema!(OrganizationType);
+spikard::impl_schema!(OrganizationSettingsVisibility);
+spikard::impl_schema!(OrganizationSettingsDefaultRole);
+spikard::impl_schema!(SlackIntegration);
+spikard::impl_schema!(GitHubIntegration);
+spikard::impl_schema!(DatadogIntegration);
+spikard::impl_schema!(OrganizationSettingsIntegrations);
+spikard::impl_schema!(NotificationSettings);
+spikard::impl_schema!(OrganizationSettingsNotifications);
+spikard::impl_schema!(OrganizationSettings);
+spikard::impl_schema!(BillingInfoPlan);
+spikard::impl_schema!(BillingInfoStatus);
+spikard::impl_schema!(BillingInfoPaymentMethod);
+spikard::impl_schema!(BillingInfo);
+spikard::impl_schema!(MemberRole);
+spikard::impl_schema!(Member);
+spikard::impl_schema!(ProjectStatus);
+spikard::impl_schema!(ProjectVisibility);
+spikard::impl_schema!(ProjectMetadata);
+spikard::impl_schema!(MilestoneStatus);
+spikard::impl_schema!(Milestone);
+spikard::impl_schema!(Timeline);
+spikard::impl_schema!(Project);
+spikard::impl_schema!(Organization);
+spikard::impl_schema!(TaskStatus);
+spikard::impl_schema!(TaskPriority);
+spikard::impl_schema!(TaskMetadata);
+spikard::impl_schema!(Subtask);
+spikard::impl_schema!(TaskTimeline);
+spikard::impl_schema!(Task);
+spikard::impl_schema!(CreateOrganizationInputType);
+spikard::impl_schema!(CreateOrganizationInput);
+spikard::impl_schema!(CreateTaskInputPriority);
+spikard::impl_schema!(CreateTaskInput);
+spikard::impl_schema!(ListTasksStatus);
+spikard::impl_schema!(ListTasksPriority);
+
 /// List organizations
 ///
 /// # Errors
@@ -593,43 +630,43 @@ pub fn build_app() -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Get, "/organizations")
             .handler_name("listOrganizations")
-            .response_body::<Vec<Organization>>(),
+.response_body::<Vec<Organization>>(),
         list_organizations,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/organizations")
             .handler_name("createOrganization")
-            .request_body::<CreateOrganizationInput>()
-            .response_body::<Organization>(),
+.request_body::<CreateOrganizationInput>()
+.response_body::<Organization>(),
         create_organization,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/organizations/{orgId}")
             .handler_name("getOrganization")
             .params_schema_json(parameter_schema("{\"properties\":{\"orgId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"orgId\"],\"type\":\"object\"}")?)
-            .response_body::<Organization>(),
+.response_body::<Organization>(),
         get_organization,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/organizations/{orgId}/projects")
             .handler_name("listProjects")
             .params_schema_json(parameter_schema("{\"properties\":{\"orgId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"orgId\"],\"type\":\"object\"}")?)
-            .response_body::<Vec<Project>>(),
+.response_body::<Vec<Project>>(),
         list_projects,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/projects/{projectId}/tasks")
             .handler_name("listTasks")
             .params_schema_json(parameter_schema("{\"properties\":{\"priority\":{\"enum\":[\"low\",\"medium\",\"high\",\"critical\"],\"source\":\"query\",\"type\":\"string\"},\"projectId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"},\"status\":{\"enum\":[\"todo\",\"in_progress\",\"review\",\"done\",\"archived\"],\"source\":\"query\",\"type\":\"string\"}},\"required\":[\"projectId\"],\"type\":\"object\"}")?)
-            .response_body::<Vec<Task>>(),
+.response_body::<Vec<Task>>(),
         list_tasks,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/projects/{projectId}/tasks")
             .handler_name("createTask")
             .params_schema_json(parameter_schema("{\"properties\":{\"projectId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"projectId\"],\"type\":\"object\"}")?)
-            .request_body::<CreateTaskInput>()
-            .response_body::<Task>(),
+.request_body::<CreateTaskInput>()
+.response_body::<Task>(),
         create_task,
     )?;
     Ok(app)

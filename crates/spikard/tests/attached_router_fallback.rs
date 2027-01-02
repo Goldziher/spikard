@@ -46,7 +46,8 @@ async fn routers_with_a_fallback_do_not_replace_the_not_found_problem() {
         .merge_axum_router(attached_router())
         .merge_axum_router(Router::new().fallback(|| async { "another index" }))
         .into_router()
-        .expect("the routers merge");
+        .expect("the routers merge")
+        .into_router();
     assert_unknown_path_is_a_problem(&router).await;
 
     let mut app = App::new();
@@ -61,7 +62,8 @@ async fn an_attached_wildcard_route_answers_an_unknown_path() {
         .merge_axum_router(attached_router())
         .merge_axum_router(Router::new().route("/{*path}", get(|| async { "index" })))
         .into_router()
-        .expect("the routers merge");
+        .expect("the routers merge")
+        .into_router();
 
     assert_eq!(body(request(&router, "/extra").await).await, b"extra");
     assert_eq!(body(request(&router, "/missing/page").await).await, b"index");

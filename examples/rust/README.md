@@ -22,7 +22,7 @@ run it and the expected output.
 
 Test all of them with `mise run examples:rust`. To copy an example into your own project, take the dependencies it
 imports from `Cargo.toml` in this directory. `StatusCode` and the header types come from `axum`, because the `spikard`
-crate does not re-export them.
+crate does not re-export them. For the typed schema methods, they implement `spikard::Schema` with `spikard::impl_schema!`.
 
 ## Not covered yet
 

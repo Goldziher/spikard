@@ -15,10 +15,20 @@
 //! - `unstable-grpc`, off by default: adds the module `grpc` and `App::grpc_service`, which serve gRPC
 //!   services. This is a preview: it can change in any release.
 //!
+//! - `unstable-axum`, off by default: adds the items that name axum types, such as `App::merge_axum_router`
+//!   and `AppService::into_router`. It is outside the stability policy (ADR 0027): these items change when axum does,
+//!   in any release.
+//!
 //! `jwks` does not add or remove an item of this crate.
+//!
+//! # Typed schemas
+//!
+//! `RouteBuilder::request_body`, `response_body` and `params` take a type that implements [`Schema`]. For a type that
+//! derives `schemars::JsonSchema`, [`impl_schema!`] implements it with the version of `schemars` that your crate uses.
 
 #![warn(missing_docs)]
 
+mod schema;
 pub mod upload;
 pub mod validation;
 
@@ -28,10 +38,10 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::Router as AxumRouter;
-pub use axum::body::Body;
-pub use axum::http::Request;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
-use schemars::JsonSchema;
+/// The body of a request to [`testing::TestServer::call`].
+pub use bytes::Bytes as Body;
+pub use http::Request;
 use serde::de::DeserializeOwned;
 use spikard_core::{RouteTool, ToolError, di, tool_definitions};
 pub use spikard_core::{ToolAnnotations, ToolDefinition, ToolInfo};
@@ -47,7 +57,13 @@ pub use spikard_graphql::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use spikard_http::__private::RouterBuilder;
+#[cfg(not(target_arch = "wasm32"))]
+pub use spikard_http::AppService;
 use spikard_http::SchemaRegistry;
+#[cfg(not(target_arch = "wasm32"))]
+use spikard_http::ServerError;
+#[cfg(feature = "unstable-axum")]
+pub use spikard_http::cors::{handle_preflight, validate_cors_request};
 #[cfg(feature = "unstable-grpc")]
 pub use spikard_http::grpc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -58,15 +74,13 @@ pub use spikard_http::{
     JwtKeySource, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
     MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig, Response, ResponseValidationMode,
     Route, RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
-    cors::{add_cors_headers, handle_preflight, validate_cors_request},
+    cors::add_cors_headers,
     handler_trait::HandlerResult,
     lifecycle::{
         ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, RequestHook, ResponseHook, error_hook,
         request_hook, response_hook,
     },
 };
-#[cfg(not(target_arch = "wasm32"))]
-use spikard_http::{AppService, ServerError};
 pub use spikard_http::{
     AsyncApiError, Cancellation, ChannelSchemas, CloseFrame, CloseReason, ConnectionId, InvalidCloseFrame,
     MessageFormat, SseConfig, SseContext, SseEventProducer, SseProducerFactory, SseRoute, WebSocketConfig,
@@ -85,7 +99,15 @@ pub use spikard_http::{HealthConfig, ReadinessCheck, ServerHandle, ServerState};
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
 
+pub use schema::Schema;
 pub use upload::UploadFile;
+
+/// What [`impl_schema!`] expands to. Exempt from semver.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::schema::schema_value;
+    pub use serde_json;
+}
 
 /// Convert a binding-side handler outcome into the framework's `HandlerResult`.
 ///
@@ -457,6 +479,9 @@ impl App {
     /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
     /// another response there, for example the index of a single-page application, attach a wildcard route such
     /// as `/{*path}`.
+    ///
+    /// Needs the feature `unstable-axum`.
+    #[cfg(feature = "unstable-axum")]
     #[must_use]
     pub fn merge_axum_router(mut self, router: AxumRouter) -> Self {
         self.attached_routers.push(router);
@@ -471,29 +496,33 @@ impl App {
     /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
     /// another response there, for example the index of a single-page application, attach a wildcard route such
     /// as `/{*path}`.
+    ///
+    /// Needs the feature `unstable-axum`.
+    #[cfg(feature = "unstable-axum")]
     pub fn attach_axum_router(&mut self, router: AxumRouter) -> &mut Self {
         self.attached_routers.push(router);
         self
     }
 
-    /// Build the underlying Axum router.
+    /// Build the application, with every route inside the request pipeline, without serving it.
+    ///
+    /// With the feature `unstable-axum`, `AppService::into_router` gives the axum router of the result.
     ///
     /// # Errors
     ///
     /// Returns an error if server or router construction fails, or if two routes have the same tool name.
-    pub fn into_router(self) -> std::result::Result<axum::Router, AppError> {
-        self.into_router_and_config().map(|(router, _)| router)
+    pub fn into_router(self) -> std::result::Result<AppService, AppError> {
+        self.into_service().map(|(service, _)| service)
     }
 
     /// Decompose the application into its Axum router and server configuration.
     ///
-    /// This is the low-level escape hatch used by the C FFI layer to start the
-    /// server on a background thread while retaining the bind address from the
-    /// caller-supplied [`ServerConfig`].  Prefer [`App::run`] for normal use.
+    /// Needs the feature `unstable-axum`.
     ///
     /// # Errors
     ///
     /// Returns an error if router construction fails, or if two routes have the same tool name.
+    #[cfg(feature = "unstable-axum")]
     pub fn into_router_and_config(self) -> std::result::Result<(axum::Router, ServerConfig), AppError> {
         let (service, config) = self.into_service()?;
         Ok((service.into_router(), config))
@@ -742,8 +771,8 @@ impl RouteBuilder {
     ///
     /// A schema that cannot be serialized to JSON is an error of [`App::route`].
     #[must_use]
-    pub fn request_body<T: JsonSchema>(mut self) -> Self {
-        self.request_schema = self.serialized("request body", schema_for::<T>());
+    pub fn request_body<T: Schema>(mut self) -> Self {
+        self.request_schema = self.serialized("request body", T::json_schema());
         self
     }
 
@@ -751,8 +780,8 @@ impl RouteBuilder {
     ///
     /// A schema that cannot be serialized to JSON is an error of [`App::route`].
     #[must_use]
-    pub fn response_body<T: JsonSchema>(mut self) -> Self {
-        self.response_schema = self.serialized("response body", schema_for::<T>());
+    pub fn response_body<T: Schema>(mut self) -> Self {
+        self.response_schema = self.serialized("response body", T::json_schema());
         self
     }
 
@@ -760,8 +789,8 @@ impl RouteBuilder {
     ///
     /// A schema that cannot be serialized to JSON is an error of [`App::route`].
     #[must_use]
-    pub fn params<T: JsonSchema>(mut self) -> Self {
-        self.parameter_schema = self.serialized("request parameters", schema_for::<T>());
+    pub fn params<T: Schema>(mut self) -> Self {
+        self.parameter_schema = self.serialized("request parameters", T::json_schema());
         self
     }
 
@@ -1055,16 +1084,6 @@ fn sanitize_identifier(input: &str) -> String {
     ident.trim_matches('_').to_string()
 }
 
-fn schema_for<T: JsonSchema>() -> serde_json::Result<serde_json::Value> {
-    schema_value(schemars::schema_for!(T))
-}
-
-/// Serialize a root schema, and take the schema out of a document that wraps it.
-fn schema_value(root: impl serde::Serialize) -> serde_json::Result<serde_json::Value> {
-    let value = serde_json::to_value(root)?;
-    Ok(value.get("schema").cloned().unwrap_or(value))
-}
-
 /// Error type for application builder operations.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -1309,7 +1328,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema::schema_value;
+    use axum::body::Body;
     use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
+    use schemars::JsonSchema;
     use serde::{Deserialize, Serialize};
     use serde_json::json;
     use tower::util::ServiceExt;
@@ -1318,6 +1340,8 @@ mod tests {
     struct Greeting {
         message: String,
     }
+
+    crate::impl_schema!(Greeting);
 
     #[test]
     fn sanitize_identifier_handles_complex_path() {
@@ -1368,20 +1392,7 @@ mod tests {
         assert_eq!(default_handler_name(&Method::Post, "items"), "post_items");
     }
 
-    #[test]
-    fn schema_for_returns_embedded_schema_object() {
-        #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-        struct Payload {
-            message: String,
-        }
-
-        let schema = schema_for::<Payload>().expect("the schema serializes");
-        assert!(schema.is_object());
-        assert_eq!(schema.get("type").and_then(|v| v.as_str()), Some("object"));
-        assert!(schema.get("properties").is_some());
-    }
-
-    /// `schemars` keeps a schema as a JSON value, which always serializes, so no type can make `schema_for` fail.
+    /// `schemars` keeps a schema as a JSON value, which always serializes, so `impl_schema!` cannot make this failure.
     struct Unserializable;
 
     impl Serialize for Unserializable {
@@ -1417,7 +1428,7 @@ mod tests {
             app.route(route, |_: RequestContext| async { Ok(HttpResponse::text("ok")) })
                 .expect("route");
         }
-        let router = app.into_router().expect("router");
+        let router = app.into_router().expect("router").into_router();
 
         for method in [axum::http::Method::HEAD, axum::http::Method::OPTIONS] {
             let request = Request::builder()
@@ -1634,7 +1645,7 @@ mod tests {
         let mut app = App::new();
         app.websocket("/ws", |_: WebSocketContext| async { Ok(EchoWebSocket) })
             .unwrap();
-        let router = app.into_router().unwrap();
+        let router = app.into_router().unwrap().into_router();
         let request = Request::builder()
             .uri("http://localhost/ws")
             .header("connection", "Upgrade")
@@ -1669,7 +1680,7 @@ mod tests {
     async fn sse_routes_are_registered() {
         let mut app = App::new();
         app.sse("/events", |_: SseContext| async { Ok(DummyProducer) }).unwrap();
-        let router = app.into_router().unwrap();
+        let router = app.into_router().unwrap().into_router();
         let request = Request::builder()
             .uri("http://localhost/events")
             .body(Body::empty())

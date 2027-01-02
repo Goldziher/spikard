@@ -26,7 +26,7 @@ async fn the_readiness_endpoint_runs_the_checks_of_the_application() {
     app.readiness_check("cache", passes)
         .and_then(|app| app.readiness_check("database", fails))
         .expect("two names");
-    let router = app.into_router().expect("a valid application");
+    let router = app.into_router().expect("a valid application").into_router();
     let request = Request::get("/readyz").body(Body::empty()).expect("a valid request");
 
     let response = router.oneshot(request).await.expect("a router is infallible");

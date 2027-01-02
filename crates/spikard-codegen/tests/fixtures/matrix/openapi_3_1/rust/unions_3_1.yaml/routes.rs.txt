@@ -51,8 +51,8 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Post, "/pets")
             .handler_name("createPet")
-            .request_body::<models::Pet>()
-            .response_body::<models::Pet>(),
+.request_body::<models::Pet>()
+.response_body::<models::Pet>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -64,8 +64,8 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Post, "/adoptions")
             .handler_name("createAdoption")
-            .request_body::<models::Adoption>()
-            .response_body::<models::Adoption>(),
+.request_body::<models::Adoption>()
+.response_body::<models::Adoption>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {

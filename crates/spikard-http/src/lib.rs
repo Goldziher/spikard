@@ -9,6 +9,9 @@
 //! - `jwks`, off by default: fetches the public keys of a JWT issuer from the URL in
 //!   [`JwtKeySource::Jwks`]. It has no effect when the target is `wasm32`. Without it, a JWKS key
 //!   source is an error when the router is built.
+//! - `unstable-axum`, off by default: adds the items that name axum or axum-test types, such as
+//!   `AppService::into_router` and `TestClient::from_router`. It is outside the stability policy (ADR 0027): these
+//!   items change when axum does, in any release.
 //! - `unstable-grpc`, off by default: adds the module `grpc`, which serves gRPC
 //!   services. This is a preview: it can change in any release. It has no effect when the target is
 //!   `wasm32`.
@@ -72,7 +75,9 @@ pub use asyncapi::{
     AsyncApiConfig, AsyncApiError, ChannelSchemas, ParseResult, ParsedChannel, ParsedMessage, ParsedOperation,
     ValidateRequest, ValidationResponse, parse_asyncapi_value, validate_message,
 };
-pub use auth::{ApiKeyVerifier, Claims, api_key_auth_middleware, authorization_middleware};
+pub use auth::{ApiKeyVerifier, Claims};
+#[cfg(feature = "unstable-axum")]
+pub use auth::{api_key_auth_middleware, authorization_middleware};
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig};
 #[cfg(not(target_arch = "wasm32"))]
@@ -123,8 +128,10 @@ pub use spikard_core::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use sse::{SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory, SseRoute};
+#[cfg(all(feature = "unstable-axum", not(target_arch = "wasm32")))]
+pub use testing::snapshot_response;
 #[cfg(not(target_arch = "wasm32"))]
-pub use testing::{ResponseSnapshot, SnapshotError, snapshot_response};
+pub use testing::{ResponseSnapshot, SnapshotError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use websocket::{
     CloseFrame, CloseReason, InvalidCloseFrame, MessageFormat, WebSocketConfig, WebSocketContext, WebSocketHandler,

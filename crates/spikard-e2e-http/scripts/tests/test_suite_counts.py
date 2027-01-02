@@ -467,7 +467,10 @@ def test_the_replacements_remove_every_default_address(tmp_path: Path) -> None:
         pattern, _ = suite_counts.MARKERS[language]
         assert list((tmp_path / "e2e").glob(pattern)), f"no test of {language} was examined"
         assert suite_counts.url_fallbacks(language, tmp_path / "e2e") == []
-    assert {path.replace("e2e/", "test_apps/", 1) for path in paths if path.startswith("e2e/")} <= paths
+    # The test apps build against the published crate, so a feature that only the source tree has cannot be in their
+    # manifest. The manifest has no address. ~keep
+    source_only = {"e2e/rust/Cargo.toml"}
+    assert {path.replace("e2e/", "test_apps/", 1) for path in paths - source_only if path.startswith("e2e/")} <= paths
 
 
 def test_the_replaced_tests_only_use_names_they_define(tmp_path: Path) -> None:

@@ -31,6 +31,7 @@ async fn send(app: App, request: Request<Body>) -> Response<Body> {
     LazyLock::force(&LOGS);
     app.into_router()
         .expect("router")
+        .into_router()
         .oneshot(request)
         .await
         .expect("the router answers every request")
@@ -235,6 +236,7 @@ async fn a_body_that_the_handler_cannot_decode_has_the_status_of_its_cause() {
     struct Loose {
         note: Option<String>,
     }
+    spikard::impl_schema!(Loose);
 
     for (route, content_type, body, code) in [
         (post("/orders"), "application/json", "{}", ProblemCode::ValidationError),

@@ -46,11 +46,11 @@ docs/snippets/rust/config_server.md 88e78b3d3006
 docs/snippets/rust/dependency_injection.md a4e05122eb8f
 docs/snippets/rust/middleware_basic.md ebc73df3b6e3
 docs/snippets/rust/path_params.md 6c415ce1a50f
-docs/snippets/rust/request_data.md b69422041f3f
+docs/snippets/rust/request_data.md d61cbd7b84e7
 docs/snippets/rust/response_basic.md 585a8ab470fe
 docs/snippets/rust/routing_basic.md 98d9fb7ef200
 docs/snippets/rust/test_quickstart.md d996ae566f41
-docs/snippets/rust/validation_basic.md 600dc724cb0c
+docs/snippets/rust/validation_basic.md c446f64e8753
 docs/snippets/typescript/background_testing.md 23ca2dcaf05d
 docs/snippets/typescript/path_params.md 83d1dfd45828
 docs/snippets/typescript/request_data.md 8157778aaadd

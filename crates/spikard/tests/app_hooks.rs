@@ -103,7 +103,7 @@ async fn an_app_hook_runs_on_a_route_that_names_no_hooks() {
         .on_request(journal.request_hook("second"))
         .on_response(journal.response_hook("response"));
     add_status_route(&mut app);
-    let router = app.into_router().expect("router");
+    let router = app.into_router().expect("router").into_router();
 
     assert_eq!(status_of(&router, "/status").await, StatusCode::OK);
     assert_eq!(journal.take(), ["first", "second", "response"]);
@@ -126,7 +126,7 @@ async fn a_route_that_names_an_app_hook_runs_it_once() {
         Ok(HttpResponse::text("up"))
     })
     .expect("route");
-    let router = app.into_router().expect("router");
+    let router = app.into_router().expect("router").into_router();
 
     assert_eq!(status_of(&router, "/status").await, StatusCode::OK);
     assert_eq!(journal.take(), ["audit"]);
@@ -140,7 +140,7 @@ async fn an_invalid_body_stops_between_pre_validation_and_pre_handler() {
         .pre_validation(journal.request_hook("pre_validation"))
         .on_request(journal.request_hook("on_request"));
     add_orders_route(&mut app);
-    let router = app.into_router().expect("router");
+    let router = app.into_router().expect("router").into_router();
 
     let valid = answer(&router, post_json("/orders", r#"{"quantity": 1}"#)).await;
     assert_eq!(valid.status(), StatusCode::OK);
@@ -170,7 +170,7 @@ async fn an_app_hook_changes_what_the_handler_and_the_client_receive() {
         Ok(HttpResponse::text(ctx.header("x-tenant").unwrap_or("none")))
     })
     .expect("route");
-    let router = app.into_router().expect("router");
+    let router = app.into_router().expect("router").into_router();
 
     let request = Request::get("/tenant")
         .header("x-tenant", "sent by the client")
@@ -199,7 +199,7 @@ async fn an_app_error_hook_runs_when_a_hook_fails() {
         async move { Ok(response) }
     }));
     add_status_route(&mut app);
-    let router = app.into_router().expect("router");
+    let router = app.into_router().expect("router").into_router();
 
     assert_eq!(status_of(&router, "/status").await, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(journal.take(), ["report"]);
@@ -248,7 +248,7 @@ async fn an_app_hook_runs_on_connections_and_attached_routers() {
         .and_then(|app| app.websocket("socket", |_: WebSocketContext| async { Ok(Echo) }))
         .expect("valid routes");
     app.attach_axum_router(axum::Router::new().route("/attached", axum::routing::get(|| async { "attached" })));
-    let router = app.into_router().expect("router");
+    let router = app.into_router().expect("router").into_router();
 
     for path in ["/events", "/attached"] {
         let request = Request::get(path).body(Body::empty()).expect("request");

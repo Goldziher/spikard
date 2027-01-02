@@ -27,6 +27,7 @@ reviews:
     - "!skills/**"
     - "!**/*.lock"
     - "!**/pnpm-lock.yaml"
+    - "!crates/spikard-codegen/tests/fixtures/{backends,matrix,security_projects}/**"
     - "!crates/spikard-ffi/{src,include}/**"
     - "!crates/spikard-py/src/lib.rs"
     - "!crates/spikard-node/src/lib.rs"

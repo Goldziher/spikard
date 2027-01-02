@@ -166,3 +166,17 @@ pub struct TypingStopped {
     pub room_id: uuid::Uuid,
     pub timestamp: chrono::DateTime<chrono::Utc>,
 }
+
+spikard::impl_schema!(UserStatus);
+spikard::impl_schema!(User);
+spikard::impl_schema!(MessageType);
+spikard::impl_schema!(MessageMetadata);
+spikard::impl_schema!(Message);
+spikard::impl_schema!(NotificationType);
+spikard::impl_schema!(Notification);
+spikard::impl_schema!(PresenceUpdateStatus);
+spikard::impl_schema!(PresenceUpdate);
+spikard::impl_schema!(UserJoined);
+spikard::impl_schema!(UserLeft);
+spikard::impl_schema!(TypingStarted);
+spikard::impl_schema!(TypingStopped);

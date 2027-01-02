@@ -53,6 +53,9 @@ handler does not run.
 
 === "Rust"
 
+    `request_body`, `response_body` and `params` take a type that implements `spikard::Schema`. `spikard::impl_schema!`
+    implements it for a type that derives `schemars::JsonSchema`.
+
     --8<-- "snippets/rust/validation/app.md"
 
 ## Authenticate a request

@@ -103,3 +103,15 @@ pub struct CalculatorBatchParams {
     #[schemars(extend("minItems" = 1))]
     pub operations: Vec<CalculatorBatchOperationsItem>,
 }
+
+spikard::impl_schema!(CalculatorBatchOperationsItemOp);
+spikard::impl_schema!(CalculatorBatchOperationsItem);
+spikard::impl_schema!(CalculatorAddParams);
+spikard::impl_schema!(CalculatorSubtractParams);
+spikard::impl_schema!(CalculatorMultiplyParams);
+spikard::impl_schema!(CalculatorDivideParams);
+spikard::impl_schema!(CalculatorPowerParams);
+spikard::impl_schema!(CalculatorSqrtParams);
+spikard::impl_schema!(CalculatorAbsParams);
+spikard::impl_schema!(CalculatorRoundParams);
+spikard::impl_schema!(CalculatorBatchParams);

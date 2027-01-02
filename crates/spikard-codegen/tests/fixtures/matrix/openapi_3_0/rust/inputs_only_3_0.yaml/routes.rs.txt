@@ -48,7 +48,7 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
     app.route(
         RouteBuilder::new(Method::Post, "/events")
             .handler_name("addEvent")
-            .request_body::<models::Event>(),
+.request_body::<models::Event>(),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {

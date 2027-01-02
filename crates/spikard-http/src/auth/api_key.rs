@@ -5,18 +5,20 @@
 
 use super::{API_KEY_CHALLENGE, unauthorized};
 use crate::{ApiKeyConfig, ConfigError, Error, Route, SecretString, ServerConfig};
+use axum::http::{
+    HeaderMap, HeaderName, Uri,
+    header::{AUTHORIZATION, COOKIE},
+};
+#[cfg(feature = "unstable-axum")]
 use axum::{
     body::Body,
     extract::{Request, State},
-    http::{
-        HeaderMap, HeaderName, Uri,
-        header::{AUTHORIZATION, COOKIE},
-    },
     middleware::Next,
     response::Response,
 };
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
+#[cfg(feature = "unstable-axum")]
 use std::sync::Arc;
 use subtle::{Choice, ConstantTimeEq};
 
@@ -141,6 +143,9 @@ fn digest(key: &[u8]) -> KeyDigest {
 /// Reads the key from the configured header and, only when [`ApiKeyConfig::query_parameter`] is set, from that
 /// query parameter. Every rejection gets the same 401 problem, so the response does not tell whether the key was
 /// missing or wrong. The reason is logged with the ID of the request.
+///
+/// Needs the feature `unstable-axum`.
+#[cfg(feature = "unstable-axum")]
 pub async fn api_key_auth_middleware(
     State(verifier): State<Arc<ApiKeyVerifier>>,
     request: Request<Body>,

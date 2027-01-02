@@ -1,19 +1,20 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:13e519e3aea168b05e7b6804aa077b24eb327d88b04a6272fb40074684cc08c9
-Source-Hash: blake3:bbbae6f8cff0e0879619c08be0d7b95961549c646961e85f77cfbb04aa264ef7
+Content-Hash: blake3:20ebdd2db857254cda7e9327929fda7b9f3bcef036896e69748cb8858389b1d3
+Source-Hash: blake3:9afbdc9f1b447db8b7229614057b2fadaff12957483e0e697c89e93fe10c3055
 Schema-Version: v1
 -->
 
 # Rust
 
 ```bash
-cargo add spikard axum schemars serde_json
+cargo add spikard
+cargo add axum schemars serde_json
 cargo add serde --features derive
 cargo add tokio --features full
 ```
 
-`StatusCode` comes from `axum`. Take the versions of `axum` and `schemars` that `spikard` uses, because the types of two major versions do not match. The server listens on `http://127.0.0.1:8000`.
+`StatusCode` comes from `axum`. Take the version of `axum` that `spikard` uses, because the types of two major versions do not match. The server listens on `http://127.0.0.1:8000`.
 
 ## Handler
 
@@ -59,6 +60,8 @@ struct Order {
     quantity: u32,
 }
 
+spikard::impl_schema!(Order);
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
@@ -78,7 +81,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`request_body::<T>()` takes the schema from `JsonSchema`. Without it, the core does not check the body.
+`request_body::<T>()` takes the schema from `spikard::Schema`, which `impl_schema!` implements for a type that derives `JsonSchema`. Without it, the core does not check the body.
 
 ## Authentication
 

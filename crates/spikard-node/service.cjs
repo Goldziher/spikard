@@ -199,7 +199,9 @@ class App {
     return await this._app.nativeRun(signal);
   }
   /**
-   * Build the underlying Axum router.
+   * Build the application, with every route inside the request pipeline, without serving it.
+   *
+   * With the feature `unstable-axum`, `AppService
    *
    * # Errors
    *

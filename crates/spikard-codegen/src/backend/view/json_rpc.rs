@@ -90,6 +90,7 @@ impl View {
             order: Order::new(&api.types),
             names,
             uses: BTreeSet::new(),
+            foreign_aliases: BTreeSet::new(),
             diagnostics,
         };
         for ((operation, _), method) in calls(api).zip(&mut methods.methods) {
