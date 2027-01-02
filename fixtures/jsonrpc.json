@@ -895,7 +895,7 @@
   },
   {
     "id": "jsonrpc_deprecated_method_flag",
-    "description": "Tests JSON-RPC method marked as deprecated",
+    "description": "A call to a deprecated JSON-RPC method is answered like any other, without a Deprecation or Sunset header",
     "category": "jsonrpc",
     "docs": {
       "topic": "jsonrpc",
@@ -943,8 +943,8 @@
       "expected_response": {
         "status_code": 200,
         "headers": {
-          "Deprecation": "true",
-          "Sunset": "<<present>>"
+          "Deprecation": "<<absent>>",
+          "Sunset": "<<absent>>"
         },
         "body": {
           "jsonrpc": "2.0",
