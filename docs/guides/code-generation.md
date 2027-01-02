@@ -806,7 +806,8 @@ The code is not formatted for your project. Run your formatter on it or exclude 
 ```text
   -l, --lang <LANGUAGE>  python, typescript, rust, ruby, php or elixir (required unless spikard.toml has it)
       --out <DIRECTORY>  Directory to write to (default: generated)
-      --stdout           Print the code and write nothing; only openapi, graphql and protobuf
+      --stdout           Print the code and write nothing; only openapi, graphql and protobuf.
+                         Not for Ruby graphql with --target all, types or schema, which writes two files
       --dry-run          Report what would be written and write nothing
       --check            Fail with exit code 4 if a run would change a file, and write nothing
       --diff             Print what a run would change as a patch, and write nothing
