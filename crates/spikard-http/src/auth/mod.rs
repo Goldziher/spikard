@@ -8,6 +8,8 @@ use axum::{body::Body, extract::Request, http::HeaderValue, middleware::Next, re
 
 use crate::Error;
 
+// ~keep Only the server and the router builder call this, and neither is built for wasm32.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use api_key::credential_headers;
 pub use api_key::{ApiKeyVerifier, api_key_auth_middleware};
 pub use spikard_core::Claims;
