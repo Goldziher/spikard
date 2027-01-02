@@ -630,6 +630,12 @@ class RepositoryWorkflowTests(unittest.TestCase):
         assert sorted(analyzed) == sorted({CODEQL_LANGUAGES[name] for name in published} | {"actions"})
         assert len({leg["name"] for leg in legs}) == len(legs)
 
+    def test_codeql_builds_the_swift_library_without_linking_an_executable(self) -> None:
+        """The job builds no Rust archive, so a build that links the Demo executable fails before the analysis."""
+        legs = self.read("codeql.yml")["jobs"]["analyze-bindings"]["strategy"]["matrix"]["include"]
+        (build,) = [leg["build"] for leg in legs if leg["name"] == "swift"]
+        assert build == "cd packages/swift && swift build --target Spikard"
+
     def test_every_rust_pin_is_the_toolchain_file_or_the_msrv(self) -> None:
         """A pin left behind installs components and targets for a toolchain that cargo then does not use."""
         channel = tomllib.loads((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))["toolchain"]["channel"]
