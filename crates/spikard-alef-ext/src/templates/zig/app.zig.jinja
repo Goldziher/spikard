@@ -29,8 +29,9 @@ pub const App = struct {
     /// Handles one request. `allocator` is an arena that is freed after the response is sent to the
     /// core, so the response may point into it.
     ///
-    /// Each request runs on a thread of its own, so calls run on several threads at once. A returned error answers 500, and its name goes to
-    /// `std.log`, not to the client.
+    /// Each request runs on a thread of its own, so calls run on several threads at once. At most 512
+    /// handlers run at a time, and a request beyond that answers 500 without its handler. A returned error
+    /// answers 500, and its name goes to `std.log`, not to the client.
     pub const Handler = fn (allocator: std.mem.Allocator, request: Request) anyerror!Response;
 
     pub const StringMap = std.json.ArrayHashMap([]const u8);
@@ -213,20 +214,31 @@ fn lastError(rejected: App.Error) App.Error {
     };
 }
 
+/// Each handler has a thread, so their number is bounded. The callback must not block, so a request
+/// beyond the bound fails instead of waiting.
+const max_running_handlers = 512;
+var running_handlers: std.atomic.Value(usize) = .init(0);
+
 /// The C callback that calls `handler`.
 fn Bridge(comptime handler: App.Handler) type {
     return struct {
         /// The core must not be blocked, so the handler runs on a thread of its own, which answers the
-        /// token. Without a thread the request fails, and the handler does not run.
+        /// token. Without a free slot or a thread the request fails, and the handler does not run.
         fn call(_: ?*anyopaque, _: [*c]const c.SPIKARDRequestView, token: u64) callconv(.c) void {
+            if (running_handlers.fetchAdd(1, .monotonic) >= max_running_handlers) {
+                _ = running_handlers.fetchSub(1, .monotonic);
+                return fail(token, error.TooManyRunningHandlers);
+            }
             if (std.Thread.spawn(.{}, serve, .{token})) |thread| {
                 thread.detach();
             } else |err| {
+                _ = running_handlers.fetchSub(1, .monotonic);
                 fail(token, err);
             }
         }
 
         fn serve(token: u64) void {
+            defer _ = running_handlers.fetchSub(1, .monotonic);
             answer(token) catch |err| fail(token, err);
         }
 
