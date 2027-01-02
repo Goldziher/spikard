@@ -198,8 +198,6 @@ impl spikard_http::ApiKeyVerifier
 pub fn spikard_http::ApiKeyVerifier::new(&str, &spikard_core::security::ApiKeyConfig) -> core::result::Result<Self, spikard_http::error::ConfigError>
 impl core::fmt::Debug for spikard_http::ApiKeyVerifier
 pub fn spikard_http::ApiKeyVerifier::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub async fn spikard_http::auth::api_key_auth_middleware(axum::extract::state::State<alloc::rcs::arc::Arc<spikard_http::ApiKeyVerifier>>, axum_core::extract::Request<axum_core::body::Body>, axum::middleware::from_fn::Next) -> axum_core::response::Response
-pub async fn spikard_http::auth::authorization_middleware(spikard_core::http::AuthorizationConfig, axum_core::extract::Request<axum_core::body::Body>, axum::middleware::from_fn::Next) -> core::result::Result<axum_core::response::Response, axum_core::response::Response>
 pub mod spikard_http::background
 #[non_exhaustive] pub enum spikard_http::background::BackgroundSpawnError
 pub spikard_http::background::BackgroundSpawnError::QueueFull
@@ -411,9 +409,7 @@ impl<'de> serde_core::de::Deserialize<'de> for spikard_http::config::StaticFiles
 pub fn spikard_http::config::StaticFilesConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub fn spikard_http::config::build_server_runtime(&spikard_http::config::ServerConfig) -> core::io::error::Result<tokio::runtime::runtime::Runtime>
 pub mod spikard_http::cors
-pub fn spikard_http::cors::add_cors_headers(&mut http::response::Response<axum_core::body::Body>, &str, &spikard_core::http::CorsConfig)
-pub fn spikard_http::cors::handle_preflight(&http::header::map::HeaderMap, &spikard_core::http::CorsConfig) -> core::result::Result<http::response::Response<axum_core::body::Body>, alloc::boxed::Box<http::response::Response<axum_core::body::Body>>>
-pub fn spikard_http::cors::validate_cors_request(&http::header::map::HeaderMap, &spikard_core::http::CorsConfig) -> core::result::Result<(), alloc::boxed::Box<http::response::Response<axum_core::body::Body>>>
+pub fn spikard_http::cors::add_cors_headers<B>(&mut http::response::Response<B>, &str, &spikard_core::http::CorsConfig)
 pub mod spikard_http::di_handler
 #[non_exhaustive] pub struct spikard_http::di_handler::DependencyInjectingHandler
 impl spikard_http::di_handler::DependencyInjectingHandler
@@ -655,7 +651,6 @@ pub spikard_http::handler_trait::StaticResponse::headers: alloc::vec::Vec<(http:
 pub spikard_http::handler_trait::StaticResponse::status: u16
 impl spikard_http::handler_trait::StaticResponse
 pub fn spikard_http::handler_trait::StaticResponse::from_response(&spikard_core::response::HttpResponse) -> core::option::Option<Self>
-pub fn spikard_http::handler_trait::StaticResponse::to_response(&self) -> http::response::Response<axum_core::body::Body>
 impl core::clone::Clone for spikard_http::handler_trait::StaticResponse
 pub fn spikard_http::handler_trait::StaticResponse::clone(&self) -> Self
 impl core::default::Default for spikard_http::handler_trait::StaticResponse
@@ -938,7 +933,6 @@ impl core::marker::StructuralPartialEq for spikard_http::ServerState
 pub struct spikard_http::server::Server
 impl spikard_http::server::Server
 pub async fn spikard_http::server::Server::run(spikard_http::AppService) -> core::result::Result<(), spikard_http::error::ServerError>
-pub async fn spikard_http::server::Server::run_with_config(axum::routing::Router, spikard_http::config::ServerConfig) -> core::result::Result<(), spikard_http::error::ServerError>
 pub async fn spikard_http::server::Server::start(spikard_http::AppService) -> core::result::Result<spikard_http::ServerHandle, spikard_http::error::ServerError>
 #[non_exhaustive] pub struct spikard_http::server::ServerHandle
 impl spikard_http::ServerHandle
@@ -1176,12 +1170,10 @@ impl serde_core::ser::Serialize for spikard_http::testing::test_client::GraphQLS
 pub fn spikard_http::testing::test_client::GraphQLSubscriptionSnapshot::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 #[non_exhaustive] pub struct spikard_http::testing::test_client::TestClient
 impl spikard_http::testing::test_client::TestClient
-pub fn spikard_http::testing::test_client::TestClient::from_router(axum::routing::Router) -> core::result::Result<Self, spikard_http::error::TestingError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql_subscription(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::test_client::GraphQLSubscriptionSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql_subscription_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::test_client::GraphQLSubscriptionSnapshot, spikard_http::testing::SnapshotError>
-pub fn spikard_http::testing::test_client::TestClient::http_server(&self) -> core::result::Result<alloc::rcs::arc::Arc<axum_test::test_server::TestServer>, spikard_http::testing::SnapshotError>
 pub fn spikard_http::testing::test_client::build_graphql_body(&str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> serde_json::value::Value
 pub enum spikard_http::testing::SnapshotError
 pub spikard_http::testing::SnapshotError::Decompression(alloc::string::String)
@@ -1277,29 +1269,20 @@ impl core::fmt::Debug for spikard_http::testing::SseStream
 pub fn spikard_http::testing::SseStream::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct spikard_http::testing::TestClient
 impl spikard_http::testing::test_client::TestClient
-pub fn spikard_http::testing::test_client::TestClient::from_router(axum::routing::Router) -> core::result::Result<Self, spikard_http::error::TestingError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql_subscription(&self, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::test_client::GraphQLSubscriptionSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard_http::testing::test_client::TestClient::graphql_subscription_at(&self, &str, &str, core::option::Option<serde_json::value::Value>, core::option::Option<&str>) -> core::result::Result<spikard_http::testing::test_client::GraphQLSubscriptionSnapshot, spikard_http::testing::SnapshotError>
-pub fn spikard_http::testing::test_client::TestClient::http_server(&self) -> core::result::Result<alloc::rcs::arc::Arc<axum_test::test_server::TestServer>, spikard_http::testing::SnapshotError>
 #[non_exhaustive] pub struct spikard_http::testing::WebSocketConnection
 impl spikard_http::testing::WebSocketConnection
 pub async fn spikard_http::testing::WebSocketConnection::close(self) -> core::result::Result<(), spikard_http::error::TestingError>
 pub async fn spikard_http::testing::WebSocketConnection::close_with(self, u16, core::option::Option<alloc::string::String>) -> core::result::Result<(), spikard_http::error::TestingError>
-pub fn spikard_http::testing::WebSocketConnection::new(axum_test::test_web_socket::TestWebSocket) -> Self
 pub async fn spikard_http::testing::WebSocketConnection::receive_bytes(&mut self) -> bytes::bytes::Bytes
 pub async fn spikard_http::testing::WebSocketConnection::receive_json<T: serde_core::de::DeserializeOwned>(&mut self) -> T
 pub async fn spikard_http::testing::WebSocketConnection::receive_message(&mut self) -> spikard_http::testing::WebSocketMessage
 pub async fn spikard_http::testing::WebSocketConnection::receive_text(&mut self) -> alloc::string::String
 pub async fn spikard_http::testing::WebSocketConnection::send_json<T: serde_core::ser::Serialize>(&mut self, &T)
-pub async fn spikard_http::testing::WebSocketConnection::send_message(&mut self, tungstenite::protocol::message::Message)
 pub async fn spikard_http::testing::WebSocketConnection::send_text(&mut self, impl core::fmt::Display)
-pub async fn spikard_http::testing::call_test_server(&axum_test::test_server::TestServer, http::request::Request<axum_core::body::Body>) -> axum_test::test_response::TestResponse
-pub async fn spikard_http::testing::connect_websocket(&axum_test::test_server::TestServer, &str) -> spikard_http::testing::WebSocketConnection
-pub async fn spikard_http::testing::snapshot_http_response(axum_core::response::Response<axum_core::body::Body>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::snapshot_http_response_allow_body_errors(axum_core::response::Response<axum_core::body::Body>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
-pub async fn spikard_http::testing::snapshot_response(axum_test::test_response::TestResponse) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub mod spikard_http::websocket
 #[non_exhaustive] pub enum spikard_http::websocket::CloseReason
 pub spikard_http::websocket::CloseReason::Client(core::option::Option<spikard_http::CloseFrame>)
@@ -1852,10 +1835,10 @@ pub fn spikard_http::ApiKeyVerifier::new(&str, &spikard_core::security::ApiKeyCo
 impl core::fmt::Debug for spikard_http::ApiKeyVerifier
 pub fn spikard_http::ApiKeyVerifier::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct spikard_http::AppService
-impl spikard_http::AppService
-pub fn spikard_http::AppService::into_router(self) -> axum::routing::Router
 impl core::clone::Clone for spikard_http::AppService
 pub fn spikard_http::AppService::clone(&self) -> Self
+impl core::fmt::Debug for spikard_http::AppService
+pub fn spikard_http::AppService::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct spikard_http::AsyncApiConfig
 pub spikard_http::AsyncApiConfig::enable_dev_endpoints: bool
 pub spikard_http::AsyncApiConfig::enabled: bool
@@ -2216,7 +2199,6 @@ pub fn spikard_http::server::security_headers::SecurityHeadersConfig::deserializ
 pub struct spikard_http::Server
 impl spikard_http::server::Server
 pub async fn spikard_http::server::Server::run(spikard_http::AppService) -> core::result::Result<(), spikard_http::error::ServerError>
-pub async fn spikard_http::server::Server::run_with_config(axum::routing::Router, spikard_http::config::ServerConfig) -> core::result::Result<(), spikard_http::error::ServerError>
 pub async fn spikard_http::server::Server::start(spikard_http::AppService) -> core::result::Result<spikard_http::ServerHandle, spikard_http::error::ServerError>
 pub struct spikard_http::ServerConfig
 pub spikard_http::ServerConfig::api_key_auth: core::option::Option<spikard_core::security::ApiKeyConfig>
@@ -2401,7 +2383,6 @@ pub spikard_http::StaticResponse::headers: alloc::vec::Vec<(http::header::name::
 pub spikard_http::StaticResponse::status: u16
 impl spikard_http::handler_trait::StaticResponse
 pub fn spikard_http::handler_trait::StaticResponse::from_response(&spikard_core::response::HttpResponse) -> core::option::Option<Self>
-pub fn spikard_http::handler_trait::StaticResponse::to_response(&self) -> http::response::Response<axum_core::body::Body>
 impl core::clone::Clone for spikard_http::handler_trait::StaticResponse
 pub fn spikard_http::handler_trait::StaticResponse::clone(&self) -> Self
 impl core::default::Default for spikard_http::handler_trait::StaticResponse
@@ -2525,10 +2506,7 @@ pub fn spikard_http::WebSocketHandlerFactory::connect(&self, spikard_http::WebSo
 impl<F, Fut, H> spikard_http::websocket::WebSocketHandlerFactory for F where F: core::ops::function::Fn(spikard_http::WebSocketContext) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<H, spikard_http::error::Error>> + core::marker::Send, H: spikard_http::websocket::WebSocketHandler
 pub type F::Handler = H
 pub fn F::connect(&self, spikard_http::WebSocketContext) -> impl core::future::future::Future<Output = core::result::Result<Self::Handler, spikard_http::error::Error>> + core::marker::Send
-pub async fn spikard_http::api_key_auth_middleware(axum::extract::state::State<alloc::rcs::arc::Arc<spikard_http::ApiKeyVerifier>>, axum_core::extract::Request<axum_core::body::Body>, axum::middleware::from_fn::Next) -> axum_core::response::Response
-pub async fn spikard_http::authorization_middleware(spikard_core::http::AuthorizationConfig, axum_core::extract::Request<axum_core::body::Body>, axum::middleware::from_fn::Next) -> core::result::Result<axum_core::response::Response, axum_core::response::Response>
 pub fn spikard_http::build_server_runtime(&spikard_http::config::ServerConfig) -> core::io::error::Result<tokio::runtime::runtime::Runtime>
 pub fn spikard_http::parse_asyncapi_value(&serde_json::value::Value) -> core::result::Result<spikard_http::asyncapi::ParseResult, spikard_http::AsyncApiError>
-pub async fn spikard_http::snapshot_response(axum_test::test_response::TestResponse) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub fn spikard_http::validate_message(&serde_json::value::Value, &str, &str, &serde_json::value::Value) -> core::result::Result<(bool, alloc::vec::Vec<alloc::string::String>), spikard_http::AsyncApiError>
 pub type spikard_http::HandlerResult = core::result::Result<spikard_core::response::HttpResponse, spikard_http::error::Error>

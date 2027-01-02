@@ -1,12 +1,13 @@
 pub mod spikard
 pub use spikard::ApiKeyConfig = spikard_core::security::ApiKeyConfig
+pub use spikard::AppService = spikard_http::service::AppService
 pub use spikard::AsyncApiConfig = spikard_http::asyncapi::AsyncApiConfig
 pub use spikard::AsyncApiError = spikard_http::asyncapi::schemas::AsyncApiError
 pub use spikard::AuthorizationConfig = spikard_core::http::AuthorizationConfig
 pub use spikard::BackgroundJobError = spikard_http::background::BackgroundJobError
 pub use spikard::BackgroundJobMetadata = spikard_http::background::BackgroundJobMetadata
 pub use spikard::BackgroundTaskConfig = spikard_http::background::BackgroundTaskConfig
-pub use spikard::Body = axum_core::body::Body
+pub use spikard::Body = bytes::bytes::Bytes
 pub use spikard::BodyError = spikard_core::request_data::BodyError
 pub use spikard::ByteSender = spikard_core::response::stream::ByteSender
 pub use spikard::ByteStream = spikard_core::response::stream::ByteStream
@@ -133,7 +134,7 @@ pub use spikard::testing::WebSocketConnection = spikard_http::testing::WebSocket
 pub use spikard::testing::WebSocketMessage = spikard_http::testing::WebSocketMessage
 #[non_exhaustive] pub struct spikard::testing::TestServer
 impl spikard::testing::TestServer
-pub async fn spikard::testing::TestServer::call(&self, http::request::Request<axum_core::body::Body>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
+pub async fn spikard::testing::TestServer::call(&self, http::request::Request<bytes::bytes::Bytes>) -> core::result::Result<spikard_http::testing::ResponseSnapshot, spikard_http::testing::SnapshotError>
 pub async fn spikard::testing::TestServer::connect_websocket(&self, &str) -> spikard_http::testing::WebSocketConnection
 pub fn spikard::testing::TestServer::from_app(spikard::App) -> core::result::Result<Self, spikard::AppError>
 pub fn spikard::testing::TestServer::from_router(axum::routing::Router) -> core::result::Result<Self, spikard::AppError>
@@ -186,6 +187,7 @@ impl core::fmt::Display for spikard::validation::MethodNameError
 pub fn spikard::validation::MethodNameError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard::validation::MethodNameError
 pub fn spikard::validation::validate_jsonrpc_method_name(&str) -> core::result::Result<(), spikard::validation::MethodNameError>
+pub macro spikard::impl_schema!
 #[non_exhaustive] pub enum spikard::AppError
 pub spikard::AppError::Decode(spikard::DecodeError)
 pub spikard::AppError::Route(alloc::string::String)
@@ -229,7 +231,7 @@ impl spikard::App
 pub fn spikard::App::attach_axum_router(&mut self, axum::routing::Router) -> &mut Self
 pub fn spikard::App::config(self, spikard_http::config::ServerConfig) -> Self
 pub fn spikard::App::grpc_service(&mut self, spikard_http::grpc::registration::GrpcService, spikard_http::grpc::GrpcConfig) -> core::result::Result<&mut Self, spikard::AppError>
-pub fn spikard::App::into_router(self) -> core::result::Result<axum::routing::Router, spikard::AppError>
+pub fn spikard::App::into_router(self) -> core::result::Result<spikard_http::service::AppService, spikard::AppError>
 pub fn spikard::App::into_router_and_config(self) -> core::result::Result<(axum::routing::Router, spikard_http::config::ServerConfig), spikard::AppError>
 pub fn spikard::App::merge_axum_router(self, axum::routing::Router) -> Self
 pub fn spikard::App::new() -> Self
@@ -283,14 +285,14 @@ pub fn spikard::RouteBuilder::lifecycle_hooks(self, spikard_core::http::Lifecycl
 pub const fn spikard::RouteBuilder::multipart(self, spikard_core::http::MultipartConfig) -> Self
 pub fn spikard::RouteBuilder::new(spikard_core::http::Method, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn spikard::RouteBuilder::openrpc_spec(self, serde_json::value::Value) -> Self
-pub fn spikard::RouteBuilder::params<T: schemars::JsonSchema>(self) -> Self
+pub fn spikard::RouteBuilder::params<T: spikard::Schema>(self) -> Self
 pub fn spikard::RouteBuilder::params_schema_json(self, serde_json::value::Value) -> Self
 pub const fn spikard::RouteBuilder::rate_limit(self, spikard_core::http::RateLimitConfig) -> Self
-pub fn spikard::RouteBuilder::request_body<T: schemars::JsonSchema>(self) -> Self
+pub fn spikard::RouteBuilder::request_body<T: spikard::Schema>(self) -> Self
 pub const fn spikard::RouteBuilder::request_id(self, bool) -> Self
 pub fn spikard::RouteBuilder::request_schema_json(self, serde_json::value::Value) -> Self
 pub const fn spikard::RouteBuilder::request_timeout(self, u64) -> Self
-pub fn spikard::RouteBuilder::response_body<T: schemars::JsonSchema>(self) -> Self
+pub fn spikard::RouteBuilder::response_body<T: spikard::Schema>(self) -> Self
 pub fn spikard::RouteBuilder::response_schema_json(self, serde_json::value::Value) -> Self
 pub const fn spikard::RouteBuilder::stream_idle_timeout_ms(self, u64) -> Self
 pub const fn spikard::RouteBuilder::sync(self) -> Self
@@ -326,6 +328,54 @@ impl spikard::IntoHandler for alloc::rcs::arc::Arc<dyn spikard_http::handler_tra
 pub fn alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>::into_handler(self) -> alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>
 impl<F, Fut> spikard::IntoHandler for F where F: core::marker::Send + core::marker::Sync + 'static + core::ops::function::Fn(spikard::RequestContext) -> Fut, Fut: core::future::future::Future<Output = spikard_http::handler_trait::HandlerResult> + core::marker::Send + 'static
 pub fn F::into_handler(self) -> alloc::rcs::arc::Arc<dyn spikard_http::handler_trait::Handler>
+pub trait spikard::Schema
+pub fn spikard::Schema::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for ()
+pub fn ()::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for alloc::string::String
+pub fn alloc::string::String::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for bool
+pub fn bool::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for f32
+pub fn f32::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for f64
+pub fn f64::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for i128
+pub fn i128::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for i16
+pub fn i16::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for i32
+pub fn i32::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for i64
+pub fn i64::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for i8
+pub fn i8::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for isize
+pub fn isize::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for serde_json::value::Value
+pub fn serde_json::value::Value::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for u128
+pub fn u128::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for u16
+pub fn u16::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for u32
+pub fn u32::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for u64
+pub fn u64::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for u8
+pub fn u8::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl spikard::Schema for usize
+pub fn usize::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl<T: spikard::Schema, S: core::hash::BuildHasher> spikard::Schema for std::collections::hash::map::HashMap<alloc::string::String, T, S>
+pub fn std::collections::hash::map::HashMap<alloc::string::String, T, S>::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl<T: spikard::Schema> spikard::Schema for alloc::boxed::Box<T>
+pub fn alloc::boxed::Box<T>::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl<T: spikard::Schema> spikard::Schema for alloc::collections::btree::map::BTreeMap<alloc::string::String, T>
+pub fn alloc::collections::btree::map::BTreeMap<alloc::string::String, T>::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl<T: spikard::Schema> spikard::Schema for alloc::vec::Vec<T>
+pub fn alloc::vec::Vec<T>::json_schema() -> serde_json::error::Result<serde_json::value::Value>
+impl<T: spikard::Schema> spikard::Schema for core::option::Option<T>
+pub fn core::option::Option<T>::json_schema() -> serde_json::error::Result<serde_json::value::Value>
 pub fn spikard::delete(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
 pub fn spikard::get(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
 pub fn spikard::head(impl core::convert::Into<alloc::string::String>) -> spikard::RouteBuilder
