@@ -477,9 +477,10 @@ jobs:
         if: ${{ !cancelled() && matrix.language == 'python' }}
         run: mise run bench:scripts:test
 
-      # ~keep One call per case, without timing: it proves that the benches still build and run.
+      # ~keep One call per case, without timing: it proves that the benches still build and run. They build their own
+      # ~keep extension, so a failed package build, package test or generated suite does not hide the result of this step.
       - name: Call each conversion bench once
-        if: matrix.language == 'python' || matrix.language == 'node'
+        if: ${{ !cancelled() && (matrix.language == 'python' || matrix.language == 'node') }}
         run: mise run bench:binding:${{ matrix.language }} -- --smoke
 
       # ~keep The Deno build of the package has its own loader, which the Node.js tests do not load. The count is 42 cases
