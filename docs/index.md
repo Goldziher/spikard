@@ -56,7 +56,7 @@ document gets a `422` response before your handler runs. The finished project, w
 
 === "PHP"
 
-    --8<-- "snippets/php/run_app.md"
+    --8<-- "snippets/php/hello-world/app.md"
 
 === "Rust"
 
