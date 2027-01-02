@@ -145,7 +145,9 @@ class EvalCase(unittest.TestCase):
         self.root = Path(directory.name).resolve()
         self.work = self.root / "work"
         self.write("examples/run_tests.py", RUNNER)
-        self.write("examples/counts.json", json.dumps(dict.fromkeys((*TOPICS, *EXCLUDED, *LANGUAGE_EXCLUDED["python"]), 1)))
+        self.write(
+            "examples/counts.json", json.dumps(dict.fromkeys((*TOPICS, *EXCLUDED, *LANGUAGE_EXCLUDED["python"]), 1))
+        )
         self.write("examples/python/support.txt", "")
         self.write("check.py", CHECK)
         self.write("llms-full.txt", DOCS)
