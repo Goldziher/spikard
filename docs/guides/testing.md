@@ -11,30 +11,15 @@ once.
 
 === "Python"
 
-    ```python
-    with TestClient.from_app(app) as client:
-        response = client.post("/items", json={"name": "pen"})
-        assert response.status_code == 201
-        assert response.json() == {"name": "pen"}
-    ```
+    --8<-- "snippets/python/testing/client.md"
 
 === "TypeScript"
 
-    ```typescript
-    const client = await TestClient.fromApp(app);
-    const response = await client.post("/items", { json: { name: "pen" } });
-    expect(await response.json()).toEqual({ name: "pen" });
-    await client.close();
-    ```
+    --8<-- "snippets/typescript/testing/client.md"
 
 === "Ruby"
 
-    ```ruby
-    Spikard::TestClient.from_app(app) do |client|
-      response = client.post('/items', json: { name: 'pen' })
-      expect(response.json).to eq({ 'name' => 'pen' })
-    end
-    ```
+    --8<-- "snippets/ruby/testing/client.md"
 
 ## Quick Start
 

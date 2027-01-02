@@ -1,7 +1,8 @@
 # Testing
 
 `app.rb` starts the server only when it is the program, so a test can load it and call the handler. A second test runs
-the program on a free port. Both are in `spec/testing_spec.rb`.
+the program on a free port. A third sends a request with `TestClient`. All are in
+`spec/testing_spec.rb`.
 
 Run it from the repository root:
 
@@ -28,5 +29,4 @@ Run only the tests of this example:
 bundle exec rspec examples/ruby/testing
 ```
 
-The summary reports `2 examples, 0 failures`. The package has no in-process test client for an application yet, see
-[#239](https://github.com/Goldziher/spikard/issues/239).
+The summary reports `3 examples, 0 failures`.

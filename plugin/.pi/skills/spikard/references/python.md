@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:ef1db2e8cf588773a1682d49128d146f80061b87939bd923b046ad76ee537af6
-Source-Hash: blake3:bbbae6f8cff0e0879619c08be0d7b95961549c646961e85f77cfbb04aa264ef7
+Content-Hash: blake3:9ffa58acdb53851439a419305caeef5e045e26e3c79705557633d1d21c4928e8
+Source-Hash: blake3:051cb61099efe6e16e7a123b380aab28f8a49c84df257aaa0e1b27ba96cbb1ec
 Schema-Version: v1
 -->
 
@@ -231,6 +231,7 @@ import sys
 import time
 
 import pytest
+from spikard import TestClient
 
 
 def load_app(path):

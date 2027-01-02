@@ -46,5 +46,17 @@ RSpec.describe Calculator do
       expect(JSON.parse(response.body)).to(eq({ 'sum' => 9 }))
     end
   end
+
+  it 'answers a request of the test client' do
+    app = Spikard::App.new
+    app.post('/sum', body: Numbers, &Calculator.method(:add))
+
+    Spikard::TestClient.from_app(app) do |client|
+      response = client.post('/sum', json: { numbers: [4, 5] })
+
+      expect(response.status).to(eq(200))
+      expect(response.json).to(eq({ 'sum' => 9 }))
+    end
+  end
 end
 ```

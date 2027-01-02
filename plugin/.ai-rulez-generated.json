@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "source_hash": "blake3:bbbae6f8cff0e0879619c08be0d7b95961549c646961e85f77cfbb04aa264ef7",
+  "source_hash": "blake3:051cb61099efe6e16e7a123b380aab28f8a49c84df257aaa0e1b27ba96cbb1ec",
   "outputs": {
     ".claude-plugin/plugin.json": {
       "content_hash": "blake3:e6ff952cf64dde227c3d49fee42a2a72897c93baae72cc9e5b57ad9b5f7f2390",
@@ -35,11 +35,11 @@
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/references/python.md": {
-      "content_hash": "blake3:ef1db2e8cf588773a1682d49128d146f80061b87939bd923b046ad76ee537af6",
+      "content_hash": "blake3:9ffa58acdb53851439a419305caeef5e045e26e3c79705557633d1d21c4928e8",
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/references/ruby.md": {
-      "content_hash": "blake3:cfc22f7f6c013263b2cba5bbed627f4e6c6bc5e6495caf7e87e8f5f151d90bc1",
+      "content_hash": "blake3:db11106678809b0da1ecc8d005b5bab9642273697619725ee527fdc832980d2f",
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/references/rust.md": {
@@ -47,7 +47,7 @@
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/references/typescript.md": {
-      "content_hash": "blake3:6d9aec5507bc8d6880648ea1c6abc08818dff20e3b2607809d4349227ca1aaaa",
+      "content_hash": "blake3:9bbc1d9874fe8049b99b74270ceb5472505b4a68ad09a99520e15984615eef33",
       "mode": "0644"
     },
     ".factory-plugin/plugin.json": {
@@ -91,11 +91,11 @@
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/python.md": {
-      "content_hash": "blake3:ef1db2e8cf588773a1682d49128d146f80061b87939bd923b046ad76ee537af6",
+      "content_hash": "blake3:9ffa58acdb53851439a419305caeef5e045e26e3c79705557633d1d21c4928e8",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/ruby.md": {
-      "content_hash": "blake3:cfc22f7f6c013263b2cba5bbed627f4e6c6bc5e6495caf7e87e8f5f151d90bc1",
+      "content_hash": "blake3:db11106678809b0da1ecc8d005b5bab9642273697619725ee527fdc832980d2f",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/rust.md": {
@@ -103,7 +103,7 @@
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/typescript.md": {
-      "content_hash": "blake3:6d9aec5507bc8d6880648ea1c6abc08818dff20e3b2607809d4349227ca1aaaa",
+      "content_hash": "blake3:9bbc1d9874fe8049b99b74270ceb5472505b4a68ad09a99520e15984615eef33",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/__init__.py": {
@@ -139,11 +139,11 @@
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/references/python.md": {
-      "content_hash": "blake3:ef1db2e8cf588773a1682d49128d146f80061b87939bd923b046ad76ee537af6",
+      "content_hash": "blake3:9ffa58acdb53851439a419305caeef5e045e26e3c79705557633d1d21c4928e8",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/references/ruby.md": {
-      "content_hash": "blake3:cfc22f7f6c013263b2cba5bbed627f4e6c6bc5e6495caf7e87e8f5f151d90bc1",
+      "content_hash": "blake3:db11106678809b0da1ecc8d005b5bab9642273697619725ee527fdc832980d2f",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/references/rust.md": {
@@ -151,7 +151,7 @@
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/references/typescript.md": {
-      "content_hash": "blake3:6d9aec5507bc8d6880648ea1c6abc08818dff20e3b2607809d4349227ca1aaaa",
+      "content_hash": "blake3:9bbc1d9874fe8049b99b74270ceb5472505b4a68ad09a99520e15984615eef33",
       "mode": "0644"
     },
     ".mcp.json": {
@@ -191,11 +191,11 @@
       "mode": "0644"
     },
     ".opencode/skills/spikard/references/python.md": {
-      "content_hash": "blake3:ef1db2e8cf588773a1682d49128d146f80061b87939bd923b046ad76ee537af6",
+      "content_hash": "blake3:9ffa58acdb53851439a419305caeef5e045e26e3c79705557633d1d21c4928e8",
       "mode": "0644"
     },
     ".opencode/skills/spikard/references/ruby.md": {
-      "content_hash": "blake3:cfc22f7f6c013263b2cba5bbed627f4e6c6bc5e6495caf7e87e8f5f151d90bc1",
+      "content_hash": "blake3:db11106678809b0da1ecc8d005b5bab9642273697619725ee527fdc832980d2f",
       "mode": "0644"
     },
     ".opencode/skills/spikard/references/rust.md": {
@@ -203,7 +203,7 @@
       "mode": "0644"
     },
     ".opencode/skills/spikard/references/typescript.md": {
-      "content_hash": "blake3:6d9aec5507bc8d6880648ea1c6abc08818dff20e3b2607809d4349227ca1aaaa",
+      "content_hash": "blake3:9bbc1d9874fe8049b99b74270ceb5472505b4a68ad09a99520e15984615eef33",
       "mode": "0644"
     },
     ".pi/skills/spikard/SKILL.md": {
@@ -227,11 +227,11 @@
       "mode": "0644"
     },
     ".pi/skills/spikard/references/python.md": {
-      "content_hash": "blake3:ef1db2e8cf588773a1682d49128d146f80061b87939bd923b046ad76ee537af6",
+      "content_hash": "blake3:9ffa58acdb53851439a419305caeef5e045e26e3c79705557633d1d21c4928e8",
       "mode": "0644"
     },
     ".pi/skills/spikard/references/ruby.md": {
-      "content_hash": "blake3:cfc22f7f6c013263b2cba5bbed627f4e6c6bc5e6495caf7e87e8f5f151d90bc1",
+      "content_hash": "blake3:db11106678809b0da1ecc8d005b5bab9642273697619725ee527fdc832980d2f",
       "mode": "0644"
     },
     ".pi/skills/spikard/references/rust.md": {
@@ -239,7 +239,7 @@
       "mode": "0644"
     },
     ".pi/skills/spikard/references/typescript.md": {
-      "content_hash": "blake3:6d9aec5507bc8d6880648ea1c6abc08818dff20e3b2607809d4349227ca1aaaa",
+      "content_hash": "blake3:9bbc1d9874fe8049b99b74270ceb5472505b4a68ad09a99520e15984615eef33",
       "mode": "0644"
     },
     "assets/GEMINI.md": {
@@ -287,11 +287,11 @@
       "mode": "0644"
     },
     "skills/spikard/references/python.md": {
-      "content_hash": "blake3:ef1db2e8cf588773a1682d49128d146f80061b87939bd923b046ad76ee537af6",
+      "content_hash": "blake3:9ffa58acdb53851439a419305caeef5e045e26e3c79705557633d1d21c4928e8",
       "mode": "0644"
     },
     "skills/spikard/references/ruby.md": {
-      "content_hash": "blake3:cfc22f7f6c013263b2cba5bbed627f4e6c6bc5e6495caf7e87e8f5f151d90bc1",
+      "content_hash": "blake3:db11106678809b0da1ecc8d005b5bab9642273697619725ee527fdc832980d2f",
       "mode": "0644"
     },
     "skills/spikard/references/rust.md": {
@@ -299,7 +299,7 @@
       "mode": "0644"
     },
     "skills/spikard/references/typescript.md": {
-      "content_hash": "blake3:6d9aec5507bc8d6880648ea1c6abc08818dff20e3b2607809d4349227ca1aaaa",
+      "content_hash": "blake3:9bbc1d9874fe8049b99b74270ceb5472505b4a68ad09a99520e15984615eef33",
       "mode": "0644"
     }
   },

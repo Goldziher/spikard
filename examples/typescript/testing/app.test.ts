@@ -4,8 +4,9 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { App, TestClient } from "@spikard/node";
 import { expect, onTestFinished, test } from "vitest";
-import { add } from "./handlers.ts";
+import { add, Numbers } from "./handlers.ts";
 
 test("the handler adds the numbers", async () => {
   expect(await add({ body: { numbers: [1, 2, 3] } })).toEqual({ content: { sum: 6 } });
@@ -63,3 +64,18 @@ test("the route adds the numbers", async () => {
   expect(await response.json()).toEqual({ sum: 9 });
 });
 // endregion
+
+test("the client sends a request", async () => {
+  const app = new App();
+  app.post("/sum", { body: Numbers }, add);
+
+  // region: client
+  const client = await TestClient.fromApp(app);
+  onTestFinished(() => client.close());
+
+  const response = await client.post("/sum", { json: { numbers: [4, 5] } });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ sum: 9 });
+  // endregion
+});

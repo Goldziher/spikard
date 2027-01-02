@@ -9,6 +9,7 @@ import sys
 import time
 
 import pytest
+from spikard import TestClient
 
 
 def load_app(path):
@@ -58,3 +59,15 @@ def test_the_route_adds_the_numbers(port):
 
 
 # endregion
+
+
+def test_the_client_sends_a_request(app_path):
+    app = load_app(app_path).app
+
+    # region: client
+    with TestClient.from_app(app) as client:
+        response = client.post("/sum", json={"numbers": [4, 5]})
+
+        assert response.status_code == 200
+        assert response.json() == {"sum": 9}
+    # endregion

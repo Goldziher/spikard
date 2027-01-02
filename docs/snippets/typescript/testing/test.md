@@ -4,8 +4,9 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { App, TestClient } from "@spikard/node";
 import { expect, onTestFinished, test } from "vitest";
-import { add } from "./handlers.ts";
+import { add, Numbers } from "./handlers.ts";
 
 test("the handler adds the numbers", async () => {
   expect(await add({ body: { numbers: [1, 2, 3] } })).toEqual({ content: { sum: 6 } });
