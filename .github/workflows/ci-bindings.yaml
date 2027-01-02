@@ -498,6 +498,11 @@ jobs:
             exit 1
           fi
 
+      # ~keep LeakSanitizer reports every C string that the binding does not free. The runner's GCC has libasan.
+      - name: Check the Go binding for leaks
+        if: ${{ !cancelled() && matrix.language == 'go' }}
+        run: mise run go:leak-check
+
       # ~keep The C ABI has no generated suite. The support matrix counts this test together with the Go and C# suites
       # ~keep (ADR 0046), so it runs next to them, against the library they load.
       - name: Call the C ABI from a C program
