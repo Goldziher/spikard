@@ -600,6 +600,7 @@ description = "Test the scripts behind bench:instructions and bench:binding:* (n
 run = [
   "python3 tools/benchmark-harness/tests/scripts/test_gate.py",
   "python3 tools/benchmark-harness/tests/scripts/test_run_binding.py",
+  "python3 tools/benchmark-harness/tests/scripts/test_stream_apps.py",
 ]
 
 [tasks."bench:instructions"]
@@ -631,7 +632,7 @@ run = [
 ]
 
 [tasks."bench:streams"]
-description = "Run the SSE, WebSocket and JSON-RPC workloads against the apps that serve them (arguments after -- : [--workload ID] [--runs N] [--duration SECONDS])"
+description = "Run the SSE, WebSocket and JSON-RPC workloads against the apps that serve them, after bench:apps:build (arguments after -- : [--workload ID] [--runs N] [--duration SECONDS])"
 # As for bench:overhead, the harness needs a cgroup it may divide. ~keep
 run = [
   "cargo build --locked --release --package benchmark-harness --examples",
