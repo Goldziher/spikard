@@ -131,7 +131,7 @@ openapi/typescript/client.ts 210 b1f2ba5af6327502
 openapi/typescript/handlers.ts 51 7c2981c6e4b58bff
 openapi/typescript/models.ts 115 227eff3f36938e7a
 openapi/typescript/operations.test.ts 67 292bc3c894939c20
-openapi/typescript/routes.ts 110 95edab1b883d15f8
+openapi/typescript/routes.ts 114 dbbe209f82040f76
 openrpc/elixir/handlers.ex 33 2c2945da879e4b39
 openrpc/elixir/routes.ex 243 0cac86d3652a849f
 openrpc/php/Handlers.php 40 2dfb0b28c60b0d79
