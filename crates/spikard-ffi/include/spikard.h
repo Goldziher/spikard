@@ -4852,7 +4852,8 @@ int32_t spikard_respond(uint64_t token,
 /**
  * Answer the request of `token` with a 500 problem, from any thread.
  *
- * The client does not receive `type_name` and `message`; the library logs them.
+ * The library logs `type_name` and `message`. The client receives them only when the server turns
+ * `expose_error_details` on, which is off by default.
  *
  * Returns 0, or `SpikardErrorCodeInvalidHandle` for a token that was answered before or never existed.
  *
