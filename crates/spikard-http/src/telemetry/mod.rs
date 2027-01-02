@@ -2,8 +2,10 @@
 //!
 //! The server emits `tracing` spans and events, and metrics through the `metrics` facade. It installs no subscriber and
 //! no recorder; without them, a request costs a check that nobody listens. An application installs its recorder before it
-//! builds the router. [`names`] has every name.
+//! builds the router. [`names`] has every name. An application that cannot install a subscriber can ask for the events
+//! through [`log_sink`].
 
+pub mod log_sink;
 pub(crate) mod metrics;
 pub mod names;
 pub(crate) mod redact;
