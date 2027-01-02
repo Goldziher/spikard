@@ -168,6 +168,8 @@ ROUTE_OPTIONS: dict[str, tuple[str | None, ...]] = {
     "Compression": middleware_option("compression", "compression"),
     "Largest body, in bytes": middleware_option("body_limit", "bodyLimit"),
     "Timeout, in seconds": middleware_option("request_timeout", "requestTimeout"),
+    "Multipart limits": middleware_option("multipart", "multipart"),
+    "Stream idle timeout, in milliseconds": middleware_option("stream_idle_timeout_ms", "streamIdleTimeoutMs"),
     "Rate limit": middleware_option("rate_limit", "rateLimit"),
     "Request IDs": middleware_option("request_id", "requestId"),
     "JWT authentication": middleware_option("jwt_auth", "jwtAuth"),
