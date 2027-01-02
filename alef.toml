@@ -379,6 +379,26 @@ Set the server configuration and return `self` for chaining.
 def config(self, config: ServerConfig) -> App
 ```
 
+#### App.provide()
+
+Register a dependency and return `self` for chaining.
+
+A handler gets the dependency in the parameter called `name`. Register it before the routes
+that use it. A callable is a factory that takes no arguments; to inject a callable itself, return
+it from a factory. `scope="singleton"` calls the factory once for the application, on the first
+request that needs it. `scope="request"` calls it for each request. An `async def` factory
+needs an `async def` handler. A factory that raises gives a 500 problem response.
+
+Raises:
+
+```python
+ValueError: If `scope` is unknown or `name` is already registered.
+```
+
+```python
+def provide(self, name: str, value_or_factory: Any, *, scope: str = "singleton") -> App
+```
+
 #### App.add_route()
 
 Register `handler` for `method` and `path` and return it unchanged.
