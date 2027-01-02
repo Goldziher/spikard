@@ -1,14 +1,15 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:13e519e3aea168b05e7b6804aa077b24eb327d88b04a6272fb40074684cc08c9
-Source-Hash: blake3:bbbae6f8cff0e0879619c08be0d7b95961549c646961e85f77cfbb04aa264ef7
+Content-Hash: blake3:129aaf5cb244aa1c53e52cd592d68b0a8014236799e5ceea0b099cf04ac2a58c
+Source-Hash: blake3:b1c9322927e5f72562996870ae9335a443ecc40aec6f84c454bd8e40d02a5808
 Schema-Version: v1
 -->
 
 # Rust
 
 ```bash
-cargo add spikard axum schemars serde_json
+cargo add spikard --features unstable-schemars
+cargo add axum schemars serde_json
 cargo add serde --features derive
 cargo add tokio --features full
 ```
