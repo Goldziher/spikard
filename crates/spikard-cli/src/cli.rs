@@ -46,7 +46,7 @@ Diagnostics go to stderr. RUST_LOG sets their level.";
 
 /// Spikard - High-performance HTTP framework with Rust core
 #[derive(Parser, Debug)]
-#[command(author, version, about, long_about = None, after_help = EXIT_CODES)]
+#[command(name = "spikard", author, version, about, long_about = None, after_help = EXIT_CODES)]
 struct Cli {
     /// How to print the result: text for people, or the JSON document that the MCP tool returns
     #[arg(long, global = true, value_enum, default_value_t)]
@@ -814,6 +814,12 @@ fn doctor_text(out: &mut String, report: &DoctorReport) -> fmt::Result {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn the_command_reports_the_name_of_the_binary() {
+        // The release workflow compares `--version` with `spikard <version>`. ~keep
+        assert!(Cli::command().render_version().starts_with("spikard "));
+    }
 
     /// Collect the commands that run without a further subcommand, as space separated paths.
     fn leaf_commands(command: &clap::Command, parent: &str, leaves: &mut BTreeSet<String>) {
