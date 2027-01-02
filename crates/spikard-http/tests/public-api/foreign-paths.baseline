@@ -1,7 +1,6 @@
 # Foreign types in the public API that ADR 0027 does not allow. This list can only shrink.
 # `mise run rust:api:snapshot` removes the entries that no longer apply; it never adds one.
 fn spikard_http::AppService::into_router => axum::routing::Router
-fn spikard_http::RouterBuilder::attach => axum::routing::Router
 fn spikard_http::api_key_auth_middleware => axum::extract::state::State
 fn spikard_http::api_key_auth_middleware => axum::middleware::from_fn::Next
 fn spikard_http::api_key_auth_middleware => axum_core::body::Body

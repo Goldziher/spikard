@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use jsonwebtoken::{EncodingKey, Header, encode, get_current_timestamp};
 use log_capture::CapturedLogs;
 use serde_json::{Value, json};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     Handler, HandlerResult, HttpResponse, JwtAlgorithm, JwtConfig, Method, RequestData, Route, ServerConfig,
 };

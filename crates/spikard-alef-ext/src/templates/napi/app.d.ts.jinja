@@ -69,7 +69,7 @@ export type Handler<Body = unknown, Query = QueryParams, Params = PathParams, Co
 ) => TypedResponse<Content> | Promise<TypedResponse<Content>>;
 
 /**
- * Middleware and security settings of one route. Each overrides the server-wide setting.
+ * The `middleware` route option: middleware and security settings of one route. Each overrides the server-wide setting.
  * An unknown name or a value of another type is a `TypeError` when the route is registered.
  */
 export interface RouteMiddleware {
@@ -98,9 +98,11 @@ export interface RouteMiddleware {
 }
 
 /** Schemas, middleware and security settings of a route that cannot declare a request body. */
-export interface BodylessRouteOptions<Query = QueryParams, Params = PathParams> extends RouteMiddleware {
+export interface BodylessRouteOptions<Query = QueryParams, Params = PathParams> {
   /** Only a `POST`, `PUT`, `PATCH` or `DELETE` route takes a body schema. */
   body?: never;
+  /** Middleware and security settings of the route. */
+  middleware?: RouteMiddleware;
   /** Schema of the query string: an object schema with one property for each parameter. */
   query?: z.ZodType<Query>;
   /** Schema of the path parameters: an object schema with one property for each parameter. */
@@ -108,16 +110,17 @@ export interface BodylessRouteOptions<Query = QueryParams, Params = PathParams> 
 }
 
 /** Schemas, middleware and security settings of a route. */
-export interface RouteOptions<Body = unknown, Query = QueryParams, Params = PathParams> extends RouteMiddleware {
+export interface RouteOptions<Body = unknown, Query = QueryParams, Params = PathParams> {
   /** Schema of the request body. */
   body?: z.ZodType<Body>;
+  /** Middleware and security settings of the route. */
+  middleware?: RouteMiddleware;
   /** Schema of the query string: an object schema with one property for each parameter. */
   query?: z.ZodType<Query>;
   /** Schema of the path parameters: an object schema with one property for each parameter. */
   params?: z.ZodType<Params>;
 }
 
-/** Application that registers routes with typed handlers. */
 /** What the handler of a connection knows about the request that opened it. */
 export interface ConnectionContext {
   /** A number that is unique among the connections of the server. */
@@ -213,8 +216,16 @@ export declare class TestClient {
   close(): Promise<void>;
 }
 
+/** Options of `new App()`. */
+export interface AppOptions {
+  /** Server configuration, as `App.config()` takes it. */
+  config?: ServerConfig;
+}
+
+/** Application that registers routes with typed handlers. */
 export declare class App {
-  constructor();
+  /** An unknown option or server setting, or a value of another type, is a `TypeError`. */
+  constructor(options?: AppOptions);
 
   /** Register a WebSocket route. The connection closes with code 1000 when the promise resolves. */
   websocket(path: string, handler: (socket: WebSocketConnection) => Promise<void>): this;

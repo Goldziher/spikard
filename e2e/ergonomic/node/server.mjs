@@ -22,7 +22,7 @@ const CreateUser = z
 
 const app = new App();
 
-app.post("/users", { body: CreateUser, bodyLimit: 1024 }, async (req) => {
+app.post("/users", { body: CreateUser, middleware: { bodyLimit: 1024 } }, async (req) => {
   // The ergonomic layer must hand us the validated, typed request.
   // req.body is already a validated { name: string, age: number }
   console.log("Handler received:", req.body);

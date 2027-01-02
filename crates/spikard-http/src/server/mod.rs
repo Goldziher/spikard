@@ -1,6 +1,6 @@
 //! HTTP server implementation using Tokio and Axum
 //!
-//! [`RouterBuilder`] collects the routes and `stack.rs` puts them in the request pipeline (ADR 0028). [`Server`] serves
+//! `App` of the `spikard` crate collects the routes and `stack.rs` puts them in the request pipeline (ADR 0028). [`Server`] serves
 //! the result.
 
 pub(crate) mod api_documents;
@@ -38,10 +38,9 @@ mod tests;
 pub use layers::Step;
 pub use shutdown::{ServerHandle, ServerState};
 
+use crate::ServerConfig;
 use crate::error::{BuildError, Error, ServerError};
-use crate::handler_trait::Handler;
 use crate::service::{AppResources, AppService};
-use crate::{RouterBuilder, ServerConfig};
 use axum::Router as AxumRouter;
 use axum::http::header::ALLOW;
 use security_headers::SecurityHeaders;
@@ -49,10 +48,7 @@ use std::sync::Arc;
 use tower_http::request_id::{MakeRequestId, RequestId};
 use uuid::Uuid;
 
-/// Type alias for route handler pairs
-type RouteHandlerPair = (crate::Route, Arc<dyn Handler>);
-
-fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
+pub(crate) fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
     crate::RouteMetadata {
         method: route.method.to_string(),
         path: route.path.clone(),
@@ -119,30 +115,6 @@ impl MakeRequestId for MakeRequestUuid {
     }
 }
 
-/// Build the router of an application that has handler routes only.
-///
-/// `route_metadata` describes the routes in the API documents, in the order of `routes`. A route without an entry is
-/// described by its own settings.
-///
-/// # Errors
-///
-/// Returns an error when the configuration or a route is invalid.
-#[doc(hidden)]
-#[cfg_attr(alef, alef(skip))]
-pub fn build_router_with_handlers_and_config(
-    routes: Vec<RouteHandlerPair>,
-    config: ServerConfig,
-    route_metadata: Vec<crate::RouteMetadata>,
-) -> Result<AxumRouter, BuildError> {
-    let mut builder = RouterBuilder::new(config);
-    let mut route_metadata = route_metadata.into_iter();
-    for (route, handler) in routes {
-        let metadata = route_metadata.next().unwrap_or_else(|| route_to_metadata(&route));
-        builder.route(route, metadata, handler)?;
-    }
-    builder.build().map(AppService::into_router)
-}
-
 /// HTTP Server
 pub struct Server;
 
@@ -162,7 +134,8 @@ impl Server {
     /// # Example
     ///
     /// ```
-    /// use spikard_http::{RouterBuilder, Server, ServerConfig};
+    /// use spikard_http::__private::RouterBuilder;
+    /// use spikard_http::{Server, ServerConfig};
     ///
     /// # #[tokio::main(flavor = "current_thread")]
     /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {

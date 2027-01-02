@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::json;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{Handler, HandlerResult, HttpResponse, Method, RequestData, Route, ServerConfig, StaticFilesConfig};
 use std::future::Future;
 use std::pin::Pin;

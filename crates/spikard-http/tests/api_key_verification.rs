@@ -10,7 +10,7 @@ use axum::http::{HeaderMap, Request, Response, StatusCode};
 use common::test_builders::load_fixture;
 use http_body_util::BodyExt;
 use serde_json::Value;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, CONTENT_TYPE_PROBLEM_JSON, Handler, HandlerResult, HttpResponse, Method, RequestData, Route,
     ServerConfig,
