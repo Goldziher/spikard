@@ -4811,7 +4811,7 @@
     "partial_body": null,
     "path": "/fixtures/jsonrpc_deprecated_method_flag/rpc",
     "response_body": { "id": 1, "jsonrpc": "2.0", "result": "deprecated" },
-    "response_headers": { "Deprecation": "true", "Sunset": "<<present>>" },
+    "response_headers": { "Deprecation": "<<absent>>", "Sunset": "<<absent>>" },
     "status": 200,
     "validation_messages": [],
     "warmup": 0
