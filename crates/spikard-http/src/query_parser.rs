@@ -7,7 +7,6 @@
 
 use regex::Regex;
 use rustc_hash::FxHashSet;
-use serde_json::map::Entry;
 use serde_json::{Map, Value, from_str};
 use std::borrow::Cow;
 use std::sync::LazyLock;
@@ -190,18 +189,17 @@ pub fn parse_query_pairs_to_json(pairs: &[(String, String)], parse_numbers: bool
 
     for (key, value) in pairs {
         let value = decode_value(value, parse_numbers);
-        match object.entry(key.clone()) {
-            Entry::Vacant(slot) => {
-                slot.insert(value);
+        // `get_mut` first: the name is cloned only for its first value. ~keep
+        match object.get_mut(key) {
+            None => {
+                object.insert(key.clone(), value);
             }
-            Entry::Occupied(mut slot) => match slot.get_mut() {
-                // A single value can be an array too, such as `a=[1]`, so the names decide.
-                Value::Array(values) if repeated.contains(key.as_str()) => values.push(value),
-                first => {
-                    repeated.insert(key);
-                    *first = Value::Array(vec![first.take(), value]);
-                }
-            },
+            // A single value can be an array too, such as `a=[1]`, so the names decide.
+            Some(Value::Array(values)) if repeated.contains(key.as_str()) => values.push(value),
+            Some(first) => {
+                repeated.insert(key);
+                *first = Value::Array(vec![first.take(), value]);
+            }
         }
     }
 
