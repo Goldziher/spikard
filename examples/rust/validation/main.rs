@@ -14,6 +14,8 @@ struct Order {
     quantity: u32,
 }
 
+spikard::impl_schema!(Order);
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;

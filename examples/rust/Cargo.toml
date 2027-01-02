@@ -85,8 +85,7 @@ schemars = { version = "1.2", features = ["chrono04", "uuid1"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The example `grpc` needs `unstable-grpc`. Cargo feature unification also turns it on for every `--workspace` build.
-# The typed schema methods of the routes need `unstable-schemars`. ~keep
-spikard = { workspace = true, features = ["unstable-grpc", "unstable-schemars"] }
+spikard = { workspace = true, features = ["unstable-grpc"] }
 tokio = { workspace = true }
 tonic = "0.14"
 uuid = { version = "1", features = ["serde"] }

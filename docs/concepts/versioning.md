@@ -49,8 +49,7 @@ A deliberate breaking change must fail each check once before this page calls th
 - gRPC and GraphQL are previews in the Rust crates only
   ([ADR 0037](../adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md)). The `grpc` module of
   `spikard-http` needs the feature `unstable-grpc`.
-- The items that name axum types need the feature `unstable-axum`, and the typed schema methods of `RouteBuilder`
-  need `unstable-schemars`.
+- The items that name axum types need the feature `unstable-axum`.
 
 ### Cargo features
 

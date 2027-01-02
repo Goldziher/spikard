@@ -184,6 +184,9 @@ struct Payment {
     amount: f64,
 }
 
+// `request_body` and `response_body` take a type that implements `spikard::Schema`.
+spikard::impl_schema!(Payment);
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();

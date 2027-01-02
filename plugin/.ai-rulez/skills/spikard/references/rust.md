@@ -1,13 +1,13 @@
 # Rust
 
 ```bash
-cargo add spikard --features unstable-schemars
+cargo add spikard
 cargo add axum schemars serde_json
 cargo add serde --features derive
 cargo add tokio --features full
 ```
 
-`StatusCode` comes from `axum`. Take the versions of `axum` and `schemars` that `spikard` uses, because the types of two major versions do not match. The server listens on `http://127.0.0.1:8000`.
+`StatusCode` comes from `axum`. Take the version of `axum` that `spikard` uses, because the types of two major versions do not match. The server listens on `http://127.0.0.1:8000`.
 
 ## Handler
 
@@ -53,6 +53,8 @@ struct Order {
     quantity: u32,
 }
 
+spikard::impl_schema!(Order);
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
@@ -72,7 +74,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`request_body::<T>()` takes the schema from `JsonSchema`. Without it, the core does not check the body.
+`request_body::<T>()` takes the schema from `spikard::Schema`, which `impl_schema!` implements for a type that derives `JsonSchema`. Without it, the core does not check the body.
 
 ## Authentication
 

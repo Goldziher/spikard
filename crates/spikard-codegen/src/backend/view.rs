@@ -30,6 +30,8 @@ pub(super) struct View {
     style: &'static str,
     /// Dependencies first, as far as cycles allow.
     types: Vec<TypeView>,
+    /// The types that are their own type in Rust, not another name for one.
+    schema_types: Vec<Escaped>,
     operations: Vec<OperationView>,
     /// What the runtime needs from the application to check credentials.
     credentials: Vec<Credential>,
@@ -143,6 +145,14 @@ pub(super) struct Expression {
 }
 
 impl Expression {
+    /// Whether its Rust type holds a type of `uuid` or `chrono`, for which the application cannot implement
+    /// `spikard::Schema`. `aliases` are the names for types that do.
+    fn is_foreign(&self, aliases: &BTreeSet<String>) -> bool {
+        matches!(self.kind, "uuid" | "date" | "date_time")
+            || self.item.as_ref().is_some_and(|item| item.is_foreign(aliases))
+            || self.name.as_ref().is_some_and(|name| aliases.contains(name.as_str()))
+    }
+
     /// Whether it refers to a type of the models.
     pub(super) fn names_model(&self) -> bool {
         self.name.is_some() || self.item.as_ref().is_some_and(|item| item.names_model())
@@ -176,6 +186,8 @@ pub(super) struct OperationView {
     parameter_schema: Option<String>,
     body: Option<BodyView>,
     response: Option<Expression>,
+    /// Whether the response holds a type of another crate.
+    response_foreign: bool,
     status: u16,
     pub(super) security: Checks,
 }
@@ -199,6 +211,8 @@ struct BodyView {
     /// Whether the body is always present and a struct.
     is_struct: bool,
     ty: Expression,
+    /// Whether the body holds a type of another crate.
+    foreign: bool,
 }
 
 impl View {
@@ -213,11 +227,25 @@ impl View {
             order,
             names,
             uses: BTreeSet::new(),
+            foreign_aliases: BTreeSet::new(),
             diagnostics,
         };
+        let mut schema_types = Vec::new();
         let types = definitions
             .into_iter()
-            .map(|definition| builder.definition(definition))
+            .map(|definition| {
+                let view = builder.definition(definition);
+                match view.alias() {
+                    // Dependencies come first, and an alias in a cycle is a type of its own.
+                    Some(target) => {
+                        if target.is_foreign(&builder.foreign_aliases) {
+                            builder.foreign_aliases.insert(view.name.as_str().to_owned());
+                        }
+                    }
+                    None => schema_types.push(view.name.clone()),
+                }
+                view
+            })
             .collect();
         let type_uses = std::mem::take(&mut builder.uses);
         let mut security = Security::new(api, profile);
@@ -237,6 +265,7 @@ impl View {
             style: profile.style,
             decodes: type_uses.contains("decoded"),
             types,
+            schema_types,
             operations,
             credentials,
             hooks,
@@ -258,6 +287,15 @@ impl View {
             Part::Routes | Part::Handlers => self.operation_uses.clone(),
             Part::Sketch => self.type_uses.union(&self.operation_uses).copied().collect(),
         };
+    }
+}
+
+impl TypeView {
+    /// The type that this is another name for, in Rust. The others are structs and enums of their own.
+    fn alias(&self) -> Option<&Expression> {
+        self.target.as_ref().filter(|target| {
+            self.kind == "alias" && !self.recursive && target.limits.is_empty() && target.kind != "literal"
+        })
     }
 }
 
@@ -330,6 +368,8 @@ pub(super) struct Builder<'a, 'd> {
     order: Order<'a>,
     names: HashMap<&'a str, Escaped>,
     pub(super) uses: BTreeSet<&'static str>,
+    /// The Rust aliases of types that hold a type of another crate.
+    foreign_aliases: BTreeSet<String>,
     pub(super) diagnostics: &'d mut Diagnostics,
 }
 
@@ -816,6 +856,10 @@ impl<'a> Builder<'a, '_> {
         if status != 200 {
             self.uses.insert("status");
         }
+        let body = self.body(operation, method);
+        let response = response
+            .and_then(|(_, response)| json(&response.content))
+            .map(|(media_type, schema)| self.expression(schema, Site::operation(&media_type.pointer)));
         OperationView {
             name,
             security,
@@ -830,10 +874,11 @@ impl<'a> Builder<'a, '_> {
             params_name: type_names.claim(&format!("{} params", operation.id), IdentifierKind::Type),
             query_name: type_names.claim(&format!("{} query", operation.id), IdentifierKind::Type),
             parameter_schema,
-            body: self.body(operation, method),
-            response: response
-                .and_then(|(_, response)| json(&response.content))
-                .map(|(media_type, schema)| self.expression(schema, Site::operation(&media_type.pointer))),
+            response_foreign: response
+                .as_ref()
+                .is_some_and(|response| response.is_foreign(&self.foreign_aliases)),
+            body,
+            response,
             status,
         }
     }
@@ -866,6 +911,7 @@ impl<'a> Builder<'a, '_> {
         Some(BodyView {
             required: body.required,
             is_struct,
+            foreign: ty.is_foreign(&self.foreign_aliases),
             ty,
         })
     }

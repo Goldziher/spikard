@@ -16,3 +16,6 @@ pub struct Receipt {
     pub item: String,
     pub total: i64,
 }
+
+spikard::impl_schema!(Order);
+spikard::impl_schema!(Receipt);

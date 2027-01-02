@@ -23,3 +23,6 @@ pub struct ChatChatMessageBroadcast {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<chrono::DateTime<chrono::Utc>>,
 }
+
+spikard::impl_schema!(ChatChatMessage);
+spikard::impl_schema!(ChatChatMessageBroadcast);

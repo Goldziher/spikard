@@ -236,6 +236,7 @@ async fn a_body_that_the_handler_cannot_decode_has_the_status_of_its_cause() {
     struct Loose {
         note: Option<String>,
     }
+    spikard::impl_schema!(Loose);
 
     for (route, content_type, body, code) in [
         (post("/orders"), "application/json", "{}", ProblemCode::ValidationError),

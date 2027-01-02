@@ -31,8 +31,6 @@ jwks = ["spikard-http/jwks"]
 unstable-grpc = ["spikard-http/unstable-grpc"]
 # The items that name axum types, outside the stability policy (ADR 0027)
 unstable-axum = ["spikard-http/unstable-axum"]
-# The typed schema methods of `RouteBuilder`, which name `schemars::JsonSchema`, outside the stability policy
-unstable-schemars = ["dep:schemars"]
 
 [dependencies]
 axum.workspace = true
@@ -40,7 +38,6 @@ axum-test = "21"
 base64 = "0.23"
 bytes = "1.12"
 http.workspace = true
-schemars = { version = "1.2", features = ["derive"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
 spikard-core = { workspace = true }
@@ -55,8 +52,8 @@ tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
 # tests/{handler_errors,startup_logging}.rs include ../spikard-http/tests/common/log_capture.rs, which uses it. ~keep
 tracing-subscriber.workspace = true
-# The tests use the axum router and the typed schema methods, so a build of them turns those features on. ~keep
-spikard = { path = ".", features = ["unstable-axum", "unstable-schemars"] }
+# The tests use the axum router, so a build of them turns that feature on. ~keep
+spikard = { path = ".", features = ["unstable-axum"] }
 schemars = { version = "1.2", features = ["derive"] }
 
 [lints]

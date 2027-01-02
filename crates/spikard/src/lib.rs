@@ -19,13 +19,16 @@
 //!   and `AppService::into_router`. It is outside the stability policy (ADR 0027): these items change when axum does,
 //!   in any release.
 //!
-//! - `unstable-schemars`, off by default: adds `RouteBuilder::request_body`, `response_body` and `params`, which
-//!   derive a JSON schema from a type that implements `schemars::JsonSchema`. It is outside the stability policy.
-//!
 //! `jwks` does not add or remove an item of this crate.
+//!
+//! # Typed schemas
+//!
+//! `RouteBuilder::request_body`, `response_body` and `params` take a type that implements [`Schema`]. For a type that
+//! derives `schemars::JsonSchema`, [`impl_schema!`] implements it with the version of `schemars` that your crate uses.
 
 #![warn(missing_docs)]
 
+mod schema;
 pub mod upload;
 pub mod validation;
 
@@ -39,8 +42,6 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 /// The body of a request to [`testing::TestServer::call`].
 pub use bytes::Bytes as Body;
 pub use http::Request;
-#[cfg(feature = "unstable-schemars")]
-use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use spikard_core::{RouteTool, ToolError, di, tool_definitions};
 pub use spikard_core::{ToolAnnotations, ToolDefinition, ToolInfo};
@@ -98,7 +99,15 @@ pub use spikard_http::{HealthConfig, ReadinessCheck, ServerHandle, ServerState};
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
 
+pub use schema::Schema;
 pub use upload::UploadFile;
+
+/// What [`impl_schema!`] expands to. Exempt from semver.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::schema::schema_value;
+    pub use serde_json;
+}
 
 /// Convert a binding-side handler outcome into the framework's `HandlerResult`.
 ///
@@ -761,36 +770,27 @@ impl RouteBuilder {
     /// Attach a request body schema derived from the provided DTO type.
     ///
     /// A schema that cannot be serialized to JSON is an error of [`App::route`].
-    ///
-    /// Needs the feature `unstable-schemars`.
-    #[cfg(feature = "unstable-schemars")]
     #[must_use]
-    pub fn request_body<T: JsonSchema>(mut self) -> Self {
-        self.request_schema = self.serialized("request body", schema_for::<T>());
+    pub fn request_body<T: Schema>(mut self) -> Self {
+        self.request_schema = self.serialized("request body", T::json_schema());
         self
     }
 
     /// Attach a response body schema derived from the provided DTO type.
     ///
     /// A schema that cannot be serialized to JSON is an error of [`App::route`].
-    ///
-    /// Needs the feature `unstable-schemars`.
-    #[cfg(feature = "unstable-schemars")]
     #[must_use]
-    pub fn response_body<T: JsonSchema>(mut self) -> Self {
-        self.response_schema = self.serialized("response body", schema_for::<T>());
+    pub fn response_body<T: Schema>(mut self) -> Self {
+        self.response_schema = self.serialized("response body", T::json_schema());
         self
     }
 
     /// Attach request parameter schema derived from the provided DTO type.
     ///
     /// A schema that cannot be serialized to JSON is an error of [`App::route`].
-    ///
-    /// Needs the feature `unstable-schemars`.
-    #[cfg(feature = "unstable-schemars")]
     #[must_use]
-    pub fn params<T: JsonSchema>(mut self) -> Self {
-        self.parameter_schema = self.serialized("request parameters", schema_for::<T>());
+    pub fn params<T: Schema>(mut self) -> Self {
+        self.parameter_schema = self.serialized("request parameters", T::json_schema());
         self
     }
 
@@ -956,7 +956,6 @@ impl RouteBuilder {
     }
 
     /// Keep the failure of a schema that could not be serialized, so that the route is not registered without it.
-    #[cfg(feature = "unstable-schemars")]
     fn serialized(&mut self, part: &str, schema: serde_json::Result<serde_json::Value>) -> Option<serde_json::Value> {
         schema
             .map_err(|error| {
@@ -1083,18 +1082,6 @@ fn sanitize_identifier(input: &str) -> String {
         ident = ident.replace("__", "_");
     }
     ident.trim_matches('_').to_string()
-}
-
-#[cfg(feature = "unstable-schemars")]
-fn schema_for<T: JsonSchema>() -> serde_json::Result<serde_json::Value> {
-    schema_value(schemars::schema_for!(T))
-}
-
-/// Serialize a root schema, and take the schema out of a document that wraps it.
-#[cfg(feature = "unstable-schemars")]
-fn schema_value(root: impl serde::Serialize) -> serde_json::Result<serde_json::Value> {
-    let value = serde_json::to_value(root)?;
-    Ok(value.get("schema").cloned().unwrap_or(value))
 }
 
 /// Error type for application builder operations.
@@ -1341,8 +1328,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema::schema_value;
     use axum::body::Body;
     use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
+    use schemars::JsonSchema;
     use serde::{Deserialize, Serialize};
     use serde_json::json;
     use tower::util::ServiceExt;
@@ -1351,6 +1340,8 @@ mod tests {
     struct Greeting {
         message: String,
     }
+
+    crate::impl_schema!(Greeting);
 
     #[test]
     fn sanitize_identifier_handles_complex_path() {
@@ -1401,20 +1392,7 @@ mod tests {
         assert_eq!(default_handler_name(&Method::Post, "items"), "post_items");
     }
 
-    #[test]
-    fn schema_for_returns_embedded_schema_object() {
-        #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-        struct Payload {
-            message: String,
-        }
-
-        let schema = schema_for::<Payload>().expect("the schema serializes");
-        assert!(schema.is_object());
-        assert_eq!(schema.get("type").and_then(|v| v.as_str()), Some("object"));
-        assert!(schema.get("properties").is_some());
-    }
-
-    /// `schemars` keeps a schema as a JSON value, which always serializes, so no type can make `schema_for` fail.
+    /// `schemars` keeps a schema as a JSON value, which always serializes, so `impl_schema!` cannot make this failure.
     struct Unserializable;
 
     impl Serialize for Unserializable {

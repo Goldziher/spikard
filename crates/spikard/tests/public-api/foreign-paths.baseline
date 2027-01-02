@@ -3,7 +3,4 @@
 fn spikard::App::attach_axum_router => axum::routing::Router
 fn spikard::App::into_router_and_config => axum::routing::Router
 fn spikard::App::merge_axum_router => axum::routing::Router
-fn spikard::RouteBuilder::params => schemars::JsonSchema
-fn spikard::RouteBuilder::request_body => schemars::JsonSchema
-fn spikard::RouteBuilder::response_body => schemars::JsonSchema
 fn spikard::testing::TestServer::from_router => axum::routing::Router

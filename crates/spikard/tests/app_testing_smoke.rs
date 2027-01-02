@@ -8,6 +8,8 @@ struct Greeting {
     message: String,
 }
 
+spikard::impl_schema!(Greeting);
+
 #[tokio::test]
 async fn app_builds_router_and_test_server_can_call_routes() {
     let mut app = App::new();

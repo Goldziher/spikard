@@ -1660,7 +1660,7 @@ schemars = {{ version = "1.2", features = ["derive", "chrono04", "uuid1"] }}
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
 serde_path_to_error = "0.1"
-spikard = {{ path = "{}", features = ["unstable-schemars"] }}
+spikard = {{ path = "{}" }}
 tokio = {{ version = "1", features = ["full"] }}
 tonic = "0.14"
 tracing = "0.1"

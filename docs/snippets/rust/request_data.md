@@ -10,6 +10,8 @@ struct Order {
     quantity: u32,
 }
 
+spikard::impl_schema!(Order);
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
