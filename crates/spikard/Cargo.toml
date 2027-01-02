@@ -47,14 +47,14 @@ thiserror.workspace = true
 
 [dev-dependencies]
 async-graphql = "7"
+schemars = { version = "1.2", features = ["derive"] }
+# The tests use the axum router, so a build of them turns that feature on. ~keep
+spikard = { path = ".", features = ["unstable-axum"] }
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
 # tests/{handler_errors,startup_logging}.rs include ../spikard-http/tests/common/log_capture.rs, which uses it. ~keep
 tracing-subscriber.workspace = true
-# The tests use the axum router, so a build of them turns that feature on. ~keep
-spikard = { path = ".", features = ["unstable-axum"] }
-schemars = { version = "1.2", features = ["derive"] }
 
 [lints]
 workspace = true
