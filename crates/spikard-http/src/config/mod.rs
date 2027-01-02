@@ -182,7 +182,8 @@ pub struct ServerConfig {
     /// JSON-RPC configuration
     pub jsonrpc: Option<crate::jsonrpc::JsonRpcConfig>,
     /// MCP endpoint, which serves the routes with tool metadata as tools (default: none). It needs the cargo feature
-    /// `mcp`
+    /// `mcp`. It is set in code: a serialized configuration cannot name it.
+    #[serde(skip)]
     #[cfg_attr(alef, alef(skip))]
     pub mcp: Option<crate::mcp::McpConfig>,
     /// Lifecycle hooks for request/response processing

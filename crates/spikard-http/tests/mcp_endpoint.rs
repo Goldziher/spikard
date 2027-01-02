@@ -4,11 +4,11 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::mcp::PROTOCOL_REVISION;
 use spikard_http::{
     ApiKeyConfig, Handler, HandlerResult, HookOutcome, HttpResponse, LifecycleHooks, McpConfig, RequestData,
-    ResponseBody, Route, RouteMetadata, RouterBuilder, SchemaRegistry, ServerConfig, ToolInfo, request_hook,
-    response_hook,
+    ResponseBody, Route, RouteMetadata, SchemaRegistry, ServerConfig, ToolInfo, request_hook, response_hook,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -152,10 +152,8 @@ async fn call(app: &App, name: &str, arguments: Value) -> Value {
 
 #[tokio::test]
 async fn without_the_setting_there_is_no_endpoint() {
-    let disabled = McpConfig {
-        enabled: false,
-        ..McpConfig::default()
-    };
+    let mut disabled = McpConfig::default();
+    disabled.enabled = false;
     for mcp in [None, Some(disabled)] {
         let app = app_of(mcp, routes());
 

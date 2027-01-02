@@ -7,9 +7,9 @@ mod log_capture;
 
 use axum::http::StatusCode;
 use log_capture::{CapturedEvent, CapturedLogs};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, Method, RequestData, Route, RouteMetadata, RouterBuilder, Server,
-    ServerConfig,
+    Handler, HandlerResult, HttpResponse, Method, RequestData, Route, RouteMetadata, Server, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;

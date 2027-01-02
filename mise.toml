@@ -424,6 +424,7 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
 status=0
 python3 scripts/ci/python/rust_tests.py --workspace --release {{vars.alef_excludes}} || status=$?
 cargo test --locked --no-fail-fast --doc --workspace --release {{vars.alef_excludes}} || status=$?
+cargo test --locked --no-fail-fast --release -p spikard -p spikard-http || status=$?
 exit "$status"
 """
 
@@ -463,7 +464,7 @@ run = """\
   -p spikard-core -p spikard-ffi -p spikard-graphql -p spikard-http"""
 
 [tasks."rust:test:grpc"]
-description = "Run the tests of the preview feature unstable-grpc, which rust:test does not build"
+description = "Run the tests of the preview feature unstable-grpc in the spikard and spikard-http crates"
 run = "cargo test --locked --package spikard --package spikard-http --features spikard/unstable-grpc"
 
 [tasks."rust:test:quick"]
@@ -903,7 +904,10 @@ run = ["python3 scripts/tests/test_docs_reference.py", "python3 scripts/ci/pytho
 
 [tasks."docs:observability:check"]
 description = "Check that the observability page and the telemetry names of spikard-http agree"
-run = ["uv run --no-project --with pytest==9.2.0 python scripts/tests/test_docs_observability.py", "python3 scripts/ci/python/docs_observability.py"]
+run = [
+  "uv run --no-project --with pytest==9.2.0 python scripts/tests/test_docs_observability.py",
+  "python3 scripts/ci/python/docs_observability.py",
+]
 
 [tasks."docs:support:check"]
 description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs"

@@ -1,6 +1,7 @@
 //! Every route family is behind authentication, the rate limit, the timeout and the body limit (ADR 0028).
 
 use super::route_table::RouteFamily;
+use crate::__private::RouterBuilder;
 #[cfg(feature = "unstable-grpc")]
 use crate::grpc::{
     GrpcConfig, GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, GrpcService, RpcMode,
@@ -9,7 +10,7 @@ use crate::lifecycle::{HookError, HookOutcome, request_hook, response_hook};
 use crate::{
     ApiKeyConfig, Error, Handler, HandlerResult, HealthConfig, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo,
     LifecycleHooks, OpenApiConfig, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
-    RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
+    RouteMetadata, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
     StaticResponseHandler, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use axum::Router as AxumRouter;

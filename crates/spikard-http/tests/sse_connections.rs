@@ -14,9 +14,10 @@ use http_body_util::BodyExt;
 use raw_http::Connection;
 use serde::Deserialize;
 use serde_json::json;
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    Cancellation, EventStream, RouterBuilder, Server, ServerConfig, ServerHandle, SseConfig, SseContext, SseEvent,
-    SseEventProducer, SseProducerFactory, SseRoute, StreamError,
+    Cancellation, EventStream, Server, ServerConfig, ServerHandle, SseConfig, SseContext, SseEvent, SseEventProducer,
+    SseProducerFactory, SseRoute, StreamError,
 };
 use std::collections::VecDeque;
 use std::future::pending;

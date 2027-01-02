@@ -48,6 +48,8 @@ pub use spikard_graphql::{
     FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig, SchemaConfig, schema_full,
     schema_query_mutation, schema_query_only,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use spikard_http::__private::RouterBuilder;
 use spikard_http::SchemaRegistry;
 #[cfg(feature = "unstable-grpc")]
 pub use spikard_http::grpc;
@@ -68,7 +70,7 @@ pub use spikard_http::{
     },
 };
 #[cfg(not(target_arch = "wasm32"))]
-use spikard_http::{AppService, RouterBuilder, ServerError};
+use spikard_http::{AppService, ServerError};
 pub use spikard_http::{
     AsyncApiError, Cancellation, ChannelSchemas, CloseFrame, CloseReason, ConnectionId, InvalidCloseFrame,
     MessageFormat, SseConfig, SseContext, SseEventProducer, SseProducerFactory, SseRoute, WebSocketConfig,
@@ -153,6 +155,7 @@ pub use testing::{
 type Registration = Box<dyn FnOnce(&mut RouterBuilder) + Send + Sync>;
 
 /// Spikard application builder.
+#[non_exhaustive]
 pub struct App {
     config: ServerConfig,
     registry: SchemaRegistry,
@@ -647,6 +650,7 @@ impl Default for App {
 
 /// Builder for defining a route.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct RouteBuilder {
     method: Method,
     path: String,
@@ -1047,6 +1051,7 @@ fn schema_value(root: impl serde::Serialize) -> serde_json::Result<serde_json::V
 
 /// Error type for application builder operations.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum AppError {
     /// Route registration failed.
     #[error("Failed to register route: {0}")]
@@ -1110,6 +1115,7 @@ impl From<AppError> for HandlerError {
 }
 
 /// The request that a handler receives.
+#[non_exhaustive]
 pub struct RequestContext {
     data: RequestData,
 }

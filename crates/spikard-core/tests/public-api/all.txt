@@ -1,7 +1,7 @@
 pub mod spikard_core
 pub mod spikard_core::di
 pub mod spikard_core::di::error
-pub enum spikard_core::di::error::DependencyError
+#[non_exhaustive] pub enum spikard_core::di::error::DependencyError
 pub spikard_core::di::error::DependencyError::CircularDependency
 pub spikard_core::di::error::DependencyError::CircularDependency::cycle: alloc::vec::Vec<alloc::string::String>
 pub spikard_core::di::error::DependencyError::DuplicateKey
@@ -19,7 +19,7 @@ impl core::fmt::Debug for spikard_core::di::error::DependencyError
 pub fn spikard_core::di::error::DependencyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for spikard_core::di::error::DependencyError
 pub fn spikard_core::di::error::DependencyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum spikard_core::di::DependencyError
+#[non_exhaustive] pub enum spikard_core::di::DependencyError
 pub spikard_core::di::DependencyError::CircularDependency
 pub spikard_core::di::DependencyError::CircularDependency::cycle: alloc::vec::Vec<alloc::string::String>
 pub spikard_core::di::DependencyError::DuplicateKey
@@ -37,7 +37,7 @@ impl core::fmt::Debug for spikard_core::di::error::DependencyError
 pub fn spikard_core::di::error::DependencyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for spikard_core::di::error::DependencyError
 pub fn spikard_core::di::error::DependencyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::di::DependencyContainer
+#[non_exhaustive] pub struct spikard_core::di::DependencyContainer
 impl spikard_core::DependencyContainer
 pub async fn spikard_core::DependencyContainer::clear_singleton_cache(&self)
 pub fn spikard_core::DependencyContainer::contains(&self, &str) -> bool
@@ -53,7 +53,7 @@ impl core::default::Default for spikard_core::DependencyContainer
 pub fn spikard_core::DependencyContainer::default() -> Self
 impl core::fmt::Debug for spikard_core::DependencyContainer
 pub fn spikard_core::DependencyContainer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::di::FactoryDependency
+#[non_exhaustive] pub struct spikard_core::di::FactoryDependency
 impl spikard_core::FactoryDependency
 pub fn spikard_core::FactoryDependency::builder(impl core::convert::Into<alloc::string::String>) -> spikard_core::FactoryDependencyBuilder
 impl core::fmt::Debug for spikard_core::FactoryDependency
@@ -64,14 +64,14 @@ pub fn spikard_core::FactoryDependency::depends_on(&self) -> alloc::vec::Vec<all
 pub fn spikard_core::FactoryDependency::key(&self) -> &str
 pub fn spikard_core::FactoryDependency::resolve(&self, &spikard_core::request_data::RequestData, &spikard_core::ResolvedDependencies) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<alloc::rcs::arc::Arc<(dyn core::any::Any + core::marker::Send + core::marker::Sync)>, spikard_core::di::error::DependencyError>> + core::marker::Send)>>
 pub fn spikard_core::FactoryDependency::singleton(&self) -> bool
-pub struct spikard_core::di::FactoryDependencyBuilder
+#[non_exhaustive] pub struct spikard_core::di::FactoryDependencyBuilder
 impl spikard_core::FactoryDependencyBuilder
 pub fn spikard_core::FactoryDependencyBuilder::build(self) -> core::result::Result<spikard_core::FactoryDependency, spikard_core::di::error::DependencyError>
 pub const fn spikard_core::FactoryDependencyBuilder::cacheable(self, bool) -> Self
 pub fn spikard_core::FactoryDependencyBuilder::depends_on(self, alloc::vec::Vec<alloc::string::String>) -> Self
 pub fn spikard_core::FactoryDependencyBuilder::factory<F>(self, F) -> Self where F: core::ops::function::Fn(&spikard_core::request_data::RequestData, &spikard_core::ResolvedDependencies) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<alloc::rcs::arc::Arc<(dyn core::any::Any + core::marker::Send + core::marker::Sync)>, spikard_core::di::error::DependencyError>> + core::marker::Send + 'static)>> + core::marker::Send + core::marker::Sync + 'static
 pub const fn spikard_core::FactoryDependencyBuilder::singleton(self, bool) -> Self
-pub struct spikard_core::di::ResolvedDependencies
+#[non_exhaustive] pub struct spikard_core::di::ResolvedDependencies
 impl spikard_core::ResolvedDependencies
 pub fn spikard_core::ResolvedDependencies::add_cleanup_task(&self, alloc::boxed::Box<(dyn core::ops::function::FnOnce() -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = ()> + core::marker::Send + 'static)>> + core::marker::Send)>)
 pub async fn spikard_core::ResolvedDependencies::cleanup(&self)
@@ -89,7 +89,7 @@ impl core::fmt::Debug for spikard_core::ResolvedDependencies
 pub fn spikard_core::ResolvedDependencies::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for spikard_core::ResolvedDependencies
 pub fn spikard_core::ResolvedDependencies::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-pub struct spikard_core::di::ValueDependency<T: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static>
+#[non_exhaustive] pub struct spikard_core::di::ValueDependency<T: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static>
 impl<T: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static> spikard_core::ValueDependency<T>
 pub fn spikard_core::ValueDependency<T>::new(impl core::convert::Into<alloc::string::String>, T) -> Self
 impl<T: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static> core::fmt::Debug for spikard_core::ValueDependency<T>
@@ -434,7 +434,7 @@ impl core::default::Default for spikard_core::lifecycle::LifecycleHooks
 pub fn spikard_core::lifecycle::LifecycleHooks::default() -> Self
 impl core::fmt::Debug for spikard_core::lifecycle::LifecycleHooks
 pub fn spikard_core::lifecycle::LifecycleHooks::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::lifecycle::LifecycleHooksBuilder
+#[non_exhaustive] pub struct spikard_core::lifecycle::LifecycleHooksBuilder
 impl spikard_core::lifecycle::LifecycleHooksBuilder
 pub fn spikard_core::lifecycle::LifecycleHooksBuilder::build(self) -> spikard_core::lifecycle::LifecycleHooks
 pub fn spikard_core::lifecycle::LifecycleHooksBuilder::new() -> Self
@@ -463,7 +463,7 @@ pub fn spikard_core::lifecycle::request_hook<F, Fut>(impl core::convert::Into<al
 pub fn spikard_core::lifecycle::response_hook<F, Fut>(impl core::convert::Into<alloc::string::String>, F) -> alloc::rcs::arc::Arc<dyn spikard_core::lifecycle::ResponseHook> where F: core::ops::function::Fn(spikard_core::response::HttpResponse) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<spikard_core::response::HttpResponse, spikard_core::lifecycle::HookError>> + core::marker::Send + 'static
 pub type spikard_core::lifecycle::HookFuture<'a, T> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<T, spikard_core::lifecycle::HookError>> + core::marker::Send + 'a)>>
 pub mod spikard_core::parameters
-pub enum spikard_core::parameters::ParameterSource
+#[non_exhaustive] pub enum spikard_core::parameters::ParameterSource
 pub spikard_core::parameters::ParameterSource::Cookie
 pub spikard_core::parameters::ParameterSource::Header
 pub spikard_core::parameters::ParameterSource::Path
@@ -481,7 +481,7 @@ impl serde_core::ser::Serialize for spikard_core::parameters::ParameterSource
 pub fn spikard_core::parameters::ParameterSource::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::parameters::ParameterSource
 pub fn spikard_core::parameters::ParameterSource::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_core::parameters::ParameterValidator
+#[non_exhaustive] pub struct spikard_core::parameters::ParameterValidator
 impl spikard_core::parameters::ParameterValidator
 pub fn spikard_core::parameters::ParameterValidator::has_params(&self) -> bool
 pub fn spikard_core::parameters::ParameterValidator::new(serde_json::value::Value) -> core::result::Result<Self, spikard_core::Error>
@@ -671,7 +671,7 @@ impl serde_core::ser::Serialize for spikard_core::request_data::RequestData
 pub fn spikard_core::request_data::RequestData::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::request_data::RequestData
 pub fn spikard_core::request_data::RequestData::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
-pub struct spikard_core::request_data::RequestDataBuilder
+#[non_exhaustive] pub struct spikard_core::request_data::RequestDataBuilder
 impl spikard_core::request_data::RequestDataBuilder
 pub fn spikard_core::request_data::RequestDataBuilder::body(self, bytes::bytes::Bytes) -> Self
 pub fn spikard_core::request_data::RequestDataBuilder::build(self) -> spikard_core::request_data::RequestData
@@ -751,7 +751,7 @@ pub fn spikard_core::TrySendError<T>::fmt(&self, &mut core::fmt::Formatter<'_>) 
 impl<T> core::error::Error for spikard_core::TrySendError<T> where Self: core::fmt::Debug + core::fmt::Display
 impl<T> core::fmt::Display for spikard_core::TrySendError<T>
 pub fn spikard_core::TrySendError<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::response::ByteSender(_)
+#[non_exhaustive] pub struct spikard_core::response::ByteSender(_)
 impl spikard_core::ByteSender
 pub async fn spikard_core::ByteSender::closed(&self)
 pub fn spikard_core::ByteSender::fail(&self, spikard_core::StreamError)
@@ -761,7 +761,7 @@ impl core::clone::Clone for spikard_core::ByteSender
 pub fn spikard_core::ByteSender::clone(&self) -> Self
 impl core::fmt::Debug for spikard_core::ByteSender
 pub fn spikard_core::ByteSender::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::response::ByteStream(_)
+#[non_exhaustive] pub struct spikard_core::response::ByteStream(_)
 impl spikard_core::ByteStream
 pub fn spikard_core::ByteStream::channel(core::num::nonzero::NonZeroUsize) -> (spikard_core::ByteSender, Self)
 impl core::fmt::Debug for spikard_core::ByteStream
@@ -779,7 +779,7 @@ impl core::fmt::Display for spikard_core::ConnectionClosed
 pub fn spikard_core::ConnectionClosed::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for spikard_core::ConnectionClosed
 impl core::marker::StructuralPartialEq for spikard_core::ConnectionClosed
-pub struct spikard_core::response::EventSender(_)
+#[non_exhaustive] pub struct spikard_core::response::EventSender(_)
 impl spikard_core::EventSender
 pub async fn spikard_core::EventSender::closed(&self)
 pub fn spikard_core::EventSender::fail(&self, spikard_core::StreamError)
@@ -789,7 +789,7 @@ impl core::clone::Clone for spikard_core::EventSender
 pub fn spikard_core::EventSender::clone(&self) -> Self
 impl core::fmt::Debug for spikard_core::EventSender
 pub fn spikard_core::EventSender::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::response::EventStream(_)
+#[non_exhaustive] pub struct spikard_core::response::EventStream(_)
 impl spikard_core::EventStream
 pub fn spikard_core::EventStream::channel(core::num::nonzero::NonZeroUsize) -> (spikard_core::EventSender, Self)
 impl core::fmt::Debug for spikard_core::EventStream
@@ -907,7 +907,7 @@ pub fn spikard_core::router::Route::default() -> Self
 impl core::fmt::Debug for spikard_core::router::Route
 pub fn spikard_core::router::Route::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod spikard_core::schema_registry
-pub struct spikard_core::schema_registry::SchemaRegistry
+#[non_exhaustive] pub struct spikard_core::schema_registry::SchemaRegistry
 impl spikard_core::schema_registry::SchemaRegistry
 pub fn spikard_core::schema_registry::SchemaRegistry::all_schemas(&self) -> alloc::vec::Vec<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>>
 pub fn spikard_core::schema_registry::SchemaRegistry::get_or_compile(&self, &serde_json::value::Value) -> core::result::Result<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>, spikard_core::Error>
@@ -916,7 +916,7 @@ pub fn spikard_core::schema_registry::SchemaRegistry::schema_count(&self) -> usi
 impl core::default::Default for spikard_core::schema_registry::SchemaRegistry
 pub fn spikard_core::schema_registry::SchemaRegistry::default() -> Self
 pub mod spikard_core::secret
-pub struct spikard_core::secret::SecretString(_)
+#[non_exhaustive] pub struct spikard_core::secret::SecretString(_)
 impl spikard_core::secret::SecretString
 pub fn spikard_core::secret::SecretString::expose_secret(&self) -> &str
 pub const fn spikard_core::secret::SecretString::from_plain(alloc::string::String) -> Self
@@ -1065,7 +1065,7 @@ pub fn spikard_core::tool::ToolError::fmt(&self, &mut core::fmt::Formatter<'_>) 
 impl core::fmt::Display for spikard_core::tool::ToolError
 pub fn spikard_core::tool::ToolError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_core::tool::ToolError
-pub struct spikard_core::tool::RouteTool
+#[non_exhaustive] pub struct spikard_core::tool::RouteTool
 impl spikard_core::tool::RouteTool
 pub const fn spikard_core::tool::RouteTool::definition(&self) -> &spikard_core::tool::ToolDefinition
 pub fn spikard_core::tool::RouteTool::for_route(&spikard_core::router::Route, core::option::Option<&spikard_core::security::ApiKeyConfig>) -> core::result::Result<core::option::Option<Self>, spikard_core::tool::ToolError>
@@ -1155,7 +1155,7 @@ pub fn spikard_core::type_hints::strip_type_hints(&str) -> alloc::string::String
 pub fn spikard_core::type_hints::type_hint_to_schema(&str) -> serde_json::value::Value
 pub mod spikard_core::validation
 pub mod spikard_core::validation::error_mapper
-pub enum spikard_core::validation::error_mapper::ErrorCondition
+#[non_exhaustive] pub enum spikard_core::validation::error_mapper::ErrorCondition
 pub spikard_core::validation::error_mapper::ErrorCondition::AdditionalProperties
 pub spikard_core::validation::error_mapper::ErrorCondition::AdditionalProperties::field: alloc::string::String
 pub spikard_core::validation::error_mapper::ErrorCondition::DateFormat
@@ -1203,7 +1203,7 @@ impl core::marker::StructuralPartialEq for spikard_core::validation::error_mappe
 pub struct spikard_core::validation::error_mapper::ErrorMapper
 impl spikard_core::validation::error_mapper::ErrorMapper
 pub fn spikard_core::validation::error_mapper::ErrorMapper::map_error(&spikard_core::validation::error_mapper::ErrorCondition, &serde_json::value::Value, &str, &str) -> (alloc::string::String, alloc::string::String, core::option::Option<serde_json::value::Value>)
-pub struct spikard_core::validation::SchemaValidator
+#[non_exhaustive] pub struct spikard_core::validation::SchemaValidator
 impl spikard_core::validation::SchemaValidator
 pub const spikard_core::validation::SchemaValidator::MAX_SCHEMA_BYTES: usize
 pub fn spikard_core::validation::SchemaValidator::failures(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
@@ -1267,7 +1267,7 @@ pub fn spikard_core::request_data::BodyError::fmt(&self, &mut core::fmt::Formatt
 impl core::fmt::Display for spikard_core::request_data::BodyError
 pub fn spikard_core::request_data::BodyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for spikard_core::request_data::BodyError
-pub enum spikard_core::DependencyError
+#[non_exhaustive] pub enum spikard_core::DependencyError
 pub spikard_core::DependencyError::CircularDependency
 pub spikard_core::DependencyError::CircularDependency::cycle: alloc::vec::Vec<alloc::string::String>
 pub spikard_core::DependencyError::DuplicateKey
@@ -1625,7 +1625,7 @@ impl serde_core::ser::Serialize for spikard_core::security::ApiKeyConfig
 pub fn spikard_core::security::ApiKeyConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::security::ApiKeyConfig
 pub fn spikard_core::security::ApiKeyConfig::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
-pub struct spikard_core::ByteSender(_)
+#[non_exhaustive] pub struct spikard_core::ByteSender(_)
 impl spikard_core::ByteSender
 pub async fn spikard_core::ByteSender::closed(&self)
 pub fn spikard_core::ByteSender::fail(&self, spikard_core::StreamError)
@@ -1635,7 +1635,7 @@ impl core::clone::Clone for spikard_core::ByteSender
 pub fn spikard_core::ByteSender::clone(&self) -> Self
 impl core::fmt::Debug for spikard_core::ByteSender
 pub fn spikard_core::ByteSender::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::ByteStream(_)
+#[non_exhaustive] pub struct spikard_core::ByteStream(_)
 impl spikard_core::ByteStream
 pub fn spikard_core::ByteStream::channel(core::num::nonzero::NonZeroUsize) -> (spikard_core::ByteSender, Self)
 impl core::fmt::Debug for spikard_core::ByteStream
@@ -1716,7 +1716,7 @@ impl serde_core::ser::Serialize for spikard_core::http::CorsConfig
 pub fn spikard_core::http::CorsConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::CorsConfig
 pub fn spikard_core::http::CorsConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_core::DependencyContainer
+#[non_exhaustive] pub struct spikard_core::DependencyContainer
 impl spikard_core::DependencyContainer
 pub async fn spikard_core::DependencyContainer::clear_singleton_cache(&self)
 pub fn spikard_core::DependencyContainer::contains(&self, &str) -> bool
@@ -1743,7 +1743,7 @@ pub fn spikard_core::lifecycle::ErrorContext<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for spikard_core::lifecycle::ErrorContext<'a>
 pub fn spikard_core::lifecycle::ErrorContext<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Copy for spikard_core::lifecycle::ErrorContext<'a>
-pub struct spikard_core::EventSender(_)
+#[non_exhaustive] pub struct spikard_core::EventSender(_)
 impl spikard_core::EventSender
 pub async fn spikard_core::EventSender::closed(&self)
 pub fn spikard_core::EventSender::fail(&self, spikard_core::StreamError)
@@ -1753,12 +1753,12 @@ impl core::clone::Clone for spikard_core::EventSender
 pub fn spikard_core::EventSender::clone(&self) -> Self
 impl core::fmt::Debug for spikard_core::EventSender
 pub fn spikard_core::EventSender::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::EventStream(_)
+#[non_exhaustive] pub struct spikard_core::EventStream(_)
 impl spikard_core::EventStream
 pub fn spikard_core::EventStream::channel(core::num::nonzero::NonZeroUsize) -> (spikard_core::EventSender, Self)
 impl core::fmt::Debug for spikard_core::EventStream
 pub fn spikard_core::EventStream::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::FactoryDependency
+#[non_exhaustive] pub struct spikard_core::FactoryDependency
 impl spikard_core::FactoryDependency
 pub fn spikard_core::FactoryDependency::builder(impl core::convert::Into<alloc::string::String>) -> spikard_core::FactoryDependencyBuilder
 impl core::fmt::Debug for spikard_core::FactoryDependency
@@ -1769,7 +1769,7 @@ pub fn spikard_core::FactoryDependency::depends_on(&self) -> alloc::vec::Vec<all
 pub fn spikard_core::FactoryDependency::key(&self) -> &str
 pub fn spikard_core::FactoryDependency::resolve(&self, &spikard_core::request_data::RequestData, &spikard_core::ResolvedDependencies) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<alloc::rcs::arc::Arc<(dyn core::any::Any + core::marker::Send + core::marker::Sync)>, spikard_core::di::error::DependencyError>> + core::marker::Send)>>
 pub fn spikard_core::FactoryDependency::singleton(&self) -> bool
-pub struct spikard_core::FactoryDependencyBuilder
+#[non_exhaustive] pub struct spikard_core::FactoryDependencyBuilder
 impl spikard_core::FactoryDependencyBuilder
 pub fn spikard_core::FactoryDependencyBuilder::build(self) -> core::result::Result<spikard_core::FactoryDependency, spikard_core::di::error::DependencyError>
 pub const fn spikard_core::FactoryDependencyBuilder::cacheable(self, bool) -> Self
@@ -1859,7 +1859,7 @@ impl core::default::Default for spikard_core::lifecycle::LifecycleHooks
 pub fn spikard_core::lifecycle::LifecycleHooks::default() -> Self
 impl core::fmt::Debug for spikard_core::lifecycle::LifecycleHooks
 pub fn spikard_core::lifecycle::LifecycleHooks::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::LifecycleHooksBuilder
+#[non_exhaustive] pub struct spikard_core::LifecycleHooksBuilder
 impl spikard_core::lifecycle::LifecycleHooksBuilder
 pub fn spikard_core::lifecycle::LifecycleHooksBuilder::build(self) -> spikard_core::lifecycle::LifecycleHooks
 pub fn spikard_core::lifecycle::LifecycleHooksBuilder::new() -> Self
@@ -1894,7 +1894,7 @@ impl serde_core::ser::Serialize for spikard_core::http::MultipartConfig
 pub fn spikard_core::http::MultipartConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::MultipartConfig where spikard_core::http::MultipartConfig: core::default::Default
 pub fn spikard_core::http::MultipartConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_core::ParameterValidator
+#[non_exhaustive] pub struct spikard_core::ParameterValidator
 impl spikard_core::parameters::ParameterValidator
 pub fn spikard_core::parameters::ParameterValidator::has_params(&self) -> bool
 pub fn spikard_core::parameters::ParameterValidator::new(serde_json::value::Value) -> core::result::Result<Self, spikard_core::Error>
@@ -2037,7 +2037,7 @@ impl serde_core::ser::Serialize for spikard_core::request_data::RequestData
 pub fn spikard_core::request_data::RequestData::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::request_data::RequestData
 pub fn spikard_core::request_data::RequestData::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
-pub struct spikard_core::RequestDataBuilder
+#[non_exhaustive] pub struct spikard_core::RequestDataBuilder
 impl spikard_core::request_data::RequestDataBuilder
 pub fn spikard_core::request_data::RequestDataBuilder::body(self, bytes::bytes::Bytes) -> Self
 pub fn spikard_core::request_data::RequestDataBuilder::build(self) -> spikard_core::request_data::RequestData
@@ -2057,7 +2057,7 @@ pub fn spikard_core::request_data::RequestDataBuilder::trace_context(self, spika
 pub fn spikard_core::request_data::RequestDataBuilder::validated_params(self, serde_json::value::Value) -> Self
 impl core::fmt::Debug for spikard_core::request_data::RequestDataBuilder
 pub fn spikard_core::request_data::RequestDataBuilder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::ResolvedDependencies
+#[non_exhaustive] pub struct spikard_core::ResolvedDependencies
 impl spikard_core::ResolvedDependencies
 pub fn spikard_core::ResolvedDependencies::add_cleanup_task(&self, alloc::boxed::Box<(dyn core::ops::function::FnOnce() -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = ()> + core::marker::Send + 'static)>> + core::marker::Send)>)
 pub async fn spikard_core::ResolvedDependencies::cleanup(&self)
@@ -2149,7 +2149,7 @@ impl serde_core::ser::Serialize for spikard_core::http::RouteMetadata
 pub fn spikard_core::http::RouteMetadata::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::http::RouteMetadata
 pub fn spikard_core::http::RouteMetadata::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_core::RouteTool
+#[non_exhaustive] pub struct spikard_core::RouteTool
 impl spikard_core::tool::RouteTool
 pub const fn spikard_core::tool::RouteTool::definition(&self) -> &spikard_core::tool::ToolDefinition
 pub fn spikard_core::tool::RouteTool::for_route(&spikard_core::router::Route, core::option::Option<&spikard_core::security::ApiKeyConfig>) -> core::result::Result<core::option::Option<Self>, spikard_core::tool::ToolError>
@@ -2160,7 +2160,7 @@ impl core::clone::Clone for spikard_core::tool::RouteTool
 pub fn spikard_core::tool::RouteTool::clone(&self) -> Self
 impl core::fmt::Debug for spikard_core::tool::RouteTool
 pub fn spikard_core::tool::RouteTool::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::SchemaRegistry
+#[non_exhaustive] pub struct spikard_core::SchemaRegistry
 impl spikard_core::schema_registry::SchemaRegistry
 pub fn spikard_core::schema_registry::SchemaRegistry::all_schemas(&self) -> alloc::vec::Vec<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>>
 pub fn spikard_core::schema_registry::SchemaRegistry::get_or_compile(&self, &serde_json::value::Value) -> core::result::Result<alloc::rcs::arc::Arc<spikard_core::validation::SchemaValidator>, spikard_core::Error>
@@ -2168,7 +2168,7 @@ pub fn spikard_core::schema_registry::SchemaRegistry::new() -> Self
 pub fn spikard_core::schema_registry::SchemaRegistry::schema_count(&self) -> usize
 impl core::default::Default for spikard_core::schema_registry::SchemaRegistry
 pub fn spikard_core::schema_registry::SchemaRegistry::default() -> Self
-pub struct spikard_core::SchemaValidator
+#[non_exhaustive] pub struct spikard_core::SchemaValidator
 impl spikard_core::validation::SchemaValidator
 pub const spikard_core::validation::SchemaValidator::MAX_SCHEMA_BYTES: usize
 pub fn spikard_core::validation::SchemaValidator::failures(&self, &serde_json::value::Value) -> alloc::vec::Vec<spikard_core::problem::ProblemFieldError>
@@ -2183,7 +2183,7 @@ impl core::clone::Clone for spikard_core::validation::SchemaValidator
 pub fn spikard_core::validation::SchemaValidator::clone(&self) -> Self
 impl core::fmt::Debug for spikard_core::validation::SchemaValidator
 pub fn spikard_core::validation::SchemaValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct spikard_core::SecretString(_)
+#[non_exhaustive] pub struct spikard_core::SecretString(_)
 impl spikard_core::secret::SecretString
 pub fn spikard_core::secret::SecretString::expose_secret(&self) -> &str
 pub const fn spikard_core::secret::SecretString::from_plain(alloc::string::String) -> Self
@@ -2379,7 +2379,7 @@ impl serde_core::ser::Serialize for spikard_core::validation::ValidationErrorDet
 pub fn spikard_core::validation::ValidationErrorDetail::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for spikard_core::validation::ValidationErrorDetail
 pub fn spikard_core::validation::ValidationErrorDetail::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct spikard_core::ValueDependency<T: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static>
+#[non_exhaustive] pub struct spikard_core::ValueDependency<T: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static>
 impl<T: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static> spikard_core::ValueDependency<T>
 pub fn spikard_core::ValueDependency<T>::new(impl core::convert::Into<alloc::string::String>, T) -> Self
 impl<T: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static> core::fmt::Debug for spikard_core::ValueDependency<T>

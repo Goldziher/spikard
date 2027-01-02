@@ -9,11 +9,12 @@ use common::problems::{checked, parse_problem, read_problem};
 use common::test_builders::load_fixture;
 use serde_json::{Value, json};
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, ResolvedDependencies};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::RouterBuilder;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
     HandlerResult, HookError, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHooks, LifecycleHooksBuilder, Method,
-    ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route, RouterBuilder,
+    ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
     SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketContext, WebSocketHandler, WebSocketPayload,
     WebSocketRoute, WebSocketSender, request_hook, response_hook,
 };

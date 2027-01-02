@@ -49,6 +49,7 @@ enum ConnectionRoute {
 ///
 /// The whole request pipeline applies to each route, whatever its source is.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct RouterBuilder {
     config: ServerConfig,
     handlers: Vec<HandlerRoute>,

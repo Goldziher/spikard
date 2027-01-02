@@ -44,7 +44,7 @@ pub struct GrpcMethod {
 
 /// A gRPC service with its methods.
 ///
-/// [`RouterBuilder::grpc`](crate::RouterBuilder::grpc) adds it to an application.
+/// `App::grpc_service` of the `spikard` crate adds it to an application.
 ///
 /// # Example
 ///
@@ -60,6 +60,7 @@ pub struct GrpcMethod {
 /// ```
 #[derive(Clone)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct GrpcService {
     name: String,
     methods: BTreeMap<String, GrpcMethod>,

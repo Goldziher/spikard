@@ -183,17 +183,11 @@ type, or with none, answers 415 `unsupported_media_type`, and no method runs.
 ## MCP endpoint
 
 In Rust, set `ServerConfig::mcp` to serve routes as tools of the [Model Context Protocol](https://modelcontextprotocol.io).
-The language bindings cannot set it yet. It needs the cargo feature `mcp`, which `spikard` enables by default and
+The language bindings and a serialized configuration cannot set it yet. It needs the cargo feature `mcp`, which `spikard` enables by default and
 `spikard-http` does not; without it, an enabled setting is an error at startup.
 
-```rust
-use spikard::{McpConfig, ServerConfig};
-
-let config = ServerConfig {
-    mcp: Some(McpConfig::default()),
-    ..ServerConfig::default()
-};
-```
+To serve them with the defaults, use `ServerConfig { mcp: Some(McpConfig::default()), ..ServerConfig::default() }`. Both
+types are in `spikard`.
 
 | Field | Default | Meaning |
 | --- | --- | --- |

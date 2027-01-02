@@ -1,4 +1,5 @@
 ApiKeyConfig
+AppOptions
 AsyncApiConfig
 AuthorizationConfig
 BackgroundJobMetadata

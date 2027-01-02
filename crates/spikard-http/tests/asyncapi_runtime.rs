@@ -7,10 +7,11 @@ mod log_capture;
 use axum_test::{TestServer, TestServerConfig, Transport};
 use log_capture::CapturedLogs;
 use serde_json::{Value, json};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    AsyncApiError, Error, ProblemDetails, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer,
-    SseRoute, TrySendError, WebSocketContext, WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload,
-    WebSocketRoute, WebSocketSendError, WebSocketSender,
+    AsyncApiError, Error, ProblemDetails, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, TrySendError,
+    WebSocketContext, WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute, WebSocketSendError,
+    WebSocketSender,
 };
 use std::collections::VecDeque;
 use std::sync::LazyLock;

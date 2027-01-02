@@ -55,6 +55,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// # });
 /// ```
 #[derive(Default, Clone, Serialize)]
+#[non_exhaustive]
 pub struct ResolvedDependencies {
     /// Map of dependency keys to type-erased values
     ///

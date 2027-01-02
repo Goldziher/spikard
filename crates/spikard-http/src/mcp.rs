@@ -27,10 +27,11 @@ pub const PROTOCOL_REVISION: &str = "2026-07-28";
 ///
 /// It needs the cargo feature `mcp`. Each route with tool metadata is a tool. The endpoint is a route itself, so the
 /// credentials, rate limit and other settings of the server apply to it, and the settings of a route apply again to
-/// each call of its tool.
+/// each call of its tool. To change a setting, take the default and set the field.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct McpConfig {
     /// Serve the endpoint (default: true)
     pub enabled: bool,

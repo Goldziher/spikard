@@ -54,6 +54,7 @@ use tokio::sync::RwLock;
 /// assert_eq!(port.map(|p| *p), Some(8080));
 /// # });
 /// ```
+#[non_exhaustive]
 pub struct DependencyContainer {
     /// Registered dependencies by key (preserves insertion order)
     dependencies: IndexMap<String, Arc<dyn Dependency>>,

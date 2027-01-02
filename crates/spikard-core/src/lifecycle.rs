@@ -326,6 +326,7 @@ impl LifecycleHooks {
 /// Builds [`LifecycleHooks`]
 #[derive(Debug, Clone, Default)]
 #[must_use = "a builder does nothing until `build` is called"]
+#[non_exhaustive]
 pub struct LifecycleHooksBuilder {
     hooks: LifecycleHooks,
 }

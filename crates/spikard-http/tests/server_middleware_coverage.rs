@@ -7,11 +7,12 @@ use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
 use axum::routing::{get, post};
 use serde_json::json;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::RouterBuilder;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CorsConfig, Error, Handler, HandlerResult, HttpResponse,
     JsonRpcConfig, JwtConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, RequestIdConfig, Route,
-    RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
+    RouteMetadata, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
     StaticResponseHandler, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::future::Future;

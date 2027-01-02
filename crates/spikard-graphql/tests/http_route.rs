@@ -16,7 +16,7 @@ use spikard_graphql::{
     DynamicGraphQLHandler, DynamicSchemaConfig, GraphQLError, GraphQLExecutor, GraphQLHandler, GraphQLRequestContext,
     SchemaConfig, build_dynamic_schema,
 };
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::testing::{ResponseSnapshot, TestClient};
 use spikard_http::{Handler, HandlerResult, JwtConfig, Method, RequestData, Route, ServerConfig};
 
