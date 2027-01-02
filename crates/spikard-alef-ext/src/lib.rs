@@ -339,7 +339,7 @@ const PYTHON_INIT_ADDITIONS: &[&str] = &[
     // Also replaces the `TestClient` of the extension module, which nothing can construct. ~keep
     "from .streams import SseContext, SseEvent, TestClient, WebSocket, WebSocketDisconnect  # noqa: F811",
     "__all__ += [\"SseContext\", \"SseEvent\", \"WebSocket\", \"WebSocketDisconnect\"]",
-    "from .http_error import HTTPError",
+    "from .http_error import HTTPError  # noqa: E402",
     "from .problem_codes import ProblemCode",
     "__all__ += [\"Body\", \"Cookie\", \"HTTPError\", \"Header\", \"Path\", \"ProblemCode\", \"Query\", \"register_decoder\"]",
     "__all__.remove(\"Method\")",
@@ -425,7 +425,11 @@ mod tests {
                 .iter()
                 .any(|l| l == "from ._internal.converters import register_decoder")
         );
-        assert!(lines.iter().any(|l| l == "from .http_error import HTTPError"));
+        assert!(
+            lines
+                .iter()
+                .any(|l| l == "from .http_error import HTTPError  # noqa: E402")
+        );
         assert!(lines.iter().any(|l| l == "from .problem_codes import ProblemCode"));
         assert!(lines.iter().any(|l| l.starts_with("__all__ += [")));
         assert!(lines.ends_with(&["__all__.remove(\"Method\")".to_owned(), "del Method".to_owned()]));

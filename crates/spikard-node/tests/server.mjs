@@ -67,9 +67,7 @@ app.get("/http-error", () => {
   throw new HttpError(404, "no such item", { extensions: { itemId: 7, status: 200 } });
 });
 
-app.get("/http-error-async", async () => {
-  throw new HttpError(418);
-});
+app.get("/http-error-async", () => Promise.reject(new HttpError(418)));
 
 app.get("/reject", async () => {
   throw new Error("refused");

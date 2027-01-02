@@ -7,7 +7,7 @@ module Spikard
   # standard member of the problem.
   class HTTPError < StandardError
     CONTENT_TYPE = "{{ problem_content_type }}"
-    # status => [code, type URI, title]
+    # status => [code, type URI, title] ~keep
     PROBLEMS = {
 {% for problem in problems %}
       {{ problem.status }} => ["{{ problem.code }}", "{{ problem.type_uri }}", "{{ problem.title }}"].freeze,
