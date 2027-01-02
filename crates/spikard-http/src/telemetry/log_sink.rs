@@ -216,7 +216,12 @@ fn deliver(records: &Receiver<LogRecord>, sink: &impl LogSink) {
     ON_SINK_THREAD.set(true);
     for record in records {
         // ~keep A panic of the sink must not end the thread, or every later event would be lost without a count.
-        let _ = catch_unwind(AssertUnwindSafe(|| sink.log(record)));
+        // ~keep The payload of the panic is dropped under a guard too: its `Drop` can panic.
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| sink.log(record)))
+            && let Err(second) = catch_unwind(AssertUnwindSafe(|| drop(payload)))
+        {
+            std::mem::forget(second);
+        }
     }
 }
 
@@ -284,9 +289,9 @@ impl<S: Subscriber + for<'lookup> LookupSpan<'lookup>> Layer<S> for SinkLayer {
         if attributes.metadata().name() != names::REQUEST_SPAN.name {
             return;
         }
-        let mut fields = Fields::default();
-        attributes.record(&mut fields);
-        if let Some(request_id) = fields.0.remove(names::HTTP_REQUEST_ID.name)
+        let mut visitor = RequestIdVisitor::default();
+        attributes.record(&mut visitor);
+        if let Some(request_id) = visitor.0
             && let Some(span) = context.span(id)
         {
             span.extensions_mut().insert(RequestId(request_id));
@@ -311,6 +316,24 @@ impl<S: Subscriber + for<'lookup> LookupSpan<'lookup>> Layer<S> for SinkLayer {
         };
         if let Err(TrySendError::Full(_)) = self.queue.try_send(record) {
             self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The request ID among the fields of a request span. The other fields are not formatted.
+#[derive(Default)]
+struct RequestIdVisitor(Option<String>);
+
+impl Visit for RequestIdVisitor {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        if field.name() == names::HTTP_REQUEST_ID.name {
+            self.0 = Some(value.to_string());
+        }
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        if field.name() == names::HTTP_REQUEST_ID.name {
+            self.0 = Some(format!("{value:?}"));
         }
     }
 }

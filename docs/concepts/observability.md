@@ -17,7 +17,7 @@ The language bindings cannot install a subscriber or a recorder. Spikard has no 
 
 A Rust application that wants the events in a logging system of its own, and no `tracing` subscriber, calls `spikard_http::telemetry::log_sink::install` before it runs. The function installs the subscriber of the process and hands each event of the Spikard crates to your function, as a `LogRecord` with the level, the target, the message, the other fields and the request ID. It fails when the process already has a subscriber. Nothing calls it for you.
 
-- **Level.** `LogSinkConfig::min_level` is `Info` by default. A less severe event is not built. The request ID is on the records at every level.
+- **Level.** `LogSinkConfig::min_level` is `Info` by default. A less severe event is not built. Records that belong to a request with an ID carry it at every minimum level.
 - **Queue.** The function of the application runs on a thread of its own, and events wait for it in a queue of `LogSinkConfig::queue_capacity`, 1024 by default. A slow function never holds up a request.
 - **Drop policy.** When the queue is full, the new event is dropped and the waiting ones are kept. `LogSinkHandle::dropped_events` counts the dropped events.
 - **Shutdown.** The events that still wait when the process ends are lost.

@@ -189,7 +189,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
-- Rust: `spikard_http::telemetry::log_sink::install` hands the events of Spikard, with their level, target, message, fields and request ID, to a function of the application, for one that installs no `tracing` subscriber. It has a minimum level and a bounded queue, drops new events when the queue is full and counts them. The language bindings do not expose it yet.
+- Rust: `spikard_http::telemetry::log_sink::install` hands the events of Spikard, with their level, target, message, fields and, for a request that has one, request ID, to a function of the application, for one that installs no `tracing` subscriber. It has a minimum level and a bounded queue, drops new events when the queue is full and counts them. The language bindings do not expose it yet.
 - Kotlin: `HttpRequest.validatedParams` holds the parameters that the parameter schema of a route declares, converted to their declared types.
 - MCP protocol revision 2026-07-28 is pinned: `spikard_http::mcp::PROTOCOL_REVISION` names it. The [stability policy](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision) states how it changes ([#371](https://github.com/Goldziher/spikard/issues/371)).
 - `spikard init --lang ruby` now writes a `Steepfile` that loads the gem's RBS signatures.
