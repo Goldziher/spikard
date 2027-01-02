@@ -14,7 +14,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use serde_json::json;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{Route, ServerConfig};
 use std::time::Duration;
 use tower::ServiceExt;

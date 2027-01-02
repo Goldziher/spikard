@@ -5,7 +5,7 @@ mod problems;
 
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode, header};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     Error, FrameOptions, Handler, HandlerResult, HstsConfig, HttpResponse, Method, ReferrerPolicy, RequestData, Route,
     SecurityHeadersConfig, Server, ServerConfig,

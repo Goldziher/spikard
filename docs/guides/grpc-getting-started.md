@@ -34,7 +34,8 @@ Turn on the preview feature, and add `tonic` for the status and metadata types:
 
 ```bash
 cargo add {{ package.rust }} --features unstable-grpc
-cargo add tonic@0.14
+cargo add tonic@0.14 prost@0.14
+cargo add tokio --features macros,rt-multi-thread
 ```
 
 1. Implement `GrpcHandler` from `spikard::grpc`. A handler receives and returns the bytes of a message. The types that
@@ -44,6 +45,19 @@ cargo add tonic@0.14
    file. Add each method with `method("GetUser", RpcMode::Unary, handler)`.
 3. Pass the service and a `GrpcConfig` to `App::grpc_service`, and start the `App` as usual. Its REST routes stay on the
    same port.
+
+The [gRPC example](https://github.com/Goldziher/spikard/tree/main/examples/rust/grpc) serves `GetUser` of the file above.
+Its messages are in `messages.rs`:
+
+--8<-- "snippets/rust/grpc/messages.md"
+
+The handler:
+
+--8<-- "snippets/rust/grpc/handler.md"
+
+The application:
+
+--8<-- "snippets/rust/grpc/app.md"
 
 `RpcMode` selects the function of the handler that answers a call:
 

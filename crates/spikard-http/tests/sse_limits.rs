@@ -8,8 +8,9 @@ mod raw_http;
 
 use axum::Router;
 use raw_http::{Connection, open_until, serve};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    Error, RouterBuilder, ServerConfig, SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory, SseRoute,
+    Error, ServerConfig, SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory, SseRoute,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

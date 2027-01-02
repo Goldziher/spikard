@@ -19,7 +19,8 @@
 //! use async_graphql::{EmptyMutation, EmptySubscription, Schema};
 //! use serde_json::json;
 //! use spikard_graphql::{GraphQLExecutor, GraphQLHandler};
-//! use spikard_http::{Handler, Route, RouteMetadata, RouterBuilder, SchemaRegistry, Server, ServerConfig};
+//! use spikard_http::__private::RouterBuilder;
+//! use spikard_http::{Handler, Route, RouteMetadata, SchemaRegistry, Server, ServerConfig};
 //! use std::sync::Arc;
 //!
 //! // 1. Describe the GraphQL schema with your own root types

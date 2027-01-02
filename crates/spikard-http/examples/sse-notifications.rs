@@ -6,7 +6,8 @@
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::json;
-use spikard_http::{RouterBuilder, Server, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute};
+use spikard_http::__private::RouterBuilder;
+use spikard_http::{Server, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute};
 use tokio::time::{Duration, sleep};
 use tracing::info;
 

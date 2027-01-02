@@ -3,7 +3,7 @@ mod problems;
 
 use axum::http::{Method as AxumMethod, StatusCode};
 use serde_json::Value;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{Handler, HandlerResult, HttpResponse, Method, RequestData, Route, SchemaValidator, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;

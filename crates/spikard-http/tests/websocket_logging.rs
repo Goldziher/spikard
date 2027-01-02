@@ -10,7 +10,8 @@ mod websocket;
 use axum_test::{TestWebSocket, WsMessage};
 use log_capture::{CapturedEvent, CapturedLogs};
 use serde_json::{Value, json};
-use spikard_http::{MessageFormat, RouterBuilder, ServerConfig, WebSocketContext, WebSocketRoute};
+use spikard_http::__private::RouterBuilder;
+use spikard_http::{MessageFormat, ServerConfig, WebSocketContext, WebSocketRoute};
 use tracing::Level;
 use tungstenite::protocol::frame::{
     CloseFrame, Frame,

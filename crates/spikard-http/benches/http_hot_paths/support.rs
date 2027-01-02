@@ -9,7 +9,7 @@ use bytes::Bytes;
 use criterion::measurement::WallTime;
 use criterion::{BatchSize, BenchmarkGroup, BenchmarkId};
 use serde_json::{Value, json};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData, Route, ServerConfig};
 use std::future::Future;
 use std::hint::black_box;

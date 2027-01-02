@@ -8,8 +8,9 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig, TraceContext,
+    Handler, HandlerResult, HttpResponse, RequestData, Route, RouteMetadata, ServerConfig, TraceContext,
 };
 use std::collections::BTreeSet;
 use std::future::Future;
