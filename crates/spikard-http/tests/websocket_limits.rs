@@ -9,9 +9,10 @@ mod raw_http;
 use axum::Router;
 use axum_test::{TestServer, TestServerConfig, TestWebSocket, Transport, WsMessage};
 use raw_http::{Connection, open_until, serve};
+use spikard_http::__private::RouterBuilder;
 use spikard_http::{
-    BuildError, ConfigError, CorsConfig, Error, RouterBuilder, ServerConfig, WebSocketConfig, WebSocketContext,
-    WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute, WebSocketSender,
+    BuildError, ConfigError, CorsConfig, Error, ServerConfig, WebSocketConfig, WebSocketContext, WebSocketHandler,
+    WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

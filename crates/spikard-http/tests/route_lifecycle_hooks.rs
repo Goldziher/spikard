@@ -7,7 +7,7 @@
 mod problems;
 
 use axum::http::{HeaderValue, StatusCode};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     Handler, HandlerResult, HttpResponse, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig, RequestData, Route,
     ServerConfig, response_hook,

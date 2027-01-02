@@ -17,7 +17,7 @@ use bytes::Bytes;
 use counting_allocator::{Allocations, measure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{
     Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, SchemaValidator, ServerConfig,
 };

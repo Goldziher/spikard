@@ -137,7 +137,7 @@ test("one name in both the query and the path schema is refused", () => {
 });
 
 test("per-route middleware options reach the route builder", () => {
-  const options = {
+  const middleware = {
     cors: { allowedOrigins: ["https://example.com"] },
     compression: { gzip: true },
     bodyLimit: 1024,
@@ -150,25 +150,40 @@ test("per-route middleware options reach the route builder", () => {
     lifecycleHooks: { onRequest: [{ name: "audit" }] },
     openrpcSpec: { openrpc: "1.3.2" },
   };
-  app.get("/secure", options, () => ({}));
-  assert.deepEqual(routes()[0].builder.settings, options);
+  app.get("/secure", { middleware }, () => ({}));
+  assert.deepEqual(routes()[0].builder.settings, middleware);
 });
 
 test("an unknown route option is refused", () => {
   assert.throws(() => app.get("/secure", { jwtauth: {} }, () => ({})), /unknown route options: jwtauth/);
+  assert.throws(
+    () => app.get("/secure", { middleware: { jwtauth: {} } }, () => ({})),
+    /unknown route options: middleware\.jwtauth/,
+  );
+  assert.throws(
+    () => app.get("/secure", { jwtAuth: {} }, () => ({})),
+    /unknown route options: jwtAuth; middleware settings go in "middleware"/,
+  );
   assert.equal(routes().length, 0);
 });
 
 test("a route option of another type is refused with its name", () => {
   for (const [options, message] of [
-    [{ bodyLimit: "1024" }, 'route option "bodyLimit" must be a non-negative integer'],
-    [{ requestTimeout: -1 }, 'route option "requestTimeout" must be a non-negative integer'],
-    [{ requestId: "false" }, 'route option "requestId" must be a boolean'],
-    [{ jwtAuth: "a-secret-value" }, 'route option "jwtAuth" must be an object'],
-    [{ apiKeyAuth: null }, 'route option "apiKeyAuth" must be an object'],
-    [{ authorization: { requiredRoles: "admin" } }, 'route option "authorization.requiredRoles" must be an array'],
-    [{ authorization: { requiredRole: ["admin"] } }, "unknown route options: authorization.requiredRole"],
+    [{ middleware: { bodyLimit: "1024" } }, 'route option "middleware.bodyLimit" must be a non-negative integer'],
+    [{ middleware: { requestTimeout: -1 } }, 'route option "middleware.requestTimeout" must be a non-negative integer'],
+    [{ middleware: { requestId: "false" } }, 'route option "middleware.requestId" must be a boolean'],
+    [{ middleware: { jwtAuth: "a-secret-value" } }, 'route option "middleware.jwtAuth" must be an object'],
+    [{ middleware: { apiKeyAuth: null } }, 'route option "middleware.apiKeyAuth" must be an object'],
+    [
+      { middleware: { authorization: { requiredRoles: "admin" } } },
+      'route option "middleware.authorization.requiredRoles" must be an array',
+    ],
+    [
+      { middleware: { authorization: { requiredRole: ["admin"] } } },
+      "unknown route options: middleware.authorization.requiredRole",
+    ],
     [{ body: { type: "object" } }, 'route option "body" must be a zod schema'],
+    [{ middleware: null }, 'route option "middleware" must be an object'],
   ]) {
     assert.throws(() => app.post("/secure", options, () => ({})), {
       name: "TypeError",
@@ -215,7 +230,7 @@ test("a DELETE handler gets the parsed body", () => {
 
 test("route takes the method by name and the same arguments as the verbs", () => {
   const handler = () => ({});
-  app.route("GET", "/short", handler).route("PATCH", "/long", { bodyLimit: 10 }, handler);
+  app.route("GET", "/short", handler).route("PATCH", "/long", { middleware: { bodyLimit: 10 } }, handler);
   assert.deepEqual(
     routes().map(({ builder }) => [builder.method, builder.path, builder.settings]),
     [
@@ -368,18 +383,31 @@ test("a route takes every middleware setting of the types and names a wrong one"
   assert.equal(options.length, 11);
   for (const [option, type] of options) {
     for (let variant = 0; variant < VARIANTS; variant += 1) {
-      app.get("/all", { [option]: sample(types, type, variant) }, () => ({}));
+      app.get("/all", { middleware: { [option]: sample(types, type, variant) } }, () => ({}));
       const registered = routes().length;
       for (const { value, at, unknown } of mistakes(types, type, variant, option)) {
-        const message = unknown ? `unknown route options: ${at}` : `route option "${at}" must be`;
+        const message = unknown ? `unknown route options: middleware.${at}` : `route option "middleware.${at}" must be`;
         assert.throws(
-          () => app.get("/all", { [option]: value }, () => ({})),
+          () => app.get("/all", { middleware: { [option]: value } }, () => ({})),
           (error) => error instanceof TypeError && error.message.startsWith(`GET /all: ${message}`),
           message,
         );
       }
       assert.equal(routes().length, registered);
     }
+  }
+});
+
+test("the constructor takes the server configuration", () => {
+  const configured = new App({ config: { port: 9000 } });
+  assert.deepEqual(configured.getServiceApp()._app.configuration, { port: 9000 });
+  for (const [options, message] of [
+    [{ port: 9000 }, "unknown application options: port"],
+    [{ config: { prot: 9000 } }, "unknown server settings: prot"],
+    [{ config: null }, "the server configuration must be an object"],
+    [null, "the application options must be an object"],
+  ]) {
+    assert.throws(() => new App(options), { name: "TypeError", message });
   }
 });
 

@@ -16,15 +16,17 @@ app
       body: Order,
       query: z.object({ page: z.number().int().default(1), tags: z.array(z.string()).optional() }),
       params: z.object({ orderId: z.number().int() }),
-      cors,
-      compression: { gzip: true },
-      bodyLimit: 1024,
-      requestTimeout: 5,
-      rateLimit: { requests: 10, burst: 20 },
-      requestId: true,
-      jwtAuth: { key: { type: "secret", secret: "a-secret-of-at-least-32-bytes-for-tests" }, leewaySecs: 0 },
-      apiKeyAuth: { keys: ["key"], headerName: "X-API-Key" },
-      authorization: { requiredScopes: ["orders:write"] },
+      middleware: {
+        cors,
+        compression: { gzip: true },
+        bodyLimit: 1024,
+        requestTimeout: 5,
+        rateLimit: { requests: 10, burst: 20 },
+        requestId: true,
+        jwtAuth: { key: { type: "secret", secret: "a-secret-of-at-least-32-bytes-for-tests" }, leewaySecs: 0 },
+        apiKeyAuth: { keys: ["key"], headerName: "X-API-Key" },
+        authorization: { requiredScopes: ["orders:write"] },
+      },
     },
     async (request) => {
       const quantity: number = request.body.quantity;
@@ -86,6 +88,18 @@ app.route("GET", "/body", { body: Order }, async () => ({}));
 
 // @ts-expect-error an unknown option is a type error
 app.get("/typo", { bodyLimits: 1 }, async () => ({}));
+
+// @ts-expect-error a middleware setting goes in `middleware`
+app.get("/flat", { bodyLimit: 1 }, async () => ({}));
+
+// @ts-expect-error an unknown middleware setting is a type error
+app.get("/typo", { middleware: { bodyLimits: 1 } }, async () => ({}));
+
+const configured = new App({ config: { port: 9000 } });
+void configured;
+
+// @ts-expect-error an unknown constructor option is a type error
+new App({ port: 9000 });
 
 app.post("/typed", { body: Order }, async (request) => {
   // @ts-expect-error the body has the type of its schema

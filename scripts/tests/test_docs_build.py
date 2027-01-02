@@ -146,8 +146,8 @@ app = ["crates/spikard-ffi/include/spikard.h"]
             ],
         }
     ),
-    "fixtures/skips.toml": '[[skip]]\nfixtures = ["cors_null"]\nlanguages = ["python"]\nreason = "Not possible."\n\n'
-    '[[skip]]\ncategory = "hooks"\nlanguages = ["python"]\nreason = "No API."\n',
+    "fixtures/skips.toml": '[[skip]]\nfixtures = ["cors_null"]\nlanguages = ["python"]\nhow = "omitted"\nreason = "Not possible."\n\n'
+    '[[skip]]\ncategory = "hooks"\nlanguages = ["python"]\nhow = "skipped"\nreason = "No API."\n',
     "fixtures/http_methods.json": '[{"id": "01_get_works"}, {"id": "02_post_works"}]',
     "fixtures/cors.json": '[{"id": "cors_max_age", "category": "cors"}, {"id": "cors_null", "category": "cors"}]',
     "fixtures/hooks.json": '[{"id": "hook_runs", "category": "hooks"}]',
@@ -704,6 +704,41 @@ class DocsBuildTests(DocsTree):
         status, output = self.run_docs("check")
         assert status == 1, output
         assert "platforms.toml is missing" in output
+
+    def test_published_versions_follow_the_tier(self) -> None:
+        """From 1.0.0 a Tier 2 or Tier 3 package is installed by its pre-release version, unless its tag names it."""
+        self.append("alef.toml", '[crates.readme.languages.elixir]\ntier = 2\npackage_name = "spikard"\n')
+        cases = (
+            ("0.18.0", "0.18.0", "~> 0.18"),
+            ("1.0.0-rc.1", "1.0.0-rc.1", "~> 1.0.0-rc.1"),
+            ("1.2.3", "1.2.3-rc.100", "~> 1.2.3-rc.100"),
+        )
+        for version, marked, requirement in cases:
+            with self.subTest(version=version):
+                self.write("Cargo.toml", cargo(version))
+                sys.path.insert(0, str(SCRIPT.parent))
+                import docs_facts
+
+                facts = docs_facts.load(self.root)
+                assert facts["published.python"] == version
+                assert facts["published.c"] == version
+                assert facts["published.elixir"] == marked
+                assert facts["requirement.elixir"] == requirement
+
+    def test_install_page_names_the_published_version_of_each_preview_binding(self) -> None:
+        """The commands of the committed page that would not resolve a pre-release name one."""
+        page = (ROOT / "docs/getting-started/installation.md").read_text(encoding="utf-8")
+        for command in (
+            "go get {{ package.go }}@v{{ published.go }}",
+            "<version>{{ published.java }}</version>",
+            "dotnet add package {{ package.csharp }} --version {{ published.csharp }}",
+            '{:{{ package.elixir }}, "{{ requirement.elixir }}"}',
+            "{{ package.kotlin }}:{{ published.kotlin }}",
+            "{{ package.dart }}: ^{{ published.dart }}",
+            "pnpm add {{ package.wasm }}@{{ published.wasm }}",
+        ):
+            with self.subTest(command=command):
+                assert command in page
 
     def test_build_puts_a_new_version_on_every_page(self) -> None:
         """A version bump changes the built pages without an edit to them."""

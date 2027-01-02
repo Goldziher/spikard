@@ -12,7 +12,7 @@ use log_capture::{CapturedEvent, CapturedLogs};
 use serde_json::{Value, json};
 use spikard_core::ProblemFieldError;
 use spikard_core::router::JsonRpcMethodInfo;
-use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::__private::build_router_with_handlers_and_config;
 use spikard_http::{Error, Handler, HandlerResult, JsonRpcConfig, Method, RequestData, Route, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
