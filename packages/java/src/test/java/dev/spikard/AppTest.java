@@ -157,7 +157,7 @@ class AppTest {
 
     private static void assertProblem(final HttpResponse<String> response) throws Exception {
         assertThat(response.statusCode()).isEqualTo(500);
-        assertThat(response.headers().firstValue("content-type")).contains("application/problem+json");
+        assertThat(response.headers().firstValue("content-type")).contains("application/problem+json; charset=utf-8");
         assertThat(response.body()).doesNotContain("secret detail");
         JsonNode problem = MAPPER.readTree(response.body());
         assertThat(problem.path("type").asText())
