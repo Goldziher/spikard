@@ -456,6 +456,20 @@ class RepositoryWorkflowTests(unittest.TestCase):
         assert "--release" in task["run"]
         assert "--test allocation_budget" in task["run"]
 
+    def test_every_tool_of_the_benchmark_workflows_is_locked(self) -> None:
+        """setup-mise installs with MISE_LOCKED=1, and fails for a tool that mise.lock does not have."""
+        jobs = [job for name in ("ci-bench.yaml", "bench-overhead.yaml") for job in self.read(name)["jobs"].values()]
+        tools = {
+            tool
+            for job in jobs
+            for step in job["steps"]
+            if "/setup-mise@" in step.get("uses", "")
+            for tool in step.get("with", {}).get("tools", "").split()
+        }
+        assert "oha" in tools
+        locked = tomllib.loads((ROOT / "mise.lock").read_text(encoding="utf-8"))["tools"]
+        assert sorted(tools - set(locked)) == []
+
     def test_a_failed_api_check_offers_the_snapshots_and_still_fails(self) -> None:
         """Taking them needs a build with the pinned toolchain, which not every contributor has."""
         steps = self.read("ci-rust.yaml")["jobs"]["api"]["steps"]

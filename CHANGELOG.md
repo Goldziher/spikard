@@ -453,6 +453,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Upgraded alef to 1.1.0 (from 1.0.3).
 - CI runs the Rust tests with cargo-nextest and fails when a test that cargo lists did not run. One job builds the C library for the Go, Java, C#, Kotlin and Zig jobs.
 - `spikard-graphql` has a version of its own. It equals the workspace version while that is 0.x, and stays below 1.0 after that.
+- `mise.lock` has an entry for `oha`. Without it, the benchmark app job of CI stopped while it set up its tools. ([#413](https://github.com/Goldziher/spikard/issues/413))
 
 ## [0.18.0] - 2026-12-24
 

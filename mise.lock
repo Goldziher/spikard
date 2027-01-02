@@ -407,6 +407,41 @@ url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-x64.tar.gz"
 checksum = "sha256:d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e"
 url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip"
 
+[[tools.oha]]
+version = "1.17.0"
+backend = "aqua:hatoo/oha"
+specifiers = ["1.17.0"]
+
+[tools.oha."platforms.linux-arm64"]
+checksum = "sha256:0b360c858f6277a5fca691d38adbd2dbc8c344d049ddf1a12fee8a762351ea24"
+checksum_source = "mise-versions"
+url = "https://github.com/hatoo/oha/releases/download/v1.17.0/oha-linux-arm64"
+url_api = "https://api.github.com/repos/hatoo/oha/releases/assets/746740587"
+
+[tools.oha."platforms.linux-x64"]
+checksum = "sha256:85c6eb98066b8c8bd513b2dd96fafd8f9863249ea653606bae1ca2e3a75c43d2"
+checksum_source = "mise-versions"
+url = "https://github.com/hatoo/oha/releases/download/v1.17.0/oha-linux-amd64"
+url_api = "https://api.github.com/repos/hatoo/oha/releases/assets/746736832"
+
+[tools.oha."platforms.macos-arm64"]
+checksum = "sha256:c372c87b3273d60aeeb0516f026672bdbcf234638e06ce43a752142c54651ca3"
+checksum_source = "mise-versions"
+url = "https://github.com/hatoo/oha/releases/download/v1.17.0/oha-macos-amd64"
+url_api = "https://api.github.com/repos/hatoo/oha/releases/assets/746742758"
+
+[tools.oha."platforms.macos-x64"]
+checksum = "sha256:c372c87b3273d60aeeb0516f026672bdbcf234638e06ce43a752142c54651ca3"
+checksum_source = "mise-versions"
+url = "https://github.com/hatoo/oha/releases/download/v1.17.0/oha-macos-amd64"
+url_api = "https://api.github.com/repos/hatoo/oha/releases/assets/746742758"
+
+[tools.oha."platforms.windows-x64"]
+checksum = "sha256:3971644690672523c5d998874bef397cbc5d800cb1ba7164882eb7fe8f6027ac"
+checksum_source = "mise-versions"
+url = "https://github.com/hatoo/oha/releases/download/v1.17.0/oha-windows-amd64.exe"
+url_api = "https://api.github.com/repos/hatoo/oha/releases/assets/746739536"
+
 [[tools.pnpm]]
 version = "12.30.1"
 backend = "aqua:pnpm/pnpm"
