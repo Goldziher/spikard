@@ -650,6 +650,21 @@ class RepositoryWorkflowTests(unittest.TestCase):
         published = self.read("test-published-packages.yaml")["jobs"]["test-rust"]["strategy"]["matrix"]
         assert published["rust-version"] == ["stable", msrv]
 
+    def test_the_msrv_check_covers_every_crate_published_to_crates_io(self) -> None:
+        """A crate that the release publishes and the check leaves out can ship code that the MSRV rejects."""
+        steps = self.read("publish.yaml")["jobs"]["publish-crates"]["steps"]
+        published = [crate for step in steps for crate in step.get("with", {}).get("crates", "").split()]
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        checked = re.findall(r"-p (\S+)", tasks["rust:check:msrv"]["run"])
+        assert published
+        assert sorted(checked) == sorted(published)
+
+    def test_the_msrv_check_is_part_of_the_required_check(self) -> None:
+        """The lint job runs the MSRV check, so ci-ok must wait for it."""
+        jobs = self.read("ci-rust.yaml")["jobs"]
+        assert any("mise run rust:check:msrv" in step.get("run", "") for step in jobs["lint"]["steps"])
+        assert "lint" in jobs["ci-ok"]["needs"]
+
 
 class CargoDenyTests(unittest.TestCase):
     """Check which manifests cargo-deny reads, with cargo itself replaced."""
