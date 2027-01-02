@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToolExport",
+  "description": "The tools of an application, as the Model Context Protocol lists them.",
+  "type": "object",
+  "properties": {
+    "tools": {
+      "description": "The tool definitions, sorted by name",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ToolDefinition"
+      }
+    }
+  },
+  "required": [
+    "tools"
+  ],
+  "$defs": {
+    "ToolAnnotations": {
+      "description": "The JSON schema of the annotations of a tool.",
+      "type": "object",
+      "properties": {
+        "destructiveHint": {
+          "description": "A call can delete or overwrite data",
+          "type": "boolean"
+        },
+        "idempotentHint": {
+          "description": "A repeated call has no further effect",
+          "type": "boolean"
+        },
+        "readOnlyHint": {
+          "description": "A call changes nothing",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "readOnlyHint",
+        "destructiveHint",
+        "idempotentHint"
+      ]
+    },
+    "ToolDefinition": {
+      "description": "The JSON schema of a [`ToolDefinition`], which the core does not derive.",
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "Hints about the effect of a call",
+          "$ref": "#/$defs/ToolAnnotations"
+        },
+        "description": {
+          "description": "What the tool does",
+          "type": "string"
+        },
+        "inputSchema": {
+          "description": "JSON Schema of the arguments, always of an object"
+        },
+        "name": {
+          "description": "Name that a call uses",
+          "type": "string"
+        },
+        "outputSchema": {
+          "description": "JSON Schema of the result. Absent if the operation has no JSON response schema"
+        },
+        "title": {
+          "description": "Name to show to a person",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "inputSchema",
+        "annotations"
+      ]
+    }
+  }
+}

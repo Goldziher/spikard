@@ -17,6 +17,7 @@ brew install goldziher/tap/spikard
 spikard init <name> --lang <language> [--dir <parent>] [--here] [--from <spec>]
 spikard generate [<target> ...]
 spikard validate <kind> <spec> [--lang <language>]
+spikard tools export <spec>
 spikard doctor [--dir <project>] [--lang <language>]
 spikard features
 spikard explain <code>
@@ -177,6 +178,44 @@ spikard validate sql sql/queries --schema sql/schema.sql --dialect postgresql
 - Every diagnostic has a line and a column, or a JSON Pointer such as `/paths/~1users/get`.
 
 `validate-asyncapi` is a deprecated spelling of `validate asyncapi` that the next minor release removes.
+
+## Tools export
+
+`tools export` prints the tools of an application as MCP tool definitions, so that you can review them in a pull
+request or give them to a client before you deploy:
+
+```bash
+spikard tools export openapi.yaml > tools.json
+```
+
+The input is an OpenAPI 3.1 document in JSON or YAML. An operation is a tool if it has the extension
+`x-spikard-tool`:
+
+```yaml
+paths:
+  /notes/{id}:
+    get:
+      x-spikard-tool:
+        name: get_note
+        description: Read one note.
+```
+
+The extension takes `name` and `description`, and optionally `title`, `read_only`, `destructive`, `idempotent` and
+`flatten_input`. Spikard does not write this extension into the OpenAPI document that a running application serves, so
+add it to the document yourself.
+
+The output is the document `{"tools": [...]}`, sorted by name, the same bytes on every run. `--format json` prints the
+same document. The command writes no file; redirect the output.
+
+- The input schema has the parameters and the JSON body of the operation. API key parameters of `securitySchemes`,
+  cookies and the `Authorization` header are not arguments.
+- The output schema is that of the first `2xx` response with JSON content.
+- References have to name a schema in `components.schemas`, or a component of the same document for a parameter, a
+  request body or a response. No other file or URL is read.
+- The command cannot read the tool list from a running application yet: Spikard has no MCP endpoint for applications
+  ([#361](https://github.com/Goldziher/spikard/issues/361)).
+- The only format is that of MCP. Spikard has no export in the tool format of a model provider; that is tracked for
+  after 1.0.0 in [#373](https://github.com/Goldziher/spikard/issues/373).
 
 ## Doctor
 

@@ -189,6 +189,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Added
 
+- `spikard tools export <spec>` and the MCP tool `export_tools` print the operations of an OpenAPI 3.1 document that have the `x-spikard-tool` extension as MCP tool definitions, sorted by name. Rust: `spikard_core::route_tool_definitions` returns the tool list of a set of routes. Exports in the tool formats of model providers are not offered ([#373](https://github.com/Goldziher/spikard/issues/373)). Reading the list from a running application waits for its MCP endpoint ([#361](https://github.com/Goldziher/spikard/issues/361)) ([#367](https://github.com/Goldziher/spikard/issues/367)).
 - Kotlin: `HttpRequest.validatedParams` holds the parameters that the parameter schema of a route declares, converted to their declared types.
 - MCP protocol revision 2026-07-28 is pinned: `spikard_http::mcp::PROTOCOL_REVISION` names it. The [stability policy](https://goldziher.github.io/spikard/concepts/versioning/#mcp-protocol-revision) states how it changes ([#371](https://github.com/Goldziher/spikard/issues/371)).
 - `spikard init --lang ruby` now writes a `Steepfile` that loads the gem's RBS signatures.

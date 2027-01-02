@@ -1,0 +1,61 @@
+openapi: 3.1.0
+info: { title: Agent notes, version: 1.0.0 }
+security:
+  - key: []
+paths:
+  /notes:
+    post:
+      operationId: createNote
+      x-spikard-tool: { name: create_note, description: Create a note., title: Create note }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1 }
+                tags: { type: array, items: { type: string } }
+      responses:
+        "201":
+          description: The new note
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Note" }
+  /notes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getNote
+      x-spikard-tool: { name: get_note, description: Read one note. }
+      parameters:
+        - { name: fields, in: query, description: Fields to return, schema: { type: array, items: { type: string } } }
+        - { name: X-Trace-Id, in: header, schema: { type: string } }
+        - { name: X-API-Key, in: header, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The note
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Note" }
+    delete:
+      operationId: deleteNote
+      responses:
+        "204": { description: Deleted }
+components:
+  securitySchemes:
+    key: { type: apiKey, in: header, name: X-API-Key }
+  schemas:
+    Note:
+      type: object
+      required: [id, text]
+      properties:
+        id: { type: integer }
+        text: { type: string }
+        author: { $ref: "#/components/schemas/Author" }
+    Author:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }

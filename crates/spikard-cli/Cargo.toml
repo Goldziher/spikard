@@ -60,6 +60,7 @@ serde-saphyr = "3.2.0"
 serde_json.workspace = true
 similar = "3.3"
 spikard-codegen = { workspace = true }
+spikard-core.workspace = true
 subtle = { version = "2.6", optional = true }
 tempfile = "3.27"
 thiserror.workspace = true
@@ -71,7 +72,6 @@ tracing-subscriber.workspace = true
 [dev-dependencies]
 assert_cmd = "2.2"
 predicates = "3.1"
-spikard-core.workspace = true
 # ~keep For its MCP revision only. Without a version, publishing leaves it out.
 spikard-http = { path = "../spikard-http" }
 

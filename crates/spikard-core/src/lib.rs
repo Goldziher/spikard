@@ -55,6 +55,9 @@ pub use schema_registry::SchemaRegistry;
 pub use secret::SecretString;
 pub use security::{ApiKeyConfig, JwtAlgorithm, JwtConfig, JwtKeySource};
 pub use sse_event::{InvalidSseField, SseEvent};
-pub use tool::{RouteTool, ToolAnnotations, ToolDefinition, ToolError, ToolInfo, ToolRequest, tool_definitions};
+pub use tool::{
+    RouteTool, ToolAnnotations, ToolDefinition, ToolError, ToolInfo, ToolRequest, route_tool_definitions,
+    tool_definitions,
+};
 pub use trace_context::TraceContext;
 pub use validation::{SchemaValidator, ValidationError, ValidationErrorDetail};

@@ -10,6 +10,7 @@ use crate::http::Method;
 use crate::parameters::ParameterSource;
 use crate::problem::ProblemFieldError;
 use crate::router::Route;
+use crate::security::ApiKeyConfig;
 use crate::type_hints::path_placeholders;
 use arguments::InputPlan;
 use schema::Credentials;
@@ -328,6 +329,40 @@ pub fn tool_definitions<'a>(
     Ok(by_name.into_values().map(RouteTool::definition).collect())
 }
 
+/// The tool list of an application: the definition of every route of `routes` that has a [`ToolInfo`], sorted by name.
+///
+/// `server_api_key` is the API key setting of the server. Neither its header and query parameter nor those of a route
+/// are arguments of a tool. `spikard tools export` writes what this function returns.
+///
+/// # Errors
+///
+/// Returns the error of [`RouteTool::from_route`] for the first route that cannot be its tool, and
+/// [`ToolError::DuplicateName`] if two tools have the same name.
+#[cfg_attr(alef, alef(skip))]
+pub fn route_tool_definitions<'a>(
+    routes: impl IntoIterator<Item = &'a Route>,
+    server_api_key: Option<&ApiKeyConfig>,
+) -> Result<Vec<ToolDefinition>, ToolError> {
+    let tools = routes
+        .into_iter()
+        .filter_map(|route| {
+            let info = route.tool.as_ref()?;
+            let api_keys: Vec<&ApiKeyConfig> = server_api_key.into_iter().chain(route.api_key_auth.as_ref()).collect();
+            let headers: Vec<String> = api_keys
+                .iter()
+                .map(|config| config.effective_header_name().to_ascii_lowercase())
+                .collect();
+            let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+            let query: Vec<&str> = api_keys
+                .iter()
+                .filter_map(|config| config.query_parameter.as_deref())
+                .collect();
+            Some(RouteTool::from_route(route, info, &headers, &query))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(tool_definitions(&tools)?.into_iter().cloned().collect())
+}
+
 /// The parts of a request that stand for the arguments of a tool call.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -571,6 +606,22 @@ mod tests {
         ];
         let error = tool_definitions(&tools).expect_err("the name `a` is used twice");
         assert_eq!(error.to_string(), "tool name `a` is used by GET /a and POST /a");
+    }
+
+    #[test]
+    fn the_tool_list_has_the_routes_with_tool_metadata_sorted_by_name() {
+        let route = |path: &str, name: Option<&str>| Route {
+            path: path.to_string(),
+            tool: name.map(|name| Arc::new(ToolInfo::new(name, "A tool."))),
+            ..Route::default()
+        };
+        let routes = [route("/b", Some("b")), route("/none", None), route("/a", Some("a"))];
+        let names: Vec<String> = route_tool_definitions(&routes, None)
+            .expect("the routes can be tools")
+            .into_iter()
+            .map(|definition| definition.name)
+            .collect();
+        assert_eq!(names, ["a", "b"]);
     }
 
     #[test]

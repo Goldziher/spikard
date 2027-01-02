@@ -30,12 +30,23 @@
       }
     }
   },
-  "required": ["dry_run", "files", "next_steps", "warnings"],
+  "required": [
+    "dry_run",
+    "files",
+    "next_steps",
+    "warnings"
+  ],
   "$defs": {
     "FileAction": {
       "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
       "type": "string",
-      "enum": ["create", "overwrite-generated", "skip-user-owned", "conflict", "overwrite-forced"]
+      "enum": [
+        "create",
+        "overwrite-generated",
+        "skip-user-owned",
+        "conflict",
+        "overwrite-forced"
+      ]
     },
     "FileReport": {
       "description": "One file of a run or of its plan.",
@@ -54,7 +65,11 @@
           "type": "string"
         }
       },
-      "required": ["path", "action", "description"]
+      "required": [
+        "path",
+        "action",
+        "description"
+      ]
     }
   }
 }

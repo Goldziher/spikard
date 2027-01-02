@@ -3,10 +3,10 @@
 use super::contract::{Parameters, ToolError, output_schema};
 use super::roots::{self, ClientRoot};
 use crate::operations::{
-    self, DoctorReport, DoctorRequest, ErrorExplanation, ExplainErrorRequest, FeatureSummary, FeaturesRequest,
-    GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
-    GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest,
-    InitResult, OperationError, ValidateRequest, ValidationResult,
+    self, DoctorReport, DoctorRequest, ErrorExplanation, ExplainErrorRequest, ExportToolsRequest, FeatureSummary,
+    FeaturesRequest, GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
+    GenerateOpenapiRequest, GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
+    InitProjectRequest, InitResult, OperationError, ToolExport, ValidateRequest, ValidationResult,
 };
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
@@ -286,6 +286,25 @@ impl SpikardMcp {
         Parameters(request): Parameters<ValidateRequest>,
     ) -> Result<Json<ValidationResult>, ToolError> {
         self.run(move |workspace| operations::validate(workspace, &request))
+            .await
+    }
+
+    /// Export the tool list of an application.
+    #[tool(
+        description = "Return the MCP tool definitions of the operations of an OpenAPI 3.1 document that have the x-spikard-tool extension, sorted by name, and write nothing.",
+        output_schema = output_schema::<ToolExport>(),
+        annotations(
+            title = "Export Tools",
+            read_only_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn export_tools(
+        &self,
+        Parameters(request): Parameters<ExportToolsRequest>,
+    ) -> Result<Json<ToolExport>, ToolError> {
+        self.run(move |workspace| operations::export_tools(workspace, &request))
             .await
     }
 

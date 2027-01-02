@@ -12,10 +12,11 @@ use crate::mcp::{ListenAddress, McpServerError, NonLoopbackHost};
 use crate::operations::Transport;
 use crate::operations::{
     self, AsyncApiValidationSummary, DoctorRequest, ErrorCode, ErrorDocument, ErrorExplanation, ErrorReport,
-    ExitStatus, ExplainErrorRequest, FeatureSummary, FeaturesRequest, FileReport, GenerateAsyncapiHandlersRequest,
-    GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest, GenerateProjectRequest,
-    GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest, InitResult, Language,
-    LanguageSupport, OperationError, SpecLocation, ValidateAsyncapiRequest, ValidateRequest, ValidationResult,
+    ExitStatus, ExplainErrorRequest, ExportToolsRequest, FeatureSummary, FeaturesRequest, FileReport,
+    GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
+    GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest,
+    InitResult, Language, LanguageSupport, OperationError, SpecLocation, ToolExport, ValidateAsyncapiRequest,
+    ValidateRequest, ValidationResult,
 };
 use crate::output::{emit, emit_error, install_diagnostics};
 use crate::workspace::{Workspace, WorkspaceError};
@@ -83,6 +84,11 @@ enum Commands {
     /// Deprecated spelling of `validate asyncapi`
     #[command(hide = true)]
     ValidateAsyncapi(ValidateAsyncapiRequest),
+    /// Work with the tools that an application offers to agents
+    Tools {
+        #[command(subcommand)]
+        command: ToolsCommand,
+    },
     /// Find the language tools of a project and run its checks
     ///
     /// This is the only command that runs language toolchains. Tools come from the project
@@ -92,6 +98,15 @@ enum Commands {
     Explain(ExplainErrorRequest),
     /// Show the languages, packages and generators that Spikard supports
     Features(FeaturesRequest),
+}
+
+#[derive(Subcommand, Debug)]
+enum ToolsCommand {
+    /// Print the tools of an `OpenAPI` document as MCP tool definitions
+    ///
+    /// Operations with the extension `x-spikard-tool` are tools. The output is the JSON document
+    /// `{"tools": [...]}`, sorted by name. There is no output in the tool format of a model provider.
+    Export(ExportToolsRequest),
 }
 
 #[derive(Args, Debug)]
@@ -429,6 +444,13 @@ fn run(cli: Cli) -> Result<(), CliError> {
             let summary = operations::validate_asyncapi(&workspace(root)?, &request)?;
             print_result(format, &summary, asyncapi_validation_text)
         }
+        Commands::Tools {
+            command: ToolsCommand::Export(request),
+        } => print_result(
+            format,
+            &operations::export_tools(&workspace(root)?, &request)?,
+            tools_text,
+        ),
         Commands::Doctor(request) => run_doctor(format, &workspace(root)?, &request),
         Commands::Explain(request) => print_result(format, &operations::explain_error(&request), explanation_text),
         Commands::Features(request) => print_result(format, &operations::features(&request), features_text),
@@ -683,6 +705,12 @@ fn files_text(out: &mut String, dry_run: bool, files: &[FileReport], warnings: &
         writeln!(out, "warning: {warning}")?;
     }
     Ok(())
+}
+
+/// The text form of a tool list is the document itself, so that a redirect writes it to a file.
+fn tools_text(out: &mut String, export: &ToolExport) -> fmt::Result {
+    let document = serde_json::to_string_pretty(export).map_err(|_| fmt::Error)?;
+    writeln!(out, "{document}")
 }
 
 fn explanation_text(out: &mut String, explanation: &ErrorExplanation) -> fmt::Result {

@@ -121,7 +121,7 @@ A project from `spikard init` has an `.mcp.json` with this server.
 
 ### Tools
 
-The server exposes twelve tools.
+The server exposes thirteen tools.
 
 #### Project setup
 
@@ -131,6 +131,12 @@ The server exposes twelve tools.
 | `get_features` | yes | Return the languages, packages, support tiers and generators of this Spikard version. |
 | `explain_error` | yes | Explain an error code that a Spikard tool or command returned: what it means, how to fix it, and the exit code of the CLI. |
 | `doctor` | no | Find the language tools of a project, run its type checks, linters and builds, and report which tools are missing and which checks failed. |
+
+#### Application tools
+
+| Tool | Read-only | What it does |
+|---|---|---|
+| `export_tools` | yes | Return the MCP tool definitions of the operations of an OpenAPI 3.1 document that have the `x-spikard-tool` extension. See [Tools export](cli/usage.md#tools-export). |
 
 #### Specification codegen
 
@@ -249,6 +255,14 @@ Explain an error code that a Spikard tool or command returned: what it means, ho
 | Parameter | Type or values | Default | Description |
 |---|---|---|---|
 | `code` | `usage_error`, `path_outside_root`, `path_unresolvable`, `no_project_root`, `input_not_found`, `invalid_input`, `stale_output`, `write_conflict`, `internal_error` | required | The `code` of an error report |
+
+#### `export_tools`
+
+Return the MCP tool definitions of the operations of an OpenAPI 3.1 document that have the x-spikard-tool extension, sorted by name, and write nothing. Read-only.
+
+| Parameter | Type or values | Default | Description |
+|---|---|---|---|
+| `spec` | path | required | Path to an `OpenAPI` 3.1 document, in JSON or YAML, whose operations with `x-spikard-tool` are the tools |
 
 #### `generate_asyncapi_handlers`
 

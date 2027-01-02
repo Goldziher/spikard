@@ -1042,7 +1042,7 @@ run = """\
 cargo test --locked --no-fail-fast -p spikard-codegen -p spikard-cli \
   --test matrix_snapshots --test openapi_backends --test openapi_ir_snapshots --test asyncapi_ir_snapshots \
   --test openrpc_frontend --test openrpc_backends --test determinism --test protobuf_snapshots \
-  --test mcp_tool_schemas --test cli_json_output --test project_file"""
+  --test mcp_tool_schemas --test cli_json_output --test project_file --test tools_export"""
 
 # ---- Workflows ---------------------------------------------------------------------------------
 

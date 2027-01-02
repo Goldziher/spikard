@@ -28,24 +28,44 @@
     },
     "spec_version": {
       "description": "Version of the specification that the document names, if its kind has such a field and it is there",
-      "type": ["string", "null"]
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "valid": {
       "description": "Whether code can be generated for every checked language, which is so if no diagnostic is an error",
       "type": "boolean"
     }
   },
-  "required": ["kind", "path", "valid", "spec_version", "languages", "diagnostics"],
+  "required": [
+    "kind",
+    "path",
+    "valid",
+    "spec_version",
+    "languages",
+    "diagnostics"
+  ],
   "$defs": {
     "Language": {
       "description": "A language that the CLI scaffolds projects and generates code for.",
       "type": "string",
-      "enum": ["python", "typescript", "rust", "ruby", "php", "elixir"]
+      "enum": [
+        "python",
+        "typescript",
+        "rust",
+        "ruby",
+        "php",
+        "elixir"
+      ]
     },
     "Severity": {
       "description": "How much a diagnostic matters.",
       "type": "string",
-      "enum": ["error", "warning"]
+      "enum": [
+        "error",
+        "warning"
+      ]
     },
     "SpecDiagnostic": {
       "description": "One finding in a schema.",
@@ -71,12 +91,24 @@
           "$ref": "#/$defs/Severity"
         }
       },
-      "required": ["severity", "message", "location", "languages"]
+      "required": [
+        "severity",
+        "message",
+        "location",
+        "languages"
+      ]
     },
     "SpecInput": {
       "description": "Kind of schema that code is generated from.",
       "type": "string",
-      "enum": ["openapi", "asyncapi", "openrpc", "graphql", "protobuf", "sql"]
+      "enum": [
+        "openapi",
+        "asyncapi",
+        "openrpc",
+        "graphql",
+        "protobuf",
+        "sql"
+      ]
     },
     "SpecLocation": {
       "description": "Place in a schema: a line and a column, or a JSON Pointer.",
@@ -84,13 +116,19 @@
       "properties": {
         "column": {
           "description": "Column in the line, starting at 1; absent if there is a pointer",
-          "type": ["integer", "null"],
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint64",
           "minimum": 0
         },
         "line": {
           "description": "Line in the file, starting at 1; absent if there is a pointer",
-          "type": ["integer", "null"],
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint64",
           "minimum": 0
         },
@@ -100,10 +138,18 @@
         },
         "pointer": {
           "description": "JSON Pointer to the value, empty for the whole document; absent if there is a line",
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
-      "required": ["path", "line", "column", "pointer"]
+      "required": [
+        "path",
+        "line",
+        "column",
+        "pointer"
+      ]
     }
   }
 }

@@ -31,7 +31,13 @@
       "type": "string"
     }
   },
-  "required": ["code", "exit_code", "meaning", "explanation", "fixes"],
+  "required": [
+    "code",
+    "exit_code",
+    "meaning",
+    "explanation",
+    "fixes"
+  ],
   "$defs": {
     "ErrorCode": {
       "description": "Kind of a failure. The names are part of the output format and do not change.",

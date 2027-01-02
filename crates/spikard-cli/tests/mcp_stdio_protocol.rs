@@ -81,6 +81,7 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
         ),
         ("validate", json!({ "kind": "asyncapi", "spec": asyncapi })),
         ("doctor", json!({ "directory": workdir })),
+        ("export_tools", json!({ "spec": openapi })),
         ("explain_error", json!({ "code": "invalid_input" })),
         ("get_features", json!({})),
     ])
