@@ -78,7 +78,7 @@ async fn a_handler_failure_reaches_the_sink_with_the_problem_code_and_the_reques
         .expect("router");
     let server = problems::server(router);
 
-    let response = server.get("/fail").add_header("x-request-id", "log-sink-request").await;
+    let response = server.get("/fail").await;
 
     assert_eq!(response.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
     let record = SINK
@@ -86,7 +86,8 @@ async fn a_handler_failure_reaches_the_sink_with_the_problem_code_and_the_reques
         .unwrap_or_else(PoisonError::into_inner)
         .wait_for(|record| record.message == "request failed");
     assert_eq!(record.level, LogLevel::Error);
-    assert_eq!(record.request_id.as_deref(), Some("log-sink-request"));
+    let request_id = response.header("x-request-id");
+    assert_eq!(record.request_id.as_deref(), request_id.to_str().ok());
     assert_eq!(
         record.fields.get("code").map(String::as_str),
         Some("internal_server_error")
@@ -116,4 +117,5 @@ fn events_below_the_level_never_reach_the_sink() {
         "{:?}",
         sink.received
     );
+    drop(sink);
 }

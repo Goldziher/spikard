@@ -145,6 +145,7 @@ impl Default for LogSinkConfig {
 ///
 /// Dropping it does not remove the sink, which stays until the process ends.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct LogSinkHandle {
     dropped: Arc<AtomicU64>,
 }
