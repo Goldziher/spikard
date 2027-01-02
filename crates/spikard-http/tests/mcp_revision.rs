@@ -1,8 +1,9 @@
-//! The stability policy names the MCP revision of the code.
+//! The documentation names the MCP revision of the code.
 
 use spikard_http::mcp::PROTOCOL_REVISION;
 
 const STABILITY_POLICY: &str = include_str!("../../../docs/concepts/versioning.md");
+const MCP_SERVER_PAGE: &str = include_str!("../../../docs/mcp.md");
 
 #[test]
 fn the_stability_policy_names_the_supported_revision() {
@@ -17,5 +18,14 @@ fn the_stability_policy_names_the_supported_revision() {
     assert!(
         section.contains(&statement),
         "the MCP section does not say: {statement}"
+    );
+}
+
+#[test]
+fn the_mcp_server_page_names_the_supported_revision() {
+    let statement = format!("The server supports MCP revision `{PROTOCOL_REVISION}` and no other.");
+    assert!(
+        MCP_SERVER_PAGE.contains(&statement),
+        "docs/mcp.md does not say: {statement}"
     );
 }
